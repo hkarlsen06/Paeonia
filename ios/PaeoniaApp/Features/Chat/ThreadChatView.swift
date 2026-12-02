@@ -1,5 +1,4 @@
 import AppIntents
-import ExyteChat
 import SwiftUI
 
 /// The page of one chat, laid out like a group chat. A couple has one chat per question,
@@ -14,7 +13,7 @@ import SwiftUI
 ///
 /// The chat has row gestures (swipe to reply, swipe left for times, swipe right to go
 /// back), a long-press menu with reactions, and a composer of its own. The rows come
-/// from a cached `ThreadChatProjection`, and ExyteChat redraws only rows whose content
+/// from a cached `ThreadChatProjection`, and the list redraws only rows whose content
 /// changed, so scrolling stays smooth.
 struct ThreadChatView: View {
     private static let bottomComposerClearance: CGFloat = 14
@@ -43,6 +42,7 @@ struct ThreadChatView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.threadChatContext) private var chatContext
     @Environment(\.dailyRevealMorph) private var revealMorph
+    @Environment(\.avatarStyling) var avatarStyling
     @State private var isVisible = false
     @State var composerHeight: CGFloat = 0
     @State private var mediaViewer: PaeoniaImageViewerSelection?
@@ -52,8 +52,10 @@ struct ThreadChatView: View {
     @State private var projectionStore = ThreadChatProjectionStore()
     @State private var timestampReveal = ThreadChatTimestampReveal()
     @State private var highlightedRowID: String?
-    /// Where the list scrolls next. Nil keeps the list where it is.
-    @State private var scrollTarget: ScrollToParams?
+    /// The list's latest scroll. A new request scrolls once, even to the same target.
+    @State private var scrollRequest: ThreadChatScrollRequest?
+    @State var menu = ThreadChatMenuPresenter()
+    @State private var draftText = ""
     @State private var isAwayFromNewest = false
     @State private var didApplyOpeningScroll = false
     /// The page opened before the server's list of days arrived, so it scrolls once more
@@ -149,7 +151,7 @@ struct ThreadChatView: View {
         .onChange(of: viewModel.hasReadStore) { applyOpeningScroll() }
         .onChange(of: viewModel.focusedGameResultID, initial: true) { _, id in
             if let id {
-                scrollTarget = ScrollToParams(messageID: ThreadChatProjection.gameResultRowID(id), position: .middle)
+                scrollRequest = ThreadChatScrollRequest(target: .row(ThreadChatProjection.gameResultRowID(id)))
             }
         }
         .onChange(of: viewModel.hasLoadedRounds) { applyOpeningScroll() }
@@ -201,7 +203,7 @@ struct ThreadChatView: View {
         PresenceFront.shared.state.shows(.anyPlace)
     }
 
-    private var projection: ThreadChatProjection {
+    var projection: ThreadChatProjection {
         projectionStore.projection(for: projectionInput)
     }
 
@@ -209,98 +211,74 @@ struct ThreadChatView: View {
 
     private var chat: some View {
         let projection = projection
-        return ChatView(
-            messages: projection.highlighting(highlightedRowID, revealing: revealingRowID),
-            chatType: .conversation,
-            replyMode: .quote,
-            // The composer sends by itself.
-            didSendMessage: { _ in },
-            messageBuilder: { params in
-                if let row = projection.rowsByID[params.message.id] {
-                    messageRow(row, messageFrame: params.messageFrame)
+        return ZStack(alignment: .bottom) {
+            ThreadChatList(
+                sections: projection.highlightedSections(highlightedRowID, revealing: revealingRowID),
+                scrollRequest: scrollRequest,
+                // Older messages load about two screens before the list reaches its top, so a fast
+                // scroll keeps going while they arrive. A request during a load would return at
+                // once and leave the list waiting for a new drag before it asks again.
+                olderMessages: ThreadChatOlderMessages(
+                    hasMore: viewModel.hasOlderMessages && !viewModel.isLoadingOlderMessages,
+                    triggerDistance: Self.olderMessagesLoadDistance,
+                    load: { await viewModel.loadOlderMessages() }
+                ),
+                bottomInset: composerHeight + Self.bottomComposerClearance,
+                canOpenMenu: { menuContent(for: projection.rowsByID[$0]) != nil },
+                onOpenMenu: openMenu,
+                // The list is upside down, so the offset is the distance from the newest message.
+                onOffsetChange: { offset in
+                    let isAway = offset > Self.scrollToNewestThreshold
+                    if isAway != isAwayFromNewest { isAwayFromNewest = isAway }
+                },
+                onTimestampRevealChanged: handleBackgroundTimestampRevealChanged,
+                onTimestampRevealEnded: handleBackgroundTimestampRevealEnded,
+                row: { id in
+                    if let row = projection.rowsByID[id] { messageRow(row) }
                 }
-            },
-            inputViewBuilder: { params in
-                ThreadChatComposer(
-                    text: params.text,
-                    replyPreview: replyPreview,
-                    editingMessage: viewModel.editTarget,
-                    focusRequest: viewModel.composerFocusRequest,
-                    onCancelReply: viewModel.cancelReply,
-                    onCancelEdit: viewModel.cancelEdit,
-                    onSaveEdit: { await viewModel.saveEdit($0) },
-                    onSendText: { await showingNewest(after: viewModel.send($0)) },
-                    onSendAttachments: { await showingNewest(after: viewModel.send($0, attachments: $1)) },
-                    onSendVoice: {
-                        await showingNewest(after: viewModel.sendVoice(fileURL: $0, durationMs: $1, transcript: $2))
-                    },
-                    beginVoiceDraft: { viewModel.beginVoiceDraftEditing() },
-                    beginAttachmentDraft: { viewModel.beginAttachmentDraftEditing() },
-                    onTextChanged: viewModel.draftChanged,
-                    onOpenViewOnceCamera: viewModel.canSendViewOnce
-                        // The composer slides in from the right by itself (`StoryComposerView`).
-                        ? { withoutCoverSlide { isShowingViewOnceCamera = true } } : nil
-                )
-                .chatDraftFromSiri(viewModel: viewModel, text: params.text)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
-            },
-            messageMenuAction: handleMenuAction
-        )
-        .onMessageReaction(
-            didReactTo: { message, reaction in
-                guard case let .emoji(emoji) = reaction.type,
-                      let item = reactableItem(projection.rowsByID[message.id])
-                else { return }
-                react(emoji, to: item)
-            },
-            canReactTo: { reactableItem(projection.rowsByID[$0.id]) != nil },
-            availableReactionsFor: { _ in ReactionPalette.shared.emojis.map(ReactionType.emoji) },
-            allowEmojiSearchFor: { reactableItem(projection.rowsByID[$0.id]) != nil },
-            shouldShowOverviewFor: { _ in false }
-        )
-        .localization(chatLocalization)
-        .showDateHeaders(true)
-        .dateHeaderBuilder { ThreadChatDateSeparator(date: $0) }
-        .appliesFocusModifierToCustomInputView(false)
-        .animateMessageUpdates(false)
-        .betweenListAndInputViewBuilder { Color.clear.frame(height: 0) }
-        .showMessageTimeView(false)
-        .showMessageMenuOnLongPress(true)
-        .showScrollToBottomButton(false)
-        .setAvailableInputs([.text])
-        .keyboardDismissMode(.interactive)
-        .contentInsets(bottom: Self.bottomComposerClearance)
-        .scrollTo(scrollTarget)
-        // The list is upside down, so the offset is the distance from the newest message.
-        .onContentOffsetChange { offset in
-            let isAway = offset > Self.scrollToNewestThreshold
-            if isAway != isAwayFromNewest { isAwayFromNewest = isAway }
+            )
+            composer
         }
-        // Older messages load before the list reaches its top, behind an empty row, so a fast
-        // scroll keeps going while they arrive. A request during a load would return at once
-        // and leave the list waiting for a new drag before it asks again.
-        .enableLoadMoreOlderMessages(
-            triggerType: .pixels(Self.olderMessagesLoadDistance),
-            hasMoreToLoad: viewModel.hasOlderMessages && !viewModel.isLoadingOlderMessages,
-            handleClosure: { await viewModel.loadOlderMessages() },
-            loadingIndicatorBuilder: { EmptyView() }
-        )
-        .chatTheme(chatTheme)
+        // The emoji keyboard of the long-press menu leaves the chat where it is.
+        .ignoresSafeArea(menu.isPresented ? .keyboard : [])
         .overlay { chatEmptyState }
         .overlay {
-            ZStack {
-                ThreadChatNavigationGestureBridge { close() }
-                ThreadChatTimestampRevealGestureBridge(
-                    isEnabled: true,
-                    onChanged: handleBackgroundTimestampRevealChanged,
-                    onEnded: handleBackgroundTimestampRevealEnded
-                )
-            }
-            .allowsHitTesting(false)
+            ThreadChatNavigationGestureBridge { close() }
+                .allowsHitTesting(false)
         }
         // In the middle, because the partner's avatar and the call bubble rest at the edges.
         .overlay(alignment: .bottom) { scrollToNewestButton }
         .onAppear { applyOpeningScroll() }
+        .onDisappear { menu.dismiss(animated: false) }
+        // A row that leaves the chat, such as a message its sender took back, takes its menu with it.
+        .onChange(of: menu.rowID.map { projection.rowsByID[$0] == nil } ?? false) { _, isGone in
+            if isGone { menu.dismiss(animated: true) }
+        }
+    }
+
+    private var composer: some View {
+        ThreadChatComposer(
+            text: $draftText,
+            replyPreview: replyPreview,
+            editingMessage: viewModel.editTarget,
+            focusRequest: viewModel.composerFocusRequest,
+            onCancelReply: viewModel.cancelReply,
+            onCancelEdit: viewModel.cancelEdit,
+            onSaveEdit: { await viewModel.saveEdit($0) },
+            onSendText: { await showingNewest(after: viewModel.send($0)) },
+            onSendAttachments: { await showingNewest(after: viewModel.send($0, attachments: $1)) },
+            onSendVoice: {
+                await showingNewest(after: viewModel.sendVoice(fileURL: $0, durationMs: $1, transcript: $2))
+            },
+            beginVoiceDraft: { viewModel.beginVoiceDraftEditing() },
+            beginAttachmentDraft: { viewModel.beginAttachmentDraftEditing() },
+            onTextChanged: viewModel.draftChanged,
+            onOpenViewOnceCamera: viewModel.canSendViewOnce
+                // The composer slides in from the right by itself (`StoryComposerView`).
+                ? { withoutCoverSlide { isShowingViewOnceCamera = true } } : nil
+        )
+        .chatDraftFromSiri(viewModel: viewModel, text: $draftText)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
     }
 
     private var messageViewport: CGRect {
@@ -310,7 +288,7 @@ struct ThreadChatView: View {
         )
     }
 
-    private func messageRow(_ row: ThreadChatRow, messageFrame: Binding<CGRect>?) -> some View {
+    private func messageRow(_ row: ThreadChatRow) -> some View {
         let reactable = reactableItem(row)
         return ThreadChatMessageRow(
             row: row,
@@ -331,11 +309,11 @@ struct ThreadChatView: View {
             onToggleGameRun: { viewModel.toggleGameRun($0) },
             onReplyGameResult: { viewModel.setReplyTarget($0) },
             onReloadGameResult: { reference in Task { await viewModel.loadGameResult(reference.source) } },
-            timestampReveal: timestampReveal,
-            messageFrame: messageFrame
+            timestampReveal: timestampReveal
         )
-        // ExyteChat's rows don't see the page's environment, so the rows the answer
-        // screen morphs into get it here, and the revealing answer waits for the morph.
+        // The list's rows don't see the page's environment, so they get the avatar styling here,
+        // the rows the answer screen morphs into get the morph, and the revealing answer waits for it.
+        .environment(\.avatarStyling, avatarStyling)
         .environment(\.dailyRevealMorph, morphRowIDs.contains(row.id) ? revealMorph : nil)
         .environment(\.dailyRevealHold, row.id == revealingRowID ? revealMorph?.morph : nil)
         .modifier(ThreadChatReadVisibility(viewport: readViewport) { visible in
@@ -360,9 +338,9 @@ struct ThreadChatView: View {
         let projection = projection
         return ScrollView {
             VStack(spacing: 0) {
-                ForEach(projection.exyteMessages, id: \.id) { message in
-                    if let row = projection.rowsByID[message.id] {
-                        messageRow(row, messageFrame: nil)
+                ForEach(projection.rowIDs, id: \.self) { id in
+                    if let row = projection.rowsByID[id] {
+                        messageRow(row)
                     }
                 }
             }
@@ -408,51 +386,6 @@ extension ThreadChatView {
                     replyTo: message.replyTo
                 )
             }
-        }
-    }
-
-    // swiftlint:disable:next cyclomatic_complexity
-    private func handleMenuAction(
-        _ action: ThreadChatMenuAction,
-        _: (ExyteChat.Message, DefaultMessageMenuAction) -> Void,
-        _ message: ExyteChat.Message
-    ) {
-        guard let row = projection.rowsByID[message.id] else { return }
-        switch action {
-        case .reply:
-            startReply(to: row)
-        case .edit:
-            if let target = row.message { viewModel.startEditing(target) }
-        case .copy:
-            UIPasteboard.general.string = message.text
-        case .delete:
-            if let target = row.message { viewModel.askToDelete(target) }
-        case .report:
-            report(row)
-        case .saveToChat:
-            if let target = row.message { Task { await viewModel.act(.save, on: target) } }
-        case .favorite, .unfavorite:
-            toggleFavorite(of: row)
-        }
-    }
-
-    private func startReply(to row: ThreadChatRow) {
-        if let target = row.message {
-            viewModel.setReplyTarget(target)
-        } else if let answer = row.answer {
-            viewModel.setReplyTarget(answer)
-        }
-    }
-
-    private func report(_ row: ThreadChatRow) {
-        switch row.kind {
-        case let .answer(answer, _):
-            onReport?(.dailyAnswer(answerID: answer.answerID))
-        case let .message(target):
-            onReport?(.threadMessage(messageID: target.id))
-        case .question, .partnerChoiceMatch, .waiting, .subjectHeader, .note, .typing, .pendingAnswer, .gameResult,
-             .gameResultRun:
-            break
         }
     }
 
@@ -522,9 +455,8 @@ extension ThreadChatView {
             Task { await viewModel.focusGameResult(source: source, result: nil) }
             return
         }
-        scrollTarget = nil
+        scrollRequest = ThreadChatScrollRequest(target: .row(rowID))
         Task { @MainActor in
-            scrollTarget = ScrollToParams(messageID: rowID, position: .middle)
             highlightedRowID = rowID
             try? await Task.sleep(for: ThreadChatHighlightFlash.duration)
             if highlightedRowID == rowID { highlightedRowID = nil }
@@ -553,10 +485,8 @@ extension ThreadChatView {
         return sent
     }
 
-    /// Cleared first, so a second tap scrolls again even though the target is the same.
     private func scrollToNewest() {
-        scrollTarget = nil
-        Task { @MainActor in scrollTarget = ScrollToParams(.newestMessage) }
+        scrollRequest = ThreadChatScrollRequest(target: .newest)
     }
 
     private func close() {
@@ -638,12 +568,9 @@ extension ThreadChatView {
         case .newestMessage:
             break
         case .oldestRow:
-            scrollTarget = ScrollToParams(.oldestMessage)
+            scrollRequest = ThreadChatScrollRequest(target: .oldest)
         case let .questionRow(instanceID):
-            scrollTarget = ScrollToParams(
-                messageID: ThreadChatProjection.questionRowID(for: instanceID),
-                position: .middle
-            )
+            scrollRequest = ThreadChatScrollRequest(target: .row(ThreadChatProjection.questionRowID(for: instanceID)))
         }
     }
 

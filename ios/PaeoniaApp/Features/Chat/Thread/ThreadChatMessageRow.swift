@@ -1,4 +1,3 @@
-import ExyteChat
 import SwiftUI
 
 /// One row of a chat: Paeonia's question, an answer, a message, a memory's or story's
@@ -40,8 +39,6 @@ struct ThreadChatMessageRow: View {
     var onReloadGameResult: (GameChatResultReference) -> Void = { _ in }
     /// Read only by the row views, so a swipe redraws them and not the page around them.
     let timestampReveal: ThreadChatTimestampReveal
-    /// Set while ExyteChat shows this row above its long-press menu.
-    let messageFrame: Binding<CGRect>?
 
     @Environment(\.avatarStyling) private var avatarStyling
     @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -53,8 +50,6 @@ struct ThreadChatMessageRow: View {
 
     var isCurrentUser: Bool { row.isCurrentUser }
     private var groupContext: ThreadChatGroupContext { row.groupContext }
-    /// The long-press menu shows a still copy of the row, so its gestures stay off.
-    var isInMenu: Bool { messageFrame != nil }
 
     var body: some View {
         switch row.kind {
@@ -168,7 +163,6 @@ struct ThreadChatMessageRow: View {
                         maxWidth: bubbleMaxWidth,
                         onTap: { onTapQuoted(quoted.target) }
                     )
-                    .allowsHitTesting(!isInMenu)
                 }
                 // The width limit goes outside the swipe area, so the area is only as
                 // wide as the bubble and the space beside it stays free for the times.
@@ -221,7 +215,6 @@ struct ThreadChatMessageRow: View {
         }
         .frame(maxWidth: 300)
         .background(bubbleFill, in: bubbleShape)
-        .frameGetterIfNeeded(messageFrame)
     }
 
     private func voiceSource(_ message: ThreadChatMessage) -> DailyVoiceSource? {
@@ -240,7 +233,6 @@ struct ThreadChatMessageRow: View {
             .padding(.horizontal, ThreadChatBubbleMetrics.horizontalInset)
             .padding(.vertical, ThreadChatBubbleMetrics.verticalInset)
             .background(fill, in: bubbleShape)
-            .frameGetterIfNeeded(messageFrame)
     }
 
     var bubbleFill: Color {
@@ -289,7 +281,7 @@ extension ThreadChatMessageRow {
     // MARK: - Photos
 
     func mediaEditingTarget(message: ThreadChatMessage, assetID: UUID?) -> MediaAlternativeTarget? {
-        guard !isInMenu, message.senderUserID == participants.currentUserID, !message.isDeleted,
+        guard message.senderUserID == participants.currentUserID, !message.isDeleted,
               !message.isUnsent, let assetID else { return nil }
         return .chat(messageID: message.id, mediaAssetID: assetID)
     }
@@ -303,7 +295,7 @@ extension ThreadChatMessageRow {
         return VStack(alignment: isCurrentUser ? .trailing : .leading, spacing: 2) {
             ForEach(Array(attachments.enumerated()), id: \.offset) { index, attachment in
                 senderAndTime(Button {
-                    if !isInMenu { onOpenAttachment(attachment) }
+                    onOpenAttachment(attachment)
                 } label: {
                     ThreadChatAttachmentCard(
                         attachment: attachment,
@@ -313,8 +305,6 @@ extension ThreadChatMessageRow {
                     )
                 })
                 .buttonStyle(.plain)
-                .frameGetterIfNeeded(index == count - 1 ? messageFrame : nil)
-                .disabled(isInMenu)
                 DailyMediaAccessibilityText(
                     text: attachment.accessibilityText, isVoice: false,
                     editingTarget: mediaEditingTarget(message: message, assetID: attachment.mediaAssetID)
@@ -328,7 +318,6 @@ extension ThreadChatMessageRow {
                         bubbleFill,
                         in: ThreadChatBubbleShape.shape(for: payloadGroupContext(index: count - 1, count: count))
                     )
-                    .frameGetterIfNeeded(messageFrame)
             }
         }
     }
@@ -442,7 +431,6 @@ extension ThreadChatMessageRow {
                         .paeoniaTapTarget()
                 }
                 .buttonStyle(.plain)
-                .disabled(isInMenu)
             }
         }
         .font(.caption2)

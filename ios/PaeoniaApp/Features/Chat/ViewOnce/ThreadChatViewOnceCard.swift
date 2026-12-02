@@ -9,15 +9,12 @@ struct ThreadChatViewOnceCard: View {
     let isCurrentUser: Bool
     let fill: Color
     let shape: UnevenRoundedRectangle
-    /// True on the still copy above the long-press menu.
-    let isInMenu: Bool
     let onOpen: () -> Void
 
     var body: some View {
         if canOpen {
             Button(action: onOpen) { content }
                 .buttonStyle(.plain)
-                .disabled(isInMenu)
                 .accessibilityHint(Text(.chatViewOnceOpenHint))
                 .accessibilityIdentifier("chat.viewOnce.open")
                 .task(id: attachment?.mediaAssetID) { await Self.download(attachment) }

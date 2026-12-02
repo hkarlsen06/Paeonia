@@ -13,16 +13,14 @@ extension ThreadChatMessageRow {
         }
         .background { frameReader { rowFrame = $0 } }
         .overlay(alignment: isCurrentUser ? .leading : .trailing) {
-            if !isInMenu {
-                ThreadChatHorizontalPanSurface(
-                    targetKind: .timestampRevealGutter,
-                    minimumDistance: ThreadChatTimestampRevealResolver.minimumDistance,
-                    direction: .left,
-                    onChanged: handleTimestampRevealChanged,
-                    onEnded: handleTimestampRevealEnded
-                )
-                .frame(width: timestampSurfaceWidth, height: max(rowFrame.height, 1))
-            }
+            ThreadChatHorizontalPanSurface(
+                targetKind: .timestampRevealGutter,
+                minimumDistance: ThreadChatTimestampRevealResolver.minimumDistance,
+                direction: .left,
+                onChanged: handleTimestampRevealChanged,
+                onEnded: handleTimestampRevealEnded
+            )
+            .frame(width: timestampSurfaceWidth, height: max(rowFrame.height, 1))
         }
         .onPreferenceChange(ThreadChatPayloadFrameKey.self) { payloadFrame = $0 }
     }
@@ -81,7 +79,7 @@ extension ThreadChatMessageRow {
 
     @ViewBuilder
     func replySwipeContainer(@ViewBuilder content: () -> some View) -> some View {
-        if onReply != nil, !isInMenu {
+        if onReply != nil {
             content()
                 .background { frameReader(preference: true) }
                 .contentShape(Rectangle())

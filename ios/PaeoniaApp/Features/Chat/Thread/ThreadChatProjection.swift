@@ -1,4 +1,3 @@
-import ExyteChat
 import Foundation
 
 /// Where a bubble sits in a run of messages from the same person, which decides its
@@ -160,9 +159,9 @@ struct ThreadChatRow {
     var isAnswer: Bool { answer != nil }
 }
 
-/// The chat list worked out from the page's data: the list's sections, ExyteChat's
-/// messages and the row models the cells draw from. Built in one pass and cached until the data changes,
-/// so scrolling and unrelated redraws never redo it. Ported from Tidex's chat projection.
+/// The chat list worked out from the page's data: the list's sections and the row models
+/// the cells draw from. Built in one pass and cached until the data changes, so scrolling
+/// and unrelated redraws never redo it. Ported from Tidex's chat projection.
 struct ThreadChatProjection {
     struct PendingAnswer: Equatable, Hashable {
         let instanceID: UUID
@@ -227,10 +226,9 @@ struct ThreadChatProjection {
     let sections: [ThreadChatListSection]
     /// Every row id, oldest first, for the page that is not a list.
     let rowIDs: [String]
-    let exyteMessages: [ExyteChat.Message]
     let rowsByID: [String: ThreadChatRow]
 
-    static let empty = ThreadChatProjection(sections: [], rowIDs: [], exyteMessages: [], rowsByID: [:])
+    static let empty = ThreadChatProjection(sections: [], rowIDs: [], rowsByID: [:])
 
     /// A message keeps its row id when the server confirms it.
     static func rowID(for message: ThreadChatMessage) -> String {
@@ -331,32 +329,6 @@ struct ThreadChatProjection {
                 ? answer.mediaAssetIDs.map { ThreadChatAttachment(kind: .photo, mediaAssetID: $0) }
                 : []
         )
-    }
-
-    /// A UUID that changes whenever `value` changes. Hashes are seeded per launch, so
-    /// tokens only compare within one run, which is all a redraw needs.
-    static func redrawToken(of value: some Hashable) -> UUID {
-        var hasher = Hasher()
-        hasher.combine(value)
-        let hash = UInt64(bitPattern: Int64(hasher.finalize()))
-        var bytes = [UInt8](repeating: 0, count: 16)
-        for index in 0..<8 {
-            bytes[index] = UInt8(truncatingIfNeeded: hash >> (UInt64(index) * 8))
-        }
-        return NSUUID(uuidBytes: bytes) as UUID
-    }
-
-    /// Marks the row a quote jumped to and the answer being revealed, so only those
-    /// rows' messages change and only they redraw.
-    func highlighting(_ rowID: String?, revealing revealingRowID: String? = nil) -> [ExyteChat.Message] {
-        guard rowID != nil || revealingRowID != nil else { return exyteMessages }
-        return exyteMessages.map { message in
-            let mark = message.id == rowID ? "highlight" : message.id == revealingRowID ? "reveal" : nil
-            guard let mark else { return message }
-            var marked = message
-            marked.triggerRedraw = Self.redrawToken(of: [message.triggerRedraw?.uuidString, mark])
-            return marked
-        }
     }
 
     /// `sections` with the row a quote jumped to and the answer being revealed marked, so

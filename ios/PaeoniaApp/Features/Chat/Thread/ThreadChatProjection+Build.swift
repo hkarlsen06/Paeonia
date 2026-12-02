@@ -1,20 +1,21 @@
-import ExyteChat
 import Foundation
 
 /// Building the list: one section per day of the question, the messages between the days,
-/// and the times ExyteChat groups and orders by.
+/// and the times the list groups and orders by.
 extension ThreadChatProjection {
-    /// A row ready to hand to ExyteChat, with the time it really happened.
+    /// A row ready for the list, with the time it really happened.
     private struct PlacedRow {
         let row: ThreadChatRow
-        let user: ExyteChat.User
-        let redrawToken: UUID
-        var status: ExyteChat.Message.Status?
-        /// Marks a voice message, whose text is its transcript and can't be edited.
-        var isVoice = false
-        /// The user's own reaction, so the long-press menu marks it.
-        var reactions: [ExyteChat.Reaction] = []
+        /// The name of who wrote the row, which some rows draw.
+        let userName: String
+        /// Everything the row draws that `row` keeps apart from its kind (`*RedrawKey`).
+        let redrawHash: Int
+        var delivery: Delivery?
+        /// The user's own reaction, which the long-press menu marks.
+        var ownReaction: String?
     }
+
+    private enum Delivery: Hashable { case sending, sent }
 
     /// What building one message row reads besides the message itself.
     private struct MessageRowContext {
@@ -51,7 +52,7 @@ extension ThreadChatProjection {
             placed += input.gameResults.map { card in
                 placedRow(
                     decoration(gameResultRowID(card.reference.id), .gameResult(card), at: card.reference.finishedAt),
-                    user: chatUser(nil, isCurrentUser: false, input: input), redrawKey: card)
+                    userName: userName(isCurrentUser: false, input: input), redrawKey: card)
             }
             let resultKeys = Dictionary(input.gameResults.map { (gameResultRowID($0.reference.id), $0.reference.key) },
                 uniquingKeysWith: { first, _ in first })
@@ -73,29 +74,24 @@ extension ThreadChatProjection {
         return projection(of: placed)
     }
 
-    private static func chatUser(_ userID: UUID?, isCurrentUser: Bool, input: Input) -> ExyteChat.User {
-        ExyteChat.User(
-            id: userID?.uuidString ?? "question",
-            name: isCurrentUser ? input.youName : input.partnerName,
-            avatarURL: nil,
-            isCurrentUser: isCurrentUser
-        )
+    private static func userName(isCurrentUser: Bool, input: Input) -> String {
+        isCurrentUser ? input.youName : input.partnerName
     }
 
     private static func placedRow(
         _ row: ThreadChatRow,
-        user: ExyteChat.User,
+        userName: String,
         redrawKey: some Hashable,
         text: String = "",
-        status: ExyteChat.Message.Status? = nil
+        delivery: Delivery? = nil
     ) -> PlacedRow {
         var row = row
         row.copyText = text
-        return PlacedRow(row: row, user: user, redrawToken: redrawToken(of: redrawKey), status: status)
+        return PlacedRow(row: row, userName: userName, redrawHash: redrawKey.hashValue, delivery: delivery)
     }
 
     /// Two or more finished games with nothing between them fold into one run row, which
-    /// lists them when opened. ExyteChat starts each day with `Calendar.current`, so a run
+    /// lists them when opened. The list starts each day with `Calendar.current`, so a run
     /// never crosses a day line.
     private static func foldingResultRuns(_ rows: [PlacedRow], input: Input) -> [PlacedRow] {
         var folded: [PlacedRow] = []
@@ -113,7 +109,7 @@ extension ThreadChatProjection {
             let group = GameChatResultRun(results: cards, isExpanded: isExpanded)
             folded.append(placedRow(
                 decoration(gameRunRowID(group.id), .gameResultRun(group), at: first.placed.row.createdAt),
-                user: first.placed.user, redrawKey: group))
+                userName: first.placed.userName, redrawKey: group))
             if isExpanded { folded += run.map(\.placed) }
         }
         for placed in rows {
@@ -141,11 +137,11 @@ extension ThreadChatProjection {
         input: Input,
         lastSentOwnMessage: ThreadChatMessage?
     ) -> [PlacedRow] {
-        let nobody = chatUser(nil, isCurrentUser: false, input: input)
+        let nobody = userName(isCurrentUser: false, input: input)
         let questionAt = round.answers.first.map { $0.answeredAt.addingTimeInterval(-2 * step) } ?? round.startsAt
         var rows = [placedRow(
             decoration(questionRowID(for: round.instanceID), .question(round.prompt), at: questionAt),
-            user: nobody,
+            userName: nobody,
             redrawKey: round.prompt,
             text: round.prompt
         )]
@@ -157,7 +153,7 @@ extension ThreadChatProjection {
                 at: firstAnswer.answeredAt.addingTimeInterval(-step)
             )
             let key = MatchRedrawKey(match: match, celebrates: round.celebratesMatch, partnerName: input.partnerName)
-            rows.append(placedRow(row, user: nobody, redrawKey: key))
+            rows.append(placedRow(row, userName: nobody, redrawKey: key))
         }
 
         for answer in round.answers {
@@ -166,7 +162,7 @@ extension ThreadChatProjection {
 
         if let row = pendingAnswerRow(in: round, input: input, after: rows.last?.row.createdAt) {
             rows.append(placedRow(
-                row, user: chatUser(input.currentUserID, isCurrentUser: true, input: input),
+                row, userName: userName(isCurrentUser: true, input: input),
                 redrawKey: input.pendingAnswer
             ))
         }
@@ -176,7 +172,7 @@ extension ThreadChatProjection {
             let key = WaitingRedrawKey(waiting: waiting, partnerName: input.partnerName)
             rows.append(placedRow(
                 decoration(waitingRowPrefix + round.instanceID.uuidString, .waiting(waiting), at: at),
-                user: nobody,
+                userName: nobody,
                 redrawKey: key
             ))
         }
@@ -218,7 +214,7 @@ extension ThreadChatProjection {
         )
         var placed = placedRow(
             row,
-            user: chatUser(answer.answerUserID, isCurrentUser: answer.isOwnAnswer, input: input),
+            userName: userName(isCurrentUser: answer.isOwnAnswer, input: input),
             redrawKey: AnswerRedrawKey(
                 answer: answer,
                 status: status,
@@ -227,7 +223,7 @@ extension ThreadChatProjection {
             ),
             text: copyText(of: answer, input: input)
         )
-        placed.reactions = ownExyteReaction(in: reactions, input: input)
+        placed.ownReaction = ownReaction(in: reactions, input: input)
         return placed
     }
 
@@ -244,12 +240,8 @@ extension ThreadChatProjection {
         (input.reactions[item] ?? []).sorted { $0.userID.uuidString < $1.userID.uuidString }
     }
 
-    /// The user's own reaction in ExyteChat's form, so its long-press menu marks it.
-    private static func ownExyteReaction(in reactions: [EmojiReaction], input: Input) -> [ExyteChat.Reaction] {
-        let currentUser = chatUser(input.currentUserID, isCurrentUser: true, input: input)
-        return reactions.filter { $0.userID == input.currentUserID }.map {
-            ExyteChat.Reaction(id: $0.userID.uuidString, user: currentUser, type: .emoji($0.emoji), status: .sent)
-        }
+    private static func ownReaction(in reactions: [EmojiReaction], input: Input) -> String? {
+        reactions.first { $0.userID == input.currentUserID }?.emoji
     }
 
     // MARK: - Messages
@@ -295,7 +287,7 @@ extension ThreadChatProjection {
         )
         var placed = placedRow(
             row,
-            user: chatUser(message.senderUserID, isCurrentUser: isCurrentUser, input: input),
+            userName: userName(isCurrentUser: isCurrentUser, input: input),
             redrawKey: MessageRedrawKey(
                 message: message,
                 groupContext: groupContext,
@@ -304,10 +296,9 @@ extension ThreadChatProjection {
                 reactions: reactions
             ),
             text: message.voice.map { $0.transcript ?? "" } ?? message.body,
-            status: message.isUnsent ? .sending : .sent
+            delivery: message.isUnsent ? .sending : .sent
         )
-        placed.isVoice = message.voice != nil
-        placed.reactions = ownExyteReaction(in: reactions, input: input)
+        placed.ownReaction = ownReaction(in: reactions, input: input)
         return placed
     }
 
@@ -361,7 +352,7 @@ extension ThreadChatProjection {
         let headerAt = firstAt.addingTimeInterval(-Double(header.notes.count + 1) * step)
         let card = placedRow(
             decoration(headerRowID, .subjectHeader(header), at: headerAt),
-            user: chatUser(nil, isCurrentUser: false, input: input),
+            userName: userName(isCurrentUser: false, input: input),
             redrawKey: header
         )
         let notes = header.notes.enumerated().map { index, note in
@@ -376,7 +367,7 @@ extension ThreadChatProjection {
             )
             return placedRow(
                 row,
-                user: chatUser(note.isOwn ? input.currentUserID : nil, isCurrentUser: note.isOwn, input: input),
+                userName: userName(isCurrentUser: note.isOwn, input: input),
                 redrawKey: NoteRedrawKey(note: note, partnerName: input.partnerName),
                 text: note.body
             )
@@ -398,7 +389,7 @@ extension ThreadChatProjection {
             status: nil,
             quotedPreview: nil
         )
-        return placedRow(row, user: chatUser(nil, isCurrentUser: false, input: input), redrawKey: joinsPrevious)
+        return placedRow(row, userName: userName(isCurrentUser: false, input: input), redrawKey: joinsPrevious)
     }
 
     // MARK: - Order and time
@@ -444,28 +435,15 @@ extension ThreadChatProjection {
     private static func projection(of placed: [PlacedRow]) -> ThreadChatProjection {
         let times = clampedTimes(of: placed)
 
-        var exyteMessages: [ExyteChat.Message] = []
         var rowsByID: [String: ThreadChatRow] = [:]
         var rowIDs: [String] = []
         // Oldest day first while building, because the times never go back.
         var days: [(day: Date, items: [ThreadChatListItem])] = []
-        exyteMessages.reserveCapacity(placed.count)
         rowsByID.reserveCapacity(placed.count)
         rowIDs.reserveCapacity(placed.count)
         let calendar = Calendar.current
         for (index, item) in placed.enumerated() {
             let time = times[index]
-            var message = ExyteChat.Message(
-                id: item.row.id,
-                user: item.user,
-                status: item.status,
-                createdAt: time,
-                text: item.row.copyText,
-                reactions: item.reactions,
-                recording: item.isVoice ? ExyteChat.Recording() : nil
-            )
-            message.triggerRedraw = item.redrawToken
-            exyteMessages.append(message)
             rowsByID[item.row.id] = item.row
             rowIDs.append(item.row.id)
             let listItem = ThreadChatListItem(id: item.row.id, version: version(of: item, at: time))
@@ -477,20 +455,18 @@ extension ThreadChatProjection {
             }
         }
         let sections = days.reversed().map { ThreadChatListSection(day: $0.day, items: $0.items.reversed()) }
-        return ThreadChatProjection(
-            sections: sections, rowIDs: rowIDs, exyteMessages: exyteMessages, rowsByID: rowsByID)
+        return ThreadChatProjection(sections: sections, rowIDs: rowIDs, rowsByID: rowsByID)
     }
 
-    /// Everything ExyteChat compared to decide that a row changed, so the list redraws
-    /// the row for exactly the same changes.
+    /// Everything a row draws, so the list redraws the row whenever any of it changes.
     private static func version(of item: PlacedRow, at time: Date) -> Int {
         var hasher = Hasher()
-        hasher.combine(item.redrawToken)
+        hasher.combine(item.redrawHash)
         hasher.combine(item.row.copyText)
         hasher.combine(time)
-        hasher.combine(item.status)
-        hasher.combine(item.reactions.map(\.type))
-        hasher.combine(item.user.name)
+        hasher.combine(item.delivery)
+        hasher.combine(item.ownReaction)
+        hasher.combine(item.userName)
         return hasher.finalize()
     }
 
@@ -510,8 +486,8 @@ extension ThreadChatProjection {
         }?.id
     }
 
-    /// Everything a message row draws that ExyteChat's message doesn't carry. ExyteChat
-    /// only redraws a row whose message changed, so this goes into `triggerRedraw`.
+    /// Everything a row draws that its id doesn't say. The list only redraws a row whose
+    /// version changed, so this goes into the version.
     private struct AnswerRedrawKey: Hashable {
         let answer: DailyQuestionAnswerDetail
         let status: ThreadChatMessageStatus?

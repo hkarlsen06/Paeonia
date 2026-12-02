@@ -7,6 +7,8 @@ import UIKit
 final class ThreadChatMenuPresenter {
     private(set) var isPresented = false
     @ObservationIgnored private var session: Session?
+    /// The row the open menu is on.
+    var rowID: String? { session?.state.source.rowID }
 
     private static let openSpring = Animation.spring(duration: 0.34, bounce: 0.18)
     private static let closeSpring = Animation.spring(duration: 0.28, bounce: 0)

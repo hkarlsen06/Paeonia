@@ -1,4 +1,3 @@
-import ExyteChat
 import SwiftUI
 
 /// The union of a row's swipeable payload frames, so your own rows know where the
@@ -188,17 +187,6 @@ struct ThreadChatDateSeparator: View {
             return date.formatted(.dateTime.weekday(.wide).day().month(.wide))
         }
         return date.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
-    }
-}
-
-extension View {
-    @ViewBuilder
-    func frameGetterIfNeeded(_ frame: Binding<CGRect>?) -> some View {
-        if let frame {
-            frameGetter(frame)
-        } else {
-            self
-        }
     }
 }
 

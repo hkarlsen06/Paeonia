@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The part of the screen where chat rows count as read. ExyteChat keeps the rows it has
+/// The part of the screen where chat rows count as read. The chat list keeps the rows it has
 /// built and redraws one only when its content changes, so a row that took these values
 /// from the page would keep the ones it was built with. The page and every row share one
 /// of these instead, and each row redraws when the page changes it.

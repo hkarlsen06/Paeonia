@@ -1,12 +1,11 @@
-import ExyteChat
 import Foundation
 import Testing
 @testable import PaeoniaApp
 
-/// The chat's own list and menu replace ExyteChat's, which decide from ExyteChat's messages.
-/// These tests hold the new data to the old until the swap, and go with ExyteChat.
+/// What the long-press menu offers on every kind of row, and the days the list splits rows into.
+/// Before the chat left ExyteChat, these were checked to match ExyteChat's menu and days.
 @MainActor
-struct ThreadChatExyteEquivalenceTests {
+struct ThreadChatMenuItemsTests {
     private let me = UUID()
     private let partner = UUID()
     private let subject = UUID()
@@ -160,23 +159,21 @@ struct ThreadChatExyteEquivalenceTests {
         ]
     }
 
-    @Test func theMenuOffersWhatExyteChatsMenuDidOnEveryKindOfRow() throws {
+    @Test func theMenuOffersEachKindOfRowWhatItDid() throws {
         let input = everyKindOfRow()
         let projection = ThreadChatProjection.make(input: input)
         var offered = Set<[ThreadChatMenuAction]>()
         var kinds = Set<String>()
-        for message in projection.exyteMessages {
-            let row = try #require(projection.rowsByID[message.id])
-            let old = ThreadChatMenuAction.menuItems(for: message)
-            #expect(ThreadChatMenuAction.items(for: row, now: now) == old, "\(message.id)")
-            offered.insert(old)
+        for id in projection.rowIDs {
+            let row = try #require(projection.rowsByID[id])
+            offered.insert(ThreadChatMenuAction.items(for: row, now: now))
             kinds.insert(String(String(describing: row.kind).prefix { $0 != "(" }))
         }
         #expect(kinds == [
             "question", "answer", "pendingAnswer", "partnerChoiceMatch", "waiting", "message", "subjectHeader",
             "gameResult", "gameResultRun", "note", "typing",
         ])
-        // The rows the menu tells apart are all there, so the loop above compares every branch.
+        // Every combination the menu offers is there, so each branch of it is covered.
         let everyAction = Set(offered.joined())
         #expect(everyAction.isSuperset(of: [.reply, .edit, .copy, .delete, .report, .saveToChat]))
         #expect(offered.contains([]))
@@ -203,7 +200,7 @@ struct ThreadChatExyteEquivalenceTests {
         #expect(!ThreadChatMenuAction.items(for: freshRow, now: now.addingTimeInterval(600)).contains(.edit))
     }
 
-    @Test func theListHoldsTheRowsExyteChatDidInTheDaysItSplitThemInto() throws {
+    @Test func theListSplitsRowsIntoDaysAndKeepsALateAnswerWithItsDay() throws {
         let calendar = Calendar.current
         let base = calendar.startOfDay(for: Date(timeIntervalSince1970: 1_700_000_000))
         func at(days: Int, hours: Int) -> Date {
@@ -227,19 +224,9 @@ struct ThreadChatExyteEquivalenceTests {
             messages: [late], currentUserID: me, partnerName: "Oda", youName: "You"
         ))
 
-        let ids = projection.exyteMessages.map(\.id)
-        #expect(projection.rowIDs == ids)
-        #expect(projection.sectionIDsOldestFirst == ids)
-
-        var expected: [Date: [String]] = [:]
-        for message in projection.exyteMessages {
-            expected[calendar.startOfDay(for: message.createdAt), default: []].append(message.id)
-        }
-        #expect(projection.sections.map(\.day) == expected.keys.sorted(by: >))
-        for section in projection.sections {
-            let day = try #require(expected[section.day])
-            #expect(section.items.map(\.id) == Array(day.reversed()))
-        }
+        #expect(projection.sectionIDsOldestFirst == projection.rowIDs)
+        // The first day, the second, and the day of the late message. None on the third.
+        #expect(projection.sections.map(\.day) == [at(days: 3, hours: 0), at(days: 1, hours: 0), base])
         // The late answer stays with its own day.
         let lateAnswerID = ThreadChatProjection.answerRowID(for: try #require(march.last).answerID)
         let firstDay = try #require(projection.sections.last)

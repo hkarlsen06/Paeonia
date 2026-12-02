@@ -3,21 +3,21 @@ import UIKit
 
 /// One day of the chat list, newest row first, because the list is drawn upside down so
 /// the newest message sits at the bottom. The list holds the newest day first.
-struct ThreadChatListSection: Equatable {
+nonisolated struct ThreadChatListSection: Equatable {
     let day: Date
     let items: [ThreadChatListItem]
 }
 
 /// A row in the list. A row redraws when its `version` changes, so the version covers
 /// everything the row draws (`ThreadChatProjection`).
-struct ThreadChatListItem: Hashable {
+nonisolated struct ThreadChatListItem: Hashable {
     let id: String
     let version: Int
 }
 
 /// A scroll the chat asks for. The list applies each request once, by its id, so asking
 /// for the same target twice scrolls twice.
-struct ThreadChatScrollRequest: Equatable {
+nonisolated struct ThreadChatScrollRequest: Equatable {
     enum Target: Equatable {
         /// The row, centered.
         case row(String)
@@ -52,7 +52,7 @@ struct ThreadChatMenuSource {
 }
 
 /// What the long-press menu offers on a row.
-struct ThreadChatMenuContent {
+nonisolated struct ThreadChatMenuContent {
     enum Side { case leading, trailing }
 
     /// The side the row's bubble sits on: trailing for the person's own messages.

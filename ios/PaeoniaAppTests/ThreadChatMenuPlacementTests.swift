@@ -64,8 +64,8 @@ struct ThreadChatMenuPlacementTests {
         #expect(partner.actions.minX == 56)
 
         let own = ThreadChatMenuPlacement.place(input(rowY: 300, side: .trailing))
-        #expect(own.reactions.maxX == 390 - 12)
-        #expect(own.actions.maxX == 390 - 12)
-        #expect(own.time.maxX == 390 - 12)
+        #expect(abs(own.reactions.maxX - (390 - 12)) < 0.001)
+        #expect(abs(own.actions.maxX - (390 - 12)) < 0.001)
+        #expect(abs(own.time.maxX - (390 - 12)) < 0.001)
     }
 }

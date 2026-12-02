@@ -1,9 +1,9 @@
 import PhotosUI
 import SwiftUI
 
-/// The chat's own composer, in place of ExyteChat's. The field, the reply banner, and
-/// the attachment drawer follow Tidex's chat. With an empty field the round button records
-/// a voice message instead of sending, using the same recorder as voice answers.
+/// The chat's composer. The field, the reply banner, and the attachment drawer follow
+/// Tidex's chat. With an empty field the round button records a voice message instead of
+/// sending, using the same recorder as voice answers.
 ///
 /// Recording: tap the microphone to start, Stop to review, or the bin to
 /// throw it away. A take that hits the one-minute limit stops by itself and waits,
@@ -12,7 +12,6 @@ import SwiftUI
 /// Editing, like Tidex: the field takes the message's text under an "Editing message"
 /// banner, and whatever was typed before waits until the edit is saved or cancelled.
 struct ThreadChatComposer: View {
-    /// ExyteChat's text, so its keyboard handling keeps working.
     let text: Binding<String>
     let replyPreview: ThreadChatReplyPreview?
     /// The sent message whose text the field is changing.
@@ -97,7 +96,7 @@ struct ThreadChatComposer: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: mode)
         .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: staging.staged)
         .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: staging.isDrawerOpen)
-        // Size every row to its content. ExyteChat offers the input the full screen height.
+        // Size every row to its content. The chat offers the composer the full screen height.
         .fixedSize(horizontal: false, vertical: true)
         .onChange(of: focusRequest) { isFocused = true }
         .onChange(of: editingMessage?.id) { oldID, newID in

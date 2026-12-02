@@ -21,8 +21,8 @@
       + app + visits + accessNotices + firstSteps + topics + topicRounds + memoriesMap + inviter + dailyCard
       + lookBack + recap
       + banners + drawAndGuess + storyChain + mindMeld + consensio + piccante + guessMySpot + exquisiteCorpse
-      + boardGames + calls + knowingWhenToCall + presence + foregroundNotices + admin + widgetPhotos + viewOnce + chatHistory
-      + questionReveal + problemReports
+      + boardGames + calls + knowingWhenToCall + presence + foregroundNotices + admin + widgetPhotos + viewOnce
+      + questionReveal + problemReports + chatHistory
 
     nonisolated enum Category: String, CaseIterable, Identifiable, Sendable {
       case launchAndAuth = "State · Launch & authentication"

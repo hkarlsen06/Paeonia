@@ -139,8 +139,8 @@ private struct DailyChatAnswerReveal: ViewModifier {
 }
 
 /// Lifts the chat row's table cell above its neighbours while `isRaised` is true. Each
-/// ExyteChat row is its own cell with an opaque background, so without this the next
-/// cell covers the glow and sparkles that spill past the bubble.
+/// row is its own table cell, so without this the next cell covers the glow and sparkles
+/// that spill past the bubble.
 private struct DailyChatCellRaiser: UIViewRepresentable {
     let isRaised: Bool
 
