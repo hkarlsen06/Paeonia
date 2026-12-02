@@ -41,6 +41,8 @@ struct ThreadChatViewOnceViewer: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isSceneCaptured) private var isSceneCaptured
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.accessibilitySwitchControlEnabled) private var switchControlEnabled
 
     /// A swipe released past this, or faster than `closingSpeed`, closes the viewer.
     private static let closingDistance: CGFloat = 120
@@ -95,9 +97,17 @@ struct ThreadChatViewOnceViewer: View {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFit()
+                    .clipShape(Self.mediaShape)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .video:
-                StoryPlayerLayerView(player: player, videoGravity: .resizeAspect)
+                if let videoAspectRatio {
+                    StoryPlayerLayerView(player: player, videoGravity: .resizeAspect)
+                        .aspectRatio(videoAspectRatio, contentMode: .fit)
+                        .clipShape(Self.mediaShape)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    StoryPlayerLayerView(player: player, videoGravity: .resizeAspect)
+                }
             case let .failed(failure):
                 PaeoniaImageViewerLoadFailure(failure: failure, description: attachment.accessibilityText) {
                     content = .loading
@@ -116,9 +126,12 @@ struct ThreadChatViewOnceViewer: View {
 
     private var controls: some View {
         VStack {
-            HStack {
-                PaeoniaViewerCloseButton(accessibilityIdentifier: "chat.viewOnce.close", action: close)
-                Spacer()
+            // A tap or a swipe closes it, so only assistive technology needs the button.
+            if voiceOverEnabled || switchControlEnabled {
+                HStack {
+                    PaeoniaViewerCloseButton(accessibilityIdentifier: "chat.viewOnce.close", action: close)
+                    Spacer()
+                }
             }
             Spacer()
             if isShowing { saveButton }
@@ -136,15 +149,27 @@ struct ThreadChatViewOnceViewer: View {
                 Image(systemName: isSaved ? "checkmark" : "bookmark")
                     .accessibilityHidden(true)
             }
-            .font(PaeoniaTypography.button)
+            .font(Self.saveFont)
             .opacity(isSaving ? 0 : 1)
-            .overlay { if isSaving { ProgressView().tint(.white) } }
-            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
-            .padding(.horizontal, PaeoniaSpacing.space8)
+            .overlay { if isSaving { ProgressView().controlSize(.small).tint(.white) } }
+            .paeoniaTapTarget()
         }
         .buttonStyle(.glass)
+        .controlSize(.small)
         .disabled(isSaving || isSaved)
         .accessibilityIdentifier("chat.viewOnce.save")
+    }
+
+    /// Smaller than a screen's main button, so it doesn't compete with the picture.
+    private static let saveFont = Font.subheadline.weight(.semibold)
+
+    /// The bubble's corner, so the picture keeps the shape it grew out of.
+    private static let mediaShape = RoundedRectangle(cornerRadius: ThreadChatBubbleShape.radius, style: .continuous)
+
+    /// Without a stored size the video's frame is unknown, so it can't be rounded.
+    private var videoAspectRatio: CGFloat? {
+        guard let width = attachment.width, let height = attachment.height, width > 0, height > 0 else { return nil }
+        return CGFloat(width) / CGFloat(height)
     }
 
     private var isFailed: Bool {
