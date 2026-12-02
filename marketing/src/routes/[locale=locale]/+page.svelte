@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { ArrowDown, ArrowRight, Dice5, Hourglass, Mail, Phone, Plus, Radio } from '@lucide/svelte';
   import type { ClassValue } from 'svelte/elements';
+  import Icon, { type IconName } from '#lib/components/Icon.svelte';
   import PageHead from '#lib/components/PageHead.svelte';
   import PhoneScreenshot from '#lib/components/PhoneScreenshot.svelte';
   import SiteShell from '#lib/components/SiteShell.svelte';
@@ -14,7 +14,7 @@
   const [titleStart, titleEnd] = $derived(hero.title.split(hero.titleEmphasis));
   const screen = (name: string) => `/screens/${name}.webp`;
   const art = (name: string) => `/art/${name}.webp`;
-  const liveIcons = [Radio, Dice5, Phone, Hourglass];
+  const liveIcons: IconName[] = ['radio', 'dice-5', 'phone', 'hourglass'];
   // One sticker per feature and extra, in dictionary order.
   const featureArt = ['envelope', 'photo-stack'];
   const featureTints = [
@@ -42,7 +42,7 @@
       className,
     ]}
   >
-    <Mail aria-hidden="true" class="h-[1.1rem] w-[1.1rem] shrink-0" />
+    <Icon name="mail" class="h-[1.1rem] w-[1.1rem] shrink-0" />
     {label}
   </a>
 {/snippet}
@@ -111,7 +111,7 @@
             {@render mailButton(hero.primaryCta)}
             <a href="#games" class="inline-flex items-center gap-1.5 text-base font-medium text-text-muted transition-colors hover:text-text-primary">
               {hero.secondaryCta}
-              <ArrowDown aria-hidden="true" class="h-4 w-4" />
+              <Icon name="arrow-down" class="h-4 w-4" />
             </a>
           </div>
           <p class="mt-4 hidden pl-7 text-sm text-text-muted lg:block">{hero.note}</p>
@@ -265,10 +265,9 @@
 
             <ul class="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2">
               {#each live.items as item, index (item.title)}
-                {@const Icon = liveIcons[index]}
                 <li class="flex gap-4">
                   <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] ring-1 ring-white/10">
-                    <Icon aria-hidden="true" class="h-5 w-5 text-brand-highlight" />
+                    <Icon name={liveIcons[index]} class="h-5 w-5 text-brand-highlight" />
                   </span>
                   <div>
                     <h3 class="text-base font-semibold tracking-[-0.01em]">{item.title}</h3>
@@ -386,7 +385,7 @@
             class="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-text-primary transition-colors hover:text-brand-highlight"
           >
             {privacy.link}
-            <ArrowRight aria-hidden="true" class="h-3.5 w-3.5" />
+            <Icon name="arrow-right" class="h-3.5 w-3.5" />
           </a>
         </div>
         <ul class="reveal border-t border-white/10">
@@ -412,7 +411,7 @@
             class="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-text-primary transition-colors hover:text-brand-highlight"
           >
             {faq.contactLink}
-            <ArrowRight aria-hidden="true" class="h-3.5 w-3.5" />
+            <Icon name="arrow-right" class="h-3.5 w-3.5" />
           </a>
         </div>
 
@@ -430,8 +429,8 @@
                 <span class="flex-1 text-base font-medium text-text-primary transition-colors group-hover/question:text-brand-highlight sm:text-lg">
                   {item.question}
                 </span>
-                <Plus
-                  aria-hidden="true"
+                <Icon
+                  name="plus"
                   class="mt-1 h-4 w-4 shrink-0 text-text-muted transition-transform duration-200 group-open:rotate-45 group-open:text-text-primary sm:mt-1.5"
                 />
               </summary>
