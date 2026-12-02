@@ -123,6 +123,34 @@ struct DailyChallengeReadOverviewTests {
         #expect(content(read).recent.map(\.id) == [read.id])
     }
 
+    @Test func anUnseenAnswerToAnEarlierDaysQuestionWaitsAboveNewerSeenOnes() {
+        let t0 = TestDailyChallengeIDs.answerDate.addingTimeInterval(-3 * 86_400)
+        let t1 = TestDailyChallengeIDs.answerDate
+        let t2 = t1.addingTimeInterval(10)
+        let unseen = UUID()
+        let seen = UUID()
+        let snapshot = makeDailySnapshot(rows: [
+            dailyQuestionRow(
+                coupleDayID: UUID(), localDate: "2026-06-24", instanceID: unseen,
+                ownAnswerID: UUID(), ownAnsweredAt: t0, partnerAnswerID: UUID(), partnerAnsweredAt: t1,
+                canViewPartnerAnswer: true, isCurrentDay: false
+            ),
+            dailyQuestionRow(
+                coupleDayID: UUID(), localDate: "2026-06-20", instanceID: seen,
+                ownAnswerID: UUID(), ownAnsweredAt: t0, partnerAnswerID: UUID(), partnerAnsweredAt: t2,
+                canViewPartnerAnswer: true, isCurrentDay: false
+            ),
+        ])
+
+        let content = QuestionsTabContent(
+            current: snapshot.questions, topics: [], history: [], conversations: [],
+            messageDate: { _ in nil },
+            isNew: { $0.attentionDate(seen: [seen], unreadMessageAt: nil) != nil }
+        )
+        #expect(content.waitingForYou.map(\.id) == [unseen])
+        #expect(content.recent.map(\.id) == [seen])
+    }
+
     @Test func aPartnerAnswerIsNewUntilYouHaveSeenIt() throws {
         let t1 = TestDailyChallengeIDs.answerDate
         let t2 = t1.addingTimeInterval(3_600)
