@@ -135,6 +135,7 @@ struct DailyAnswerImageView: View {
 
     private let authoredDescription: String?
 
+    @Environment(\.threadChatMenu) private var threadChatMenu
     @State private var load = ImageLoad<LoadKey>.loading
     /// Bumped by a tap on the failed placeholder to run the load again.
     @State private var attempt = 0
@@ -191,6 +192,7 @@ struct DailyAnswerImageView: View {
             .task(id: loadKey) { await loadPhoto() }
             .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
             .onTapGesture {
+                guard threadChatMenu?.isPresented != true else { return }
                 if didFail {
                     attempt += 1
                 } else {

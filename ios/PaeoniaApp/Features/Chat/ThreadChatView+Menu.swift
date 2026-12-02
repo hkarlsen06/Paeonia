@@ -27,6 +27,18 @@ extension ThreadChatView {
         )
     }
 
+    /// A row's tap, which does nothing while the long-press menu is open. The finger that
+    /// opened the menu still rests on the row, and on a device lifting it ends the row's tap
+    /// too, which would open a photo behind the menu. Views a row shows that act on their own
+    /// check `threadChatMenu`.
+    func rowTap(_ action: @escaping () -> Void) -> () -> Void {
+        { if !menu.isPresented { action() } }
+    }
+
+    func rowTap<Value>(_ action: @escaping (Value) -> Void) -> (Value) -> Void {
+        { value in if !menu.isPresented { action(value) } }
+    }
+
     func openMenu(_ source: ThreadChatMenuSource) {
         guard let content = menuContent(for: projection.rowsByID[source.rowID]) else { return }
         PaeoniaKeyboard.dismiss()
@@ -77,4 +89,10 @@ extension ThreadChatView {
             break
         }
     }
+}
+
+extension EnvironmentValues {
+    /// The chat's long-press menu, for the rows it shows. A view a row shows that acts on its
+    /// own, such as a photo answer, does nothing while the menu is open (`ThreadChatView.rowTap`).
+    @Entry var threadChatMenu: ThreadChatMenuPresenter?
 }

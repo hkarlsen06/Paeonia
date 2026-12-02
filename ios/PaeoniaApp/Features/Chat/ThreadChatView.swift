@@ -296,21 +296,22 @@ struct ThreadChatView: View {
             isHighlighted: row.id == highlightedRowID,
             isRevealing: row.id == revealingRowID,
             revealMoments: revealMoments,
-            onReply: replyAction(for: row),
+            onReply: replyAction(for: row).map { rowTap($0) },
             onReact: reactable.map { item in { (emoji: String) in react(emoji, to: item) } },
             ownReaction: reactable.flatMap { viewModel.ownReaction(to: $0) },
             reactionChoices: ReactionPalette.shared.emojis,
-            onRetry: { retry(row.message) },
-            onTapQuoted: jumpToMessage,
-            onOpenAttachment: openAttachment,
-            onOpenViewOnce: { viewOnceMessage = $0 },
-            onOpenHeader: onOpenHeader,
-            onToggleGameResult: { reference in Task { await viewModel.toggleGameResult(reference) } },
-            onToggleGameRun: { viewModel.toggleGameRun($0) },
-            onReplyGameResult: { viewModel.setReplyTarget($0) },
-            onReloadGameResult: { reference in Task { await viewModel.loadGameResult(reference.source) } },
+            onRetry: rowTap { retry(row.message) },
+            onTapQuoted: rowTap(jumpToMessage),
+            onOpenAttachment: rowTap(openAttachment),
+            onOpenViewOnce: rowTap { viewOnceMessage = $0 },
+            onOpenHeader: onOpenHeader.map { rowTap($0) },
+            onToggleGameResult: rowTap { reference in Task { await viewModel.toggleGameResult(reference) } },
+            onToggleGameRun: rowTap { viewModel.toggleGameRun($0) },
+            onReplyGameResult: rowTap { viewModel.setReplyTarget($0) },
+            onReloadGameResult: rowTap { reference in Task { await viewModel.loadGameResult(reference.source) } },
             timestampReveal: timestampReveal
         )
+        .environment(\.threadChatMenu, menu)
         // The list's rows don't see the page's environment, so they get the avatar styling here,
         // the rows the answer screen morphs into get the morph, and the revealing answer waits for it.
         .environment(\.avatarStyling, avatarStyling)

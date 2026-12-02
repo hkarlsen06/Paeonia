@@ -156,6 +156,7 @@ struct DailyVoicePlaybackView: View {
     var fetch: (UUID) async -> Data? = { await DailyAnswerMediaImageProviderFactory.shared?.imageData(for: $0) }
 
     @Environment(\.dailyAnswerComposerColors) private var colors
+    @Environment(\.threadChatMenu) private var threadChatMenu
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .title) private var iconSize: CGFloat = 40
     @State private var player = DailyVoicePlayer()
@@ -216,6 +217,7 @@ struct DailyVoicePlaybackView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             Button {
+                guard threadChatMenu?.isPresented != true else { return }
                 attempt += 1
             } label: {
                 Text(.dailyChallengeVoiceRetry)
@@ -228,7 +230,10 @@ struct DailyVoicePlaybackView: View {
     }
 
     private var playButton: some View {
-        Button(action: player.togglePlay) {
+        Button {
+            guard threadChatMenu?.isPresented != true else { return }
+            player.togglePlay()
+        } label: {
             Image(systemName: player.isPlaying ? "pause.circle.fill" : "play.circle.fill")
                 .font(.system(size: iconSize))
                 .foregroundStyle(colors.accent)
