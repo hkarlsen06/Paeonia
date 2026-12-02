@@ -2,9 +2,9 @@ import SwiftUI
 
 /// The phone button that calls the partner, in every game's toolbar, on Us and in "Just us". A
 /// tap opens a menu: "Voice call", "Video call", "Ask to talk", "Plan a call" and "Show me as
-/// busy". At night for the partner the menu asks the night question in place: a header with their
-/// time, Voice and Video that ring without the alert, and "Ask to talk at 07:00". So a stray tap
-/// never rings the partner (2026-11-22, the developer's choice). While a call is live a tap opens
+/// busy", so a stray tap never rings the partner (2026-11-22, the developer's choice). At night for
+/// the partner the menu asks the night question in place: a header with their time, Voice and Video
+/// that ring without the alert, and "Ask to talk at 07:00". While a call is live a tap opens
 /// the call screen instead, and the phone fills in green. It fills in too while the person is in a
 /// call the app runs no call for, and a tap then rejoins it.
 struct CallButton: View {
