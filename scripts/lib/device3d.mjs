@@ -1,10 +1,9 @@
 // 3D iPhone and iPad models for the App Store screenshot renderer.
 // WebGL runs on SwiftShader, so reruns match to within a few levels per channel.
 import { readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import path from 'node:path';
+import { threeDir } from './render-deps.mjs';
 
-const threeDir = path.resolve(createRequire(import.meta.url).resolve('three'), '../..');
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.ttf': 'font/ttf', '.otf': 'font/otf' };
 
 // Each device in millimetres. capture is the simulator screenshot size, which is also the App Store

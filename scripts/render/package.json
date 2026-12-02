@@ -1,0 +1,9 @@
+{
+  "name": "paeonia-render",
+  "private": true,
+  "description": "Playwright and three.js for the App Store renderers in scripts/. Install with scripts/ensure-deps scripts/render.",
+  "dependencies": {
+    "playwright": "1.65.1",
+    "three": "0.187.0"
+  }
+}

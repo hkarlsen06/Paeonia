@@ -5,14 +5,14 @@
 // device crosses a panel edge or does not fit under its caption, a headline does not take exactly
 // two lines, or a caption uses a gendered pronoun. The models are in lib/device3d.mjs.
 //
-// Usage: node scripts/render-3d-screenshots.mjs [config.json] [captures-dir] [output-dir] [devices]
+// Usage: bun run screenshots:3d -- [config.json] [captures-dir] [output-dir] [devices]
 // Defaults render every device in the config, Paeonia from ios/ASConnectScreenshots/trial-1/raw into
 // ios/ASConnectScreenshots/trial-1/3d. devices is a comma-separated list such as iPad.
 import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
 import { launch, MODELS, openPage, renderDevices, threeImports } from './lib/device3d.mjs';
+import { chromium } from './lib/render-deps.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const configPath = path.resolve(process.argv[2] ?? path.join(root, 'scripts/assets/app-store/paeonia-3d.json'));

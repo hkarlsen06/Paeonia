@@ -3,9 +3,9 @@
 // colour from, at the iPhone 17 Pro Max screen size. scripts/capture-app-store-screenshots.py says
 // how to set it. The noise keeps the dark gradient from banding.
 //
-// Usage: node scripts/app-store-wallpaper.mjs <output.png>
+// Usage: bun run app-store:wallpaper <output.png>
 import path from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from './lib/render-deps.mjs';
 
 const W = 1320, H = 2868;
 const output = path.resolve(process.argv[2] ?? 'paeonia-wallpaper.png');

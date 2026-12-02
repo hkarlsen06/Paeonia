@@ -8,17 +8,15 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { chromium } from 'playwright';
 import { checkPNG } from './lib/app-store-connect.mjs';
 import { launch, MODELS, threeImports } from './lib/device3d.mjs';
+import { chromium, threeDir } from './lib/render-deps.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const threeDir = path.resolve(createRequire(import.meta.url).resolve('three'), '../..');
 
 const HEADER_SIZE = [3840, 1646];
 const HEADER_SAFE = { x: 1097, y: 493, w: 1646, h: 661 };
