@@ -52,9 +52,11 @@ struct ThreadChatViewOnceViewer: View {
         ZStack {
             tapArea
             media
+                // The picture fits above Save to chat, so the button never covers it.
+                .padding(.bottom, isShowing ? PaeoniaSpacing.compactButtonHeight : 0)
                 .scaleEffect(1 - min(dragOffset / 1_000, 0.15))
                 .offset(y: dragOffset)
-                .ignoresSafeArea()
+                .ignoresSafeArea(edges: [.top, .horizontal])
             controls
                 .opacity(1 - min(dragOffset / Self.closingDistance, 1))
         }
@@ -136,7 +138,7 @@ struct ThreadChatViewOnceViewer: View {
             Spacer()
             if isShowing { saveButton }
         }
-        .padding(PaeoniaSpacing.space16)
+        .padding([.top, .horizontal], PaeoniaSpacing.space16)
     }
 
     private var saveButton: some View {
