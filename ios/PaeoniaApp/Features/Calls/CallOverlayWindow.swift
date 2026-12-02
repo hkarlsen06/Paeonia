@@ -45,6 +45,8 @@ final class CallOverlayWindowController {
                 try? await Task.sleep(for: CallOverlayModel.layerSettles)
                 guard !Task.isCancelled else { return }
                 window.isHidden = true
+                // A finger still on the window when it hid never lifts from it.
+                model.windowTouched(false)
             }
         case .screen:
             // The keyboard sits above every window.
