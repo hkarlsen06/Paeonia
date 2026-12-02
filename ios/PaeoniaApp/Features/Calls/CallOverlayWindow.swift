@@ -8,6 +8,8 @@ import UIKit
 final class CallOverlayWindowController {
     private var window: CallOverlayWindow?
     private var hideTask: Task<Void, Never>?
+    /// The app window's root view, while it hides under the call screen.
+    private weak var hiddenApp: UIView?
 
     func install(_ root: some View, model: CallOverlayModel) {
         guard window == nil,
@@ -23,6 +25,7 @@ final class CallOverlayWindowController {
         window.rootViewController = host
         window.isHidden = true
         self.window = window
+        model.coversAppDidChange = { [weak self] covers in self?.hideApp(covers) }
     }
 
     func show(_ layer: CallOverlayModel.Layer) {
@@ -56,8 +59,23 @@ final class CallOverlayWindowController {
 
     func remove() {
         hideTask?.cancel()
+        window?.model?.coversAppDidChange = nil
+        hideApp(false)
         window?.isHidden = true
         window = nil
+    }
+
+    /// Under the call screen the app's window still goes to the compositor, which walks its layer
+    /// tree on every frame. The root view hides, not the window, so the key window and the status
+    /// bar stay where they are and no view controller hears that it disappeared.
+    private func hideApp(_ hidden: Bool) {
+        if hidden, window?.isHidden == false {
+            hiddenApp = PaeoniaAppWindow.rootViewController?.view
+            hiddenApp?.isHidden = true
+        } else if !hidden {
+            hiddenApp?.isHidden = false
+            hiddenApp = nil
+        }
     }
 }
 

@@ -150,8 +150,13 @@ final class CallOverlayModel {
     /// spring (`PaeoniaMotion.callOverlay`) is still settling at 400 ms.
     static let layerSettles = Duration.milliseconds(700)
     /// The call's own full screen has arrived over the whole app and no finger is on it, so nothing
-    /// of the app shows. The app's screens stop animating meanwhile (`callScreenCoversApp`).
-    private(set) var coversApp = false
+    /// of the app shows. The app's screens stop animating meanwhile (`callScreenCoversApp`), and
+    /// the window controller hides them.
+    private(set) var coversApp = false {
+        didSet { coversAppDidChange?(coversApp) }
+    }
+    /// Hears `coversApp` change in the same change, before any view draws it.
+    @ObservationIgnored var coversAppDidChange: ((Bool) -> Void)?
     @ObservationIgnored private var coverTask: Task<Void, Never>?
     /// A finger is on the window. On the full screen it may drag the screen down over the app.
     @ObservationIgnored private var isTouched = false
