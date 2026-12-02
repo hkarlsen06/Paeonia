@@ -16,7 +16,8 @@ equal within 1 pt. The flashlight button's center is the mute button's, and the 
 hide, with --turned the person's camera group sits along the edge that is the bottom to the person: flip, zoom and
 flashlight share one center line (x) within 1 pt, one group no longer than upright, with equal gaps. The small
 camera (calls.video.local.other) is at least 16 pt from each top button, and upright it leads where the
-flashlight button does.
+flashlight button does. With --turned and the controls shown, the top bar down the screen's side centers on the
+line of the call button at that end of the row (the end button turned left, mute turned right), within 0.5 pt.
 
 --turn-button: the phone's hold differs from the call's, so the rotate-screen button (calls.turnWithPhone) is on
 screen, controls shown or hidden. Shown, it is on the center line of the flip button and the end button within
@@ -465,6 +466,19 @@ def check_turn_button(f, shown, check):
               f"above the call's buttons is {want:.1f}")
 
 
+def check_turned_bar(f, turned, check):
+    """Turned, the top bar runs down the edge that is the top to the person, on the center line of the call button
+    at that end of their row: the end button turned left, the mute button turned right."""
+    bar = [k for k in TOP_BUTTONS if k in f]
+    edge = f.get("calls.end" if turned == "left" else "calls.mute")
+    if not edge or len(bar) < 2 or max(center(f[k], True) for k in bar) - min(center(f[k], True) for k in bar) > 1.0:
+        return  # No call buttons, or the bar lies across the top as upright, with no video filling the screen.
+    for key in bar:
+        check(abs(center(f[key], True) - center(edge, True)) <= 0.5,
+              f"{key}'s center is at {center(f[key], True):.1f}, the call buttons' end at {center(edge, True):.1f}, "
+              "within 0.5 pt")
+
+
 def main():
     args = sys.argv[1:]
     pair = None
@@ -517,6 +531,8 @@ def main():
             elif inset and flip:
                 end, flip_end = inset["x"] + inset["width"], flip["x"] + flip["width"]
                 check(abs(end - flip_end) <= 1.0, f"inset ends at {end:.1f}, flip at {flip_end:.1f}, within 1 pt")
+        if turned and not hidden:
+            check_turned_bar(f, turned, check)
         if turn_button and not hidden:
             check_turn_button(f, True, check)
         elif not turn_button and not hidden:

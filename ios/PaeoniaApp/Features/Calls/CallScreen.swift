@@ -251,7 +251,7 @@ struct CallScreen: View {
             CallScreenStage(
                 engine: center.engine, session: session, order: stageOrder, partnerName: participants.partnerName,
                 partnerPhoto: participants.partnerProfilePhotoAssetID, makesRoomForControls: makesRoomForControls,
-                controlsHeight: marginControlsHeight, makesRoomForTitle: isTurnedHUD, kept: kept, safeArea: safeArea,
+                controlsHeight: marginControlsHeight, title: turnedTitle, kept: kept, safeArea: safeArea,
                 turn: turn, corner: cornerBinding, sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,
                 bringForward: bringForward, zoom: center.backCamera?.zoom, onPinch: pinchChanged,
@@ -705,12 +705,24 @@ extension CallScreen {
 
     /// Where the turned top edge's row may run, on screen (`CallTurnedHUD`). It starts where the previews
     /// do under the chevron's row, and ends where the upright pill's row is, so the turn button keeps its
-    /// spot through a turn.
+    /// spot through a turn. Its buttons center on the line of the call button at that end of the row.
     private func turnedTitleMargins(controlsHeight: CGFloat) -> EdgeInsets {
         let shown = CallStageLayout.margins(safeArea: safeArea, controlsHeight: controlsHeight)
+        let inset = turnedTitleInset
         return EdgeInsets(
-            top: shown.top, leading: shown.leading, bottom: shown.bottom - PresencePlacePill.tapMargin,
-            trailing: shown.trailing)
+            top: shown.top, leading: turn == .right ? inset : shown.leading,
+            bottom: shown.bottom - PresencePlacePill.tapMargin, trailing: turn == .left ? inset : shown.trailing)
+    }
+
+    /// How far in from the screen's side the turned top bar starts, so its buttons center on the line of the call
+    /// button at that end of the row: the row is centered, and each button centers in a fifth of it.
+    private var turnedTitleInset: CGFloat {
+        guard bottomWidth > 0 else { return PaeoniaSpacing.screenHorizontalPadding }
+        return (screenSize.width - bottomWidth) / 2 + bottomWidth / 10 - PaeoniaSpacing.compactButtonHeight / 2
+    }
+
+    private var turnedTitle: CallStageLayout.TurnedTitle? {
+        isTurnedHUD ? CallStageLayout.TurnedTitle(turn: turn, inset: turnedTitleInset) : nil
     }
 }
 

@@ -16,7 +16,7 @@ struct CallScreenStage: View {
     /// (`CallStageLayout.margins`).
     let controlsHeight: CGFloat
     /// The edge that is the top on a phone on its side holds the top bar, so the previews keep out of it.
-    let makesRoomForTitle: Bool
+    let title: CallStageLayout.TurnedTitle?
     /// What stays while the controls hide, so the previews keep out of its way.
     let kept: CallKept
     /// The window's safe area, measured outside the stage.
@@ -75,6 +75,6 @@ struct CallScreenStage: View {
         }
         return CallStageLayout.margins(
             safeArea: insets, controlsHeight: controlsHeight,
-            titleTurn: makesRoomForTitle ? turn : .none)
+            title: title)
     }
 }

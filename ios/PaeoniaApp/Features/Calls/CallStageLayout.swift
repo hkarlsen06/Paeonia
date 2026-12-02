@@ -86,25 +86,33 @@ nonisolated struct CallStageLayout {
     /// `controlsHeight`, the height of the controls' stack with the person's camera row, which sits
     /// `CallScreen.bottomPadding` above the bottom of the safe area, they leave room for the chevron's row and the
     /// controls. With nil, as while the controls are hidden, they leave none. The pill that stays while they hide
-    /// sits on the bottom edge too (`CallPlacePillPlacement`). On a phone held as `titleTurn`, they also leave the
-    /// row along the edge that is the top to the person, which holds the top bar (`CallScreen`). The photo and the
+    /// sits on the bottom edge too (`CallPlacePillPlacement`). With `title`, a phone on its side holds the top bar
+    /// along the edge that is the top to the person (`CallScreen`), and they also leave its row. The photo and the
     /// zoom slider that stay while the controls hide have `CallHiddenCorners.margins`.
     static func margins(
-        safeArea insets: EdgeInsets, controlsHeight: CGFloat?, titleTurn: CallTurn = .none
+        safeArea insets: EdgeInsets, controlsHeight: CGFloat?, title: TurnedTitle? = nil
     ) -> EdgeInsets {
         let topBar = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space16
         let controls = controlsHeight.map { $0 + CallScreen.bottomPadding + PaeoniaSpacing.space16 }
+        let side = (
+            leading: insets.leading + PaeoniaSpacing.screenHorizontalPadding,
+            trailing: insets.trailing + PaeoniaSpacing.screenHorizontalPadding)
         // The turned top bar keeps what sits under it as far off as the upright one does.
-        let title = topBar
+        let titleRoom = title.map { $0.inset + topBar }
         return EdgeInsets(
             // Turned, the top bar runs along another edge, so the screen's top keeps only the safe area.
-            top: insets.top + (controlsHeight == nil || titleTurn.isSideways ? PaeoniaSpacing.space8 : topBar),
-            leading: insets.leading + PaeoniaSpacing.screenHorizontalPadding
-                + (titleTurn == .right ? title : 0),
+            top: insets.top + (controlsHeight == nil || title != nil ? PaeoniaSpacing.space8 : topBar),
+            leading: title?.turn == .right ? titleRoom ?? side.leading : side.leading,
             bottom: insets.bottom + (controls ?? PaeoniaSpacing.space24),
-            trailing: insets.trailing + PaeoniaSpacing.screenHorizontalPadding
-                + (titleTurn == .left ? title : 0)
+            trailing: title?.turn == .left ? titleRoom ?? side.trailing : side.trailing
         )
+    }
+
+    /// The top bar of a phone on its side, which runs down the screen's side that is the top to the person,
+    /// `inset` in from it.
+    struct TurnedTitle: Equatable {
+        let turn: CallTurn
+        let inset: CGFloat
     }
 
     /// `frame` is where the videos show on screen, `margins` the room around the previews and a fitted
