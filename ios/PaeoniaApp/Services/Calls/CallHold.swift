@@ -258,8 +258,8 @@ final class CallHoldSensor {
     }
 
     /// Offers the turn once gravity has held the phone clearly on its side, or clearly upright,
-    /// another way than iOS for a second, and takes the offer back after a few seconds. It comes
-    /// again only after the phone was back the way iOS has it.
+    /// another way than iOS for a second, and keeps offering it while the phone stays that way, controls shown
+    /// or hidden, or the button would be gone just when the person looks for it.
     private func updateOffer(isInBackground: Bool) {
         // Once offered, the offer stays while gravity's steadier hold agrees, so a tilt doesn't end it.
         let held = offered != nil && gravity.hold == offered ? offered : gravity.clearHold
@@ -285,9 +285,6 @@ final class CallHoldSensor {
             try? await Task.sleep(for: delay)
             guard let self, !Task.isCancelled, let offered else { return }
             choice = CallTurnChoice(turn: Self.turn(for: offered), turnsBack: isFollowingGravity)
-            try? await Task.sleep(for: .seconds(5))
-            guard !Task.isCancelled else { return }
-            choice = nil
         }
     }
 
