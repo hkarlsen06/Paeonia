@@ -126,17 +126,30 @@ nonisolated enum PaeoniaClerk {
         }
     }
 
+    /// Clerk could not say who is signed in, for example offline.
+    struct ClerkNotLoaded: Error {}
+
     /// Signs a widget refresh in, or returns nil when nobody is signed in. Loading Clerk reads
     /// its keychain items and calls Clerk for its environment and client, so a saved token with
     /// time left goes first. Before the first unlock neither can be read, and Clerk reports
-    /// nobody signed in.
+    /// nobody signed in. Throws `ClerkNotLoaded` when Clerk has not heard from its server within
+    /// `loadedAccountID`'s wait, since that says nothing about who is signed in.
     @MainActor
-    static func signInForRefresh(now: Date = .now) -> RefreshSignIn? {
+    static func signInForRefresh(now: Date = .now) async throws -> RefreshSignIn? {
         if let sessionID = RefreshSignIn.sessionWithTimeLeft(in: ConvexTokenStore.reloaded(), now: now) {
             useToken(ofSession: sessionID)
             return .savedToken(sessionID: sessionID)
         }
-        guard configureIfPossible(), currentAccountID() != nil else {
+        guard configureIfPossible() else {
+            return nil
+        }
+        // Clerk shares only its device token between the app and the widget. Each process keeps
+        // its own copy of the session, so a widget process may have none until Clerk answers
+        // `GET client`, and then only waiting tells signed out from not loaded yet.
+        if currentAccountID() == nil, await loadedAccountID() == nil {
+            guard hasLoaded else {
+                throw ClerkNotLoaded()
+            }
             return nil
         }
         return .clerk

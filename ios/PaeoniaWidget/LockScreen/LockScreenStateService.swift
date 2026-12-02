@@ -73,7 +73,7 @@ enum LockScreenStateService {
         guard PaeoniaClerk.publishableKey() != nil else {
             throw RefreshError.missingConfiguration
         }
-        guard let signIn = PaeoniaClerk.signInForRefresh() else {
+        guard let signIn = try await PaeoniaClerk.signInForRefresh() else {
             // Nobody is signed in, so nothing private may stay on the Lock Screen.
             removeCache()
             throw RefreshError.notSignedIn

@@ -51,7 +51,7 @@ enum PaeoniaWidgetRefreshService {
         guard PaeoniaClerk.publishableKey() != nil else {
             throw RefreshError.missingConfiguration
         }
-        guard let signIn = PaeoniaClerk.signInForRefresh() else {
+        guard let signIn = try await PaeoniaClerk.signInForRefresh() else {
             throw RefreshError.notSignedIn
         }
         let epoch = WidgetRefreshEpoch(signIn: signIn)

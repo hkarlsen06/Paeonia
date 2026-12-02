@@ -50,7 +50,7 @@ enum PhotoWidgetRefreshService {
         guard PaeoniaClerk.publishableKey() != nil else {
             throw RefreshError.missingConfiguration
         }
-        guard let signIn = PaeoniaClerk.signInForRefresh() else {
+        guard let signIn = try await PaeoniaClerk.signInForRefresh() else {
             removeFiles()
             throw RefreshError.notSignedIn
         }
