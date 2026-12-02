@@ -264,7 +264,7 @@ nonisolated enum CallCameraState: Equatable, Sendable {
 /// What one of the partner's camera lanes shows here.
 nonisolated struct CallPicture: Equatable, Sendable {
     /// The width of the lane's video over its height, as their phone is held. Nil until the first
-    /// frame arrives. The bubble takes this shape, so it shows the whole picture.
+    /// frame arrives.
     var aspectRatio: CGFloat?
     /// The lane sends, but no new frame has arrived for a moment, so the last one would stand
     /// still. The screens show it blurred instead.

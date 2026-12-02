@@ -280,6 +280,35 @@ struct CallStripShapeTests {
     }
 }
 
+/// The bubble and Picture in Picture show a camera in the crop every other view of it shows, never its
+/// whole frame.
+@MainActor
+struct CallSmallViewShapeTests {
+    /// Robin holds the phone upright and sends both cameras, each as a whole 9:16 frame.
+    @Test func theBubbleShowsTheMainOfBothCamerasInItsThreeByFourPicture() {
+        var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
+        session.partnerCameras = CallCameraSending(states: CallByLane(repeating: .on), main: .first)
+        session.partnerPictures = CallByLane(repeating: CallPicture(aspectRatio: 9.0 / 16))
+
+        let size = CallBubble.videoSize(for: session)
+
+        #expect(abs(size.width / size.height - 3.0 / 4) < 0.001)
+    }
+
+    /// This person sends both cameras, so Robin's lone camera shows in the strip this screen asked for.
+    @Test func pictureInPictureShowsALoneCameraBesideThisPersonsPairInTheStrip() {
+        var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
+        session.partnerCameras = .oneCamera(.on)
+        session.partnerPictures.first.aspectRatio = 9.0 / 16
+        session.localCameras.sending = CallCameraSending(states: CallByLane(repeating: .on), main: .first)
+        session.stripShape = 1.22
+
+        let content = CallPictureInPicture.Content.camera(of: session)
+
+        #expect(content.cameraAspectRatio == 1.22)
+    }
+}
+
 struct CallDisplayCornerTests {
     private static let screen = CGRect(x: 0, y: 0, width: 402, height: 874)
     private static let display = CallDisplayCorner.radius(of: screen.size)

@@ -302,9 +302,6 @@ extension CallEngine: CallEngineActions {
         let lane = partnerCameraFeeds.mainLane
         guard run === self.run, let center, center.session?.partnerMainLane != lane else { return }
         center.session?.partnerMainLane = lane
-        if partnerCameraFeeds.main.frameSize != .zero {
-            pictureInPicture.setVideoSize(partnerCameraFeeds.main.frameSize, of: .partner)
-        }
         updatePictureInPicture()
         noteSleepCamera(in: run)
     }
@@ -329,9 +326,6 @@ extension CallEngine: CallEngineActions {
     /// resolution in the same shape changes nothing on screen.
     func partnerVideoSizeChanged(_ size: CGSize, on lane: CallCameraLane) {
         CallCameraTrace.shared.mark("the partner's \(lane) lane showed \(Int(size.width))x\(Int(size.height))")
-        if lane == partnerCameraFeeds.mainLane {
-            pictureInPicture.setVideoSize(size, of: .partner)
-        }
         guard let ratio = Self.aspectRatio(size, unlike: center?.session?.partnerPictures[lane].aspectRatio) else {
             return
         }
@@ -375,9 +369,7 @@ extension CallEngine: CallEngineActions {
             .screen
         } else if session.partnerMainCamera == .on
             || (session.partnerMainCamera == .paused && partnerCameraFeeds.main.hasFrame) {
-            .camera(
-                shownCameras.arrangement(of: .partner),
-                shapes: CallByLane { shownCameras.layoutAspectRatio(of: .partner($0), sideways: false) })
+            .camera(of: shownCameras)
         } else {
             .photo
         }

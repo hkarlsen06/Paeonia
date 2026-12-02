@@ -28,6 +28,22 @@ final class CallPictureInPicture {
         fileprivate var showsBothCameras: Bool {
             if case let .camera(arrangement, _) = self { !arrangement.isWhole } else { false }
         }
+
+        /// The partner's cameras as `session` arranges them.
+        static func camera(of session: CallSession) -> Self {
+            .camera(
+                session.arrangement(of: .partner),
+                shapes: CallByLane { session.layoutAspectRatio(of: .partner($0), sideways: false) })
+        }
+
+        /// The window's shape while it shows the partner's cameras: each picture in the shape the call screen
+        /// gives it, and both cameras in the tall shape of their two pictures, one above the other.
+        var cameraAspectRatio: CGFloat? {
+            guard case let .camera(arrangement, shapes) = self else { return nil }
+            return arrangement.previewAspectRatio(sideways: false) {
+                CallPartnerCamerasView.ratio(of: $0, shapes: shapes)
+            }
+        }
     }
 
     private let contentController = AVPictureInPictureVideoCallViewController()
@@ -44,8 +60,8 @@ final class CallPictureInPicture {
     private let pauseCover = CallPictureInPicture.makePauseCover()
     private var isCameraPaused = false
     private var shown = Content.camera(.whole(.partner(.first)), shapes: CallByLane(repeating: 1))
-    /// The upright size of each one's latest frame.
-    private var videoSizes: [CallVideoSource: CGSize] = [:]
+    /// The upright size of the partner's shared screen's latest frame.
+    private var screenSize: CGSize?
     /// Every view showing the partner's video or screen, such as the call screen's and the bubble's,
     /// with the lane of a view that shows only one.
     private var partnerViews: [WeakView] = []
@@ -126,10 +142,10 @@ final class CallPictureInPicture {
         return cover
     }
 
-    /// The upright size of the partner's frames, which Picture in Picture's window takes while it
-    /// shows them.
-    func setVideoSize(_ size: CGSize, of source: CallVideoSource) {
-        videoSizes[source] = size
+    /// The upright size of the partner's shared screen, which Picture in Picture's window takes while
+    /// it shows it.
+    func setScreenSize(_ size: CGSize) {
+        screenSize = size
         contentController.preferredContentSize = contentSize
     }
 
@@ -152,21 +168,14 @@ final class CallPictureInPicture {
         update()
     }
 
-    /// The shape of the video shown, or an upright phone's while the photo shows or before the
-    /// video's first frame. Both cameras make the tall shape of their two pictures, one above the other.
-    /// iOS never starts Picture in Picture with no size, which kept a camera paused before its
-    /// first frame from ever opening one (2026-11-30).
+    /// The shape of the video shown (`Content.cameraAspectRatio`), or an upright phone's while the photo
+    /// shows or before the shared screen's first frame. iOS never starts Picture in Picture with no size,
+    /// which kept a camera paused before its first frame from ever opening one (2026-11-30).
     private var contentSize: CGSize {
-        switch shown {
-        case let .camera(arrangement, shapes) where !arrangement.isWhole:
-            let ratio = arrangement.previewAspectRatio(sideways: false) {
-                CallPartnerCamerasView.ratio(of: $0, shapes: shapes)
-            }
+        if let ratio = shown.cameraAspectRatio {
             return CGSize(width: Self.uprightPhone.width, height: Self.uprightPhone.width / ratio)
-        case .camera: return videoSizes[.partner] ?? Self.uprightPhone
-        case .screen: return videoSizes[.partnerScreen] ?? Self.uprightPhone
-        case .photo: return Self.uprightPhone
         }
+        return shown == .screen ? screenSize ?? Self.uprightPhone : Self.uprightPhone
     }
 
     private static let uprightPhone = CGSize(width: 720, height: 1_280)

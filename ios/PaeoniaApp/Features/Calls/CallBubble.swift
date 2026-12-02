@@ -18,11 +18,12 @@ struct CallBubble: View {
     /// Opens the full call screen.
     var open: () -> Void = {}
 
-    /// The video before a pinch, in the shape of the partner's picture so none of it is cut off.
-    /// Every shape covers the same area as a 104 by 148 point bubble.
+    /// The video before a pinch, in the shape every view of the partner's main camera shows it in
+    /// (`CallSession.layoutAspectRatio`), so it cuts off no more than the stage does. Every shape covers
+    /// the same area as a 104 by 148 point bubble.
     static func videoSize(for session: CallSession) -> CGSize {
         let area: CGFloat = 104 * 148
-        let ratio = session.partnerMainPicture.aspectRatio ?? 104 / 148
+        let ratio = session.layoutAspectRatio(of: .partner(session.partnerMainLane), sideways: false)
         return CGSize(width: (area * ratio).squareRoot(), height: (area / ratio).squareRoot())
     }
 
