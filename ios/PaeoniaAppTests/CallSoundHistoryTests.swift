@@ -20,7 +20,7 @@ struct CallSoundHistoryTests {
         var mute = CallMicrophoneMute()
         mute.set(true, at: 10.03)
         mute.set(false, at: 10.07)
-        try add(0.5, seconds: 0.1, from: .ownVoice, endingAt: 10.1) { mute.isHeard(at: $0) ? 1 : 0 }
+        try add(0.5, seconds: 0.1, from: .ownVoice, endingAt: 10.1, heard: mute.heard)
 
         let piece = try #require(history.piece(from: 10, to: 10.1))
 
@@ -46,7 +46,7 @@ struct CallSoundHistoryTests {
         seconds: TimeInterval,
         from side: CallSoundHistory.Side,
         endingAt end: TimeInterval,
-        level: ((TimeInterval) -> Float)? = nil
+        heard: Range<TimeInterval>? = nil
     ) throws {
         let format = try #require(CallSoundHistory.format)
         let frames = AVAudioFrameCount(seconds * CallSoundHistory.sampleRate)
@@ -54,6 +54,6 @@ struct CallSoundHistoryTests {
         buffer.frameLength = frames
         let channel = try #require(buffer.floatChannelData?[0])
         channel.update(repeating: value, count: Int(frames))
-        history.add(buffer, from: side, at: end, level: level)
+        history.add(buffer, from: side, at: end, heard: heard)
     }
 }

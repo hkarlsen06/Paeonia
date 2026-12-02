@@ -1,3 +1,4 @@
+import Accelerate
 import AVFoundation
 import os
 @preconcurrency import LiveKitWebRTC
@@ -7,7 +8,7 @@ import os
 /// plays it, and this person's voice and shared screen as they are sent, so a muted microphone is
 /// silent here too.
 ///
-/// Each side is one run of samples whose last sample is the time its newest piece ends. A gap,
+/// Each side keeps its newest samples, the last of them at the time its newest piece ends. A gap,
 /// such as while the engine restarts, becomes silence. The partner's sound arrives as the remote
 /// audio track's renderer, on WebRTC's playback thread, so that thread never waits on mixing.
 nonisolated final class CallSoundHistory: NSObject, LKRTCAudioRenderer, @unchecked Sendable {
@@ -49,53 +50,152 @@ nonisolated final class CallSoundHistory: NSObject, LKRTCAudioRenderer, @uncheck
         }
     }
 
-    private struct Run {
-        var samples: [Float] = []
+    /// A side's newest samples in fixed storage that wraps around, so adding writes only the new
+    /// samples and never moves the history.
+    private struct Ring {
+        private var storage: [Float] = []
+        /// Every sample added since the ring was made. The newest is at `(written - 1) % capacity`.
+        private(set) var written = 0
+        /// When the newest sample ends.
         var end: TimeInterval = 0
+
+        private var kept: Int { min(written, capacity) }
+
+        mutating func append(_ samples: UnsafeBufferPointer<Float>, scaledBy volume: Float) {
+            write(samples.count) { chunk, range in
+                vDSP.multiply(volume, UnsafeBufferPointer(rebasing: samples[range]), result: &chunk)
+            }
+        }
+
+        mutating func appendSilence(_ count: Int) {
+            write(count) { chunk, _ in chunk.update(repeating: 0) }
+        }
+
+        /// The kept samples from `start`, up to `count` of them, and where they begin among those
+        /// `count`. Nil when none are kept in that time.
+        func part(from start: TimeInterval, count: Int) -> (offset: Int, samples: [Float])? {
+            let first = Int(((start - end) * sampleRate).rounded()) + kept
+            let (lower, upper) = (max(0, -first), min(count, kept - first))
+            guard lower < upper else { return nil }
+            let oldest = (written - kept + first + lower) % capacity
+            let head = min(upper - lower, capacity - oldest)
+            return (lower, Array(storage[oldest..<(oldest + head)]) + storage[0..<(upper - lower - head)])
+        }
+
+        /// `fill` puts the new samples in `range` into `chunk`. Only the newest `capacity` stay.
+        private mutating func write(
+            _ count: Int,
+            _ fill: (_ chunk: inout UnsafeMutableBufferPointer<Float>, _ range: Range<Int>) -> Void
+        ) {
+            guard count > 0 else { return }
+            if storage.isEmpty {
+                storage = [Float](repeating: 0, count: capacity)
+            }
+            var next = max(0, count - capacity)
+            written += next
+            storage.withUnsafeMutableBufferPointer { storage in
+                while next < count {
+                    let position = written % capacity
+                    let length = min(count - next, capacity - position)
+                    var chunk = UnsafeMutableBufferPointer(rebasing: storage[position..<(position + length)])
+                    fill(&chunk, next..<(next + length))
+                    next += length
+                    written += length
+                }
+            }
+        }
     }
 
-    private let runs = OSAllocatedUnfairLock(initialState: [Side: Run]())
-    /// Each side has one thread that adds to it, so its converter never waits on another side.
-    private let converters = Dictionary(uniqueKeysWithValues: Side.allCases.map {
-        ($0, OSAllocatedUnfairLock<AVAudioConverter?>(uncheckedState: nil))
-    })
+    /// What one side's thread uses to read its buffers, so it never allocates for them.
+    private struct Intake {
+        var converter: AVAudioConverter?
+        var converted: AVAudioPCMBuffer?
+
+        /// `buffer` as mono samples at `sampleRate`, valid until the next call.
+        mutating func samples(of buffer: AVAudioPCMBuffer) -> UnsafeBufferPointer<Float>? {
+            guard let format, buffer.frameLength > 0 else { return nil }
+            let source = buffer.format
+            if source.commonFormat == .pcmFormatFloat32, source.channelCount == 1, source.sampleRate == sampleRate,
+               let channel = buffer.floatChannelData?[0] {
+                converter = nil
+                return UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength))
+            }
+            if converter?.inputFormat != source {
+                converter = AVAudioConverter(from: source, to: format)
+            }
+            let frames = AVAudioFrameCount((Double(buffer.frameLength) * sampleRate / source.sampleRate).rounded(.up))
+            // A bigger buffer would take more of what the converter holds back.
+            if converted?.frameCapacity != frames {
+                converted = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames)
+            }
+            guard let converter, let converted else { return nil }
+            var isConsumed = false
+            let status = converter.convert(to: converted, error: nil) { _, inputStatus in
+                if isConsumed {
+                    inputStatus.pointee = .noDataNow
+                    return nil
+                }
+                isConsumed = true
+                inputStatus.pointee = .haveData
+                return buffer
+            }
+            guard status != .error, let channel = converted.floatChannelData?[0] else { return nil }
+            return UnsafeBufferPointer(start: channel, count: Int(converted.frameLength))
+        }
+    }
+
+    private struct Track {
+        /// Only the side's own thread uses it.
+        let intake = OSAllocatedUnfairLock(uncheckedState: Intake())
+        let ring = OSAllocatedUnfairLock(initialState: Ring())
+    }
+
+    /// Each side has its own locks, so one side's thread never waits on another's, and only
+    /// copies run under a ring's lock.
+    private let tracks = Dictionary(uniqueKeysWithValues: Side.allCases.map { ($0, Track()) })
 
     func render(pcmBuffer: AVAudioPCMBuffer) {
         add(pcmBuffer, from: .partner)
     }
 
-    /// `time` is when the piece ends. `level` is how loud the partner heard the sound at a time,
-    /// such as 0 while muted.
+    /// `time` is when the piece ends. `volume` is how loud the partner heard it, and outside
+    /// `heard` they heard nothing, such as while muted.
     func add(
         _ buffer: AVAudioPCMBuffer,
         from side: Side,
         at time: TimeInterval = ProcessInfo.processInfo.systemUptime,
-        level: ((TimeInterval) -> Float)? = nil
+        volume: Float = 1,
+        heard: Range<TimeInterval>? = nil
     ) {
-        guard var samples = converters[side]?.withLockUnchecked({ Self.converted(buffer, with: &$0) }),
-              !samples.isEmpty
-        else { return }
-        let start = time - Double(samples.count) / Self.sampleRate
-        if let level {
-            for index in samples.indices {
-                samples[index] *= level(start + Double(index) / Self.sampleRate)
+        guard let track = tracks[side] else { return }
+        track.intake.withLockUnchecked { intake in
+            guard let samples = intake.samples(of: buffer), !samples.isEmpty else { return }
+            let start = time - Double(samples.count) / Self.sampleRate
+            let heardSamples = heard.map { Self.indices($0, of: samples.count, from: start) } ?? samples.indices
+            track.ring.withLockUnchecked { ring in
+                if ring.written > 0, start - ring.end > side.longestGap {
+                    ring.appendSilence(min(Int(((start - ring.end) * Self.sampleRate).rounded()), Self.capacity))
+                }
+                ring.appendSilence(heardSamples.lowerBound)
+                ring.append(UnsafeBufferPointer(rebasing: samples[heardSamples]), scaledBy: volume)
+                ring.appendSilence(samples.count - heardSamples.upperBound)
+                ring.end = time
             }
         }
-        let piece = samples
-        runs.withLock { runs in
-            var run = runs[side] ?? Run()
-            if !run.samples.isEmpty, start - run.end > side.longestGap {
-                let silence = min(Int(((start - run.end) * Self.sampleRate).rounded()), Self.capacity)
-                run.samples.append(contentsOf: repeatElement(0, count: silence))
-            }
-            run.samples.append(contentsOf: piece)
-            // A second at a time, so the audio threads seldom move the samples.
-            if run.samples.count > Self.capacity + Int(Self.sampleRate) {
-                run.samples.removeFirst(run.samples.count - Self.capacity)
-            }
-            run.end = time
-            runs[side] = run
+    }
+
+    /// Which of `count` samples from `start` have their time in `times`.
+    private static func indices(_ times: Range<TimeInterval>, of count: Int, from start: TimeInterval) -> Range<Int> {
+        func first(atOrAfter time: TimeInterval) -> Int {
+            let isReached = { (index: Int) in start + Double(index) / sampleRate >= time }
+            var index = Int(min(max(((time - start) * sampleRate).rounded(.up), 0), Double(count)))
+            // The estimate can be a sample off in floating point, so each sample's own time decides.
+            while index > 0, isReached(index - 1) { index -= 1 }
+            while index < count, !isReached(index) { index += 1 }
+            return index
         }
+        let lower = first(atOrAfter: times.lowerBound)
+        return lower..<max(lower, first(atOrAfter: times.upperBound))
     }
 
     /// All sides mixed, from `start` up to `end`, with silence where a side has none. Nil when
@@ -103,14 +203,8 @@ nonisolated final class CallSoundHistory: NSObject, LKRTCAudioRenderer, @uncheck
     func piece(from start: TimeInterval, to end: TimeInterval) -> Piece? {
         let count = Int(((end - start) * Self.sampleRate).rounded())
         guard count > 0 else { return nil }
-        // Only the copy runs under the lock, which the audio threads wait on.
-        let parts = runs.withLock { runs in
-            runs.values.compactMap { run -> (offset: Int, samples: [Float])? in
-                let first = Int(((start - run.end) * Self.sampleRate).rounded()) + run.samples.count
-                let (lower, upper) = (max(0, -first), min(count, run.samples.count - first))
-                guard lower < upper else { return nil }
-                return (lower, Array(run.samples[(first + lower)..<(first + upper)]))
-            }
+        let parts = Side.allCases.compactMap { side in
+            tracks[side]?.ring.withLock { $0.part(from: start, count: count) }
         }
         guard !parts.isEmpty else { return nil }
         var mixed = [Float](repeating: 0, count: count)
@@ -124,7 +218,9 @@ nonisolated final class CallSoundHistory: NSObject, LKRTCAudioRenderer, @uncheck
 
     /// Forgets the sound, such as when a call ends.
     func clear() {
-        runs.withLock { $0 = [:] }
+        for track in tracks.values {
+            track.ring.withLock { $0 = Ring() }
+        }
     }
 
     private static let capacity = Int(span * sampleRate)
@@ -137,29 +233,5 @@ nonisolated final class CallSoundHistory: NSObject, LKRTCAudioRenderer, @uncheck
         guard size > knee else { return sample }
         let bent = knee + (1 - knee) * Float(tanh(Double((size - knee) / (1 - knee))))
         return sample < 0 ? -bent : bent
-    }
-
-    /// `buffer` as mono samples at `sampleRate`.
-    private static func converted(_ buffer: AVAudioPCMBuffer, with converter: inout AVAudioConverter?) -> [Float]? {
-        guard let format, buffer.frameLength > 0 else { return nil }
-        if converter?.inputFormat != buffer.format {
-            converter = AVAudioConverter(from: buffer.format, to: format)
-        }
-        guard let converter else { return nil }
-        let frames = Double(buffer.frameLength) * sampleRate / buffer.format.sampleRate
-        let capacity = AVAudioFrameCount(frames.rounded(.up))
-        guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return nil }
-        var isConsumed = false
-        let status = converter.convert(to: output, error: nil) { _, inputStatus in
-            if isConsumed {
-                inputStatus.pointee = .noDataNow
-                return nil
-            }
-            isConsumed = true
-            inputStatus.pointee = .haveData
-            return buffer
-        }
-        guard status != .error, let channel = output.floatChannelData?[0] else { return nil }
-        return Array(UnsafeBufferPointer(start: channel, count: Int(output.frameLength)))
     }
 }

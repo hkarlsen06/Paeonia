@@ -121,9 +121,11 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
         Self.keep(microphone, as: .ownVoice) { mute.withLock { $0 } }
     }
 
-    /// Runs under `lock`. The shared screen's sound goes into `CallSoundHistory` as loud as the
-    /// partner hears it under the voice. The player's volume applies after the tap.
+    /// Runs under `lock`. While a share plays its sound, the sound goes into `CallSoundHistory` as
+    /// loud as the partner hears it under the voice. The player's volume applies after the tap.
+    /// Without a share the tap would take the audio thread's time for silence.
     private func keepScreenSound() {
+        guard player.isPlaying else { return player.removeTap(onBus: 0) }
         Self.keep(player, as: .ownScreen, volume: Self.volume)
     }
 
@@ -142,10 +144,7 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
                 let end = when.isHostTimeValid
                     ? AVAudioTime.seconds(forHostTime: when.hostTime) + length
                     : ProcessInfo.processInfo.systemUptime
-                let mute = mute?()
-                CallSoundHistory.shared.add(buffer, from: side, at: end) { time in
-                    mute?.isHeard(at: time) == false ? 0 : volume
-                }
+                CallSoundHistory.shared.add(buffer, from: side, at: end, volume: volume, heard: mute?().heard)
             }
         } catch {
             CallAudio.log.error("""
@@ -193,6 +192,7 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
             guard !player.isPlaying else { return }
             do {
                 try player.playAudio()
+                keepScreenSound()
             } catch {
                 CallAudio.log.error("screen sound did not start: \(error.localizedDescription, privacy: .public)")
             }
@@ -203,6 +203,7 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
     func stop() {
         lock.withLock {
             player.stop()
+            player.removeTap(onBus: 0)
             queuedFrames.store(0, ordering: .relaxed)
         }
     }
@@ -257,9 +258,9 @@ nonisolated struct CallMicrophoneMute: Sendable {
         if isMuted { mutedAt = time } else { unmutedAt = time }
     }
 
-    /// Everything before the latest unmute counts as muted, so a mute and unmute within one piece
-    /// never keeps what was said while muted.
-    func isHeard(at time: TimeInterval) -> Bool {
-        time >= unmutedAt && !(isMuted && time >= mutedAt)
+    /// When what is said is heard. Everything before the latest unmute counts as muted, so a mute
+    /// and unmute within one piece never keeps what was said while muted.
+    var heard: Range<TimeInterval> {
+        unmutedAt..<(isMuted ? max(mutedAt, unmutedAt) : .infinity)
     }
 }
