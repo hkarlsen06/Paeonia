@@ -65,6 +65,8 @@ struct CallNotices: View {
                 }
                 partnerNotices
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("calls.notices")
         }
     }
 

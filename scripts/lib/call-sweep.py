@@ -20,6 +20,11 @@ AXES = {
     "controls": ["shown", "hidden"],
     "place": ["place", "none", "turn"],
 }
+# Cases beyond the matrix, each over every hold and both control states with this person's front or back camera:
+# their own screen shared, so its notice shows, Robin's screen shared, with and without its turn button, and the
+# previews tucked away.
+EXTRAS = {"own": ["front", "back"], "partner": ["front"], "hold": AXES["hold"], "controls": AXES["controls"],
+          "place": ["share", "screen", "screen-turn", "tucked"]}
 # The picture that is big: as the case opens, or after a tap on the preview.
 BIG = ["first", "tapped"]
 PICTURES = ("calls.video.local", "calls.video.partner", "calls.video.partner.other", "calls.video.local.other",
@@ -33,14 +38,14 @@ def case_id(values):
 
 
 def full_matrix():
-    return [case_id(v) for v in itertools.product(*AXES.values())]
+    return [case_id(v) for axes in (AXES, EXTRAS) for v in itertools.product(*axes.values())]
 
 
-def pairwise():
+def pairwise(axes):
     """A few cases that hold every pair of values of two axes, picked greedily from the full matrix."""
-    names = list(AXES)
-    cases = [dict(zip(names, v)) for v in itertools.product(*AXES.values())]
-    uncovered = {(a, x, b, y) for a, b in itertools.combinations(names, 2) for x in AXES[a] for y in AXES[b]}
+    names = list(axes)
+    cases = [dict(zip(names, v)) for v in itertools.product(*axes.values())]
+    uncovered = {(a, x, b, y) for a, b in itertools.combinations(names, 2) for x in axes[a] for y in axes[b]}
     picked = []
     while uncovered:
         best = max(cases, key=lambda c: sum((a, c[a], b, c[b]) in uncovered
@@ -284,7 +289,7 @@ def sweep_case(device, case, out, settle, fail_for):
     parts = dict(zip(AXES, case.split(".")))
     hold = parts["hold"]
     # The rotate-screen button applies while the phone's hold differs from the call's, and only over a video.
-    turn_button = parts["place"] == "turn" and (parts["own"] != "off" or parts["partner"] != "off")
+    turn_button = parts["place"] in ("turn", "screen-turn") and (parts["own"] != "off" or parts["partner"] != "off")
     folder = os.path.join(out, "cases", case)
     os.makedirs(folder, exist_ok=True)
     device.show(case)
@@ -375,7 +380,7 @@ def main():
     parser.add_argument("--shard", help="i/n: only every n-th case from the i-th, for n sweeps on n simulators")
     parser.add_argument("--out", help="the output folder, for sweeps that run side by side")
     args = parser.parse_args()
-    cases = args.case or (pairwise() if args.quick else full_matrix())
+    cases = args.case or (pairwise(AXES) + pairwise(EXTRAS) if args.quick else full_matrix())
     if args.shard:
         index, count = map(int, args.shard.split("/"))
         cases = cases[index::count]

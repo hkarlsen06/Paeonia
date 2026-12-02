@@ -16,7 +16,9 @@
   /// A case is `<own>.<partner>.<hold>.<controls>.<extra>`, such as `both-back.off.left.hidden.place`. The extra is
   /// the partner's place, nothing, or the rotate-screen button with the place too, as the most crowded screen. The
   /// button applies while the phone's hold differs from the call's: the offer to turn when the call is upright,
-  /// "turn back" when it follows the phone.
+  /// "turn back" when it follows the phone. The rest add the place too: `share` has this person share their screen,
+  /// so its notice shows, `screen` has Robin share theirs, `screen-turn` has Robin's lie on its side, which offers
+  /// its own turn button beside the phone's, and `tucked` starts with the previews tucked away at the trailing edge.
   nonisolated struct DeveloperCallSweepCase: Hashable, Sendable {
     enum Camera: String, CaseIterable, Sendable {
       case off, front, back
@@ -37,7 +39,9 @@
     }
 
     enum Extra: String, CaseIterable, Sendable {
-      case place, none, turn
+      case place, none, turn, share, screen
+      case screenTurn = "screen-turn"
+      case tucked
     }
 
     var own = Camera.front
@@ -65,9 +69,10 @@
     var hasPlace: Bool { extra != .none }
 
     var pins: CallScreenPins {
-      CallScreenPins(
-        turnChoice: extra == .turn ? CallTurnChoice(turn: hold.turn ?? .left, turnsBack: hold.turn != nil) : nil,
-        hud: controls, place: hasPlace ? .withYou : nil)
+      let turns = extra == .turn || extra == .screenTurn
+      return CallScreenPins(
+        turnChoice: turns ? CallTurnChoice(turn: hold.turn ?? .left, turnsBack: hold.turn != nil) : nil,
+        hud: controls, place: hasPlace ? .withYou : nil, previewsTucked: extra == .tucked ? .trailing : nil)
     }
 
     var session: CallSession {
@@ -96,6 +101,12 @@
         case .bothBack: DeveloperCallFixture.partnerSendsBothCameras(main: .second, &session)
         case .bothFront: DeveloperCallFixture.partnerSendsBothCameras(main: .first, &session)
         case .off, .front, .back: session.runDeveloperCameras()
+        }
+        switch extra {
+        case .share: session.screenShare = .on
+        case .screen: DeveloperCallFixture.partnerShares(&session)
+        case .screenTurn: DeveloperCallFixture.partnerShares(&session, lying: .left)
+        case .place, .none, .turn, .tucked: break
         }
       }
     }

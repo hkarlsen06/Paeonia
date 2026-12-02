@@ -15,6 +15,8 @@ nonisolated struct CallScreenPins: Equatable, Sendable {
     var hud: CallHUDPin?
     /// Where the partner is, for a screenshot of the place on the call screen.
     var place: PresencePlacePill.Content?
+    /// The previews start tucked away at this edge, as seen.
+    var previewsTucked: HorizontalEdge?
 }
 
 /// How the call's controls start, for a script that reads the screen's frames through an accessibility client,
