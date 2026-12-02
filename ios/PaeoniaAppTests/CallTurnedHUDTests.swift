@@ -22,7 +22,7 @@ struct CallTurnedHUDTests {
         let title = Seen(), buttons = Seen(), row = Seen()
         let hud = CallTurnedHUD(
             turn: turn, margins: EdgeInsets(), showsHUD: true, hasScrim: false, fallen: nil, placePill: nil,
-            openPlace: { _ in }, turnChoice: nil, toggleTurn: {}, rowCenter: 200, pillSize: .constant(.zero),
+            openPlace: { _ in }, rowCenter: 200, pillSize: .constant(.zero),
             title: { Probe(seen: title) }, buttons: { _ in Probe(seen: buttons) }, row: { Probe(seen: row) }
         )
         .environment(\.callTurn, turn)
