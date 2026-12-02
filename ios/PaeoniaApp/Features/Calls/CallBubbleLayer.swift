@@ -151,7 +151,7 @@ struct CallScreenWindow: View {
             .overlay {
                 RoundedRectangle(cornerRadius: PaeoniaRadius.radius20).strokeBorder(.white.opacity(0.25))
             }
-            .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
+            .background { CallShapeShadow(cornerRadius: PaeoniaRadius.radius20, radius: 16, y: 6) }
             .contentShape(.rect(cornerRadius: PaeoniaRadius.radius20))
             .onTapGesture(perform: open)
             .accessibilityElement()

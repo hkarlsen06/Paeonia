@@ -143,7 +143,7 @@ private struct CallReplyMenu: View {
                     .accessibilityHidden(true)
                     .callTurned()
                     .frame(width: CallControlButton.size, height: CallControlButton.size)
-                    .background { Circle().fill(.clear).glassEffect(.regular.interactive(), in: Circle()) }
+                    .background { Circle().fill(.clear).paeoniaGlassEffect(.regular.interactive(), in: Circle()) }
                 Text(.callsReplyMenu)
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextPrimary)
@@ -270,7 +270,7 @@ struct CallControlButton: View {
                     .background { background }
                     // On the symbol, not in its background, so a `GlassEffectContainer` draws the
                     // glass under the symbol instead of over it.
-                    .glassEffect(fill == nil && isOn != true ? .regular.interactive() : .identity, in: Circle())
+                    .paeoniaGlassEffect(fill == nil && isOn != true ? .regular.interactive() : nil, in: Circle())
                     .callMorph(morphPart, size: Self.size)
                 Text(title)
                     .font(PaeoniaTypography.caption)

@@ -47,6 +47,8 @@ struct CallTopBarButtons: View {
                             .callTurned()
                     }
                     .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+                    // Alone over the video while the rest hides, without glass (`PaeoniaGlassMode`).
+                    .environment(\.paeoniaGlassMode, showsMenu ? .glass : .plain)
                     .accessibilityLabel(Text(.callsTakePhoto))
                     .accessibilityHint(Text(.callsTakePhotoHint(partnerName)))
                     .glassEffectID("photo", in: glassNamespace)

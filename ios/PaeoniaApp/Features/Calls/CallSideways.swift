@@ -268,6 +268,8 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
                 // The slot measures where the bar puts the pill, which the offset does not move.
                 ZStack {
                     CallPlacePill(content: placePill, open: openPlace)
+                        // It shows only over the video while the controls hide, so it never draws glass.
+                        .environment(\.paeoniaGlassMode, .plain)
                         .offset(pillOffset(in: seen))
                 }
                 .transition(.opacity)

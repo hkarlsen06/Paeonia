@@ -54,8 +54,10 @@ struct CallTilePlacement: ViewModifier, Animatable {
             .frame(width: max(0, size.width), height: max(0, size.height))
             .clipShape(shape)
             .overlay { shape.strokeBorder(.white.opacity(isOutlined ? 0.25 : 0)) }
+            .background {
+                if isOutlined { CallShapeShadow(corners: corners, radius: 12, y: 4, degrees: degrees) }
+            }
             .rotationEffect(.degrees(degrees))
-            .shadow(color: .black.opacity(isOutlined ? 0.35 : 0), radius: 12, y: 4)
             .position(center)
             .opacity(opacity)
             .zIndex(order)

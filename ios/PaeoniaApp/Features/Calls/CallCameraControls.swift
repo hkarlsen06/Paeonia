@@ -78,6 +78,8 @@ struct CallCameraControls: View {
         }
         .padding(.horizontal, alignsToCallButtons ? Self.inset(rowWidth: width) : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // What stays over the video while the call's buttons hide drops its glass (`PaeoniaGlassMode`).
+        .environment(\.paeoniaGlassMode, showsButtons ? .glass : .plain)
         // The slider comes with the back camera's first frame, which can be while the controls hide.
         .animation(PaeoniaMotion.callOverlay, value: backCamera?.zoom != nil)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -99,7 +101,7 @@ private struct CallRowFlipButton: View {
                 .foregroundStyle(.white)
                 .callTurned()
                 .frame(width: Self.size, height: Self.size)
-                .background { Circle().fill(.clear).glassEffect(.regular.interactive(), in: Circle()) }
+                .background { Circle().fill(.clear).paeoniaGlassEffect(.regular.interactive(), in: Circle()) }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(.callsFlipCamera))
@@ -131,7 +133,7 @@ struct CallTorchButton: View {
                     if isOn {
                         Circle().fill(.white)
                     } else {
-                        Circle().fill(.clear).glassEffect(.regular.interactive(), in: Circle())
+                        Circle().fill(.clear).paeoniaGlassEffect(.regular.interactive(), in: Circle())
                     }
                 }
         }

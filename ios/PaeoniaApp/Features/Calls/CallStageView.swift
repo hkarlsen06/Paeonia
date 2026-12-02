@@ -150,6 +150,7 @@ struct CallStageView: View {
         let radius = isTop ? cell.corners.topLeading : cell.corners.bottomLeading
         let inset = max(PaeoniaSpacing.space8, radius - PaeoniaSpacing.compactButtonHeight / 2)
         return CallTurnButton(choice: choice, sharedScreenOf: partnerName) { engine.turnSharedScreen() }
+            .environment(\.paeoniaGlassMode, sharedScreen == .full ? .plain : .glass)
             .padding(EdgeInsets(
                 top: isTop ? inset + cell.overhang.top : 0, leading: inset + cell.overhang.leading,
                 bottom: isTop ? 0 : inset + cell.overhang.bottom, trailing: 0))

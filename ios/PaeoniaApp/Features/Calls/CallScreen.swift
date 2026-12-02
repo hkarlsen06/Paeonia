@@ -667,6 +667,8 @@ extension CallScreen {
         ZStack {
             if let pill = hudPlacePill {
                 CallPlacePill(content: pill, open: openPlace)
+                    // It shows only over the video while the controls hide, so it never draws glass.
+                    .environment(\.paeoniaGlassMode, .plain)
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { placePillSize = $0 }
                     .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
             }
@@ -680,6 +682,7 @@ extension CallScreen {
     private var turnButtonAtPlace: some View {
         if let choice = shownTurnChoice, !turnButtonFalls {
             CallTurnButton(choice: choice, toggle: toggleTurn)
+                .environment(\.paeoniaGlassMode, showsHUD ? .glass : .plain)
                 // The end button's column is a fifth of the row, and its center is half a column in.
                 .padding(.trailing, bottomWidth / 10 - PaeoniaSpacing.compactButtonHeight / 2)
                 .offset(y: -Self.turnButtonRoom)
@@ -698,6 +701,7 @@ extension CallScreen {
                     x: seen.width - inset - button - CallHiddenCorners.clearance - button / 2, y: inset + button / 2)
                 let moved = turn.onScreen(CGPoint(x: middle.x - seen.width / 2, y: middle.y - seen.height / 2))
                 CallTurnButton(choice: choice, toggle: toggleTurn)
+                    .environment(\.paeoniaGlassMode, showsHUD ? .glass : .plain)
                     .position(x: proxy.size.width / 2 + moved.x, y: proxy.size.height / 2 + moved.y)
             }
         }
@@ -932,8 +936,34 @@ extension CallScreen {
 
 private extension View {
     func callHUD(isShown: Bool) -> some View {
-        opacity(isShown ? 1 : 0)
+        modifier(CallHUDVisibility(isShown: isShown))
+    }
+}
+
+/// Hidden controls keep their place, so nothing moves when they come back. Once they have faded out their glass
+/// goes too (`PaeoniaGlassMode.off`), because glass nobody sees can still sample the video under it.
+private struct CallHUDVisibility: ViewModifier {
+    let isShown: Bool
+
+    @State private var hasFaded = false
+
+    func body(content: Content) -> some View {
+        content
+            .transformEnvironment(\.paeoniaGlassMode) { mode in
+                if !isShown, hasFaded { mode = .off }
+            }
+            .opacity(isShown ? 1 : 0)
             .allowsHitTesting(isShown)
             .accessibilityHidden(!isShown)
+            .task(id: isShown) {
+                hasFaded = false
+                guard !isShown else { return }
+                do {
+                    try await Task.sleep(for: .seconds(2 * PaeoniaMotion.callOverlayDuration))
+                } catch {
+                    return
+                }
+                hasFaded = true
+            }
     }
 }

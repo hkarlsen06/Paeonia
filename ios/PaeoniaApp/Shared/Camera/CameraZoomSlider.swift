@@ -43,7 +43,7 @@ struct CameraZoomSlider: View {
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, height == nil ? PaeoniaSpacing.space8 : 0)
         .frame(height: height)
-        .glassEffect(.regular, in: Capsule())
+        .paeoniaGlassEffect(.regular, in: Capsule())
         .sensoryFeedback(.impact(weight: .light), trigger: stopsReached)
         // Flipping to a camera that can't zoom mid-drag removes the slider before the drag can end.
         .onDisappear { onEditingChanged(false) }

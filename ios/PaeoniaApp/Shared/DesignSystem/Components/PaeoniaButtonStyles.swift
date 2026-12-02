@@ -196,7 +196,7 @@ struct PaeoniaGlassCircleButtonStyle: ButtonStyle {
         return configuration.label
             .foregroundStyle(.paeoniaTextPrimary)
             .frame(width: face, height: face)
-            .glassEffect(glass.interactive(), in: Circle())
+            .paeoniaGlassEffect(glass.interactive(), in: Circle())
             .opacity(isEnabled ? 1 : 0.4)
             .frame(width: target, height: target)
             .contentShape(Rectangle())

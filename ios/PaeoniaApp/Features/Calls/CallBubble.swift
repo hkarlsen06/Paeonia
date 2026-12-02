@@ -126,7 +126,7 @@ struct CallBubble: View {
             .overlay {
                 RoundedRectangle(cornerRadius: Self.videoCornerRadius).strokeBorder(.white.opacity(0.25))
             }
-            .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
+            .background { CallShapeShadow(cornerRadius: Self.videoCornerRadius, radius: 16, y: 6) }
             .accessibilityElement()
             .accessibilityLabel(Text(.callsBubbleAccessibilityLabel(participants.partnerName)))
             .accessibilityValue(
