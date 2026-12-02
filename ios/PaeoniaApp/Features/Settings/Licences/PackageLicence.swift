@@ -1,8 +1,9 @@
 import Foundation
 
 /// One open source package Paeonia uses and its licence, from the bundled
-/// `PackageLicences.txt`. `ios/Scripts/collect-package-licences.py` writes that
-/// file and describes its format.
+/// `PackageLicences.txt`, or code Paeonia carries from one, from `IncludedCodeLicences.txt`.
+/// `ios/Scripts/collect-package-licences.py` writes the first from `Package.resolved` and
+/// describes the format. The second is kept by hand in the same format.
 nonisolated struct PackageLicence: Identifiable, Equatable, Sendable {
     /// The package's name and version, such as "Kingfisher 8.16.0".
     let name: String
@@ -12,14 +13,13 @@ nonisolated struct PackageLicence: Identifiable, Equatable, Sendable {
 
     var id: String { name }
 
-    /// The bundled packages, or none when the file is missing.
+    /// The bundled packages and carried code, by name.
     static func bundled(in bundle: Bundle = .main) -> [PackageLicence] {
-        guard let url = bundle.url(forResource: "PackageLicences", withExtension: "txt"),
-              let file = try? String(contentsOf: url, encoding: .utf8)
-        else {
-            return []
-        }
-        return parse(file)
+        ["PackageLicences", "IncludedCodeLicences"]
+            .compactMap { bundle.url(forResource: $0, withExtension: "txt") }
+            .compactMap { try? String(contentsOf: $0, encoding: .utf8) }
+            .flatMap(parse)
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
     /// A form feed on its own line separates the packages. Each starts with its
