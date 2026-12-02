@@ -3,7 +3,7 @@ import SwiftUI
 /// Where the partner is, in the line with the call's timer under their name, while the call's controls show,
 /// so no pill covers a picture or crowds the previews (the developer, 2026-12-01). It keeps the pill's symbol at
 /// the line's size, and a tap on a place goes there, as the pill's does. While the controls hide, the pill
-/// stays on the bottom edge instead (`CallPlacePillPlacement`).
+/// stays on the bottom edge instead (`CallOverlayChrome`).
 struct CallTitlePlace: View {
     let content: PresencePlacePill.Content
     let open: (AppPlace) -> Void
