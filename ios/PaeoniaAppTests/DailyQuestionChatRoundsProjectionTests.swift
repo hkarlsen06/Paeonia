@@ -1,4 +1,3 @@
-import ExyteChat
 import Foundation
 import Testing
 @testable import PaeoniaApp
@@ -45,7 +44,7 @@ extension DailyChatRoundsTests {
             messages: [after, between]
         ))
 
-        let ids = projection.exyteMessages.map(\.id)
+        let ids = projection.rowIDs
         #expect(ids == [
             ThreadChatProjection.questionRowID(for: march.id),
             try answerRowID(march, own: true),
@@ -73,7 +72,7 @@ extension DailyChatRoundsTests {
 
         let projection = ThreadChatProjection.make(input: input)
 
-        let rows = projection.exyteMessages.compactMap { projection.rowsByID[$0.id] }
+        let rows = projection.rowIDs.compactMap { projection.rowsByID[$0] }
         let notes = rows.compactMap { row -> (body: String, isOwn: Bool)? in
             guard case let .note(note) = row.kind else { return nil }
             return (note.body, row.isCurrentUser)
@@ -88,8 +87,7 @@ extension DailyChatRoundsTests {
         ])
         // A note takes no reply, reaction or report.
         #expect(rows.dropFirst().prefix(2).allSatisfy { ThreadChatProjection.isDecorationRowID($0.id) })
-        let times = projection.exyteMessages.map(\.createdAt)
-        #expect(times == times.sorted())
+        #expect(projection.sectionIDsOldestFirst == projection.rowIDs)
     }
 
     @Test func aLateAnswerToAnOldDayStaysWithThatDay() throws {
@@ -99,7 +97,7 @@ extension DailyChatRoundsTests {
         let projection = ThreadChatProjection.make(input: input(rounds: [round(march), round(october)]))
 
         let lateAnswer = try answerRowID(march, own: false)
-        #expect(projection.exyteMessages.map(\.id) == [
+        #expect(projection.rowIDs == [
             ThreadChatProjection.questionRowID(for: march.id),
             try answerRowID(march, own: true),
             lateAnswer,
@@ -107,9 +105,8 @@ extension DailyChatRoundsTests {
             try answerRowID(october, own: true),
             try answerRowID(october, own: false),
         ])
-        // ExyteChat groups by time, so the order of the times must follow the order of the rows.
-        let times = projection.exyteMessages.map(\.createdAt)
-        #expect(times == times.sorted())
+        // The list groups by time, so the order of the times must follow the order of the rows.
+        #expect(projection.sectionIDsOldestFirst == projection.rowIDs)
         // The late answer keeps its real time for display.
         #expect(projection.rowsByID[lateAnswer]?.createdAt == Date(timeIntervalSince1970: 1_000))
     }
@@ -123,7 +120,7 @@ extension DailyChatRoundsTests {
         input.pendingAnswer = .init(instanceID: current.id, preview: preview)
         let projection = ThreadChatProjection.make(input: input)
         let pendingID = ThreadChatProjection.pendingAnswerRowPrefix + current.id.uuidString
-        let ids = projection.exyteMessages.map(\.id)
+        let ids = projection.rowIDs
         #expect(ids == [
             ThreadChatProjection.questionRowID(for: earlier.id),
             try answerRowID(earlier, own: true),

@@ -144,6 +144,8 @@ struct ThreadChatRow {
     let quotedPreview: ThreadChatReplyPreview?
     /// The emoji reactions on a message or an answer, shown on its bubble's corner.
     var reactions: [EmojiReaction] = []
+    /// What Copy in the long-press menu copies. A voice message copies its transcript.
+    var copyText = ""
 
     var message: ThreadChatMessage? {
         if case let .message(message) = kind { return message }
@@ -158,8 +160,8 @@ struct ThreadChatRow {
     var isAnswer: Bool { answer != nil }
 }
 
-/// The chat list worked out from the page's data: ExyteChat's messages and the row
-/// models the cells draw from. Built in one pass and cached until the data changes,
+/// The chat list worked out from the page's data: the list's sections, ExyteChat's
+/// messages and the row models the cells draw from. Built in one pass and cached until the data changes,
 /// so scrolling and unrelated redraws never redo it. Ported from Tidex's chat projection.
 struct ThreadChatProjection {
     struct PendingAnswer: Equatable, Hashable {
@@ -221,10 +223,14 @@ struct ThreadChatProjection {
             || id.hasPrefix(pendingAnswerRowPrefix) || id.hasPrefix(callRowPrefix)
     }
 
+    /// The list's days, newest first, each with its rows newest first.
+    let sections: [ThreadChatListSection]
+    /// Every row id, oldest first, for the page that is not a list.
+    let rowIDs: [String]
     let exyteMessages: [ExyteChat.Message]
     let rowsByID: [String: ThreadChatRow]
 
-    static let empty = ThreadChatProjection(exyteMessages: [], rowsByID: [:])
+    static let empty = ThreadChatProjection(sections: [], rowIDs: [], exyteMessages: [], rowsByID: [:])
 
     /// A message keeps its row id when the server confirms it.
     static func rowID(for message: ThreadChatMessage) -> String {
@@ -350,6 +356,22 @@ struct ThreadChatProjection {
             var marked = message
             marked.triggerRedraw = Self.redrawToken(of: [message.triggerRedraw?.uuidString, mark])
             return marked
+        }
+    }
+
+    /// `sections` with the row a quote jumped to and the answer being revealed marked, so
+    /// only those rows get a new version and redraw.
+    func highlightedSections(_ rowID: String?, revealing revealingRowID: String? = nil) -> [ThreadChatListSection] {
+        guard rowID != nil || revealingRowID != nil else { return sections }
+        return sections.map { section in
+            ThreadChatListSection(day: section.day, items: section.items.map { item in
+                let mark = item.id == rowID ? "highlight" : item.id == revealingRowID ? "reveal" : nil
+                guard let mark else { return item }
+                var hasher = Hasher()
+                hasher.combine(item.version)
+                hasher.combine(mark)
+                return ThreadChatListItem(id: item.id, version: hasher.finalize())
+            })
         }
     }
 }

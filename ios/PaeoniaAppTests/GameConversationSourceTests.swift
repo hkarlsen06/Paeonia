@@ -1,4 +1,3 @@
-import ExyteChat
 import Foundation
 import Testing
 
@@ -92,10 +91,10 @@ struct GameConversationSourceTests {
                 gameResults: [GameChatResultCard(reference: reference, result: nil,
                                                 isExpanded: expanded, loadState: .loading)]))
         }
-        let earlier = try #require(projection(expanded: false).exyteMessages.first)
-        let later = try #require(projection(expanded: true).exyteMessages.first)
+        let earlier = try #require(projection(expanded: false).sections.first?.items.first)
+        let later = try #require(projection(expanded: true).sections.first?.items.first)
         #expect(earlier.id == later.id)
-        #expect(earlier.triggerRedraw != later.triggerRedraw)
+        #expect(earlier.version != later.version)
         #expect(projection(expanded: true).rowsByID.values.allSatisfy { $0.message == nil })
     }
 

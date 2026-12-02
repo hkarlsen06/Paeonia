@@ -9,8 +9,6 @@ extension ThreadChatProjection {
         let row: ThreadChatRow
         let user: ExyteChat.User
         let redrawToken: UUID
-        /// What Copy in the long-press menu copies.
-        var text = ""
         var status: ExyteChat.Message.Status?
         /// Marks a voice message, whose text is its transcript and can't be edited.
         var isVoice = false
@@ -91,7 +89,9 @@ extension ThreadChatProjection {
         text: String = "",
         status: ExyteChat.Message.Status? = nil
     ) -> PlacedRow {
-        PlacedRow(row: row, user: user, redrawToken: redrawToken(of: redrawKey), text: text, status: status)
+        var row = row
+        row.copyText = text
+        return PlacedRow(row: row, user: user, redrawToken: redrawToken(of: redrawKey), status: status)
     }
 
     /// Two or more finished games with nothing between them fold into one run row, which
@@ -420,42 +420,78 @@ extension ThreadChatProjection {
         return result
     }
 
-    /// ExyteChat puts each row in the day of its time and keeps the order it is given
+    /// The list puts each row in the day of its time and keeps the order it is given
     /// inside a day. So a row's time must never go back, and a late answer takes the time
     /// of the row before it when it came after the next day began. The rows keep their real
     /// times for display.
-    private static func projection(of placed: [PlacedRow]) -> ThreadChatProjection {
+    private static func clampedTimes(of placed: [PlacedRow]) -> [Date] {
         var nextQuestionAt: [Date?] = Array(repeating: nil, count: placed.count)
         var upcoming: Date?
         for index in placed.indices.reversed() {
             nextQuestionAt[index] = upcoming
             if case .question = placed[index].row.kind { upcoming = placed[index].row.createdAt }
         }
-
-        var exyteMessages: [ExyteChat.Message] = []
-        var rowsByID: [String: ThreadChatRow] = [:]
-        exyteMessages.reserveCapacity(placed.count)
-        rowsByID.reserveCapacity(placed.count)
         var previous = Date.distantPast
-        for (index, item) in placed.enumerated() {
-            var time = item.row.createdAt
+        return placed.indices.map { index in
+            var time = placed[index].row.createdAt
             if let limit = nextQuestionAt[index], time > limit { time = previous }
             time = max(time, previous)
             previous = time
+            return time
+        }
+    }
+
+    private static func projection(of placed: [PlacedRow]) -> ThreadChatProjection {
+        let times = clampedTimes(of: placed)
+
+        var exyteMessages: [ExyteChat.Message] = []
+        var rowsByID: [String: ThreadChatRow] = [:]
+        var rowIDs: [String] = []
+        // Oldest day first while building, because the times never go back.
+        var days: [(day: Date, items: [ThreadChatListItem])] = []
+        exyteMessages.reserveCapacity(placed.count)
+        rowsByID.reserveCapacity(placed.count)
+        rowIDs.reserveCapacity(placed.count)
+        let calendar = Calendar.current
+        for (index, item) in placed.enumerated() {
+            let time = times[index]
             var message = ExyteChat.Message(
                 id: item.row.id,
                 user: item.user,
                 status: item.status,
                 createdAt: time,
-                text: item.text,
+                text: item.row.copyText,
                 reactions: item.reactions,
                 recording: item.isVoice ? ExyteChat.Recording() : nil
             )
             message.triggerRedraw = item.redrawToken
             exyteMessages.append(message)
             rowsByID[item.row.id] = item.row
+            rowIDs.append(item.row.id)
+            let listItem = ThreadChatListItem(id: item.row.id, version: version(of: item, at: time))
+            let day = calendar.startOfDay(for: time)
+            if days.last?.day == day {
+                days[days.count - 1].items.append(listItem)
+            } else {
+                days.append((day, [listItem]))
+            }
         }
-        return ThreadChatProjection(exyteMessages: exyteMessages, rowsByID: rowsByID)
+        let sections = days.reversed().map { ThreadChatListSection(day: $0.day, items: $0.items.reversed()) }
+        return ThreadChatProjection(
+            sections: sections, rowIDs: rowIDs, exyteMessages: exyteMessages, rowsByID: rowsByID)
+    }
+
+    /// Everything ExyteChat compared to decide that a row changed, so the list redraws
+    /// the row for exactly the same changes.
+    private static func version(of item: PlacedRow, at time: Date) -> Int {
+        var hasher = Hasher()
+        hasher.combine(item.redrawToken)
+        hasher.combine(item.row.copyText)
+        hasher.combine(time)
+        hasher.combine(item.status)
+        hasher.combine(item.reactions.map(\.type))
+        hasher.combine(item.user.name)
+        return hasher.finalize()
     }
 
     /// Your newest message the partner has read through. The partner's mark is a

@@ -1,4 +1,3 @@
-import ExyteChat
 import Foundation
 import Testing
 
@@ -71,7 +70,7 @@ struct GameChatTimelineTests {
                     .init(reference: reference, result: nil, isExpanded: false, loadState: .loading)
                 ]))
         #expect(
-            projection.exyteMessages.map(\.id) == [
+            projection.rowIDs == [
                 ThreadChatProjection.rowID(for: message),
                 ThreadChatProjection.gameResultRowID(reference.id),
             ])
@@ -186,7 +185,7 @@ struct GameChatTimelineTests {
         let projection = gameProjection(
             messages: [between, last], results: [first, second, third, fourth, lone])
         #expect(
-            projection.exyteMessages.map(\.id) == [
+            projection.rowIDs == [
                 ThreadChatProjection.gameRunRowID(first.id),
                 ThreadChatProjection.rowID(for: between),
                 ThreadChatProjection.gameRunRowID(third.id),
@@ -205,7 +204,7 @@ struct GameChatTimelineTests {
         let afterMidnight = result(at: nextDay, hour: 0, minute: 10)
         let projection = gameProjection(messages: [], results: [late, later, afterMidnight])
         #expect(
-            projection.exyteMessages.map(\.id) == [
+            projection.rowIDs == [
                 ThreadChatProjection.gameRunRowID(late.id),
                 ThreadChatProjection.gameResultRowID(afterMidnight.id),
             ])
@@ -223,9 +222,9 @@ struct GameChatTimelineTests {
             ThreadChatProjection.gameResultRowID(second.id),
         ]
         let openedRun = gameProjection(messages: [], results: [first, second], expandedRunIDs: [first.id])
-        #expect(openedRun.exyteMessages.map(\.id) == expectedIDs)
+        #expect(openedRun.rowIDs == expectedIDs)
         let openedGame = gameProjection(messages: [], results: [first, second], expandedResultIDs: [second.id])
-        #expect(openedGame.exyteMessages.map(\.id) == expectedIDs)
+        #expect(openedGame.rowIDs == expectedIDs)
     }
 
     private func gameProjection(

@@ -1,4 +1,3 @@
-import ExyteChat
 import Foundation
 import Testing
 @testable import PaeoniaApp

@@ -1,5 +1,4 @@
 import CoreGraphics
-import ExyteChat
 import Foundation
 import SwiftUI
 import Testing
