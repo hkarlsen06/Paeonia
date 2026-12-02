@@ -165,6 +165,22 @@ struct CallCameraStressTests {
         }
     }
 
+    @Test func aLoneCameraWhoseStartFailsTurnsOff() {
+        Self.sweep(CallFakeCapture.Phone(startFailures: 1), seeds: [1, 2, 3]) { rig, _ in
+            rig.turnOn(.single(.front))
+            rig.wait(10)
+            rig.expectCameraOff()
+        }
+    }
+
+    @Test func aLoneCameraThatNeverSendsTurnsOff() {
+        Self.sweep(CallFakeCapture.Phone(silentAlone: [.front])) { rig, _ in
+            rig.turnOn(.single(.front))
+            rig.wait(10)
+            rig.expectCameraOff()
+        }
+    }
+
     @Test func startsThatFailNowAndThen() {
         Self.sweep(CallFakeCapture.Phone(startFailures: 0.2)) { rig, random in
             rig.turnOn()

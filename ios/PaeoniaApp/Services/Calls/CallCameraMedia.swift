@@ -19,6 +19,12 @@ final class CallCameraMedia {
     private(set) var pairTries: CallPairTries
     /// `pairTries` changed, so the plan should narrow to the main camera or try both again.
     var onPairTriesChange: (() -> Void)?
+    /// The camera that ran alone failed (`CallCameras.onAloneFailed`), so the person's camera should
+    /// turn off.
+    var onAloneFailed: (() -> Void)? {
+        get { cameras.onAloneFailed }
+        set { cameras.onAloneFailed = newValue }
+    }
     /// The lens whose frames each lane carries (`CallLocalCameras.lenses`).
     private(set) var lenses = CallByLane<CallCameraLens?>(repeating: nil)
     /// The lens the plan puts on each lane (`CallLocalCameras.planned`).

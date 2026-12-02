@@ -41,6 +41,12 @@ final class CallMediaSession {
     /// The partner started sending both cameras after this phone did, so this phone's person goes back to
     /// the front camera (`CallTurns`).
     var onBothCamerasTaken: (() -> Void)?
+    /// The camera that ran alone failed to start or sent no first frame in time, so this phone's person's
+    /// camera turns off, and the partner's phone stops waiting for it. A tap tries it again.
+    var onCameraFailed: (() -> Void)? {
+        get { cameras.onAloneFailed }
+        set { cameras.onAloneFailed = newValue }
+    }
     /// The partner took a photo of this person's video, or a screenshot of their shared screen.
     var onPartnerCapture: ((CallCapture) -> Void)?
     /// The partner sent a heart.

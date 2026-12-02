@@ -50,17 +50,22 @@ extension CallEngine: CallEngineActions {
             if isOn {
                 guard await CallAudio.cameraAllowed() else { return }
             }
-            guard run === self.run, !run.isFinished, center?.session?.camera.isOn != isOn else { return }
-            changeCamera(in: run) { $0.isOn = isOn }
-            // A video call is held away from the ear.
-            if isOn, CallAudio.currentRoute() == .receiver {
-                CallAudio.useSpeaker(true)
-                refreshAudioRoute()
-            }
-            reportCapabilities(of: run)
-            updateCameraOffSuggestion(in: run)
-            noteSleepCamera(in: run)
+            turnCamera(isOn, in: run)
         }
+    }
+
+    /// Also turns off a camera that failed to start (`CallMediaSession.onCameraFailed`).
+    func turnCamera(_ isOn: Bool, in run: CallRun) {
+        guard run === self.run, !run.isFinished, center?.session?.camera.isOn != isOn else { return }
+        changeCamera(in: run) { $0.isOn = isOn }
+        // A video call is held away from the ear.
+        if isOn, CallAudio.currentRoute() == .receiver {
+            CallAudio.useSpeaker(true)
+            refreshAudioRoute()
+        }
+        reportCapabilities(of: run)
+        updateCameraOffSuggestion(in: run)
+        noteSleepCamera(in: run)
     }
 
     func flipCamera() {
@@ -81,24 +86,24 @@ extension CallEngine: CallEngineActions {
                 try? await Task.sleep(for: Self.ownPairWait)
                 guard let self, self.run === run, self.center?.session?.ownPairGivingWay == cameras else { return }
                 self.center?.session?.ownPairGivingWay = nil
+                self.updatePictureInPicture()
             }
         }
     }
 
+    /// Picture in Picture shows the partner's cameras in the strip too (`CallSession.crop(of:)`), and their
+    /// whole frames keep their size, so no new frame size redraws it.
     func setStripShape(_ ratio: CGFloat) {
-                self.updatePictureInPicture()
         let shape = CallStripShape.sent(ratio)
         stripShape = shape
         center?.session?.stripShape = shape
         run?.media?.setStripShape(shape)
-    /// Picture in Picture shows the partner's cameras in the strip too (`CallSession.crop(of:)`), and their
-    /// whole frames keep their size, so no new frame size redraws it.
+        updatePictureInPicture()
     }
 
     func swapCameras() {
         guard let run, !run.isFinished else { return }
         changeCamera(in: run) { $0.swapMain() }
-        updatePictureInPicture()
     }
 
     private func changeCamera(in run: CallRun, _ change: (inout CallCameraChoice) -> Void) {
@@ -315,13 +320,13 @@ extension CallEngine: CallEngineActions {
         CallCameraTrace.shared.mark("this phone's cameras changed on screen")
         center.session?.localCameras = cameras
         localCameraFeeds.setMainLane(cameras.sending.main)
+        // The partner's lone camera takes the strip beside this person's pair.
+        updatePictureInPicture()
     }
 
     func partnerRunFrameShown(on lane: CallCameraLane) {
         guard let session = center?.session else { return }
         if session.partnerPictures[lane].isStarting {
-        // The partner's lone camera takes the strip beside this person's pair.
-        updatePictureInPicture()
             CallCameraTrace.note("the partner's \(lane) lane showed its first frame")
         }
         center?.session?.partnerFrameShown(on: lane)

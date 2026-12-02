@@ -13,6 +13,8 @@ final class CallFakeCapture: CallCaptureHardware {
         var hasPairFormat = true
         /// Lenses that start in a pair and never send a frame, and alone work.
         var silentInPair: Set<CallCameraLens> = []
+        /// Lenses that start alone and never send a frame.
+        var silentAlone: Set<CallCameraLens> = []
         /// The share of starts the capture session fails.
         var startFailures = 0.0
         /// The first this many starts of a pair's back camera fail.
@@ -171,7 +173,7 @@ final class CallFakeCapture: CallCaptureHardware {
             backPairStarts += 1
             fails = fails || backPairStarts <= phone.failingBackPairStarts
         }
-        let isSilent = capture.setup == .pair && phone.silentInPair.contains(capture.lens)
+        let isSilent = (capture.setup == .pair ? phone.silentInPair : phone.silentAlone).contains(capture.lens)
         let sendsAfter = seconds(phone.firstFrame)
         onSession(taking: seconds(phone.start)) { [weak self] in
             guard let self else { return }

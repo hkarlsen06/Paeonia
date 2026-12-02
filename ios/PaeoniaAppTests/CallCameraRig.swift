@@ -24,8 +24,8 @@ final class CallCameraRig {
     /// Starts before the person's newest action, or the cameras' own newest failure or retry.
     private var startsBefore = CallByLane(repeating: 0)
 
-    /// How long a pair's camera may go without a frame (`CallCameras.pairFirstFrameDeadline`).
-    private static let deadline = CallCameras.pairFirstFrameDeadline
+    /// How long a camera may go without a frame (`CallCameras.firstFrameDeadline`).
+    private static let deadline = CallCameras.firstFrameDeadline
     /// `CallCameraMedia.retryDelay`.
     private static let retryDelay: Duration = .seconds(3)
 
@@ -37,6 +37,7 @@ final class CallCameraRig {
             partnerFeeds: CallByLane { _ in CallVideoFeed() }, hardware: { _ in capture })
         tries = media.pairTries
         media.onPairTriesChange = { [weak self] in self?.pairTriesChanged() }
+        media.onAloneFailed = { [weak self] in self?.aloneFailed() }
         capture.afterEvent = { [weak self] in self?.checkNow() }
     }
 
@@ -187,14 +188,26 @@ final class CallCameraRig {
     private func failed() {
         lastFailureAt = now
         startsBefore = capture.startCount
-        let overdue = capture.runs.contains { run in
-            guard run.stoppedAt == now, run.capture.setup == .pair else { return false }
+        if !stoppedOverdue(.pair) {
+            violate("the pair failed with no camera that failed or went the deadline without a frame")
+        }
+    }
+
+    /// The engine turns the camera off (`CallMediaSession.onCameraFailed`), once a camera alone failed its
+    /// start or sent no frame for the deadline while iOS let it run.
+    private func aloneFailed() {
+        if !stoppedOverdue(.alone) {
+            violate("the camera alone failed with no failed start and no deadline without a frame")
+        }
+        setCamera(CallCameraChoice(isOn: false, mode: choice.mode))
+    }
+
+    private func stoppedOverdue(_ setup: CallCaptureSetup) -> Bool {
+        capture.runs.contains { run in
+            guard run.stoppedAt == now, run.capture.setup == setup else { return false }
             if run.failed { return true }
             guard run.sentAt == nil, let endedAt = run.endedAt else { return false }
             return capture.runningTime(from: endedAt, to: now) >= Self.deadline
-        }
-        if !overdue {
-            violate("the pair failed with no camera that failed or went the deadline without a frame")
         }
     }
 
@@ -241,6 +254,13 @@ final class CallCameraRig {
             return violate("the \(lens) camera does not send alone, plan \(String(describing: plan.mode))")
         }
         expectPlannedRates()
+    }
+
+    /// A lone camera that can't start turns off, so neither phone waits for its first frame.
+    func expectCameraOff() {
+        guard plan.mode == nil, media.staged.states == CallByLane(repeating: .off) else {
+            return violate("the camera neither sends nor turns off, it tells the partner \(media.staged.states)")
+        }
     }
 
     /// Every camera that runs captures at the plan's frame rate.

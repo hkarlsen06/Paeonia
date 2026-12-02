@@ -107,7 +107,7 @@ final class CallEngine {
     /// This person's pair waits on the stage for the partner's `camera` message after giving way
     /// (`CallSession.ownPairGivingWay`): as long as the partner's second camera may take to its first
     /// frame, and a slow round trip through the relay.
-    static let ownPairWait = CallCameras.pairFirstFrameDeadline + .seconds(1)
+    static let ownPairWait = CallCameras.firstFrameDeadline + .seconds(1)
     private var pushRegistry: CallPushRegistry?
     private var routeObserver: (any NSObjectProtocol)?
     private var proximityObserver: (any NSObjectProtocol)?
@@ -448,6 +448,10 @@ private extension CallEngine {
         media.onBothCamerasTaken = { [weak self, weak run] in
             guard let self, let run else { return }
             bothCamerasTaken(in: run)
+        }
+        media.onCameraFailed = { [weak self, weak run] in
+            guard let self, let run else { return }
+            turnCamera(false, in: run)
         }
         media.onLocalCameras = { [weak self, weak run] cameras in
             guard let self, let run else { return }

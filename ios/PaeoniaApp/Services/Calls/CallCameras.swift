@@ -14,8 +14,8 @@ final class CallCameras {
 
     static let canRunBoth = AVCaptureMultiCamSession.isMultiCamSupported
         && [CallCameraLens.front, .back].allSatisfy { pairedCamera($0, small: false) != nil }
-    /// How long a camera of the pair may take to its first frame, beyond the 2.3 s the slowest took.
-    static let pairFirstFrameDeadline: Duration = .seconds(4)
+    /// How long a camera may take to its first frame, beyond the 2.3 s the slowest took.
+    static let firstFrameDeadline: Duration = .seconds(4)
 
     /// True when iOS stops the running cameras for now, such as when the app leaves the screen
     /// without Picture in Picture or another app takes the camera, and false when they send again.
@@ -34,6 +34,9 @@ final class CallCameras {
     /// A camera of the pair failed to start, or sent no first frame in time, so both lanes stopped and
     /// the main camera should run alone. False when the camera found no format to run beside the other.
     var onPairFailed: ((_ hasFormat: Bool) -> Void)?
+    /// A camera that runs alone failed to start, or sent no first frame in time, so it stopped and the
+    /// person's camera should turn off.
+    var onAloneFailed: (() -> Void)?
     /// Both cameras of the pair's newest starts sent a first frame.
     var onPairRan: (() -> Void)?
 
@@ -42,8 +45,8 @@ final class CallCameras {
         var device: AVCaptureDevice?
         /// When the lane's capturer was asked to start, for `camera timing`, until its first frame.
         var askedAt: CFTimeInterval?
-        /// Fails a camera of the pair that sends no first frame in time after its capture session
-        /// started (`watchFirstFrame`).
+        /// Fails a camera that sends no first frame in time after its capture session started
+        /// (`watchFirstFrame`).
         var firstFrameWatch: CallCaptureTimer?
 
         /// The lane runs a start of the pair that sent its first frame.
@@ -161,7 +164,7 @@ final class CallCameras {
         }
         guard let started else {
             CallStatsLog.note("camera \(capture.lens) \(capture.setup) has no device or format, so it does not start")
-            _ = hardware.after(.zero) { [weak self] in self?.pairFailed(lane, start: nil) }
+            _ = hardware.after(.zero) { [weak self] in self?.failed(lane, start: nil) }
             return
         }
         lanes[lane].capture = .running(capture)
@@ -174,8 +177,8 @@ final class CallCameras {
 
     private func startEnded(_ lane: CallCameraLane, _ start: Int, failed: Bool) {
         guard hardware.run(of: lane)?.start == start, lanes[lane].capture != .off else { return }
-        if failed, plan.setup == .pair {
-            return pairFailed(lane, start: start)
+        if failed {
+            return self.failed(lane, start: start)
         }
         watchFirstFrame(of: lane)
         guard let device = lanes[lane].device else { return }
@@ -324,33 +327,42 @@ extension CallCameras {
         }
     }
 
-    /// A camera of the pair that sends no frame in time while iOS lets it run failed. A capture
-    /// session waits behind the starts and stops before it, 4 s and more on a phone whose cameras
-    /// restarted again and again (CallStats, 2026-12-01), so the deadline counts from the session's
-    /// start. A stop or an interruption cancels the watch.
+    /// A camera that sends no frame in time while iOS lets it run failed, as one that failed its start
+    /// did, so the partner never waits for it. A capture session waits behind the starts and stops before
+    /// it, 4 s and more on a phone whose cameras restarted again and again (CallStats, 2026-12-01), so the
+    /// deadline counts from the session's start. A stop or an interruption cancels the watch.
     private func watchFirstFrame(of lane: CallCameraLane) {
-        guard !isInterrupted, case let .running(capture) = lanes[lane].capture, capture.setup == .pair,
+        guard !isInterrupted, case .running = lanes[lane].capture,
               lanes[lane].askedAt != nil, let run = hardware.run(of: lane), run.hasStartEnded, let start = run.start
         else { return }
         lanes[lane].firstFrameWatch?.cancel()
-        lanes[lane].firstFrameWatch = hardware.after(Self.pairFirstFrameDeadline) { [weak self] in
+        lanes[lane].firstFrameWatch = hardware.after(Self.firstFrameDeadline) { [weak self] in
             guard let self, case .running = lanes[lane].capture, lanes[lane].askedAt != nil,
                   hardware.run(of: lane)?.start == start
             else { return }
-            pairFailed(lane, start: start)
+            failed(lane, start: start)
         }
     }
 
-    /// Stops both lanes when a camera of the pair failed its start `start`, or found no format with
-    /// `start` nil, unless the lanes have moved on, so the main camera can start alone.
-    private func pairFailed(_ lane: CallCameraLane, start: Int?) {
-        guard plan.setup == .pair, start == nil || hardware.run(of: lane)?.start == start
-        else { return }
-        CallStatsLog.note("the \(lane) lane's camera of the pair did not start, so the main camera runs alone")
-        for lane in CallCameraLane.allCases {
+    /// The camera the plan has on `lane` failed its start `start`, or found no device or format with
+    /// `start` nil, unless the lane has moved on. A camera of a pair stops both lanes, so the main camera
+    /// starts alone, also when it already served as the main camera alone, and a camera alone stops, so the
+    /// person's camera turns off. A camera the plan holds paused waits for its resume, which watches it again.
+    private func failed(_ lane: CallCameraLane, start: Int?) {
+        guard let wanted = plan.wanted[lane], start == nil || hardware.run(of: lane)?.start == start else { return }
+        let setup = if case let .running(capture) = lanes[lane].capture { capture.setup } else { wanted.setup }
+        switch setup {
+        case .pair:
+            CallStatsLog.note("the \(lane) lane's camera of the pair did not start, so the main camera runs alone")
+            for lane in CallCameraLane.allCases {
+                stop(lane)
+            }
+            onPairFailed?(start != nil)
+        case .alone:
+            CallStatsLog.note("the \(lane) lane's camera did not start, so the camera turns off")
             stop(lane)
+            onAloneFailed?()
         }
-        onPairFailed?(start != nil)
     }
 }
 
