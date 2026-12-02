@@ -12,7 +12,9 @@ import SwiftUI
 /// where it stays while the controls hide. During video the controls fade out after a few seconds without a touch, so
 /// nothing covers the video, and a tap brings them back. A tap hides them at once too, and a second brings them back,
 /// except on the person's own back camera, where it focuses. What stays while the rest hides, the photo button, the
-/// zoom slider, the previews and the pill, falls to the corners and the bottom edge (`CallHiddenCorners`).
+/// zoom slider, the previews and the pill, falls to the corners and the bottom edge. One model lays out everything
+/// over the videos, shown or hidden, and the previews rest clear of it (`CallOverlayChrome`). The previews tuck away
+/// at the side they are pushed over, and their tab brings them back.
 /// While the person's own camera fills the screen alone, the controls never hide, because a tap there focuses.
 /// The partner's shared screen is the other exception to the wait. While it is the
 /// big video the controls stay until a tap, which hides them and the person's own preview and lets the screen fill the
@@ -69,6 +71,7 @@ struct CallScreen: View {
     @AccessibilityPresentation(.controls) private var systemShowsControls
     @Environment(\.callScreenPins.hud) private var pinnedHUD
     @Environment(\.callScreenPins.place) private var pinnedPlace
+    @Environment(\.callScreenPins.previewsTucked) private var pinnedTuck
     @State private var dragOffset: CGFloat = 0
     /// A swipe down is under way. It resets when the system cancels the swipe too, such as for Notification Center,
     /// which never calls `onEnded`, so the screen still goes back up (`swipeDownStopped`).
@@ -77,10 +80,9 @@ struct CallScreen: View {
     /// The height of what sits under the face while the call runs. An ended call keeps it, so the
     /// face and the name stay put when the call ends.
     @State private var bottomHeight: CGFloat?
-    /// The call's row of buttons, the bottom of `bottomHeight`.
-    @State private var controlsRowHeight: CGFloat = 0
-    /// The pill that says where the partner is, as it is drawn, so the previews can keep clear of it.
-    @State private var placePillSize = CGSize.zero
+    /// What the overlay's model lays out, as each is drawn at its own size (`CallOverlayChrome.Input`).
+    @State private var measured = Measured()
+    @State private var previewsTucked = false
     @State private var isHUDHidden = false
     /// Counts taps on the controls, so each one starts the wait before they hide again.
     @State private var hudTouches = 0
@@ -101,9 +103,6 @@ struct CallScreen: View {
     @State private var stageOpacity: Double = 1
     /// The box for a message of the person's own to decline with is up.
     @State private var isWritingReply = false
-
-    /// The width of the call's buttons' row, which the rotate-screen button over its end lines up with.
-    @State private var bottomWidth: CGFloat = 0
 
     /// Between the controls and the bottom of the safe area.
     nonisolated static let bottomPadding = PaeoniaSpacing.space24
@@ -142,33 +141,15 @@ struct CallScreen: View {
     /// Over a camera under Reduce Motion the previews and the pill stay put while the controls fade. Over a
     /// shared screen the stage fades instead (`changeStage`), so the partner's camera moves into the corner
     /// the controls leave. Otherwise, when the controls hide, what stays falls to the corners and the bottom
-    /// edge (`CallHiddenCorners`).
+    /// edge.
     private var makesRoomForControls: Bool {
         showsHUD || (reduceMotion && !isPartnerScreenMain)
-    }
-
-    /// What stays while the controls hide: the photo button, the camera group of the back camera while it is
-    /// big, and the pill.
-    private var kept: CallKept {
-        CallKept(
-            capture: hasPhotoButton, slider: keepsCameraGroup, pillClearance: pillClearance, center: bottomCenter,
-            pill: hasMainVideo && !showsHUD && shownPlace != nil ? placePillSize : .zero)
     }
 
     /// The camera group stays while the controls hide only while the person's own camera is big. Over a preview
     /// it would push the pill up over the partner's face.
     private var keepsCameraGroup: Bool {
         hasCameraRow && center.backCamera?.zoom != nil && stage.fills(.local)
-    }
-
-    /// Where the camera group and the pill center along the bottom edge as the person sees it: on the gap
-    /// between two pictures side by side on a turned screen, within the room the turned row has.
-    private var bottomCenter: CGFloat {
-        let seen = turn.asSeen(displaySize)
-        let room = turn.asSeen(turnedTitleMargins(controlsHeight: (bottomHeight ?? 0) - cameraRowRoom))
-        return CallHiddenCorners.center(
-            seam: CallStageLayout.seam(stage, session: session, seen: seen, held: turn), seen: seen,
-            room: (room.leading, room.trailing))
     }
 
     /// The whole display: `screenSize` leaves out the safe area.
@@ -178,38 +159,63 @@ struct CallScreen: View {
             height: screenSize.height + safeArea.top + safeArea.bottom)
     }
 
-    private var displayRadius: CGFloat {
-        CallDisplayCorner.radius(of: displaySize)
+    /// Everything over the videos, laid out once, for the stage, the top bar and the layer of what floats.
+    private var chrome: CallOverlayChrome {
+        let previews = stage.previews.map { $0.previewSize(in: session, sideways: turn.isSideways) }
+        let column = CGSize(
+            width: previews.map(\.width).max() ?? 0,
+            height: previews.map(\.height).reduce(0, +)
+                + CallStageLayout.previewGap * CGFloat(max(0, previews.count - 1)))
+        let seen = turn.asSeen(displaySize)
+        return CallOverlayChrome(.init(
+            display: displaySize, safeArea: safeArea, turn: turn, turnedBar: isTurnedHUD,
+            fallen: !makesRoomForControls, title: measured.title, topButtons: isUnderWay ? measured.topButtons : .zero,
+            callButtons: isEnded ? .zero : measured.callButtons,
+            cameraRow: hasCameraRow && !isEnded
+                ? .init(torch: center.backCamera?.isTorchOn != nil, zoom: center.backCamera?.zoom != nil) : nil,
+            micWaiting: session.isWaitingForMicrophone && !isEnded ? measured.micWaiting : nil,
+            photo: hasPhotoButton, keepsCameraGroup: keepsCameraGroup, turnButton: shownTurnChoice != nil,
+            sharedScreenTurnButton: sharedScreenTurnChoice != nil,
+            pill: hudPlacePill == nil ? nil : CGSize(
+                width: measured.pill.width, height: max(0, measured.pill.height - 2 * PresencePlacePill.tapMargin)),
+            notices: showsNotices ? measured.notices : [],
+            seam: CallStageLayout.seam(stage, session: session, seen: seen, held: turn),
+            tuck: previewsTucked && !previews.isEmpty
+                ? CallOverlayChrome.Tuck(corner: previewCorner, column: column) : nil))
     }
 
-    /// A pill that would share the bottom edge with a preview in a bottom corner lifts the preview above it.
-    private var pillClearance: CGFloat {
-        guard hasMainVideo, shownPlace != nil, previewCorner.vertical == .bottom, !stage.previews.isEmpty,
-              placePillSize.width > 0
-        else { return 0 }
-        let width = stage.previews.map { $0.previewSize(in: session, sideways: turn.isSideways).width }.max() ?? 0
-        let room = turn.asSeen(displaySize).width / 2 - CallHiddenCorners.edge - width
-        let overlaps = placePillSize.width / 2 + PaeoniaSpacing.space8 > room
-        return overlaps ? placePillSize.height + PaeoniaSpacing.space8 : 0
+    /// The sizes `chrome` takes from the views it places.
+    private struct Measured: Equatable {
+        var title = CGSize.zero
+        var topButtons = CGSize.zero
+        var callButtons = CGSize.zero
+        var micWaiting = CGSize.zero
+        var pill = CGSize.zero
+        var notices: [CGSize] = []
     }
 
-    /// How far the name's block keeps from the top bar or the controls while no video fills the screen: clear of
-    /// the column of previews at that edge of the screen, which sits a gap in from them, so the block moves aside
-    /// as the partner's tile does in FaceTime with their camera off. The previews are laid out as the person holds
-    /// the phone, so on a turned phone their corner and their column turn onto the screen. At the bottom the
-    /// previews also sit above the rotate-screen button.
-    private func identityClearance(from edge: VerticalEdge) -> CGFloat {
-        let corner = turn.onScreen(previewCorner)
-        guard !hasMainVideo, corner.vertical == edge, !stage.previews.isEmpty else {
-            return PaeoniaSpacing.space24
+    /// How far the name's block keeps from the top bar or the controls while no video fills the screen: 16 pt
+    /// clear of the previews at that edge of the screen, so the block moves aside as the partner's tile does in
+    /// FaceTime with their camera off.
+    private func identityClearance(from edge: VerticalEdge, chrome: CallOverlayChrome) -> CGFloat {
+        let least = PaeoniaSpacing.space24
+        guard !hasMainVideo, !previewsTucked, !stage.previews.isEmpty,
+              let previews = CallStageLayout(
+                  stage: stage, session: session, in: CGRect(origin: .zero, size: displaySize), chrome: chrome,
+                  corner: previewCorner, turn: turn, sharedScreen: sharedScreen
+              ).previews
+        else { return least }
+        let isTop = previews.midY < displaySize.height / 2
+        switch edge {
+        case .top where isTop:
+            let bar = safeArea.top + PaeoniaSpacing.space8 + PaeoniaSpacing.compactButtonHeight
+            return max(least, previews.maxY + CallOverlayChrome.clearance - bar)
+        case .bottom where !isTop:
+            let stack = displaySize.height - safeArea.bottom - Self.bottomPadding - (bottomHeight ?? 0)
+            return max(least, stack - previews.minY + CallOverlayChrome.clearance)
+        default:
+            return least
         }
-        let sizes = stage.previews.map { $0.previewSize(in: session, sideways: turn.isSideways) }
-        let gaps = CallStageLayout.previewGap * CGFloat(sizes.count - 1)
-        let column = turn.isSideways
-            ? sizes.map(\.width).max() ?? 0
-            : sizes.map(\.height).reduce(0, +) + gaps
-        let lift = edge == .bottom ? marginControlsHeight - (bottomHeight ?? 0) : 0
-        return lift + column + 2 * PaeoniaSpacing.space16
     }
 
     /// The person's own camera sends, so the row of its controls shows over every video, hidden or not.
@@ -246,6 +252,7 @@ struct CallScreen: View {
     }
 
     var body: some View {
+        let chrome = chrome
         // The taps only hide and show the controls, except on the person's own big camera, where a tap
         // focuses and the controls stay (`canToggleHUD`). VoiceOver and Switch Control reach the same
         // toggle on the big shared screen, the only place where they hide the controls.
@@ -255,9 +262,8 @@ struct CallScreen: View {
                 .gesture(swipeDown, including: swipeMask)
             CallScreenStage(
                 engine: center.engine, session: session, order: stageOrder, partnerName: participants.partnerName,
-                partnerPhoto: participants.partnerProfilePhotoAssetID, makesRoomForControls: makesRoomForControls,
-                controlsHeight: marginControlsHeight, title: turnedTitle, kept: kept, safeArea: safeArea,
-                turn: turn, corner: cornerBinding, sharedScreen: sharedScreen,
+                partnerPhoto: participants.partnerProfilePhotoAssetID, chrome: chrome, turn: turn,
+                corner: cornerBinding, isTucked: $previewsTucked, sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,
                 bringForward: bringForward, zoom: center.backCamera?.zoom, onPinch: pinchChanged,
                 onCameraTap: cameraTapped(at:focused:), fade: { changeStage(PaeoniaMotion.stateChange, $0) })
@@ -272,12 +278,12 @@ struct CallScreen: View {
                     .environment(\.callTurn, turn)
             }
             CallPhotoFlash(count: session.photoFlashes)
-            hud
+            hud(chrome)
                 .environment(\.callTurn, turn)
             if isTurnedHUD {
-                turnedHUD
+                turnedHUD(chrome)
             }
-            turnButtonCorner
+            floating(chrome)
             if session.offersFollowUp, let followUp, followUp.isVideoOpen, let video = followUp.video {
                 CallVideoMessageRecorder(model: video, send: followUp.sendVideo, close: followUp.closeVideo)
                     .transition(.opacity)
@@ -304,7 +310,6 @@ struct CallScreen: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: center.backCamera != nil)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: followUp?.isVideoOpen)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: shownTurnChoice)
-        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: turnButtonFalls)
         .task(id: session.id) { center.engine.refreshCallContext() }
         .task(id: HUDTimer(
             canToggle: canToggleHUD, hidesWhenIdle: hidesHUDWhenIdle, isHidden: isHUDHidden, touches: hudTouches
@@ -323,7 +328,13 @@ struct CallScreen: View {
             withAnimation(reduceMotion ? nil : Self.hudFade) { isHUDHidden = false }
         }
         .onChange(of: wantedTurn, initial: true) { _, wanted in follow(wanted) }
-        .onAppear { isHUDHidden = pinnedHUD == .hidden }
+        .onAppear {
+            isHUDHidden = pinnedHUD == .hidden
+            if let pinnedTuck {
+                thrownCorner = CallPreviewCorner(vertical: previewCorner.vertical, horizontal: pinnedTuck)
+                previewsTucked = true
+            }
+        }
         // agent-device lists accessibility-hidden controls too, so a script reads the state here (`CallHUDPin`).
         .overlay(alignment: .topLeading) {
             if pinnedHUD != nil {
@@ -331,6 +342,10 @@ struct CallScreen: View {
                     .accessibilityElement()
                     .accessibilityIdentifier("calls.hud")
                     .accessibilityLabel(Text(verbatim: showsHUD ? "shown" : "hidden"))
+                Color.clear.frame(width: 1, height: 1)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("calls.chrome")
+                    .accessibilityLabel(Text(verbatim: chrome.marker))
             }
         }
         .callTogetherMenu(isShown: $isTogetherShown, engine: center.engine, isUnderWay: isUnderWay,
@@ -348,38 +363,17 @@ struct CallScreen: View {
         stage.sources.isEmpty || isEnded ? nil : pinnedTurnChoice ?? turnChoice
     }
 
-    /// The rotate-screen button sits over the camera row's end, on the center line of the flip button and the
-    /// end button, with the row's gap, so the previews keep that much more of the bottom.
-    private static let turnButtonRoom = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space16
-
-    /// What the camera row takes of the stack's height, with its gap to the call's buttons.
-    private var cameraRowRoom: CGFloat {
-        hasCameraRow ? PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space16 : 0
+    /// The shared screen's turn button, while the partner's screen is on the stage and lies on its side. It turns
+    /// with the call, so its symbol stands upright to the person.
+    private var sharedScreenTurnChoice: CallTurnChoice? {
+        guard !isEnded, stage.sources.contains(.partnerScreen), let choice = session.partnerScreenTurn.choice else {
+            return nil
+        }
+        return CallTurnChoice(turn: .none, turnsBack: choice.turnsBack)
     }
 
-    /// The height of what the previews and the top bar keep out of at the bottom: the controls, the camera row and
-    /// the rotate-screen button.
-    private var marginControlsHeight: CGFloat {
-        (bottomHeight ?? 0) + (shownTurnChoice == nil ? 0 : Self.turnButtonRoom)
-    }
-
-    /// What the turned top bar keeps out of at the screen's bottom. The rotate-screen button sits on the end
-    /// button's side. Turned left, the bar's photo and more buttons end on that side, so they keep its room.
-    /// Turned right, the name ends there on the other side, and keeping the room would push it into the pictures.
-    private var turnedTitleControlsHeight: CGFloat {
-        turn == .left ? marginControlsHeight : bottomHeight ?? 0
-    }
-
-    /// While the controls hide, the rotate-screen button stays where it is with them shown, unless something that
-    /// stays takes its place: the previews in the bottom corner on its side, which a preview of any size would reach,
-    /// or, on a phone turned right, the camera group along the edge that is the bottom to the person, which crosses
-    /// it. It then falls beside the photo button, in the top trailing corner as the person sees the screen
-    /// (`turnButtonCorner`).
-    private var turnButtonFalls: Bool {
-        guard shownTurnChoice != nil, !makesRoomForControls else { return false }
-        let previewsTakeIt = !stage.previews.isEmpty
-            && turn.onScreen(previewCorner) == CallPreviewCorner(vertical: .bottom, horizontal: .trailing)
-        return previewsTakeIt || (turn == .right && keepsCameraGroup)
+    private var showsNotices: Bool {
+        CallNotices.showsAny(session, callout: shownCallout, together: together)
     }
 
     /// Dark edges over the big video, so the name and the buttons stay readable.
@@ -395,13 +389,13 @@ struct CallScreen: View {
         .allowsHitTesting(false)
     }
 
-    private var hud: some View {
+    private func hud(_ chrome: CallOverlayChrome) -> some View {
         VStack(spacing: 0) {
-            if !isTurnedHUD { topBar }
+            if !isTurnedHUD { topBar(chrome) }
             if hasMainVideo {
                 Spacer(minLength: 0)
             } else {
-                Spacer(minLength: identityClearance(from: .top))
+                Spacer(minLength: identityClearance(from: .top, chrome: chrome))
                 // Everything in it is read, so on a turned phone it turns as one block, as the symbols do.
                 CallTurnedBlock(turn: turn) {
                     CallIdentity(
@@ -415,9 +409,9 @@ struct CallScreen: View {
                         .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
                         .rotationEffect(turn.angle)
                 }
-                Spacer(minLength: identityClearance(from: .bottom))
+                Spacer(minLength: identityClearance(from: .bottom, chrome: chrome))
             }
-            bottom
+            bottom(chrome)
                 .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
         }
         // The top bar spans the screen, so on an iPad it lines up with the previews in its corners.
@@ -425,25 +419,16 @@ struct CallScreen: View {
         .padding(.bottom, Self.bottomPadding)
     }
 
-    private var turnedHUD: some View {
-        CallTurnedHUD(
-            turn: turn, margins: turnedTitleMargins(controlsHeight: turnedTitleControlsHeight), showsHUD: showsHUD,
-            hasScrim: !isPartnerScreenMain,
-            fallen: !makesRoomForControls ? CallTurnedHUD.Fallen(kept: kept, displayRadius: displayRadius) : nil,
-            placePill: showsHUD ? nil : shownPlace, openPlace: openPlace, rowCenter: bottomCenter,
-            pillSize: $placePillSize
-        ) {
+    private func turnedHUD(_ chrome: CallOverlayChrome) -> some View {
+        CallTurnedHUD(turn: turn, bar: chrome.turnedBar ?? .zero, showsHUD: showsHUD, hasScrim: !isPartnerScreenMain) {
             HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
                 minimizeButton
                 videoTitle
             }
             .callHUD(isShown: showsHUD)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { measured.title = $0 }
         } buttons: {
-            topBarButtons(captureOffset: $0)
-        } row: {
-            if hasCameraRow, groupFallsAlongSeenBottom, keepsCameraGroup {
-                cameraRow(keepsGroup: true, alignsToCallButtons: false)
-            }
+            topBarButtons(chrome)
         }
     }
 
@@ -460,7 +445,7 @@ struct CallScreen: View {
         .accessibilityIdentifier("calls.minimize")
     }
 
-    private var topBar: some View {
+    private func topBar(_ chrome: CallOverlayChrome) -> some View {
         HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
             HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
                 minimizeButton
@@ -470,10 +455,9 @@ struct CallScreen: View {
                 }
             }
             .callHUD(isShown: showsHUD)
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { measured.title = $0 }
             Spacer(minLength: 0)
-            if !isTurnedHUD {
-                topBarButtons(captureOffset: uprightCaptureOffset)
-            }
+            topBarButtons(chrome)
         }
         // Without it the chevron's accessibility frame spans the whole row once the buttons sit in it,
         // so VoiceOver outlines the row and a tap at the frame's middle misses.
@@ -481,47 +465,37 @@ struct CallScreen: View {
         .padding(.top, PaeoniaSpacing.space8)
     }
 
-    /// The photo button falls from the bar to the top trailing corner while the controls hide.
-    private var uprightCaptureOffset: CGSize {
-        guard !makesRoomForControls else { return .zero }
-        return CallHiddenCorners.captureOffset(
-            trailing: safeArea.trailing + PaeoniaSpacing.screenHorizontalPadding + CallHiddenCorners.button
-                + PaeoniaSpacing.space8,
-            top: safeArea.top + PaeoniaSpacing.space8, displayRadius: displayRadius)
-    }
-
+    /// The photo button falls from the bar to its piece while the controls hide.
     @ViewBuilder
-    private func topBarButtons(captureOffset: CGSize) -> some View {
+    private func topBarButtons(_ chrome: CallOverlayChrome) -> some View {
         if isUnderWay {
             CallTopBarButtons(
                 session: session, engine: center.engine, partnerName: participants.partnerName,
                 photo: photoLayout, canOpenChat: canOpenChat,
                 openChat: { openCallout(.place(.chat(.couple))) }, showsMenu: showsHUD,
-                captureOffset: captureOffset, setMenuOpen: { isMoreOpen = $0 })
+                captureOffset: chrome.shift(.photo, drawnTurned: isTurnedHUD), setMenuOpen: { isMoreOpen = $0 })
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { measured.topButtons = $0 }
                 .transition(.opacity)
         }
     }
 
     /// While the controls hide on a phone on its side, the camera group that stays runs along the edge that is the
-    /// bottom to the person (`CallTurnedHUD`), and the row over the call's buttons is empty.
+    /// bottom to the person (`floating`), and the row over the call's buttons is empty.
     private var groupFallsAlongSeenBottom: Bool {
         isTurnedHUD && !makesRoomForControls
     }
 
-    private func cameraRow(keepsGroup: Bool = false, alignsToCallButtons: Bool = true) -> some View {
+    /// Upright, the group that stays slides from the row to its piece on the bottom edge.
+    private func cameraRow(_ chrome: CallOverlayChrome) -> some View {
         CallCameraControls(
             center: center, session: session, showsButtons: showsHUD,
-            keepsGroup: keepsGroup || (keepsCameraGroup && !groupFallsAlongSeenBottom),
-            onZoomEditingChanged: { isAdjustingZoom = $0 }, alignsToCallButtons: alignsToCallButtons
-        )
-            // Upright, the slider falls to the bottom edge. A turned row is along it already.
-            .offset(y: makesRoomForControls || isTurnedHUD ? 0 : controlsRowHeight + PaeoniaSpacing.space16
-                + Self.bottomPadding + safeArea.bottom - CallHiddenCorners.edge)
+            keepsGroup: keepsCameraGroup && !groupFallsAlongSeenBottom, onZoomEditingChanged: { isAdjustingZoom = $0 })
+            .offset(isTurnedHUD ? .zero : chrome.shift(.camera(.flip)))
             .transition(.opacity)
     }
 
     @ViewBuilder
-    private var bottom: some View {
+    private func bottom(_ chrome: CallOverlayChrome) -> some View {
         if isEnded {
             // In a stack, because a frame on the empty view an ordinary ending shows takes no space.
             VStack(spacing: 0) { endedActions }
@@ -534,24 +508,21 @@ struct CallScreen: View {
                         .foregroundStyle(.paeoniaTextPrimary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGSize.self) { $0.size } action: { measured.micWaiting = $0 }
                         .padding(.bottom, PaeoniaSpacing.space16)
                         .transition(.opacity)
                 }
                 VStack(spacing: PaeoniaSpacing.space16) {
                     if hasCameraRow {
-                        cameraRow()
+                        cameraRow(chrome)
                     }
-                    // swiftlint:disable:next accessibility_trait_for_button
                     controls
                         .simultaneousGesture(TapGesture().onEnded { hudTouches += 1 })
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsRowHeight = $0 }
+                        .onGeometryChange(for: CGSize.self) { $0.size } action: { measured.callButtons = $0 }
                         .callHUD(isShown: showsHUD)
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { bottomWidth = $0 }
-                .overlay(alignment: .topTrailing) { turnButtonAtPlace }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomHeight = $0 }
-            .overlay(alignment: .top) { noticesView }
         }
     }
 
@@ -559,38 +530,10 @@ struct CallScreen: View {
         isEnded ? nil : callout
     }
 
-    /// Above the controls, with no height of its own, so nothing on the screen moves for it. While the
-    /// controls are hidden it moves down into their room, like the previews, and back up when they
-    /// show again. While the controls hide, the pill that says where the partner is sits under the notices,
-    /// in the middle, on the bottom edge.
-    private var noticesView: some View {
-        let placement = pillPlacement
-        return ZStack {
-            CallNotices(
-                session: session, engine: center.engine, partnerName: participants.partnerName,
-                callout: shownCallout, together: together, openCallout: openCallout,
-                openTogether: openTogether, dismissTogether: dismissTogether)
-                .frame(height: 0, alignment: .bottom)
-                .offset(y: placement.noticesBottom)
-            pillRow
-                .frame(height: 0, alignment: .bottom)
-                .offset(y: placement.pillBottom)
-        }
-    }
-
     /// The pill on the bottom edge of a video call while the controls hide. While they show, the place is in
     /// the top bar's status line (`CallTitlePlace`), in every layout.
     private var hudPlacePill: PresencePlacePill.Content? {
-        hasMainVideo && !showsHUD && !turn.isSideways ? shownPlace : nil
-    }
-
-    private var pillPlacement: CallPlacePillPlacement {
-        CallPlacePillPlacement(
-            pillHeight: hudPlacePill == nil ? nil : placePillSize.height,
-            makesRoomForControls: makesRoomForControls, bottomHeight: bottomHeight ?? 0,
-            controlsRowHeight: controlsRowHeight,
-            besideFlip: center.backCamera == nil && hasCameraRow, safeBottom: safeArea.bottom,
-            keptRow: kept.slider ? CallHiddenCorners.sliderRoom : 0)
+        hasMainVideo && !showsHUD ? shownPlace : nil
     }
 
     /// Answering swaps Answer and Decline for the call controls in one place, one fading out
@@ -667,74 +610,83 @@ extension CallScreen {
         .transition(.opacity)
     }
 
-    /// The pill in the middle, and the turn button at the end that turns into the top edge's end beside
-    /// the controls (`CallTurnedHUD`), so it stays put through a turn. A preview in that bottom corner, or
-    /// the flip button, sends it to the other end.
-    private var pillRow: some View {
-        ZStack {
-            if let pill = hudPlacePill {
+    /// What floats over the videos at its piece (`CallOverlayChrome`): the rotate buttons, the pill, the notices,
+    /// a turned phone's camera group while the controls hide, and the tab of tucked previews.
+    private func floating(_ chrome: CallOverlayChrome) -> some View {
+        GeometryReader { _ in
+            if let choice = shownTurnChoice, let rect = chrome.rect(.turnButton) {
+                CallTurnButton(choice: choice, toggle: toggleTurn)
+                    .environment(\.paeoniaGlassMode, showsHUD ? .glass : .plain)
+                    .modifier(CallChromePlacement(rect: rect, turn: turn, display: displaySize, turns: false))
+            }
+            if let choice = sharedScreenTurnChoice, let rect = chrome.rect(.sharedScreenTurnButton) {
+                CallTurnButton(choice: choice, sharedScreenOf: participants.partnerName) {
+                    center.engine.turnSharedScreen()
+                }
+                .environment(\.paeoniaGlassMode, showsHUD ? .glass : .plain)
+                .modifier(CallChromePlacement(rect: rect, turn: turn, display: displaySize))
+            }
+            if let pill = hudPlacePill, let rect = chrome.rect(.pill) {
                 CallPlacePill(content: pill, open: openPlace)
                     // It shows only over the video while the controls hide, so it never draws glass.
                     .environment(\.paeoniaGlassMode, .plain)
-                    .onGeometryChange(for: CGSize.self) { $0.size } action: { placePillSize = $0 }
-                    .transition(.scale(scale: 0.8, anchor: .bottom).combined(with: .opacity))
+                    .fixedSize()
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { measured.pill = $0 }
+                    .modifier(CallChromePlacement(
+                        rect: rect.insetBy(dx: 0, dy: -PresencePlacePill.tapMargin), turn: turn, display: displaySize))
+                    .transition(.opacity)
             }
-        }
-        .frame(maxWidth: .infinity, minHeight: PresencePlacePill.height + 2 * PresencePlacePill.tapMargin)
-    }
-
-    /// The rotate-screen button over the end of the camera row, on the center line of the flip button and the end
-    /// button, with the row's gap to what is under it. It shows with the controls hidden as well.
-    @ViewBuilder
-    private var turnButtonAtPlace: some View {
-        if let choice = shownTurnChoice, !turnButtonFalls {
-            CallTurnButton(choice: choice, toggle: toggleTurn)
-                .environment(\.paeoniaGlassMode, showsHUD ? .glass : .plain)
-                // The end button's column is a fifth of the row, and its center is half a column in.
-                .padding(.trailing, bottomWidth / 10 - PaeoniaSpacing.compactButtonHeight / 2)
-                .offset(y: -Self.turnButtonRoom)
-        }
-    }
-
-    /// The rotate-screen button where a preview in its place sends it: the top trailing corner as the person sees
-    /// the screen, level with the photo button and `CallHiddenCorners.clearance` from it, where the ••• menu was.
-    private var turnButtonCorner: some View {
-        GeometryReader { proxy in
-            if let choice = shownTurnChoice, turnButtonFalls {
-                let seen = turn.asSeen(proxy.size)
-                let inset = CallHiddenCorners.captureInset(displayRadius: displayRadius)
-                let button = PaeoniaSpacing.compactButtonHeight
-                let middle = CGPoint(
-                    x: seen.width - inset - button - CallHiddenCorners.clearance - button / 2, y: inset + button / 2)
-                let moved = turn.onScreen(CGPoint(x: middle.x - seen.width / 2, y: middle.y - seen.height / 2))
-                CallTurnButton(choice: choice, toggle: toggleTurn)
-                    .environment(\.paeoniaGlassMode, showsHUD ? .glass : .plain)
-                    .position(x: proxy.size.width / 2 + moved.x, y: proxy.size.height / 2 + moved.y)
+            notices(chrome)
+            if groupFallsAlongSeenBottom, keepsCameraGroup, let group = chrome.cameraGroup {
+                CallCameraControls(
+                    center: center, session: session, showsButtons: false, keepsGroup: true,
+                    onZoomEditingChanged: { isAdjustingZoom = $0 }, alignsToCallButtons: false)
+                    .modifier(CallChromePlacement(rect: group, turn: turn, display: displaySize))
+                    .transition(.opacity)
+            }
+            if let rect = chrome.rect(.previewTab) {
+                previewTab(at: rect)
             }
         }
         .ignoresSafeArea()
     }
 
-    /// Where the turned top edge's row may run, on screen (`CallTurnedHUD`). It starts where the previews
-    /// do under the chevron's row, and ends where the upright pill's row is, so the turn button keeps its
-    /// spot through a turn. Its buttons center on the line of the call button at that end of the row.
-    private func turnedTitleMargins(controlsHeight: CGFloat) -> EdgeInsets {
-        let shown = CallStageLayout.margins(safeArea: safeArea, controlsHeight: controlsHeight)
-        let inset = turnedTitleInset
-        return EdgeInsets(
-            top: shown.top, leading: turn == .right ? inset : shown.leading,
-            bottom: shown.bottom - PresencePlacePill.tapMargin, trailing: turn == .left ? inset : shown.trailing)
+    /// The notices, each at its piece, laid out in a width that never depends on where they go.
+    private func notices(_ chrome: CallOverlayChrome) -> some View {
+        let width = min(turn.asSeen(displaySize).width - 2 * CallHiddenCorners.edge, PaeoniaSpacing.focusedContentWidth)
+        let rects = chrome.pieces.filter { if case .notice = $0.part { true } else { false } }.map(\.rect)
+        let block = rects.first.map { first in rects.reduce(first) { $0.union($1) } }
+            ?? CGRect(x: turn.asSeen(displaySize).width / 2, y: turn.asSeen(displaySize).height, width: 0, height: 0)
+        return CallNotices(
+            session: session, engine: center.engine, partnerName: participants.partnerName,
+            callout: shownCallout, together: together, openCallout: openCallout,
+            openTogether: openTogether, dismissTogether: dismissTogether, measured: { measured.notices = $0 })
+            .frame(width: width, alignment: .top)
+            .fixedSize(horizontal: false, vertical: true)
+            .modifier(CallChromePlacement(
+                rect: CGRect(x: block.midX - width / 2, y: block.minY, width: width, height: block.height),
+                turn: turn, display: displaySize))
     }
 
-    /// How far in from the screen's side the turned top bar starts, so its buttons center on the line of the call
-    /// button at that end of the row: the row is centered, and each button centers in a fifth of it.
-    private var turnedTitleInset: CGFloat {
-        guard bottomWidth > 0 else { return PaeoniaSpacing.screenHorizontalPadding }
-        return (screenSize.width - bottomWidth) / 2 + bottomWidth / 10 - PaeoniaSpacing.compactButtonHeight / 2
+    /// The previews tucked away leave this tab at their side. A tap, or a pull in from the edge, brings them back.
+    private func previewTab(at rect: CGRect) -> some View {
+        let edge: HorizontalEdge = rect.midX < turn.asSeen(displaySize).width / 2 ? .leading : .trailing
+        return PresenceTab(
+            edge: edge, label: Text(.callsShowCameras), identifier: "calls.previewTab", hasWaitingNotice: false)
+            .onTapGesture { untuckPreviews() }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { untuckPreviews() }
+            .gesture(DragGesture(minimumDistance: 8).onEnded { value in
+                let pulled = turn.asSeen(CGPoint(x: value.translation.width, y: value.translation.height)).x
+                if (edge == .leading ? pulled : -pulled) > PresenceTab.size.width * 1.5 { untuckPreviews() }
+            })
+            .modifier(CallChromePlacement(rect: rect, turn: turn, display: displaySize))
+            .transition(.move(edge: edge == .leading ? .leading : .trailing).combined(with: .opacity))
     }
 
-    private var turnedTitle: CallStageLayout.TurnedTitle? {
-        isTurnedHUD ? CallStageLayout.TurnedTitle(turn: turn, inset: turnedTitleInset) : nil
+    private func untuckPreviews() {
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.callOverlay) { previewsTucked = false }
+        hudTouches += 1
     }
 }
 

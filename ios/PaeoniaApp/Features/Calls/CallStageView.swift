@@ -7,10 +7,11 @@ import SwiftUI
 /// own tile (`CallTileArrangement`).
 /// The others are previews in the person's corner (`CallPreviewCorner`). A tap on a preview makes it the
 /// big one, and the big one takes the preview's place. A drag moves the previews together to any corner,
-/// as in FaceTime, and a fitted shared screen moves to the side they leave. A drag throws the inset of this
-/// person's two cameras to any corner of their main picture. Each video keeps its one view through every
-/// swap, so a paused partner's last frame stays on screen. A pinch on the picture of their back camera zooms
-/// it. A tap on their own camera while it is the big video focuses it there (`CallFocusRing`).
+/// as in FaceTime, and a fitted shared screen moves to the side they leave. Pushed over the left or right edge
+/// they tuck away there (`CallBubblePlacement.tuck`), and the call screen's tab brings them back. A drag throws
+/// the inset of this person's two cameras to any corner of their main picture. Each video keeps its one view
+/// through every swap, so a paused partner's last frame stays on screen. A pinch on the picture of their back
+/// camera zooms it. A tap on their own camera while it is the big video focuses it there (`CallFocusRing`).
 struct CallStageView: View {
     let engine: any CallEngineActions
     let session: CallSession
@@ -20,14 +21,12 @@ struct CallStageView: View {
     let partnerPhoto: UUID?
     /// Where the stage shows in the window.
     let frame: CGRect
-    /// The room the previews leave at the stage's edges, on screen, such as for the controls.
-    let margins: EdgeInsets
-    /// The screen's own edges inside `frame`, on screen. A shared screen stays inside them.
-    let safeArea: EdgeInsets
-    /// What stays while the controls hide, or nil while they show.
-    let kept: CallKept?
+    /// The controls over the stage, which the pictures keep clear of.
+    let chrome: CallOverlayChrome
     let turn: CallTurn
     @Binding var corner: CallPreviewCorner
+    /// The previews are tucked away at their corner's side.
+    @Binding var isTucked: Bool
     let sharedScreen: CallSharedScreenMode
     /// Fills the display with the big shared screen, or fits it back beside the previews. VoiceOver and
     /// Switch Control reach it on that tile. Nil while the controls can't hide, such as while the call
@@ -55,8 +54,8 @@ struct CallStageView: View {
 
     var body: some View {
         let layout = CallStageLayout(
-            stage: stage, session: session, in: frame, margins: margins, safeArea: safeArea, corner: corner,
-            turn: turn, sharedScreen: sharedScreen, insetCorner: insetCorner, kept: kept)
+            stage: stage, session: session, in: frame, chrome: chrome, corner: corner, turn: turn,
+            sharedScreen: sharedScreen, insetCorner: insetCorner)
         // A hidden preview keeps a place, because each picture keeps its one view.
         let isOverScreen = stage.main == .partnerScreen
         ZStack {
@@ -72,7 +71,7 @@ struct CallStageView: View {
                 if let cell = layout.videos[video] {
                     let isHidden = !stage.fills(video.source) && isOverScreen && sharedScreen.hides(video.source)
                     let main = cell.isInset ? layout.videos[session.arrangement(of: video.source).main] : nil
-                    self.tile(video, at: cell, beside: main ?? cell, isHidden: isHidden)
+                    self.tile(video, at: cell, beside: main ?? cell, isHidden: isHidden, previews: layout.previews)
                 }
             }
         }
@@ -88,7 +87,7 @@ struct CallStageView: View {
     /// building a new one. The picture that fills its video's tile carries the video's controls.
     private func tile(
         _ video: CallStageVideo, at cell: CallStageLayout.VideoTile, beside side: CallStageLayout.VideoTile,
-        isHidden: Bool
+        isHidden: Bool, previews: CGRect?
     ) -> some View {
         let source = video.source
         let isBig = stage.fills(source)
@@ -112,7 +111,7 @@ struct CallStageView: View {
             // The person's own camera focuses first (`CallCameraFocus`).
             .gesture(TapGesture().onEnded { bringForward(source) }, including: swaps)
             .gesture(TapGesture().onEnded { swap() }, including: swapsPictures ? .all : .subviews)
-            .gesture(drag, including: swaps)
+            .gesture(drag(previews), including: swaps)
             .gesture(insetDrag(in: onScreen(side)), including: throwsInset ? .all : .subviews)
             // Before the drag and the call screen's swipe down, which see only one finger.
             .highPriorityGesture(pinch, including: pinches ? .all : .subviews)
@@ -121,12 +120,7 @@ struct CallStageView: View {
                 hint: accessibilityHint(isMain: isBig, toggles: toggles != nil),
                 isButton: !isBig || toggles != nil || swapsPictures,
                 onActivate: { if !isBig { bringForward(source) } else if swapsPictures { swap() } else { toggles?() } },
-                onFlip: { flip() }))
-            .overlay(alignment: sharedScreenTurnCorner) {
-                if source == .partnerScreen, let choice = session.partnerScreenTurn.choice {
-                    sharedScreenTurnButton(choice, on: cell)
-                }
-            }
+                onFlip: { flip() }, onHide: isBig ? nil : { tuck() }))
             .modifier(CallTilePlacement(
                 center: CGPoint(x: cell.center.x + offset.width, y: cell.center.y + offset.height),
                 size: cell.size, degrees: turn.angle.degrees, corners: cell.corners,
@@ -135,25 +129,6 @@ struct CallStageView: View {
             .allowsHitTesting(!isHidden)
             .accessibilityHidden(isHidden)
             .transition(transition(of: video, at: cell, beside: side))
-    }
-
-    /// The previews can cover a full shared screen only in their own corner, so its turn button takes the top
-    /// leading corner, or the bottom leading one while the previews are there. The photo button falls to the top
-    /// trailing corner.
-    private var sharedScreenTurnCorner: Alignment {
-        corner == CallPreviewCorner(vertical: .top, horizontal: .leading) ? .bottomLeading : .topLeading
-    }
-
-    /// Concentric with the picture's corner, and clear of the screen's edges and the controls (`VideoTile.overhang`).
-    private func sharedScreenTurnButton(_ choice: CallTurnChoice, on cell: CallStageLayout.VideoTile) -> some View {
-        let isTop = sharedScreenTurnCorner == .topLeading
-        let radius = isTop ? cell.corners.topLeading : cell.corners.bottomLeading
-        let inset = max(PaeoniaSpacing.space8, radius - PaeoniaSpacing.compactButtonHeight / 2)
-        return CallTurnButton(choice: choice, sharedScreenOf: partnerName) { engine.turnSharedScreen() }
-            .environment(\.paeoniaGlassMode, sharedScreen == .full ? .plain : .glass)
-            .padding(EdgeInsets(
-                top: isTop ? inset + cell.overhang.top : 0, leading: inset + cell.overhang.leading,
-                bottom: isTop ? 0 : inset + cell.overhang.bottom, trailing: 0))
     }
 
     /// A phone's second camera slides in and out (`CallTileSlide`). A scale here would grow the whole
@@ -230,16 +205,38 @@ struct CallStageView: View {
     }
 
     /// Moves every preview together, so they never cover each other, and settles them in the corner
-    /// the throw heads for. Takes the drag from the call screen's swipe down.
-    private var drag: some Gesture {
+    /// the throw heads for, or tucks them away at the side they are pushed over (`CallBubblePlacement.tuck`).
+    /// `previews` is where they sit together, on screen. Takes the drag from the call screen's swipe down.
+    private func drag(_ previews: CGRect?) -> some Gesture {
         DragGesture(coordinateSpace: .named(Self.space))
             .onChanged { dragOffset = $0.translation }
             .onEnded { value in
+                var thrown = CallStageLayout.corner(nearest: value.predictedEndLocation, in: frame, turn: turn)
+                let edge = previews.flatMap {
+                    tuckEdge(of: $0, translation: value.translation, velocity: value.velocity)
+                }
+                if let edge { thrown.horizontal = edge }
                 withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.15)) {
-                    corner = CallStageLayout.corner(nearest: value.predictedEndLocation, in: frame, turn: turn)
+                    corner = thrown
+                    if edge != nil { isTucked = true }
                     dragOffset = .zero
                 }
             }
+    }
+
+    /// The side the previews at `previews` on screen tuck away at after a drag, as the person sees it, or nil.
+    private func tuckEdge(of previews: CGRect, translation: CGSize, velocity: CGSize) -> HorizontalEdge? {
+        let seen = turn.asSeen(previews, in: frame.size)
+        let moved = turn.asSeen(CGPoint(x: translation.width, y: translation.height))
+        let speed = turn.asSeen(CGPoint(x: velocity.width, y: velocity.height))
+        let released = CGPoint(x: seen.midX + moved.x, y: seen.midY + moved.y)
+        let carried = CallBubblePlacement.carried(released, velocity: CGSize(width: speed.x, height: speed.y))
+        return CallBubblePlacement.tuck(
+            released: released, carried: carried, bubble: seen.size, width: turn.asSeen(frame.size).width)
+    }
+
+    private func tuck() {
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.callOverlay) { isTucked = true }
     }
 }
 
@@ -297,6 +294,8 @@ private struct CallStageTileAccessibility: ViewModifier {
     let isButton: Bool
     let onActivate: () -> Void
     let onFlip: () -> Void
+    /// Tucks the previews away, on a preview.
+    let onHide: (() -> Void)?
 
     func body(content: Content) -> some View {
         content
@@ -309,6 +308,9 @@ private struct CallStageTileAccessibility: ViewModifier {
             .accessibilityActions {
                 if video.source == .local {
                     Button(action: onFlip) { Text(.callsFlipCamera) }
+                }
+                if let onHide {
+                    Button(action: onHide) { Text(.callsHideCameras) }
                 }
             }
             .accessibilityIdentifier(video.accessibilityIdentifier(isMain: isPrimary))

@@ -19,11 +19,10 @@ struct CallTurnedHUDTests {
     /// The HUD turns its whole layer, so a symbol in it that turned again would lie sideways.
     @Test(arguments: [CallTurn.left, .right])
     func aTurnedHUDIsTheOnlyTurnOfWhatItHolds(turn: CallTurn) {
-        let title = Seen(), buttons = Seen(), row = Seen()
+        let title = Seen(), buttons = Seen()
         let hud = CallTurnedHUD(
-            turn: turn, margins: EdgeInsets(), showsHUD: true, hasScrim: false, fallen: nil, placePill: nil,
-            openPlace: { _ in }, rowCenter: 200, pillSize: .constant(.zero),
-            title: { Probe(seen: title) }, buttons: { _ in Probe(seen: buttons) }, row: { Probe(seen: row) }
+            turn: turn, bar: CGRect(x: 21, y: 21, width: 400, height: 44), showsHUD: true, hasScrim: false,
+            title: { Probe(seen: title) }, buttons: { Probe(seen: buttons) }
         )
         .environment(\.callTurn, turn)
         .frame(width: 400, height: 800)
@@ -31,7 +30,6 @@ struct CallTurnedHUDTests {
 
         #expect(title.turn == CallTurn.none)
         #expect(buttons.turn == CallTurn.none)
-        #expect(row.turn == CallTurn.none)
     }
 
     @Test func anotherVideoInAPreviewMeansTheCameraIsNotAlone() {

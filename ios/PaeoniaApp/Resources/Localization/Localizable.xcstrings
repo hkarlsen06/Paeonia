@@ -6607,6 +6607,24 @@
         }
       }
     },
+    "calls.hideCameras" : {
+      "comment" : "VoiceOver action on a camera preview during a video call. It tucks the previews away at the edge of the screen, leaving a small tab that brings them back.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide the cameras"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjul kameraene"
+          }
+        }
+      }
+    },
     "calls.menu.askToTalk" : {
       "comment" : "Long-press menu item on the call button that asks the partner to talk instead of calling.",
       "extractionState" : "manual",
@@ -8331,6 +8349,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Du deler skjermen din"
+          }
+        }
+      }
+    },
+    "calls.showCameras" : {
+      "comment" : "VoiceOver label of the small tab at the edge of a video call's screen after the person pushed the camera previews off the edge. Activating it brings the previews back.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the cameras"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis kameraene"
           }
         }
       }

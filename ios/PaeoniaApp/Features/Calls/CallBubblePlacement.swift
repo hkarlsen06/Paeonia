@@ -108,25 +108,35 @@ nonisolated struct CallBubblePlacement {
     func landing(from spot: CallBubbleSpot, translation: CGSize, velocity: CGSize, bubble: CGSize) -> Landing {
         let start = center(of: spot, bubble: bubble)
         let released = CGPoint(x: start.x + translation.width, y: start.y + translation.height)
-        let carried = CGPoint(
-            x: released.x + velocity.width * Self.throwCarry, y: released.y + velocity.height * Self.throwCarry)
+        let carried = Self.carried(released, velocity: velocity)
         let edge: HorizontalEdge = carried.x < size.width / 2 ? .leading : .trailing
         var landed = CallBubbleSpot(edge: edge, height: settledHeight(released.y, bubble: bubble))
-        // How far the bubble's middle went past the edge. A finger can't leave the screen, and it may
-        // hold the bubble anywhere, so a quarter of the bubble over the edge, and at most 24 pt of it,
-        // is enough to tuck it.
-        let pastEdge = edge == .leading ? -released.x : released.x - size.width
-        let overEdge = pastEdge + bubble.width / 2
-        // A fling tucks only when it starts near that edge, so a throw across the screen never does.
-        let startsNearEdge = pastEdge > -bubble.width * 1.5
-        let flungPastEdge = edge == .leading ? -carried.x : carried.x - size.width
-        let tucks = overEdge > min(bubble.width / 4, 24) || (startsNearEdge && flungPastEdge > bubble.width)
-        if tucks { return .tucked(landed) }
+        if Self.tuck(released: released, carried: carried, bubble: bubble, width: size.width) != nil {
+            return .tucked(landed)
+        }
         if let end = nearerEnd(than: edge, to: carried, bubble: bubble) {
             landed.height = end
             landed.x = released.x
         }
         return .spot(landed)
+    }
+
+    /// Where a throw let go at `released` with `velocity` heads.
+    static func carried(_ released: CGPoint, velocity: CGSize) -> CGPoint {
+        CGPoint(x: released.x + velocity.width * throwCarry, y: released.y + velocity.height * throwCarry)
+    }
+
+    /// The side a window of `bubble` size, its middle let go at `released` and heading for `carried`, tucks away at
+    /// on a screen `width` wide, or nil. A finger can't leave the screen, and it may hold the window anywhere, so a
+    /// quarter of it over the edge, and at most 24 pt of it, is enough. A fling tucks only when it starts near that
+    /// edge, so a throw across the screen never does.
+    static func tuck(released: CGPoint, carried: CGPoint, bubble: CGSize, width: CGFloat) -> HorizontalEdge? {
+        let edge: HorizontalEdge = carried.x < width / 2 ? .leading : .trailing
+        let pastEdge = edge == .leading ? -released.x : released.x - width
+        let overEdge = pastEdge + bubble.width / 2
+        let startsNearEdge = pastEdge > -bubble.width * 1.5
+        let flungPastEdge = edge == .leading ? -carried.x : carried.x - width
+        return overEdge > min(bubble.width / 4, 24) || (startsNearEdge && flungPastEdge > bubble.width) ? edge : nil
     }
 
     /// The top or the bottom, if a bubble whose center heads for `point` is nearer to it than to the

@@ -21,8 +21,7 @@ struct CallTopBarButtons: View {
     let openChat: () -> Void
     /// The ••• menu shows with the call's buttons. The photo button always shows.
     let showsMenu: Bool
-    /// Moves the photo button from the bar to the top trailing corner while the rest hides
-    /// (`CallHiddenCorners.captureOffset`).
+    /// Moves the photo button from the bar to its piece while the rest hides (`CallOverlayChrome.shift`).
     var captureOffset = CGSize.zero
     /// Told when the ••• menu opens and closes, so the controls stay while it is open.
     var setMenuOpen: (Bool) -> Void = { _ in }

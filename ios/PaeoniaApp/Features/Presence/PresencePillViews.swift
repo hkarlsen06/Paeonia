@@ -365,7 +365,7 @@ struct PresenceTab: View {
         self.mark = mark
     }
 
-    static let size = CGSize(width: 24, height: 56)
+    nonisolated static let size = CGSize(width: 24, height: 56)
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space4) {

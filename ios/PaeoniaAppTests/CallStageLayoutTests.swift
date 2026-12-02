@@ -23,9 +23,7 @@ struct CallStageLayoutTests {
         _ stage: CallStage, _ session: CallSession, corner: CallPreviewCorner = .initial
     ) -> CallStageLayout {
         CallStageLayout(
-            stage: stage, session: session, in: phone,
-            margins: EdgeInsets(top: 120, leading: 21, bottom: 220, trailing: 21),
-            safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0), corner: corner, turn: .none,
+            stage: stage, session: session, in: phone, chrome: .shown(on: phone.size), corner: corner, turn: .none,
             sharedScreen: .fitted)
     }
 
@@ -57,8 +55,7 @@ struct CallStageLayoutTests {
         session.localCameras.sending = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
         let layout = CallStageLayout(
             stage: CallStage(main: .partner, second: .local, previews: []), session: session, in: Self.phone,
-            margins: EdgeInsets(top: 120, leading: 21, bottom: 220, trailing: 21),
-            safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0), corner: .initial, turn: .none,
+            chrome: .shown(on: Self.phone.size), corner: .initial, turn: .none,
             sharedScreen: .fitted, insetCorner: CallPreviewCorner(vertical: .bottom, horizontal: .trailing))
 
         let main = try #require(layout.videos[.local(.second)]), inset = try #require(layout.videos[.local(.first)])
@@ -74,12 +71,15 @@ struct CallStageLayoutTests {
         session.camera = CallCameraChoice(isOn: true, mode: .both(main: .back))
         session.localCameras.sending = CallCameraSending(states: CallByLane(repeating: .on), main: .second)
         let thrown = CallPreviewCorner(vertical: .top, horizontal: edge)
-        let sides = try [nil, CallKept(capture: true, slider: true)].map { kept in
+        let sides = try [false, true].map { fallen in
+            let chrome = CallOverlayChrome(.init(
+                display: Self.phone.size, safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0),
+                turn: .left, turnedBar: true, fallen: fallen, title: CGSize(width: 120, height: 44),
+                topButtons: CGSize(width: 96, height: 44), callButtons: CGSize(width: 360, height: 82),
+                cameraRow: .init(torch: true, zoom: true), photo: true, keepsCameraGroup: true))
             let layout = CallStageLayout(
                 stage: CallStage(main: .partner, second: .local, previews: []), session: session, in: Self.phone,
-                margins: EdgeInsets(top: 21, leading: 100, bottom: 21, trailing: 120),
-                safeArea: EdgeInsets(top: 0, leading: 62, bottom: 0, trailing: 34), corner: .initial, turn: .left,
-                sharedScreen: .fitted, insetCorner: thrown, kept: kept)
+                chrome: chrome, corner: .initial, turn: .left, sharedScreen: .fitted, insetCorner: thrown)
             let main = try #require(layout.videos[.local(.second)]), inset = try #require(layout.videos[.local(.first)])
             return (inset.center.x < main.center.x, inset.center.y < main.center.y)
         }
@@ -103,16 +103,15 @@ struct CallStageLayoutTests {
         let stage = CallStage(main: .partner, second: .local, previews: [])
         let turn = CallTurn.left
         let seen = turn.asSeen(phone.size)
-        let seam = CallStageLayout.seam(stage, session: session, seen: seen, held: turn)
-        let kept = CallKept(
-            capture: true, slider: true,
-            center: CallHiddenCorners.center(seam: seam, seen: seen, room: (21, 140)),
-            pill: CGSize(width: 120, height: 44))
+        let chrome = CallOverlayChrome(.init(
+            display: phone.size, safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0), turn: turn,
+            turnedBar: true, fallen: true, callButtons: CGSize(width: 360, height: 82),
+            cameraRow: .init(torch: true, zoom: true), photo: true, keepsCameraGroup: true,
+            pill: CGSize(width: 120, height: 28),
+            seam: CallStageLayout.seam(stage, session: session, seen: seen, held: turn)))
         let layout = CallStageLayout(
-            stage: stage, session: session, in: phone,
-            margins: CallHiddenCorners.margins(corner: .initial, turn: turn, kept: kept, screen: phone.size),
-            safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0), corner: .initial, turn: turn,
-            sharedScreen: .fitted, insetCorner: insetCorner, kept: kept)
+            stage: stage, session: session, in: phone, chrome: chrome, corner: .initial, turn: turn,
+            sharedScreen: .fitted, insetCorner: insetCorner)
         func asSeen(_ tile: CallStageLayout.VideoTile) -> CGRect {
             let center = turn.asSeen(CGPoint(x: tile.center.x - phone.midX, y: tile.center.y - phone.midY))
             let middle = CGPoint(x: center.x + seen.width / 2, y: center.y + seen.height / 2)
@@ -121,7 +120,7 @@ struct CallStageLayoutTests {
                 width: tile.size.width, height: tile.size.height)
         }
         let main = try #require(layout.videos[.local(.second)]), inset = try #require(layout.videos[.local(.first)])
-        let pill = try #require(CallHiddenCorners.bottomEdge(kept, seen: seen).last)
+        let pill = try #require(chrome.rect(.pill))
         return SeenPair(main: asSeen(main), inset: asSeen(inset), pill: pill)
     }
 
@@ -132,7 +131,7 @@ struct CallStageLayoutTests {
         let over = try Self.turnedHiddenPair(insetCorner: CallPreviewCorner(vertical: .bottom, horizontal: .trailing))
 
         #expect(abs(away.main.maxY - away.inset.maxY - CallHiddenCorners.edge) < 0.5)
-        #expect(abs(over.inset.maxY - (over.pill.minY - CallHiddenCorners.clearance)) < 0.5)
+        #expect(abs(over.inset.maxY - (over.pill.minY - CallOverlayChrome.clearance)) < 0.5)
     }
 
     /// A preview of this person's two cameras shows the main one alone, as FaceTime's own preview does.
@@ -208,9 +207,7 @@ struct CallSharedCropTests {
     private static func layout(_ session: CallSession, on screen: CGSize) -> CallStageLayout {
         CallStageLayout(
             stage: CallStageOrder().stage(for: session), session: session, in: CGRect(origin: .zero, size: screen),
-            margins: EdgeInsets(top: 120, leading: 21, bottom: 220, trailing: 21),
-            safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0), corner: .initial, turn: .none,
-            sharedScreen: .fitted)
+            chrome: .shown(on: screen), corner: .initial, turn: .none, sharedScreen: .fitted)
     }
 
     /// The part of the whole frame a view of `video` fills its tile with, from (0, 0) at its top left to (1, 1),
@@ -261,5 +258,15 @@ struct CallMinimizeSwipeTests {
     @Test func aDragAcrossThePictureDoesNot() {
         #expect(!CallMinimizeSwipe.minimizes(
             translation: CGSize(width: 150, height: 200), predicted: CGSize(width: 300, height: 500)))
+    }
+}
+
+private extension CallOverlayChrome {
+    /// The call screen's overlay on an upright phone with its controls shown.
+    static func shown(on screen: CGSize) -> CallOverlayChrome {
+        CallOverlayChrome(.init(
+            display: screen, safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0),
+            title: CGSize(width: 120, height: 44), topButtons: CGSize(width: 96, height: 44),
+            callButtons: CGSize(width: 360, height: 82), cameraRow: .init()))
     }
 }

@@ -1,28 +1,17 @@
 import SwiftUI
 
-/// The call screen's videos (`CallStageView`) over the whole window, with room left for the
-/// chevron's row and the controls. The previews and a fitted shared screen keep out of that room.
-/// It draws the stage `order` gives, except while Reduce Motion fades it (`CallStageFade`).
+/// The call screen's videos (`CallStageView`) over the whole window, clear of the controls over them
+/// (`CallOverlayChrome`). It draws the stage `order` gives, except while Reduce Motion fades it (`CallStageFade`).
 struct CallScreenStage: View {
     let engine: any CallEngineActions
     let session: CallSession
     let order: CallStageOrder
     let partnerName: String
     let partnerPhoto: UUID?
-    /// The previews and a fitted shared screen keep out of the controls' room. While the controls are
-    /// hidden, the previews fall to the corners (`CallHiddenCorners`).
-    let makesRoomForControls: Bool
-    /// The height of the controls' stack, the camera row and the rotate-screen button over it
-    /// (`CallStageLayout.margins`).
-    let controlsHeight: CGFloat
-    /// The edge that is the top on a phone on its side holds the top bar, so the previews keep out of it.
-    let title: CallStageLayout.TurnedTitle?
-    /// What stays while the controls hide, so the previews keep out of its way.
-    let kept: CallKept
-    /// The window's safe area, measured outside the stage.
-    let safeArea: EdgeInsets
+    let chrome: CallOverlayChrome
     let turn: CallTurn
     @Binding var corner: CallPreviewCorner
+    @Binding var isTucked: Bool
     let sharedScreen: CallSharedScreenMode
     let toggleSharedScreen: (() -> Void)?
     let bringForward: (CallVideoSource) -> Void
@@ -46,9 +35,8 @@ struct CallScreenStage: View {
             CallStageView(
                 engine: engine, session: shown, stage: order.stage(for: shown), partnerName: partnerName,
                 partnerPhoto: partnerPhoto,
-                frame: CGRect(origin: .zero, size: proxy.size), margins: previewMargins(safeArea, screen: proxy.size),
-                safeArea: safeArea, kept: makesRoomForControls ? nil : kept, turn: turn, corner: $corner,
-                sharedScreen: sharedScreen,
+                frame: CGRect(origin: .zero, size: proxy.size), chrome: chrome, turn: turn, corner: $corner,
+                isTucked: $isTucked, sharedScreen: sharedScreen,
                 toggleSharedScreen: toggleSharedScreen, bringForward: bringForward, zoom: zoom, onPinch: onPinch,
                 onCameraTap: onCameraTap)
             // The whole display as the person sees it is what two pictures share, next to the main picture of
@@ -65,16 +53,5 @@ struct CallScreenStage: View {
             stageFade.follow(session, reducesMotion: reduceMotion, fade: fade)
         }
         .onDisappear { stageFade.stop() }
-    }
-
-    /// The room the previews and a fitted shared screen leave for the chevron's row and the controls, on
-    /// screen.
-    private func previewMargins(_ insets: EdgeInsets, screen: CGSize) -> EdgeInsets {
-        guard makesRoomForControls else {
-            return CallHiddenCorners.margins(corner: corner, turn: turn, kept: kept, screen: screen)
-        }
-        return CallStageLayout.margins(
-            safeArea: insets, controlsHeight: controlsHeight,
-            title: title)
     }
 }

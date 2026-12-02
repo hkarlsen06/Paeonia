@@ -36,8 +36,8 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
             : CGSize(width: shorter, height: shorter * 16 / 9)
         let layout = CallStageLayout(
             stage: stage, session: session, in: CGRect(origin: .zero, size: size),
-            margins: CallStageLayout.margins(safeArea: EdgeInsets(), controlsHeight: nil), safeArea: EdgeInsets(),
-            corner: corner, turn: .none, sharedScreen: .fitted, held: turn, stripsFill: false)
+            chrome: CallOverlayChrome(.init(display: size)), corner: corner, turn: .none, sharedScreen: .fitted,
+            held: turn, stripsFill: false)
         let tiles = stage.videos(in: session).compactMap { video -> Tile? in
             guard video.hasPicture(in: session), let tile = layout.videos[video] else { return nil }
             return Tile(

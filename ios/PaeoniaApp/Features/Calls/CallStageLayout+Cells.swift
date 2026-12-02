@@ -15,9 +15,6 @@ nonisolated extension CallStageLayout {
         /// A small picture over another, which stands out with an edge.
         var isInset: Bool
         var trade: ClosedRange<CGFloat>?
-        /// How far the picture reaches past the room that the screen's edges and the call's controls leave,
-        /// on each side as the person sees it, so what sits in the picture keeps clear of them.
-        var overhang: EdgeInsets
     }
 
     /// Where a video sits as the person sees the screen, and how much of the screen it has.
@@ -82,8 +79,8 @@ nonisolated extension CallStageLayout {
         return CallCameraControls.inset(rowWidth: row)
     }
 
-    /// The screen as the person sees it: the room inside the safe area that the call's own controls
-    /// leave (`CallStageLayout.margins`), and how a point of it lands on the screen.
+    /// The screen as the person sees it: the room the overlay's pieces leave (`CallOverlayChrome.freeRoom`), and
+    /// how a point of it lands on the screen.
     struct Seen {
         let room: CGRect
         /// Where the call's top bar ends along the edge that is the top to the person, which the turned inset
@@ -95,16 +92,16 @@ nonisolated extension CallStageLayout {
         /// The screen as the person sees it, and the radius of its corners.
         let screen: CGRect
         let displayRadius: CGFloat
-        /// What stays while the controls hide, or nil while they show. The previews and the inset then sit in
-        /// the corners of the room, concentric with the display (`CallHiddenCorners`).
-        let kept: CallKept?
+        /// The overlay while the controls hide, or nil while they show. The previews and the inset then sit in
+        /// the corners, concentric with the display.
+        let fallen: CallOverlayChrome?
 
         /// `held` is how the phone is held.
         init(
             room: CGRect, screen: CGRect, displayRadius: CGFloat, frameWidth: CGFloat, held: CallTurn,
-            kept: CallKept? = nil, onScreen: @escaping (CGPoint) -> CGPoint
+            fallen: CallOverlayChrome? = nil, onScreen: @escaping (CGPoint) -> CGPoint
         ) {
-            self.kept = kept
+            self.fallen = fallen
             self.room = room
             self.screen = screen
             self.displayRadius = displayRadius
@@ -114,16 +111,8 @@ nonisolated extension CallStageLayout {
         }
 
         /// How the inset falls into its picture's corner while the controls hide.
-        var fallen: CallTileArrangement.Fallen? {
-            kept.map { kept in
-                CallTileArrangement.Fallen(
-                    displayRadius: displayRadius, screen: screen,
-                    trailingTop: kept.capture
-                        ? CallHiddenCorners.captureInset(displayRadius: displayRadius) + CallHiddenCorners.button
-                            + CallHiddenCorners.clearance
-                        : 0,
-                    bottomEdge: CallHiddenCorners.bottomEdge(kept, seen: screen.size))
-            }
+        var fallenInset: CallTileArrangement.Fallen? {
+            fallen.map { CallTileArrangement.Fallen(displayRadius: displayRadius, screen: screen, chrome: $0) }
         }
 
         /// The radius of a preview at `frame` while the controls hide: concentric with the display's corner
@@ -132,13 +121,6 @@ nonisolated extension CallStageLayout {
             let radii = CallDisplayCorner.radii(of: frame, in: screen, display: displayRadius, small: small)
             let radius = max(radii.topLeading, radii.topTrailing, radii.bottomLeading, radii.bottomTrailing)
             return min(radius, min(frame.width, frame.height) / 2)
-        }
-
-        /// How far `frame` reaches past the room on each side.
-        func overhang(of frame: CGRect) -> EdgeInsets {
-            EdgeInsets(
-                top: max(0, room.minY - frame.minY), leading: max(0, room.minX - frame.minX),
-                bottom: max(0, frame.maxY - room.maxY), trailing: max(0, frame.maxX - room.maxX))
         }
     }
 
@@ -155,10 +137,10 @@ nonisolated extension CallStageLayout {
                 insetVertical: insetCorner.vertical, room: seen.room,
                 anchor: CallTileArrangement.InsetAnchor(
                     turnedTop: sideways ? seen.headerTop : nil, leadingAlignment: seen.buttonsAlignment,
-                    fallen: seen.fallen),
+                    fallen: seen.fallenInset),
                 stripsFill: stripsFill
             ) { session.layoutAspectRatio(of: $0, sideways: sideways) }
-            let isFallenPreview = seen.kept != nil && region.role == .preview && !arrangement.isSplit
+            let isFallenPreview = seen.fallen != nil && region.role == .preview && !arrangement.isSplit
             for cell in cells {
                 let fallenRadius = seen.concentricRadius(of: cell.frame, small: cell.cornerRadius)
                 videos[cell.video] = VideoTile(
@@ -167,8 +149,7 @@ nonisolated extension CallStageLayout {
                     corners: isFallenPreview
                         ? RectangleCornerRadii(uniform: fallenRadius)
                         : corners(of: cell, in: region, arrangement: arrangement, seen: seen),
-                    isInset: cell.isInset, trade: cell.trade,
-                    overhang: seen.overhang(of: cell.frame))
+                    isInset: cell.isInset, trade: cell.trade)
             }
         }
         return videos

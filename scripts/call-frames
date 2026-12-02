@@ -40,7 +40,7 @@ zoom slider, which is 21 pt from the bottom edge and centers on the gap between 
 in the middle, the pill centered above it or, without it, in the middle, a preview 21 pt from its side edge, the inset
 21 pt in its picture or 16 pt above what stays under it, and none of these, the notices among them, overlapping.
 
-Always, shown or hidden: the previews' column rests 16 pt from the nearest piece whose span comes within 8 pt of its
+Always, shown or hidden: the previews' column rests 16 pt from the nearest piece whose span comes within 16 pt of its
 own, else at the edge's inset (CallOverlayChrome.rest). Nothing lies over the partner's shared screen, which centers on
 the display's middle unless something stops it. Turned with the shared screen fitted, the previews sit in the top
 bar's row. Tucked (calls.previewTab), no preview is on screen and the tab is at the side edge. Each control is drawn
@@ -239,7 +239,7 @@ def check_corner(path, f, corner, check, turned, shown=True):
     in_x = mid_x < box["x"] + box["width"] / 2 if horizontal == "leading" else mid_x > box["x"] + box["width"] / 2
     in_y = mid_y < box["y"] + box["height"] / 2 if vertical == "top" else mid_y > box["y"] + box["height"] / 2
     # A control beside it on that side, such as the call's buttons that stay along the bottom of a turned screen,
-    # is the side it stops at, when it comes within 8 pt of the preview's span (CallOverlayChrome.rest).
+    # is the side it stops at, when it comes within 16 pt of the preview's span (CallOverlayChrome.rest).
     beside = [seen(f[k]) for k in (CONTROLS if shown else KEPT) if k in f and k not in PICTURES
               and near(seen(f[k]), small, "y")]
     if horizontal == "leading":
@@ -515,9 +515,10 @@ def check_turned_bar(f, turned, check):
 
 
 def near(a, b, axis):
-    """Whether a's span on `axis` comes within 8 pt of b's (CallOverlayChrome.rest)."""
+    """Whether a's span on `axis` comes within 16 pt of b's, so the two must clear each other the other way
+    (CallOverlayChrome.rest)."""
     size = "width" if axis == "x" else "height"
-    return min(a[axis] + a[size], b[axis] + b[size]) - max(a[axis], b[axis]) > -8
+    return min(a[axis] + a[size], b[axis] + b[size]) - max(a[axis], b[axis]) > -16
 
 
 def same(a, b, within=1.0):
@@ -571,7 +572,7 @@ def small_pictures(seen, sw, sh):
 
 def check_rest(path, f, check, turned, hidden, corner=None):
     """The previews in a corner rest on its edge: the one nearest the top or the bottom edge ends exactly 16 pt from
-    the nearest piece whose span comes within 8 pt of its own, and with none, at the edge's inset. Nothing else lifts
+    the nearest piece whose span comes within 16 pt of its own, and with none, at the edge's inset. Nothing else lifts
     it, such as a control at the other end of the row."""
     width, height = screen_size(path)
     sw, sh = (height, width) if turned else (width, height)

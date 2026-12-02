@@ -16,6 +16,8 @@ struct CallNotices: View {
     let dismissTogether: () -> Void
     /// The side the stack lines up on, the bubble's side over the app.
     var alignment = HorizontalAlignment.center
+    /// Told each notice's size, top to bottom, so the call screen can lay them out (`CallOverlayChrome`).
+    var measured: (([CGSize]) -> Void)?
 
     /// Whether any notice shows. An ended call shows none.
     static func showsAny(_ session: CallSession, callout: PresenceCallout?, together: CallTogetherNotice?) -> Bool {
@@ -45,25 +47,33 @@ struct CallNotices: View {
                     CallPhotoNoticeView(
                         notice: notice, partnerName: partnerName,
                         open: { openCallout(.link(.memory(memoryID: $0, showsComments: false))) })
+                        .callNoticeFrame()
                         .transition(Self.arrival)
                 }
                 if let suggestion = Self.cameraOffSuggestion(in: session) {
                     CallCameraOffNotice(
                         suggestion: suggestion, turnOff: { engine.setCameraOn(false) },
                         dismiss: engine.dismissCameraOffSuggestion)
+                        .callNoticeFrame()
                         .transition(Self.arrival)
                 }
                 if let side = session.weakConnection {
                     CallWeakConnectionLine(side: side, partnerName: partnerName)
+                        .callNoticeFrame()
                         .transition(Self.arrival)
                 }
                 if let notice = session.sleepNotice {
                     CallNoticeLine(
                         text: notice.text(partnerName: partnerName), symbol: "moon.fill",
                         identifier: "calls.sleep.notice")
+                        .callNoticeFrame()
                         .transition(Self.arrival)
                 }
                 partnerNotices
+            }
+            .coordinateSpace(.named(CallNoticeFrames.space))
+            .onPreferenceChange(CallNoticeFrames.self) { frames in
+                measured?(frames.sorted { $0.minY < $1.minY }.map(\.size))
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("calls.notices")
@@ -76,10 +86,12 @@ struct CallNotices: View {
             CallCallout(
                 callout: .together(together), partnerName: partnerName,
                 open: { _ in openTogether(together) }, dismiss: dismissTogether)
+                .callNoticeFrame()
                 .transition(Self.arrival)
         }
         if let callout {
             CallCallout(callout: callout, partnerName: partnerName, open: openCallout)
+                .callNoticeFrame()
                 .transition(Self.arrival)
         }
     }
@@ -88,15 +100,38 @@ struct CallNotices: View {
     private var shareNotices: some View {
         if session.isSharingScreen {
             CallSharingNotice(stop: engine.stopScreenShare)
+                .callNoticeFrame()
                 .transition(Self.arrival)
         }
         if session.screenShare == .failed {
             CallShareFailedLine()
+                .callNoticeFrame()
                 .transition(Self.arrival)
         }
     }
 
     private static let arrival = AnyTransition.paeoniaPop
+}
+
+/// Each notice's frame in the stack, for `CallNotices.measured`.
+private struct CallNoticeFrames: PreferenceKey {
+    static let space = "callNotices"
+    static let defaultValue: [CGRect] = []
+
+    static func reduce(value: inout [CGRect], nextValue: () -> [CGRect]) {
+        value += nextValue()
+    }
+}
+
+private extension View {
+    func callNoticeFrame() -> some View {
+        background {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: CallNoticeFrames.self, value: [proxy.frame(in: .named(CallNoticeFrames.space))])
+            }
+        }
+    }
 }
 
 /// "You're sharing your screen", with Stop. iOS shows its own red sign as well, but that one is easy

@@ -42,6 +42,15 @@
       case place, none, turn, share, screen
       case screenTurn = "screen-turn"
       case tucked
+
+      func share(_ session: inout CallSession) {
+        switch self {
+        case .share: session.screenShare = .on
+        case .screen: DeveloperCallFixture.partnerShares(&session)
+        case .screenTurn: DeveloperCallFixture.partnerShares(&session, lying: .left)
+        case .place, .none, .turn, .tucked: break
+        }
+      }
     }
 
     var own = Camera.front
@@ -102,12 +111,7 @@
         case .bothFront: DeveloperCallFixture.partnerSendsBothCameras(main: .first, &session)
         case .off, .front, .back: session.runDeveloperCameras()
         }
-        switch extra {
-        case .share: session.screenShare = .on
-        case .screen: DeveloperCallFixture.partnerShares(&session)
-        case .screenTurn: DeveloperCallFixture.partnerShares(&session, lying: .left)
-        case .place, .none, .turn, .tucked: break
-        }
+        extra.share(&session)
       }
     }
   }
