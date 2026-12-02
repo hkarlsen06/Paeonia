@@ -353,6 +353,13 @@ struct CallScreen: View {
         (bottomHeight ?? 0) + (shownTurnChoice == nil ? 0 : Self.turnButtonRoom)
     }
 
+    /// What the turned top bar keeps out of at the screen's bottom. The rotate-screen button sits on the end
+    /// button's side. Turned left, the bar's photo and more buttons end on that side, so they keep its room.
+    /// Turned right, the name ends there on the other side, and keeping the room would push it into the pictures.
+    private var turnedTitleControlsHeight: CGFloat {
+        turn == .left ? marginControlsHeight : bottomHeight ?? 0
+    }
+
     /// While the controls hide, the rotate-screen button stays where it is with them shown, unless something that
     /// stays takes its place: the previews in the bottom corner on its side, which a preview of any size would reach,
     /// or, on a phone turned right, the camera group along the edge that is the bottom to the person, which crosses
@@ -410,7 +417,7 @@ struct CallScreen: View {
 
     private var turnedHUD: some View {
         CallTurnedHUD(
-            turn: turn, margins: turnedTitleMargins(controlsHeight: marginControlsHeight), showsHUD: showsHUD,
+            turn: turn, margins: turnedTitleMargins(controlsHeight: turnedTitleControlsHeight), showsHUD: showsHUD,
             hasScrim: !isPartnerScreenMain,
             fallen: !makesRoomForControls ? CallTurnedHUD.Fallen(kept: kept, displayRadius: displayRadius) : nil,
             placePill: showsHUD ? nil : shownPlace, openPlace: openPlace, rowCenter: bottomCenter,
