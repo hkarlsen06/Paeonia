@@ -73,7 +73,7 @@ extension ThreadChatViewModel {
             notice = .viewOnceFailed
             return false
         }
-        await readStore(ownerUserID: ownerUserID)
+        // The service posted the change, and the live updates read it.
         syncInBackground()
         return true
     }

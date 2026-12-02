@@ -13,6 +13,8 @@ struct ThreadChatViewOnceCard: View {
     /// The namespace the viewer zooms out of this card in. Nil leaves the viewer on its default
     /// transition.
     var zoomNamespace: Namespace.ID?
+    /// Fetches the file, and decodes a photo, while the card can be opened.
+    let photos: ThreadChatViewOncePhotos
 
     var body: some View {
         // The source wraps both states, so the viewer still shrinks back into the card once it
@@ -23,7 +25,7 @@ struct ThreadChatViewOnceCard: View {
                     .buttonStyle(.plain)
                     .accessibilityHint(Text(.chatViewOnceOpenHint))
                     .accessibilityIdentifier("chat.viewOnce.open")
-                    .task(id: attachment?.mediaAssetID) { await Self.download(attachment) }
+                    .task(id: message.id) { await photos.prepare(message) }
             } else {
                 content
                     .accessibilityElement(children: .combine)
@@ -107,17 +109,6 @@ struct ThreadChatViewOnceCard: View {
         if canOpen { return .chatViewOnceTapToView }
         // While it sends, the line under the bubble says so.
         return isCurrentUser && message.delivery == .sent ? .chatViewOnceNotOpenedYet : nil
-    }
-
-    /// Fetches the file into this phone's cache, where the viewer finds it.
-    @concurrent
-    private nonisolated static func download(_ attachment: ThreadChatAttachment?) async {
-        guard let attachment, attachment.mediaAssetID != nil else { return }
-        if attachment.kind == .video {
-            _ = try? await ThreadChatAttachmentLayout.videoFile(of: attachment, priority: .playback)
-        } else {
-            _ = await ThreadChatAttachmentLayout.imageData(of: attachment)
-        }
     }
 }
 

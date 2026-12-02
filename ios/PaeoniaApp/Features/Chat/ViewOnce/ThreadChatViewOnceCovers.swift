@@ -7,6 +7,7 @@ struct ThreadChatViewOnceCovers: ViewModifier {
     @Binding var openedMessage: ThreadChatMessage?
     @Binding var isShowingCamera: Bool
     let zoomNamespace: Namespace.ID
+    let photos: ThreadChatViewOncePhotos
     /// Whether the viewer zooms out of its message. Off under Reduce Motion.
     let zooms: Bool
     /// Called once a photo or video is saved to send, as the camera closes.
@@ -14,10 +15,11 @@ struct ThreadChatViewOnceCovers: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .fullScreenCover(item: $openedMessage) { message in
+            .fullScreenCover(item: forgettingPhoto) { message in
                 if let attachment = message.attachments?.first {
                     ThreadChatViewOnceViewer(
                         attachment: attachment,
+                        preparedPhoto: photos.image(for: message.id),
                         onOpen: { await viewModel.act(.open, on: message) },
                         onSave: { await viewModel.act(.save, on: current(message)) },
                         onScreenshot: { Task { await viewModel.act(.screenshot, on: current(message)) } },
@@ -37,6 +39,18 @@ struct ThreadChatViewOnceCovers: ViewModifier {
                 else { return }
                 viewModel.showViewOnceGone()
             }
+    }
+
+    /// Closing the viewer drops its decoded photo, so an opened one that wasn't kept doesn't
+    /// linger in memory.
+    private var forgettingPhoto: Binding<ThreadChatMessage?> {
+        Binding(
+            get: { openedMessage },
+            set: { message in
+                if message == nil, let openedMessage { photos.forget(openedMessage.id) }
+                openedMessage = message
+            }
+        )
     }
 
     /// The message as the chat holds it now, after the open that the viewer queued.

@@ -9,6 +9,8 @@ import UIKit
 /// without keeping it drops this phone's copy.
 struct ThreadChatViewOnceViewer: View {
     let attachment: ThreadChatAttachment
+    /// The photo, already decoded. Without it the viewer reads the file itself.
+    var preparedPhoto: UIImage?
     /// Opens the message for good, just before the picture shows. Returns whether it opened.
     let onOpen: () async -> Bool
     /// Keeps the message in the chat. Returns whether that was saved to send.
@@ -173,7 +175,11 @@ struct ThreadChatViewOnceViewer: View {
     private func load() async {
         let loaded: Content?
         do {
-            loaded = try await loadedContent()
+            if let preparedPhoto {
+                loaded = .photo(preparedPhoto)
+            } else {
+                loaded = try await loadedContent()
+            }
         } catch {
             content = .failed(PaeoniaFailure(error))
             return

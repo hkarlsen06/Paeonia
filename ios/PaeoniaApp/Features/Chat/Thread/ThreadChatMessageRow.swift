@@ -34,6 +34,8 @@ struct ThreadChatMessageRow: View {
     /// The namespace the view-once viewer zooms out of this row in. Nil leaves it on the cover's
     /// default transition.
     var viewOnceZoomNamespace: Namespace.ID?
+    /// Holds the view-once files this row's card prepares.
+    let viewOncePhotos: ThreadChatViewOncePhotos
     /// Opens the memory or story a header row shows. Nil leaves the header without a tap.
     var onOpenHeader: (() -> Void)?
     var onToggleGameResult: (GameChatResultReference) -> Void = { _ in }
