@@ -26,7 +26,7 @@ Read this before changing game functions, presence rooms, the Cloudflare relay o
 - When a relationship ends, `liveRelay:revoke_couple` posts a signed revocation, and the couple's rooms refuse older tickets. A failed revocation retries for about six minutes, which covers the gap while `scripts/deploy-backend` deploys Convex before the relay.
 - The presence room (`<couple>:presence`) holds one socket per phone while Paeonia is in front, so the partner sees the other arrive and leave the moment the socket opens or closes, not after a Convex heartbeat times out. `appPresence:create_presence_live_ticket` returns null while either partner hides their presence, and changing the setting posts a revocation for that room only (`liveRelay:revoke_presence`). The Convex app rooms stay, for readers such as `get_partner_status`.
 - A phone that loses its connection can leave a socket that never closes, so presence sockets send `ping` every 4 seconds. The runtime answers `pong` without waking the room, and the room's alarm closes a socket that has shown no sign of life for 12 seconds with 4005. For this the alarm wakes the room every 12 to 16 seconds, and only while a presence socket is open.
-- The Worker secret `RELAY_TICKET_SECRET` must equal Convex's `PAEONIA_LIVE_RELAY_SECRET`. To rotate it, set one new value in both places (`npx wrangler secret put RELAY_TICKET_SECRET` from `relay/`, and `npx convex env set`).
+- The Worker secret `RELAY_TICKET_SECRET` must equal Convex's `PAEONIA_LIVE_RELAY_SECRET`. To rotate it, set one new value in both places (`../scripts/wrangler secret put RELAY_TICKET_SECRET` from `relay/`, and `npx convex env set`).
 
 ## Map proxy
 
@@ -34,4 +34,4 @@ The same Worker serves `https://relay.paeonia.no/map/...` (`relay/src/map.ts`). 
 
 - The Worker forwards no header, cookie or query string from the phone, and never hands the phone a URL outside the proxy. When OpenFreeMap fails, the app shows the Apple Maps card.
 - To use another OpenFreeMap style, source or font, add it to the allowlist in `map.ts`.
-- To try it locally, run `npx wrangler dev --infer-origin-from-routes=false` from `relay/`. Without that flag, `wrangler dev` reports the origin as `relay.paeonia.no`, and the rewritten URLs point at production.
+- To try it locally, run `../scripts/wrangler dev --infer-origin-from-routes=false` from `relay/`. Without that flag, `wrangler dev` reports the origin as `relay.paeonia.no`, and the rewritten URLs point at production.

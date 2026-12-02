@@ -12,7 +12,7 @@
     "start": "bun run --cwd marketing start",
     "lint": "node scripts/check-repo-rules.mjs && scripts/ensure-deps . && bun run --cwd marketing typecheck",
     "test": "bun run --cwd marketing build",
-    "pages:deploy:marketing": "bun run build && wrangler pages deploy",
+    "pages:deploy:marketing": "bun run build && scripts/wrangler pages deploy",
     "open-ios": "open ios/Paeonia.xcodeproj",
     "review-codes:mint": "bun ios/Scripts/mint-review-codes.mjs",
     "review-codes:revoke": "bun ios/Scripts/revoke-review-codes.mjs",
@@ -25,7 +25,6 @@
   },
   "devDependencies": {
     "playwright": "1.65.1",
-    "three": "0.187.0",
-    "wrangler": "4.164.0"
+    "three": "0.187.0"
   }
 }

@@ -14,7 +14,7 @@ Hjalmar Karlsen, the controller, assesses every suspected breach himself. The 72
 
 ## What to do
 
-1. Stop it. Take the server off the network or replace the leaked key (`npx convex env set`, and `npx wrangler secret put` for the relay). If the way in may be the T3 Code server on `one-s`, stop it with `systemctl --user stop t3code` as `administrator`, which also closes its Cloudflare tunnel.
+1. Stop it. Take the server off the network or replace the leaked key (`npx convex env set`, and `../scripts/wrangler secret put` from `relay/` for the relay). If the way in may be the T3 Code server on `one-s`, stop it with `systemctl --user stop t3code` as `administrator`, which also closes its Cloudflare tunnel.
 2. Save the backend logs before a restart clears them (`sudo -n docker logs convex-backend-1`).
 3. Find out whose data, which data, for how long, and whether it left the server.
 4. Decide the risk to the people. Intimate content, a location or a report reaching the wrong person is a high risk. An outage with no data lost or seen is logged only.

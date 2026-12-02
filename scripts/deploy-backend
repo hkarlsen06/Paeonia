@@ -54,7 +54,7 @@ deploy() {
     "$ROOT_DIR/scripts/ensure-clerk-jwt-template"
 
   cd "$ROOT_DIR/relay"
-  npx wrangler deploy --message "main $(git rev-parse --short HEAD)"
+  "$ROOT_DIR/scripts/wrangler" deploy --message "main $(git rev-parse --short HEAD)"
   echo "[deploy-backend] deployed $(git rev-parse --short HEAD) to relay.paeonia.no"
 }
 

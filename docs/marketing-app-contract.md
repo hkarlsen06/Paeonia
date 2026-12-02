@@ -14,7 +14,7 @@ No app-required endpoint may depend on a server runtime other than these Pages F
 
 The root `wrangler.toml` overrides the dashboard, so change the output directory there. Keep the root `functions/` a real directory, because Wrangler resolves bundle paths wrongly through a symlink. Deploy from the repository root with `bun run pages:deploy:marketing`.
 
-The dev server (`bun run dev`) does not read `_redirects` or run `functions/`, so `/join/<code>` and the unprefixed legal URLs only work on Cloudflare. To test them, build and run `bunx wrangler pages dev` from the repository root.
+The dev server (`bun run dev`) does not read `_redirects` or run `functions/`, so `/join/<code>` and the unprefixed legal URLs only work on Cloudflare. To test them, build and run `scripts/wrangler pages dev` from the repository root.
 
 After a deploy:
 

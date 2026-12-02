@@ -3,14 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "deploy": "wrangler deploy",
-    "dev": "wrangler dev",
+    "deploy": "../scripts/wrangler deploy",
+    "dev": "../scripts/wrangler dev",
     "test": "node --test src/*.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261117.1",
-    "typescript": "^7.0.2",
-    "wrangler": "^4.164.0"
+    "typescript": "^7.0.2"
   }
 }

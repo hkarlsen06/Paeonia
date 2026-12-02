@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Runs Wrangler at the version pinned here, so no package.json installs it. It is the one place
+# to change the version.
+#
+#   scripts/wrangler <wrangler args>
+set -euo pipefail
+
+exec bunx wrangler@4.164.0 "$@"
