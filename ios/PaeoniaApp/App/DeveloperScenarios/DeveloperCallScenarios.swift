@@ -60,7 +60,8 @@
     }
     static let callOutgoing = screen("call-outgoing", "Call · calling", "Robin's phone rings", phase: .ringing)
     static let callIncoming = screen(
-      "call-incoming", "Call · incoming", "Robin calls while the app is open, with Answer and Decline",
+      "call-incoming", "Call · incoming",
+      "Robin calls while the app is open, with Decline, Answer with video and Answer",
       phase: .ringing, direction: .incoming
     ) { $0.ringsInApp = true }
     static let callOutgoingVideo = screen(

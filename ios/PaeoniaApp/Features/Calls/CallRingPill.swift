@@ -41,10 +41,9 @@ struct CallRingLayer: View {
 }
 
 /// The partner's call ringing inside the app: their face and name, "Calling you", Decline and
-/// Answer, which keeps this person's camera off, plus "Answer with video" for a video call. A tap
-/// anywhere else on it opens the full call screen. A ring that ends unanswered says
-/// why until the call clears. The photo sits at `photoEdge`, the side of the partner's avatar it
-/// grew out of.
+/// Answer, which keeps this person's camera off, and "Answer with video". A tap anywhere else on it
+/// opens the full call screen. A ring that ends unanswered says why until the call clears. The
+/// photo sits at `photoEdge`, the side of the partner's avatar it grew out of.
 struct CallRingPill: View {
     let center: CallCenter
     let session: CallSession
@@ -80,24 +79,21 @@ struct CallRingPill: View {
                     morphPart: .decline
                 ) { center.engine.decline() }
                 // Both answers are green, as on the full ringing screen: the phone keeps this
-                // person's camera off, and a video call adds the camera, which turns it on.
+                // person's camera off, and the camera turns it on.
                 CallRoundButton(
                     systemImage: "phone.fill", label: .callsControlAnswer, size: Self.buttonSize,
-                    symbolSize: Self.symbolSize, fill: .paeoniaSuccess, identifier: "calls.ring.answer",
-                    morphPart: session.isVideo ? nil : .answer
+                    symbolSize: Self.symbolSize, fill: .paeoniaSuccess, identifier: "calls.ring.answer"
                 ) {
                     open()
                     center.engine.answer(withVideo: false)
                 }
-                if session.isVideo {
-                    CallRoundButton(
-                        systemImage: "video.fill", label: .callsControlAnswerWithVideo, size: Self.buttonSize,
-                        symbolSize: Self.symbolSize, fill: .paeoniaSuccess,
-                        identifier: "calls.ring.answerWithVideo", morphPart: .answer
-                    ) {
-                        open()
-                        center.engine.answer(withVideo: true)
-                    }
+                CallRoundButton(
+                    systemImage: "video.fill", label: .callsControlAnswerWithVideo, size: Self.buttonSize,
+                    symbolSize: Self.symbolSize, fill: .paeoniaSuccess,
+                    identifier: "calls.ring.answerWithVideo", morphPart: .answer
+                ) {
+                    open()
+                    center.engine.answer(withVideo: true)
                 }
             }
             if photoEdge == .trailing { caller }

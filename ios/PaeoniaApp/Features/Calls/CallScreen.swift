@@ -592,7 +592,7 @@ struct CallScreen: View {
         ZStack {
             if session.direction == .incoming, session.phase == .ringing {
                 CallAnswerControls(
-                    engine: center.engine, isVideo: session.isVideo, declineWithReply: declineWithReply,
+                    engine: center.engine, declineWithReply: declineWithReply,
                     writeReply: { isWritingReply = true })
                     .transition(Self.controlsSwap)
             } else {
