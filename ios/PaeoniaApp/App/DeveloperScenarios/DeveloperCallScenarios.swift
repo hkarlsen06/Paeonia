@@ -26,7 +26,7 @@
       callPartnerTookScreenshot,
       callPartnerScreenLoading, callPartnerScreenStalled, callVideoPaused, callVideoStalled,
       callWeakConnection, callCameraOffBattery, callCameraOffHot, callVideoSideways, callScreenShareSideways,
-      callScreenShareLying, callScreenShareLyingBoth, callScreenShareTurnOffer,
+      callScreenShareLying, callScreenShareLyingBoth, callScreenShareTurnOffer, callScreenShareStops,
       callVideoTurnedBack,
       callBubbleScreenShare, callBubbleVoiceScreenShare, callBubbleSharingScreen, callBubblePaused,
       callPictureInPicture,
