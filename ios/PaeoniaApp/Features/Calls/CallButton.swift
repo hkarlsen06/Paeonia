@@ -26,10 +26,14 @@ struct CallButton: View {
                         phone
                     }
                 } else {
-                    Menu {
-                        menuItems(starter)
-                    } label: {
-                        phone
+                    // A menu's items are built when the button renders, not when it opens, so the
+                    // night header's time would be as old as the last render without the timeline.
+                    TimelineView(.everyMinute) { timeline in
+                        Menu {
+                            menuItems(starter, now: timeline.date)
+                        } label: {
+                            phone
+                        }
                     }
                 }
             }
@@ -41,8 +45,8 @@ struct CallButton: View {
     }
 
     @ViewBuilder
-    private func menuItems(_ starter: CallStarter) -> some View {
-        if let night = NightMenu(partner: starter.center.partnerTimeZone, partnerName: partnerName) {
+    private func menuItems(_ starter: CallStarter, now: Date) -> some View {
+        if let night = NightMenu(partner: starter.center.partnerTimeZone, partnerName: partnerName, now: now) {
             Section(night.title) {
                 callItems(starter, sawNight: true)
                 menuItem(
@@ -145,7 +149,7 @@ private struct NightMenu {
     let askAt: Date
     let askAtTime: String
 
-    init?(partner: TimeZone?, partnerName: String, now: Date = .now) {
+    init?(partner: TimeZone?, partnerName: String, now: Date) {
         guard let partner, CallNightCheck.isNight(at: now, in: partner) else { return nil }
         title = String(localized: .callsNightMenuTitle(CallNightCheck.localTime(at: now, in: partner), partnerName))
         askAt = CallStarter.NextGoodTime(after: now, partnerName: partnerName, partner: partner).at

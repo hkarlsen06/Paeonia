@@ -304,7 +304,7 @@
   /// `plans` are the couple's planned calls on Us, `planEditor` has the plan editor up, and
   /// `busyPrompt` the question before calling a busy partner.
   /// `coupleCalls` opens "Just us" with its call rows, a call card or asks to talk, and
-  /// `nightPrompt` has the night question up.
+  /// `nightPrompt` has the night question up. `partnerAnswers` has Robin answer a call the toolbar starts.
   /// With `partnerDoes`, Robin is in the app, playing Mind Meld, and does it a moment after the app
   /// shows. With `partnerLeavesGame`, Robin is in Mind Meld and closes it a few seconds after the
   /// app shows, and with `partnerOpensGame` Robin opens Mind Meld then. With `partnerOpensTogether`,
@@ -337,7 +337,8 @@
       partnerOpensTogether: CallTogether? = nil,
       plans: CallPlansReading? = nil, planEditor: CallPlanEditorTarget? = nil,
       busyPrompt: CallStarter.BusyPrompt? = nil, topicRound: DeveloperTopicRoundFixture.Stage? = nil,
-      turn: CallTurn? = nil, partnerTimeZone: TimeZone? = DeveloperCallEngine.partnerTimeZone
+      turn: CallTurn? = nil, partnerTimeZone: TimeZone? = DeveloperCallEngine.partnerTimeZone,
+      partnerAnswers: Bool = false
     ) {
       self.turn = turn
       _topics = State(initialValue: topicRound.map(DeveloperTopicRoundFixture.topics))
@@ -349,7 +350,9 @@
           partnerPlays: partnerPlays, partnerAway: partnerAway, partnerLeavesGame: partnerLeavesGame,
           partnerOpensGame: partnerOpensGame)
         : DeveloperPresenceFixture.model(partner: .at(.game(.mindMeld))))
-      let center = CallCenter(engine: DeveloperCallEngine(), session: session)
+      let center = partnerAnswers
+        ? DeveloperAnsweringCallEngine.center(partner: .answers) { _ in }
+        : CallCenter(engine: DeveloperCallEngine(), session: session)
       center.backCamera = backCamera
       center.partnerTimeZone = partnerTimeZone
       center.callToRejoin = callToRejoin

@@ -296,7 +296,8 @@
       "call-night-menu", "Call · night menu", "The phone menu with Robin's time, 02:14 for Robin, in its header",
       .calls
     ) { _ in
-      DeveloperCallLocalFlow(game: true, partnerTimeZone: DeveloperCallFixture.zoneWhereItIsNight)
+      DeveloperCallLocalFlow(
+        game: true, partnerTimeZone: DeveloperCallFixture.zoneWhereItIsNight, partnerAnswers: true)
     }
 
     static let callGameToolbar = DeveloperScenario(
