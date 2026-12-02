@@ -6,7 +6,7 @@ extension ThreadChatMessageRow {
     func viewOncePayload(_ message: ThreadChatMessage) -> some View {
         ThreadChatViewOnceCard(
             message: message, isCurrentUser: isCurrentUser, fill: bubbleFill, shape: bubbleShape,
-            onOpen: { onOpenViewOnce(message) }
+            onOpen: { onOpenViewOnce(message) }, zoomNamespace: viewOnceZoomNamespace
         )
     }
 

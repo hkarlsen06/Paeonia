@@ -48,6 +48,7 @@ struct ThreadChatView: View {
     @State private var mediaViewer: PaeoniaImageViewerSelection?
     /// The partner's view-once message open in its viewer.
     @State private var viewOnceMessage: ThreadChatMessage?
+    @Namespace private var viewOnceZoom
     @State private var isShowingViewOnceCamera = false
     @State private var projectionStore = ThreadChatProjectionStore()
     @State private var timestampReveal = ThreadChatTimestampReveal()
@@ -159,7 +160,7 @@ struct ThreadChatView: View {
         .paeoniaImageViewer(selection: $mediaViewer)
         .modifier(ThreadChatViewOnceCovers(
             viewModel: viewModel, openedMessage: $viewOnceMessage, isShowingCamera: $isShowingViewOnceCamera,
-            onSent: scrollToNewest
+            zoomNamespace: viewOnceZoom, zooms: !reduceMotion, onSent: scrollToNewest
         ))
         .dailyChatDeleteConfirmation(viewModel: viewModel)
     }
@@ -304,6 +305,7 @@ struct ThreadChatView: View {
             onTapQuoted: rowTap(jumpToMessage),
             onOpenAttachment: rowTap(openAttachment),
             onOpenViewOnce: rowTap { viewOnceMessage = $0 },
+            viewOnceZoomNamespace: reduceMotion ? nil : viewOnceZoom,
             onOpenHeader: onOpenHeader.map { rowTap($0) },
             onToggleGameResult: rowTap { reference in Task { await viewModel.toggleGameResult(reference) } },
             onToggleGameRun: rowTap { viewModel.toggleGameRun($0) },

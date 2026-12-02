@@ -31,6 +31,9 @@ struct ThreadChatMessageRow: View {
     var onOpenAttachment: (ThreadChatAttachment) -> Void = { _ in }
     /// Opens the partner's unopened view-once photo or video.
     var onOpenViewOnce: (ThreadChatMessage) -> Void = { _ in }
+    /// The namespace the view-once viewer zooms out of this row in. Nil leaves it on the cover's
+    /// default transition.
+    var viewOnceZoomNamespace: Namespace.ID?
     /// Opens the memory or story a header row shows. Nil leaves the header without a tap.
     var onOpenHeader: (() -> Void)?
     var onToggleGameResult: (GameChatResultReference) -> Void = { _ in }

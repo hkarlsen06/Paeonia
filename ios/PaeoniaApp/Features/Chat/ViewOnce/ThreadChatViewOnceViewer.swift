@@ -14,6 +14,9 @@ struct ThreadChatViewOnceViewer: View {
     /// Keeps the message in the chat. Returns whether that was saved to send.
     let onSave: () async -> Bool
     let onScreenshot: () -> Void
+    /// Whether the viewer drags itself away on a swipe down. Off when the zoom transition's own
+    /// swipe closes it, which would fight this one.
+    var ownsSwipeDown = true
     var mediaCache: (any MediaCacheEvicting)? = DailyAnswerMediaImageService.shared
 
     private enum Content {
@@ -73,7 +76,7 @@ struct ThreadChatViewOnceViewer: View {
             .ignoresSafeArea()
             .contentShape(Rectangle())
             .onTapGesture(perform: close)
-            .gesture(swipeDown)
+            .gesture(swipeDown, including: ownsSwipeDown ? .all : .subviews)
             .accessibilityAddTraits(.isButton)
             .accessibilityHidden(true)
     }

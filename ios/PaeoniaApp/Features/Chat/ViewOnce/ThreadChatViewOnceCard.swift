@@ -10,18 +10,26 @@ struct ThreadChatViewOnceCard: View {
     let fill: Color
     let shape: UnevenRoundedRectangle
     let onOpen: () -> Void
+    /// The namespace the viewer zooms out of this card in. Nil leaves the viewer on its default
+    /// transition.
+    var zoomNamespace: Namespace.ID?
 
     var body: some View {
-        if canOpen {
-            Button(action: onOpen) { content }
-                .buttonStyle(.plain)
-                .accessibilityHint(Text(.chatViewOnceOpenHint))
-                .accessibilityIdentifier("chat.viewOnce.open")
-                .task(id: attachment?.mediaAssetID) { await Self.download(attachment) }
-        } else {
-            content
-                .accessibilityElement(children: .combine)
+        // The source wraps both states, so the viewer still shrinks back into the card once it
+        // reads "Opened" and stops being a button.
+        Group {
+            if canOpen {
+                Button(action: onOpen) { content }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(Text(.chatViewOnceOpenHint))
+                    .accessibilityIdentifier("chat.viewOnce.open")
+                    .task(id: attachment?.mediaAssetID) { await Self.download(attachment) }
+            } else {
+                content
+                    .accessibilityElement(children: .combine)
+            }
         }
+        .zoomSource(message.id, in: zoomNamespace, cornerRadius: ThreadChatBubbleShape.radius)
     }
 
     private var canOpen: Bool {

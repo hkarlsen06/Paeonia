@@ -6,6 +6,9 @@ struct ThreadChatViewOnceCovers: ViewModifier {
     let viewModel: ThreadChatViewModel
     @Binding var openedMessage: ThreadChatMessage?
     @Binding var isShowingCamera: Bool
+    let zoomNamespace: Namespace.ID
+    /// Whether the viewer zooms out of its message. Off under Reduce Motion.
+    let zooms: Bool
     /// Called once a photo or video is saved to send, as the camera closes.
     let onSent: () -> Void
 
@@ -17,8 +20,10 @@ struct ThreadChatViewOnceCovers: ViewModifier {
                         attachment: attachment,
                         onOpen: { await viewModel.act(.open, on: message) },
                         onSave: { await viewModel.act(.save, on: current(message)) },
-                        onScreenshot: { Task { await viewModel.act(.screenshot, on: current(message)) } }
+                        onScreenshot: { Task { await viewModel.act(.screenshot, on: current(message)) } },
+                        ownsSwipeDown: !zooms
                     )
+                    .zoomTransition(message.id, in: zoomNamespace, enabled: zooms)
                 }
             }
             .fullScreenCover(isPresented: $isShowingCamera) {
