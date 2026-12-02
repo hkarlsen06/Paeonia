@@ -169,10 +169,13 @@ def big_picture(f):
     return max(shown, key=lambda k: area(shown[k])) if shown else None
 
 
-def preview(f, width, height):
+def preview(f, width, height, hidden):
     """What a tap brings forward and a drag throws: the inset over this person's main picture, or else the
-    smallest picture that is not big."""
+    smallest picture that is not big. Over the full shared screen, while the controls hide, the person's own preview
+    has faded out (CallSharedScreenMode.hides)."""
     shown = pictures(f)
+    if hidden and "calls.video.partnerScreen" in shown and big_picture(f) == "calls.video.partnerScreen":
+        shown.pop("calls.video.local", None)
     screen_box = {"x": 0, "y": 0, "width": width, "height": height}
     if len(shown) < 2:
         return None, None
@@ -230,6 +233,15 @@ def drawn_hold(path, hold):
     bar stays in the top leading corner."""
     minimize = frames(path).get("calls.minimize")
     return "upright" if minimize and minimize["x"] < 40 and minimize["y"] < 120 else hold
+
+
+def stage_hold(path, hold):
+    """How the pictures lie: turned with the phone, as the overlay's marker (calls.chrome) says, even while the
+    controls stay upright."""
+    words = label(path, "calls.chrome").split(";")[0].split()
+    if len(words) == 2 and words[0] == "turn":
+        return "upright" if words[1] == "none" else words[1]
+    return drawn_hold(path, hold)
 
 
 def call_frames(path, hold, fail, corner=None, turn_button=False):
@@ -298,12 +310,12 @@ def sweep_case(device, case, out, settle, fail_for):
     fail = fail_for(case, "first")
     f = frames(path)
     width, height = screen(path)
-    small, box = preview(f, width, height)
+    small, box = preview(f, width, height, label(path, "calls.hud") == "hidden")
     # Thrown nowhere yet, a preview starts in the bottom corner on the side away from the call's buttons, as seen:
     # they run down the trailing side of a phone turned left and the leading side turned right.
     start = None
     if small and box["width"] == width and small != "calls.video.local.other":
-        start = "bottom-leading" if drawn_hold(path, hold) == "left" else "bottom-trailing"
+        start = "bottom-leading" if stage_hold(path, hold) == "left" else "bottom-trailing"
     call_frames(path, hold, fail, corner=start, turn_button=turn_button)
     check_faces(f, fail)
     if label(path, "calls.hud") == "shown":
@@ -314,7 +326,7 @@ def sweep_case(device, case, out, settle, fail_for):
     tile, last = f[small], path
     for corner in CORNERS:
         throw_fail = fail_for(case, f"throw-{corner}")
-        tx, ty = throw_target(corner, box, width, height, drawn_hold(last, hold))
+        tx, ty = throw_target(corner, box, width, height, stage_hold(last, hold))
         x, y = center(tile)
         # A short swipe is a tap, so a throw toward the corner the picture is already in still travels 80 pt.
         length = max(((tx - x) ** 2 + (ty - y) ** 2) ** 0.5, 1)

@@ -101,7 +101,9 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
         }
         if !input.fallen {
             pieces = shown
-            if let photo = homes[.photo] { pieces.append(Piece(part: .photo, rect: photo, edge: .top)) }
+            if let photo = homes[.photo] {
+                pieces.append(Piece(part: .photo, rect: photo, edge: turnedBar == nil ? turn.asSeen(Edge.top) : .top))
+            }
         }
 
         placeKept(input, stack: stack)
@@ -279,8 +281,10 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
             let top = insets.top + PaeoniaSpacing.space8
             let title = CGRect(origin: CGPoint(x: insets.leading + CallHiddenCorners.edge, y: top), size: input.title)
             let buttons = CGRect(origin: stack.buttonsOrigin, size: input.topButtons)
+            // Drawn upright on a turned phone, it lies along the screen's top edge, not the person's.
+            let edge = turn.asSeen(Edge.top)
             return [(Part.title, title), (.topButtons, buttons)].compactMap { part, rect in
-                rect.width > 0 ? Piece(part: part, rect: turn.asSeen(rect, in: display), edge: .top) : nil
+                rect.width > 0 ? Piece(part: part, rect: turn.asSeen(rect, in: display), edge: edge) : nil
             }
         }
         let line = turn == .right ? stack.muteLine : stack.endLine

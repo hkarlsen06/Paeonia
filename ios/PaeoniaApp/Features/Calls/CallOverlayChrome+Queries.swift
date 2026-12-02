@@ -84,6 +84,11 @@ nonisolated extension CallOverlayChrome {
             let size = ratio.map { CallStageLayout.fit($0, in: rect.size) } ?? rect.size
             return size.width * size.height
         }
+        // Of two that show it as large, the larger room lets it center nearer the display's middle.
+        func beats(_ rect: CGRect, _ other: CGRect) -> Bool {
+            let (one, two) = (score(rect), score(other))
+            return one > two + 0.5 || (one >= two - 0.5 && rect.width * rect.height > other.width * other.height)
+        }
         var best = CGRect(x: bounds.midX, y: bounds.midY, width: 0, height: 0)
         for (index, top) in lines.enumerated() {
             for bottom in lines[(index + 1)...] {
@@ -93,7 +98,7 @@ nonisolated extension CallOverlayChrome {
                 for (low, high) in across + [(bounds.maxX, bounds.maxX)] {
                     let end = min(low, bounds.maxX)
                     let rect = CGRect(x: start, y: top, width: end - start, height: bottom - top)
-                    if rect.width > 0, score(rect) > score(best) { best = rect }
+                    if rect.width > 0, beats(rect, best) { best = rect }
                     start = max(start, high)
                 }
             }
@@ -132,13 +137,13 @@ nonisolated extension CallOverlayChrome {
         return (dx * dx + dy * dy).squareRoot()
     }
 
-    /// Each piece as `name x y width height`, separated by `;`, for scripts/call-frames.
+    /// Each piece as `name x y width height`, after `turn <turn>`, separated by `;`, for scripts/call-frames.
     var marker: String {
-        pieces.map { piece in
+        (["turn \(turn)"] + pieces.map { piece in
             let rect = piece.rect
             return String(
                 format: "%@ %.1f %.1f %.1f %.1f", piece.part.name, rect.minX, rect.minY, rect.width, rect.height)
-        }.joined(separator: ";")
+        }).joined(separator: ";")
     }
 }
 

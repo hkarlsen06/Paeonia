@@ -188,7 +188,7 @@ def holds(big, small):
 
 
 def check_controls(path, f, check, turned):
-    """No two controls overlap, the person's own preview among them, and no place pill lies over a picture. A
+    """No two controls overlap, the previews among them, and no place pill lies over a picture. A
     control that holds another whole is one control, such as the minimize button around the name, or the inset in
     the person's own preview, but a picture over a button is not."""
     width, height = screen_size(path)
@@ -196,6 +196,7 @@ def check_controls(path, f, check, turned):
     shown = {k: f[k] for k in CONTROLS if k in f}
     if preview:
         shown["calls.video.local"] = preview
+    shown.update(small_pictures(f, width, height))
     keys = list(shown)
     bad = []
     for i, a in enumerate(keys):
@@ -216,7 +217,7 @@ def check_controls(path, f, check, turned):
 
 
 def check_corner(path, f, corner, check, turned, shown=True):
-    """The own preview, or the inset in its main picture, is in `corner` as the person sees the screen."""
+    """The previews, or the inset in the person's main picture, are in `corner` as the person sees the screen."""
     width, height = screen_size(path)
     seen = lambda r: seen_rect(r, width, height, turned)
     sw, sh = (height, width) if turned else (width, height)
@@ -229,15 +230,19 @@ def check_corner(path, f, corner, check, turned, shown=True):
         tops = [r["y"] for r in row if box["y"] < r["y"] < box["y"] + box["height"]]
         if tops and not turned:
             box = dict(box, height=min(tops) - box["y"])
-    elif preview:
-        small, box, name = seen(preview), {"x": 0, "y": 0, "width": sw, "height": sh}, "own preview"
+    elif preview or small_pictures({k: seen(r) for k, r in f.items()}, sw, sh):
+        # The previews move together, so their column or row is what is in the corner.
+        smalls = small_pictures({k: seen(r) for k, r in f.items()}, sw, sh)
+        small = union(list(smalls.values()) or [seen(preview)])
+        box, name = {"x": 0, "y": 0, "width": sw, "height": sh}, "previews"
     else:
         check(False, "an own preview or inset is on screen")
         return
     vertical, horizontal = corner.split("-")
-    mid_x, mid_y = small["x"] + small["width"] / 2, small["y"] + small["height"] / 2
-    in_x = mid_x < box["x"] + box["width"] / 2 if horizontal == "leading" else mid_x > box["x"] + box["width"] / 2
-    in_y = mid_y < box["y"] + box["height"] / 2 if vertical == "top" else mid_y > box["y"] + box["height"] / 2
+    # Its end nearest the corner is in the corner's half: a tall column can rest high above what is under it.
+    mid_x, mid_y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    in_x = small["x"] < mid_x if horizontal == "leading" else small["x"] + small["width"] > mid_x
+    in_y = small["y"] < mid_y if vertical == "top" else small["y"] + small["height"] > mid_y
     # A control beside it on that side, such as the call's buttons that stay along the bottom of a turned screen,
     # is the side it stops at, when it comes within 16 pt of the preview's span (CallOverlayChrome.rest).
     beside = [seen(f[k]) for k in (CONTROLS if shown else KEPT) if k in f and k not in PICTURES
@@ -253,7 +258,7 @@ def check_corner(path, f, corner, check, turned, shown=True):
     if turned and horizontal == ("leading" if turned == "left" else "trailing"):
         side -= SAFE_TOP.get((width, height), 0)
     check(in_x and in_y and side <= 40,
-          f"the {name} at {small['x']:.0f},{small['y']:.0f} is in the {corner} corner, {side:.1f} pt from its side")
+          f"the {name} at {small['x']:.0f},{small['y']:.0f} {'are' if name == 'previews' else 'is'} in the {corner} corner, {side:.1f} pt from its side")
 
 
 # Display corner radii by the phone's short and long side in points (CallDisplayCorner).
@@ -358,9 +363,10 @@ def check_hidden(path, f, check, turned, turn_button=False):
         if r["y"] + r["height"] / 2 > c["y"] + c["height"] / 2:
             if in_screen:
                 continue  # check_rest
-            # The inset rises over what stays under it on the bottom edge, and otherwise sits 16 pt in its picture.
+            # The inset rises over what stays under it on the bottom edge, and otherwise sits 16 pt in its picture and
+            # 21 pt in from the display's edge.
             under = [o for o in kept_pieces(f, seen) if near(o, r, "x") and o["y"] >= r["y"] + r["height"] / 2]
-            stop = min([c["y"] + c["height"] - 16.0] + [o["y"] - CLEARANCE for o in under])
+            stop = min([c["y"] + c["height"] - 16.0, sh - EDGE] + [o["y"] - CLEARANCE for o in under])
             check(abs(r["y"] + r["height"] - stop) <= 1.0,
                   f"{k} ends at {r['y'] + r['height']:.1f}, 16 pt above what is under it at {stop:.1f}")
         else:
@@ -518,7 +524,7 @@ def near(a, b, axis):
     """Whether a's span on `axis` comes within 16 pt of b's, so the two must clear each other the other way
     (CallOverlayChrome.rest)."""
     size = "width" if axis == "x" else "height"
-    return min(a[axis] + a[size], b[axis] + b[size]) - max(a[axis], b[axis]) > -16
+    return min(a[axis] + a[size], b[axis] + b[size]) - max(a[axis], b[axis]) > -CLEARANCE + 0.5
 
 
 def same(a, b, within=1.0):
@@ -538,8 +544,12 @@ def visual(key, r):
 def pieces(f, seen, shown):
     """The overlay's pieces as drawn, as seen: the controls while shown, what stays while hidden."""
     skip = PICTURES + ("calls.video.local.other", "calls.status", "calls.place")
-    return {k: visual(k, seen[k]) for k in (CONTROLS if shown else KEPT)
-            if k in seen and k not in skip and seen[k]["width"] > 1 and seen[k]["height"] > 1}
+    found = {k: visual(k, seen[k]) for k in (CONTROLS if shown else KEPT)
+             if k in seen and k not in skip and seen[k]["width"] > 1 and seen[k]["height"] > 1}
+    # The name's block is as tall as the minimize button it follows (CallOverlayChrome's title).
+    if "calls.title" in found and "calls.minimize" in found:
+        found["calls.title"] = union([found["calls.title"], found["calls.minimize"]])
+    return found
 
 
 def kept_pieces(f, seen):
@@ -562,9 +572,19 @@ def base_insets(path, turned, hidden):
     return phys
 
 
+def screen_is_big(seen, sw, sh):
+    """The partner's shared screen is the big picture: no camera's picture is larger, even one shown whole in a
+    band."""
+    size = lambda k: seen[k]["width"] * seen[k]["height"] if k in seen and seen[k]["width"] > 1 else 0
+    return size("calls.video.partnerScreen") > max(size("calls.video.local"), size("calls.video.partner"))
+
+
 def small_pictures(seen, sw, sh):
-    """The previews on screen as seen: small pictures, not the shared screen, the inset or one off screen."""
-    return {k: seen[k] for k in ("calls.video.local", "calls.video.partner") if k in seen
+    """The previews on screen as seen: small pictures, the shared screen among them while a camera is big, but not
+    the inset or one off screen."""
+    keys = ("calls.video.local", "calls.video.partner", "calls.video.partnerScreen")
+    return {k: seen[k] for k in keys if k in seen
+            and (k != "calls.video.partnerScreen" or not screen_is_big(seen, sw, sh))
             and 1 < seen[k]["width"] < 0.9 * sw and seen[k]["height"] < 0.9 * sh
             and seen[k]["width"] * seen[k]["height"] < 0.3 * sw * sh
             and min(overlap(seen[k], {"x": 0, "y": 0, "width": sw, "height": sh})) > 1}
@@ -582,34 +602,47 @@ def check_rest(path, f, check, turned, hidden, corner=None):
         return
     base = base_insets(path, turned, hidden)
     shown = pieces(f, seen, not hidden)
-    # The previews move together, so their column or row is in one corner.
-    column = union(list(smalls.values()))
-    low = corner.startswith("bottom") if corner else sh - (column["y"] + column["height"]) < column["y"]
-    if low:
-        r = max(smalls.values(), key=lambda r: r["y"] + r["height"])
-        under = {k: o for k, o in shown.items() if near(o, r, "x") and o["y"] >= r["y"] + r["height"] / 2}
-        stop = min([sh - base["bottom"]] + [o["y"] - CLEARANCE for o in under.values()])
-        by = min(under, key=lambda k: under[k]["y"]) if under and stop < sh - base["bottom"] else "the bottom edge"
-        check(abs(r["y"] + r["height"] - stop) <= 1.0,
-              f"the bottom corner's preview ends at {r['y'] + r['height']:.1f} and rests 16 pt above {by} at {stop:.1f}")
-    else:
-        r = min(smalls.values(), key=lambda r: r["y"])
-        over = {k: o for k, o in shown.items() if near(o, r, "x") and o["y"] + o["height"] <= r["y"] + r["height"] / 2}
-        start = max([base["top"]] + [o["y"] + o["height"] + CLEARANCE for o in over.values()])
-        by = max(over, key=lambda k: over[k]["y"] + over[k]["height"]) if over and start > base["top"] else "the top edge"
-        check(abs(r["y"] - start) <= 1.0,
-              f"the top corner's preview starts at {r['y']:.1f} and rests 16 pt below {by} at {start:.1f}")
+    # The previews move together, so their column or row is in one corner. Without the corner, after a tap, it rests
+    # on the top edge or the bottom one.
+    lows = [corner.startswith("bottom")] if corner else [True, False]
+    # The partner's two cameras draw each whole inside their preview, a few points in from its edges.
+    other = seen.get("calls.video.partner.other")
+    if other and "calls.video.partner" in smalls and other["width"] > 1:
+        smalls["calls.video.partner.other"] = other
+    within = 3.0 if "calls.video.partner.other" in smalls else 1.0
+    results = []
+    for low in lows:
+        if low:
+            end = max(r["y"] + r["height"] for r in smalls.values())
+            r = union([r for r in smalls.values() if abs(r["y"] + r["height"] - end) <= 1.0])
+            under = {k: o for k, o in shown.items() if near(o, r, "x") and o["y"] >= r["y"] + r["height"] / 2}
+            stop = min([sh - base["bottom"]] + [o["y"] - CLEARANCE for o in under.values()])
+            by = min(under, key=lambda k: under[k]["y"]) if under and stop < sh - base["bottom"] else "the bottom edge"
+            results.append((abs(r["y"] + r["height"] - stop) <= within,
+                            f"the bottom corner's preview ends at {r['y'] + r['height']:.1f} and rests 16 pt above "
+                            f"{by} at {stop:.1f}"))
+        else:
+            top = min(s["y"] for s in smalls.values())
+            r = union([r for r in smalls.values() if abs(r["y"] - top) <= 1.0])
+            over = {k: o for k, o in shown.items()
+                    if near(o, r, "x") and o["y"] + o["height"] <= r["y"] + r["height"] / 2}
+            start = max([base["top"]] + [o["y"] + o["height"] + CLEARANCE for o in over.values()])
+            by = max(over, key=lambda k: over[k]["y"] + over[k]["height"]) if over and start > base["top"] \
+                else "the top edge"
+            results.append((abs(r["y"] - start) <= within,
+                            f"the top corner's preview starts at {r['y']:.1f} and rests 16 pt below {by} at {start:.1f}"))
+    passed = [text for ok, text in results if ok]
+    check(bool(passed), passed[0] if passed else " or ".join(text for _, text in results))
 
 
 def check_stream(path, f, check, turned, hidden):
     """The partner's shared screen: no control, pill or notice lies over it, nor a preview while it is fitted, and it
     centers on the display's center, or where something stops it, against that on the side nearer the center."""
-    stream = f.get("calls.video.partnerScreen")
-    if not stream or stream["width"] < 2:
-        return
     width, height = screen_size(path)
     sw, sh = (height, width) if turned else (width, height)
     seen = {k: seen_rect(r, width, height, turned) for k, r in f.items()}
+    if not screen_is_big(seen, sw, sh):
+        return
     shown = pieces(f, seen, not hidden)
     over = [k for k, r in shown.items() if min(overlap(r, seen["calls.video.partnerScreen"])) > 1.0]
     check(not over, "nothing lies over the shared screen" + (f", but {', '.join(over)} does" if over else ""))
@@ -640,25 +673,41 @@ def check_stream(path, f, check, turned, hidden):
                        "so something must stop it on the side nearer the middle")
 
 
-def check_top_row(path, f, check, turned):
-    """Turned, with the shared screen fitted, the previews sit in the top bar's row, their tops on the bar's top line,
-    between the name and the top buttons, so the screen has the room between the bars."""
-    stream = f.get("calls.video.partnerScreen")
-    if not turned or not stream or stream["width"] < 2:
-        return
+def check_top_row(path, f, check, turned, hidden):
+    """Turned, with the shared screen fitted, the previews don't shrink it: on one axis something other than a
+    preview stops it 16 pt away at both ends, or the edge's inset does."""
     width, height = screen_size(path)
+    sw, sh = (height, width) if turned else (width, height)
     seen = {k: seen_rect(r, width, height, turned) for k, r in f.items()}
-    smalls = small_pictures(seen, height, width)
-    title = [seen[k] for k in ("calls.minimize", "calls.title") if k in seen]
-    buttons = [seen[k] for k in ("calls.takePhoto", "calls.more") if k in seen]
-    if not smalls or "calls.minimize" not in seen or not buttons:
+    if not turned or not screen_is_big(seen, sw, sh):
         return
-    top = seen["calls.minimize"]["y"]
-    start = max(r["x"] + r["width"] for r in title) + CLEARANCE
-    end = min(r["x"] for r in buttons) - CLEARANCE
-    for k, r in smalls.items():
-        check(abs(r["y"] - top) <= 1.0 and r["x"] >= start - 1.0 and r["x"] + r["width"] <= end + 1.0,
-              f"{k} at {fmt(r)} sits in the top bar's row, top at {top:.1f}, between {start:.1f} and {end:.1f}")
+    smalls = small_pictures(seen, sw, sh)
+    if not smalls:
+        return
+    r = seen["calls.video.partnerScreen"]
+    obstacles = {**pieces(f, seen, not hidden), **smalls}
+    insets = [base_insets(path, turned, h) for h in (True, False)]
+
+    def stops(axis, size, other, low):
+        """What stops the screen at one end of `axis`: names of things 16 pt off it, or 'edge'."""
+        full = sw if axis == "x" else sh
+        if low:
+            gap = lambda o: r[axis] - (o[axis] + o[size])
+            edge = any(abs(r[axis] - b["leading" if axis == "x" else "top"]) <= 1.5 for b in insets)
+        else:
+            gap = lambda o: o[axis] - (r[axis] + r[size])
+            edge = any(abs(full - r[axis] - r[size] - b["trailing" if axis == "x" else "bottom"]) <= 1.5
+                       for b in insets)
+        names = {k for k, o in obstacles.items() if near(o, r, other) and abs(gap(o) - CLEARANCE) <= 1.5}
+        return names | ({"edge"} if edge else set())
+
+    bound = []
+    for axis, size, other in (("x", "width", "y"), ("y", "height", "x")):
+        ends = [stops(axis, size, other, low) for low in (True, False)]
+        if all(ends) and all(any(k not in smalls for k in end) for end in ends):
+            bound.append(axis)
+    check(bool(bound), f"the fitted shared screen at {fmt(r)} is as large as without the previews: something other "
+                       f"than {', '.join(smalls)} stops it at both ends of one axis")
 
 
 def check_tuck(path, f, check, turned):
@@ -669,8 +718,9 @@ def check_tuck(path, f, check, turned):
     width, height = screen_size(path)
     sw, sh = (height, width) if turned else (width, height)
     seen = {k: seen_rect(r, width, height, turned) for k, r in f.items()}
-    on = [k for k in ("calls.video.local", "calls.video.partner") if k in seen and seen[k]["width"] > 1
-          and seen[k]["width"] * seen[k]["height"] < 0.3 * sw * sh
+    # The big picture spans the screen one way, even shown whole in a band.
+    on = [k for k in ("calls.video.local", "calls.video.partner", "calls.video.partnerScreen") if k in seen
+          and 1 < seen[k]["width"] < 0.9 * sw and seen[k]["height"] < 0.9 * sh
           and min(overlap(seen[k], {"x": 0, "y": 0, "width": sw, "height": sh})) > 1]
     check(not on, "the tucked previews are off the screen" + (f", but {', '.join(on)} shows" if on else ""))
     t = seen["calls.previewTab"]
@@ -696,6 +746,17 @@ def chrome(path):
                     found[words[0]] = dict(zip(("x", "y", "width", "height"), map(float, words[1:])))
             return found
     return None
+
+
+def stage_turn(path, turned):
+    """How the pictures and the overlay's model lie, as the marker says: turned with the phone even while, without
+    the partner's video, the controls stay upright. Without the marker, as the controls are drawn."""
+    for n in json.load(open(path))["data"]["nodes"]:
+        if n.get("identifier") == "calls.chrome":
+            words = (n.get("label") or "").split(";")[0].split()
+            if len(words) == 2 and words[0] == "turn":
+                return None if words[1] == "none" else words[1]
+    return turned
 
 
 def union(rects):
@@ -774,6 +835,12 @@ def main():
     paths = [a for a in args if not a.startswith("--")]
     for path in paths:
         f = frames(path)
+        width, height = screen_size(path)
+        # Over the full shared screen the person's own preview fades out but stays in the snapshot
+        # (CallSharedScreenMode.hides).
+        if hidden and screen_is_big(f, width, height):
+            f.pop("calls.video.local", None)
+            f.pop("calls.video.local.other", None)
         print(path)
         if pair:
             check_pair(path, f, pair[0], pair[1], turned, check)
@@ -781,14 +848,16 @@ def main():
         inset = f.get("calls.video.local.other")
         if controls:
             check_controls(path, f, check, turned)
+        # The pictures and the model lie as the phone is held, even where the controls stay upright.
+        stage = stage_turn(path, turned)
         if corner:
-            check_corner(path, f, corner, check, turned, shown=not hidden)
-        check_rest(path, f, check, turned, hidden, corner)
-        check_stream(path, f, check, turned, hidden)
-        check_tuck(path, f, check, turned)
-        check_model(path, f, check, turned, hidden)
+            check_corner(path, f, corner, check, stage, shown=not hidden)
+        check_rest(path, f, check, stage, hidden, corner)
+        check_stream(path, f, check, stage, hidden)
+        check_tuck(path, f, check, stage)
+        check_model(path, f, check, stage, hidden)
         if not hidden:
-            check_top_row(path, f, check, turned)
+            check_top_row(path, f, check, stage, hidden)
         if hidden:
             check_hidden(path, f, check, turned, turn_button)
         elif flip is None:

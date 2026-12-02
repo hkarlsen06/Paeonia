@@ -196,13 +196,14 @@ nonisolated struct CallStageLayout {
         return plans.first { area(ratio, in: $0.screenBox) >= best * 0.99 } ?? column
     }
 
-    /// The scale that fits a column of previews of `sizes` between what rests on the top and bottom edges at
-    /// `corner`'s side, never above 1.
+    /// The scale that fits a column of previews of `sizes` between what rests on the top and bottom edges where it
+    /// lands in `corner`, past what sits on that side, never above 1.
     private static func largestScale(
         _ sizes: [CGSize], chrome: CallOverlayChrome, corner: CallPreviewCorner
     ) -> CGFloat {
         let width = sizes.map(\.width).max() ?? 0
-        let x = corner.horizontal == .leading ? chrome.base.leading : chrome.seen.width - chrome.base.trailing - width
+        let height = sizes.reduce(0) { $0 + $1.height } + previewGap * CGFloat(max(0, sizes.count - 1))
+        let x = chrome.room(for: corner, size: CGSize(width: width, height: height)).minX
         return columnScale(sizes, height: chrome.height(at: x...(x + width)))
     }
 
