@@ -126,8 +126,11 @@ final class CallEngine {
     func start() {
         CallAudio.configureAtLaunch(sounds: sounds)
         system.start(delegate: self)
+        let ownCameras = CallCameraLane.allCases.map { localCameraFeeds.lanes[$0] }
+        partnerScreen.followers = ownCameras
         for lane in CallCameraLane.allCases {
             let partner = partnerCameraFeeds.lanes[lane]
+            partner.followers = ownCameras
             partner.onFrameSize = { [weak self] size in self?.partnerVideoSizeChanged(size, on: lane) }
             partner.onRunFrame = { [weak self] in self?.partnerRunFrameShown(on: lane) }
             partner.onStallChange = { [weak self] isStalled in self?.partnerVideoStallChanged(isStalled, on: lane) }

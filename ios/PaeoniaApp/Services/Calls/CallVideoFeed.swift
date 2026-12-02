@@ -40,6 +40,22 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     /// frames stand still, such as for a paused camera after the call shrank to its bubble, stayed black.
     @MainActor private var latest: LatestFrame?
 
+    /// Feeds that follow this one's frames (`waitsForLead`), such as this phone's own cameras, which follow the
+    /// partner's video.
+    @MainActor var followers: [CallVideoFeed] = []
+    /// Each frame waits for the next frame of a feed this one follows and shows with it, so the screen composites
+    /// once for both. The person's own preview at 24 fps, out of phase with the partner's video at 24, made it
+    /// composite about 54 times a second (Instruments on two iPhones in a video call). A newer frame replaces one
+    /// that waits, and once the leads have shown nothing for `leadGap`, such as while the partner's video stalls
+    /// or there is none, frames show as they come.
+    @MainActor var waitsForLead = false {
+        didSet { if !waitsForLead { showWaitingFrame() } }
+    }
+    @MainActor private var lastLeadFrame = -TimeInterval.infinity
+    /// `latest` waits for the lead, and the views still show the frame before it.
+    @MainActor private var latestWaits = false
+    private static let leadGap: TimeInterval = 0.1
+
     private struct LatestFrame {
         let sample: CallVideoSample
         let rotation: LKRTCVideoRotation
@@ -283,11 +299,32 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
             onFrameSize?(frame.size)
         }
         latest = frame
+        latestWaits = waitsForLead && ProcessInfo.processInfo.systemUptime - lastLeadFrame < Self.leadGap
+        if !latestWaits {
+            showLatest()
+        }
+    }
+
+    @MainActor
+    private func showLatest() {
+        guard let latest else { return }
         // Every frame a view takes crosses to mediaplaybackd, so a view outside a window, such as Picture in
         // Picture's while it is closed, takes none until it enters one (`CallVideoLayerView.didMoveToWindow`).
         for view in liveViews where view.window != nil {
-            view.enqueue(frame.sample, rotation: frame.rotation)
+            view.enqueue(latest.sample, rotation: latest.rotation)
         }
+        let now = ProcessInfo.processInfo.systemUptime
+        for follower in followers {
+            follower.lastLeadFrame = now
+            follower.showWaitingFrame()
+        }
+    }
+
+    @MainActor
+    private func showWaitingFrame() {
+        guard latestWaits else { return }
+        latestWaits = false
+        showLatest()
     }
 
     private func sampleBuffer(for frame: LKRTCVideoFrame) -> CallVideoSample? {

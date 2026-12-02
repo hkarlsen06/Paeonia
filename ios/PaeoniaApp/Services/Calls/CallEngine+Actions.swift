@@ -210,6 +210,11 @@ extension CallEngine: CallEngineActions {
 
     func setCamerasShown(_ shown: CallCamerasShown) {
         camerasShown = shown
+        // The person's own big camera is what they watch and tap to focus, so only a small one waits for the
+        // partner's frames.
+        for lane in CallCameraLane.allCases {
+            localCameraFeeds.lanes[lane].waitsForLead = shown.own == .small
+        }
         run?.media?.setCamerasShown(shown)
     }
 
