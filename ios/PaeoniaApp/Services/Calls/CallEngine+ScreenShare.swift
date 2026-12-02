@@ -1,4 +1,5 @@
 import Foundation
+@preconcurrency import LiveKitWebRTC
 
 /// Screen sharing in both directions. `docs/calling-plan.md` has the decisions.
 extension CallEngine {
@@ -18,9 +19,9 @@ extension CallEngine {
     }
 
     func watchScreens(of media: CallMediaSession, in run: CallRun) {
-        media.onPartnerScreen = { [weak self, weak run] isOn in
+        media.onPartnerScreen = { [weak self, weak run] isOn, sideways in
             guard let self, let run else { return }
-            partnerScreenChanged(isOn, in: run)
+            partnerScreenChanged(isOn, sideways: sideways, in: run)
         }
         media.onScreenShare = { [weak self, weak run] share in
             guard let self, let run else { return }
@@ -54,8 +55,15 @@ extension CallEngine {
         reportCapabilities(of: run)
     }
 
-    func partnerScreenChanged(_ isOn: Bool, in run: CallRun) {
-        guard run === self.run, let center, center.session?.isPartnerSharingScreen != isOn else { return }
+    /// Turns the partner's shared screen as their phone lies, or back (`CallSharedScreenTurn`).
+    func turnSharedScreen() {
+        changeSharedScreenTurn { $0.toggle() }
+    }
+
+    func partnerScreenChanged(_ isOn: Bool, sideways: CallTurn, in run: CallRun) {
+        guard run === self.run, let center else { return }
+        changeSharedScreenTurn { $0.heard(sideways) }
+        guard center.session?.isPartnerSharingScreen != isOn else { return }
         center.session?.isPartnerSharingScreen = isOn
         // The partner's phone sends its last frame again every second while their screen is still,
         // so frames that stop mean the stream stalled.
@@ -67,6 +75,14 @@ extension CallEngine {
             center.session?.partnerScreenAspectRatio = nil
         }
         reportCapabilities(of: run)
+    }
+
+    /// The feed turns the frames, so the stage, photos and Picture in Picture follow its frame size.
+    private func changeSharedScreenTurn(_ change: (inout CallSharedScreenTurn) -> Void) {
+        guard var turn = center?.session?.partnerScreenTurn else { return }
+        change(&turn)
+        center?.session?.partnerScreenTurn = turn
+        partnerScreen.turnFrames(by: turn.shown.sharedScreenRotation)
     }
 
     func partnerScreenStallChanged(_ isStalled: Bool) {
@@ -81,5 +97,17 @@ extension CallEngine {
         let ratio = size.width / size.height
         if let current = center.session?.partnerScreenAspectRatio, abs(current - ratio) < 0.01 { return }
         center.session?.partnerScreenAspectRatio = ratio
+    }
+}
+
+private extension CallTurn {
+    /// What stands upright a picture of a screen drawn sideways on a phone turned this way. The picture keeps
+    /// the phone's upright shape, and the app turns inside it.
+    var sharedScreenRotation: LKRTCVideoRotation {
+        switch self {
+        case .none: ._0
+        case .left: ._270
+        case .right: ._90
+        }
     }
 }

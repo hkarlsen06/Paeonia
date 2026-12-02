@@ -25,8 +25,10 @@ nonisolated struct CallSignal: Equatable, Sendable {
         /// Whether what the sender sends reaches this phone badly (`CallConnectionHealth`).
         case connection(isWeak: Bool)
         /// The sender started or stopped sharing their screen. `turn` is the running share's turn
-        /// (`CallTurns`), and nil when the share stopped.
-        case screen(turn: Int?)
+        /// (`CallTurns`), and nil when the share stopped. `sideways` is how the sender's phone lies from the
+        /// screen it shares, which this phone offers to turn the share by (`CallSharedScreenTurn`), and none
+        /// while it shares none. Sent as `"turn": 3, "sideways": "left"`, with no `sideways` for none.
+        case screen(turn: Int?, sideways: CallTurn)
         /// The sender started or stopped sending both cameras. `turn` is the running start's turn
         /// (`CallTurns`), and nil when they stopped. Only one phone sends both, so the one with the lower
         /// turn goes back to its front camera. Sent as `"type": "both", "turn": 3`.
@@ -105,6 +107,7 @@ nonisolated extension CallSignal: Codable {
         case strip
         case isWeak = "weak"
         case turn
+        case sideways
         case together = "what"
         case topic
         case questionID = "question_id"
@@ -145,7 +148,9 @@ nonisolated extension CallSignal: Codable {
         case "connection":
             message = try .connection(isWeak: container.decode(Bool.self, forKey: .isWeak))
         case "screen":
-            message = try .screen(turn: container.decodeIfPresent(Int.self, forKey: .turn))
+            message = try .screen(
+                turn: container.decodeIfPresent(Int.self, forKey: .turn),
+                sideways: Self.decodeSideways(from: container))
         case "both": message = try .bothCameras(turn: container.decodeIfPresent(Int.self, forKey: .turn))
         case "heart": message = .heart
         case "together": message = try .together(Self.decodeTogether(from: container))
@@ -188,9 +193,10 @@ nonisolated extension CallSignal: Codable {
         case let .connection(isWeak):
             try container.encode("connection", forKey: .type)
             try container.encode(isWeak, forKey: .isWeak)
-        case let .screen(turn):
+        case let .screen(turn, sideways):
             try container.encode("screen", forKey: .type)
             try container.encodeIfPresent(turn, forKey: .turn)
+            try container.encodeIfPresent(Self.sidewaysNames[sideways], forKey: .sideways)
         case let .bothCameras(turn):
             try container.encode("both", forKey: .type)
             try container.encodeIfPresent(turn, forKey: .turn)
@@ -304,6 +310,17 @@ nonisolated extension CallSignal {
             throw DecodingError.dataCorruptedError(forKey: .rest, in: container, debugDescription: "Unknown rest")
         }
         return try .rest(rest, counter: container.decode(Int.self, forKey: .counter))
+    }
+
+    private static let sidewaysNames: [CallTurn: String] = [.left: "left", .right: "right"]
+
+    private static func decodeSideways(from container: KeyedDecodingContainer<CodingKeys>) throws -> CallTurn {
+        guard let name = try container.decodeIfPresent(String.self, forKey: .sideways) else { return .none }
+        guard let turn = sidewaysNames.first(where: { $0.value == name })?.key else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .sideways, in: container, debugDescription: "Unknown sideways")
+        }
+        return turn
     }
 
     private static func decodeHold(from container: KeyedDecodingContainer<CodingKeys>) throws -> Message {

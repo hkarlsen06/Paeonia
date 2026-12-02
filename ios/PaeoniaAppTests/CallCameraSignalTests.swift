@@ -31,6 +31,25 @@ struct CallCameraSignalTests {
         }
     }
 
+    @Test func theScreenMessageCarriesTheShareTurnAndHowThePhoneLiesFromItsScreen() throws {
+        let callID = UUID()
+        let cases: [(String, CallSignal.Message)] = [
+            (#","turn":3,"sideways":"left""#, .screen(turn: 3, sideways: .left)),
+            (#","turn":3,"sideways":"right""#, .screen(turn: 3, sideways: .right)),
+            (#","turn":3"#, .screen(turn: 3, sideways: .none)),
+            ("", .screen(turn: nil, sideways: .none)),
+        ]
+        for (fields, message) in cases {
+            let wire = Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"screen"\#(fields)}"#.utf8)
+            #expect(try JSONDecoder().decode(CallSignal.self, from: wire).message == message)
+            let data = try JSONEncoder().encode(CallSignal(callID: callID, devicesVersion: 2, message: message))
+            #expect(try JSONDecoder().decode(CallSignal.self, from: data).message == message)
+        }
+        let upsideDown = Data(
+            #"{"call_id":"\#(callID)","devices_version":2,"type":"screen","turn":3,"sideways":"down"}"#.utf8)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: upsideDown) }
+    }
+
     @Test func theHoldMessageSaysWhetherThePhoneIsOnItsSideAndTheShapeOfItsStrip() throws {
         let callID = UUID()
         for isTurned in [false, true] {

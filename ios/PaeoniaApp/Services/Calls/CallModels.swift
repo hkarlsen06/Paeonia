@@ -42,8 +42,11 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     /// This person's screen share (`CallScreenCapture`).
     var screenShare = CallScreenShare.off
     var isPartnerSharingScreen = false
-    /// The width of the partner's shared screen over its height. Nil until its first frame arrives.
+    /// The width of the partner's shared screen over its height, as this phone turns it. Nil until its first frame
+    /// arrives.
     var partnerScreenAspectRatio: CGFloat?
+    /// How the partner's phone lies from the screen it shares, and whether this person turned the share to match.
+    var partnerScreenTurn = CallSharedScreenTurn()
     /// The partner shares their screen, but no new frame has arrived for a moment, so the last one
     /// would stand still. The screens show it blurred instead. The partner's phone sends the last
     /// frame again every second while their screen stays still, so a still screen never counts.

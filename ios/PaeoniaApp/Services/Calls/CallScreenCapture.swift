@@ -18,6 +18,10 @@ final class CallScreenCapture {
     /// the stream could not start, and `off` when a share stops, whether the app or the person
     /// stopped it.
     var onShareChange: ((CallScreenShare) -> Void)?
+    /// Each change in how this phone lies from the screen it shares, which the partner's screen offers to
+    /// turn the share by. iOS doesn't tell a background app whether the app on screen is drawn sideways, so
+    /// a phone on its side may show an upright app, and the share goes unturned (`docs/calling-plan.md`).
+    var onSideways: ((CallTurn) -> Void)?
 
     private enum Phase {
         case idle
@@ -95,6 +99,7 @@ final class CallScreenCapture {
     fileprivate func picked(_ filter: SCContentFilter) {
         guard case .picking = phase else { return }
         releasePicker()
+        frames.forgetSideways()
         let stream = SCStream(filter: filter, configuration: Self.configuration(for: filter), delegate: frames)
         do {
             try stream.addStreamOutput(frames, type: .screen, sampleHandlerQueue: frames.gate.queue)
@@ -125,6 +130,11 @@ final class CallScreenCapture {
             frames.gate.startResending()
             onShareChange?(.on)
         }
+    }
+
+    fileprivate func sidewaysChanged(_ sideways: CallTurn) {
+        guard phase.hasStream else { return }
+        onSideways?(sideways)
     }
 
     /// The person closed the picker without picking, or it could not show (`failed`).
@@ -192,6 +202,8 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
     /// Atomic so the stats can read them on the main thread without making the gate's queue wait.
     private static let picturesCaptured = Atomic(0)
     private static let pixelFormat = Atomic<OSType>(0)
+    /// The last `CallTurn` reported to `capture`, so only a change goes to the main thread.
+    private let sideways = Atomic(CallTurn.none.rawValue)
 
     init(source: LKRTCVideoSource) {
         gate = CallFrameGate(
@@ -202,12 +214,23 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
         if type == .audio {
             return CallScreenAudio.shared.play(sampleBuffer)
         }
-        guard type == .screen, let (buffer, rotation) = Self.picture(from: sampleBuffer) else { return }
+        guard type == .screen, let picture = Self.picture(from: sampleBuffer) else { return }
+        report(picture.sideways)
         Self.picturesCaptured.add(1, ordering: .relaxed)
         if Self.pixelFormat.load(ordering: .relaxed) == 0 {
-            Self.pixelFormat.store(CVPixelBufferGetPixelFormatType(buffer.pixelBuffer), ordering: .relaxed)
+            Self.pixelFormat.store(CVPixelBufferGetPixelFormatType(picture.buffer.pixelBuffer), ordering: .relaxed)
         }
-        gate.take(buffer, rotation: rotation)
+        gate.take(picture.buffer, rotation: picture.rotation)
+    }
+
+    /// A new share starts with none, so its first sideways frame reports.
+    func forgetSideways() {
+        sideways.store(CallTurn.none.rawValue, ordering: .relaxed)
+    }
+
+    private func report(_ turn: CallTurn) {
+        guard sideways.exchange(turn.rawValue, ordering: .relaxed) != turn.rawValue else { return }
+        onMain { $0.sidewaysChanged(turn) }
     }
 
     static var captured: CallStatsSample.Captured {
@@ -229,9 +252,15 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
         return text
     }
 
-    /// A new picture, turned the way the person holds the phone. Frames that only say the screen
-    /// did not change carry no picture.
-    private static func picture(from sampleBuffer: CMSampleBuffer) -> (LKRTCCVPixelBuffer, LKRTCVideoRotation)? {
+    /// A picture of the screen, turned as ScreenCaptureKit marks it, and how the phone lies from it.
+    private struct Picture {
+        let buffer: LKRTCCVPixelBuffer
+        let rotation: LKRTCVideoRotation
+        let sideways: CallTurn
+    }
+
+    /// Frames that only say the screen did not change carry no picture.
+    private static func picture(from sampleBuffer: CMSampleBuffer) -> Picture? {
         guard let attachments = (CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false)
             as? [[SCStreamFrameInfo: Any]])?.first,
             let status = (attachments[.status] as? Int).flatMap(SCFrameStatus.init(rawValue:)),
@@ -244,12 +273,13 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
         let marked = attachments[.videoOrientation] as? UInt32
         noteFrameInfo(attachments, pixelBuffer)
         if let orientation = marked.flatMap(CGImagePropertyOrientation.init), orientation != .up {
-            return (picture, rotation(for: orientation))
+            return Picture(buffer: picture, rotation: rotation(for: orientation), sideways: .none)
         }
-        // ScreenCaptureKit left a turned iPhone's screen unturned (2026-11-29), so the way the
-        // phone is held stands in. A frame already in the screen's turned shape needs no turn.
+        // ScreenCaptureKit leaves a turned iPhone's screen unturned (2026-11-29), and gravity can't tell an app
+        // drawn sideways from a person lying on their side with an upright one, so the partner decides. A frame
+        // already in the screen's turned shape needs no turn.
         let isUpright = CVPixelBufferGetHeight(pixelBuffer) > CVPixelBufferGetWidth(pixelBuffer)
-        return (picture, isUpright ? CallHoldSensor.screenHold.screenRotation : ._0)
+        return Picture(buffer: picture, rotation: ._0, sideways: isUpright ? CallHoldSensor.screenHold.turn : .none)
     }
 
     /// Logs, under `CallStats` at a level a phone keeps, each change in what ScreenCaptureKit attaches
@@ -326,6 +356,7 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
 /// The simulator's SDK has no ScreenCaptureKit, so a share never starts there.
 final class CallScreenCapture {
     var onShareChange: ((CallScreenShare) -> Void)?
+    var onSideways: ((CallTurn) -> Void)?
 
     static let captured = CallStatsSample.Captured()
 

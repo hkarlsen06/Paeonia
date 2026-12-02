@@ -205,6 +205,8 @@
       center?.session?.screenShare = .off
     }
 
+    func turnSharedScreen() { center?.developerTurnSharedScreen() }
+
     func dismissCameraOffSuggestion() {
       center?.session?.cameraOffSuggestion = nil
     }
@@ -467,6 +469,15 @@
       if isOn {
         session?.screenShare = .off
       }
+    }
+
+    /// Turns Robin's screen for the developer engines, which have no feed to turn its frames, so its shape
+    /// turns here (`DeveloperSharedScreen`).
+    func developerTurnSharedScreen() {
+      guard var session, session.partnerScreenTurn.choice != nil else { return }
+      session.partnerScreenTurn.toggle()
+      session.partnerScreenAspectRatio = session.partnerScreenAspectRatio.map { 1 / $0 }
+      self.session = session
     }
 
     func developerSleepTimer(_ timer: CallSleepTimer) {

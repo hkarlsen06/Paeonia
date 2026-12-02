@@ -37,7 +37,9 @@ final class CallMediaSession {
     /// Whether this phone and the partner's are held on their sides, each time either changes, because a
     /// phone shows its main camera wide then (`CallCameraCrop`).
     var onHolds: ((_ isTurned: Bool, _ partnerIsTurned: Bool) -> Void)?
-    var onPartnerScreen: ((Bool) -> Void)?
+    /// The partner started or stopped sharing their screen, and how their phone lies from it, which is none
+    /// while no share runs (`CallSignal.Message.screen`).
+    var onPartnerScreen: ((_ isOn: Bool, _ sideways: CallTurn) -> Void)?
     /// The partner started sending both cameras after this phone did, so this phone's person goes back to
     /// the front camera (`CallTurns`).
     var onBothCamerasTaken: (() -> Void)?
@@ -110,6 +112,8 @@ final class CallMediaSession {
     private var health = CallConnectionHealth()
     /// Which phone's screen share runs when both start one, and which phone's both cameras.
     private var shareTurns = CallTurns()
+    /// How this phone lies from the screen it shares (`CallScreenCapture.onSideways`), none while it shares none.
+    private var shareSideways = CallTurn.none
     private var bothTurns = CallTurns()
     /// Sleep mode and this phone's rest as the engine last set them, to say again when the partner
     /// appears. Sleep mode also sets the cameras' plan.
@@ -204,7 +208,7 @@ final class CallMediaSession {
         cameras.onPairTriesChange = { [weak self] in self?.applyVideo() }
         CallHoldSensor.shared.follow { [weak self] in self?.turnedChanged($0) }
         isTurned = CallHoldSensor.shared.isHeldSideways
-        screen.onShareChange = { [weak self] share in self?.screenShareChanged(share) }
+        watchScreen()
         applyVideo()
         relay.onSignal = { continuation.yield(.signal($0, devicesVersion: $1)) }
         relay.onPartnerPresent = { continuation.yield(.partnerPresent) }
@@ -335,7 +339,7 @@ final class CallMediaSession {
     private func sendState() {
         send(.camera(cameras.staged))
         sendHold()
-        send(.screen(turn: shareTurns.own))
+        sendScreen()
         send(.bothCameras(turn: bothTurns.own))
         sendSleepState()
         send(.shown(camerasShown.partner))
@@ -368,10 +372,10 @@ final class CallMediaSession {
             partnerCamerasHeard(sending)
         case let .hold(isTurned, strip) where !isHeld:
             partnerHoldHeard(isTurned, strip: strip)
-        case let .screen(turn):
+        case let .screen(turn, sideways):
             guard !isHeld else { return }
             shareTurns.partnerChanged(to: turn)
-            onPartnerScreen?(turn != nil)
+            onPartnerScreen?(turn != nil, turn == nil ? .none : sideways)
             if shareTurns.ownGivesWay(isCaller: role == .offerer) {
                 screen.stop()
             }
@@ -955,6 +959,11 @@ extension CallMediaSession {
         screen.stop()
     }
 
+    fileprivate func watchScreen() {
+        screen.onShareChange = { [weak self] share in self?.screenShareChanged(share) }
+        screen.onSideways = { [weak self] sideways in self?.shareSidewaysChanged(sideways) }
+    }
+
     /// The cameras, the limits and the partner follow only a share that turns on or off, not one
     /// that is starting or failed to.
     ///
@@ -962,6 +971,8 @@ extension CallMediaSession {
     /// what to share, and the capture's start gives WebRTC time to take it before the first frame.
     fileprivate func screenShareChanged(_ share: CallScreenShare) {
         if share == .starting {
+            // The capture reports again from its first frame (`CallScreenCapture.picked`).
+            shareSideways = .none
             startVideoEstimate(limits: screenLimits)
         }
         if (shareTurns.own != nil) != screen.isSharing {
@@ -971,10 +982,21 @@ extension CallMediaSession {
                 shareTurns.startOwn()
             } else {
                 shareTurns.stopOwn()
+                shareSideways = .none
             }
-            send(.screen(turn: shareTurns.own))
+            sendScreen()
         }
         onScreenShare?(share)
+    }
+
+    fileprivate func shareSidewaysChanged(_ sideways: CallTurn) {
+        guard sideways != shareSideways else { return }
+        shareSideways = sideways
+        if shareTurns.own != nil { sendScreen() }
+    }
+
+    private func sendScreen() {
+        send(.screen(turn: shareTurns.own, sideways: shareSideways))
     }
 }
 

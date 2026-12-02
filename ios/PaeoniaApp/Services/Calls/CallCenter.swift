@@ -33,6 +33,8 @@ protocol CallEngineActions: AnyObject {
     func startScreenShare()
     /// Ends this person's screen share, and the system's sharing indicator goes away.
     func stopScreenShare()
+    /// Turns the partner's shared screen as their phone lies, or back (`CallSession.partnerScreenTurn`).
+    func turnSharedScreen()
     /// Takes a photo of the call's videos as `layout` lays them out, drawn `scale` pixels to the point.
     /// `CallCenter.keepPhoto` saves it in a memory, and the partner's phone says that a photo was
     /// taken.

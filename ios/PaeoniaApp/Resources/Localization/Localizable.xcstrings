@@ -7129,6 +7129,42 @@
         }
       }
     },
+    "calls.partnerScreen.turn" : {
+      "comment" : "VoiceOver label of the button on the partner's shared screen during a call, which shows while the partner's phone lies on its side. A tap turns only the shared screen a quarter turn, for when the app on it is drawn sideways. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn %@'s screen"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snu skjermen til %@"
+          }
+        }
+      }
+    },
+    "calls.partnerScreen.turnBack" : {
+      "comment" : "VoiceOver label of the button on the partner's shared screen during a call, right after the person turned the shared screen a quarter turn. A tap turns the shared screen back as it came. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn %@'s screen back"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snu skjermen til %@ tilbake"
+          }
+        }
+      }
+    },
     "calls.partnerScreenWaiting" : {
       "comment" : "VoiceOver value of the partner's shared screen during a call while its first picture has not arrived yet, or no new picture has arrived for a moment, and it shows a spinner. %@ is the partner's name.",
       "extractionState" : "manual",

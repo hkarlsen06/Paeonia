@@ -128,10 +128,45 @@ nonisolated struct CallTurnChoice: Equatable, Sendable {
     var turnsBack = false
 }
 
+/// The partner's shared screen as this person turned it. The partner's phone says how it lies from the screen it
+/// shares, because only this person can see whether the app on it is drawn sideways (`CallScreenCapture`). While
+/// it lies on its side the stage offers to turn the share. After a tap the share follows how it lies until it is
+/// upright again, as the call's own turn follows the phone (`CallHoldSensor.toggleTurn`).
+nonisolated struct CallSharedScreenTurn: Equatable, Sendable {
+    /// How the partner's phone lies from the screen it shares, as their phone last said.
+    private(set) var sideways = CallTurn.none
+    private(set) var isTurned = false
+
+    /// How the share shows here: drawn upright on a phone turned this way.
+    var shown: CallTurn {
+        isTurned ? sideways : .none
+    }
+
+    /// The button on the shared screen, while the partner's phone lies on its side. The share's picture turns
+    /// with the stage, so its symbol needs no turn of its own.
+    var choice: CallTurnChoice? {
+        sideways == .none ? nil : CallTurnChoice(turn: .none, turnsBack: isTurned)
+    }
+
+    /// An upright phone ends the turn, so the next time it lies on its side the stage asks again.
+    mutating func heard(_ sideways: CallTurn) {
+        self.sideways = sideways
+        if sideways == .none { isTurned = false }
+    }
+
+    mutating func toggle() {
+        guard sideways != .none else { return }
+        isTurned.toggle()
+    }
+}
+
 /// Turns the call, or turns it back, and stands upright the way the phone is held. It stays where the person
-/// finds it on the screen, so a second tap undoes the first (`CallScreen`).
+/// finds it on the screen, so a second tap undoes the first (`CallScreen`). On the partner's shared screen it
+/// turns only that (`CallSharedScreenTurn`).
 struct CallTurnButton: View {
     let choice: CallTurnChoice
+    /// The partner's name while the button turns their shared screen, nil while it turns the call.
+    var sharedScreenOf: String?
     let toggle: () -> Void
 
     var body: some View {
@@ -142,9 +177,14 @@ struct CallTurnButton: View {
                 .rotationEffect(choice.turn.angle)
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
-        .accessibilityLabel(Text(choice.turnsBack ? .callsTurnBack : .callsTurnWithPhone))
-        .accessibilityIdentifier("calls.turnWithPhone")
+        .accessibilityLabel(Text(label))
+        .accessibilityIdentifier(sharedScreenOf == nil ? "calls.turnWithPhone" : "calls.turnSharedScreen")
         .transition(.scale(scale: 0.6).combined(with: .opacity))
+    }
+
+    private var label: LocalizedStringResource {
+        guard let partnerName = sharedScreenOf else { return choice.turnsBack ? .callsTurnBack : .callsTurnWithPhone }
+        return choice.turnsBack ? .callsPartnerScreenTurnBack(partnerName) : .callsPartnerScreenTurn(partnerName)
     }
 }
 

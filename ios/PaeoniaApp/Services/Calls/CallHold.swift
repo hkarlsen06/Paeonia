@@ -3,8 +3,8 @@ import CoreMotion
 import Synchronization
 import UIKit
 
-/// Which way up the person holds the phone, so the partner sees this phone's camera and shared
-/// screen upright. Left is the top of the phone to the left, as in `UIDeviceOrientation`.
+/// Which way up the person holds the phone, so the partner sees this phone's camera upright and can turn
+/// its shared screen. Left is the top of the phone to the left, as in `UIDeviceOrientation`.
 nonisolated enum CallHold: UInt8, Sendable {
     case portrait
     case left
@@ -29,13 +29,12 @@ nonisolated enum CallHold: UInt8, Sendable {
         self == .left || self == .right
     }
 
-    /// The turn a picture of the whole screen needs. The picture keeps the phone's upright shape,
-    /// and the app on screen turns inside it. iPhone apps don't turn upside down.
-    var screenRotation: LKRTCVideoRotation {
+    /// How far the phone is turned from an upright screen. iPhone apps don't turn upside down.
+    var turn: CallTurn {
         switch self {
-        case .portrait, .upsideDown: ._0
-        case .left: ._270
-        case .right: ._90
+        case .portrait, .upsideDown: .none
+        case .left: .left
+        case .right: .right
         }
     }
 
@@ -112,8 +111,8 @@ final class CallHoldSensor {
         state.hold
     }
 
-    /// For a picture of the whole screen. Paeonia itself stays upright on an iPhone, so only
-    /// another app on screen turns. Read on the capture threads.
+    /// For the turn a share offers the partner (`CallScreenCapture`). Paeonia itself stays upright on an
+    /// iPhone, so only another app on screen can be drawn sideways. Read on the capture threads.
     nonisolated static var screenHold: CallHold {
         state.isInBackground.load(ordering: .relaxed) ? state.hold : .portrait
     }
@@ -289,11 +288,7 @@ final class CallHoldSensor {
     }
 
     private static func turn(for hold: CallHold) -> CallTurn {
-        let device: CallTurn = switch hold {
-        case .left: .left
-        case .right: .right
-        case .portrait, .upsideDown: .none
-        }
+        let device = hold.turn
         let screen: CallTurn = switch interfaceOrientation {
         case .landscapeLeft: .right
         case .landscapeRight: .left

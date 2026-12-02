@@ -122,6 +122,11 @@ struct CallStageView: View {
                 isButton: !isBig || toggles != nil || swapsPictures,
                 onActivate: { if !isBig { bringForward(source) } else if swapsPictures { swap() } else { toggles?() } },
                 onFlip: { flip() }))
+            .overlay(alignment: sharedScreenTurnCorner) {
+                if source == .partnerScreen, let choice = session.partnerScreenTurn.choice {
+                    sharedScreenTurnButton(choice, on: cell)
+                }
+            }
             .modifier(CallTilePlacement(
                 center: CGPoint(x: cell.center.x + offset.width, y: cell.center.y + offset.height),
                 size: cell.size, degrees: turn.angle.degrees, corners: cell.corners,
@@ -130,6 +135,24 @@ struct CallStageView: View {
             .allowsHitTesting(!isHidden)
             .accessibilityHidden(isHidden)
             .transition(transition(of: video, at: cell, beside: side))
+    }
+
+    /// The previews can cover a full shared screen only in their own corner, so its turn button takes the top
+    /// leading corner, or the bottom leading one while the previews are there. The photo button falls to the top
+    /// trailing corner.
+    private var sharedScreenTurnCorner: Alignment {
+        corner == CallPreviewCorner(vertical: .top, horizontal: .leading) ? .bottomLeading : .topLeading
+    }
+
+    /// Concentric with the picture's corner, and clear of the screen's edges and the controls (`VideoTile.overhang`).
+    private func sharedScreenTurnButton(_ choice: CallTurnChoice, on cell: CallStageLayout.VideoTile) -> some View {
+        let isTop = sharedScreenTurnCorner == .topLeading
+        let radius = isTop ? cell.corners.topLeading : cell.corners.bottomLeading
+        let inset = max(PaeoniaSpacing.space8, radius - PaeoniaSpacing.compactButtonHeight / 2)
+        return CallTurnButton(choice: choice, sharedScreenOf: partnerName) { engine.turnSharedScreen() }
+            .padding(EdgeInsets(
+                top: isTop ? inset + cell.overhang.top : 0, leading: inset + cell.overhang.leading,
+                bottom: isTop ? 0 : inset + cell.overhang.bottom, trailing: 0))
     }
 
     /// A phone's second camera slides in and out (`CallTileSlide`). A scale here would grow the whole

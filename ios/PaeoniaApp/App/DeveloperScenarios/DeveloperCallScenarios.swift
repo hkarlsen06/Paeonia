@@ -26,7 +26,7 @@
       callPartnerTookScreenshot,
       callPartnerScreenLoading, callPartnerScreenStalled, callVideoPaused, callVideoStalled,
       callWeakConnection, callCameraOffBattery, callCameraOffHot, callVideoSideways, callScreenShareSideways,
-      callScreenShareTurnOffer,
+      callScreenShareLying, callScreenShareLyingBoth, callScreenShareTurnOffer,
       callVideoTurnedBack,
       callBubbleScreenShare, callBubbleVoiceScreenShare, callBubbleSharingScreen, callBubblePaused,
       callPictureInPicture,
@@ -372,11 +372,13 @@
       session.partnerPictures.first.aspectRatio = 9.0 / 16
     }
 
-    /// Robin shares their phone's screen, held upright or, with `wide`, on its side.
-    static func partnerShares(_ session: inout CallSession, wide: Bool = false) {
+    /// Robin shares their phone's screen, held upright or, with `wide`, on its side. With `lying`, Robin lies on
+    /// their side with an app drawn sideways, so the picture comes upright and its app sideways in it.
+    static func partnerShares(_ session: inout CallSession, wide: Bool = false, lying: CallTurn = .none) {
       let size = sharedScreenSize(wide: wide)
       session.isPartnerSharingScreen = true
       session.partnerScreenAspectRatio = size.width / size.height
+      session.partnerScreenTurn.heard(lying)
     }
 
     static func sharedScreenSize(wide: Bool) -> CGSize {
@@ -661,6 +663,8 @@
     func stopScreenShare() {
       center?.session?.screenShare = .off
     }
+
+    func turnSharedScreen() { center?.developerTurnSharedScreen() }
 
     func dismissCameraOffSuggestion() {
       center?.session?.cameraOffSuggestion = nil

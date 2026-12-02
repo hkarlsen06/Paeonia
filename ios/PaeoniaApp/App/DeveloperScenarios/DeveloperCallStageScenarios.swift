@@ -376,17 +376,30 @@
     }
   }
 
-  /// Robin's shared screen in the scenarios, a day's plans in Notes, drawn once for each shape.
+  /// Robin's shared screen in the scenarios, a day's plans in Notes, drawn once for each shape. With `lying`, the
+  /// wide plans come sideways in an upright picture, as a phone lying on its side captures an app drawn sideways.
   @MainActor
   enum DeveloperSharedScreen {
-    private static var cached: [Bool: UIImage] = [:]
+    private static var cached: [String: UIImage] = [:]
 
-    static func image(wide: Bool) -> UIImage? {
-      if let image = cached[wide] { return image }
-      let renderer = ImageRenderer(content: content(size: DeveloperCallFixture.sharedScreenSize(wide: wide)))
+    static func image(wide: Bool, lying: CallTurn = .none) -> UIImage? {
+      let key = "\(wide) \(lying.rawValue)"
+      if let image = cached[key] { return image }
+      let renderer = if lying == .none {
+        ImageRenderer(content: AnyView(content(size: DeveloperCallFixture.sharedScreenSize(wide: wide))))
+      } else {
+        ImageRenderer(content: AnyView(sideways(lying)))
+      }
       renderer.scale = 2
-      cached[wide] = renderer.uiImage
-      return cached[wide]
+      cached[key] = renderer.uiImage
+      return cached[key]
+    }
+
+    private static func sideways(_ lying: CallTurn) -> some View {
+      let size = DeveloperCallFixture.sharedScreenSize(wide: true)
+      return content(size: size)
+        .rotationEffect(lying.angle)
+        .frame(width: size.height, height: size.width)
     }
 
     private static func content(size: CGSize) -> some View {

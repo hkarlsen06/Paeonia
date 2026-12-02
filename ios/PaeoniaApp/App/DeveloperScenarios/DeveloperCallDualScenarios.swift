@@ -391,11 +391,14 @@
 
     static func image(for video: CallStageVideo, in session: CallSession?, cut shape: CGFloat?) -> UIImage? {
       let wideScreen = (session?.partnerScreenAspectRatio ?? 0) > 1
+      // Until the person turns it, a picture from a phone lying on its side has its app sideways.
+      let screenTurn = session?.partnerScreenTurn ?? CallSharedScreenTurn()
       let image: UIImage? = switch video {
       case let .local(lane): picture(lane, person: DeveloperAvatarFixture.ownPhoto, place: "scenario-memory-oslo-opera")
       case let .partner(lane):
         picture(lane, person: DeveloperAvatarFixture.partnerPhoto, place: "scenario-memory-oslo-frogner")
-      case .partnerScreen: DeveloperSharedScreen.image(wide: wideScreen)
+      case .partnerScreen:
+        DeveloperSharedScreen.image(wide: wideScreen, lying: screenTurn.isTurned ? .none : screenTurn.sideways)
       }
       return shape.flatMap { shape in image.map { cut($0, to: shape) } } ?? image
     }

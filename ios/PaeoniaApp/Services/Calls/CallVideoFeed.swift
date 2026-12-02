@@ -1,6 +1,7 @@
 import AVFoundation
 import CoreImage
 import CoreMedia
+import Synchronization
 import UIKit
 @preconcurrency import LiveKitWebRTC
 
@@ -43,7 +44,22 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         let sample: CallVideoSample
         let rotation: LKRTCVideoRotation
         let size: CGSize
+        /// The degrees of `rotation` that `addedRotation` gave it.
+        let added: Int
+
+        /// The same frame with `degrees` added to the turn it came with, in place of `added`.
+        func adding(_ degrees: Int) -> LatestFrame {
+            guard degrees != added else { return self }
+            let isQuarterTurn = (degrees - added) % 180 != 0
+            return LatestFrame(
+                sample: sample, rotation: CallVideoFeed.turned(rotation, by: degrees - added),
+                size: isQuarterTurn ? CGSize(width: size.height, height: size.width) : size, added: degrees)
+        }
     }
+
+    /// Degrees every frame turns past the turn it comes with, such as the partner's shared screen this person
+    /// turned (`CallSharedScreenTurn`). Read on WebRTC's render thread.
+    private let addedRotation = Atomic(0)
 
     /// True when frames stop for longer than `CallFrameGaps` allows, false when they come again.
     /// Reported only while `watchForStalls(true)` is on.
@@ -131,9 +147,25 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         }
     }
 
-    /// Empties every view, such as when a call ends.
+    /// Turns every frame `rotation` past the turn it comes with, the one on screen at once, so the views, the
+    /// frame's size, photos and their clips all follow.
+    @MainActor
+    func turnFrames(by rotation: LKRTCVideoRotation) {
+        guard addedRotation.exchange(rotation.rawValue, ordering: .relaxed) != rotation.rawValue,
+              let latest
+        else { return }
+        display(latest.adding(rotation.rawValue))
+    }
+
+    /// `rotation` turned `degrees` further clockwise.
+    private static func turned(_ rotation: LKRTCVideoRotation, by degrees: Int) -> LKRTCVideoRotation {
+        LKRTCVideoRotation(rawValue: ((rotation.rawValue + degrees) % 360 + 360) % 360) ?? rotation
+    }
+
+    /// Empties every view and takes back any turn, such as when a call ends.
     @MainActor
     func clear() {
+        addedRotation.store(0, ordering: .relaxed)
         awaitsRunFrame = false
         watchForStalls(false)
         forgetLatestFrame()
@@ -183,7 +215,8 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
 
     func renderFrame(_ frame: LKRTCVideoFrame?) {
         guard let frame, let sample = sampleBuffer(for: frame) else { return }
-        let rotation = frame.rotation
+        let added = addedRotation.load(ordering: .relaxed)
+        let rotation = Self.turned(frame.rotation, by: added)
         if let history, case let .pixelBuffer(buffer) = sample.content {
             buffer.withUnsafeBuffer { history.add($0, rotation: rotation, at: ProcessInfo.processInfo.systemUptime) }
         }
@@ -191,7 +224,7 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         let size = isQuarterTurn
             ? CGSize(width: Int(frame.height), height: Int(frame.width))
             : CGSize(width: Int(frame.width), height: Int(frame.height))
-        let next = LatestFrame(sample: sample, rotation: rotation, size: size)
+        let next = LatestFrame(sample: sample, rotation: rotation, size: size, added: added)
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 self.show(next)
@@ -226,14 +259,8 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
             gaps.frameArrived(at: ProcessInfo.processInfo.systemUptime)
             setStalled(false)
         }
-        if frame.size != frameSize {
-            frameSize = frame.size
-            onFrameSize?(frame.size)
-        }
-        latest = frame
-        for view in liveViews {
-            view.enqueue(frame.sample, rotation: frame.rotation)
-        }
+        // A turn can change between the render thread and here.
+        display(frame.adding(addedRotation.load(ordering: .relaxed)))
         if awaitsRunFrame {
             awaitsRunFrame = false
             onRunFrame?()
@@ -241,6 +268,18 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         if let onNextFrame {
             self.onNextFrame = nil
             onNextFrame()
+        }
+    }
+
+    @MainActor
+    private func display(_ frame: LatestFrame) {
+        if frame.size != frameSize {
+            frameSize = frame.size
+            onFrameSize?(frame.size)
+        }
+        latest = frame
+        for view in liveViews {
+            view.enqueue(frame.sample, rotation: frame.rotation)
         }
     }
 
