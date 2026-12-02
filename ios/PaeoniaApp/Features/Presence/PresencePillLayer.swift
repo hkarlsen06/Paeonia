@@ -62,6 +62,7 @@ struct PresencePillLayer: View {
             .offset(x: hasEntered || reduceMotion ? 0 : pastEdge(overlay.spot.edge, in: placement))
             .opacity(hasEntered || !reduceMotion ? 1 : 0)
         }
+        .coordinateSpace(.named(Self.layerSpace))
         .animation(motion, value: model.mode)
         .animation(motion, value: model.status)
         .animation(motion, value: model.unreadChats.count)
@@ -145,6 +146,8 @@ struct PresencePillLayer: View {
                     }
                 }
         }
+        // A drag that starts beside the face closes the capsule and takes the face under the finger.
+        .gesture(drag(in: placement, holding: .centered))
         let placePill = content == .none ? placePill(status) : nil
         return VStack(alignment: spot.edge == .leading ? .leading : .trailing, spacing: 0) {
             if !downward, let placePill { placePill }
@@ -240,7 +243,7 @@ struct PresencePillLayer: View {
         return PresenceAvatar(participants: overlay.participants, isAway: status.isAway)
             .contentShape(Circle())
             .onTapGesture { model.toggleToolbar() }
-            .gesture(drag(in: placement))
+            .gesture(drag(in: placement, holding: .whereTaken))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(status.accessibilityLabel(partnerName: partnerName)))
             .accessibilityValue(
@@ -258,18 +261,34 @@ struct PresencePillLayer: View {
             .accessibilityIdentifier("presence.avatar")
     }
 
+    /// The layer's own space, which stays put while the avatar moves under the finger.
+    private static let layerSpace = "PresencePillLayer"
+
+    /// Where the finger holds the face while it drags the avatar.
+    private enum Hold {
+        /// Where the finger took hold of the face.
+        case whereTaken
+        /// By its middle, for a drag that starts beside it on the capsule.
+        case centered
+    }
+
     /// The avatar follows the finger and settles against the edge it was thrown toward, where it was
     /// dropped along that edge. Only a push over the edge, or a hard fling at it, tucks it away.
-    private func drag(in placement: CallBubblePlacement) -> some Gesture {
-        // In global space, because the avatar moves under the finger.
-        DragGesture(minimumDistance: 8, coordinateSpace: .global)
+    private func drag(in placement: CallBubblePlacement, holding hold: Hold) -> some Gesture {
+        DragGesture(minimumDistance: 8, coordinateSpace: .named(Self.layerSpace))
             .onChanged { value in
                 model.collapse()
-                dragOffset = value.translation
+                switch hold {
+                case .whereTaken:
+                    dragOffset = value.translation
+                case .centered:
+                    let face = placement.center(of: overlay.spot, bubble: PresenceAvatar.outerSize)
+                    dragOffset = CGSize(width: value.location.x - face.x, height: value.location.y - face.y)
+                }
             }
             .onEnded { value in
                 let landing = placement.landing(
-                    from: overlay.spot, translation: value.translation, velocity: value.velocity,
+                    from: overlay.spot, translation: dragOffset, velocity: value.velocity,
                     bubble: PresenceAvatar.outerSize)
                 withAnimation(motion) {
                     overlay.spot = landing.spot
