@@ -33,11 +33,7 @@ struct DataExportScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Text(.commonDone)
-                    }
+                    Button(role: .close) { dismiss() }
                 }
             }
         }

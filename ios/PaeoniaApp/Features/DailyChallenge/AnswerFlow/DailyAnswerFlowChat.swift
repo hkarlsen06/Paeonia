@@ -136,10 +136,7 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
             .analyticsScreen("daily_chat")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(action: onClose) {
-                        Image(systemName: "xmark")
-                    }
-                    .accessibilityLabel(Text(.dailyChallengeFlowClose))
+                    Button(role: .close, action: onClose)
                     .accessibilityIdentifier("daily.chat.close")
                 }
             }
@@ -175,7 +172,7 @@ private struct TopicNextQuestionActions: ViewModifier {
             .toolbar {
                 if let onNext, isChatAvailable {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(action: onNext) {
+                        Button(role: .confirm, action: onNext) {
                             Text(.topicsFlowNext)
                         }
                         .accessibilityIdentifier("topics.flow.next")

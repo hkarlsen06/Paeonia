@@ -36,7 +36,10 @@ struct ThreadChatScreen: View {
             NavigationStack {
                 chat
                     .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { closeButton }
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(role: .close) { onClose?() }
+                                .accessibilityIdentifier("chat.sheet.close")
+                        }
                     }
             }
             // A sheet over the story covers the app's banner, so it shows its own.

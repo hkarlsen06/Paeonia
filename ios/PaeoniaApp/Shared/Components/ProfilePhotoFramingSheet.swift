@@ -26,7 +26,7 @@ struct ProfilePhotoFramingSheet: View {
                         .accessibilityIdentifier("imageCrop.cancelFraming")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(.imageCropApplyFraming) {
+                    Button(.imageCropApplyFraming, role: .confirm) {
                         onApply(framing.crop)
                         dismiss()
                     }

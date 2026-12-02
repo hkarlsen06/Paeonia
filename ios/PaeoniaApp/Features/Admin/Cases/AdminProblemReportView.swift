@@ -49,7 +49,7 @@ struct AdminProblemReportView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button {
+                Button(role: .confirm) {
                     Task { await save() }
                 } label: {
                     Text(.adminProblemReportSave)

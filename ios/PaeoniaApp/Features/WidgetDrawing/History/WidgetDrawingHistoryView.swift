@@ -59,12 +59,8 @@ struct WidgetDrawingHistoryView: View {
                 .toolbarBackground(.paeoniaBackgroundSecondary, for: .navigationBar)
                 .toolbarColorScheme(.dark, for: .navigationBar)
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button {
-                            dismiss()
-                        } label: {
-                            Text(.widgetHistoryDone)
-                        }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(role: .close) { dismiss() }
                     }
                 }
         }

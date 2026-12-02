@@ -29,8 +29,8 @@ struct GameBoardControls<Controls: View>: View {
                     .paeoniaGroupedList()
                     .navigationTitle(Text(.gamesBoardControls))
                     .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(.commonDone) { isPresented = false }
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(role: .close) { isPresented = false }
                                 .accessibilityIdentifier("games.board.controls.close")
                         }
                     }

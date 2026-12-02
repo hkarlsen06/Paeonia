@@ -132,7 +132,7 @@ struct GameDrawingDescriptionEditor: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(.commonDone) { isPresented = false }
+                        Button(.commonDone, role: .confirm) { isPresented = false }
                             .accessibilityIdentifier("game.drawing.description.done")
                     }
                 }

@@ -37,8 +37,8 @@ struct LocationMapDetails: View {
             .closesOnSwipeRight { dismiss() }
             .navigationTitle(Text(.homeMapLocationDetails))
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(.commonDone) { dismiss() }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .close) { dismiss() }
                 }
             }
         }

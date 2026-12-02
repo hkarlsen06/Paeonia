@@ -23,8 +23,8 @@ struct PartnerStatusSheet: View {
             .navigationTitle(Text(.homePartnerStatusTitle(partnerName)))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(.commonDone) { dismiss() }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .close) { dismiss() }
                 }
             }
         }

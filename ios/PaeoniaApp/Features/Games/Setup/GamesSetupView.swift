@@ -220,7 +220,7 @@ struct GamesSettingsSheet: View {
             }
         }
         ToolbarItem(placement: .confirmationAction) {
-            Button {
+            Button(role: .confirm) {
                 Task {
                     if await viewModel.saveSettings(playStyle: playStyle, language: language) {
                         PaeoniaHaptics.gameContinued()

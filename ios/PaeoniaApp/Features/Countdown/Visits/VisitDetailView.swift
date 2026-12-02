@@ -88,11 +88,9 @@ struct VisitDetailView: View {
                 .accessibilityIdentifier("visit.detail.edit")
             }
         }
-        ToolbarItem(placement: .confirmationAction) {
-            Button { dismiss() } label: {
-                Text(.commonDone)
-            }
-            .accessibilityIdentifier("visit.detail.done")
+        ToolbarItem(placement: .cancellationAction) {
+            Button(role: .close) { dismiss() }
+                .accessibilityIdentifier("visit.detail.done")
         }
     }
 

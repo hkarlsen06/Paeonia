@@ -25,7 +25,7 @@ struct GuessMySpotPlacePicker: View {
             .navigationTitle(Text(.guessMySpotChoosePlace))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(.commonDone) { dismiss() }
+                    Button(role: .close) { dismiss() }
                 }
             }
         }

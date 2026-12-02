@@ -76,7 +76,7 @@ struct VisitEditorView: View {
         }
 
         ToolbarItem(placement: .confirmationAction) {
-            Button(action: save) {
+            Button(role: .confirm, action: save) {
                 Text(.homeMilestoneEditorSaveAction)
             }
             .disabled(!draft.isRangeValid || isWorking || isDeleted)

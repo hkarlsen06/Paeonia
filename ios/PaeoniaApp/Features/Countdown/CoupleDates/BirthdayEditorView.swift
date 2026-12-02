@@ -87,7 +87,7 @@ struct BirthdayEditorView: View {
             .disabled(isWorking)
         }
         ToolbarItem(placement: .confirmationAction) {
-            Button(action: { save(day) }) {
+            Button(role: .confirm, action: { save(day) }) {
                 Text(.homeMilestoneEditorSaveAction)
             }
             .disabled(isWorking)

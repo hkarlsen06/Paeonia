@@ -44,11 +44,7 @@ struct MailboxView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button {
-                    dismiss()
-                } label: {
-                    Text(.mailDone)
-                }
+                Button(role: .close) { dismiss() }
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {

@@ -30975,24 +30975,6 @@
         }
       }
     },
-    "mail.done" : {
-      "comment" : "Button that closes the Mail screens",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Done"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ferdig"
-          }
-        }
-      }
-    },
     "mail.error.birthdayPassed" : {
       "comment" : "Shown when a birthday card's birthday morning passed while the author was writing. It is now set to arrive right away",
       "extractionState" : "manual",
@@ -58296,24 +58278,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tegn på hverandres Hjem-skjerm."
-          }
-        }
-      }
-    },
-    "widget.history.done" : {
-      "comment" : "Button that closes the drawing history screen",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Done"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ferdig"
           }
         }
       }

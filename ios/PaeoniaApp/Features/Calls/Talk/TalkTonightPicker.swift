@@ -28,7 +28,7 @@ struct TalkTonightPicker: View {
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button {
+                    Button(role: .confirm) {
                         onSend(TalkTonight.next(time, after: .now, calendar: .current))
                     } label: {
                         Text(.callsTalkTonightSend)

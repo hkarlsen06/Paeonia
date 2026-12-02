@@ -80,7 +80,7 @@ struct StoryDescriptionSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Text(.commonDone) }
+                    Button(.commonDone, role: .confirm) { dismiss() }
                 }
             }
         }

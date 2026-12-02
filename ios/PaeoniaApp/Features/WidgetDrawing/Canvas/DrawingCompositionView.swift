@@ -107,7 +107,7 @@ private struct DrawingCompositionView: View {
             .navigationTitle(Text(.drawingComposeTitle))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { dismiss() } label: { Text(.commonDone) }
+                    Button(.commonDone, role: .confirm) { dismiss() }
                         .accessibilityIdentifier("drawing.compose.done")
                 }
             }

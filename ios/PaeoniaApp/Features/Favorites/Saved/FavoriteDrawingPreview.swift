@@ -30,7 +30,7 @@ struct FavoriteDrawingPreview: View {
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .cancel) { dismiss() } label: { Text(.commonClose) }
+                    Button(role: .close) { dismiss() }
                 }
             }
             .favoriteToolbarItem(favorite.target, identifier: "favorite.preview.star")

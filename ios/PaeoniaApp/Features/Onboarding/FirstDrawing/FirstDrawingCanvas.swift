@@ -113,7 +113,7 @@ struct FirstDrawingCanvas: View {
         }
         if showsContinue {
             ToolbarItem(placement: .confirmationAction) {
-                Button(action: drawingSaved) {
+                Button(role: .confirm, action: drawingSaved) {
                     Text(.authOnboardingCompleteButton)
                 }
                 .accessibilityIdentifier("welcome.drawing.continue")

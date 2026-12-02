@@ -28,9 +28,7 @@ struct TopicRoundPicker: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: {
-                        Label { Text(.commonClose) } icon: { Image(systemName: "xmark") }
-                    }
+                    Button(role: .close) { dismiss() }
                     .accessibilityIdentifier("topics.round.picker.close")
                 }
             }

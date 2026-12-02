@@ -39,8 +39,8 @@ struct GuessMySpotPhotoDescriptionReader: View {
                 .closesOnSwipeRight { isPresented = false }
                 .navigationTitle(Text(.mediaAccessibilityPhotoDescription))
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(.commonDone) { isPresented = false }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(role: .close) { isPresented = false }
                             .accessibilityIdentifier("guessMySpot.description.read.close")
                     }
                 }

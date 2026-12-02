@@ -29,7 +29,7 @@ struct WidgetDrawingDescriptionSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(.commonDone) { dismiss() }
+                    Button(.commonDone, role: .confirm) { dismiss() }
                         .disabled(isTooLong)
                         .accessibilityIdentifier("widgetDrawing.description.done")
                 }

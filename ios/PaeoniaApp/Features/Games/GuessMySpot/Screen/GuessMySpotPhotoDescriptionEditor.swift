@@ -34,7 +34,7 @@ struct GuessMySpotPhotoDescriptionEditor: View {
                 .navigationTitle(Text(.mediaAccessibilityPhotoDescription))
                 .toolbar {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(.commonDone) { isPresented = false }
+                        Button(.commonDone, role: .confirm) { isPresented = false }
                             .disabled(viewModel.photoDescriptionTooLong)
                             .accessibilityIdentifier("guessMySpot.description.done")
                     }

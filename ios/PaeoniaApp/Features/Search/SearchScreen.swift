@@ -48,7 +48,7 @@ struct SearchScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .cancel, action: onClose) { Text(.commonClose) }
+                    Button(role: .close, action: onClose)
                 }
             }
         }

@@ -58,7 +58,7 @@ struct RelationshipDateEditorView: View {
         }
 
         ToolbarItem(placement: .confirmationAction) {
-            Button(action: save) {
+            Button(role: .confirm, action: save) {
                 if isSaving {
                     ProgressView()
                         .accessibilityHidden(true)

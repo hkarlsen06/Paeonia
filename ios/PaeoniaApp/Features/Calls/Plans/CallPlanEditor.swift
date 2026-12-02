@@ -69,7 +69,7 @@ struct CallPlanEditor: View {
                         }
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button {
+                        Button(role: .confirm) {
                             save()
                         } label: {
                             Text(.callsPlanSave)

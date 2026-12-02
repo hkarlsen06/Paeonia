@@ -376,12 +376,8 @@ extension PiccanteScreen {
                 .paeoniaGroupedList()
                 .navigationTitle(Text(.piccanteBoardControls))
                 .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button {
-                            boardControls = false
-                        } label: {
-                            Text(.commonDone)
-                        }
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(role: .close) { boardControls = false }
                     }
                 }
         }

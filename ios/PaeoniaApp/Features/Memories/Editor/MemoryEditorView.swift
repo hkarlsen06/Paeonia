@@ -287,7 +287,7 @@ struct MemoryEditorView: View {
     }
 
     private var saveButton: some View {
-        Button {
+        Button(role: .confirm) {
             Task { await save() }
         } label: {
             if isSaving {

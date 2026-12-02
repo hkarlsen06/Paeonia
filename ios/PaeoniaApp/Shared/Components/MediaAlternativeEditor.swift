@@ -201,7 +201,7 @@ struct MediaAlternativeEditor: View {
         }
         if model.isEditable {
             ToolbarItem(placement: .confirmationAction) {
-                Button(.mediaAccessibilitySave) { Task { await model.save() } }
+                Button(.mediaAccessibilitySave, role: .confirm) { Task { await model.save() } }
                     .disabled(!model.canEdit || model.isTooLong || model.isSaving)
                     .accessibilityIdentifier("media.alternative.save")
             }

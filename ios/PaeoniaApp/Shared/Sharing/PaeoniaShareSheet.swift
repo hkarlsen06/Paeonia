@@ -30,13 +30,9 @@ struct PaeoniaShareSheet: View {
             .toolbarBackground(.paeoniaBackgroundSecondary, for: .navigationBar)
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Text(.commonDone)
-                    }
-                    .accessibilityIdentifier("share.done")
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(role: .close) { dismiss() }
+                        .accessibilityIdentifier("share.done")
                 }
             }
         }
