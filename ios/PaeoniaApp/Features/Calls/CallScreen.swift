@@ -353,12 +353,16 @@ struct CallScreen: View {
         (bottomHeight ?? 0) + (shownTurnChoice == nil ? 0 : Self.turnButtonRoom)
     }
 
-    /// While the controls hide, the rotate-screen button stays where it is with them shown, unless the previews
-    /// are in the bottom corner on its side, which a preview of any size would reach. It then falls beside the photo
-    /// button, in the top trailing corner as the person sees the screen (`turnButtonCorner`).
+    /// While the controls hide, the rotate-screen button stays where it is with them shown, unless something that
+    /// stays takes its place: the previews in the bottom corner on its side, which a preview of any size would reach,
+    /// or, on a phone turned right, the camera group along the edge that is the bottom to the person, which crosses
+    /// it. It then falls beside the photo button, in the top trailing corner as the person sees the screen
+    /// (`turnButtonCorner`).
     private var turnButtonFalls: Bool {
-        shownTurnChoice != nil && !makesRoomForControls && !stage.previews.isEmpty
+        guard shownTurnChoice != nil, !makesRoomForControls else { return false }
+        let previewsTakeIt = !stage.previews.isEmpty
             && turn.onScreen(previewCorner) == CallPreviewCorner(vertical: .bottom, horizontal: .trailing)
+        return previewsTakeIt || (turn == .right && keepsCameraGroup)
     }
 
     /// Dark edges over the big video, so the name and the buttons stay readable.

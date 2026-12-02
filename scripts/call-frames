@@ -506,8 +506,9 @@ def main():
             check("calls.video.local" not in f, "the flip button is on screen while your camera is")
         else:
             check_upright_row(f, flip, zoom, torch, check)
-            # An inset in a preview is the preview's, not in the column of the camera row.
-            if own_preview(f, *screen_size(path)):
+            # An inset in a preview is the preview's, not in the column of the camera row, and on a phone on its side
+            # the picture's corners are as seen, not along the row.
+            if turned or own_preview(f, *screen_size(path)):
                 pass
             elif inset and torch and inset["x"] + inset["width"] / 2 < screen_size(path)[0] / 2:
                 check(abs(inset["x"] - torch["x"]) <= 1.0,

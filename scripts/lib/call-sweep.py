@@ -372,9 +372,13 @@ def main():
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--settle", type=float, default=0.3)
+    parser.add_argument("--shard", help="i/n: only every n-th case from the i-th, for n sweeps on n simulators")
     parser.add_argument("--out", help="the output folder, for sweeps that run side by side")
     args = parser.parse_args()
     cases = args.case or (pairwise() if args.quick else full_matrix())
+    if args.shard:
+        index, count = map(int, args.shard.split("/"))
+        cases = cases[index::count]
     out = os.path.expanduser(args.out or f"~/agent-shots/paeonia/{datetime.date.today()}-sweep")
     os.makedirs(out, exist_ok=True)
     failures = []
