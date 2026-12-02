@@ -901,6 +901,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   account_deletion_jobs: excluded(
     "Exists only after account deletion has started, and then the person can no longer sign in to ask. Deleted with its request three years after the deletion finished.",
   ),
+  rate_limits: excluded("How many writes of each kind the person has left right now. It holds no content."),
   job_chains: excluded("Which page of a scheduled server job runs next. It holds nothing about a person."),
   media_storage_usage: excluded(
     "A running total of the bytes of the person's uploaded files, which the server keeps to refuse uploads past a ceiling. The files themselves are exported.",

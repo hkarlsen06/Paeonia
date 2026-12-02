@@ -770,6 +770,16 @@ export default defineSchema({
     .index("by_pair_id_status", ["pair_id", "status"])
     .index("by_status_purged_at_cleanup_failures_delete_after", ["status", "purged_at", "cleanup_failures", "delete_after"]),
 
+  // One shard of a token bucket in `lib/rateLimits.ts`: the tokens left and when they were counted.
+  // `key` is absent on a bucket the whole server shares.
+  rate_limits: defineTable({
+    name: v.string(),
+    key: v.optional(v.string()),
+    shard: v.number(),
+    value: v.number(),
+    ts: v.number(),
+  }).index("by_name_key_shard", ["name", "key", "shard"]),
+
   // The last page each paged cron job scheduled, so a start skips while a run is still going
   // (`lib/cronRuns.ts`). One row per job name.
   job_chains: defineTable({

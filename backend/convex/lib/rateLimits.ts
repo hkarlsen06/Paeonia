@@ -1,6 +1,7 @@
 import { HOUR, MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
 import { components } from "../_generated/api";
-import type { MutationCtx } from "../_generated/server";
+import type { Doc } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { fail } from "./errors";
 
 /**
@@ -9,7 +10,7 @@ import { fail } from "./errors";
  * send its whole backlog at once (a chat message holds up to 4 photos, a memory
  * up to 5 per partner).
  */
-const LIMITS = {
+export const LIMITS = {
   // Every public mutation takes one, whatever it does (`lib/functions.ts`). Keyed by the Clerk user
   // id. Ten a second is far above an open app with its heartbeats, and the capacity lets a phone
   // that was offline send its backlog at once. The bucket is split into 20 rows, so parallel calls
@@ -191,7 +192,7 @@ const LIMITS = {
   // Relay tickets for the live drawing, the games and calls. The app asks for one each time it
   // connects, and again after every drop, which a train ride can make a few hundred times an hour.
   liveTicket: { kind: "token bucket", rate: 600, period: HOUR, capacity: 120 },
-} as const;
+} as const satisfies Record<string, TokenBucket>;
 
 export const rateLimiter = new RateLimiter(components.rateLimiter, LIMITS);
 
@@ -213,4 +214,85 @@ export async function consumeRateLimit(ctx: MutationCtx, name: RateLimitName, us
 export async function consumeGlobalRateLimit(ctx: MutationCtx, name: RateLimitName): Promise<void> {
   const { ok } = await rateLimiter.limit(ctx, name);
   if (!ok) fail("53300", `too many requests: ${name}`);
+}
+
+/**
+ * A token bucket: `rate` tokens come back per `period` ms, up to `capacity` (default `rate`). With
+ * `shards`, the bucket is split into that many rows, each with 1/shards of the rate and capacity.
+ */
+type TokenBucket = { kind: "token bucket"; rate: number; period: number; capacity?: number; shards?: number };
+type RateLimitArgs = { key?: string; count?: number };
+type RateLimitStatus = { ok: true; retryAfter?: number } | { ok: false; retryAfter: number };
+type Probe = { ok: boolean; retryAfter?: number; value: number; ts: number; shard: number; existing: Doc<"rate_limits"> | null };
+type Update = Omit<Probe, "ok" | "retryAfter">;
+
+// With fewer shards, checking a second one would read nearly all of them anyway.
+const MIN_CHOOSE_TWO = 3;
+
+/** Takes `count` (default 1) tokens, or none when there are too few. `retryAfter` is the ms until there would be enough. */
+async function limit(ctx: MutationCtx, name: RateLimitName, args: RateLimitArgs = {}): Promise<RateLimitStatus> {
+  const { status, updates } = await take(ctx, name, args);
+  for (const { existing, value, ts, shard } of updates) {
+    if (existing) await ctx.db.patch(existing._id, { value, ts });
+    else await ctx.db.insert("rate_limits", { name, key: args.key, shard, value, ts });
+  }
+  return status;
+}
+
+/** What `limit` would answer, without taking anything. */
+async function check(ctx: QueryCtx, name: RateLimitName, args: RateLimitArgs = {}): Promise<RateLimitStatus> {
+  return (await take(ctx, name, args)).status;
+}
+
+export const tokenBuckets = { limit, check };
+
+/**
+ * A sharded bucket reads one random shard, and a second ("power of two choices") once the first has
+ * a row: it takes from the fuller one that has enough, or from both together when neither has.
+ */
+async function take(ctx: QueryCtx, name: RateLimitName, args: RateLimitArgs): Promise<{ status: RateLimitStatus; updates: Update[] }> {
+  const bucket: TokenBucket = LIMITS[name];
+  const shards = Math.round(bucket.shards || 1);
+  const capacity = bucket.capacity ?? bucket.rate;
+  const count = args.count ?? 1;
+  const max = capacity / (shards < MIN_CHOOSE_TWO ? 1 : shards / 2);
+  if (count > max) throw new Error(`Rate limit ${name} count ${count} exceeds ${max}` + (shards > 1 ? ` per ${shards} shards.` : "."));
+  const shardRate = bucket.rate / shards;
+  const shardCapacity = capacity / shards;
+  const now = Date.now();
+  const refill = (existing: Doc<"rate_limits"> | null, count: number) => {
+    const state = existing ?? { value: shardCapacity, ts: now };
+    const perMs = shardRate / bucket.period;
+    const value = Math.min(state.value + (now - state.ts) * perMs, shardCapacity) - count;
+    return { ok: value >= 0, retryAfter: value < 0 ? -value / perMs : undefined, value, ts: now };
+  };
+  const probe = async (shard: number): Promise<Probe> => {
+    const existing = await ctx.db
+      .query("rate_limits")
+      .withIndex("by_name_key_shard", (q) => q.eq("name", name).eq("key", args.key).eq("shard", shard))
+      .unique();
+    return { ...refill(existing, count), shard, existing };
+  };
+  const single = ({ ok, retryAfter, ...update }: Probe) => ({
+    status: (ok ? { ok, retryAfter } : { ok, retryAfter: retryAfter! }) as RateLimitStatus,
+    updates: ok ? [update] : [],
+  });
+
+  const first = Math.floor(Math.random() * shards);
+  const second = (first + 1 + Math.floor(Math.random() * (shards - 1))) % shards;
+  const one = await probe(first);
+  if (!one.existing || shards < MIN_CHOOSE_TWO) return single(one);
+  const two = await probe(second);
+  if (one.ok && two.ok) return single(one.value > two.value ? one : two);
+  if (one.ok || two.ok) return single(one.ok ? one : two);
+
+  // Neither shard has enough on its own: take from both so they end up level.
+  const half = (one.value + two.value + count) / 2;
+  const shared = [one, two].map(({ value, shard, existing }) => ({ ...refill(existing, value + count - half), shard, existing }));
+  const [a, b] = shared.map((probe) => probe.retryAfter);
+  if (!shared[0].ok && !shared[1].ok) return { status: { ok: false, retryAfter: Math.max(a!, b!) }, updates: [] };
+  const ok = shared[0].ok && shared[1].ok;
+  const updates = ok ? shared.map(({ value, ts, shard, existing }) => ({ value, ts, shard, existing })) : [];
+  if (!a && !b) return { status: { ok: true }, updates };
+  return { status: { ok, retryAfter: Math.max(a ?? 0, b ?? 0) } as RateLimitStatus, updates };
 }
