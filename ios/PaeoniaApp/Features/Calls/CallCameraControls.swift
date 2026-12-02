@@ -6,8 +6,10 @@ import SwiftUI
 /// big, the three are one group that stays while the controls hide and falls to the bottom edge
 /// (`CallHiddenCorners`), because the flashlight and flip belong with the zoom (the developer, 2026-12-01).
 /// Otherwise the row hides with the call's buttons. A phone on its side runs the row along the edge that is the
-/// bottom to the person, as long and in the same order as upright (`CallTurnedHUD`). Upright it starts at the
-/// mute button's left edge and ends at the end button's right edge.
+/// bottom to the person, as long and in the same order as upright (`CallTurnedHUD`). While the controls show, upright
+/// or turned, the row is a row of the screen above the call's buttons, with the flashlight button on the mute
+/// button's center line and the flip button on the end button's, so a turned phone sees it as a column beside
+/// the call's buttons' column.
 struct CallCameraControls: View {
     let center: CallCenter
     let session: CallSession
@@ -16,14 +18,21 @@ struct CallCameraControls: View {
     /// The group stays while the call's buttons hide (`CallKept.slider`).
     let keepsGroup: Bool
     let onZoomEditingChanged: (Bool) -> Void
-    /// The row lines up with the circles of the call's buttons below it. Off, the caller pads it, such as
+    /// The row lines up with the center lines of the call's buttons below it. Off, the caller pads it, such as
     /// `CallTurnedHUD` along the edge that is the bottom.
     var alignsToCallButtons = true
 
     /// Every button in the row, and the slider's capsule, are this tall, which is as tall as the chevron.
-    static let buttonSize = PaeoniaSpacing.compactButtonHeight
+    nonisolated static let buttonSize = PaeoniaSpacing.compactButtonHeight
     /// The zoom slider's length, short of the row's, so it reads as a control and not a bar.
     static let sliderLength: CGFloat = 200
+
+    /// How far the row's outer buttons sit in from the edges of a row `width` wide, which holds five of the call's
+    /// buttons: their edges are as far in as the call's outer circles' centers are, so the flashlight button is
+    /// centered on mute and the flip button on end.
+    nonisolated static func inset(rowWidth width: CGFloat) -> CGFloat {
+        CallControls.circleInset(rowWidth: width) + (CallControlButton.size - buttonSize) / 2
+    }
 
     private var backCamera: CallBackCamera? { center.backCamera }
     private var engine: any CallEngineActions { center.engine }
@@ -67,7 +76,7 @@ struct CallCameraControls: View {
                 Color.clear.frame(width: Self.buttonSize, height: Self.buttonSize)
             }
         }
-        .padding(.horizontal, alignsToCallButtons ? CallControls.circleInset(rowWidth: width) : 0)
+        .padding(.horizontal, alignsToCallButtons ? Self.inset(rowWidth: width) : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
         // The slider comes with the back camera's first frame, which can be while the controls hide.
         .animation(PaeoniaMotion.callOverlay, value: backCamera?.zoom != nil)

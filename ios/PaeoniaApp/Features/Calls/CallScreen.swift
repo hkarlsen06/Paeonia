@@ -44,8 +44,8 @@ struct CallScreen: View {
     var minimize: () -> Void = {}
     /// Which video fills the screen and how the previews follow it.
     @Binding var stageOrder: CallStageOrder
-    /// Where the person dragged the previews to.
-    @Binding var previewCorner: CallPreviewCorner
+    /// Where the person dragged the previews to, or nil until they have.
+    @Binding var thrownCorner: CallPreviewCorner?
     /// "Just us" can open, which needs a couple.
     var canOpenChat = false
     /// How the phone is held. It turns the videos only while one shows.
@@ -97,6 +97,9 @@ struct CallScreen: View {
     /// The box for a message of the person's own to decline with is up.
     @State private var isWritingReply = false
 
+    /// The width of the call's buttons' row, which the rotate-screen button over its end lines up with.
+    @State private var bottomWidth: CGFloat = 0
+
     /// Between the controls and the bottom of the safe area.
     nonisolated static let bottomPadding = PaeoniaSpacing.space24
 
@@ -114,6 +117,15 @@ struct CallScreen: View {
 
     private var stage: CallStage {
         stageOrder.stage(for: session)
+    }
+
+    private var cornerBinding: Binding<CallPreviewCorner> {
+        Binding(get: { previewCorner }, set: { thrownCorner = $0 })
+    }
+
+    /// Where the previews sit: where the person threw them, or the corner a phone held this way starts them in.
+    private var previewCorner: CallPreviewCorner {
+        thrownCorner ?? .initial(turn: turn)
     }
 
     /// What the shutter takes: the stage as the person arranged it, in the shape the way they hold the phone gives.
@@ -148,7 +160,7 @@ struct CallScreen: View {
     /// between two pictures side by side on a turned screen, within the room the turned row has.
     private var bottomCenter: CGFloat {
         let seen = turn.asSeen(displaySize)
-        let room = turn.asSeen(turnedTitleMargins)
+        let room = turn.asSeen(turnedTitleMargins(controlsHeight: (bottomHeight ?? 0) - cameraRowRoom))
         return CallHiddenCorners.center(
             seam: CallStageLayout.seam(stage, session: session, seen: seen, held: turn), seen: seen,
             room: (room.leading, room.trailing))
@@ -237,9 +249,8 @@ struct CallScreen: View {
             CallScreenStage(
                 engine: center.engine, session: session, order: stageOrder, partnerName: participants.partnerName,
                 partnerPhoto: participants.partnerProfilePhotoAssetID, makesRoomForControls: makesRoomForControls,
-                controlsHeight: bottomHeight ?? 0, makesRoomForTitle: isTurnedHUD,
-                makesRoomForRow: isTurnedHUD && hasCameraRow, kept: kept, safeArea: safeArea,
-                turn: turn, corner: $previewCorner, sharedScreen: sharedScreen,
+                controlsHeight: marginControlsHeight, makesRoomForTitle: isTurnedHUD, kept: kept, safeArea: safeArea,
+                turn: turn, corner: cornerBinding, sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,
                 bringForward: bringForward, zoom: center.backCamera?.zoom, onPinch: pinchChanged,
                 onCameraTap: cameraTapped(at:focused:), fade: { changeStage(PaeoniaMotion.stateChange, $0) })
@@ -259,6 +270,7 @@ struct CallScreen: View {
             if isTurnedHUD {
                 turnedHUD
             }
+            turnButtonCorner
             if session.offersFollowUp, let followUp, followUp.isVideoOpen, let video = followUp.video {
                 CallVideoMessageRecorder(model: video, send: followUp.sendVideo, close: followUp.closeVideo)
                     .transition(.opacity)
@@ -282,6 +294,7 @@ struct CallScreen: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: center.backCamera != nil)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: followUp?.isVideoOpen)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: shownTurnChoice)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: turnButtonFalls)
         .task(id: session.id) { center.engine.refreshCallContext() }
         .task(id: HUDTimer(
             canToggle: canToggleHUD, hidesWhenIdle: hidesHUDWhenIdle, isHidden: isHUDHidden, touches: hudTouches
@@ -322,7 +335,30 @@ struct CallScreen: View {
 
     /// Only while a video shows, because only videos turn.
     private var shownTurnChoice: CallTurnChoice? {
-        stage.sources.isEmpty ? nil : pinnedTurnChoice ?? turnChoice
+        stage.sources.isEmpty || isEnded ? nil : pinnedTurnChoice ?? turnChoice
+    }
+
+    /// The rotate-screen button sits over the camera row's end, on the center line of the flip button and the
+    /// end button, with the row's gap, so the previews keep that much more of the bottom.
+    private static let turnButtonRoom = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space16
+
+    /// What the camera row takes of the stack's height, with its gap to the call's buttons.
+    private var cameraRowRoom: CGFloat {
+        hasCameraRow ? PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space16 : 0
+    }
+
+    /// The height of what the previews and the top bar keep out of at the bottom: the controls, the camera row and
+    /// the rotate-screen button.
+    private var marginControlsHeight: CGFloat {
+        (bottomHeight ?? 0) + (shownTurnChoice == nil ? 0 : Self.turnButtonRoom)
+    }
+
+    /// While the controls hide, the rotate-screen button stays where it is with them shown, unless the previews
+    /// are in the bottom corner on its side, which a preview of any size would reach. It then falls beside the photo
+    /// button, in the top trailing corner as the person sees the screen (`turnButtonCorner`).
+    private var turnButtonFalls: Bool {
+        shownTurnChoice != nil && !makesRoomForControls && !stage.previews.isEmpty
+            && turn.onScreen(previewCorner) == CallPreviewCorner(vertical: .bottom, horizontal: .trailing)
     }
 
     /// Dark edges over the big video, so the name and the buttons stay readable.
@@ -370,10 +406,11 @@ struct CallScreen: View {
 
     private var turnedHUD: some View {
         CallTurnedHUD(
-            turn: turn, margins: turnedTitleMargins, showsHUD: showsHUD, hasScrim: !isPartnerScreenMain,
+            turn: turn, margins: turnedTitleMargins(controlsHeight: marginControlsHeight), showsHUD: showsHUD,
+            hasScrim: !isPartnerScreenMain,
             fallen: !makesRoomForControls ? CallTurnedHUD.Fallen(kept: kept, displayRadius: displayRadius) : nil,
-            placePill: showsHUD ? nil : shownPlace, openPlace: openPlace, turnChoice: shownTurnChoice,
-            toggleTurn: toggleTurn, rowCenter: bottomCenter, pillSize: $placePillSize
+            placePill: showsHUD ? nil : shownPlace, openPlace: openPlace, rowCenter: bottomCenter,
+            pillSize: $placePillSize
         ) {
             HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
                 minimizeButton
@@ -383,7 +420,9 @@ struct CallScreen: View {
         } buttons: {
             topBarButtons(captureOffset: $0)
         } row: {
-            if hasCameraRow { cameraRow(alignsToCallButtons: false) }
+            if hasCameraRow, groupFallsAlongSeenBottom, keepsCameraGroup {
+                cameraRow(keepsGroup: true, alignsToCallButtons: false)
+            }
         }
     }
 
@@ -442,9 +481,16 @@ struct CallScreen: View {
         }
     }
 
-    private func cameraRow(alignsToCallButtons: Bool = true) -> some View {
+    /// While the controls hide on a phone on its side, the camera group that stays runs along the edge that is the
+    /// bottom to the person (`CallTurnedHUD`), and the row over the call's buttons is empty.
+    private var groupFallsAlongSeenBottom: Bool {
+        isTurnedHUD && !makesRoomForControls
+    }
+
+    private func cameraRow(keepsGroup: Bool = false, alignsToCallButtons: Bool = true) -> some View {
         CallCameraControls(
-            center: center, session: session, showsButtons: showsHUD, keepsGroup: keepsCameraGroup,
+            center: center, session: session, showsButtons: showsHUD,
+            keepsGroup: keepsGroup || (keepsCameraGroup && !groupFallsAlongSeenBottom),
             onZoomEditingChanged: { isAdjustingZoom = $0 }, alignsToCallButtons: alignsToCallButtons
         )
             // Upright, the slider falls to the bottom edge. A turned row is along it already.
@@ -471,7 +517,7 @@ struct CallScreen: View {
                         .transition(.opacity)
                 }
                 VStack(spacing: PaeoniaSpacing.space16) {
-                    if hasCameraRow, !isTurnedHUD {
+                    if hasCameraRow {
                         cameraRow()
                     }
                     // swiftlint:disable:next accessibility_trait_for_button
@@ -480,6 +526,8 @@ struct CallScreen: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsRowHeight = $0 }
                         .callHUD(isShown: showsHUD)
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { bottomWidth = $0 }
+                .overlay(alignment: .topTrailing) { turnButtonAtPlace }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomHeight = $0 }
             .overlay(alignment: .top) { noticesView }
@@ -610,28 +658,43 @@ extension CallScreen {
             }
         }
         .frame(maxWidth: .infinity, minHeight: PresencePlacePill.height + 2 * PresencePlacePill.tapMargin)
-        .overlay(alignment: uprightTurnButtonEdge == .leading ? .leading : .trailing) {
-            if !turn.isSideways, showsHUD, let choice = shownTurnChoice {
-                CallTurnButton(choice: choice, toggle: toggleTurn)
-            }
+    }
+
+    /// The rotate-screen button over the end of the camera row, on the center line of the flip button and the end
+    /// button, with the row's gap to what is under it. It shows with the controls hidden as well.
+    @ViewBuilder
+    private var turnButtonAtPlace: some View {
+        if let choice = shownTurnChoice, !turnButtonFalls {
+            CallTurnButton(choice: choice, toggle: toggleTurn)
+                // The end button's column is a fifth of the row, and its center is half a column in.
+                .padding(.trailing, bottomWidth / 10 - PaeoniaSpacing.compactButtonHeight / 2)
+                .offset(y: -Self.turnButtonRoom)
         }
     }
 
-    private var uprightTurnButtonEdge: HorizontalEdge {
-        guard let choice = shownTurnChoice else { return .trailing }
-        let edge = CallTurnButton.edge(for: choice)
-        let flipThere = edge == .trailing && makesRoomForControls && center.backCamera == nil && hasCameraRow
-        let previewThere = !stage.previews.isEmpty
-            && previewCorner == CallPreviewCorner(vertical: .bottom, horizontal: edge)
-        guard flipThere || previewThere else { return edge }
-        return edge == .leading ? .trailing : .leading
+    /// The rotate-screen button where a preview in its place sends it: the top trailing corner as the person sees
+    /// the screen, level with the photo button and `CallHiddenCorners.clearance` from it, where the ••• menu was.
+    private var turnButtonCorner: some View {
+        GeometryReader { proxy in
+            if let choice = shownTurnChoice, turnButtonFalls {
+                let seen = turn.asSeen(proxy.size)
+                let inset = CallHiddenCorners.captureInset(displayRadius: displayRadius)
+                let button = PaeoniaSpacing.compactButtonHeight
+                let middle = CGPoint(
+                    x: seen.width - inset - button - CallHiddenCorners.clearance - button / 2, y: inset + button / 2)
+                let moved = turn.onScreen(CGPoint(x: middle.x - seen.width / 2, y: middle.y - seen.height / 2))
+                CallTurnButton(choice: choice, toggle: toggleTurn)
+                    .position(x: proxy.size.width / 2 + moved.x, y: proxy.size.height / 2 + moved.y)
+            }
+        }
+        .ignoresSafeArea()
     }
 
     /// Where the turned top edge's row may run, on screen (`CallTurnedHUD`). It starts where the previews
     /// do under the chevron's row, and ends where the upright pill's row is, so the turn button keeps its
     /// spot through a turn.
-    private var turnedTitleMargins: EdgeInsets {
-        let shown = CallStageLayout.margins(safeArea: safeArea, controlsHeight: bottomHeight ?? 0)
+    private func turnedTitleMargins(controlsHeight: CGFloat) -> EdgeInsets {
+        let shown = CallStageLayout.margins(safeArea: safeArea, controlsHeight: controlsHeight)
         return EdgeInsets(
             top: shown.top, leading: shown.leading, bottom: shown.bottom - PresencePlacePill.tapMargin,
             trailing: shown.trailing)

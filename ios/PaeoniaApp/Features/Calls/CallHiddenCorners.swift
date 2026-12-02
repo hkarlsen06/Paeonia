@@ -67,7 +67,7 @@ nonisolated enum CallHiddenCorners {
     /// spacing they have there instead of moving to the ends of the long edge.
     static func groupLength(screen: CGSize) -> CGFloat {
         let row = min(min(screen.width, screen.height) - 2 * edge, PaeoniaSpacing.focusedContentWidth)
-        return row - 2 * CallControls.circleInset(rowWidth: row)
+        return row - 2 * CallCameraControls.inset(rowWidth: row)
     }
 
     /// Where the camera group and the pill above it center along the bottom edge of `seen`, the screen as the

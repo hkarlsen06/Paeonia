@@ -128,26 +128,18 @@ nonisolated struct CallTurnChoice: Equatable, Sendable {
     var turnsBack = false
 }
 
-/// Turns the call, or turns it back, and stands upright the way the phone is held. Upright it ends
-/// the pill's row, and turned it ends the row along the top edge, at the same spot on the screen, so
-/// a second tap undoes the first (`CallScreen`).
+/// Turns the call, or turns it back, and stands upright the way the phone is held. It stays where the person
+/// finds it on the screen, so a second tap undoes the first (`CallScreen`).
 struct CallTurnButton: View {
     let choice: CallTurnChoice
-    /// How far the row it sits in already turns.
-    var rowTurn = CallTurn.none
     let toggle: () -> Void
-
-    /// The end of the upright pill's row that turns into the top edge's end beside the controls.
-    static func edge(for choice: CallTurnChoice) -> HorizontalEdge {
-        choice.turn == .right ? .leading : .trailing
-    }
 
     var body: some View {
         Button(action: toggle) {
             Image(systemName: choice.turnsBack ? "arrow.uturn.backward" : "rectangle.portrait.rotate")
                 .font(.system(size: 17, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace))
-                .rotationEffect(.degrees(choice.turn.angle.degrees - rowTurn.angle.degrees))
+                .rotationEffect(choice.turn.angle)
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
         .accessibilityLabel(Text(choice.turnsBack ? .callsTurnBack : .callsTurnWithPhone))
@@ -160,15 +152,14 @@ private nonisolated let callTurnedHUDSpace = "callTurnedHUD"
 
 /// On a phone on its side, the top bar runs along the edge that is the top to the person, across both
 /// pictures: the minimize button, the partner's name, the call's status and the pill, then the photo button and the ••• menu.
-/// The person's camera row runs along the edge that is the bottom, as long and in the order it has upright. The
-/// previews keep out of both (`CallStageLayout.margins`). The turn button ends the top bar beside the
-/// controls, where it sat at the end of the upright pill's row.
+/// While the controls hide, the person's camera group that stays runs along the edge that is the bottom, as long and
+/// in the order it has upright. The previews keep out of both (`CallHiddenCorners.margins`).
 struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
     let turn: CallTurn
     /// Where the rows may run, on screen. They start under the chevron's row and end at the upright pill's
     /// row.
     let margins: EdgeInsets
-    /// The name, the turn button and the scrim hide with the controls. The pill, and what `buttons` and `row`
+    /// The name and the scrim hide with the controls. The pill, and what `buttons` and `row`
     /// keep showing, stay and fall to the corner and the bottom edge (`fallen`).
     let showsHUD: Bool
     let hasScrim: Bool
@@ -177,8 +168,6 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
     let fallen: Fallen?
     let placePill: PresencePlacePill.Content?
     let openPlace: (AppPlace) -> Void
-    let turnChoice: CallTurnChoice?
-    let toggleTurn: () -> Void
     /// Where the camera row and the pill that falls above it center along the edge that is the bottom, from
     /// the leading edge as the person sees it (`CallHiddenCorners.center`).
     let rowCenter: CGFloat
@@ -188,7 +177,7 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
     @ViewBuilder let title: Title
     /// The photo button and the menu, given the photo button's offset to its corner.
     @ViewBuilder let buttons: (CGSize) -> Buttons
-    /// The person's camera controls, which `CallCameraControls` lays out. Empty without a camera.
+    /// The person's camera group while it stays, which `CallCameraControls` lays out. Empty without one.
     @ViewBuilder let row: Row
 
     struct Fallen: Equatable {
@@ -232,7 +221,6 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
     private func topBar(in seen: CGSize) -> some View {
         let insets = turn.asSeen(margins)
         return HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
-            if turn == .right { button }
             title
                 .opacity(showsHUD ? 1 : 0)
                 .accessibilityHidden(!showsHUD)
@@ -250,7 +238,6 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
             }
             Spacer(minLength: 0)
             buttons(captureOffset(trailing: insets.trailing, top: insets.top))
-            if turn == .left { button }
         }
     }
 
@@ -270,13 +257,6 @@ struct CallTurnedHUD<Title: View, Buttons: View, Row: View>: View {
             trailing: trailing + CallHiddenCorners.button + PaeoniaSpacing.space8, top: top,
             displayRadius: fallen.displayRadius)
     }
-
-    @ViewBuilder
-    private var button: some View {
-        if let turnChoice, showsHUD {
-            CallTurnButton(choice: turnChoice, rowTurn: turn, toggle: toggleTurn)
-        }
-    }
 }
 
 /// The dark edges over the big video, so the name and the buttons stay readable. FaceTime's controls sit
@@ -290,7 +270,7 @@ nonisolated enum CallScrim {
 }
 
 extension VerticalAlignment {
-    /// The middle of the turned top edge's row, which the pill, the turn button and the gap between the
+    /// The middle of the turned top edge's row, which the pill and the gap between the
     /// partner's name and the call's status line up on. Anything else lines up by its own middle.
     static let callTitleMiddle = VerticalAlignment(CallTitleMiddle.self)
 

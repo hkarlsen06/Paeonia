@@ -12,12 +12,11 @@ struct CallScreenStage: View {
     /// The previews and a fitted shared screen keep out of the controls' room. While the controls are
     /// hidden, the previews fall to the corners (`CallHiddenCorners`).
     let makesRoomForControls: Bool
-    /// The height of the controls' stack (`CallStageLayout.margins`).
+    /// The height of the controls' stack, the camera row and the rotate-screen button over it
+    /// (`CallStageLayout.margins`).
     let controlsHeight: CGFloat
     /// The edge that is the top on a phone on its side holds the top bar, so the previews keep out of it.
     let makesRoomForTitle: Bool
-    /// The edge that is the bottom on a phone on its side holds the person's camera row.
-    let makesRoomForRow: Bool
     /// What stays while the controls hide, so the previews keep out of its way.
     let kept: CallKept
     /// The window's safe area, measured outside the stage.
@@ -76,6 +75,6 @@ struct CallScreenStage: View {
         }
         return CallStageLayout.margins(
             safeArea: insets, controlsHeight: controlsHeight,
-            titleTurn: makesRoomForTitle ? turn : .none, rowTurn: makesRoomForRow ? turn : .none)
+            titleTurn: makesRoomForTitle ? turn : .none)
     }
 }

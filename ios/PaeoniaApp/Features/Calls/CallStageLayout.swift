@@ -6,8 +6,13 @@ nonisolated struct CallPreviewCorner: Equatable, Sendable {
     var vertical: VerticalEdge
     var horizontal: HorizontalEdge
 
-    /// Bottom right, above the row of the person's camera controls, so it never covers the flip button.
-    static let initial = CallPreviewCorner(vertical: .bottom, horizontal: .trailing)
+    /// The bottom corner on the side away from the call's buttons, until the person throws it elsewhere. Upright
+    /// that is the trailing one, above the row of the person's camera controls. The buttons run down the
+    /// screen's bottom edge, which a phone turned left sees as its trailing side and one turned right as its
+    /// leading side.
+    static func initial(turn: CallTurn) -> CallPreviewCorner {
+        CallPreviewCorner(vertical: .bottom, horizontal: turn == .left ? .leading : .trailing)
+    }
 
     /// The corner that `point`, measured from the middle of what the person sees, is nearest.
     init(nearest point: CGPoint) {
@@ -76,31 +81,27 @@ nonisolated struct CallStageLayout {
     }
 
     /// The room the previews and a fitted shared screen leave around `safeArea`, on screen. With
-    /// `controlsHeight`, the height of the controls' stack, which sits `CallScreen.bottomPadding` above the
-    /// bottom of the safe area, they leave room for the chevron's row and the controls. With nil, as while
-    /// the controls are hidden, they leave none. The pill that stays while they hide sits on the bottom edge too
-    /// (`CallPlacePillPlacement`). On a phone held as `titleTurn`, they also leave the row along the edge
-    /// that is the top to the person, which holds the top bar (`CallScreen`), and as `rowTurn` the one along
-    /// the edge that is the bottom, which holds the person's camera controls. The photo and the zoom
-    /// slider that stay while the controls hide have `CallHiddenCorners.margins`.
+    /// `controlsHeight`, the height of the controls' stack with the person's camera row, which sits
+    /// `CallScreen.bottomPadding` above the bottom of the safe area, they leave room for the chevron's row and the
+    /// controls. With nil, as while the controls are hidden, they leave none. The pill that stays while they hide
+    /// sits on the bottom edge too (`CallPlacePillPlacement`). On a phone held as `titleTurn`, they also leave the
+    /// row along the edge that is the top to the person, which holds the top bar (`CallScreen`). The photo and the
+    /// zoom slider that stay while the controls hide have `CallHiddenCorners.margins`.
     static func margins(
-        safeArea insets: EdgeInsets, controlsHeight: CGFloat?, titleTurn: CallTurn = .none,
-        rowTurn: CallTurn = .none
+        safeArea insets: EdgeInsets, controlsHeight: CGFloat?, titleTurn: CallTurn = .none
     ) -> EdgeInsets {
         let topBar = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space16
         let controls = controlsHeight.map { $0 + CallScreen.bottomPadding + PaeoniaSpacing.space16 }
         // The turned top bar keeps what sits under it as far off as the upright one does.
         let title = topBar
-        // The person's camera row runs along the edge that is the bottom to them.
-        let row = PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space12
         return EdgeInsets(
             // Turned, the top bar runs along another edge, so the screen's top keeps only the safe area.
             top: insets.top + (controlsHeight == nil || titleTurn.isSideways ? PaeoniaSpacing.space8 : topBar),
             leading: insets.leading + PaeoniaSpacing.screenHorizontalPadding
-                + (titleTurn == .right ? title : 0) + (rowTurn == .left ? row : 0),
+                + (titleTurn == .right ? title : 0),
             bottom: insets.bottom + (controls ?? PaeoniaSpacing.space24),
             trailing: insets.trailing + PaeoniaSpacing.screenHorizontalPadding
-                + (titleTurn == .left ? title : 0) + (rowTurn == .right ? row : 0)
+                + (titleTurn == .left ? title : 0)
         )
     }
 

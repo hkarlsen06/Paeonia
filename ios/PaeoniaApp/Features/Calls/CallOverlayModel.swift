@@ -92,7 +92,7 @@ final class CallOverlayModel {
     /// Which video fills the call screen. Each call starts over.
     var stageOrder = CallStageOrder()
     /// The corner of the call screen the person dragged the previews to.
-    var previewCorner = CallPreviewCorner.initial
+    var previewCorner: CallPreviewCorner?
     /// The app has a couple, so "Just us" can open from the call.
     var canOpenChat = false
     /// A developer scenario's pinned turn, in place of how the person holds the phone.

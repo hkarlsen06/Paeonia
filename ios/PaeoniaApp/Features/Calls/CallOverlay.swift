@@ -380,7 +380,7 @@ private struct CallOverlayRoot: View {
                 dismissTogether: model.presence.clearCallTogether,
                 placePill: model.presence.callPill, openPlace: model.openPartnerPlace,
                 minimize: model.minimize,
-                stageOrder: Bindable(model).stageOrder, previewCorner: Bindable(model).previewCorner,
+                stageOrder: Bindable(model).stageOrder, thrownCorner: Bindable(model).previewCorner,
                 canOpenChat: model.canOpenChat, deviceTurn: model.turn,
                 turnChoice: CallHoldSensor.shared.choice, toggleTurn: CallHoldSensor.shared.toggleTurn,
                 followUp: model.followUp, callAgain: { model.callAgain(with: starter) },

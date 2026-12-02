@@ -73,13 +73,13 @@ nonisolated extension CallStageLayout {
         return CallPreviewCorner(vertical: .top, horizontal: edge)
     }
 
-    /// How far in the call's buttons start their row above (`CallControls.circleInset`), so on an upright
-    /// phone the controls and the inset in a picture lead where the flashlight button does. A phone on its
+    /// How far in the person's camera row starts (`CallCameraControls.inset`), so on an upright
+    /// phone the inset in a picture leads where the flashlight button does. A phone on its
     /// side lines its controls up with the chevron instead, so it has none.
     static func buttonsAlignment(frameWidth: CGFloat, turn: CallTurn) -> CGFloat {
         guard !turn.isSideways else { return 0 }
         let row = min(frameWidth - 2 * PaeoniaSpacing.screenHorizontalPadding, PaeoniaSpacing.focusedContentWidth)
-        return CallControls.circleInset(rowWidth: row)
+        return CallCameraControls.inset(rowWidth: row)
     }
 
     /// The screen as the person sees it: the room inside the safe area that the call's own controls

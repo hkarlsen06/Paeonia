@@ -144,7 +144,7 @@
     ) { DeveloperCallFixture.partnerShares(&$0) }
     static let callVideoTurnedBack = screen(
       "call-video-turn-back", "Call · turned with the phone under Portrait Orientation Lock",
-      "After a tap on the turn button the call turns, and Turn back ends the row along the top edge",
+      "After a tap on the turn button the call turns, and Turn back sits above the flip button",
       phase: DeveloperCallFixture.active, turn: .left,
       pins: CallScreenPins(turnChoice: CallTurnChoice(turn: .left, turnsBack: true))
     ) { DeveloperCallFixture.bothCameras(&$0) }
