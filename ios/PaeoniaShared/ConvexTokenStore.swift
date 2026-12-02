@@ -11,7 +11,7 @@ import Synchronization
 /// The app and its extensions share the item through Clerk's access group. It is
 /// readable after the first unlock, like Clerk's own session.
 nonisolated enum ConvexTokenStore {
-    private struct Entry: Codable, Equatable {
+    struct Entry: Codable, Equatable {
         let sessionID: String
         let token: String
     }
@@ -43,6 +43,17 @@ nonisolated enum ConvexTokenStore {
             return nil
         }
         return entry.token
+    }
+
+    /// The saved token, read from the keychain again, because another process, such as the app
+    /// signing out, may have replaced or cleared it since this one last read it. Nil when nothing
+    /// is saved or the phone has not been unlocked since it restarted.
+    static func reloaded() -> Entry? {
+        let entry = readKeychain()
+        if entry != nil {
+            memory.withLock { $0 = .some(entry) }
+        }
+        return entry
     }
 
     private static func lastToken(minimumLifetime: TimeInterval, now: Date) -> String? {

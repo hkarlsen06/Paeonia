@@ -11,8 +11,6 @@ import UniformTypeIdentifiers
 /// out, has no couple or has lost access.
 enum PhotoWidgetRefreshService {
     private static let appGroupIdentifier = "group.no.paeonia.app"
-    // The same key `PaeoniaWidgetRefreshService` reads. The app bumps it before it deletes the files.
-    private static let privacyEpochKey = "paeonia.widget.privacyEpoch"
     private static let downloadTimeout: TimeInterval = 15
 
     enum RefreshError: Error {
@@ -49,17 +47,17 @@ enum PhotoWidgetRefreshService {
 
     @MainActor
     private static func performRefresh() async throws {
-        guard PaeoniaClerk.configureIfPossible() else {
+        guard PaeoniaClerk.publishableKey() != nil else {
             throw RefreshError.missingConfiguration
         }
-        guard PaeoniaClerk.currentAccountID() != nil else {
+        guard let signIn = PaeoniaClerk.signInForRefresh() else {
             removeFiles()
             throw RefreshError.notSignedIn
         }
         guard let containerURL else {
             throw RefreshError.unavailableAppGroup
         }
-        let epoch = privacyEpoch()
+        let epoch = WidgetRefreshEpoch(signIn: signIn)
         let client = try PaeoniaConvexClientProvider.shared.client()
         let photos: Photos
         do {
@@ -84,7 +82,7 @@ enum PhotoWidgetRefreshService {
     /// True when the widget shows this photo already. Only the name the server gives may have
     /// changed, for example after a nickname, and then only the payload is written again.
     @MainActor
-    private static func relabelIfShown(_ photo: Photo, epoch: Int, in containerURL: URL) throws -> Bool {
+    private static func relabelIfShown(_ photo: Photo, epoch: WidgetRefreshEpoch, in containerURL: URL) throws -> Bool {
         guard let stored = WidgetPhotoPayload.load(in: containerURL),
               stored.mediaAssetID == photo.mediaAssetID.uuidString.lowercased(),
               hasEveryCopy(stored, in: containerURL)
@@ -104,7 +102,7 @@ enum PhotoWidgetRefreshService {
     private static func publish(
         _ photo: Photo,
         client: PaeoniaConvexClient,
-        epoch: Int,
+        epoch: WidgetRefreshEpoch,
         in containerURL: URL
     ) async throws {
         let assetID = photo.mediaAssetID.uuidString.lowercased()
@@ -179,7 +177,9 @@ enum PhotoWidgetRefreshService {
 
     /// Writes `Widget/photo.json`, the file that makes the photo visible.
     @MainActor
-    private static func writePayload(_ payload: WidgetPhotoPayload, epoch: Int, in containerURL: URL) throws {
+    private static func writePayload(
+        _ payload: WidgetPhotoPayload, epoch: WidgetRefreshEpoch, in containerURL: URL
+    ) throws {
         let data = try WidgetPhotoPayload.encoder().encode(payload)
         try WidgetPayloadFileLock.withExclusiveAccess(in: containerURL) {
             try requireUnchangedPrivacy(since: epoch)
@@ -219,13 +219,9 @@ enum PhotoWidgetRefreshService {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)
     }
 
-    private static func privacyEpoch() -> Int {
-        UserDefaults(suiteName: appGroupIdentifier)?.integer(forKey: privacyEpochKey) ?? 0
-    }
-
     @MainActor
-    private static func requireUnchangedPrivacy(since epoch: Int) throws {
-        guard privacyEpoch() == epoch, PaeoniaClerk.currentAccountID() != nil else {
+    private static func requireUnchangedPrivacy(since epoch: WidgetRefreshEpoch) throws {
+        guard epoch.isCurrent else {
             throw RefreshError.privacyChanged
         }
     }

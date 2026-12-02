@@ -3,10 +3,11 @@ import Foundation
 import PencilKit
 import UIKit
 
-/// Performs the small authenticated read that keeps the widget current. Clerk
-/// reads the session from the keychain access group shared with the host app
-/// and refreshes the token. The refresh button and the timeline provider both
-/// call it, and it never publishes while the app is purging private content.
+/// Performs the small authenticated read that keeps the widget current. It signs
+/// in with the token the app saved while that lasts, and otherwise through Clerk,
+/// which reads the session from the keychain access group shared with the app
+/// (`PaeoniaClerk.signInForRefresh`). The refresh button and the timeline provider
+/// both call it, and it never publishes while the app is purging private content.
 enum PaeoniaWidgetRefreshService {
     static let appGroupIdentifier = "group.no.paeonia.app"
     private static let payloadPath = "Widget/current.json"
@@ -14,9 +15,6 @@ enum PaeoniaWidgetRefreshService {
     // file system is case-sensitive, and the app only cleans up (and purges for
     // privacy) the lowercase directory.
     private static let previewsDirectory = "Widget/previews"
-    // The app bumps this integer before it deletes the widget files, so a
-    // refresh that started earlier can tell that it must not publish.
-    private static let privacyEpochKey = "paeonia.widget.privacyEpoch"
     private static let downloadTimeout: TimeInterval = 15
     // A revision whose drawing did not decode. It is not downloaded again.
     private static let undecodableRevisionKey = "paeonia.widget.undecodableRevisionID"
@@ -50,13 +48,13 @@ enum PaeoniaWidgetRefreshService {
 
     @MainActor
     private static func performRefresh() async throws {
-        guard PaeoniaClerk.configureIfPossible() else {
+        guard PaeoniaClerk.publishableKey() != nil else {
             throw RefreshError.missingConfiguration
         }
-        guard PaeoniaClerk.currentAccountID() != nil else {
+        guard let signIn = PaeoniaClerk.signInForRefresh() else {
             throw RefreshError.notSignedIn
         }
-        let epoch = privacyEpoch()
+        let epoch = WidgetRefreshEpoch(signIn: signIn)
         let client = try PaeoniaConvexClientProvider.shared.client()
         let remoteDrawing: RemoteDrawing?
         do {
@@ -77,7 +75,9 @@ enum PaeoniaWidgetRefreshService {
     }
 
     @MainActor
-    private static func loadRemoteDrawing(client: PaeoniaConvexClient, epoch: Int) async throws -> RemoteDrawing? {
+    private static func loadRemoteDrawing(
+        client: PaeoniaConvexClient, epoch: WidgetRefreshEpoch
+    ) async throws -> RemoteDrawing? {
         let states: FirstRow<CanvasState> = try await client.query("widget:get_widget_canvas")
         guard let state = states.row,
               let revisionID = state.activeRevisionID,
@@ -146,7 +146,7 @@ enum PaeoniaWidgetRefreshService {
     }
 
     @MainActor
-    private static func publish(_ remoteDrawing: RemoteDrawing, epoch: Int) throws {
+    private static func publish(_ remoteDrawing: RemoteDrawing, epoch: WidgetRefreshEpoch) throws {
         guard remoteDrawing.canvasSide > 0, let containerURL else {
             throw RefreshError.unavailableAppGroup
         }
@@ -227,7 +227,7 @@ enum PaeoniaWidgetRefreshService {
     private static func writePayload(
         for remoteDrawing: RemoteDrawing,
         previews: [String: String],
-        epoch: Int,
+        epoch: WidgetRefreshEpoch,
         in containerURL: URL
     ) throws {
         let payload = WidgetSharePayload(
@@ -267,13 +267,9 @@ enum PaeoniaWidgetRefreshService {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)
     }
 
-    private static func privacyEpoch() -> Int {
-        UserDefaults(suiteName: appGroupIdentifier)?.integer(forKey: privacyEpochKey) ?? 0
-    }
-
     @MainActor
-    private static func requireUnchangedPrivacy(since epoch: Int) throws {
-        guard privacyEpoch() == epoch, PaeoniaClerk.currentAccountID() != nil else {
+    private static func requireUnchangedPrivacy(since epoch: WidgetRefreshEpoch) throws {
+        guard epoch.isCurrent else {
             throw RefreshError.privacyChanged
         }
     }
@@ -290,7 +286,7 @@ extension PaeoniaWidgetRefreshService {
     /// files go, so a partner's drawing doesn't stay after the relationship or access
     /// ended. A local drawing that has not been sent yet is never replaced or removed.
     @MainActor
-    private static func refreshFirstDayDrawing(client: PaeoniaConvexClient, epoch: Int) async throws {
+    private static func refreshFirstDayDrawing(client: PaeoniaConvexClient, epoch: WidgetRefreshEpoch) async throws {
         let draft: FirstDayDraftState?
         do {
             draft = try await client.query("firstDay:get_first_day_draft")
@@ -335,7 +331,8 @@ extension PaeoniaWidgetRefreshService {
     /// name change reaches this device without a new revision.
     @MainActor
     private static func relabelPublishedPayload(authorName: String?, accessibilityText: String?,
-                                                descriptionVersion: Int64?, revisionID: UUID, epoch: Int) throws {
+                                                descriptionVersion: Int64?, revisionID: UUID,
+                                                epoch: WidgetRefreshEpoch) throws {
         guard let containerURL else {
             return
         }

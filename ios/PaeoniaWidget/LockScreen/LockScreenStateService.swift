@@ -8,8 +8,6 @@ import Foundation
 /// session and Convex client as `PaeoniaWidgetRefreshService`.
 enum LockScreenStateService {
     private static let appGroupIdentifier = "group.no.paeonia.app"
-    // Must match `PaeoniaAppGroup`. The app bumps this before it deletes widget files.
-    private static let privacyEpochKey = "paeonia.widget.privacyEpoch"
 
     /// The fetch that is running, and when it started.
     private struct InFlight {
@@ -72,15 +70,15 @@ enum LockScreenStateService {
     @MainActor
     private static func performRefresh() async throws {
         typealias RefreshError = PaeoniaWidgetRefreshService.RefreshError
-        guard PaeoniaClerk.configureIfPossible() else {
+        guard PaeoniaClerk.publishableKey() != nil else {
             throw RefreshError.missingConfiguration
         }
-        guard PaeoniaClerk.currentAccountID() != nil else {
+        guard let signIn = PaeoniaClerk.signInForRefresh() else {
             // Nobody is signed in, so nothing private may stay on the Lock Screen.
             removeCache()
             throw RefreshError.notSignedIn
         }
-        let epoch = privacyEpoch()
+        let epoch = WidgetRefreshEpoch(signIn: signIn)
         let client = try PaeoniaConvexClientProvider.shared.client()
         do {
             let snapshot: LockScreenSnapshot? = try await client.query(
@@ -89,7 +87,7 @@ enum LockScreenStateService {
             )
             // The user may have signed out or the app may have purged the widget
             // while the request was running.
-            guard privacyEpoch() == epoch, PaeoniaClerk.currentAccountID() != nil else {
+            guard epoch.isCurrent else {
                 throw RefreshError.privacyChanged
             }
             if let snapshot {
@@ -127,10 +125,6 @@ enum LockScreenStateService {
         FileManager.default
             .containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)?
             .appendingPathComponent(LockScreenCache.relativePath)
-    }
-
-    private static func privacyEpoch() -> Int {
-        UserDefaults(suiteName: appGroupIdentifier)?.integer(forKey: privacyEpochKey) ?? 0
     }
 }
 #endif

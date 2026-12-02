@@ -39,36 +39,107 @@ nonisolated enum PaeoniaClerk {
     @MainActor
     @discardableResult
     static func configureIfPossible(bundle: Bundle = .main) -> Bool {
+        guard loadClerk(bundle: bundle) else {
+            return false
+        }
+        // Again on every call, because a widget refresh may have pointed the client at a saved token.
+        useToken(ofSession: nil)
+        PaeoniaConvexClientProvider.shared.setSignedInCheck {
+            await currentAccountID() != nil
+        }
+        return true
+    }
+
+    @MainActor
+    private static func loadClerk(bundle: Bundle = .main) -> Bool {
         guard let key = publishableKey(in: bundle) else {
             return false
         }
-        guard !isConfigured else {
-            return true
-        }
-
-        Clerk.configure(
-            publishableKey: key,
-            options: Clerk.Options(
-                keychainConfig: .init(service: keychainService, accessGroup: keychainAccessGroup)
+        if !isConfigured {
+            Clerk.configure(
+                publishableKey: key,
+                options: Clerk.Options(
+                    keychainConfig: .init(service: keychainService, accessGroup: keychainAccessGroup)
+                )
             )
-        )
-        // Fails locally with `notAuthenticated` when there is no session, so a
-        // signed-out device never sends an anonymous request. The 15-minute
-        // template token is the one the live socket uses, so the two share one
-        // fetch, and a request shortly after the last one needs no new token.
+            isConfigured = true
+        }
+        return true
+    }
+
+    /// Points the Convex client at a token from the `convex` template. The 15-minute template
+    /// token is the one the live socket uses, so the two share one fetch, and a request shortly
+    /// after the last one needs no new token. With `sessionID`, only a token of that session is
+    /// used: the saved one while it lasts, then Clerk's. Fails locally with `notAuthenticated`
+    /// when there is no such session, so a signed-out device never sends an anonymous request.
+    @MainActor
+    private static func useToken(ofSession sessionID: String?) {
         PaeoniaConvexClientProvider.shared.setTokenProvider {
+            if let sessionID {
+                if let saved = ConvexTokenStore.token(sessionID: sessionID, minimumLifetime: httpTokenMinimumLifetime) {
+                    return saved
+                }
+                guard await loadClerk() else {
+                    throw PaeoniaConvexError.notAuthenticated
+                }
+            }
             guard let session = await activeSession(),
+                  sessionID == nil || session.id == sessionID,
                   let token = try await convexToken(for: session, minimumLifetime: httpTokenMinimumLifetime)
             else {
                 throw PaeoniaConvexError.notAuthenticated
             }
             return token
         }
-        PaeoniaConvexClientProvider.shared.setSignedInCheck {
-            await currentAccountID() != nil
+    }
+
+    /// Who a widget refresh runs as.
+    enum RefreshSignIn: Equatable {
+        /// The session whose saved token the refresh uses. Clerk is not loaded.
+        case savedToken(sessionID: String)
+        /// Clerk's session, loaded from the keychain.
+        case clerk
+
+        /// A refresh signs in with the saved token while this much of it is left. It makes up
+        /// to two calls, and each gives up after 20 seconds.
+        private static let savedTokenMinimumLifetime: TimeInterval = 60
+
+        /// The session a refresh can sign in as without loading Clerk: the one of `saved` while
+        /// enough of its token is left.
+        static func sessionWithTimeLeft(in saved: ConvexTokenStore.Entry?, now: Date) -> String? {
+            guard let saved,
+                  let expiresAt = ConvexTokenSchedule.expiry(ofJWT: saved.token),
+                  expiresAt.timeIntervalSince(now) > savedTokenMinimumLifetime
+            else {
+                return nil
+            }
+            return saved.sessionID
         }
-        isConfigured = true
-        return true
+
+        /// Whether the same person is still signed in, checked again before the refresh shows
+        /// anything. Signing out clears the saved token, and a new sign-in saves another session's.
+        @MainActor var isCurrent: Bool {
+            switch self {
+            case let .savedToken(sessionID): ConvexTokenStore.reloaded()?.sessionID == sessionID
+            case .clerk: PaeoniaClerk.currentAccountID() != nil
+            }
+        }
+    }
+
+    /// Signs a widget refresh in, or returns nil when nobody is signed in. Loading Clerk reads
+    /// its keychain items and calls Clerk for its environment and client, so a saved token with
+    /// time left goes first. Before the first unlock neither can be read, and Clerk reports
+    /// nobody signed in.
+    @MainActor
+    static func signInForRefresh(now: Date = .now) -> RefreshSignIn? {
+        if let sessionID = RefreshSignIn.sessionWithTimeLeft(in: ConvexTokenStore.reloaded(), now: now) {
+            useToken(ofSession: sessionID)
+            return .savedToken(sessionID: sessionID)
+        }
+        guard configureIfPossible(), currentAccountID() != nil else {
+            return nil
+        }
+        return .clerk
     }
 
     /// A token from the `convex` template for `session` with more than
