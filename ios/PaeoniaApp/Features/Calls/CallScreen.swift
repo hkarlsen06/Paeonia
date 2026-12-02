@@ -737,8 +737,10 @@ extension CallScreen {
         isPinching || followUp?.isBusy == true || isTurnedHUD ? .subviews : .all
     }
 
+    /// In the window's space: the views it is on move down with `dragOffset`, so in their own space the finger
+    /// went back up as the screen followed it, and the screen jumped between two places on every frame.
     private var swipeDown: some Gesture {
-        DragGesture(minimumDistance: CallMinimizeSwipe.start)
+        DragGesture(minimumDistance: CallMinimizeSwipe.start, coordinateSpace: .global)
             .onChanged { value in
                 dragOffset = max(0, value.translation.height)
             }
