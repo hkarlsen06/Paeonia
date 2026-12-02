@@ -2,8 +2,8 @@ import SwiftUI
 
 /// A celebratory streak indicator: a flame that fills liquid-style from the
 /// bottom up while the day count ticks toward its value, embers drift off the
-/// top, and the haptics build to a payoff pop as it lands. It's the dopamine
-/// moment for keeping a streak alive.
+/// top, and the haptics and a rising climb build to a payoff pop and chime as it
+/// lands. It's the dopamine moment for keeping a streak alive.
 ///
 /// The component is purely presentational. Pass the streak `count` and it plays
 /// the count-up on appear. The streak moment and the streak sheet use it as a
@@ -14,7 +14,7 @@ import SwiftUI
 /// played out, the embers fade and the timeline pauses, so an idle screen stops
 /// redrawing. With Reduce Motion on, or `playsCelebration: false`, it shows the
 /// final, full-flame state immediately with a single light haptic instead of the
-/// build-up.
+/// build-up. A full flame always lands with the chime, Reduce Motion included.
 struct PaeoniaStreakFlame: View {
     let count: Int
     var playsCelebration: Bool = true
@@ -26,10 +26,11 @@ struct PaeoniaStreakFlame: View {
     /// A free freeze protects this live streak. Show a full ice flame without motion.
     var isFrozen: Bool = false
     /// Tops the flame up to full with a pop, then keeps the living flicker, without
-    /// the count-up or its rising ticks. A firm haptic lands with the pop the first
-    /// time each day. For surfaces that show the streak on its own (e.g. the streak
-    /// detail sheet), not the earn-it moment. Ignored while celebrating or broken.
-    /// With Reduce Motion the flame shows full and only the haptic plays.
+    /// the count-up or its haptic ticks. The first top-up each day climbs and lands
+    /// with a firm haptic and the chime. Later ones stay quiet. For surfaces that
+    /// show the streak on its own (e.g. the streak detail sheet), not the earn-it
+    /// moment. Ignored while celebrating or broken. With Reduce Motion the flame
+    /// shows full and only the haptic and chime play.
     var ambientMotion: Bool = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -69,6 +70,11 @@ struct PaeoniaStreakFlame: View {
     private static let maxTextScale: CGFloat = 1.4
     /// Frame spacing for the flicker once the top-up is full. It moves slowly, so 30 fps reads as smooth.
     private static let ambientFrameInterval: TimeInterval = 1.0 / 30
+    /// The top-up climbs only the last notes, because it starts with the flame part way up.
+    private static let topUpClimbNotes = 4
+    /// How far through the fill the climb's last note lands, so the flame tops off
+    /// on the leading tone before the chime resolves it.
+    private static let climbEnd = 0.9
     /// How long the payoff pop and glow get to finish before the embers fade.
     private static let afterglowDuration: Double = 1.0
     private static let emberFadeDuration: Double = 0.6
@@ -282,9 +288,10 @@ extension PaeoniaStreakFlame {
         isAnimating = false
         // A broken streak is not a celebration, so it stays silent.
         if ambient {
-            playFilledHapticOncePerDay()
+            if !Self.hasFilledToday { landFirstFillToday() }
         } else if playsCelebration, !isBroken {
             PaeoniaHaptics.streakContinued()
+            GameSound.chime.play(in: .app)
         }
     }
 
@@ -306,56 +313,72 @@ extension PaeoniaStreakFlame {
         emberOpacity = 1
     }
 
-    /// Fires the rising soft ticks in step with the climbing number, then the
-    /// payoff hit and a quick flare the instant the flame tops out.
+    /// Fires the rising soft ticks and climb in step with the climbing number, then
+    /// the payoff hit, the chime and a quick flare the instant the flame tops out.
     @MainActor
     private func runCountUp() async {
-        let pulseCount = min(max(count, 1), 14)
-        var lastTime = 0.0
-
-        for index in 0..<pulseCount {
-            let fraction = pulseCount == 1 ? 1 : Double(index) / Double(pulseCount - 1)
-            // Match the fill's smoothstep so ticks land with the number.
-            let targetTime = StreakFlameMotion.fillDuration * StreakFlameMotion.smoothstep(fraction) * 0.95
-            let gap = targetTime - lastTime
-            if gap > 0, await sleep(gap) == false { return }
-            lastTime = targetTime
-
+        let notes = min(max(count, 1), GameSound.climbNotes)
+        let filled = await climb(notes: notes, over: StreakFlameMotion.fillDuration) { fraction in
             PaeoniaHaptics.streakTick(intensity: 0.32 + 0.5 * fraction)
         }
-
-        let remainder = StreakFlameMotion.fillDuration - lastTime
-        if remainder > 0, await sleep(remainder) == false { return }
+        guard filled else { return }
 
         PaeoniaHaptics.streakCelebrated()
+        GameSound.chime.play(in: .app)
         pop()
 
         await windDown()
     }
 
     /// Waits for the top-up to reach full, then pops the flame and leaves the
-    /// flicker running at a calmer frame rate.
+    /// flicker running at a calmer frame rate. Only the first top-up of the day
+    /// climbs and lands with the haptic and chime, so opening the sheet again later
+    /// that day stays quiet.
     @MainActor
     private func runTopUp() async {
-        guard await sleep(StreakFlameMotion.topUpDuration) else { return }
-        playFilledHapticOncePerDay()
+        let isFirstToday = !Self.hasFilledToday
+        if isFirstToday {
+            guard await climb(notes: Self.topUpClimbNotes, over: StreakFlameMotion.topUpDuration, tick: { _ in })
+            else { return }
+            landFirstFillToday()
+        } else {
+            guard await sleep(StreakFlameMotion.topUpDuration) else { return }
+        }
         pop()
         isToppedUp = true
         driver = nil
     }
 
-    private static let filledHapticDateKey = "paeonia.streak.filledHapticDate"
+    /// Plays `notes` rising climb notes, each at the moment the fill passes its rung,
+    /// calling `tick` with how far up the climb each note is. The last note is the
+    /// leading tone the chime resolves, as Draw & Guess's letters lead into its
+    /// chime. Returns `false` if the run was cancelled before the fill ended.
+    @MainActor
+    private func climb(notes: Int, over duration: Double, tick: (Double) -> Void) async -> Bool {
+        var lastTime = 0.0
+        for index in 0..<notes {
+            let fraction = notes == 1 ? 1 : Double(index) / Double(notes - 1)
+            let noteTime = duration * StreakFlameMotion.inverseSmoothstep(fraction * Self.climbEnd)
+            guard await sleep(noteTime - lastTime) else { return false }
+            lastTime = noteTime
 
-    /// Plays the filled haptic only on the first top-up of the day, so opening the
-    /// sheet again later that day stays quiet.
-    private func playFilledHapticOncePerDay() {
-        let defaults = UserDefaults.standard
-        if let last = defaults.object(forKey: Self.filledHapticDateKey) as? Date,
-           Calendar.current.isDateInToday(last) {
-            return
+            GameSound.climb.play(in: .app, variation: GameSound.climbStep(index, of: notes))
+            tick(fraction)
         }
-        defaults.set(Date(), forKey: Self.filledHapticDateKey)
+        return await sleep(duration - lastTime)
+    }
+
+    private static let filledDateKey = "paeonia.streak.filledHapticDate"
+
+    private static var hasFilledToday: Bool {
+        guard let last = UserDefaults.standard.object(forKey: filledDateKey) as? Date else { return false }
+        return Calendar.current.isDateInToday(last)
+    }
+
+    private func landFirstFillToday() {
+        UserDefaults.standard.set(Date(), forKey: Self.filledDateKey)
         PaeoniaHaptics.streakFilled()
+        GameSound.chime.play(in: .app)
     }
 
     /// The quick swell and glow flare the instant the flame fills.

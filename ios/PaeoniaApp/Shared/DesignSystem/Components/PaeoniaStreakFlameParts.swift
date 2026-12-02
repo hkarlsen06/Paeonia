@@ -27,6 +27,11 @@ enum StreakFlameMotion {
         return clamped * clamped * (3 - 2 * clamped)
     }
 
+    /// Where `smoothstep` reaches `value`, so a moment can be timed to a fill level.
+    static func inverseSmoothstep(_ value: Double) -> Double {
+        0.5 - sin(asin(1 - 2 * min(max(value, 0), 1)) / 3)
+    }
+
     static func fillLevel(at elapsed: TimeInterval) -> CGFloat {
         CGFloat(smoothstep(min(elapsed / fillDuration, 1)))
     }
