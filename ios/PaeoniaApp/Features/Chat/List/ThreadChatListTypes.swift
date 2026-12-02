@@ -8,8 +8,8 @@ nonisolated struct ThreadChatListSection: Equatable {
     let items: [ThreadChatListItem]
 }
 
-/// A row in the list. A row redraws when its `version` changes, so the version covers
-/// everything the row draws (`ThreadChatProjection`).
+/// A row in the list. The list reloads only when its rows or their `version`s change, so a version
+/// covers everything its row draws (`ThreadChatProjection`).
 nonisolated struct ThreadChatListItem: Hashable {
     let id: String
     let version: Int

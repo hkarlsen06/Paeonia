@@ -76,6 +76,7 @@ struct ThreadChatMenuView: View {
             ) { state.choose(.reaction($0)) }
                 .scaleEffect(grownScale, anchor: anchor(vertical: .bottom))
                 .opacity(isOpen ? 1 : 0)
+                .allowsHitTesting(isOpen)
                 .threadChatMenuPart(.reactions)
         }
         ThreadChatMenuSnapshot(view: state.source.snapshot)
@@ -94,6 +95,8 @@ struct ThreadChatMenuView: View {
             actions
                 .scaleEffect(grownScale, anchor: anchor(vertical: .top))
                 .opacity(showsBelow ? 1 : 0)
+                // Hidden while the emoji keyboard shows, they would otherwise take taps meant for the backdrop.
+                .allowsHitTesting(showsBelow)
                 .accessibilityHidden(!showsBelow)
                 .threadChatMenuPart(.actions)
         }
@@ -151,6 +154,7 @@ private struct ThreadChatMenuBlur: UIViewRepresentable {
     func makeUIView(context: Context) -> UIVisualEffectView { UIVisualEffectView(effect: nil) }
 
     func updateUIView(_ view: UIVisualEffectView, context: Context) {
+        guard (view.effect != nil) != isOpen else { return }
         let effect = isOpen ? UIBlurEffect(style: .systemUltraThinMaterial) : nil
         context.animate { view.effect = effect }
     }

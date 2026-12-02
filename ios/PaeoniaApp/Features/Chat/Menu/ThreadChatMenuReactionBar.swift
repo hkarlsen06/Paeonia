@@ -8,8 +8,6 @@ struct ThreadChatMenuReactionBar: View {
     @Binding var isSearching: Bool
     let onPick: (String) -> Void
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
     /// The own reaction comes first when the offered emoji leave it out, so it can be taken back.
     private var emojis: [String] {
         guard let current = reactions.current, !reactions.emojis.contains(current) else { return reactions.emojis }
@@ -17,6 +15,23 @@ struct ThreadChatMenuReactionBar: View {
     }
 
     var body: some View {
+        // Scrolls sideways when the emoji are wider than the window, as at the largest text sizes.
+        ViewThatFits(in: .horizontal) {
+            buttons
+            ScrollView(.horizontal) { buttons }
+                .scrollIndicators(.hidden)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .background {
+            ThreadChatEmojiField(isActive: $isSearching, onPick: onPick)
+                .frame(width: 1, height: 1)
+                .opacity(0)
+                .accessibilityHidden(true)
+        }
+        .background(.paeoniaSurfacePrimary, in: Capsule(style: .continuous))
+    }
+
+    private var buttons: some View {
         HStack(spacing: 16) {
             ForEach(emojis, id: \.self) { emoji in
                 let isCurrent = emoji == reactions.current
@@ -40,16 +55,9 @@ struct ThreadChatMenuReactionBar: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text(.chatMenuMoreEmoji))
-            .background {
-                ThreadChatEmojiField(isActive: $isSearching, onPick: onPick)
-                    .frame(width: 1, height: 1)
-                    .opacity(0)
-                    .accessibilityHidden(true)
-            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
-        .background(.paeoniaSurfacePrimary, in: Capsule(style: .continuous))
         .fixedSize()
     }
 }

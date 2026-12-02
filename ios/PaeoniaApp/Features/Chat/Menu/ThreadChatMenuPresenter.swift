@@ -36,6 +36,8 @@ final class ThreadChatMenuPresenter {
         )
         let host = UIHostingController(rootView: ThreadChatMenuView(state: state))
         host.view.backgroundColor = .clear
+        // Outside the SwiftUI hierarchy, so the app's dark scheme doesn't reach it.
+        host.overrideUserInterfaceStyle = .dark
         host.view.frame = window.bounds
         host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         host.view.accessibilityViewIsModal = true
@@ -76,7 +78,7 @@ final class ThreadChatMenuPresenter {
         session.isClosing = true
         let state = session.state
         let animation = state.reduceMotion ? PaeoniaMotion.stateChange : Self.closeSpring
-        withAnimation(animation, completionCriteria: .removed) {
+        withAnimation(animation, completionCriteria: .logicallyComplete) {
             state.closedRowFrame = state.source.currentFrame()
             state.isSearching = false
             state.isOpen = false

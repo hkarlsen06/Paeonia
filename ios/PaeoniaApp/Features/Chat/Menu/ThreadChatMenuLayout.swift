@@ -49,16 +49,17 @@ struct ThreadChatMenuLayout: Layout {
     }
 
     private func placement(_ subviews: Subviews) -> ThreadChatMenuPlacement {
-        func size(of part: Part) -> CGSize {
-            subviews.first { $0[PartKey.self] == part }?.sizeThatFits(.unspecified) ?? .zero
+        func size(of part: Part, width: CGFloat? = nil) -> CGSize {
+            subviews.first { $0[PartKey.self] == part }?.sizeThatFits(ProposedViewSize(width: width, height: nil)) ?? .zero
         }
+        let usableWidth = container.width - safeArea.leading - safeArea.trailing - 2 * ThreadChatMenuPlacement.margin
         return .place(.init(
             container: container,
             safeArea: safeArea,
             row: rowFrame,
             side: side,
             bubbleInset: bubbleInset,
-            reactions: size(of: .reactions),
+            reactions: size(of: .reactions, width: usableWidth),
             time: size(of: .time),
             actions: size(of: .actions),
             showsBelow: showsBelow

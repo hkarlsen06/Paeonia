@@ -86,7 +86,7 @@ extension DailyChatRoundsTests {
             ThreadChatProjection.rowID(for: second),
         ])
         // A note takes no reply, reaction or report.
-        #expect(rows.dropFirst().prefix(2).allSatisfy { ThreadChatProjection.isDecorationRowID($0.id) })
+        #expect(rows.dropFirst().prefix(2).allSatisfy { ThreadChatMenuAction.items(for: $0).isEmpty })
         #expect(projection.sectionIDsOldestFirst == projection.rowIDs)
     }
 
@@ -139,7 +139,7 @@ extension DailyChatRoundsTests {
             }
             #expect(saved == preview)
             #expect(row.isCurrentUser)
-            #expect(ThreadChatProjection.isDecorationRowID(row.id))
+            #expect(ThreadChatMenuAction.items(for: row).isEmpty)
         }
     }
 

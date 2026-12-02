@@ -10,12 +10,7 @@ extension ThreadChatProjection {
         let userName: String
         /// Everything the row draws that `row` keeps apart from its kind (`*RedrawKey`).
         let redrawHash: Int
-        var delivery: Delivery?
-        /// The user's own reaction, which the long-press menu marks.
-        var ownReaction: String?
     }
-
-    private enum Delivery: Hashable { case sending, sent }
 
     /// What building one message row reads besides the message itself.
     private struct MessageRowContext {
@@ -82,12 +77,11 @@ extension ThreadChatProjection {
         _ row: ThreadChatRow,
         userName: String,
         redrawKey: some Hashable,
-        text: String = "",
-        delivery: Delivery? = nil
+        text: String = ""
     ) -> PlacedRow {
         var row = row
         row.copyText = text
-        return PlacedRow(row: row, userName: userName, redrawHash: redrawKey.hashValue, delivery: delivery)
+        return PlacedRow(row: row, userName: userName, redrawHash: redrawKey.hashValue)
     }
 
     /// Two or more finished games with nothing between them fold into one run row, which
@@ -212,7 +206,7 @@ extension ThreadChatProjection {
             quotedPreview: nil,
             reactions: reactions
         )
-        var placed = placedRow(
+        return placedRow(
             row,
             userName: userName(isCurrentUser: answer.isOwnAnswer, input: input),
             redrawKey: AnswerRedrawKey(
@@ -223,8 +217,6 @@ extension ThreadChatProjection {
             ),
             text: copyText(of: answer, input: input)
         )
-        placed.ownReaction = ownReaction(in: reactions, input: input)
-        return placed
     }
 
     /// The words the answer shows: the picked option or person, then the written part.
@@ -238,10 +230,6 @@ extension ThreadChatProjection {
     /// The reactions on an item, in the same order every time.
     private static func sortedReactions(on item: ThreadChatItemID, input: Input) -> [EmojiReaction] {
         (input.reactions[item] ?? []).sorted { $0.userID.uuidString < $1.userID.uuidString }
-    }
-
-    private static func ownReaction(in reactions: [EmojiReaction], input: Input) -> String? {
-        reactions.first { $0.userID == input.currentUserID }?.emoji
     }
 
     // MARK: - Messages
@@ -285,7 +273,7 @@ extension ThreadChatProjection {
             quotedPreview: quotedPreview,
             reactions: reactions
         )
-        var placed = placedRow(
+        return placedRow(
             row,
             userName: userName(isCurrentUser: isCurrentUser, input: input),
             redrawKey: MessageRedrawKey(
@@ -295,11 +283,8 @@ extension ThreadChatProjection {
                 quotedPreview: quotedPreview,
                 reactions: reactions
             ),
-            text: message.voice.map { $0.transcript ?? "" } ?? message.body,
-            delivery: message.isUnsent ? .sending : .sent
+            text: message.voice.map { $0.transcript ?? "" } ?? message.body
         )
-        placed.ownReaction = ownReaction(in: reactions, input: input)
-        return placed
     }
 
     /// Where the message sits in its run. The typing dots continue the newest message's run.
@@ -464,8 +449,6 @@ extension ThreadChatProjection {
         hasher.combine(item.redrawHash)
         hasher.combine(item.row.copyText)
         hasher.combine(time)
-        hasher.combine(item.delivery)
-        hasher.combine(item.ownReaction)
         hasher.combine(item.userName)
         return hasher.finalize()
     }

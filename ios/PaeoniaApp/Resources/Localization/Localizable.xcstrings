@@ -14437,24 +14437,6 @@
         }
       }
     },
-    "dailyChat.composer.cancel" : {
-      "comment" : "Cancel label used by the chat component",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cancel"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Avbryt"
-          }
-        }
-      }
-    },
     "dailyChat.composer.cancelEdit" : {
       "comment" : "VoiceOver label for the button that stops changing a sent message.",
       "extractionState" : "manual",
@@ -14527,24 +14509,6 @@
         }
       }
     },
-    "dailyChat.composer.offline" : {
-      "comment" : "Network status shown by the chat component while offline",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Waiting for a connection"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Venter på nettilkobling"
-          }
-        }
-      }
-    },
     "dailyChat.composer.permissionDenied" : {
       "comment" : "Shown above the chat composer when the microphone is not allowed.",
       "extractionState" : "manual",
@@ -14613,24 +14577,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gjør klar video …"
-          }
-        }
-      }
-    },
-    "dailyChat.composer.recent" : {
-      "comment" : "Recent-items label required by the chat component",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Recent"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nylige"
           }
         }
       }
@@ -14725,24 +14671,6 @@
         }
       }
     },
-    "dailyChat.composer.reply" : {
-      "comment" : "Unused reply fallback required by the chat component",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Reply to"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Svar til"
-          }
-        }
-      }
-    },
     "dailyChat.composer.saveEdit" : {
       "comment" : "VoiceOver label for the button that saves the changed text of a sent message.",
       "extractionState" : "manual",
@@ -14811,24 +14739,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Send talemeldingen"
-          }
-        }
-      }
-    },
-    "dailyChat.composer.signature" : {
-      "comment" : "Unused fallback label required by the chat component",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Add text"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Legg til tekst"
           }
         }
       }

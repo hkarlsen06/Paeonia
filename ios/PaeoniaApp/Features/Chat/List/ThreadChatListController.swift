@@ -60,16 +60,20 @@ final class ThreadChatListController: NSObject {
 
     // MARK: - Updates
 
-    /// Takes SwiftUI's latest state. The table changes on the next main-queue turn, once for
+    /// Takes SwiftUI's latest state. The rows change on the next main-queue turn, once for
     /// however many updates arrive before it, so a reload never runs inside SwiftUI's update.
+    /// The inset changes at once, so the newest row never slips behind the composer for a frame.
     func update(sections: [ThreadChatListSection], scrollRequest: ThreadChatScrollRequest?, bottomInset: CGFloat) {
         if let scrollRequest, scrollRequest.id != latestRequest?.id { bottomAnchorGeneration += 1 }
         latestSections = sections
         latestRequest = scrollRequest
         latestBottomInset = bottomInset
+        if tableView.hasLaidOutInWindow { applyBottomInset() }
         let changesTable = sections != self.sections || hasPendingRequest
-        if changesTable { updateInProgress = true }
-        if changesTable || bottomInset != tableView.contentInset.top { scheduleApply() }
+        if changesTable {
+            updateInProgress = true
+            scheduleApply()
+        }
     }
 
     private var hasPendingRequest: Bool {

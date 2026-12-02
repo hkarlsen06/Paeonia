@@ -214,14 +214,6 @@ struct ThreadChatProjection {
         questionRowPrefix + instanceID.uuidString
     }
 
-    /// Rows with nothing to reply to, report, or edit: no long-press menu.
-    static func isDecorationRowID(_ id: String) -> Bool {
-        id == typingRowID || id == headerRowID || id.hasPrefix(gameResultRowPrefix)
-            || id.hasPrefix(gameRunRowPrefix)
-            || id.hasPrefix(matchRowPrefix) || id.hasPrefix(waitingRowPrefix) || id.hasPrefix(noteRowPrefix)
-            || id.hasPrefix(pendingAnswerRowPrefix) || id.hasPrefix(callRowPrefix)
-    }
-
     /// The list's days, newest first, each with its rows newest first.
     let sections: [ThreadChatListSection]
     /// Every row id, oldest first, for the page that is not a list.
