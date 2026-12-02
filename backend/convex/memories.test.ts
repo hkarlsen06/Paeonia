@@ -3,7 +3,7 @@ import { api } from "./_generated/api";
 import { endCouple, failure, op, photo, setMediaEnv, uploadAsset, video } from "./media.testing";
 import { newUuid } from "./lib/ids";
 import { rateLimiter } from "./lib/rateLimits";
-import { addDevice, createCouple, createSignedInUser, newTest, transactionClock, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
+import { addDevice, createCouple, createSignedInUser, newTest, rateLimitValue, transactionClock, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
 
 beforeEach(() => {
   setMediaEnv();
@@ -1410,7 +1410,7 @@ describe("memories for a visit", () => {
   const memoryId = await createMemory(couple.first);
   await t.run(async (ctx) => {
     const key = { key: couple.first.userId };
-    const count = Math.floor((await rateLimiter.getValue(ctx, "contentEdit", key)).value);
+    const count = Math.floor(await rateLimitValue(ctx, "contentEdit", key.key));
     expect((await rateLimiter.limit(ctx, "contentEdit", { ...key, count })).ok).toBe(true);
   });
   expect(await failure(couple.first.as.mutation(api.memories.update_memory, { ...op(), p_memory_id: memoryId,

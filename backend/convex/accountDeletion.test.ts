@@ -7,6 +7,7 @@ import {
   addDevice,
   createCouple,
   newTest,
+  rateLimitValue,
   relationshipStateOf,
   transactionClock,
   type TestConvex,
@@ -810,7 +811,7 @@ describe("delete_account action", () => {
     const calls = stubNetwork({ noAppleAccount: true });
     const { first, second } = await createCouple(t);
     await t.run(async (ctx) => {
-      const { value } = await rateLimiter.getValue(ctx, "clerkApi");
+      const value = await rateLimitValue(ctx, "clerkApi");
       expect((await rateLimiter.limit(ctx, "clerkApi", { count: Math.floor(value) })).ok).toBe(true);
     });
     await expectFail(second.as.action(api.identity.sync_sign_in_methods, {}), "53300", "clerkApi");
@@ -829,7 +830,7 @@ describe("delete_account action", () => {
     const { first } = await createCouple(t);
     await t.run(async (ctx) => {
       // Each attempt takes two, the lookup and the delete, so one left is not enough.
-      const { value } = await rateLimiter.getValue(ctx, "clerkAccountDeletion");
+      const value = await rateLimitValue(ctx, "clerkAccountDeletion");
       expect((await rateLimiter.limit(ctx, "clerkAccountDeletion", { count: Math.floor(value) - 1 })).ok).toBe(true);
     });
     expect((await first.as.action(api.identity.delete_account, {})).authDeleteStatus).toBe("queued");
@@ -844,8 +845,8 @@ describe("delete_account action", () => {
     const calls = stubNetwork({ noAppleAccount: true });
     const budgets = () =>
       t.run(async (ctx) => [
-        (await rateLimiter.getValue(ctx, "clerkApi")).value,
-        (await rateLimiter.getValue(ctx, "clerkAccountDeletion")).value,
+        await rateLimitValue(ctx, "clerkApi"),
+        await rateLimitValue(ctx, "clerkAccountDeletion"),
       ]);
     const before = await budgets();
     const stranger = t.withIdentity({ subject: "user_unprovisioned", issuer: "https://clerk.test" });

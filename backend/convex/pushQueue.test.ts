@@ -5,7 +5,7 @@ import { newUuid } from "./lib/ids";
 import { insertNotificationOutbox, insertWidgetPushOutbox } from "./lib/notifications";
 import { rateLimiter } from "./lib/rateLimits";
 import { finishPush } from "./push.testing";
-import { addDevice, createCouple, createSignedInUser, newTest, transactionClock, type TestConvex } from "./test.setup";
+import { addDevice, createCouple, createSignedInUser, newTest, rateLimitValue, transactionClock, type TestConvex } from "./test.setup";
 
 // Stands in for APNs. `push:send_push` imports `sendWithEnvironmentFallback` from lib/apns.
 const send = vi.hoisted(() => vi.fn<(request: ApnsSendRequest) => Promise<ApnsSendResult>>());
@@ -107,7 +107,7 @@ describe("prepare_notification", () => {
     const { t, user, device } = await setup();
     await t.run(async (ctx) => {
       const key = { key: device.id };
-      const count = Math.floor((await rateLimiter.getValue(ctx, "loudAlert", key)).value);
+      const count = Math.floor(await rateLimitValue(ctx, "loudAlert", key.key));
       expect((await rateLimiter.limit(ctx, "loudAlert", { ...key, count })).ok).toBe(true);
     });
     await queue(t, user, device, { dedupe: "quiet" });

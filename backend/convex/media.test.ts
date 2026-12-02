@@ -5,7 +5,7 @@ import { newUuid } from "./lib/ids";
 import { endCouple, failure, op, photo, setMediaEnv, storeBlob, uploadAsset, type UploadSpec } from "./media.testing";
 import { MEDIA_STORAGE_LIMIT_BYTES } from "./lib/mediaStorage";
 import { rateLimiter } from "./lib/rateLimits";
-import { createCouple, createSignedInUser, drainRateLimit, newTest, transactionClock, transactionNow, type TestConvex, type TestUser } from "./test.setup";
+import { createCouple, createSignedInUser, drainRateLimit, newTest, rateLimitValue, transactionClock, transactionNow, type TestConvex, type TestUser } from "./test.setup";
 
 beforeEach(() => {
   setMediaEnv();
@@ -1274,7 +1274,7 @@ describe("upload limits", () => {
     const t = newTest();
     const couple = await createCouple(t);
     await t.run((ctx) => rateLimiter.limit(ctx, "mediaBytes", { key: couple.first.userId, count: 2 * 1024 ** 3 }));
-    const uploadBudget = () => t.run(async (ctx) => (await rateLimiter.getValue(ctx, "mediaUpload", { key: couple.first.userId })).value);
+    const uploadBudget = () => t.run(async (ctx) => await rateLimitValue(ctx, "mediaUpload", couple.first.userId));
     const budgetBefore = await uploadBudget();
     const args = reserveArgs(couple.coupleId);
     expect(await failure(couple.first.as.mutation(api.media.create_pending_media_upload, args))).toEqual({

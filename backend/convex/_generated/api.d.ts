@@ -463,6 +463,5 @@ export declare const components: {
   backgroundWorkpool: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"backgroundWorkpool">;
   analyticsWorkpool: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"analyticsWorkpool">;
   dataExportWorkpool: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"dataExportWorkpool">;
-  rateLimiter: import("@convex-dev/rate-limiter/_generated/component.js").ComponentApi<"rateLimiter">;
   presence: import("@convex-dev/presence/_generated/component.js").ComponentApi<"presence">;
 };

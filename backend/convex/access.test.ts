@@ -4,9 +4,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi 
 import { api, internal } from "./_generated/api";
 import { makeChain, removeChains, signJws, type Chain } from "./appleChain.testHelpers";
 import { newUuid } from "./lib/ids";
-import { rateLimiter } from "./lib/rateLimits";
 import { seedProducts } from "./storekit.testHelpers";
-import { createCouple, createSignedInUser, newTest, type TestConvex, type TestUser } from "./test.setup";
+import { createCouple, createSignedInUser, newTest, rateLimitValue, resetRateLimit, type TestConvex, type TestUser } from "./test.setup";
 
 const NOW = new Date("2026-10-10T12:00:00.000Z");
 const day = 86_400_000;
@@ -136,7 +135,7 @@ async function transactions(t: TestConvex) {
 
 /** Gives the user their whole `purchaseVerify` budget back, for a test that calls more than it holds. */
 async function refillPurchaseVerify(t: TestConvex, user: TestUser) {
-  await t.run((ctx) => rateLimiter.reset(ctx, "purchaseVerify", { key: user.userId }));
+  await t.run((ctx) => resetRateLimit(ctx, "purchaseVerify", user.userId));
 }
 
 describe("app account token", () => {
@@ -379,7 +378,7 @@ describe("verify_purchase", () => {
     await deleteAccount(t, deleted);
     fetchMock.mockClear();
     fetchMock.mockResolvedValue(jsonResponse(500, {}));
-    const appStoreBudget = () => t.run(async (ctx) => (await rateLimiter.getValue(ctx, "appStoreApi")).value);
+    const appStoreBudget = () => t.run(async (ctx) => await rateLimitValue(ctx, "appStoreApi"));
     const before = await appStoreBudget();
 
     for (let account = 0; account < 5; account += 1) {

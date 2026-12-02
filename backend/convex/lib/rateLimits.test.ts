@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
 import { createCouple, createSignedInUser, drainRateLimit, grantLifetime, newTest } from "../test.setup";
 import { newUuid } from "./ids";
-import { consumeRateLimit, rateLimiter, type RateLimitName } from "./rateLimits";
+import { consumeRateLimit, LIMITS, rateLimiter, type RateLimitName } from "./rateLimits";
 
 const NOW = "2026-10-10T12:00:00.000Z";
 
@@ -53,7 +53,7 @@ describe("consumeRateLimit", () => {
     expect(await failure(consume())).toEqual({ code: "53300", message: `too many requests: ${name}` });
     // Another user has their own bucket.
     await t.run((ctx) => consumeRateLimit(ctx, name, newUuid()));
-    const { config } = await t.run((ctx) => rateLimiter.getValue(ctx, name, { key: userId }));
+    const config = LIMITS[name];
     vi.setSystemTime(new Date(Date.parse(NOW) + Math.ceil(config.period / config.rate) + 1));
     await consume();
   });

@@ -1,5 +1,4 @@
 import presence from "@convex-dev/presence/convex.config.js";
-import rateLimiter from "@convex-dev/rate-limiter/convex.config.js";
 import workpool from "@convex-dev/workpool/convex.config.js";
 import { defineApp } from "convex/server";
 
@@ -12,7 +11,6 @@ app.use(workpool, { name: "backgroundWorkpool" });
 app.use(workpool, { name: "analyticsWorkpool" });
 // "Download my data" builds, one step at a time. See lib/dataExportWorkpool.ts.
 app.use(workpool, { name: "dataExportWorkpool" });
-app.use(rateLimiter);
 app.use(presence);
 
 export default app;

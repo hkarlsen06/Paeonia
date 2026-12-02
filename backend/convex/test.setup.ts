@@ -1,15 +1,15 @@
 /// <reference types="vite/client" />
 // Shared test helpers. The two dots in the file name keep Convex from bundling this file.
 import presence from "@convex-dev/presence/test";
-import rateLimiter from "@convex-dev/rate-limiter/test";
 import workpool from "@convex-dev/workpool/test";
 import { convexTest } from "convex-test";
 import { onTestFinished, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
 import { ensureCurrentUser } from "./lib/auth";
 import { newUuid } from "./lib/ids";
-import { rateLimiter as limits, type RateLimitName } from "./lib/rateLimits";
+import { LIMITS, rateLimiter, type RateLimitName } from "./lib/rateLimits";
 import { nowIso } from "./lib/time";
 import schema from "./schema";
 
@@ -28,7 +28,6 @@ export function newTest({
   workpool.register(t, "backgroundWorkpool");
   workpool.register(t, "analyticsWorkpool");
   workpool.register(t, "dataExportWorkpool");
-  rateLimiter.register(t);
   presence.register(t);
   return t;
 }
@@ -227,7 +226,7 @@ export async function transactionClock(t: TestConvex) {
  * one is refused.
  */
 export async function drainRateLimit(t: TestConvex, name: RateLimitName, key: string): Promise<void> {
-  const { config } = await t.run((ctx) => limits.getValue(ctx, name, { key }));
+  const config: { rate: number; capacity?: number; shards?: number } = LIMITS[name];
   const shards = config.shards ?? 1;
   if (shards > 1) {
     const random = vi.spyOn(Math, "random").mockReturnValue(0);
@@ -238,7 +237,26 @@ export async function drainRateLimit(t: TestConvex, name: RateLimitName, key: st
   let count = Math.floor(shards > 2 ? (2 * capacity) / shards : capacity);
   await t.run(async (ctx) => {
     for (; count >= 1; count = Math.floor(count / 2)) {
-      while ((await limits.limit(ctx, name, { key, count })).ok);
+      while ((await rateLimiter.limit(ctx, name, { key, count })).ok);
     }
   });
+}
+
+/** The tokens left in an unsharded bucket as last stored, or its capacity before its first use. */
+export async function rateLimitValue(ctx: MutationCtx, name: RateLimitName, key?: string): Promise<number> {
+  const row = await ctx.db
+    .query("rate_limits")
+    .withIndex("by_name_key_shard", (q) => q.eq("name", name).eq("key", key).eq("shard", 0))
+    .unique();
+  const config: { rate: number; capacity?: number } = LIMITS[name];
+  return row?.value ?? config.capacity ?? config.rate;
+}
+
+/** Fills a bucket again. */
+export async function resetRateLimit(ctx: MutationCtx, name: RateLimitName, key?: string): Promise<void> {
+  const rows = await ctx.db
+    .query("rate_limits")
+    .withIndex("by_name_key_shard", (q) => q.eq("name", name).eq("key", key))
+    .collect();
+  for (const row of rows) await ctx.db.delete(row._id);
 }

@@ -5,7 +5,7 @@ import { makeChain, removeChains, signJws, type Chain } from "./appleChain.testH
 import { newUuid } from "./lib/ids";
 import { rateLimiter } from "./lib/rateLimits";
 import { seedProducts } from "./storekit.testHelpers";
-import { createCouple, createSignedInUser, newTest, type TestConvex, type TestUser } from "./test.setup";
+import { createCouple, createSignedInUser, newTest, rateLimitValue, type TestConvex, type TestUser } from "./test.setup";
 
 let apple: Chain;
 let fetchMock: ReturnType<typeof vi.fn<(url: string) => Promise<Response>>>;
@@ -271,7 +271,7 @@ describe("POST /apple/server-notifications", () => {
   test("asks Apple to send again later once the server's notification budget is spent", async () => {
     const { t, token } = await setup();
     await t.run(async (ctx) => {
-      const { value } = await rateLimiter.getValue(ctx, "appleServerNotification");
+      const value = await rateLimitValue(ctx, "appleServerNotification");
       expect((await rateLimiter.limit(ctx, "appleServerNotification", { count: Math.floor(value) })).ok).toBe(true);
     });
     const signedPayload = signedNotification(transactionPayload(token));
