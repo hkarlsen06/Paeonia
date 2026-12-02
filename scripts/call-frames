@@ -211,10 +211,11 @@ def check_corner(path, f, corner, check, turned, shown=True):
     inset, preview = f.get("calls.video.local.other"), own_preview(f, width, height)
     if inset and inset["width"] > 1 and not preview:
         small, box, name = seen(inset), seen(f["calls.video.local"]), "inset"
-        # Shown, the camera row covers the picture's bottom edge, so the inset's corners are above it.
+        # Shown upright, the camera row covers the picture's bottom edge, so the inset's corners are above it. Turned it is a
+        # column beside the call's buttons, which the stage's margins keep the inset out of.
         row = [seen(f[k]) for k in ("calls.flashlight", "calls.zoom", "calls.flip") if k in f]
         tops = [r["y"] for r in row if box["y"] < r["y"] < box["y"] + box["height"]]
-        if tops:
+        if tops and not turned:
             box = dict(box, height=min(tops) - box["y"])
     elif preview:
         small, box, name = seen(preview), {"x": 0, "y": 0, "width": sw, "height": sh}, "own preview"
