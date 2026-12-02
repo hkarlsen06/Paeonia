@@ -140,7 +140,7 @@ extension PiccanteScreen {
         viewModel.game?.phase == .finished && viewModel.noteRevealed && !dynamicTypeSize.isAccessibilitySize
     }
 
-    private static let column = "piccante.column"
+    nonisolated private static let column = "piccante.column"
 
     /// The box gives up the room the note and the buttons under it need, so the result fits on one screen.
     private var resultBoxSide: CGFloat? {
