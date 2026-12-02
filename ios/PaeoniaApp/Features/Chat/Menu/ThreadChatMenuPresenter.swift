@@ -50,15 +50,14 @@ final class ThreadChatMenuPresenter {
         isPresented = true
 
         window.addSubview(host.view)
-        // The menu draws closed, over the row, before it opens, so the opening has a frame to
-        // animate from. Opened in the same turn, it appears already open.
-        DispatchQueue.main.async { [weak self, weak session] in
-            guard let self, let session, self.session === session, !session.isClosing else { return }
-            withAnimation(reduceMotion ? PaeoniaMotion.stateChange : Self.openSpring) {
-                state.isOpen = true
-            }
-            UIAccessibility.post(notification: .screenChanged, argument: host.view)
+        // Laid out closed, over the row, before it opens, so the opening has a frame to animate
+        // from. Deferring to the main queue doesn't do that: the long press usually ends in the
+        // run loop pass that drains it, before the next layout.
+        host.view.layoutIfNeeded()
+        withAnimation(reduceMotion ? PaeoniaMotion.stateChange : Self.openSpring) {
+            state.isOpen = true
         }
+        UIAccessibility.post(notification: .screenChanged, argument: host.view)
     }
 
     /// Closes it, for example when the row disappears or the screen leaves.
