@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import WidgetKit
 
 struct PaeoniaWidgetEntry: TimelineEntry, Sendable {
@@ -24,7 +25,9 @@ struct PaeoniaWidgetTimelineProvider: TimelineProvider {
                 date: .now,
                 content: context.isPreview
                     ? .placeholder
-                    : PaeoniaWidgetStore.loadContent(for: context.family)
+                    : PaeoniaWidgetStore.loadContent(
+                        for: context.family, maxPixelSide: Self.maxPixelSide(in: context)
+                    )
             )
         )
     }
@@ -34,9 +37,10 @@ struct PaeoniaWidgetTimelineProvider: TimelineProvider {
         completion: @escaping @Sendable (Timeline<PaeoniaWidgetEntry>) -> Void
     ) {
         let family = context.family
+        let maxPixelSide = Self.maxPixelSide(in: context)
         Task {
             await Self.refreshWithinDeadline()
-            let content = PaeoniaWidgetStore.loadContent(for: family)
+            let content = PaeoniaWidgetStore.loadContent(for: family, maxPixelSide: maxPixelSide)
             let now = Date.now
             // A second entry at midnight turns today's "9:41" into a date
             // without spending a reload from the budget.
@@ -55,6 +59,13 @@ struct PaeoniaWidgetTimelineProvider: TimelineProvider {
                 )
             )
         }
+    }
+
+    /// The drawing is a square inside the widget, so it never shows wider than the widget's short side.
+    /// Without a scale it assumes 3, the largest any iPhone or iPad has.
+    private static func maxPixelSide(in context: Context) -> CGFloat {
+        let scale = context.environmentVariants.displayScale?.max() ?? 3
+        return min(context.displaySize.width, context.displaySize.height) * scale
     }
 
     /// Fetches the partner's latest drawing before the timeline is built, so a

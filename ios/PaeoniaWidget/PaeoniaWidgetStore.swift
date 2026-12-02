@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import UIKit
 import WidgetKit
 
@@ -25,7 +26,9 @@ enum PaeoniaWidgetStore {
     /// saved drawing.
     /// Missing, malformed, future-version, redacted, or incomplete state always
     /// degrades to a neutral placeholder; it never falls back to older content.
-    static func loadContent(for family: WidgetFamily) -> PaeoniaWidgetContent {
+    /// `maxPixelSide` is the most pixels the widget can show across the drawing. A preview can be
+    /// bigger, and WidgetKit refuses to show an image much bigger than the widget.
+    static func loadContent(for family: WidgetFamily, maxPixelSide: CGFloat) -> PaeoniaWidgetContent {
         guard let containerURL = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: appGroupIdentifier
         ) else {
@@ -58,7 +61,7 @@ enum PaeoniaWidgetStore {
         // A missing or corrupt image must not fall back to the doodle while the
         // real author and time stay visible, so decode it before choosing content.
         let previewURL = containerURL.appendingPathComponent(previewPath)
-        guard let image = UIImage(contentsOfFile: previewURL.path) else {
+        guard let image = image(at: previewURL, maxPixelSide: maxPixelSide) else {
             return .placeholder
         }
 
@@ -70,6 +73,19 @@ enum PaeoniaWidgetStore {
                 accessibilityText: payload.accessibilityText
             )
         )
+    }
+
+    private static func image(at url: URL, maxPixelSide: CGFloat) -> UIImage? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSide.rounded(.up),
+        ]
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else {
+            return nil
+        }
+        return UIImage(cgImage: image)
     }
 
     private static var payloadDecoder: JSONDecoder {
