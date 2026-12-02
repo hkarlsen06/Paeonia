@@ -24,6 +24,8 @@ struct CallTopBarButtons: View {
     /// Moves the photo button from the bar to the top trailing corner while the rest hides
     /// (`CallHiddenCorners.captureOffset`).
     var captureOffset = CGSize.zero
+    /// Told when the ••• menu opens and closes, so the controls stay while it is open.
+    var setMenuOpen: (Bool) -> Void = { _ in }
 
     @Environment(\.displayScale) private var displayScale
     @Namespace private var glassNamespace
@@ -64,49 +66,49 @@ struct CallTopBarButtons: View {
     }
 
     private var moreMenu: some View {
-        Menu {
-            shareItem
-            Button {
-                engine.setSleepMode(true)
-            } label: {
-                Label(String(localized: .callsSleepTurnOn), systemImage: "moon.fill")
-            }
-            .accessibilityHint(Text(.callsSleepTurnOnHint))
-            .accessibilityIdentifier("calls.sleep")
-            if canOpenChat {
-                Button(action: openChat) {
-                    Label(String(localized: .callsOpenChat), systemImage: "bubble.left.fill")
-                }
-                .accessibilityIdentifier("calls.openChat")
-            }
-        } label: {
+        // The glass circle only draws; the menu's UIKit button over it takes the taps and reads to VoiceOver.
+        Button {} label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(session.isSharingScreen ? Color.paeoniaTextInverse : Color.paeoniaTextPrimary)
                 .callTurned()
-                .accessibilityLabel(Text(.callsMore))
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle(
             face: PaeoniaSpacing.compactButtonHeight,
             glass: session.isSharingScreen ? .regular.tint(.white) : .regular))
         .glassEffectID("more", in: glassNamespace)
-        .accessibilityIdentifier("calls.more")
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .overlay {
+            CallMoreMenu(label: String(localized: .callsMore), items: menuItems, setOpen: setMenuOpen)
+        }
     }
 
-    private var shareItem: some View {
-        Button {
-            switch session.screenShare {
-            case .on: engine.stopScreenShare()
-            case .off, .failed: engine.startScreenShare()
-            case .starting: break
-            }
-        } label: {
-            Label(String(localized: shareLabel), systemImage: Self.shareSymbol)
+    private var menuItems: [CallMoreMenu.Item] {
+        var items = [
+            CallMoreMenu.Item(
+                title: String(localized: shareLabel), symbol: Self.shareSymbol, identifier: "calls.shareScreen",
+                hint: takesOverPartnersShare
+                    ? String(localized: .callsShareScreenPartnerSharingHint(partnerName)) : nil,
+                isEnabled: session.screenShare != .starting
+            ) {
+                switch session.screenShare {
+                case .on: engine.stopScreenShare()
+                case .off, .failed: engine.startScreenShare()
+                case .starting: break
+                }
+            },
+            CallMoreMenu.Item(
+                title: String(localized: .callsSleepTurnOn), symbol: "moon.fill", identifier: "calls.sleep",
+                hint: String(localized: .callsSleepTurnOnHint)
+            ) { engine.setSleepMode(true) },
+        ]
+        if canOpenChat {
+            items.append(CallMoreMenu.Item(
+                title: String(localized: .callsOpenChat), symbol: "bubble.left.fill", identifier: "calls.openChat",
+                action: openChat))
         }
-        .disabled(session.screenShare == .starting)
-        .accessibilityHint(
-            takesOverPartnersShare ? Text(.callsShareScreenPartnerSharingHint(partnerName)) : Text(verbatim: ""))
-        .accessibilityIdentifier("calls.shareScreen")
+        return items
     }
 
     private var shareLabel: LocalizedStringResource {

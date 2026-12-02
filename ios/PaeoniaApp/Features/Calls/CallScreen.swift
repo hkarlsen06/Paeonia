@@ -86,6 +86,7 @@ struct CallScreen: View {
     @State private var isPinching = false
     @State private var doubleTap = CallDoubleTap()
     @State private var isTogetherShown = false
+    @State private var isMoreOpen = false
     /// Measured here, because the stage ignores the safe area and reads none of its own.
     @State private var safeArea = EdgeInsets()
     /// The screen's size in points, which sizes a photo's canvas.
@@ -489,7 +490,7 @@ struct CallScreen: View {
                 session: session, engine: center.engine, partnerName: participants.partnerName,
                 photo: photoLayout, canOpenChat: canOpenChat,
                 openChat: { openCallout(.place(.chat(.couple))) }, showsMenu: showsHUD,
-                captureOffset: captureOffset)
+                captureOffset: captureOffset, setMenuOpen: { isMoreOpen = $0 })
                 .transition(.opacity)
         }
     }
@@ -881,11 +882,11 @@ extension CallScreen {
         pinnedHUD == nil && systemShowsControls
     }
 
-    /// The wait never hides them over the partner's shared screen, which would then grow unasked, or
-    /// while the person's own camera is the big video.
+    /// The wait never hides them over the partner's shared screen, which would then grow unasked, while the
+    /// person's own camera is the big video, or while the ••• menu is open. Closing the menu starts the wait over.
     private var hidesHUDWhenIdle: Bool {
         canToggleHUD && pinnedHUD != .shown && !showsControls && !isPartnerScreenMain
-            && !stage.fills(.local) && !isZooming
+            && !stage.fills(.local) && !isZooming && !isMoreOpen
     }
 
     private var showsHUD: Bool { !canToggleHUD || !isHUDHidden }
