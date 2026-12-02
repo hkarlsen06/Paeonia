@@ -2,16 +2,23 @@
 
 `scripts/devices --help` lists the commands. This guide says when to use the devices and what to leave alone.
 
-The iPhone (Cold Harbor) is signed in as Ellinor and the iPad (Allentown) as Leif, the two partners of one couple on `api.paeonia.no`. Both show the app in Norwegian. The DevPhone 18 Pro (`devphone`) is a spare test iPhone. The tabs are "Oss" (Us), "Chatter" (Chats), "Spill" (Games), "Minner" (Memories) and "Deg" (You).
+The iPhone (Cold Harbor) is signed in as Ellinor and the iPad (Allentown) as Leif, the two partners of one couple on `api.paeonia.no`. Both show the app in Norwegian. The DevPhone 18 Pro (`devphone`) is a spare test phone. The tabs are "Oss" (Us), "Chatter" (Chats), "Spill" (Games), "Minner" (Memories) and "Deg" (You).
 
 Use a device for anything it shows better than a simulator: the real app with real data, iPad hardware, performance and smoothness, the camera, haptics, sound, widgets, pushes, background work, calls, screen sharing and Picture in Picture. The developer prefers a device for these (2026-11-17). If your change needs a device that `scripts/devices status` does not show, ask the developer to connect it and say what you will test. Calls need both. Keep developer scenarios and UI tests on the simulator, because they need fixture data.
 
 ## Rules
 
-- The iPhone is the developer's own phone. What you do on it is real. A call rings out loud and lands in Recents, and a message reaches the partner.
+On the iPhone and iPad:
+
+- They are the developer's own devices. What you do on them is real. A call rings out loud and lands in Recents, and a message reaches the partner.
 - Keep the app's data. Never uninstall the app, sign out, leave the couple or delete content you did not create. Content you create for a test is fine, and you remove it afterwards when the app lets you.
 - Install only builds that talk to `api.paeonia.no`. `install` refuses a local-backend build, because it would sign the partner out. When the developer agrees to one for a task, set `PAEONIA_DEVICES_ALLOW_LOCAL_BACKEND=1`, then reinstall a production build and sign the partner back in when you are done.
 - Change a device setting only when the test needs it, and set it back afterwards.
+
+The DevPhone is a test phone, used like a simulator. Install any build, including a local-backend one, and uninstall, reset, sign in and out and change settings as the test needs.
+
+On all three:
+
 - Run `scripts/devices release` when you are done. It restarts Paeonia, because an app that `agent-device` drove keeps showing extra controls until it restarts.
 - System UI, such as a system sheet, an alert or the call banner, is in no snapshot. Tap it by coordinates from a screenshot.
 - Save screenshots in `~/agent-shots/paeonia/<date>-<topic>/`, not `/tmp`. T3 loads each image you read from its path, so one under `/tmp` turns into "Image unavailable" once it is deleted, and Claude's Read hook refuses images under `/tmp`.

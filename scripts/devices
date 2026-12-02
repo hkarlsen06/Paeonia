@@ -63,6 +63,14 @@ name_of() {
   esac
 }
 
+# The developer's own iPhone and iPad, whose data is real.
+holds_real_data() {
+  case "$1" in
+    iphone | ipad) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # Paired devices on a cable or the network. devicectl's State column says
 # "connected" only while the device's tunnel is up, "available (paired)" while
 # it idles, and "unavailable" once the device is unplugged and off the network.
@@ -171,15 +179,18 @@ cmd_install() {
     fi
   done
   [[ -d "$app" ]] || { echo "devices: found no device build for $ROOT" >&2; exit 1; }
-  # The developer's devices are signed in to production. A build for a local
+  # The iPhone and iPad are signed in to production. A build for a local
   # backend (ios/local.xcconfig from scripts/local-backend) uses the development
   # Clerk instance, so installing it signs the partner on that device out.
-  local backend
+  local backend protected=()
   backend="$(/usr/libexec/PlistBuddy -c "Print PaeoniaConvexURL" "$app/Info.plist" 2>/dev/null || true)"
+  for device in "${targets[@]}"; do
+    holds_real_data "$device" && protected+=("$device")
+  done
   # PAEONIA_DEVICES_ALLOW_LOCAL_BACKEND=1 allows it when the developer agreed to it
   # for this task. Whoever installs it reinstalls a production build afterwards.
-  if [[ "$backend" != "$PRODUCTION_BACKEND" && "${PAEONIA_DEVICES_ALLOW_LOCAL_BACKEND:-}" != 1 ]]; then
-    echo "devices: this build talks to ${backend:-no backend}, not $PRODUCTION_BACKEND. The devices are signed in to production, so installing it would sign them out. Delete ios/local.xcconfig and build again, or test on a simulator. If the developer agreed to it for this task, set PAEONIA_DEVICES_ALLOW_LOCAL_BACKEND=1, and reinstall a production build when you are done." >&2
+  if [[ ${#protected[@]} -gt 0 && "$backend" != "$PRODUCTION_BACKEND" && "${PAEONIA_DEVICES_ALLOW_LOCAL_BACKEND:-}" != 1 ]]; then
+    echo "devices: this build talks to ${backend:-no backend}, not $PRODUCTION_BACKEND. Paeonia on ${protected[*]} is signed in to production, so installing it would sign the partner out. Run scripts/devices install devphone to put it on the test phone, or delete ios/local.xcconfig and build again. If the developer agreed to it for this task, set PAEONIA_DEVICES_ALLOW_LOCAL_BACKEND=1, and reinstall a production build when you are done." >&2
     exit 1
   fi
   for device in "${targets[@]}"; do
