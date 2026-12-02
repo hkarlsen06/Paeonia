@@ -12,9 +12,8 @@ import SwiftUI
 /// answers revealed the page shows what is there and says who it is waiting for, with
 /// no composer.
 ///
-/// The chat follows Tidex's friends chat: the same ExyteChat setup, row gestures
-/// (swipe to reply, swipe left for times, swipe right to go back), long-press menu
-/// with reactions, and a composer of its own. The rows come
+/// The chat has row gestures (swipe to reply, swipe left for times, swipe right to go
+/// back), a long-press menu with reactions, and a composer of its own. The rows come
 /// from a cached `ThreadChatProjection`, and ExyteChat redraws only rows whose content
 /// changed, so scrolling stays smooth.
 struct ThreadChatView: View {

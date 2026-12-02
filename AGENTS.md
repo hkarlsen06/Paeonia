@@ -1,5 +1,5 @@
 - Paeonia hasn't launched. Make breaking changes freely, update every caller in the same change, and write no backward-compatibility code: no support for old builds, aliases, dual reads or writes, migrations or backfills. Docs that say "production" or "release" mean the future App Store launch.
 - Other agents work in this repo at the same time. Work in your thread's T3 worktree (a thread on the project root moves with `t3_worktree_handoff` before its first edit), and touch only your own files and hunks.
 - I name screens the way users see them (Us, Chats, Games, You). `docs/implementation-map.md` maps them to code names.
-- Project setup mirrors Tidex (`~/repo/Tidex`). Ask me before adding a generated Xcode project, another build system or package manager, or a different deploy flow. The marketing site's SvelteKit stack is an agreed exception.
+- Project setup started from Tidex (`~/repo/Tidex`) and need not stay in sync with it. Ask me before adding a generated Xcode project, another build system or package manager, or a different deploy flow. The marketing site's SvelteKit stack is an agreed exception.
 - When I correct the same mistake twice, encode the fix as a check: a structure that makes it impossible, then a type, then a rule in `scripts/check-repo-rules.mjs` whose error names the fix. Prove the check fails on the past mistake.

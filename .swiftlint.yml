@@ -1,6 +1,6 @@
 # SwiftLint configuration for Paeonia.
 #
-# This mirrors Tidex's high-signal lint posture. Size warnings the code already had
+# The lint posture is high-signal. Size warnings the code already had
 # are recorded in the baseline, so lint shows only new ones. Rewrite it with
 # `swiftlint lint --quiet --write-baseline .swiftlint-baseline.json` from the repo root.
 # Other exceptions are marked inline with `swiftlint:disable` comments.

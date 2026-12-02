@@ -1,6 +1,6 @@
 # App Store Connect
 
-Paeonia uses the same ASC CLI workflow as Tidex. Metadata and screenshot commands print a read-only plan by default. Add `--apply` only when an upload is authorized. The helpers never upload a binary, submit for review or release the app.
+Metadata and screenshot commands print a read-only plan by default. Add `--apply` only when an upload is authorized. The helpers never upload a binary, submit for review or release the app.
 
 ## Setup
 
