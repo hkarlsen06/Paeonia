@@ -19,7 +19,6 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConvexHttpClient } from "convex/browser";
-import WebSocket from "ws";
 
 const ACCOUNTS = { first: "user_3KVUgELskLqEzQzJXz12wbkj2yS", second: "user_3KVV3oyVHCORVwIObVOjvLojmpe" };
 const subject = ACCOUNTS[process.env.PLAY_AS ?? "first"] ?? process.env.PLAY_AS;
@@ -169,8 +168,8 @@ async function joinRelay(role, onGame) {
   const hello = (needsCanvas) =>
     socket.send(JSON.stringify({ type: "hello", from: ownId, role, ...(needsCanvas ? { needsCanvas: true } : {}) }));
   const room = { socket, peers: 0, arrived: null };
-  socket.on("message", (raw) => {
-    const message = JSON.parse(raw.toString());
+  socket.addEventListener("message", ({ data }) => {
+    const message = JSON.parse(data);
     if (message.game === "exquisite_corpse") return onGame?.(message.message);
     switch (message.type) {
       case "welcome":
@@ -196,8 +195,8 @@ async function joinRelay(role, onGame) {
     }
   });
   await new Promise((resolve, reject) => {
-    socket.once("open", resolve);
-    socket.once("error", reject);
+    socket.addEventListener("open", resolve, { once: true });
+    socket.addEventListener("error", () => reject(new Error(`could not connect to ${ticket.url}`)), { once: true });
   });
   room.sendGame = (message) => socket.send(JSON.stringify({ game: "exquisite_corpse", message }));
   return room;
