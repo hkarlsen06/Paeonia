@@ -21,8 +21,8 @@ flashlight button does.
 --turn-button: the phone's hold differs from the call's, so the rotate-screen button (calls.turnWithPhone) is on
 screen, controls shown or hidden. Shown, it is on the center line of the flip button and the end button within
 0.5 pt, stacked above the flip button (or, with no flip button, above the call's buttons) with the same gap as the
-camera row has above the call's buttons. Hidden, it keeps that place, or falls under the photo button, in its
-column with the same gap, when a preview takes its place, and keeps 16 pt from everything else that stays.
+camera row has above the call's buttons. Hidden, it keeps that place, or falls beside the photo button, level
+with it and 16 pt from it, when a preview takes its place, and keeps 16 pt from everything else that stays.
 
 --controls: no two controls overlap (the top bar's buttons, the name and timer, the place beside the timer, the
 camera row, the call's buttons, the small camera and the person's own preview), and no place pill lies over any
@@ -60,6 +60,10 @@ CONTROLS = TOP_BUTTONS + (
     "calls.status")
 PICTURES = ("calls.video.local", "calls.video.partner", "calls.video.partner.other", "calls.video.local.other",
             "calls.video.partnerScreen")
+
+# The call's buttons, the camera row and the rotate-screen button, the columns a turned phone sees down its side.
+STACK = ("calls.mute", "calls.speaker", "calls.route", "calls.camera", "calls.together", "calls.end",
+         "calls.flashlight", "calls.zoom", "calls.flip", "calls.turnWithPhone")
 
 # What stays on screen while the controls are hidden.
 KEPT = ("calls.takePhoto", "calls.zoom", "calls.flashlight", "calls.flip", "presence.pill", "calls.turnWithPhone",
@@ -199,7 +203,7 @@ def check_controls(path, f, check, turned):
         check(not over, "no place pill lies over a picture" + (f", but over {', '.join(over)}" if over else ""))
 
 
-def check_corner(path, f, corner, check, turned):
+def check_corner(path, f, corner, check, turned, shown=True):
     """The own preview, or the inset in its main picture, is in `corner` as the person sees the screen."""
     width, height = screen_size(path)
     seen = lambda r: seen_rect(r, width, height, turned)
@@ -225,6 +229,10 @@ def check_corner(path, f, corner, check, turned):
     # is the side it stops at.
     beside = [seen(f[k]) for k in CONTROLS if k in f and k not in PICTURES
               and seen(f[k])["y"] < small["y"] + small["height"] and small["y"] < seen(f[k])["y"] + seen(f[k])["height"]]
+    # Shown, a turned phone's call buttons, camera row and rotate button are columns down the screen's side, which
+    # the preview keeps out of however far along them it is.
+    if turned and shown:
+        beside += [seen(f[k]) for k in STACK if k in f]
     if horizontal == "leading":
         edge = max([box["x"]] + [r["x"] + r["width"] for r in beside if r["x"] + r["width"] <= small["x"] + 1])
         side = small["x"] - edge
@@ -374,10 +382,10 @@ def check_hidden_turn_button(f, seen, photo, smalls, check):
         return
     mine = seen["calls.turnWithPhone"]
     at_place = end is not None and abs(center(button, True) - center(end, True)) <= 0.5 and button["y"] + button["height"] <= end["y"] - ROW_GAP + 1.0
-    under_photo = photo is not None and abs(center(mine, True) - center(photo, True)) <= 1.0 \
-        and abs(mine["y"] - (photo["y"] + photo["height"]) - ROW_GAP) <= 1.0
-    check(at_place or under_photo, "the rotate-screen button keeps its place above the call's buttons or falls "
-          "under the photo button")
+    beside_photo = photo is not None and abs(center(mine, False) - center(photo, False)) <= 1.0 \
+        and abs(photo["x"] - (mine["x"] + mine["width"]) - ROW_GAP) <= 1.0
+    check(at_place or beside_photo, "the rotate-screen button keeps its place above the call's buttons or falls "
+          "beside the photo button, level with it")
     near = [(k, gap(button, f[k])) for k in KEPT + tuple(smalls) if k != "calls.turnWithPhone" and k in f]
     bad = [f"{k} at {d:.1f}" for k, d in near if d < CLEARANCE - 0.25]
     check(not bad, "the rotate-screen button is 16 pt from what else stays" + (f", but {'; '.join(bad)}" if bad else ""))
@@ -488,7 +496,7 @@ def main():
         if controls:
             check_controls(path, f, check, turned)
         if corner:
-            check_corner(path, f, corner, check, turned)
+            check_corner(path, f, corner, check, turned, shown=not hidden)
         if hidden:
             check_hidden(path, f, check, turned, turn_button)
         elif flip is None:

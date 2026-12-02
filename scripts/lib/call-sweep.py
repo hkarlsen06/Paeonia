@@ -368,9 +368,10 @@ def main():
     parser.add_argument("--quick", action="store_true")
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--settle", type=float, default=0.3)
+    parser.add_argument("--out", help="the output folder, for sweeps that run side by side")
     args = parser.parse_args()
     cases = args.case or (pairwise() if args.quick else full_matrix())
-    out = os.path.expanduser(f"~/agent-shots/paeonia/{datetime.date.today()}-sweep")
+    out = os.path.expanduser(args.out or f"~/agent-shots/paeonia/{datetime.date.today()}-sweep")
     os.makedirs(out, exist_ok=True)
     failures = []
 

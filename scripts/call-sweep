@@ -2,16 +2,18 @@
 # Walks every combination of the call screen (the call-sweep scenario) on one simulator and checks each with
 # scripts/call-frames and the sweep's own predicates. Run it after any change to the call screen.
 #
-#   AD=<agent-device command from device_open> scripts/call-sweep [--quick] [--case <id>]... [--settle <s>] [--no-build]
+#   AD=<agent-device command from device_open> scripts/call-sweep [--quick] [--case <id>]... [--settle <s>] [--out <folder>] [--no-build]
 #
-# A case is <own>.<partner>.<hold>.<controls>.<place> (DeveloperCallSweepCase): each camera off, front, back,
-# both-back or both-front, the phone upright, left or right, the controls shown or hidden, a place or none.
-# The full matrix is 300 cases; --quick is a smaller set that holds every pair of axis values. In each case it
+# A case is <own>.<partner>.<hold>.<controls>.<extra> (DeveloperCallSweepCase): each camera off, front, back,
+# both-back or both-front, the phone upright, left or right, the controls shown or hidden, and the partner's place,
+# nothing, or the rotate-screen button, which a case with a video pins as the phone held other than the call is.
+# The full matrix is 450 cases; --quick is a smaller set that holds every pair of axis values. In each case it
 # throws the preview or inset to each corner and taps it, and checks the screen after the tap too.
 #
 # Hold the simulator first: SIM="$(scripts/lock acquire simulator)", open it with the Device panel's
 # device_open, and pass the agent-device command it returns as AD. The app launches once; the scenario
-# switches case live. Output goes to ~/agent-shots/paeonia/<date>-sweep/: a folder per case, one contact sheet
+# switches case live. Output goes to ~/agent-shots/paeonia/<date>-sweep/ (--out: another folder, for two sweeps at
+# once): a folder per case, one contact sheet
 # per pair of axes, and failures.txt. Exits 1 with each failing case and predicate.
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
