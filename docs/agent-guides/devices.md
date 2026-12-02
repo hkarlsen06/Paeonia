@@ -20,6 +20,7 @@ The DevPhone is a test phone, used like a simulator. Install any build, includin
 On all three:
 
 - Run `scripts/devices release` when you are done. It restarts Paeonia, because an app that `agent-device` drove keeps showing extra controls until it restarts.
+- `agent-device` cannot wake a locked screen, so a command on a locked device stops at once. Ask the developer to unlock it.
 - System UI, such as a system sheet, an alert or the call banner, is in no snapshot. Tap it by coordinates from a screenshot.
 - Save screenshots in `~/agent-shots/paeonia/<date>-<topic>/`, not `/tmp`. T3 loads each image you read from its path, so one under `/tmp` turns into "Image unavailable" once it is deleted, and Claude's Read hook refuses images under `/tmp`.
 

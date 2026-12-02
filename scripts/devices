@@ -203,6 +203,21 @@ cmd_install() {
   done
 }
 
+# Advisory: a failed devicectl call or unreadable JSON counts as not locked.
+is_locked() {
+  local dir locked=1
+  dir="$(mktemp -d)"
+  xcrun devicectl device info lockState --device "$1" -q -j - >"$dir/lock" 2>/dev/null &
+  xcrun devicectl device info displays --device "$1" -q -j - >"$dir/displays" 2>/dev/null &
+  wait
+  python3 -I -c 'import json, sys
+lock = json.load(open(sys.argv[1]))["result"]
+displays = json.load(open(sys.argv[2]))["result"]
+sys.exit(not (lock["passcodeRequired"] is True and displays["backlightState"] == "off"))' "$dir/lock" "$dir/displays" 2>/dev/null && locked=0
+  rm -rf "$dir"
+  return "$locked"
+}
+
 cmd_drive() {
   local device="$1"
   shift
@@ -210,6 +225,11 @@ cmd_drive() {
   udid="$(udid_of "$device")"
   [[ $# -gt 0 ]] || usage
   require_connected "$device"
+  if is_locked "$udid"; then
+    echo "devices: $device's screen is off behind a passcode, and agent-device cannot wake it. Ask the developer to unlock it." >&2
+    [[ "$device" != devphone ]] || echo "devices: The test phone needs no passcode. Remove it in Settings > Face ID & Passcode, so the phone no longer locks." >&2
+    exit 1
+  fi
   take_lock "$device"
   if [[ "$1" == open ]]; then
     agent_device "$@" --udid "$udid" --session "$device"
