@@ -206,6 +206,7 @@ None of these has run:
 - A camera the partner shows small: 640x480 while they play with the bubble or watch Picture in Picture, 1080p again as they open the full call screen and how long it takes to look sharp, and no restart for a look away shorter than ten seconds. With both cameras on, the pair's small multi-camera formats and that both lanes restart together.
 - The square front camera with turned phones: each phone's picture filling the other's screen upright and turned, alone and beside the back camera.
 - A share from a phone lying on its side while its face decides: the partner's share turning by itself with no button.
+- VoiceOver on the call screen's name block, voice and video: whether the place beside the call's time still opens where the partner is, because the block reads as one element. If it doesn't, give that element the place as an action.
 
 ## Open questions
 
