@@ -136,9 +136,8 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     var bothBlock: CallBothCamerasBlock?
     /// What each camera that runs may send.
     var limits: CallVideoLimits
-    /// Each camera captures the format nearest 640x480 in its full size's shape: in sleep mode, and for a
-    /// lone camera beside a shared screen and while the partner shows the cameras small and this person
-    /// doesn't show their own big. A pair keeps its format
+    /// Each camera captures the format nearest 640x480 in its full size's shape: in sleep mode, and while the
+    /// partner shows the cameras small and this person doesn't show their own big, which a share ignores. A pair keeps its format
     /// whatever the size, because restarting both cameras freezes them for 1 to 4 s, so its limits
     /// alone follow the size.
     var capturesSmall: Bool
@@ -195,10 +194,12 @@ nonisolated enum CallCameraPolicy {
         )
     }
 
-    /// A share keeps the cameras small however either phone shows them, because the screen comes
-    /// first. Otherwise they are large while either phone shows them large.
+    /// The cameras are large while either phone shows them large. During a share only the partner's
+    /// counts: the screen comes first, so the person's own big picture doesn't make them sharp, but the
+    /// partner who makes this person's face their big video sees it sharp. The screen keeps its priority
+    /// on the network (`CallCodecs.limitScreen`).
     private static func shown(_ conditions: CallCameraConditions) -> CallShownSize {
-        if conditions.isSharingScreen { return .small }
+        if conditions.isSharingScreen { return conditions.shownByPartner }
         return conditions.shownHere == .large ? .large : conditions.shownByPartner
     }
 

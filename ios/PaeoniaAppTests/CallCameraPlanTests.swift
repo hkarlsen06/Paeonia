@@ -26,15 +26,18 @@ struct CallCameraPlanTests {
         }
         #expect(!ownBig.capturesSmall, "the person's own big picture stays sharp")
         #expect(ownBig.limits == CallVideoLimits(heat: .normal, shown: .large))
-        let smallAnyway: [(inout CallCameraConditions) -> Void] = [
-            { $0.isSharingScreen = true }, { $0.isSleepModeOn = true },
-        ]
-        for change in smallAnyway {
-            #expect(Self.plan(.single(.front)) {
-                $0.shownHere = .large
-                change(&$0)
-            }.capturesSmall, "a share and sleep mode capture small however either phone shows the camera")
-        }
+        #expect(Self.plan(.single(.front)) {
+            $0.shownHere = .large
+            $0.isSleepModeOn = true
+        }.capturesSmall, "sleep mode captures small however either phone shows the camera")
+        #expect(Self.plan(.single(.front)) {
+            $0.shownByPartner = .small
+            $0.shownHere = .large
+            $0.isSharingScreen = true
+        }.capturesSmall, "a share ignores the person's own big picture")
+        let partnerBigDuringShare = Self.plan(.single(.front)) { $0.isSharingScreen = true }
+        #expect(!partnerBigDuringShare.capturesSmall, "the partner who makes the face their big video sees it sharp")
+        #expect(partnerBigDuringShare.limits == CallVideoLimits(heat: .normal, shown: .large))
     }
 
     /// Restarting both cameras froze them for 1 to 4 s at each look at another app (CallStats, 2026-12-01).
