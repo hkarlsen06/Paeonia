@@ -143,6 +143,9 @@ nonisolated struct CallMachine: Equatable, Sendable {
     private(set) var isSleeping = false
     /// When sleep mode's timer ends the call. Nil without a timer.
     private var sleepEndsAt: Date?
+    /// The call ended after the two of them talked on it, so the questions after a call may ask.
+    /// A declined, canceled or unanswered ring never talked.
+    private(set) var didTalk = false
 
     /// An outgoing call, before `start_call` returns.
     static func outgoing(
@@ -456,6 +459,7 @@ nonisolated struct CallMachine: Equatable, Sendable {
         case .active, .reconnecting: true
         default: false
         }
+        didTalk = hasTalked
         // The person goes on talking on their other device, so nothing here sounds like an end. In
         // sleep mode no end makes a sound, because someone may be asleep.
         let goodbye: CallGoodbye? = hasTalked && hasAudio && reason != .movedElsewhere && !isSleeping

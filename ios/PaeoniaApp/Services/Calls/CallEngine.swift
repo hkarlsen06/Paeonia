@@ -339,9 +339,11 @@ final class CallEngine {
         }
         scheduleClear(of: run)
         refreshCallContext()
-        // Only a call the two of them talked on ends as hung up. It asks one question at most,
-        // the partner's card in Contacts first and then Siri.
-        if reason == .hungUp, !PartnerContact.shared.offerAfterCall() { SiriCallPermission.askAfterCall() }
+        // Only a call the two of them talked on and hung up asks, not a declined or canceled ring. It asks one
+        // question at most, the partner's card in Contacts first and then Siri.
+        if reason == .hungUp, run.machine.didTalk, !PartnerContact.shared.offerAfterCall() {
+            SiriCallPermission.askAfterCall()
+        }
     }
 }
 
@@ -407,8 +409,8 @@ extension CallEngine {
 
     /// Hangs up while iOS closes the app. Nothing runs once `applicationWillTerminate` returns, so
     /// this keeps the main run loop going until the server has heard, which `endForLeaving`
-    /// limits to `leavingTimeout`. Without it the partner's phone shows "Reconnecting" for 30
-    /// seconds before the call ends.
+    /// limits to `leavingTimeout`. Without it the partner's phone shows "Reconnecting" for a minute
+    /// (`CallMachine.reconnectTimeout`) before the call ends.
     func endBeforeTermination() {
         guard let run, !run.isFinished else { return }
         var hasEnded = false

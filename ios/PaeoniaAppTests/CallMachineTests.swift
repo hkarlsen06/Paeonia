@@ -236,6 +236,23 @@ struct CallMachineTests {
         #expect(unregistered.reduce(.hangUp, now: start) == [.finish(.hungUp, server: nil)])
     }
 
+    @Test func onlyACallThatConnectedEndsHavingTalked() {
+        var declined = incoming()
+        _ = declined.reduce(.hangUp, now: start)
+        #expect(!declined.didTalk)
+
+        var canceled = outgoing()
+        _ = canceled.reduce(started(.ringing), now: start)
+        _ = canceled.reduce(.hangUp, now: start + 3)
+        #expect(!canceled.didTalk)
+
+        var talked = incoming()
+        _ = talked.reduce(.answered(devicesVersion: 2), now: start)
+        _ = talked.reduce(.connected, now: start + 1)
+        _ = talked.reduce(.hangUp, now: start + 60)
+        #expect(talked.didTalk)
+    }
+
     @Test func aStartWithoutAnAnswerStillEndsTheCallOnTheServer() {
         // A refusal means the server has no call, but a lost answer may hide one that rings.
         var refused = outgoing()
