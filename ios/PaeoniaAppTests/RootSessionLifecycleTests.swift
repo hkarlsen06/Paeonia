@@ -105,7 +105,7 @@ struct RootSessionLifecycleTests {
     }
 
     /// The start date picked on the welcome flow goes into the outbox for the person who
-    /// signs in, once, and the next signed-out screen after a sign-out is sign-in for returning.
+    /// signs in, once, and signing out goes back to welcome.
     @Test func aStartDatePickedBeforeSignInIsQueuedForWhoeverSignsIn() async throws {
         let pending = InMemoryPendingSyncOperationRepository()
         let welcome = WelcomeFlowModel(
@@ -134,7 +134,7 @@ struct RootSessionLifecycleTests {
         #expect(payload.startedOn == "2024-02-29")
 
         await viewModel.signOut()
-        #expect(welcome.step == .signIn(.returning))
+        #expect(welcome.step == .welcome)
     }
 
     /// A start date that could not be queued for the person who signed in stays on the

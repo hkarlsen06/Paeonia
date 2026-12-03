@@ -27,12 +27,11 @@ struct WelcomeCarriedDoodle: Codable, Equatable {
 }
 
 /// What the signed-out flow keeps on this phone between launches: the start date picked
-/// before an account exists, whether anyone signed in here before, the made-up ID the
+/// before an account exists, the made-up ID the
 /// unsent welcome drawing is kept under, a welcome doodle that has not reached the
 /// drawing screen yet, and the steps that follow profile setup for a new account.
 protocol WelcomeFlowStoring: AnyObject {
     var startDate: PairingStartDate? { get set }
-    var hasSignedInBefore: Bool { get set }
     /// Stands in for the person and the couple in the drawing draft key, since neither
     /// exists before sign-in. Random, and never sent anywhere.
     var drawingDraftID: UUID? { get set }
@@ -46,7 +45,6 @@ protocol WelcomeFlowStoring: AnyObject {
 final class UserDefaultsWelcomeFlowStore: WelcomeFlowStoring {
     private let defaults: UserDefaults
     private let startDateKey = "paeonia.welcome.startDate"
-    private let signedInKey = "paeonia.welcome.hasSignedInBefore"
     private let drawingDraftIDKey = "paeonia.welcome.drawingDraftID"
     private let carriedDoodleKey = "paeonia.welcome.carriedDoodle"
     private let inviterSetupKey = "paeonia.welcome.inviterSetup"
@@ -58,11 +56,6 @@ final class UserDefaultsWelcomeFlowStore: WelcomeFlowStoring {
     var startDate: PairingStartDate? {
         get { defaults.string(forKey: startDateKey).flatMap { try? PairingStartDate(rawValue: $0) } }
         set { defaults.set(newValue?.rawValue, forKey: startDateKey) }
-    }
-
-    var hasSignedInBefore: Bool {
-        get { defaults.bool(forKey: signedInKey) }
-        set { defaults.set(newValue, forKey: signedInKey) }
     }
 
     var drawingDraftID: UUID? {
@@ -91,7 +84,6 @@ final class UserDefaultsWelcomeFlowStore: WelcomeFlowStoring {
 
 final class InMemoryWelcomeFlowStore: WelcomeFlowStoring {
     var startDate: PairingStartDate?
-    var hasSignedInBefore = false
     var drawingDraftID: UUID?
     var carriedDoodle: WelcomeCarriedDoodle?
     var inviterSetup: InviterSetupProgress?

@@ -131,7 +131,6 @@ extension RootViewModel {
     func removeDeletedAccount() async {
         isWorking = true
         defer { isWorking = false }
-        welcomeFlow.accountDeleted()
         welcomeFlow.sessionEnded()
         if let owner = deviceOwnerStore.ownerUserID, let ownerUserID = UUID(uuidString: owner) {
             await purgeLocalData(of: ownerUserID)
@@ -195,8 +194,6 @@ extension RootViewModel {
                 appleAuthorizationCode: appleAuthorizationCode
             )
             requiresManualAppleRevocation = outcome == .manualAppleRevocationRequired
-            // The account is gone, so the next person starts at welcome.
-            welcomeFlow.accountDeleted()
             await endSession(purgingLocalData: true)
         } catch {
             route = previousRoute

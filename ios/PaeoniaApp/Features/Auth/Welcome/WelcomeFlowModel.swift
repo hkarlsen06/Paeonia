@@ -83,9 +83,8 @@ final class WelcomeFlowModel {
         self.rasterizer = rasterizer
         self.startDateQueue = startDateQueue
         self.drawingDrafts = drawingDrafts
-        // Someone who signed in on this phone before gets sign-in for returning. A saved
-        // invite code moves on to sign-in for joining (`inviteCodeSaved`).
-        step = store.hasSignedInBefore ? .signIn(.returning) : .welcome
+        // A saved invite code moves on to sign-in for joining (`inviteCodeSaved`).
+        step = .welcome
         inviterSetup = store.inviterSetup
     }
 
@@ -279,7 +278,6 @@ final class WelcomeFlowModel {
     /// Also removes the unsent welcome drawing, which no screen can reach once someone
     /// is signed in.
     func sessionStarted(ownerUserID: String) async {
-        store.hasSignedInBefore = true
         if case .signIn(.start) = step {
             startInviterSetup(for: ownerUserID)
         }
@@ -296,20 +294,14 @@ final class WelcomeFlowModel {
         }
     }
 
-    /// The account was deleted, so the next person starts at welcome.
-    func accountDeleted() {
-        store.hasSignedInBefore = false
-    }
-
-    /// The session ended, just before the signed-out flow shows again: sign-in for
-    /// returning after a sign-out, welcome after an account deletion. A start date or
-    /// first drawing that could not be handed to that account is dropped, so it never
+    /// The session ended, just before the signed-out flow shows again at welcome. A start
+    /// date or first drawing that could not be handed to that account is dropped, so it never
     /// reaches whoever signs in next.
     func sessionEnded() {
         store.startDate = nil
         inviterSetup = nil
         forgetDrawing()
-        step = store.hasSignedInBefore ? .signIn(.returning) : .welcome
+        step = .welcome
     }
 
     /// Puts the sent first drawing on the widget's canvas with the first-day marker, so
