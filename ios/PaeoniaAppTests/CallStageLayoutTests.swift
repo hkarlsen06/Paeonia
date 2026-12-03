@@ -134,6 +134,26 @@ struct CallStageLayoutTests {
         #expect(abs(over.inset.maxY - (over.pill.minY - CallOverlayChrome.clearance)) < 0.5)
     }
 
+    /// Turned, Robin's two cameras side by side leave a gap between them for the pill, as two videos do.
+    @Test func turnedTheGapBetweenRobinsTwoCamerasIsTheSeam() throws {
+        let session = Self.partnerSendsBoth()
+        let stage = CallStage(main: .partner, previews: [.local])
+        let turn = CallTurn.left
+        let seen = turn.asSeen(Self.phone.size)
+        let seam = try #require(CallStageLayout.seam(stage, session: session, seen: seen, held: turn))
+        let layout = CallStageLayout(
+            stage: stage, session: session, in: Self.phone, chrome: .shown(on: Self.phone.size), corner: .initial,
+            turn: turn, sharedScreen: .fitted)
+        let spans = try [CallStageVideo.partner(.first), .partner(.second)].map { video in
+            let tile = try #require(layout.videos[video])
+            let x = turn.asSeen(CGPoint(x: tile.center.x - Self.phone.midX, y: tile.center.y - Self.phone.midY)).x
+                + seen.width / 2
+            return (x - tile.size.width / 2)...(x + tile.size.width / 2)
+        }.sorted { $0.lowerBound < $1.lowerBound }
+
+        #expect(abs(seam - (spans[0].upperBound + spans[1].lowerBound) / 2) < 0.5)
+    }
+
     /// A preview of this person's two cameras shows the main one alone, as FaceTime's own preview does.
     @Test func aPreviewOfBothCamerasShowsTheMainCameraAlone() {
         var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))

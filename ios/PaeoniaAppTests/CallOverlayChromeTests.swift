@@ -15,7 +15,7 @@ struct CallOverlayChromeTests {
 
     private static func chrome(
         _ phone: CGSize, turn: CallTurn, fallen: Bool, back: Bool = true, pill: CGFloat? = nil, notice: CGFloat? = nil,
-        tuck: CallPreviewCorner? = nil
+        tuck: CallPreviewCorner? = nil, seam: CGFloat? = nil
     ) -> CallOverlayChrome {
         CallOverlayChrome(.init(
             display: phone, safeArea: EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0), turn: turn,
@@ -24,7 +24,7 @@ struct CallOverlayChromeTests {
             callButtons: CGSize(width: min(phone.width - 42, 430), height: 82),
             cameraRow: .init(torch: back, zoom: back), photo: true, keepsCameraGroup: back, turnButton: true,
             sharedScreenTurnButton: true, pill: pill.map { CGSize(width: $0, height: 28) },
-            notices: notice.map { [CGSize(width: $0, height: 38)] } ?? [],
+            notices: notice.map { [CGSize(width: $0, height: 38)] } ?? [], seam: seam,
             tuck: tuck.map { CallOverlayChrome.Tuck(corner: $0, column: CGSize(width: 94, height: 168)) }))
     }
 
@@ -144,6 +144,17 @@ struct CallOverlayChromeTests {
             let rotate = try #require(chrome.rect(.turnButton))
             #expect(chrome.rect(.sharedScreenTurnButton) == rotate.offsetBy(dx: 0, dy: -52))
         }
+    }
+
+    /// Turned with the controls hidden, the pill centers on the gap between two pictures side by side, whether or not
+    /// the camera group stays.
+    @Test(arguments: [false, true])
+    func theHiddenPillCentersOnTheGapBetweenThePictures(back: Bool) throws {
+        let phone = CGSize(width: 402, height: 874)
+        let chrome = Self.chrome(phone, turn: .left, fallen: true, back: back, pill: 120, seam: 386.7)
+        let pill = try #require(chrome.rect(.pill))
+
+        #expect(abs(pill.midX - 386.7) < 0.5)
     }
 
     /// A preview rests only on what is under its own span: a lone flip button in the middle of the row leaves a
