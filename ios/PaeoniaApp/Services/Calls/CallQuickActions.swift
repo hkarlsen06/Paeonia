@@ -46,7 +46,7 @@ enum CallQuickActions {
             ),
             UIApplicationShortcutItem(
                 type: videoType,
-                localizedTitle: String(localized: .callsQuickActionVideoCall),
+                localizedTitle: String(localized: .callsQuickActionVideoCall(partnerName)),
                 localizedSubtitle: nil,
                 icon: UIApplicationShortcutIcon(systemImageName: "video.fill")
             ),

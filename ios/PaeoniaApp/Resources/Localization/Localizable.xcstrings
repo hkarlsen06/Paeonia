@@ -7076,19 +7076,19 @@
       }
     },
     "calls.night.menuAskAt" : {
-      "comment" : "Call menu item at night where the partner is. Asks the partner to talk, and the ask alerts them at the next good time. %@ is that time on the caller's clock, such as 07:00.",
+      "comment" : "Call menu item at night where the partner is, under a header with the partner's time. Asks the partner to talk, and the ask alerts them at the next good time. %@ is that time on the caller's own clock, such as 16:00, so the label says it is the caller's time.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask to talk at %@"
+            "value" : "Ask to talk at %@ your time"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Spør om å prate kl. %@"
+            "value" : "Spør om å prate kl. %@ din tid"
           }
         }
       }
@@ -8048,19 +8048,19 @@
       }
     },
     "calls.quickAction.videoCall" : {
-      "comment" : "Home Screen quick action on Paeonia's app icon that starts a video call to the partner.",
+      "comment" : "Home Screen quick action on Paeonia's app icon that starts a video call to the partner. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Video call"
+            "value" : "Video call %@"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Videosamtale"
+            "value" : "Videosamtale med %@"
           }
         }
       }
@@ -8084,7 +8084,7 @@
       }
     },
     "calls.ready.rejoin" : {
-      "comment" : "Green button on the ready-to-call screen when a call with the partner is already waiting to be rejoined.",
+      "comment" : "Green button on the ready-to-call screen when a call with the partner is already waiting to be rejoined. Use the same verb as the rejoin pill's label (calls.rejoin.call).",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -8096,7 +8096,7 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bli med"
+            "value" : "Bli med igjen"
           }
         }
       }
