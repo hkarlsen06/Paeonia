@@ -166,8 +166,6 @@ struct DrawingFlightStage<Steps: View, Canvas: View>: View {
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
-            // Keeps the full-screen reader, empty while no drawing flies, out of the accessibility tree.
-            .accessibilityHidden(true)
         }
         .task(id: isCanvasOpen) {
             if isCanvasOpen {
