@@ -66,8 +66,8 @@ extension CallEngine {
         guard center.session?.isPartnerSharingScreen != isOn else { return }
         center.session?.isPartnerSharingScreen = isOn
         // The partner's phone sends its last frame again every second while their screen is still,
-        // so frames that stop mean the stream stalled.
-        partnerScreen.watchForStalls(isOn)
+        // so frames that stop for longer mean the stream stalled.
+        partnerScreen.watchForStalls(isOn, shortestStall: CallFrameGaps.stillScreenMinStall)
         updatePictureInPicture()
         if !isOn {
             // The next share may have another shape, and must not open on this one's last frame.

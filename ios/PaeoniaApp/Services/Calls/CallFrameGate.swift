@@ -5,8 +5,10 @@
 /// ScreenCaptureKit sends up to 60 a second on iOS, at uneven times, and WebRTC would only drop the
 /// extra ones after it took them in, so they stop here. A screen that stands still sends no
 /// frames, and the encoder can only repair a lost frame with a new one, so while sharing the last
-/// frame goes again every second until the screen changes. Everything runs on `queue`.
+/// frame goes again `resendGap` after each send until the screen changes. Everything runs on `queue`.
 nonisolated final class CallFrameGate: @unchecked Sendable {
+    static let resendGap: DispatchTimeInterval = .seconds(1)
+
     let queue: DispatchQueue
     private let source: LKRTCVideoSource
     private let capturer: LKRTCVideoCapturer
@@ -38,8 +40,8 @@ nonisolated final class CallFrameGate: @unchecked Sendable {
     func startResending() {
         queue.async { [self] in
             let timer = DispatchSource.makeTimerSource(queue: queue)
-            timer.schedule(deadline: .now() + 1, repeating: 1)
-            timer.setEventHandler { [weak self] in self?.resendIfStill() }
+            timer.schedule(deadline: .now() + Self.resendGap, repeating: Self.resendGap)
+            timer.setEventHandler { [weak self] in self?.send() }
             timer.resume()
             resendTimer?.cancel()
             resendTimer = timer
@@ -67,14 +69,11 @@ nonisolated final class CallFrameGate: @unchecked Sendable {
         }
     }
 
-    private func resendIfStill() {
-        guard ContinuousClock.now - lastSent >= .seconds(1) else { return }
-        send()
-    }
-
     private func send() {
         guard let newest else { return }
         lastSent = .now
+        // Each send starts the wait over, so a still screen resends exactly `resendGap` after its last frame.
+        resendTimer?.schedule(deadline: .now() + Self.resendGap, repeating: Self.resendGap)
         // Stamped as it goes, so the frames' times are as far apart as WebRTC gets them. WebRTC
         // limits the frame rate by these times, and the time a frame came would put a frame that
         // waited for the gap closer to the one before it.

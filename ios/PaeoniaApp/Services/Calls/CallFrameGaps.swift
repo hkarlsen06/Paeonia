@@ -8,11 +8,20 @@ import Foundation
 /// counter more than a blur on screen.
 nonisolated struct CallFrameGaps {
     static let minStall: TimeInterval = 1
+    /// A still shared screen sends its last frame again every `CallFrameGate.resendGap`, so its gaps
+    /// count from twice that, and a resend a little late on the network never blurs a screen that stood still.
+    static let stillScreenMinStall: TimeInterval = 2
     static let maxStall: TimeInterval = 3
     static let averagedFrames = 30
 
+    /// The shortest gap that counts, `minStall` or `stillScreenMinStall`.
+    private let shortestStall: TimeInterval
     private var lastFrame: TimeInterval?
     private var intervals: [TimeInterval] = []
+
+    init(shortestStall: TimeInterval = Self.minStall) {
+        self.shortestStall = shortestStall
+    }
 
     mutating func frameArrived(at time: TimeInterval) {
         if let lastFrame {
@@ -31,8 +40,8 @@ nonisolated struct CallFrameGaps {
     }
 
     private var threshold: TimeInterval {
-        guard !intervals.isEmpty else { return Self.minStall }
+        guard !intervals.isEmpty else { return shortestStall }
         let average = intervals.reduce(0, +) / Double(intervals.count)
-        return min(max(3 * average, Self.minStall), Self.maxStall)
+        return min(max(3 * average, shortestStall), Self.maxStall)
     }
 }

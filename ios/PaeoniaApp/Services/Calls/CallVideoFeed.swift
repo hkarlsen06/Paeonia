@@ -204,13 +204,14 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
     }
 
     /// Watches for frames that stop coming, such as while the partner's camera is on. Each start
-    /// waits for a first frame, so a camera that is still starting does not count as stalled.
+    /// waits for a first frame, so a camera that is still starting does not count as stalled. A gap counts
+    /// from `shortestStall` (`CallFrameGaps`).
     @MainActor
-    func watchForStalls(_ isOn: Bool) {
+    func watchForStalls(_ isOn: Bool, shortestStall: TimeInterval = CallFrameGaps.minStall) {
         guard isOn != (stallWatch != nil) else { return }
         stallWatch?.cancel()
         stallWatch = nil
-        gaps = CallFrameGaps()
+        gaps = CallFrameGaps(shortestStall: shortestStall)
         setStalled(false)
         guard isOn else { return }
         stallWatch = Task { [weak self] in
