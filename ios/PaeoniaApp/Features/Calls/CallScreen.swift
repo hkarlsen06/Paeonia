@@ -674,6 +674,7 @@ extension CallScreen {
             openTogether: openTogether, dismissTogether: dismissTogether, measured: { measured.notices = $0 })
             // A touch on a notice, such as Stop or Not now, starts the controls' wait to hide over.
             .simultaneousGesture(TapGesture().onEnded { hudTouches += 1 })
+            .environment(\.callNoticeMaxWidth, width)
             .frame(width: width, alignment: .top)
             .fixedSize(horizontal: false, vertical: true)
             .modifier(CallChromePlacement(

@@ -129,8 +129,10 @@ private struct CallNoticeFrames: PreferenceKey {
 }
 
 private extension View {
+    /// Each notice is as wide as its words, up to the room it has (`CallNoticeWidth`), and says where it is.
     func callNoticeFrame() -> some View {
-        background {
+        modifier(CallNoticeWidth())
+        .background {
             GeometryReader { proxy in
                 Color.clear.preference(
                     key: CallNoticeFrames.self, value: [proxy.frame(in: .named(CallNoticeFrames.space))])
@@ -147,32 +149,15 @@ private struct CallSharingNotice: View {
     let stop: () -> Void
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            Image(systemName: "record.circle")
-                .foregroundStyle(.paeoniaError)
-                .accessibilityHidden(true)
-            Text(isMuted ? .callsSharingScreenMuted : .callsSharingScreen)
-                .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaTextPrimary)
-            Button(action: stop) {
-                Text(.callsSharingStop)
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextInverse)
-                    .padding(.horizontal, PaeoniaSpacing.space12)
-                    .padding(.vertical, PaeoniaSpacing.space4)
-                    .background(.paeoniaTextPrimary, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(.callsSharingStopAccessibilityLabel))
-            .accessibilityIdentifier("calls.sharing.stop")
+        CallNoticeRow {
+            CallNoticeMessage(
+                text: isMuted ? .callsSharingScreenMuted : .callsSharingScreen, symbol: "record.circle",
+                tint: .paeoniaError)
+        } actions: {
+            CallNoticeButton(title: .callsSharingStop, action: stop)
+                .accessibilityLabel(Text(.callsSharingStopAccessibilityLabel))
+                .accessibilityIdentifier("calls.sharing.stop")
         }
-        .padding(.leading, PaeoniaSpacing.space12)
-        .padding(.trailing, PaeoniaSpacing.space8)
-        .padding(.vertical, PaeoniaSpacing.space8)
-        .fixedSize()
-        .paeoniaGlassEffect(.regular.interactive(), in: Capsule())
-        .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
-        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("calls.sharing")
     }
 }
@@ -186,41 +171,14 @@ private struct CallCameraOffNotice: View {
     let dismiss: () -> Void
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            Image(systemName: symbol)
-                .foregroundStyle(tint)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaTextPrimary)
-            Button(action: turnOff) {
-                Text(.callsCameraOffTurnOff)
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextInverse)
-                    .padding(.horizontal, PaeoniaSpacing.space12)
-                    .padding(.vertical, PaeoniaSpacing.space4)
-                    .background(.paeoniaTextPrimary, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("calls.cameraOff.turnOff")
-            Button(action: dismiss) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .frame(width: 36)
-                    .frame(maxHeight: .infinity)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(.callsCameraOffNotNow))
-            .accessibilityIdentifier("calls.cameraOff.notNow")
+        CallNoticeRow {
+            CallNoticeMessage(text: text, symbol: symbol, tint: tint)
+        } actions: {
+            CallNoticeButton(title: .callsCameraOffTurnOff, action: turnOff)
+                .accessibilityIdentifier("calls.cameraOff.turnOff")
+            CallNoticeDismiss(label: .callsCameraOffNotNow, action: dismiss)
+                .accessibilityIdentifier("calls.cameraOff.notNow")
         }
-        .padding(.leading, PaeoniaSpacing.space12)
-        .padding(.vertical, PaeoniaSpacing.space8)
-        .fixedSize()
-        .paeoniaGlassEffect(.regular.interactive(), in: Capsule())
-        .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
-        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("calls.cameraOff")
     }
 
@@ -293,8 +251,9 @@ struct CallNoticeLine: View {
         .foregroundStyle(.paeoniaTextPrimary)
         .padding(.horizontal, PaeoniaSpacing.space12)
         .padding(.vertical, PaeoniaSpacing.space8)
-        .fixedSize()
-        .paeoniaGlassEffect(.regular, in: Capsule())
+        // Wraps at the notice's width (`CallNoticeWidth`), so a long line stays on screen.
+        .fixedSize(horizontal: false, vertical: true)
+        .paeoniaGlassEffect(.regular, in: .rect(cornerRadius: 22))
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(identifier)
     }
@@ -331,35 +290,26 @@ private struct CallPhotoTakenNotice: View {
     let open: () -> Void
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            if let thumbnail {
-                Image(uiImage: thumbnail)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 36, height: 36)
-                    .clipShape(.rect(cornerRadius: PaeoniaRadius.radius8))
-                    .accessibilityHidden(true)
-            }
-            Text(.callsPhotoSaved)
-                .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaTextPrimary)
-            Button(action: open) {
-                Text(.callsPhotoOpen)
+        CallNoticeRow(cornerRadius: PaeoniaRadius.radius16) {
+            HStack(spacing: PaeoniaSpacing.space8) {
+                if let thumbnail {
+                    Image(uiImage: thumbnail)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 36, height: 36)
+                        .clipShape(.rect(cornerRadius: PaeoniaRadius.radius8))
+                        .accessibilityHidden(true)
+                }
+                Text(.callsPhotoSaved)
                     .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextInverse)
-                    .padding(.horizontal, PaeoniaSpacing.space12)
-                    .padding(.vertical, PaeoniaSpacing.space4)
-                    .background(.paeoniaTextPrimary, in: Capsule())
+                    .foregroundStyle(.paeoniaTextPrimary)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(.callsPhotoOpenAccessibilityLabel))
-            .accessibilityIdentifier("calls.photo.open")
+            .padding([.leading, .vertical], PaeoniaSpacing.space8)
+        } actions: {
+            CallNoticeButton(title: .callsPhotoOpen, action: open)
+                .accessibilityLabel(Text(.callsPhotoOpenAccessibilityLabel))
+                .accessibilityIdentifier("calls.photo.open")
         }
-        .padding(PaeoniaSpacing.space8)
-        .fixedSize()
-        .paeoniaGlassEffect(.regular.interactive(), in: .rect(cornerRadius: PaeoniaRadius.radius16))
-        .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
-        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("calls.photo.taken")
     }
 }

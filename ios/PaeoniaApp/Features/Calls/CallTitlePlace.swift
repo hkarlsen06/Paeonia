@@ -11,9 +11,12 @@ struct CallTitlePlace: View {
 
     var body: some View {
         if case let .place(place, _) = content {
-            Button { open(place) } label: { label }
-                .buttonStyle(.plain)
-                .accessibilityHint(Text(.presencePillAccessibilityHint))
+            Button { open(place) } label: {
+                // A line of small text is far shorter than a finger, so the tap reaches past it to 44 pt tall.
+                label.contentShape(Rectangle().inset(by: -14))
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text(.presencePillAccessibilityHint))
         } else {
             label
         }

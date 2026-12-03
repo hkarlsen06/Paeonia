@@ -87,6 +87,7 @@ struct CallBubbleLayer: View {
                     together: together, openCallout: model.openCallout, openTogether: model.openTogether,
                     dismissTogether: model.presence.clearCallTogether,
                     alignment: model.spot.isLeading ? .leading : .trailing)
+                    .environment(\.callNoticeMaxWidth, placement.area.width)
                 if !below, let placePill { pill(placePill, below: below) }
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.bubbleNoticesFrame = $0 }
