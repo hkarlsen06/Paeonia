@@ -32,6 +32,13 @@ extension EnvironmentValues {
     @Entry var callScreenCoversApp = false
 }
 
+#if DEBUG
+extension EnvironmentValues {
+    /// A developer scenario's marker for scripts, drawn in the call's window.
+    @Entry var callOverlayDeveloperMarker: AnyView?
+}
+#endif
+
 struct CallBubbleBottomEdgeKey: PreferenceKey {
     static let defaultValue: CGFloat? = nil
 
@@ -82,6 +89,9 @@ private struct CallOverlayHost: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.launchIntroComplete) private var launchIntroComplete
     @Environment(PartnerStatusModel.self) private var partnerStatus: PartnerStatusModel?
+    #if DEBUG
+    @Environment(\.callOverlayDeveloperMarker) private var developerMarker
+    #endif
 
     init(
         center: CallCenter, starter: CallStarter?, participants: DailyChallengeParticipants,
@@ -124,6 +134,7 @@ private struct CallOverlayHost: ViewModifier {
                     #if DEBUG
                     // A window of its own does not get the app window's fixture.
                     .modifier(DeveloperAssistiveTechnologyEnvironment())
+                    .overlay(alignment: .topLeading) { developerMarker }
                     #endif
                 window.install(root, model: model)
                 window.show(model.layer)

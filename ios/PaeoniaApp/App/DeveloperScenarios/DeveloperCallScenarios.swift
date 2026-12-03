@@ -714,6 +714,21 @@
 
   /// The full call screen over a plain background. A ringing call plays the ringback, or the ring
   /// for Robin's call, so it can be heard on the simulator.
+  /// Reads the session in its own body, so it follows the call from the call's window.
+  struct DeveloperCallStripsMarker: View {
+    let center: CallCenter
+
+    var body: some View {
+      Color.clear.frame(width: 1, height: 1)
+        .accessibilityElement()
+        .accessibilityIdentifier("calls.strips")
+        .accessibilityLabel(Text(verbatim: String(
+          format: "signalled %.2f heard %.2f main %@", center.session?.stripShape ?? 0,
+          center.session.map(DeveloperCallFixture.partnerStrip) ?? 0,
+          center.session?.camera.mode.main == .back ? "back" : "front")))
+    }
+  }
+
   struct DeveloperCallScreenHost: View {
     @State private var center: CallCenter
     @State private var sounds = CallSoundPlayer()
@@ -792,16 +807,9 @@
           }
         }
         // What this screen told Robin and what Robin told this one, for scripts/call-frames, and which of this
-        // person's cameras is main, for scripts/call-sweep.
-        .overlay(alignment: .topLeading) {
-          Color.clear.frame(width: 1, height: 1)
-            .accessibilityElement()
-            .accessibilityIdentifier("calls.strips")
-            .accessibilityLabel(Text(verbatim: String(
-              format: "signalled %.2f heard %.2f main %@", center.session?.stripShape ?? 0,
-              center.session.map(DeveloperCallFixture.partnerStrip) ?? 0,
-              center.session?.camera.mode.main == .back ? "back" : "front")))
-        }
+        // person's cameras is main, for scripts/call-sweep. In the call's window, because the app's hides under
+        // the full call screen.
+        .environment(\.callOverlayDeveloperMarker, AnyView(DeveloperCallStripsMarker(center: center)))
         .environment(\.callFollowUpPreview, followUp)
         .environment(\.profilePhotoImageProvider, DeveloperAvatarPhotoProvider())
         .onAppear {
