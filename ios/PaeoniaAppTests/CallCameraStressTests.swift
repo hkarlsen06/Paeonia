@@ -105,6 +105,7 @@ struct CallCameraStressTests {
         }
     }
 
+    /// Heat leaves only the main camera chosen, so cooling turns no camera on and the next flip brings both.
     @Test func thePhoneWarmsAndCools() {
         Self.sweep { rig, random in
             rig.turnOn()
@@ -113,6 +114,9 @@ struct CallCameraStressTests {
             rig.wait(10)
             rig.expectMainAlone(.back)
             rig.heat(.normal)
+            rig.wait(20)
+            rig.expectMainAlone(.back)
+            rig.flip()
             rig.wait(20)
             rig.expectBothSend()
         }

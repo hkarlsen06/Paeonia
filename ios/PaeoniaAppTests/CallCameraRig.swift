@@ -68,7 +68,7 @@ final class CallCameraRig {
     func flip() {
         act {
             var flipped = choice
-            flipped.flip()
+            flipped.flip(plan.bothBlock)
             setCamera(flipped)
         }
     }
@@ -151,6 +151,10 @@ final class CallCameraRig {
         conditions.hasPairFailed = media.pairTries.hasFailed
         conditions.shownHere = shownHere.size
         plan = CallCameraPolicy.plan(choice, conditions)
+        // Heat narrows a choice of both to the camera that runs, as the engine does for `CallMediaSession`.
+        if choice.narrow(for: plan.bothBlock) {
+            plan = CallCameraPolicy.plan(choice, conditions)
+        }
         media.apply(plan)
     }
 
