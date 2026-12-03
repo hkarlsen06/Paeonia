@@ -11,7 +11,7 @@
       callOutgoing, callOutgoingVideo, callIncoming, callIncomingVideo, callIncomingPill, callConnecting,
       callActiveVoice, callActiveVoiceMutedSpeaker,
       callActiveVoiceAirPods, callActiveVideo, callVideoOwnCamera, callVideoBackCamera, callMicrophoneWaiting,
-      callReconnecting,
+      callReconnecting, callReconnectingVideo,
       callEnded, callEndedNoAnswer, callEndedCouldNotRing, callNoAnswerReply, callNoAnswerRecording,
       callFailedOffline, callRejoin,
       callBubbleVoiceGame, callBubbleVideoGame,
@@ -120,6 +120,15 @@
     static let callReconnecting = screen(
       "call-reconnecting", "Call · reconnecting", "The connection dropped and the phones try again",
       phase: .reconnecting(since: DeveloperCallFixture.startedAt))
+    static let callReconnectingVideo = screen(
+      "call-reconnecting-video", "Call · video reconnecting",
+      "A video call's connection dropped, with the status and Robin's place in the top bar",
+      phase: .reconnecting(since: DeveloperCallFixture.startedAt)
+    ) {
+      $0.camera.isOn = true
+      $0.partnerCameras = .oneCamera(.on)
+      $0.partnerPictures.first.aspectRatio = 9.0 / 16
+    }
     static let callEnded = screen("call-ended", "Call · ended", "Call ended", phase: .ended(.hungUp))
     static let callEndedNoAnswer = screen(
       "call-ended-no-answer", "Call · no answer", "Robin did not answer, with Voice message and Call again",

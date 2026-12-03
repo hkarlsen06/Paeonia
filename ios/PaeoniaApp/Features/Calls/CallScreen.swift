@@ -601,19 +601,27 @@ extension CallScreen {
                 .foregroundStyle(.paeoniaTextPrimary)
                 .lineLimit(1)
                 .alignmentGuide(.callTitleMiddle) { $0[.bottom] + PaeoniaSpacing.space2 / 2 }
-            HStack(spacing: PaeoniaSpacing.space8) {
-                CallStatusLine(
-                    phase: session.phase, direction: session.direction, isVideo: session.isVideo,
-                    font: PaeoniaTypography.caption)
-                if showsHUD, let place = shownPlace {
-                    CallTitlePlace(content: place, open: openPlace)
-                        .transition(.opacity)
-                }
+            // Between the chevron and the bar's buttons a long status, such as "Reconnecting…", and a place don't fit
+            // on one line, so the place goes under the status rather than wrap it and cut itself short.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: PaeoniaSpacing.space8) { videoStatus }
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) { videoStatus }
             }
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("calls.title")
         .transition(.opacity)
+    }
+
+    @ViewBuilder
+    private var videoStatus: some View {
+        CallStatusLine(
+            phase: session.phase, direction: session.direction, isVideo: session.isVideo,
+            font: PaeoniaTypography.caption)
+        if showsHUD, let place = shownPlace {
+            CallTitlePlace(content: place, open: openPlace)
+                .transition(.opacity)
+        }
     }
 
     /// What floats over the videos at its piece (`CallOverlayChrome`): the rotate buttons, the pill, the notices,
