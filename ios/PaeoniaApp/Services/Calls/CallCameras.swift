@@ -44,6 +44,8 @@ final class CallCameras {
     var onAloneFailed: (() -> Void)?
     /// Both cameras of the pair's newest starts sent a first frame.
     var onPairRan: (() -> Void)?
+    /// A lone camera's restart at a new size failed, so it starts again at the size it had (`keptSize`).
+    var onSizeKept: (() -> Void)?
 
     private struct Lane {
         var capture = CallLaneCapture.off
@@ -53,6 +55,8 @@ final class CallCameras {
         /// Fails a camera that sends no first frame in time after its capture session started
         /// (`watchFirstFrame`).
         var firstFrameWatch: CallCaptureTimer?
+        /// Whether the lane's lone camera was small before this start, when the start only changed its size.
+        var resizedFrom: Bool?
 
         /// The lane runs a start of the pair that sent its first frame.
         var sentPairFrame: Bool {
@@ -62,7 +66,12 @@ final class CallCameras {
 
     private let hardware: any CallCaptureHardware
     private var lanes = CallByLane(repeating: Lane())
+    /// The plan as the caller asked it, and the one that runs, which takes a size that failed back out (`keptSize`).
+    private var asked = CallCapturePlan.off
     private var plan = CallCapturePlan.off
+    /// A lone camera whose restart at a new size failed: the camera and the size it keeps while the plan asks
+    /// that size of it, because the size followed how big a screen shows it, which the person never asked for.
+    private var keptSize: (lens: CallCameraLens, isSmall: Bool)?
     private var isInterrupted = false
     /// The back camera's zoom, which it takes again at each start, such as after the front camera.
     private var backZoom = 1.0
@@ -87,16 +96,27 @@ final class CallCameras {
         CallCameraTrace.shared.step("run the capture plan") { carryOut(plan) }
     }
 
-    private func carryOut(_ plan: CallCapturePlan) {
-        let previous = self.plan
+    private func carryOut(_ asked: CallCapturePlan) {
+        let previous = plan
         let wasCapturing = isCapturing
+        self.asked = asked
+        let plan = keepingSize(asked)
         self.plan = plan
+        let resized = CallByLane { lane -> Bool? in
+            guard case let .running(capture) = lanes[lane].capture, capture.setup == .alone, plan.setup == .alone,
+                  plan.lanes[lane] == capture.lens, capture.isSmall != plan.isSmall
+            else { return nil }
+            return capture.isSmall
+        }
         var started: Set<CallCameraLane> = []
         for step in CallCaptureSteps.steps(from: lanes.map(\.capture), to: plan, isInterrupted: isInterrupted) {
             if case let .start(lane, _) = step {
                 started.insert(lane)
+                take(step)
+                lanes[lane].resizedFrom = resized[lane]
+            } else {
+                take(step)
             }
-            take(step)
         }
         for lane in CallCameraLane.allCases {
             // A camera that just started took the rate with its start.
@@ -350,7 +370,7 @@ final class CallCameras {
                 watchFirstFrame(of: lane)
             }
             // A new size waited for the cameras to run again.
-            run(plan)
+            run(asked)
         }
     }
 }
@@ -358,6 +378,19 @@ final class CallCameras {
 // MARK: Starts
 
 extension CallCameras {
+    /// `asked` with the size `keptSize` keeps, while it asks a lone camera of that lens for the size that failed.
+    private func keepingSize(_ asked: CallCapturePlan) -> CallCapturePlan {
+        guard let kept = keptSize, asked.setup == .alone, asked.lanes.firstLane(where: { $0 == kept.lens }) != nil,
+              asked.isSmall != kept.isSmall
+        else {
+            keptSize = nil
+            return asked
+        }
+        var plan = asked
+        plan.isSmall = kept.isSmall
+        return plan
+    }
+
     /// Sets the front camera's crop to `frontShape`. Its first frame of the new shape follows about 80 ms
     /// later, after one or two of the old (device probe, 2026-12-03). The switch blocks its thread for 45 to
     /// 99 ms, and it runs on LiveKit's capture session queue, never between the steps of a start, which sets
@@ -413,7 +446,8 @@ extension CallCameras {
     /// The camera the plan has on `lane` failed its start `start`, or found no device or format with
     /// `start` nil, unless the lane has moved on. A camera of a pair stops both lanes, so the main camera
     /// starts alone, also when it already served as the main camera alone, and a camera alone stops, so the
-    /// person's camera turns off. A camera the plan holds paused waits for its resume, which watches it again.
+    /// person's camera turns off, unless its start only changed its size, when it starts again at the size it had.
+    /// A camera the plan holds paused waits for its resume, which watches it again.
     private func failed(_ lane: CallCameraLane, start: Int?) {
         guard start == nil || hardware.run(of: lane)?.start == start else { return }
         // A camera paused before its start failed has nothing to resume, and the plan starts it again when it wants it.
@@ -427,6 +461,13 @@ extension CallCameras {
             }
             onPairFailed?(start != nil)
         case .alone:
+            if let isSmall = lanes[lane].resizedFrom {
+                CallStatsLog.note("the \(lane) lane's camera did not restart at its new size, so it keeps its old one")
+                stop(lane)
+                keptSize = (wanted.lens, isSmall)
+                onSizeKept?()
+                return run(asked)
+            }
             CallStatsLog.note("the \(lane) lane's camera did not start, so the camera turns off")
             stop(lane)
             onAloneFailed?()

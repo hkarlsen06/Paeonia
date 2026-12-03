@@ -38,6 +38,7 @@ final class CallCameraRig {
         tries = media.pairTries
         media.onPairTriesChange = { [weak self] in self?.pairTriesChanged() }
         media.onAloneFailed = { [weak self] in self?.aloneFailed() }
+        media.onSizeKept = { [weak self] in self?.sizeKept() }
         capture.afterEvent = { [weak self] in self?.checkNow() }
     }
 
@@ -86,6 +87,11 @@ final class CallCameraRig {
             capture.endInterruption()
             show(.large)
         }
+    }
+
+    /// The partner's phone shows this phone's cameras at `size`, once a change to small has lasted.
+    func partnerShows(_ size: CallShownSize) {
+        act { change { $0.shownByPartner = size } }
     }
 
     func share(_ isSharing: Bool) {
@@ -204,6 +210,14 @@ final class CallCameraRig {
             violate("the camera alone failed with no failed start and no deadline without a frame")
         }
         setCamera(CallCameraChoice(isOn: false, mode: choice.mode))
+    }
+
+    /// A lone camera that failed a restart at a new size starts once more at its old size.
+    private func sizeKept() {
+        startsBefore = capture.startCount
+        if !stoppedOverdue(.alone) {
+            violate("a camera kept its size with no failed start and no deadline without a frame")
+        }
     }
 
     private func stoppedOverdue(_ setup: CallCaptureSetup) -> Bool {

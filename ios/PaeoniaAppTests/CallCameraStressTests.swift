@@ -177,6 +177,26 @@ struct CallCameraStressTests {
         }
     }
 
+    /// The size follows how big a screen shows the camera, which the person never asked for, so a restart at a new
+    /// size that fails keeps the camera on at its old size, and the next size change tries again.
+    @Test func aLoneCameraWhoseRestartAtANewSizeFailsKeepsItsOldSize() {
+        Self.sweep(CallFakeCapture.Phone(failingSmallStarts: 1), seeds: [1, 2, 3]) { rig, _ in
+            rig.turnOn(.single(.front))
+            rig.wait(10)
+            rig.partnerShows(.small)
+            rig.leave(pictureInPicture: true)
+            rig.wait(20)
+            rig.expectMainAlone(.front)
+            #expect(rig.capture.runs.last?.capture.isSmall == false)
+            rig.comeBack()
+            rig.wait(10)
+            rig.leave(pictureInPicture: true)
+            rig.wait(20)
+            rig.expectMainAlone(.front)
+            #expect(rig.capture.runs.last?.capture.isSmall == true)
+        }
+    }
+
     @Test func aLoneCameraThatNeverSendsTurnsOff() {
         Self.sweep(CallFakeCapture.Phone(silentAlone: [.front])) { rig, _ in
             rig.turnOn(.single(.front))

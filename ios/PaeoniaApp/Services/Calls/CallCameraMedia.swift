@@ -189,6 +189,12 @@ final class CallCameraMedia {
         set { cameras.onTorchChange = newValue }
     }
 
+    /// A lone camera's restart at a new size failed, so it runs at its old size (`CallCameras.onSizeKept`).
+    var onSizeKept: (() -> Void)? {
+        get { cameras.onSizeKept }
+        set { cameras.onSizeKept = newValue }
+    }
+
     /// The back camera's flashlight didn't turn on (`CallCameras.onTorchFailed`).
     var onTorchFailed: (() -> Void)? {
         get { cameras.onTorchFailed }

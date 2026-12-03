@@ -19,6 +19,8 @@ final class CallFakeCapture: CallCaptureHardware {
         var startFailures = 0.0
         /// The first this many starts of a pair's back camera fail.
         var failingBackPairStarts = 0
+        /// The first this many small starts fail, such as a restart for a camera the partner shows small.
+        var failingSmallStarts = 0
         var start = 0.3...3.2
         var stop = 0.1...0.6
         var firstFrame = 0.01...2.3
@@ -74,6 +76,7 @@ final class CallFakeCapture: CallCaptureHardware {
     private var order = 0
     private var sessionFreeAt = Duration.zero
     private var backPairStarts = 0
+    private var smallStarts = 0
     private var random: CallSeededRandom
 
     init(phone: Phone, seed: UInt64) {
@@ -173,6 +176,10 @@ final class CallFakeCapture: CallCaptureHardware {
         if capture.setup == .pair, capture.lens == .back {
             backPairStarts += 1
             fails = fails || backPairStarts <= phone.failingBackPairStarts
+        }
+        if capture.isSmall {
+            smallStarts += 1
+            fails = fails || smallStarts <= phone.failingSmallStarts
         }
         let isSilent = (capture.setup == .pair ? phone.silentInPair : phone.silentAlone).contains(capture.lens)
         let sendsAfter = seconds(phone.firstFrame)
