@@ -323,8 +323,11 @@ final class CallOverlayModel {
     }
 
     /// The app's scene phase, which this window's views read as `scenePhase`, because a window of
-    /// its own does not get it from the app's scene.
-    var scenePhase = ScenePhase.active
+    /// its own does not get it from the app's scene. UIKit may cancel a finger on the window without a
+    /// touch event as the app leaves, so leaving forgets it, or the app would stay uncovered.
+    var scenePhase = ScenePhase.active {
+        didSet { if scenePhase != .active { windowTouched(false) } }
+    }
 
     /// How big this phone shows each camera. A camera is large only where it fills the full call
     /// screen with the app in front (`CallStageOrder.camerasShown`), on an iPad too, where even a
