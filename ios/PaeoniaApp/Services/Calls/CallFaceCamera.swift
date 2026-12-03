@@ -76,7 +76,10 @@ nonisolated final class CallFaceCamera: NSObject, AVCaptureMetadataOutputObjects
     }
 
     private func connect(_ session: AVCaptureSession, _ port: AVCaptureInput.Port?, run: Int) {
-        if !session.outputs.contains(output) { session.addOutputWithNoConnections(output) }
+        if !session.outputs.contains(output) {
+            guard session.canAddOutput(output) else { return }
+            session.addOutputWithNoConnections(output)
+        }
         for connection in output.connections {
             session.removeConnection(connection)
         }

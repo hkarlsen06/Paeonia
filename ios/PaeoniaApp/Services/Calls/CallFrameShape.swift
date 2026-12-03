@@ -1,6 +1,7 @@
 import AVFoundation
 import QuartzCore
 @preconcurrency import LiveKitWebRTC
+import Synchronization
 
 /// The shape the square front camera sends its frames in. Its formats crop the square sensor to several
 /// shapes while it runs (`AVCaptureDeviceFormat.supportedDynamicAspectRatios`), so the frames can take the
@@ -8,6 +9,13 @@ import QuartzCore
 /// axes, and an upright phone's frames turn a quarter on their way (`CallHold.cameraRotation`), so 16:9 sends
 /// a tall picture upright and a wide one on its side (device probe, 2026-12-03).
 nonisolated enum CallFrameShape {
+    /// The shape, width over height in the sensor's axes, of the front camera's frames once its last crop lands,
+    /// nil for a camera with one shape. A frame of another shape is from before the crop, and turned for the new
+    /// hold it showed in a shape the partner's screen then laid out for, twice in 100 ms (`CallCameraFrames`).
+    static let asked = Mutex<CGFloat?>(nil)
+    /// How long frames of another shape wait for a crop, which lands in about 80 ms, before they send anyway.
+    static let cropWait: CFTimeInterval = 0.5
+
     /// The ratio among `ratios` whose frames, upright to the partner, come nearest `aspectRatio` (width over
     /// height): the one a centered crop to `aspectRatio` keeps the most of. `sideways` is whether the phone is
     /// held on its side, where the frames don't turn a quarter.
@@ -35,7 +43,10 @@ nonisolated enum CallFrameShape {
     /// says whether it is back. A start sets the capturer's output to the format's whole size, and AVFoundation
     /// throws when that doesn't match the crop, which ended the app at the first flip to both cameras (2026-12-03).
     static func uncrop(_ device: AVCaptureDevice) -> Bool {
-        guard let whole = device.activeFormat.supportedDynamicAspectRatios.first else { return true }
+        let ratios = device.activeFormat.supportedDynamicAspectRatios
+        let dimensions = device.activeFormat.formatDescription.dimensions
+        let shape = CGFloat(dimensions.width) / CGFloat(max(1, dimensions.height))
+        guard let whole = ratios.first(where: { sensorAspectRatio($0) == shape }) ?? ratios.first else { return true }
         _ = crop(device, to: whole)
         return device.dynamicAspectRatio == whole
     }

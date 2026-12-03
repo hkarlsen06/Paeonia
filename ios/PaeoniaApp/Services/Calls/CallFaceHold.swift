@@ -78,7 +78,12 @@ nonisolated struct CallFaceHold: Equatable, Sendable {
         }
     }
 
-    /// The front camera stopped, so only gravity decides.
+    /// The front camera stopped, so no face is in view.
+    mutating func lose() {
+        (candidate, streak, lastSeenAt) = (nil, 0, nil)
+    }
+
+    /// The hold sensor stopped, so only gravity decides.
     mutating func reset() {
         self = Self()
     }

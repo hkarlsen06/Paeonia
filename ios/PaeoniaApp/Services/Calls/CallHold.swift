@@ -210,11 +210,11 @@ final class CallHoldSensor {
         if face.hold != before { faceHoldChanged(from: before) }
     }
 
-    /// The front camera stopped, so its face no longer decides.
+    /// The front camera stopped, which loses the face as looking away does: the face's turn stays until gravity holds
+    /// the phone another way for a second (`CallFaceHold.tick`). A restart, such as a flip to both cameras, takes
+    /// about a second, and dropping the turn meanwhile turned a person lying down to gravity and back.
     func faceCameraStopped() {
-        let before = face.hold
-        face.reset()
-        if face.hold != before { faceHoldChanged(from: before) }
+        face.lose()
     }
 
     private func faceHoldChanged(from before: CallHold?) {
@@ -306,7 +306,9 @@ final class CallHoldSensor {
         if isFollowingGravity, gravity.clearHold == systemHold || users.isEmpty {
             isFollowingGravity = false
         }
-        let worldHold = isInBackground || isFollowingGravity ? gravity.hold ?? systemHold : systemHold
+        // While the face decides there is no turn button, so the back camera follows gravity by itself.
+        let followsGravity = isInBackground || isFollowingGravity || face.hold != nil
+        let worldHold = followsGravity ? gravity.hold ?? systemHold : systemHold
         let hold = face.hold ?? worldHold
         Self.state.setHold(hold, world: worldHold, isFaces: face.hold != nil)
         let sideways = users.isEmpty

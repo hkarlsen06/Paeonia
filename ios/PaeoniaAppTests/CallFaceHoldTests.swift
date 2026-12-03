@@ -111,10 +111,17 @@ struct CallFaceHoldTests {
         #expect(face.hold == .left)
     }
 
-    @Test func aStoppedFrontCameraLeavesTheTurnToGravity() {
+    @Test func aStoppedFrontCameraKeepsTheTurnUntilGravityHoldsAnotherWayForASecond() {
         var face = CallFaceHold()
-        Self.see(&face, roll: 270, times: 10)
-        face.reset()
+        // Lying on the left side with the phone along the face, then the camera restarts for both cameras.
+        Self.see(&face, roll: 270, times: 10, gravity: .left)
+        face.lose()
+        #expect(face.hold == .portrait)
+        #expect(!face.isSure)
+        face.tick(at: 2, gravity: .left)
+        #expect(face.hold == .portrait)
+        face.tick(at: 3, gravity: .portrait)
+        face.tick(at: 4, gravity: .portrait)
         #expect(face.hold == nil)
     }
 

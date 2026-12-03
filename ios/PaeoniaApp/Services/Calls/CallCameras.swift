@@ -2,6 +2,7 @@ import AVFoundation
 @preconcurrency import LiveKitWebRTC
 import os
 import QuartzCore
+import Synchronization
 
 /// The phone's cameras for a video call, one per camera lane, on `CallCaptureHardware`. Callers say
 /// what to capture with `run`.
@@ -342,13 +343,14 @@ extension CallCameras {
     /// the output to the format's whole size (`CallFrameShape.uncrop`).
     private func reshape(_ device: AVCaptureDevice) {
         guard let (aspectRatio, sideways) = frontShape else { return }
+        let ratio = CallFrameShape.ratio(
+            nearest: aspectRatio, sideways: sideways, in: device.activeFormat.supportedDynamicAspectRatios)
+        CallFrameShape.asked.withLock { $0 = ratio.flatMap(CallFrameShape.sensorAspectRatio) }
+        guard let ratio else { return }
         nonisolated(unsafe) let device = device
         LKRTCDispatcher.dispatchAsync(on: .typeCaptureSession) { @Sendable in
             let from = CallFrameShape.name(device.dynamicAspectRatio)
-            guard let ratio = CallFrameShape.ratio(
-                nearest: aspectRatio, sideways: sideways, in: device.activeFormat.supportedDynamicAspectRatios),
-                let (took, error) = CallFrameShape.crop(device, to: ratio)
-            else { return }
+            guard let (took, error) = CallFrameShape.crop(device, to: ratio) else { return }
             CallCameraTrace.note(
                 "the front camera's crop went from \(from) to \(CallFrameShape.name(ratio))"
                     + " in \(CallCameraTrace.milliseconds(took))"
