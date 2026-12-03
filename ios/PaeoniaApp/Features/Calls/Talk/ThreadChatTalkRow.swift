@@ -57,7 +57,7 @@ struct ThreadChatTalkRow: View {
     @ViewBuilder
     private func answerButtons(_ starter: CallStarter) -> some View {
         answer(.callsTalkNow, systemImage: "phone.fill", identifier: "calls.talk.now") {
-            starter.start(partnerName: partnerName)
+            starter.start(partnerName: partnerName, isAgreed: true)
         }
         answer(.callsTalkInTenMinutes, systemImage: "clock", identifier: "calls.talk.soon") {
             starter.answerTalk(message.id, with: .inTenMinutes)

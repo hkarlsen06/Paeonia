@@ -58,6 +58,12 @@ final class CallStarter {
         /// The person tapped Voice or Video under the call menu's night header, so they already saw
         /// the partner's time and the night question stays down.
         var sawNight = false
+        /// The call answers the partner's ask to talk, or comes at a planned call's time. The two
+        /// agreed to talk, so neither the busy nor the night question asks.
+        var isAgreed = false
+
+        var asksIfBusy: Bool { !isAgreed }
+        var asksAtNight: Bool { !isAgreed && !sawNight }
     }
 
     let center: CallCenter
@@ -99,10 +105,12 @@ final class CallStarter {
     /// partner, then calls. With `video` the call is a video call, and this person's camera turns
     /// on when the start answers or rejoins a call instead, because they tapped Video. `sawNight` is
     /// for a tap under the call menu's night header (`CallButton`), which skips the night question.
+    /// `isAgreed` is for Call now under the partner's ask to talk, which skips both questions.
     func start(
-        partnerName: String, video: Bool = false, sawNight: Bool = false, now: @escaping () -> Date = Date.init
+        partnerName: String, video: Bool = false, sawNight: Bool = false, isAgreed: Bool = false,
+        now: @escaping () -> Date = Date.init
     ) {
-        begin(Start(video: video, sawNight: sawNight), partnerName: partnerName, now: now)
+        begin(Start(video: video, sawNight: sawNight, isAgreed: isAgreed), partnerName: partnerName, now: now)
     }
 
     /// Holds a request `CallOverlayHost` just took, before the sheets over the app close, so
@@ -116,7 +124,9 @@ final class CallStarter {
     /// canceled or no longer stands by the time the call would ring (`stands`).
     func start(_ request: CallStartRequest, partnerName: String) {
         guard self.request?.id == request.id else { return }
-        begin(Start(video: request.video, request: request), partnerName: partnerName, now: Date.init)
+        begin(
+            Start(video: request.video, request: request, isAgreed: request.source == .agreed),
+            partnerName: partnerName, now: Date.init)
     }
 
     /// Stops the start request under way and takes its night question down. Going to the
@@ -196,7 +206,7 @@ final class CallStarter {
 
     /// Calls, after the busy question while the partner shows as busy, or the night question when
     /// it is night for the partner and the person did not already see that. A busy partner said so
-    /// themselves, so that question comes first and alone.
+    /// themselves, so that question comes first and alone. A call the two agreed on asks neither.
     private func askAtNight(_ start: Start, partnerName: String, now: () -> Date) async {
         // The engine refuses a call back to a name that is no longer the partner's, so the night
         // question would ask about a call that cannot start.
@@ -204,7 +214,7 @@ final class CallStarter {
             call(start)
             return
         }
-        if let status = partnerTalkStatus(), status.isBusy(at: now()) {
+        if start.asksIfBusy, let status = partnerTalkStatus(), status.isBusy(at: now()) {
             asked = start
             busyPrompt = BusyPrompt(
                 partnerName: partnerName, until: status.busyUntil?.formatted(date: .omitted, time: .shortened))
@@ -214,7 +224,7 @@ final class CallStarter {
         let timeZone = await center.engine.partnerTimeZone()
         guard stands(start) else { return }
         let date = now()
-        if let timeZone, !start.sawNight, CallNightCheck.isNight(at: date, in: timeZone) {
+        if let timeZone, start.asksAtNight, CallNightCheck.isNight(at: date, in: timeZone) {
             asked = start
             nightPrompt = NightPrompt(
                 partnerName: partnerName, localTime: CallNightCheck.localTime(at: date, in: timeZone),

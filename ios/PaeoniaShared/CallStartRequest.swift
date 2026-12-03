@@ -10,6 +10,9 @@ nonisolated struct CallStartRequest: Equatable, Identifiable, Sendable {
     nonisolated enum Source: Equatable, Sendable {
         /// The person's tap on one of Paeonia's own entry points outside the app.
         case paeonia
+        /// Now under the partner's ask to talk, or Call under a planned call's reminder. The two
+        /// already agreed to talk, so the busy and night questions stay down.
+        case agreed
         /// A Home Screen quick action on Paeonia's app icon.
         case quickAction
         /// A Siri or Shortcuts App Shortcut for calling the partner.
@@ -21,7 +24,7 @@ nonisolated struct CallStartRequest: Equatable, Identifiable, Sendable {
         /// this device, as the phone buttons in the app do. Only the person's own tap may.
         var mayJoinLiveCall: Bool {
             switch self {
-            case .paeonia, .quickAction, .appShortcut, .recents: true
+            case .paeonia, .agreed, .quickAction, .appShortcut, .recents: true
             }
         }
     }

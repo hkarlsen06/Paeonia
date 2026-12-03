@@ -256,7 +256,7 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
             Task { @MainActor in
                 PaeoniaNotificationRouter.shared.route(deepLink)
                 if actionID == PaeoniaNotificationActionID.talkNow || actionID == PaeoniaNotificationActionID.call {
-                    CallStartRequests.shared.leave(CallStartRequest(video: false, source: .paeonia))
+                    CallStartRequests.shared.leave(CallStartRequest(video: false, source: .agreed))
                 } else if actionID == PaeoniaNotificationActionID.talkTonight, let talkMessageID {
                     TalkTonightRequests.shared.leave(talkMessageID)
                 }
