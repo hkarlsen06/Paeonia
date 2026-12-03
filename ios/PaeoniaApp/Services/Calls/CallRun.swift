@@ -29,6 +29,8 @@ final class CallRun {
     /// told it about, so neither is said twice in a row and opening the partner's callout says nothing back.
     var sentTogether: CallTogether?
     var receivedTogether: CallTogether?
+    /// Numbers the live round's moves, so the two phones agree on one question (`CallRoundTurns`).
+    var roundTurns = CallRoundTurns()
     /// What this phone hears of its own microphone while sleep mode is on (`CallEngine+Sleep.swift`).
     var sleepListening = CallSleepListening()
     /// Clears `CallSession.sleepNotice` once the call has shown it for a moment.

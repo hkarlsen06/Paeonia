@@ -44,8 +44,9 @@ nonisolated struct CallSignal: Equatable, Sendable {
         /// The sender sent a heart from Together. Each phone sends at
         /// most 3 a second and plays at most 3 a second (`CallHeartRate`).
         case heart
-        /// The sender opened something to do together during the call (`CallTogether`).
-        case together(CallTogether)
+        /// The sender opened something to do together during the call (`CallTogether`). `turn` numbers a
+        /// round the sender moved to (`CallRoundTurns`), and is nil for everything else. Sent as `"turn": 3`.
+        case together(CallTogether, turn: Int?)
         /// Sleep mode as the sender has it. Either phone changes it, and the newest change wins
         /// (`CallSleep.receive`).
         case sleep(CallSleepWire)
@@ -165,7 +166,9 @@ nonisolated extension CallSignal: Codable {
         case "both": message = try .bothCameras(turn: container.decodeIfPresent(Int.self, forKey: .turn))
         case "heart": message = .heart
         case "muted": message = try .muted(container.decode(Bool.self, forKey: .isOn))
-        case "together": message = try .together(Self.decodeTogether(from: container))
+        case "together":
+            message = try .together(
+                Self.decodeTogether(from: container), turn: container.decodeIfPresent(Int.self, forKey: .turn))
         case "sleep": message = try .sleep(Self.decodeSleep(from: container))
         case "rest": message = try Self.decodeRest(from: container)
         case "shown": message = try .shown(container.decode(CallShownSize.self, forKey: .size))
@@ -220,9 +223,10 @@ nonisolated extension CallSignal: Codable {
         case let .muted(isMuted):
             try container.encode("muted", forKey: .type)
             try container.encode(isMuted, forKey: .isOn)
-        case let .together(together):
+        case let .together(together, turn):
             try container.encode("together", forKey: .type)
             try Self.encode(together, to: &container)
+            try container.encodeIfPresent(turn, forKey: .turn)
         case let .sleep(wire):
             try Self.encode(wire, to: &container)
         case let .rest(rest, counter):

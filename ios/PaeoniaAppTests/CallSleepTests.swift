@@ -192,12 +192,12 @@ struct CallTogetherSignalTests {
         let callID = UUID()
         let questionID = UUID()
         let messages: [CallSignal.Message] = [
-            .together(.question),
-            .together(.topic(key: "travel_and_places")),
-            .together(.round(TopicRound(topicKey: "travel_and_places", questionID: questionID))),
-            .together(.memory(id: UUID())),
-            .together(.drawing),
-            .together(.games),
+            .together(.question, turn: nil),
+            .together(.topic(key: "travel_and_places"), turn: nil),
+            .together(.round(TopicRound(topicKey: "travel_and_places", questionID: questionID)), turn: 3),
+            .together(.memory(id: UUID()), turn: nil),
+            .together(.drawing, turn: nil),
+            .together(.games, turn: nil),
         ]
         for message in messages {
             let data = try JSONEncoder().encode(CallSignal(callID: callID, devicesVersion: 2, message: message))
@@ -209,7 +209,7 @@ struct CallTogetherSignalTests {
         }
         let wire = round(#""topic":"travel_and_places","question_id":"\#(questionID)""#)
         #expect(try JSONDecoder().decode(CallSignal.self, from: wire).message
-            == .together(.round(TopicRound(topicKey: "travel_and_places", questionID: questionID))))
+            == .together(.round(TopicRound(topicKey: "travel_and_places", questionID: questionID)), turn: nil))
 
         let tooLong = String(repeating: "a", count: CallTogether.maxTopicKeyLength + 1)
         for fields in [

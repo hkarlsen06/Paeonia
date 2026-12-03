@@ -258,3 +258,31 @@ struct CallBothCamerasTakeoverTests {
     }
 }
 
+struct CallRoundTurnsTests {
+    @Test func twoMovesAtOnceEndOnTheCallersQuestion() {
+        var caller = CallRoundTurns()
+        var called = CallRoundTurns()
+        let callersMove = caller.next()
+        let calledsMove = called.next()
+        #expect(!caller.follows(calledsMove, isCaller: true))
+        #expect(called.follows(callersMove, isCaller: false))
+    }
+
+    @Test func aMoveAfterHearingThePartnersWins() {
+        var caller = CallRoundTurns()
+        var called = CallRoundTurns()
+        #expect(called.follows(caller.next(), isCaller: false))
+        #expect(caller.follows(called.next(), isCaller: true))
+    }
+
+    @Test func bothPhonesEndOnTheSameQuestionWhenOneMovesTwiceMeanwhile() {
+        var caller = CallRoundTurns()
+        var called = CallRoundTurns()
+        let callersMove = caller.next()
+        let calledsFirst = called.next()
+        let calledsSecond = called.next()
+        #expect(!caller.follows(calledsFirst, isCaller: true))
+        #expect(caller.follows(calledsSecond, isCaller: true))
+        #expect(!called.follows(callersMove, isCaller: false))
+    }
+}

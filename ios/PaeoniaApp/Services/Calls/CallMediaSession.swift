@@ -56,8 +56,8 @@ final class CallMediaSession {
     var onPartnerCapture: ((CallCapture) -> Void)?
     /// The partner sent a heart.
     var onPartnerHeart: (() -> Void)?
-    /// The partner opened something to do together.
-    var onPartnerTogether: ((CallTogether) -> Void)?
+    /// The partner opened something to do together, with the round's turn (`CallSignal.Message.together`).
+    var onPartnerTogether: ((CallTogether, Int?) -> Void)?
     /// The partner's phone said how it has sleep mode (`CallSleep.receive`).
     var onPartnerSleep: ((CallSleepMode) -> Void)?
     /// The partner's phone said whether its person seems to sleep, with its own counter.
@@ -403,8 +403,8 @@ final class CallMediaSession {
             onPartnerCapture?(capture)
         case .heart where !isHeld:
             onPartnerHeart?()
-        case let .together(together) where !isHeld:
-            onPartnerTogether?(together)
+        case let .together(together, turn) where !isHeld:
+            onPartnerTogether?(together, turn)
         case let .sleep(wire) where !isHeld:
             onPartnerSleep?(wire.mode(receivedAt: .now))
         case let .rest(rest, counter) where !isHeld:
@@ -931,8 +931,8 @@ extension CallMediaSession {
     }
 
     /// Tells the partner this person opened `together`.
-    func sendTogether(_ together: CallTogether) {
-        send(.together(together))
+    func sendTogether(_ together: CallTogether, turn: Int?) {
+        send(.together(together, turn: turn))
     }
 
     /// Takes sleep mode as the engine now has it. The camera goes to sleep mode's limits or back to

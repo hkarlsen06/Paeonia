@@ -35,7 +35,7 @@ extension CallEngine {
 
     /// Today's question, the drawing and Games come only from a tap in Together, so each tap tells the
     /// partner again. A topic, a memory or a round is told as it opens, once, and never back to the
-    /// partner who opened it.
+    /// partner who opened it. A round carries a turn, so a move both phones make at once ends on one question.
     func shareTogether(_ together: CallTogether) {
         let isTap = switch together {
         case .question, .drawing, .games: true
@@ -45,12 +45,14 @@ extension CallEngine {
               isTap || (together != run.sentTogether && together != run.receivedTogether)
         else { return }
         run.sentTogether = together
-        run.media?.sendTogether(together)
+        let turn: Int? = if case .round = together { run.roundTurns.next() } else { nil }
+        run.media?.sendTogether(together, turn: turn)
     }
 
     func watchTogether(of media: CallMediaSession, in run: CallRun) {
-        media.onPartnerTogether = { [weak self, weak run] together in
+        media.onPartnerTogether = { [weak self, weak run] together, turn in
             guard let self, let run, run === self.run, !run.isFinished else { return }
+            if let turn, !run.roundTurns.follows(turn, isCaller: run.machine.isCaller) { return }
             run.receivedTogether = together
             center?.session?.partnerTogether = CallTogetherNews(id: UUID(), together: together)
         }
@@ -58,6 +60,29 @@ extension CallEngine {
 
     private var isUnderWay: Bool {
         center?.session?.phase.isUnderWay == true
+    }
+}
+
+/// Numbers the moves of the live round on both phones. Without it, two phones that move to different
+/// questions at once would each follow the other's and end swapped.
+nonisolated struct CallRoundTurns: Equatable, Sendable {
+    /// The highest turn either phone has used in this call.
+    private var latest = 0
+    /// The turn of this phone's last move, nil before it moved.
+    private var own: Int?
+
+    mutating func next() -> Int {
+        latest += 1
+        own = latest
+        return latest
+    }
+
+    /// Whether this phone follows the partner's move with `turn`. A move made before the partner heard
+    /// this phone's last one loses to it, and two made at once go to the caller's.
+    mutating func follows(_ turn: Int, isCaller: Bool) -> Bool {
+        defer { latest = max(latest, turn) }
+        guard let own, turn <= own else { return true }
+        return turn == own && !isCaller
     }
 }
 
