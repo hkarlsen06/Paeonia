@@ -71,12 +71,13 @@ struct CallButton: View {
 
     @ViewBuilder
     private func callItems(_ starter: CallStarter, sawNight: Bool) -> some View {
-        menuItem(.callsMenuVoiceCall, systemImage: "phone", identifier: "calls.start.voice") {
+        menuItem(.callsMenuVoiceCall, systemImage: "phone.fill", identifier: "calls.start.voice") {
             starter.start(partnerName: partnerName, sawNight: sawNight)
         }
-        menuItem(.callsMenuVideoCall, systemImage: "video", identifier: "calls.start.video") {
+        menuItem(.callsMenuVideoCall, systemImage: "video.fill", identifier: "calls.start.video") {
             starter.start(partnerName: partnerName, video: true, sawNight: sawNight)
         }
+        Divider()
     }
 
     /// "Show me as busy" for an hour, until 07:00 or until turned off, or, under "You show as busy
