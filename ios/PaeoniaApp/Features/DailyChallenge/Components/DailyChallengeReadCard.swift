@@ -155,7 +155,6 @@ struct DailyChallengeReadCard: View {
         Text(question.prompt)
             .font(PaeoniaTypography.bodyEmphasis)
             .foregroundStyle(.paeoniaTextPrimary)
-            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -256,8 +255,8 @@ struct DailyChallengeReadCard: View {
             status
                 .font(isProminent ? PaeoniaTypography.caption.weight(.semibold) : PaeoniaTypography.caption)
                 .foregroundStyle(isProminent ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(width: SubjectConversationCard.photoSize)
         .accessibilityElement(children: .ignore)
