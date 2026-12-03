@@ -68,17 +68,16 @@ struct WelcomeView: View {
                 .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
                 .padding(.top, PaeoniaSpacing.space12)
                 .padding(.bottom, PaeoniaSpacing.space8)
-                .background(alignment: .top) {
-                    // Content scrolling under the buttons fades out instead of being
-                    // cut off by a hard edge.
+                // Content scrolling under the buttons fades out instead of being cut off
+                // by a hard edge.
+                .background(
                     LinearGradient(
                         colors: [.paeoniaBackgroundPrimary.opacity(0), .paeoniaBackgroundPrimary],
                         startPoint: .top,
                         endPoint: .init(x: 0.5, y: 0.12)
-                    )
-                    .ignoresSafeArea()
-                    .accessibilityHidden(true)
-                }
+                    ),
+                    ignoresSafeAreaEdges: .all
+                )
                 .launchEntrance(order: 2)
                 .paeoniaBannerBottomEdge()
         }
