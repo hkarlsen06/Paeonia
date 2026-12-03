@@ -282,11 +282,12 @@ def seen_rect(r, width, height, turned):
     return {"x": r["y"], "y": width - (r["x"] + r["width"]), "width": r["height"], "height": r["width"]}
 
 
-def check_hidden(path, f, check, turned, turn_button=False):
+def check_hidden(path, f, check, turned, turn_button=False, big=False):
     """The app says the controls are hidden, and what stays has fallen to the corners and the bottom edge as seen:
     the photo button in the top trailing corner, concentric with the display, no flip button, the zoom slider and
     the pill on the bottom edge (the pill above the slider), a preview in a corner of the screen, the inset in its
-    picture's corner, and nothing overlapping."""
+    picture's corner, and nothing overlapping. Over a big shared screen (`big`) the pill and the rotate buttons take
+    the first place clear of it, which check_stream and check_model test."""
     nodes = json.load(open(path))["data"]["nodes"]
     # Some snapshots list the marker without its identifier, as a bare element labelled with its state.
     marker = next((n for n in nodes if n.get("identifier") == "calls.hud"), None) or next(
@@ -325,7 +326,7 @@ def check_hidden(path, f, check, turned, turn_button=False):
         line, where = seam(seen, sh) or (sw / 2, "the middle")
         middle = zoom["x"] + zoom["width"] / 2
         check(abs(middle - line) <= TOLERANCE, f"zoom slider centers at {middle:.1f}, {where} {line:.1f}")
-    if pill:
+    if pill and not big:
         at = pill["x"] + pill["width"] / 2
         check(abs(at - middle) <= TOLERANCE,
               f"pill is centered at {at:.1f}, " + (f"above the slider's {middle:.1f}" if zoom else f"the middle {middle:.1f}"))
@@ -351,7 +352,7 @@ def check_hidden(path, f, check, turned, turn_button=False):
               and seen[k]["width"] * seen[k]["height"] < 0.3 * sw * sh
               and seen[k]["width"] < 0.9 * sw and seen[k]["height"] < 0.9 * sh]
     if turn_button:
-        check_hidden_turn_button(path, f, seen, photo, check, turned)
+        check_hidden_turn_button(path, f, seen, photo, check, turned, big)
     for k in smalls + (["calls.video.local.other"] if "calls.video.local.other" in seen else []):
         r, c = seen[k], container(seen[k])
         in_screen = c["width"] == sw
@@ -389,18 +390,19 @@ def check_hidden(path, f, check, turned, turn_button=False):
                 check(not (w > 1.0 and h > 1.0), f"{k} keeps clear of {other}")
 
 
-def check_hidden_turn_button(path, f, seen, photo, check, turned):
+def check_hidden_turn_button(path, f, seen, photo, check, turned, big=False):
     """While hidden the rotate-screen button stays, at the first of three places that is 16 pt clear of the photo
     button and the camera group: the display's bottom trailing corner as the phone is held, concentric with it; one row
     gap above the flip button on its line, when the group lies under that corner; or level with the photo button,
     16 pt from it. The shared screen's turn button takes the next place in that column: above the phone's, or beside
-    it when the phone's is level with the photo button."""
+    it when the phone's is level with the photo button. Over a big shared screen, or where the place beside the photo
+    button meets the camera housing, they move on to places check_stream, check_island and check_model test."""
     width, height = screen_size(path)
     short, long = sorted((round(width), round(height)))
     inset = max(EDGE, DISPLAY_RADII.get((short, long), short * 0.14) - BUTTON / 2)
     button, shared = seen.get("calls.turnWithPhone"), seen.get("calls.turnSharedScreen")
     check(button is not None, "the rotate-screen button stays while hidden")
-    if not button:
+    if not button or big:
         return
     group = [seen[k] for k in ("calls.flashlight", "calls.zoom", "calls.flip") if k in seen and "calls.zoom" in seen]
     blockers = ([photo] if photo else []) + group
@@ -423,6 +425,9 @@ def check_hidden_turn_button(path, f, seen, photo, check, turned):
         want, where = above_flip, "a row above the flip button"
     else:
         want, where = beside_photo, "level with the photo button, 16 pt from it"
+        island = housing(path, turned)
+        if want and island and gap(want, island) < CLEARANCE:
+            return
     check(want is not None and same(button, want),
           f"the rotate-screen button sits at {fmt(button)}, wanted {where} at {fmt(want)}")
     if shared and want is not None:
@@ -602,6 +607,9 @@ def check_rest(path, f, check, turned, hidden, corner=None):
         return
     base = base_insets(path, turned, hidden)
     shown = pieces(f, seen, not hidden)
+    island = housing(path, turned)
+    if island:
+        shown["the camera housing"] = island
     # The previews move together, so their column or row is in one corner. Without the corner, after a tap, it rests
     # on the top edge or the bottom one.
     lows = [corner.startswith("bottom")] if corner else [True, False]
@@ -635,79 +643,110 @@ def check_rest(path, f, check, turned, hidden, corner=None):
     check(bool(passed), passed[0] if passed else " or ".join(text for _, text in results))
 
 
+# What stays put while the partner shares their screen, which the screen takes its room from first.
+FIXED_SHOWN = ("calls.minimize", "calls.title", "calls.takePhoto", "calls.more", "calls.flashlight", "calls.zoom",
+               "calls.flip", "calls.mute", "calls.speaker", "calls.route", "calls.camera", "calls.together",
+               "calls.end")
+FIXED_HIDDEN = ("calls.takePhoto", "calls.flashlight", "calls.zoom", "calls.flip")
+
+
+def fitted(ratio, w, h):
+    return (h * ratio, h) if w / max(h, 1e-6) > ratio else (w, w / ratio)
+
+
+def best_room(bounds, blocked, ratio):
+    """The free rect a picture of shape `ratio` shows largest in, and of those the largest (CallOverlayChrome)."""
+    lines = sorted({bounds["y"], bounds["y"] + bounds["height"]} | {v for b in blocked for v in (b["y"], b["y"] + b["height"])
+                    if bounds["y"] <= v <= bounds["y"] + bounds["height"]})
+    best, key = None, (-1, -1)
+    for i, top in enumerate(lines):
+        for bottom in lines[i + 1:]:
+            across = sorted((b["x"], b["x"] + b["width"]) for b in blocked
+                            if b["y"] < bottom and b["y"] + b["height"] > top)
+            start = bounds["x"]
+            for low, high in across + [(bounds["x"] + bounds["width"],) * 2]:
+                end = min(low, bounds["x"] + bounds["width"])
+                if end > start:
+                    w, h = fitted(ratio, end - start, bottom - top)
+                    k = (w * h, (end - start) * (bottom - top))
+                    if k[0] > key[0] + 0.5 or (k[0] >= key[0] - 0.5 and k[1] > key[1]):
+                        best, key = {"x": start, "y": top, "width": end - start, "height": bottom - top}, k
+                start = max(start, high)
+    return best
+
+
 def check_stream(path, f, check, turned, hidden):
-    """The partner's shared screen: no control, pill or notice lies over it, nor a preview while it is fitted, and it
-    centers on the display's center, or where something stops it, against that on the side nearer the center."""
+    """The partner's shared screen comes first after what stays put (the top bar, the call's buttons and the camera
+    row, and while hidden the photo button and the camera group): it is as large as those allow, centered in its
+    room, and nothing that can move lies over it unless the model says no place of its was clear (`covers`)."""
     width, height = screen_size(path)
     sw, sh = (height, width) if turned else (width, height)
     seen = {k: seen_rect(r, width, height, turned) for k, r in f.items()}
     if not screen_is_big(seen, sw, sh):
         return
-    shown = pieces(f, seen, not hidden)
-    over = [k for k, r in shown.items() if min(overlap(r, seen["calls.video.partnerScreen"])) > 1.0]
-    check(not over, "nothing lies over the shared screen" + (f", but {', '.join(over)} does" if over else ""))
-    obstacles = dict(shown)
-    if not hidden:
-        smalls = small_pictures(seen, sw, sh)
-        covered = [k for k, r in smalls.items() if min(overlap(r, seen["calls.video.partnerScreen"])) > 1.0]
-        check(not covered, "no preview lies over the fitted shared screen" + (f", but {', '.join(covered)}" if covered else ""))
-        obstacles.update(smalls)
     r = seen["calls.video.partnerScreen"]
-    insets = [base_insets(path, turned, h) for h in (True, False)]
-    for axis, size, lo, hi, other in (("x", "width", "leading", "trailing", "y"), ("y", "height", "top", "bottom", "x")):
-        middle, full = r[axis] + r[size] / 2, (sw if axis == "x" else sh)
-        off = middle - full / 2
-        if abs(off) <= 1.0:
-            continue
-        # Pushed off the middle, it touches what stops it on the side nearer the middle.
-        if off > 0:
-            gaps = [r[axis] - (o[axis] + o[size]) for o in obstacles.values() if near(o, r, other)
-                    and o[axis] + o[size] <= r[axis] + 1]
-            edges = [r[axis] - b[lo] for b in insets]
-        else:
-            gaps = [o[axis] - (r[axis] + r[size]) for o in obstacles.values() if near(o, r, other)
-                    and o[axis] >= r[axis] + r[size] - 1]
-            edges = [full - (r[axis] + r[size]) - b[hi] for b in insets]
-        stopped = any(abs(g - CLEARANCE) <= 1.5 for g in gaps) or any(abs(e) <= 1.5 for e in edges)
-        check(stopped, f"the shared screen centers {off:+.1f} pt off the display's middle along {axis}, "
-                       "so something must stop it on the side nearer the middle")
+    covers = {k for name in chrome_covers(path) for k in DRAWN.get("notices" if name.startswith("notice.") else name, ())}
+    shown = pieces(f, seen, not hidden)
+    if not hidden:
+        shown.update(small_pictures(seen, sw, sh))
+    over = [k for k, o in shown.items() if min(overlap(o, r)) > 1.0 and k not in covers]
+    check(not over, "nothing lies over the shared screen" + (f", but {', '.join(over)} does" if over else ""))
+    for k in sorted(covers & set(shown)):
+        print(f"  NOTE {k} covers the shared screen, because none of its places is clear of it")
+    fixed = [dict(o, x=o["x"] - CLEARANCE, y=o["y"] - CLEARANCE, width=o["width"] + 2 * CLEARANCE,
+                  height=o["height"] + 2 * CLEARANCE)
+             for k, o in pieces(f, seen, not hidden).items() if k in (FIXED_HIDDEN if hidden else FIXED_SHOWN)]
+    island = housing(path, turned)
+    if island:
+        fixed.append(dict(island, x=island["x"] - CLEARANCE, y=island["y"] - CLEARANCE,
+                          width=island["width"] + 2 * CLEARANCE, height=island["height"] + 2 * CLEARANCE))
+    if hidden:
+        short, long = sorted((round(width), round(height)))
+        top = SAFE_TOP.get((short, long), 0)
+        phys = {"x": 0, "y": top, "width": width, "height": height - top - (SAFE_BOTTOM if top else 0)}
+        bounds = seen_rect(phys, width, height, turned)
+    else:
+        b = base_insets(path, turned, False)
+        bounds = {"x": b["leading"], "y": b["top"], "width": sw - b["leading"] - b["trailing"],
+                  "height": sh - b["top"] - b["bottom"]}
+    room = best_room(bounds, fixed, r["width"] / r["height"])
+    if room is None:
+        return
+    w, h = fitted(r["width"] / r["height"], room["width"], room["height"])
+    check(abs(r["width"] - w) <= 1.0 and abs(r["height"] - h) <= 1.0,
+          f"the shared screen is {r['width']:.1f}x{r['height']:.1f}, as large as what stays put allows: {w:.1f}x{h:.1f}")
+    off = (r["x"] + r["width"] / 2 - room["x"] - room["width"] / 2, r["y"] + r["height"] / 2 - room["y"] - room["height"] / 2)
+    check(max(map(abs, off)) <= 1.0,
+          f"the shared screen centers {off[0]:+.1f},{off[1]:+.1f} pt off its room's middle at {fmt(room)}")
 
 
-def check_top_row(path, f, check, turned, hidden):
-    """Turned, with the shared screen fitted, the previews don't shrink it: on one axis something other than a
-    preview stops it 16 pt away at both ends, or the edge's inset does."""
+# The Dynamic Island under a top safe area of 54 pt or more, in points from the top edge (CallSensorHousing).
+ISLAND = {"top": 11.33, "width": 126.0, "height": 37.33}
+
+
+def housing(path, turned):
+    """The phone's Dynamic Island as seen, or None on a phone without one."""
+    width, height = screen_size(path)
+    short, long = sorted((round(width), round(height)))
+    if SAFE_TOP.get((short, long), 0) < 54:
+        return None
+    upright = {"x": (width - ISLAND["width"]) / 2, "y": ISLAND["top"], "width": ISLAND["width"],
+               "height": ISLAND["height"]}
+    return seen_rect(upright, width, height, turned)
+
+
+def check_island(path, f, check, turned, hidden):
+    """No control and no preview comes within 16 pt of the Dynamic Island, whichever way the phone is held."""
+    island = housing(path, turned)
+    if not island:
+        return
     width, height = screen_size(path)
     sw, sh = (height, width) if turned else (width, height)
     seen = {k: seen_rect(r, width, height, turned) for k, r in f.items()}
-    if not turned or not screen_is_big(seen, sw, sh):
-        return
-    smalls = small_pictures(seen, sw, sh)
-    if not smalls:
-        return
-    r = seen["calls.video.partnerScreen"]
-    obstacles = {**pieces(f, seen, not hidden), **smalls}
-    insets = [base_insets(path, turned, h) for h in (True, False)]
-
-    def stops(axis, size, other, low):
-        """What stops the screen at one end of `axis`: names of things 16 pt off it, or 'edge'."""
-        full = sw if axis == "x" else sh
-        if low:
-            gap = lambda o: r[axis] - (o[axis] + o[size])
-            edge = any(abs(r[axis] - b["leading" if axis == "x" else "top"]) <= 1.5 for b in insets)
-        else:
-            gap = lambda o: o[axis] - (r[axis] + r[size])
-            edge = any(abs(full - r[axis] - r[size] - b["trailing" if axis == "x" else "bottom"]) <= 1.5
-                       for b in insets)
-        names = {k for k, o in obstacles.items() if near(o, r, other) and abs(gap(o) - CLEARANCE) <= 1.5}
-        return names | ({"edge"} if edge else set())
-
-    bound = []
-    for axis, size, other in (("x", "width", "y"), ("y", "height", "x")):
-        ends = [stops(axis, size, other, low) for low in (True, False)]
-        if all(ends) and all(any(k not in smalls for k in end) for end in ends):
-            bound.append(axis)
-    check(bool(bound), f"the fitted shared screen at {fmt(r)} is as large as without the previews: something other "
-                       f"than {', '.join(smalls)} stops it at both ends of one axis")
+    near = {**pieces(f, seen, not hidden), **small_pictures(seen, sw, sh)}
+    close = [f"{k} {gap(o, island):.1f} pt" for k, o in near.items() if gap(o, island) < CLEARANCE - 0.25]
+    check(not close, f"everything keeps {CLEARANCE:.0f} pt from the camera housing at {fmt(island)}"
+          + (f", but {', '.join(close)} from it" if close else ""))
 
 
 def check_tuck(path, f, check, turned):
@@ -746,6 +785,14 @@ def chrome(path):
                     found[words[0]] = dict(zip(("x", "y", "width", "height"), map(float, words[1:])))
             return found
     return None
+
+
+def chrome_covers(path):
+    """The pieces the marker says cover the shared screen, since none of their places is clear of it."""
+    for n in json.load(open(path))["data"]["nodes"]:
+        if n.get("identifier") == "calls.chrome":
+            return [w.split()[1] for w in (n.get("label") or "").split(";") if w.startswith("covers ")]
+    return []
 
 
 def stage_turn(path, turned):
@@ -788,6 +835,7 @@ FIXTURES = {
     "bug2-flip-lifts-leading-preview.json": (["--controls", "--turn-button"], "the bottom corner's preview ends at"),
     "bug3-share-notice-over-preview.json": (["--hidden"], "calls.video.local keeps clear of calls.notices"),
     "bug4-turn-button-on-stream.json": (["--controls", "--turn-button"], "nothing lies over the shared screen"),
+    "bug5-turn-buttons-under-island.json": (["--hidden", "--turn-button"], "from the camera housing"),
 }
 
 
@@ -850,16 +898,18 @@ def main():
             check_controls(path, f, check, turned)
         # The pictures and the model lie as the phone is held, even where the controls stay upright.
         stage = stage_turn(path, turned)
-        if corner:
+        # Over the partner's shared screen the previews take the first place clear of it, not always the corner.
+        big = screen_is_big({k: seen_rect(r, width, height, stage) for k, r in f.items()},
+                            *((height, width) if stage else (width, height)))
+        if corner and not big:
             check_corner(path, f, corner, check, stage, shown=not hidden)
-        check_rest(path, f, check, stage, hidden, corner)
+        check_rest(path, f, check, stage, hidden, None if big else corner)
         check_stream(path, f, check, stage, hidden)
+        check_island(path, f, check, stage, hidden)
         check_tuck(path, f, check, stage)
         check_model(path, f, check, stage, hidden)
-        if not hidden:
-            check_top_row(path, f, check, stage, hidden)
         if hidden:
-            check_hidden(path, f, check, turned, turn_button)
+            check_hidden(path, f, check, turned, turn_button, big)
         elif flip is None:
             check("calls.video.local" not in f, "the flip button is on screen while your camera is")
         else:

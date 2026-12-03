@@ -27,10 +27,9 @@ nonisolated struct CallPreviewCorner: Equatable, Sendable {
     }
 }
 
-/// How the partner's shared screen shows while it is the big video. Fitted, it keeps its shape in the
-/// room the controls and the previews leave, so nothing covers it. Full, it fills the safe area, and
-/// the person's own preview fades out, while the partner's camera stays in the corner over it, as in
-/// FaceTime.
+/// How the partner's shared screen shows while it is the big video: whole, in the largest room what stays put
+/// leaves (`CallOverlayChrome`). Fitted, that room is inside the screen's margins. Full, it is inside the safe
+/// area, and the person's own preview fades out, while the partner's camera stays over it, as in FaceTime.
 nonisolated enum CallSharedScreenMode: Equatable, Sendable {
     case fitted
     case full
@@ -43,9 +42,8 @@ nonisolated enum CallSharedScreenMode: Equatable, Sendable {
 
 /// Where each video of the call screen shows. A camera fills the whole stage, or shows whole when its
 /// picture is held the other way from the screen. The previews stack from the person's corner toward
-/// the middle, resting on the overlay's pieces (`CallOverlayChrome`). A fitted shared screen takes the
-/// largest room the pieces and the previews leave, with the previews in a column, along the corner's edge or in
-/// the top bar's row, whichever lets it show largest. A phone on its side lays them out as the person sees the
+/// the middle, resting on the overlay's pieces (`CallOverlayChrome`). Over a big shared screen they take the first
+/// place clear of it (`plan`). A phone on its side lays them out as the person sees the
 /// screen, then turns them onto it.
 nonisolated struct CallStageLayout {
     /// The previews stack from the corner along its side, or line up from it along its top or bottom
@@ -56,13 +54,13 @@ nonisolated struct CallStageLayout {
         case topRow
     }
 
-    /// How the previews sit, and the box a fitted shared screen gets beside them.
+    /// How the previews sit.
     private struct Plan {
         var arrangement: Arrangement
         var scale: CGFloat
+        var corner: CallPreviewCorner
         /// Where the previews sit together, as seen.
         var footprint: CGRect
-        var screenBox: CGRect
     }
 
     static let previewGap = PaeoniaSpacing.space8
@@ -109,16 +107,10 @@ nonisolated struct CallStageLayout {
             ? stage.previews.filter { !sharedScreen.hides($0) } + stage.previews.filter { sharedScreen.hides($0) }
             : stage.previews
         let sizes = previews.map { $0.previewSize(in: session, sideways: held.isSideways) }
-        // A shared screen is read, not looked at, so it shows whole. Cropped like a camera, its edges
-        // went under the status bar and out of sight.
-        let ratio = session.partnerScreenAspectRatio ?? CallVideoSource.phoneScreenAspectRatio
-        // Over a full screen the previews sit as they do over a camera.
-        let fitsScreen = stage.main == .partnerScreen && sharedScreen == .fitted
-        let (rects, screenBox) = Self.previews(sizes, chrome: chrome, corner: corner, screen: fitsScreen ? ratio : nil)
-        if stage.main == .partnerScreen {
-            let box = sharedScreen == .full ? chrome.freeRoom(for: ratio, within: chrome.safe) : screenBox
-            let fitted = Self.screen(ratio, in: box, nearest: CGPoint(x: seen.width / 2, y: seen.height / 2))
-            regions = [Region(source: .partnerScreen, rect: fitted, role: .fill)]
+        let screen = stage.main == .partnerScreen ? chrome.sharedScreen : nil
+        let rects = Self.previews(sizes, chrome: chrome, corner: corner, avoiding: screen)
+        if let screen {
+            regions = [Region(source: .partnerScreen, rect: screen, role: .fill)]
         } else {
             regions = Self.mainRegions(stage, session: session, seen: seen, held: held, stripsFill: stripsFill)
         }
@@ -149,12 +141,11 @@ nonisolated struct CallStageLayout {
         return video
     }
 
-    /// The previews' rects as seen, tucked past the side edge with `chrome.tuck`, and the room a fitted shared
-    /// screen of shape `ratio` has beside them.
+    /// The previews' rects as seen, tucked past the side edge with `chrome.tuck`.
     private static func previews(
-        _ sizes: [CGSize], chrome: CallOverlayChrome, corner: CallPreviewCorner, screen ratio: CGFloat?
-    ) -> (rects: [CGRect], screenBox: CGRect) {
-        let plan = plan(sizes, chrome: chrome, corner: corner, screen: ratio)
+        _ sizes: [CGSize], chrome: CallOverlayChrome, corner: CallPreviewCorner, avoiding screen: CGRect?
+    ) -> [CGRect] {
+        let plan = plan(sizes, chrome: chrome, corner: corner, avoiding: screen)
         var footprint = plan.footprint
         if let tuck = chrome.tuck {
             footprint.origin.x = tuck.corner.horizontal == .leading
@@ -162,38 +153,40 @@ nonisolated struct CallStageLayout {
         }
         let scaled = sizes.map { CGSize(width: $0.width * plan.scale, height: $0.height * plan.scale) }
         let start = plan.arrangement == .topRow
-            ? CallPreviewCorner(vertical: .top, horizontal: corner.horizontal) : corner
-        return (place(scaled, as: plan.arrangement, in: footprint, corner: start), plan.screenBox)
+            ? CallPreviewCorner(vertical: .top, horizontal: plan.corner.horizontal) : plan.corner
+        return place(scaled, as: plan.arrangement, in: footprint, corner: start)
     }
 
-    /// How previews of `sizes` sit: in a column in `corner` as over a camera, or beside a fitted shared screen of
-    /// shape `ratio` in the arrangement and at the scale that let it show largest. On a tie the top bar's row wins,
-    /// then the column, then the larger previews.
+    /// How previews of `sizes` sit: in a column in `corner`, or, clear of the partner's shared screen, in the first
+    /// of a column, a row and the top bar's row, at the largest scale, in `corner` and then the other corners. With
+    /// no place clear, the one that covers least of the screen.
     private static func plan(
-        _ sizes: [CGSize], chrome: CallOverlayChrome, corner: CallPreviewCorner, screen ratio: CGFloat?
+        _ sizes: [CGSize], chrome: CallOverlayChrome, corner: CallPreviewCorner, avoiding screen: CGRect?
     ) -> Plan {
         let largest = largestScale(sizes, chrome: chrome, corner: corner)
-        var column = plan(.column, sizes, scale: largest, chrome: chrome, corner: corner)
-            ?? Plan(arrangement: .column, scale: largest, footprint: .zero, screenBox: .zero)
-        guard let ratio else { return column }
-        // Tucked previews leave the screen all the room.
-        guard !sizes.isEmpty, chrome.tuck == nil else {
-            column.screenBox = chrome.freeRoom(for: ratio)
-            return column
-        }
-        let scales = stride(from: largest, through: smallestScale - 0.001, by: -0.1).map(\.self)
+        let column = plan(.column, sizes, scale: largest, chrome: chrome, corner: corner)
+            ?? Plan(arrangement: .column, scale: largest, corner: corner, footprint: .zero)
+        guard let screen, !sizes.isEmpty, chrome.tuck == nil else { return column }
+        let corners = [corner] + [VerticalEdge.bottom, .top].flatMap { vertical in
+            [HorizontalEdge.trailing, .leading].map { CallPreviewCorner(vertical: vertical, horizontal: $0) }
+        }.filter { $0 != corner }
         // The top bar's row only where there is a top bar.
-        let arrangements: [Arrangement] = chrome.rect(.title) == nil ? [.column, .row] : [.topRow, .column, .row]
-        let plans = arrangements.flatMap { arrangement in
-            scales.compactMap { plan(arrangement, sizes, scale: $0, chrome: chrome, corner: corner) }
-        }.map { plan in
-            var plan = plan
-            plan.screenBox = chrome.freeRoom(for: ratio, besides: [plan.footprint])
-            return plan
+        let arrangements: [Arrangement] = chrome.rect(.title) == nil ? [.column, .row] : [.column, .row, .topRow]
+        let plans = corners.flatMap { corner in
+            stride(from: largest, through: smallestScale - 0.001, by: -0.1).flatMap { scale in
+                arrangements.compactMap { plan($0, sizes, scale: scale, chrome: chrome, corner: corner) }
+            }
         }
-        // The first of the largest, within a hundredth, keeps the order above.
-        let best = plans.map { area(ratio, in: $0.screenBox) }.max() ?? 0
-        return plans.first { area(ratio, in: $0.screenBox) >= best * 0.99 } ?? column
+        let room = screen.insetBy(dx: -CallOverlayChrome.clearance, dy: -CallOverlayChrome.clearance)
+        func covered(_ plan: Plan) -> CGFloat {
+            let part = plan.footprint.intersection(room)
+            return part.isNull ? 0 : part.width * part.height
+        }
+        if let clear = plans.first(where: { covered($0) < 1 }) { return clear }
+        // Within a point, the earlier plan wins, so the person's corner keeps a tie.
+        return plans.reduce(nil) { best, plan in
+            best.map { covered(plan) < covered($0) - 1 ? plan : $0 } ?? plan
+        } ?? column
     }
 
     /// The scale that fits a column of previews of `sizes` between what rests on the top and bottom edges where it
@@ -230,15 +223,7 @@ nonisolated struct CallStageLayout {
             let x = corner.horizontal == .leading ? row.span.lowerBound : row.span.upperBound - size.width
             footprint = CGRect(origin: CGPoint(x: x, y: row.top), size: size)
         }
-        return Plan(arrangement: arrangement, scale: scale, footprint: footprint, screenBox: .zero)
-    }
-
-    /// A shared screen of shape `ratio` in `box`, as near `point` as the box lets it, as the person sees it.
-    private static func screen(_ ratio: CGFloat, in box: CGRect, nearest point: CGPoint) -> CGRect {
-        let size = fit(ratio, in: box.size)
-        let center = center(of: size, in: box, nearest: point)
-        return CGRect(
-            x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height)
+        return Plan(arrangement: arrangement, scale: scale, corner: corner, footprint: footprint)
     }
 
     /// The scale that fits a column of previews of `sizes` into `height`, never above 1.
@@ -293,17 +278,6 @@ nonisolated struct CallStageLayout {
     }
 
     /// The middle nearest `point` for a tile of `size` that stays inside `box`.
-    private static func center(of size: CGSize, in box: CGRect, nearest point: CGPoint) -> CGPoint {
-        CGPoint(
-            x: min(max(point.x, box.minX + size.width / 2), box.maxX - size.width / 2),
-            y: min(max(point.y, box.minY + size.height / 2), box.maxY - size.height / 2))
-    }
-
-    private static func area(_ aspectRatio: CGFloat, in box: CGRect) -> CGFloat {
-        let size = fit(aspectRatio, in: box.size)
-        return size.width * size.height
-    }
-
     /// The largest size of the shape `aspectRatio` (width over height) that fits in `box`.
     static func fit(_ aspectRatio: CGFloat, in box: CGSize) -> CGSize {
         guard aspectRatio > 0, box.width > 0, box.height > 0 else { return box }

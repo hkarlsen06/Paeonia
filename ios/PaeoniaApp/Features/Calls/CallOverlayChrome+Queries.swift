@@ -16,9 +16,10 @@ nonisolated extension CallOverlayChrome {
     }
 
     /// The line a picture resting on `edge` stops at: `clearance` from every piece of that edge whose span comes
-    /// within `reach` of `span`, and with none, the edge's `base` inset. `span` runs along the edge.
+    /// within `reach` of `span`, and with none, the edge's `base` inset. `span` runs along the edge. The tab of
+    /// tucked previews marks where they come back, so it moves nothing.
     func rest(on edge: Edge, span: ClosedRange<CGFloat>) -> CGFloat {
-        Self.rest(on: edge, span: span, pieces: pieces, base: base, seen: seen)
+        Self.rest(on: edge, span: span, pieces: pieces.filter { $0.part != .previewTab }, base: base, seen: seen)
     }
 
     static func rest(
@@ -70,7 +71,8 @@ nonisolated extension CallOverlayChrome {
     }
 
     /// The largest rect `clearance` from every piece and from `others`, inside `bounds` (the base insets' rect by
-    /// default). With `ratio`, the one a picture of that shape shows largest in.
+    /// default). With `ratio`, the one a picture of that shape shows largest in, and of those the largest, so the
+    /// picture centers in all the room it has.
     func freeRoom(for ratio: CGFloat? = nil, besides others: [CGRect] = [], within bounds: CGRect? = nil) -> CGRect {
         let bounds = bounds ?? CGRect(
             x: base.leading, y: base.top, width: max(0, seen.width - base.leading - base.trailing),
@@ -84,7 +86,6 @@ nonisolated extension CallOverlayChrome {
             let size = ratio.map { CallStageLayout.fit($0, in: rect.size) } ?? rect.size
             return size.width * size.height
         }
-        // Of two that show it as large, the larger room lets it center nearer the display's middle.
         func beats(_ rect: CGRect, _ other: CGRect) -> Bool {
             let (one, two) = (score(rect), score(other))
             return one > two + 0.5 || (one >= two - 0.5 && rect.width * rect.height > other.width * other.height)
@@ -137,9 +138,10 @@ nonisolated extension CallOverlayChrome {
         return (dx * dx + dy * dy).squareRoot()
     }
 
-    /// Each piece as `name x y width height`, after `turn <turn>`, separated by `;`, for scripts/call-frames.
+    /// Each piece as `name x y width height`, after `turn <turn>` and `covers <name>` for each piece that covers
+    /// the shared screen, separated by `;`, for scripts/call-frames.
     var marker: String {
-        (["turn \(turn)"] + pieces.map { piece in
+        (["turn \(turn)"] + covering.map { "covers \($0.name)" } + pieces.map { piece in
             let rect = piece.rect
             return String(
                 format: "%@ %.1f %.1f %.1f %.1f", piece.part.name, rect.minX, rect.minY, rect.width, rect.height)

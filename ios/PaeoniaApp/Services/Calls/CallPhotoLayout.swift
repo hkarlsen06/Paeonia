@@ -36,7 +36,9 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
             : CGSize(width: shorter, height: shorter * 16 / 9)
         let layout = CallStageLayout(
             stage: stage, session: session, in: CGRect(origin: .zero, size: size),
-            chrome: CallOverlayChrome(.init(display: size)), corner: corner, turn: .none, sharedScreen: .fitted,
+            chrome: CallOverlayChrome(.init(
+                display: size, sharedScreen: .init(stage: stage, session: session, mode: .fitted))),
+            corner: corner, turn: .none, sharedScreen: .fitted,
             held: turn, stripsFill: false)
         let tiles = stage.videos(in: session).compactMap { video -> Tile? in
             guard video.hasPicture(in: session), let tile = layout.videos[video] else { return nil }
@@ -52,9 +54,8 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
     }
 
     /// The previews beside a fitted shared screen, moved along their stack to start where the screen
-    /// does on their corner's side. On the call screen they shrink until the screen fills its room, so
-    /// they start level. The photo's canvas has no room for the controls, so its screen runs out of width
-    /// first and sits in the middle of a taller room, and previews left at the room's edge stood above it.
+    /// does on their corner's side. The photo's canvas has no room for the controls, so its screen sits in
+    /// the middle of a room larger than its own, and previews left at the room's edge stood off it.
     private static func lined(_ tiles: [Tile], upWith main: CallVideoSource?, corner: CallPreviewCorner) -> [Tile] {
         guard main == .partnerScreen, let screen = tiles.first(where: { $0.video == .partnerScreen })?.frame,
               let stack = tiles.filter({ $0.video != .partnerScreen }).map(\.frame)

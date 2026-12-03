@@ -181,7 +181,8 @@ struct CallScreen: View {
             notices: showsNotices ? measured.notices : [],
             seam: CallStageLayout.seam(stage, session: session, seen: seen, held: turn),
             tuck: previewsTucked && !previews.isEmpty
-                ? CallOverlayChrome.Tuck(corner: previewCorner, column: column) : nil))
+                ? CallOverlayChrome.Tuck(corner: previewCorner, column: column) : nil,
+            sharedScreen: .init(stage: stage, session: session, mode: sharedScreen)))
     }
 
     /// The sizes `chrome` takes from the views it places.

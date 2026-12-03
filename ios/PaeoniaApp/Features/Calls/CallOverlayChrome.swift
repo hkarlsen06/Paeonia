@@ -5,10 +5,12 @@ import SwiftUI
 /// the space `CallStageLayout` lays the pictures out in. What is drawn on the screen as it is, such as the call's
 /// buttons and the shown rotate-screen button, turns into that space (`CallTurn.asSeen(_:in:)`).
 ///
-/// The pieces are placed in the order they yield: the top bar and the call's buttons with their camera row while
-/// shown, the photo button, the camera group that stays while hidden, the rotate buttons, the pill, the notices and
-/// the tab of tucked previews. Each starts at its home, and one that rests on an edge moves off it until it is
-/// `clearance` from every earlier piece under it (`rest`). The previews come after the pieces (`room(for:size:)`), and
+/// The pieces are placed in the order they yield: the camera housing, the top bar and the call's buttons with their
+/// camera row while shown, the photo button and the camera group that stays while hidden, then the partner's shared
+/// screen, largest in the room those leave and centered in it, then the rotate buttons, the pill, the notices and the
+/// tab of tucked previews, each in the first of its places clear of the housing and the shared screen. Each starts at
+/// its home, and one that rests on an edge moves off it until it is `clearance` from every earlier piece under it
+/// (`rest`). The previews come after the pieces (`room(for:size:)`), and
 /// the name's block after the previews.
 nonisolated struct CallOverlayChrome: Equatable, Sendable {
     enum Part: Hashable, Sendable {
@@ -18,7 +20,12 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
         case photo, turnButton, sharedScreenTurnButton, pill
         case notice(Int)
         case previewTab
+        /// The Dynamic Island or the notch (`CallSensorHousing`).
+        case sensorHousing
     }
+
+    /// A place a piece may take, and the edge it rests on there.
+    typealias Spot = (rect: CGRect, edge: Edge)
 
     struct Piece: Equatable, Sendable {
         let part: Part
@@ -58,6 +65,10 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
     private(set) var homes: [Part: CGRect] = [:]
     /// The camera group that stays while hidden, its ends past the controls in it.
     private(set) var cameraGroup: CGRect?
+    /// The partner's shared screen, while it is the big video.
+    private(set) var sharedScreen: CGRect?
+    /// What covers the shared screen because none of its places is clear of it.
+    private(set) var covering: [Part] = []
     /// What stays has fallen to the edges and corners (`Input.fallen`).
     let isFallen: Bool
     let tuck: Tuck?
@@ -84,11 +95,33 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
 
         // The shown layout, which while fallen is only where the moving views start.
         let stack = Self.stack(input)
+        let housing = CallSensorHousing.rect(display: display, safeTop: insets.top).map {
+            Piece(part: .sensorHousing, rect: turn.asSeen($0, in: display), edge: turn.asSeen(Edge.top))
+        }
+        let shown = placeShown(input, stack: stack, housing: housing, base: shownBase)
+        if input.fallen {
+            pieces = [housing].compactMap(\.self)
+        } else {
+            // The rotate buttons stay in the shown layout the top bar ends at, and move off a shared screen.
+            pieces = shown.filter { !Self.turnButtonParts(input).contains($0.part) }
+            if let photo = homes[.photo] {
+                pieces.append(Piece(part: .photo, rect: photo, edge: turnedBar == nil ? turn.asSeen(Edge.top) : .top))
+            }
+        }
+
+        placeKept(input, stack: stack)
+    }
+
+    /// The shown layout's pieces with the rotate buttons the top bar ends at, and where the photo button and the
+    /// camera row's controls are laid out (`homes`).
+    private mutating func placeShown(_ input: Input, stack: Stack, housing: Piece?, base: EdgeInsets) -> [Piece] {
         let bottom = turn.asSeen(Edge.bottom)
-        var shown = (stack.parts + Self.shownTurnButtons(input, stack: stack)).map {
+        let turnButtons = zip(Self.turnButtonParts(input), Self.shownTurnButtons(
+            Self.turnButtonParts(input).count, line: stack.endLine, stack: stack)).map { (part: $0, rect: $1) }
+        var shown = [housing].compactMap(\.self) + (stack.parts + turnButtons).map {
             Piece(part: $0.part, rect: turn.asSeen($0.rect, in: display), edge: bottom)
         }
-        let bar = topBar(input, stack: stack, shown: shown, base: shownBase)
+        let bar = topBar(input, stack: stack, shown: shown, base: base)
         shown += bar
         for piece in shown {
             if case .camera = piece.part { homes[piece.part] = piece.rect }
@@ -99,17 +132,11 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
                 ? turn.asSeen(CGRect(origin: stack.buttonsOrigin, size: size), in: display)
                 : CGRect(origin: buttons.origin, size: size)
         }
-        if !input.fallen {
-            pieces = shown
-            if let photo = homes[.photo] {
-                pieces.append(Piece(part: .photo, rect: photo, edge: turnedBar == nil ? turn.asSeen(Edge.top) : .top))
-            }
-        }
-
-        placeKept(input, stack: stack)
+        return shown
     }
 
-    /// The photo button, the camera group, the rotate buttons, the pill, the notices and the tab, in that order.
+    /// The photo button, the camera group, the shared screen, the rotate buttons, the pill, the notices and the tab,
+    /// in that order.
     private mutating func placeKept(_ input: Input, stack: Stack) {
         let radius = CallDisplayCorner.radius(of: display)
         let inset = CallHiddenCorners.captureInset(displayRadius: radius)
@@ -118,22 +145,62 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
         }
         let groupCenter = input.fallen && input.keepsCameraGroup
             ? placeCameraGroup(input.cameraRow, seam: input.seam) : nil
-        placeTurnButtons(input, inset: inset)
+        if let screen = input.sharedScreen {
+            let room = freeRoom(for: screen.ratio, within: screen.isFull ? safe : nil)
+            let size = CallStageLayout.fit(screen.ratio, in: room.size)
+            sharedScreen = CGRect(
+                x: room.midX - size.width / 2, y: room.midY - size.height / 2, width: size.width, height: size.height)
+        }
+        placeTurnButtons(input, stack: stack, inset: inset)
         var middle = groupCenter ?? seen.width / 2
-        if let pill = input.pill {
-            let rect = rested(pill, on: .bottom, center: middle)
-            add(.pill, rect, edge: .bottom)
-            middle = rect.midX
+        if let pill = input.pill, let rect = firstClear(along(pill, middle: middle), for: .pill).first {
+            add(.pill, rect.rect, edge: rect.edge)
+            middle = rect.rect.midX
         }
         placeNotices(input.notices, center: middle)
         if let tuck = input.tuck {
             let column = room(for: tuck.corner, size: tuck.column)
             let tab = PresenceTab.size
             let leads = tuck.corner.horizontal == .leading
-            let top = min(max(column.midY - tab.height / 2, base.top), seen.height - base.bottom - tab.height)
-            let rect = CGRect(x: leads ? 0 : seen.width - tab.width, y: top, width: tab.width, height: tab.height)
-            add(.previewTab, rect, edge: leads ? .leading : .trailing)
+            let edge: Edge = leads ? .leading : .trailing
+            let tops = [column.midY - tab.height / 2, base.top, seen.height - base.bottom - tab.height]
+            let slots = tops.map { top in
+                let top = min(max(top, base.top), seen.height - base.bottom - tab.height)
+                return [Spot(
+                    rect: CGRect(x: leads ? 0 : seen.width - tab.width, y: top, width: tab.width, height: tab.height),
+                    edge: edge)]
+            }
+            if let tab = firstClear(slots, for: .previewTab).first { add(.previewTab, tab.rect, edge: tab.edge) }
         }
+    }
+
+    /// Where something of `size` rests: on the bottom edge at `middle`, then in the bottom corners, then the top
+    /// ones.
+    private func along(_ size: CGSize, middle: CGFloat) -> [[Spot]] {
+        [(Edge.bottom, middle), (.bottom, 0), (.bottom, seen.width), (.top, 0), (.top, seen.width)].map { edge, x in
+            [Spot(rect: rested(size, on: edge, center: x), edge: edge)]
+        }
+    }
+
+    /// The first of `slots` 16 pt clear of the camera housing and the shared screen, or, with none clear of the
+    /// screen, the one clear of the housing that covers least of it.
+    private mutating func firstClear(_ slots: [[Spot]], for part: Part) -> [Spot] {
+        func clear(_ slot: [Spot], of other: CGRect?) -> Bool {
+            guard let other else { return true }
+            return slot.allSatisfy { Self.distance($0.rect, other) >= Self.clearance - 0.01 }
+        }
+        let open = slots.filter { clear($0, of: rect(.sensorHousing)) }
+        let slots = open.isEmpty ? slots : open
+        guard let screen = sharedScreen else { return slots.first ?? [] }
+        if let clear = slots.first(where: { clear($0, of: screen) }) { return clear }
+        let room = screen.insetBy(dx: -Self.clearance, dy: -Self.clearance)
+        let least = slots.min { Self.covered($0.map(\.rect), room) < Self.covered($1.map(\.rect), room) } ?? []
+        if Self.covered(least.map(\.rect), screen) > 1 { covering.append(part) }
+        return least
+    }
+
+    private static func covered(_ rects: [CGRect], _ area: CGRect) -> CGFloat {
+        rects.map { $0.intersection(area) }.filter { !$0.isNull }.map { $0.width * $0.height }.reduce(0, +)
     }
 
     /// The camera group at the bottom, centered on the pictures' seam or the screen; returns its center.
@@ -156,53 +223,67 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
         let block = CGSize(
             width: notices.map(\.width).max() ?? 0,
             height: notices.map(\.height).reduce(0, +) + gap * CGFloat(notices.count - 1))
-        let rect = rested(block, on: .bottom, center: center)
+        guard let rect = firstClear(along(block, middle: center), for: .notice(0)).first?.rect else { return }
         var top = rect.minY
         for (index, size) in notices.enumerated() {
             let notice = CGRect(x: rect.midX - size.width / 2, y: top, width: size.width, height: size.height)
-            add(.notice(index), notice, edge: .bottom)
+            add(.notice(index), notice, edge: rect.midY > seen.height / 2 ? .bottom : .top)
             top += size.height + gap
         }
     }
 
-    /// Hidden, the rotate-screen button takes the first of three places 16 pt clear of the photo button and the
-    /// camera group: the display's bottom trailing corner as the phone is held, concentric with it, a row above the
-    /// flip button when the group lies under that corner, or level with the photo button. The shared screen's takes
-    /// the next place in that column. Shown, both are in the shown layout (`shownTurnButtons`).
-    private mutating func placeTurnButtons(_ input: Input, inset: CGFloat) {
+    /// Shown, the rotate-screen button sits on the end button's line a row above the camera row, or on mute's line
+    /// clear of a shared screen. Hidden, the buttons take the first of these places whose every button is 16 pt clear
+    /// of the photo button and the camera group: up from the display's bottom trailing corner as the phone is held,
+    /// concentric with it; up from a row above the flip button when the group lies under that corner; leading from
+    /// the photo button; down the trailing edge under it; up from the bottom leading corner; or down from the top
+    /// leading one. Of those, the first clear of the camera housing and a shared screen wins (`firstClear`).
+    private mutating func placeTurnButtons(_ input: Input, stack: Stack, inset: CGFloat) {
         let parts = Self.turnButtonParts(input)
-        guard input.fallen, !parts.isEmpty else { return }
-        let (first, isBesidePhoto) = fallenTurnSlot(inset: inset)
-        let step = Self.clearance + Self.button
-        for (index, part) in parts.enumerated() {
-            let rect = isBesidePhoto
-                ? first.offsetBy(dx: -step * CGFloat(index), dy: 0) : first.offsetBy(dx: 0, dy: -step * CGFloat(index))
-            add(part, rect, edge: rect.midY > seen.height / 2 ? .bottom : .top)
+        guard !parts.isEmpty else { return }
+        let slots: [[Spot]] = if input.fallen {
+            fallenTurnSlots(parts.count, inset: inset).map { rects in
+                rects.map { Spot(rect: $0, edge: $0.midY > seen.height / 2 ? .bottom : .top) }
+            }
+        } else {
+            [stack.endLine, stack.muteLine].map { line in
+                Self.shownTurnButtons(parts.count, line: line, stack: stack)
+                    .map { Spot(rect: turn.asSeen($0, in: display), edge: turn.asSeen(Edge.bottom)) }
+            }
         }
+        for (part, slot) in zip(parts, firstClear(slots, for: parts[0])) { add(part, slot.rect, edge: slot.edge) }
     }
 
-    /// The hidden rotate button's place, and whether it is the one beside the photo button.
-    private func fallenTurnSlot(inset: CGFloat) -> (CGRect, Bool) {
-        let size = CGSize(width: Self.button, height: Self.button)
+    /// The hidden rotate buttons' places in order, `count` buttons each, every button clear of the photo button and
+    /// the camera group.
+    private func fallenTurnSlots(_ count: Int, inset: CGFloat) -> [[CGRect]] {
+        let step = Self.clearance + Self.button
         let photo = rect(.photo)
         let group = pieces.filter { if case .camera = $0.part { true } else { false } }.map(\.rect)
         let blockers = [photo].compactMap(\.self) + group
+        func square(_ x: CGFloat, _ y: CGFloat) -> CGRect {
+            CGRect(x: x, y: y, width: Self.button, height: Self.button)
+        }
+        func run(_ first: CGRect?, dx: CGFloat = 0, dy: CGFloat = 0) -> [CGRect]? {
+            first.map { first in (0..<count).map { first.offsetBy(dx: dx * CGFloat($0), dy: dy * CGFloat($0)) } }
+        }
+        func clear(_ rects: [CGRect]?) -> Bool {
+            guard let rects else { return false }
+            return rects.allSatisfy { rect in blockers.allSatisfy { Self.distance(rect, $0) >= Self.clearance } }
+        }
         let corner = turn.asSeen(
-            CGRect(origin: CGPoint(x: display.width - inset - Self.button, y: display.height - inset - Self.button),
-                   size: size),
-            in: display)
+            square(display.width - inset - Self.button, display.height - inset - Self.button), in: display)
         let under = corner.midY > seen.height / 2 && group.contains { Self.near($0, corner, along: .horizontal) }
-        let aboveFlip = rect(.camera(.flip)).map { $0.offsetBy(dx: 0, dy: -Self.clearance - Self.button) }
-        let besidePhoto = photo.map {
-            CGRect(x: $0.minX - Self.clearance - Self.button, y: $0.minY, width: Self.button, height: Self.button)
-        }
-        func clear(_ rect: CGRect?) -> Bool {
-            guard let rect else { return false }
-            return blockers.allSatisfy { Self.distance(rect, $0) >= Self.clearance }
-        }
-        if clear(corner) || besidePhoto == nil { return (corner, false) }
-        if under, clear(aboveFlip), let aboveFlip { return (aboveFlip, false) }
-        return (besidePhoto ?? corner, true)
+        let aboveFlip = rect(.camera(.flip)).map { $0.offsetBy(dx: 0, dy: -step) }
+        let besidePhoto = photo.map { square($0.minX - step, $0.minY) }
+        let fromCorner = run(corner, dy: -step)
+        var slots: [[CGRect]] = clear(fromCorner) || besidePhoto == nil ? [fromCorner ?? []] : []
+        if under, let rects = run(aboveFlip, dy: -step), clear(rects) { slots.append(rects) }
+        let others = [
+            run(besidePhoto, dx: -step), run(photo.map { $0.offsetBy(dx: 0, dy: step) }, dy: step),
+            run(square(inset, seen.height - inset - Self.button), dy: -step), run(square(inset, inset), dy: step),
+        ]
+        return slots + others.compactMap(\.self).filter { clear($0) }
     }
 
     private static func turnButtonParts(_ input: Input) -> [Part] {
@@ -210,21 +291,23 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
             .compactMap(\.self)
     }
 
-    /// The shown rotate buttons, on the screen as it is: up the end button's line from the camera row.
-    private static func shownTurnButtons(_ input: Input, stack: Stack) -> [(part: Part, rect: CGRect)] {
+    /// `count` shown rotate buttons, on the screen as it is: up `line` from the camera row.
+    private static func shownTurnButtons(_ count: Int, line: CGFloat, stack: Stack) -> [CGRect] {
         guard stack.callButtons.width > 0 else { return [] }
-        return turnButtonParts(input).enumerated().map { index, part in
+        return (0..<count).map { index in
             let top = stack.top - (clearance + button) * CGFloat(index + 1)
-            return (part, CGRect(x: stack.endLine - button / 2, y: top, width: button, height: button))
+            return CGRect(x: line - button / 2, y: top, width: button, height: button)
         }
     }
 
     private mutating func add(_ part: Part, _ rect: CGRect, edge: Edge = .top) {
         pieces.append(Piece(part: part, rect: rect, edge: edge))
     }
+}
 
-    // MARK: - The shown layout
+// MARK: - The shown layout
 
+nonisolated extension CallOverlayChrome {
     /// What sits at the bottom of the screen as it is drawn: the call's buttons, the camera row over them and the
     /// microphone's wait over those, and the lines the rotate buttons and the top bar center on.
     private struct Stack {
@@ -337,5 +420,21 @@ nonisolated extension CallOverlayChrome {
         /// The gap between two pictures side by side, from the leading edge as seen (`CallStageLayout.seam`).
         var seam: CGFloat?
         var tuck: Tuck?
+        /// The partner's shared screen while it is the big video.
+        var sharedScreen: SharedScreen?
+    }
+
+    /// The partner's shared screen: its shape, width over height, and whether it fills the safe area.
+    struct SharedScreen: Equatable, Sendable {
+        var ratio: CGFloat
+        var isFull = false
+
+        /// The partner's shared screen while `stage` shows it big, or nil. A shared screen is read, not looked at,
+        /// so it shows whole. Cropped like a camera, its edges went under the status bar and out of sight.
+        init?(stage: CallStage, session: CallSession, mode: CallSharedScreenMode) {
+            guard stage.main == .partnerScreen else { return nil }
+            ratio = session.partnerScreenAspectRatio ?? CallVideoSource.phoneScreenAspectRatio
+            isFull = mode == .full
+        }
     }
 }

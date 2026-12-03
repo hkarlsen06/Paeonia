@@ -1,0 +1,605 @@
+{
+  "success": true,
+  "data": {
+    "nodes": [
+      {
+        "index": 0,
+        "type": "Other",
+        "role": "_TtC7SwiftUIP33_ACC2C5639A7D76F611E170E831FCA49118SwiftUIApplication",
+        "subrole": "UIApplication",
+        "label": "Paeonia",
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 402,
+          "height": 874
+        },
+        "enabled": true,
+        "depth": 0,
+        "pid": 97245,
+        "hittable": false,
+        "ref": "e1",
+        "kind": "other"
+      },
+      {
+        "index": 1,
+        "parentIndex": 0,
+        "type": "Other",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "signalled 1.22 heard 1.22 main back",
+        "identifier": "calls.strips",
+        "rect": {
+          "x": 0,
+          "y": 62,
+          "width": 1,
+          "height": 1
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e2",
+        "kind": "other"
+      },
+      {
+        "index": 2,
+        "parentIndex": 0,
+        "type": "Other",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Her med deg",
+        "identifier": "presence.pill",
+        "rect": {
+          "x": 21,
+          "y": 13,
+          "width": 119.66666666666666,
+          "height": 44
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e3",
+        "kind": "other"
+      },
+      {
+        "index": 3,
+        "parentIndex": 2,
+        "type": "Image",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Hjerte",
+        "identifier": "heart.fill",
+        "rect": {
+          "x": 33.666666666666664,
+          "y": 30,
+          "width": 11,
+          "height": 10.333333969116211
+        },
+        "enabled": true,
+        "depth": 2,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e4",
+        "kind": "image"
+      },
+      {
+        "index": 4,
+        "parentIndex": 0,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Ta et bilde av samtalen",
+        "identifier": "calls.takePhoto",
+        "rect": {
+          "x": 318,
+          "y": 40,
+          "width": 44,
+          "height": 44
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e5",
+        "kind": "button"
+      },
+      {
+        "index": 5,
+        "parentIndex": 0,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Gjør samtalen mindre",
+        "identifier": "calls.minimize",
+        "rect": {
+          "x": 21,
+          "y": 70,
+          "width": 44,
+          "height": 44
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e6",
+        "kind": "button"
+      },
+      {
+        "index": 6,
+        "parentIndex": 0,
+        "type": "StaticText",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Robin, 7:13",
+        "identifier": "calls.title",
+        "rect": {
+          "x": 77,
+          "y": 70,
+          "width": 45.33332824707031,
+          "height": 36.66667175292969
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e7",
+        "kind": "text"
+      },
+      {
+        "index": 7,
+        "parentIndex": 6,
+        "type": "StaticText",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Robin",
+        "rect": {
+          "x": 77,
+          "y": 70,
+          "width": 45.33333333333333,
+          "height": 20.33333333333333
+        },
+        "enabled": true,
+        "depth": 2,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e8",
+        "kind": "text"
+      },
+      {
+        "index": 8,
+        "parentIndex": 6,
+        "type": "StaticText",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "7:13",
+        "rect": {
+          "x": 77,
+          "y": 92.33333333333333,
+          "width": 26.33333333333333,
+          "height": 14.333333333333329
+        },
+        "enabled": true,
+        "depth": 2,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e9",
+        "kind": "text"
+      },
+      {
+        "index": 9,
+        "parentIndex": 0,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Snu skjermen til Robin",
+        "identifier": "calls.turnSharedScreen",
+        "rect": {
+          "x": 198,
+          "y": 40,
+          "width": 44,
+          "height": 44
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e10",
+        "kind": "button"
+      },
+      {
+        "index": 10,
+        "parentIndex": 0,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Snu med telefonen",
+        "identifier": "calls.turnWithPhone",
+        "rect": {
+          "x": 258,
+          "y": 40,
+          "width": 44,
+          "height": 44
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e11",
+        "kind": "button"
+      },
+      {
+        "index": 11,
+        "parentIndex": 0,
+        "type": "Other",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "hidden",
+        "identifier": "calls.hud",
+        "rect": {
+          "x": 0,
+          "y": 62,
+          "width": 1,
+          "height": 1
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e12",
+        "kind": "other"
+      },
+      {
+        "index": 12,
+        "parentIndex": 0,
+        "type": "Other",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "turn none;photo 318.0 40.0 44.0 44.0;turnButton 258.0 40.0 44.0 44.0;sharedScreenTurnButton 198.0 40.0 44.0 44.0;pill 21.0 21.0 119.7 28.0",
+        "identifier": "calls.chrome",
+        "rect": {
+          "x": 0,
+          "y": 62,
+          "width": 1,
+          "height": 1
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e13",
+        "kind": "other"
+      },
+      {
+        "index": 13,
+        "parentIndex": 0,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Kameraet til Robin",
+        "identifier": "calls.video.partner",
+        "rect": {
+          "x": 21,
+          "y": 65,
+          "width": 56.66667175292969,
+          "height": 100.66665649414062
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e14",
+        "kind": "button"
+      },
+      {
+        "index": 14,
+        "parentIndex": 0,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Kameraet ditt",
+        "identifier": "calls.video.local",
+        "rect": {
+          "x": 85.66666412353516,
+          "y": 65,
+          "width": 56.333335876464844,
+          "height": 100.66665649414062
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e15",
+        "kind": "button"
+      },
+      {
+        "index": 15,
+        "parentIndex": 0,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Skjermen til Robin",
+        "identifier": "calls.video.partnerScreen",
+        "rect": {
+          "x": 30.333333333333332,
+          "y": 100,
+          "width": 341.3333333333333,
+          "height": 740
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e16",
+        "kind": "button"
+      },
+      {
+        "index": 16,
+        "parentIndex": 0,
+        "type": "Image",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Hjerte",
+        "identifier": "heart.fill",
+        "rect": {
+          "x": 0,
+          "y": 211,
+          "width": 402,
+          "height": 480
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e17",
+        "kind": "image"
+      },
+      {
+        "index": 17,
+        "parentIndex": 0,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Demp",
+        "identifier": "calls.mute",
+        "rect": {
+          "x": 21,
+          "y": 733.6666666666666,
+          "width": 72,
+          "height": 82.33333333333337
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e18",
+        "kind": "button"
+      },
+      {
+        "index": 18,
+        "parentIndex": 17,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Demp",
+        "rect": {
+          "x": 21,
+          "y": 733.6666666666666,
+          "width": 72,
+          "height": 82.33333333333337
+        },
+        "enabled": true,
+        "depth": 2,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e19",
+        "kind": "button"
+      },
+      {
+        "index": 19,
+        "parentIndex": 0,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Høyttaler",
+        "identifier": "calls.speaker",
+        "rect": {
+          "x": 93,
+          "y": 733.6666666666666,
+          "width": 72,
+          "height": 82.33333333333337
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e20",
+        "kind": "button"
+      },
+      {
+        "index": 20,
+        "parentIndex": 19,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Høyttaler",
+        "rect": {
+          "x": 93,
+          "y": 733.6666666666666,
+          "width": 72,
+          "height": 82.33333333333337
+        },
+        "enabled": true,
+        "depth": 2,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e21",
+        "kind": "button"
+      },
+      {
+        "index": 21,
+        "parentIndex": 0,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Kamera",
+        "identifier": "calls.camera",
+        "rect": {
+          "x": 165,
+          "y": 733.6666666666666,
+          "width": 72,
+          "height": 82.33333333333337
+        },
+        "enabled": true,
+        "selected": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e22",
+        "kind": "button"
+      },
+      {
+        "index": 22,
+        "parentIndex": 21,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Kamera",
+        "rect": {
+          "x": 165,
+          "y": 733.6666666666666,
+          "width": 72,
+          "height": 82.33333333333337
+        },
+        "enabled": true,
+        "depth": 2,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e23",
+        "kind": "button"
+      },
+      {
+        "index": 23,
+        "parentIndex": 0,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Sammen",
+        "identifier": "calls.together",
+        "rect": {
+          "x": 237,
+          "y": 733.6666666666666,
+          "width": 72,
+          "height": 82.33333333333337
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e24",
+        "kind": "button"
+      },
+      {
+        "index": 24,
+        "parentIndex": 23,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Sammen",
+        "rect": {
+          "x": 237,
+          "y": 733.6666666666666,
+          "width": 72,
+          "height": 82.33333333333337
+        },
+        "enabled": true,
+        "depth": 2,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e25",
+        "kind": "button"
+      },
+      {
+        "index": 25,
+        "parentIndex": 0,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Legg på",
+        "identifier": "calls.end",
+        "rect": {
+          "x": 309,
+          "y": 733.6666666666666,
+          "width": 72,
+          "height": 82.33333333333337
+        },
+        "enabled": true,
+        "depth": 1,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e26",
+        "kind": "button"
+      },
+      {
+        "index": 26,
+        "parentIndex": 25,
+        "type": "Button",
+        "role": "SwiftUI.AccessibilityNode",
+        "subrole": "NSObject",
+        "label": "Legg på",
+        "rect": {
+          "x": 309,
+          "y": 733.6666666666666,
+          "width": 72,
+          "height": 82.33333333333337
+        },
+        "enabled": true,
+        "depth": 2,
+        "pid": 97245,
+        "hittable": true,
+        "ref": "e27",
+        "kind": "button"
+      }
+    ],
+    "truncated": false,
+    "appName": "no.paeonia.app",
+    "appBundleId": "no.paeonia.app",
+    "visibility": {
+      "partial": false,
+      "visibleNodeCount": 27,
+      "totalNodeCount": 27,
+      "reasons": []
+    },
+    "keyboard": {
+      "kind": "absent",
+      "treeBound": true
+    },
+    "viewport": {
+      "width": 402,
+      "height": 874
+    },
+    "presentedSurface": "unknown",
+    "snapshotQualityNotes": [
+      {
+        "code": "regular-geometry-clipped",
+        "clippedNodeCount": 1,
+        "droppedNodeCount": 0
+      }
+    ],
+    "snapshotDiagnostics": {
+      "stats": {
+        "count": 4098,
+        "p50Ms": 64,
+        "p95Ms": 97,
+        "maxMs": 1640,
+        "slowThresholdMs": 1500,
+        "platform": "ios",
+        "backends": {
+          "simulator-ax-bridge": 4098
+        }
+      }
+    },
+    "refsGeneration": 128169
+  }
+}
