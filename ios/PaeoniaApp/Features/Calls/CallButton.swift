@@ -4,7 +4,7 @@ import SwiftUI
 /// tap opens a menu: "Voice call", "Video call", "Ask to talk", "Plan a call" and "Show me as
 /// busy", so a stray tap never rings the partner (2026-11-22, the developer's choice). At night for
 /// the partner the menu asks the night question in place: a header with their time, Voice and Video
-/// that ring without the alert, and "Ask to talk at 07:00". While a call is live a tap opens
+/// that ring without the alert, and "Ask to talk at 16:00 your time". While a call is live a tap opens
 /// the call screen instead, and the phone fills in green. It fills in too while the person is in a
 /// call the app runs no call for, and a tap then rejoins it.
 struct CallButton: View {
@@ -132,14 +132,21 @@ struct CallButton: View {
         .accessibilityIdentifier(identifier)
     }
 
+    /// A spinner while the first call after launch waits up to 1.5 s for the partner's time zone.
     private var phone: some View {
-        Image(systemName: isInCall || canRejoin ? "phone.fill" : "phone")
-            .foregroundStyle(isInCall || canRejoin ? .paeoniaPresence : .paeoniaTextPrimary)
-            .contentTransition(.symbolEffect(.replace))
-            .paeoniaToolbarIconFrame(widestSymbol: "phone")
-            .font(.system(size: 19, weight: .medium))
-            .contentShape(Rectangle())
-            .accessibilityHidden(true)
+        Group {
+            if starter?.isChecking == true {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: isInCall || canRejoin ? "phone.fill" : "phone")
+                    .foregroundStyle(isInCall || canRejoin ? .paeoniaPresence : .paeoniaTextPrimary)
+                    .contentTransition(.symbolEffect(.replace))
+            }
+        }
+        .paeoniaToolbarIconFrame(widestSymbol: "phone")
+        .font(.system(size: 19, weight: .medium))
+        .contentShape(Rectangle())
+        .accessibilityHidden(true)
     }
 }
 

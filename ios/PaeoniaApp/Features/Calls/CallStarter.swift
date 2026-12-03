@@ -75,8 +75,11 @@ final class CallStarter {
     var busyPrompt: BusyPrompt?
     /// The partner's free or busy, from the live partner status. `CallOverlayHost` sets it.
     @ObservationIgnored var partnerTalkStatus: () -> TalkStatus? = { nil }
-    /// The partner's time zone is being read, so a second tap does nothing.
+    /// The partner's time zone is being read, so the phone button shows a spinner.
     private(set) var isChecking = false
+    /// A start that came while the time zone was being read. The last one goes ahead once it is
+    /// read, so a tap during the wait counts.
+    @ObservationIgnored private var startDuringCheck: Start?
     /// The start the night question asks about.
     @ObservationIgnored private var asked = Start()
     /// The start request under way. Nil once it is canceled, which stops it before it rings.
@@ -201,8 +204,12 @@ final class CallStarter {
             }
             return
         }
-        guard !isChecking else { return }
+        guard !isChecking else {
+            startDuringCheck = start
+            return
+        }
         isChecking = true
+        startDuringCheck = nil
         Task {
             defer { isChecking = false }
             await askAtNight(start, partnerName: partnerName, now: now)
@@ -227,6 +234,16 @@ final class CallStarter {
             return
         }
         let timeZone = await center.engine.partnerTimeZone()
+        var start = start
+        if let later = startDuringCheck {
+            // The partner was not busy a moment ago, so only the name and the night count for it.
+            startDuringCheck = nil
+            guard await namesPartner(later) else {
+                call(later)
+                return
+            }
+            start = later
+        }
         guard stands(start) else { return }
         let date = now()
         if let timeZone, start.asksAtNight, CallNightCheck.isNight(at: date, in: timeZone) {
