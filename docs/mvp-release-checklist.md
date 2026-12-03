@@ -37,7 +37,6 @@ These block TestFlight/App Review until resolved.
 - [ ] In-app purchases submitted with the build.
 - [ ] Mac (Apple silicon) and Apple Vision Pro availability is off. Calls cannot ring in an iPhone app on a Mac, and a Mac with a VoIP token would take each ring and fail ([calling decisions](calling-plan.md#not-built)).
 - [ ] Version 1.0 is set to Manual Release, and paeonia.no points to the App Store just before pressing Release. The home page still says "Launching soon", its buttons link to a launch email, and its first FAQ answer says Paeonia launches soon (`hero`, `contact`, `faq.description` and the first of `faq.items` in `marketing/src/lib/i18n/dictionaries/marketing.*.ts`). The listing's marketing URL opens that page, so an automatic release after an overnight approval would send people to a waitlist. Switch the buttons to `https://apps.apple.com/us/app/paeonia/id6779833892`, rewrite that FAQ answer, deploy the site, then release.
-- [ ] Screenshots match the final app icon, colors and layout. Recapture before submission if the UI changes.
 
 ## TestFlight
 
