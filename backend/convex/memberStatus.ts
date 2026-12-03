@@ -184,7 +184,8 @@ export const set_shares_battery = mutation({
  * Shows the caller as busy to their partner, or free again. By hand it lasts an hour, until 07:00 or
  * until turned off (no `p_until`), and a Focus filter sets it while its Focus runs. `p_set_at` is
  * the phone's time of the change: a Focus that ended while the phone was offline sends its change
- * later, and a change older than the stored one changes nothing. A busy time ends by itself at
+ * later, and a change older than the stored one changes nothing. While a busy the person set by hand
+ * lasts, a Focus changes nothing, so a Focus that ends never clears it. A busy time ends by itself at
  * `p_until` (`expire_talk_status`). Returns the caller's status as stored.
  */
 export const set_talk_status = mutation({
@@ -203,9 +204,11 @@ export const set_talk_status = mutation({
       return fail("P0002", "active profile was not found");
     }
     const setAt = reportedAtArg(args.p_set_at);
-    if (profile.talk_status !== undefined && profile.talk_status.set_at > setAt) {
-      return talkStatusView(profile.talk_status);
-    }
+    const stored = profile.talk_status;
+    if (stored !== undefined && stored.set_at > setAt) return talkStatusView(stored);
+    const manualBusy = stored?.busy === true && stored.source === "manual" &&
+      (stored.busy_until === undefined || stored.busy_until > nowIso());
+    if (args.p_source === "focus" && manualBusy) return talkStatusView(stored);
     const until = args.p_until == null ? undefined : timestampArg(args.p_until);
     if (args.p_busy && until !== undefined && (until <= nowIso() || until > addMs(nowIso(), MAX_BUSY_MS))) {
       return fail("23514", "busy time is out of range");

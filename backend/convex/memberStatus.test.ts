@@ -236,6 +236,18 @@ describe("free or busy", () => {
     expect((await failure(setBusy(couple.first, true, "2026-11-21T11:00:00.000Z"))).code).toBe("23514");
     expect((await failure(setBusy(couple.first, true, "2026-11-24T11:00:00.000Z"))).code).toBe("23514");
   });
+
+  test("a busy set by hand stays through a Focus that starts and ends", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    await setBusy(couple.first, true, null, "2026-11-21T11:00:00.000Z");
+    expect(await setBusy(couple.first, true, null, "2026-11-21T11:30:00.000Z", "focus")).toMatchObject({ busy: true, source: "manual" });
+    expect(await setBusy(couple.first, false, null, "2026-11-21T11:59:00.000Z", "focus")).toMatchObject({ busy: true, source: "manual" });
+    expect((await statusOf(couple.second)).partner?.talk_status.busy).toBe(true);
+    // Free by hand ends it, and a Focus decides again.
+    expect(await setBusy(couple.first, false, null, "2026-11-21T11:59:30.000Z")).toMatchObject({ busy: false });
+    expect(await setBusy(couple.first, true, null, "2026-11-21T11:59:40.000Z", "focus")).toMatchObject({ busy: true, source: "focus" });
+  });
 });
 
 describe("time zone", () => {
