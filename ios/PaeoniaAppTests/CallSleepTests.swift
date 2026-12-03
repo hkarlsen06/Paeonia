@@ -85,6 +85,39 @@ struct CallSleepTests {
         #expect(call.caller.isOn)
     }
 
+    @Test func wakingUpOnOnePhoneLeavesThePartnerAsleep() {
+        var call = Call()
+        let turnedOn = call.caller.choose(isOn: true)
+        #expect(turnedOn)
+        call.callerTells()
+
+        call.called.wakeUpHere()
+        #expect(!call.called.isAsleepHere)
+        #expect(call.called.isOn)
+        // Waking up says nothing to the partner's phone.
+        #expect(call.calledTells() == false)
+        #expect(call.caller.isAsleepHere)
+
+        // A new timer from the partner keeps this phone awake, and going back to sleep tells nobody.
+        call.caller.set(isOn: true, endsAt: start + 1_800)
+        call.callerTells()
+        #expect(!call.called.isAsleepHere)
+        let wentBackToSleep = call.called.choose(isOn: true)
+        #expect(!wentBackToSleep)
+        #expect(call.called.isAsleepHere)
+
+        // Turning it off for both, then on again, puts both phones to sleep.
+        call.called.wakeUpHere()
+        let turnedOff = call.called.choose(isOn: false)
+        #expect(turnedOff)
+        call.calledTells()
+        #expect(!call.caller.isOn)
+        let turnedOnAgain = call.caller.choose(isOn: true)
+        #expect(turnedOnAgain)
+        call.callerTells()
+        #expect(call.called.isAsleepHere)
+    }
+
     @Test func thePartnersRestCountsOnlyWhileFreshAndNewest() {
         var sleep = CallSleep()
         #expect(sleep.receiveRest(.resting, counter: 1) == false)
@@ -121,7 +154,7 @@ struct CallSleepTests {
         #expect(sleep.restCounter == 3)
     }
 
-    @Test func sleepAndRestMessagesSurviveTheRelay() throws {
+    @Test func sleepRestAndMuteMessagesSurviveTheRelay() throws {
         let callID = UUID()
         let messages: [CallSignal.Message] = [
             .sleep(try #require(CallSleepWire(isOn: true, secondsLeft: 1_800, version: 3))),
@@ -129,6 +162,8 @@ struct CallSleepTests {
             .sleep(try #require(CallSleepWire(isOn: false, secondsLeft: nil, version: 5))),
             .rest(.resting, counter: 7),
             .rest(.unknown, counter: 8),
+            .muted(true),
+            .muted(false),
         ]
         for message in messages {
             let data = try JSONEncoder().encode(CallSignal(callID: callID, devicesVersion: 2, message: message))

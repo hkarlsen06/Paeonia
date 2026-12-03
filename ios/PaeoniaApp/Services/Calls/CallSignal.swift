@@ -53,6 +53,8 @@ nonisolated struct CallSignal: Equatable, Sendable {
         case rest(CallRest, counter: Int)
         /// How big the sender shows this phone's camera, or would once it turns on.
         case shown(CallShownSize)
+        /// Whether the sender muted their microphone, sent as `"type": "muted", "on": true`.
+        case muted(Bool)
         /// From the answering phone: its connection dropped, so the caller should offer again.
         case restart
     }
@@ -129,7 +131,7 @@ nonisolated extension CallSignal: Codable {
         case size
     }
 
-    // swiftlint:disable:next cyclomatic_complexity
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         callID = try container.decode(UUID.self, forKey: .callID)
@@ -162,6 +164,7 @@ nonisolated extension CallSignal: Codable {
                 sideways: Self.decodeSideways(from: container))
         case "both": message = try .bothCameras(turn: container.decodeIfPresent(Int.self, forKey: .turn))
         case "heart": message = .heart
+        case "muted": message = try .muted(container.decode(Bool.self, forKey: .isOn))
         case "together": message = try .together(Self.decodeTogether(from: container))
         case "sleep": message = try .sleep(Self.decodeSleep(from: container))
         case "rest": message = try Self.decodeRest(from: container)
@@ -214,6 +217,9 @@ nonisolated extension CallSignal: Codable {
             try container.encode(capture.rawValue, forKey: .type)
         case .heart:
             try container.encode("heart", forKey: .type)
+        case let .muted(isMuted):
+            try container.encode("muted", forKey: .type)
+            try container.encode(isMuted, forKey: .isOn)
         case let .together(together):
             try container.encode("together", forKey: .type)
             try Self.encode(together, to: &container)

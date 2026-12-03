@@ -30,11 +30,19 @@ nonisolated struct CallPictureInPicturePresence: Equatable, Sendable {
 /// (`CallPictureInPicturePlace`). While the partner waits in a game for this person's turn, it says
 /// so and stays open. A photo the partner takes, or a screenshot of this person's shared
 /// screen, flashes the window white and shows a badge in the top corner while the call's notice lasts.
+/// While the call rings, connects or reconnects, it says so instead of anything else, and stays open. A
+/// muted partner wears a microphone badge in the top leading corner. While this phone sleeps, the window
+/// is dark and says nothing.
 struct CallPictureInPictureOverlay: View, Equatable {
     var assetID: UUID?
     var name = ""
     var showsPhoto = false
     var showsCameraOff = false
+    /// "Calling…", "Connecting…" or "Reconnecting…", or nil while the call is under way.
+    var status: String?
+    var isPartnerMuted = false
+    /// Sleep mode is on here (`CallSleep.isAsleepHere`).
+    var isSleeping = false
     private var presence = CallPictureInPicturePresence()
     /// What the partner opened from Together is newer than where they are. Moving somewhere else
     /// makes the place the news again.
@@ -49,14 +57,20 @@ struct CallPictureInPictureOverlay: View, Equatable {
     static let canvasSide: CGFloat = 180
 
     var body: some View {
-        GeometryReader { proxy in
-            let scale = max(min(proxy.size.width, proxy.size.height), 1) / Self.canvasSide
-            content(inset: Self.cornerInset / scale)
-                .frame(width: proxy.size.width / scale, height: proxy.size.height / scale)
-                .scaleEffect(scale, anchor: .topLeading)
+        if isSleeping {
+            // As dark as the sleep screen, which covers the partner's video at the same strength.
+            Color.black.opacity(showsPhoto ? 1 : 0.7)
+                .accessibilityHidden(true)
+        } else {
+            GeometryReader { proxy in
+                let scale = max(min(proxy.size.width, proxy.size.height), 1) / Self.canvasSide
+                content(inset: Self.cornerInset / scale)
+                    .frame(width: proxy.size.width / scale, height: proxy.size.height / scale)
+                    .scaleEffect(scale, anchor: .topLeading)
+            }
+            .overlay { CallPhotoFlash(count: flashes) }
+            .accessibilityHidden(true)
         }
-        .overlay { CallPhotoFlash(count: flashes) }
-        .accessibilityHidden(true)
     }
 
     private func content(inset: CGFloat) -> some View {
@@ -68,7 +82,7 @@ struct CallPictureInPictureOverlay: View, Equatable {
                     .background { background }
             } else if let caption {
                 CallPictureInPicturePlace(
-                    caption: caption, staysOpen: presence.typing != nil || presence.yourTurn != nil,
+                    caption: caption, staysOpen: status != nil || presence.typing != nil || presence.yourTurn != nil,
                     place: presence.place, isAway: presence.isAway
                 )
                 .padding(inset)
@@ -78,17 +92,25 @@ struct CallPictureInPictureOverlay: View, Equatable {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .topTrailing) {
             if let capture {
-                captureBadge(capture)
+                badge(capture == .photo ? "camera.shutter.button" : "camera.viewfinder")
+                    .padding(inset)
+                    .transition(.opacity)
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if isPartnerMuted {
+                badge("mic.slash.fill")
                     .padding(inset)
                     .transition(.opacity)
             }
         }
         .animation(.smooth, value: capture)
+        .animation(.smooth, value: isPartnerMuted)
     }
 
     /// The same circle as the place's closed badge.
-    private func captureBadge(_ capture: CallCapture) -> some View {
-        Image(systemName: capture == .photo ? "camera.shutter.button" : "camera.viewfinder")
+    private func badge(_ symbol: String) -> some View {
+        Image(systemName: symbol)
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(.paeoniaTextPrimary)
             .frame(width: 24, height: 24)
@@ -122,6 +144,7 @@ struct CallPictureInPictureOverlay: View, Equatable {
     /// another app. A place also has the call pill's short words, such as "The call", for a window
     /// too narrow for the whole status.
     private var caption: CallPictureInPictureCaption? {
+        if let status { return CallPictureInPictureCaption(status) }
         if let callout { return CallPictureInPictureCaption(callout.title) }
         if presence.isAway { return CallPictureInPictureCaption(String(localized: .presencePlaceNotInApp)) }
         return presence.place.map { CallPictureInPictureCaption(String(localized: $0.status), short: $0.pillTitle()) }

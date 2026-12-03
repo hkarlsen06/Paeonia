@@ -19,6 +19,7 @@ struct CallIdentity: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let avatarSize: CGFloat = 132
+    private static let mutedBadgeSize: CGFloat = 36
     /// The glow at its largest. It breathes between `glowScales`, which never go past 1.
     private static let glowSize = avatarSize * 1.45
     private static let glowScales: [CGFloat] = [0.86, 1]
@@ -51,6 +52,9 @@ struct CallIdentity: View {
                 partnerTime
             }
             .accessibilityElement(children: .combine)
+            // The avatar with its muted badge is hidden from VoiceOver, so the name says it.
+            .accessibilityValue(session.isPartnerMuted && !isEnded
+                ? Text(.callsPartnerMuted(participants.partnerName)) : Text(verbatim: ""))
             // On the combined element, because the children it merges are not exposed.
             .accessibilityIdentifier("calls.status")
         }
@@ -81,6 +85,15 @@ struct CallIdentity: View {
             decoration.frame(width: Self.glowSize, height: Self.glowSize).accessibilityHidden(true)
         }
         .overlay { CallHeartPulse(count: session.heartPulses, size: Self.avatarSize * 0.6) }
+        .overlay(alignment: .bottomTrailing) {
+            if session.isPartnerMuted, !isEnded {
+                CallPartnerMutedSymbol(partnerName: participants.partnerName)
+                    .frame(width: Self.mutedBadgeSize, height: Self.mutedBadgeSize)
+                    .background(Color.paeoniaSurfacePrimary, in: Circle())
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+            }
+        }
         .callMorph(.photo, size: Self.avatarSize)
         // The frame holds the glow at its largest in every phase, so it never reaches the name
         // and the name stays put when the call connects.
@@ -111,7 +124,7 @@ struct CallIdentity: View {
             }
         // The sleep screen covers this face without removing it, so the ring would read the voice
         // all night for nobody.
-        case .active where !session.sleep.isOn:
+        case .active where !session.sleep.isAsleepHere:
             CallVoiceRing(engine: engine, avatarSize: Self.avatarSize, glowSize: Self.glowSize)
                 .transition(.opacity)
         case .active, .ended:
@@ -128,5 +141,18 @@ struct CallIdentity: View {
                 .opacity(isEnded ? 0 : 1)
                 .accessibilityHidden(isEnded)
         }
+    }
+}
+
+/// The microphone with a slash beside the partner while they have muted theirs.
+struct CallPartnerMutedSymbol: View {
+    let partnerName: String
+
+    var body: some View {
+        Image(systemName: "mic.slash.fill")
+            .font(PaeoniaTypography.caption.weight(.semibold))
+            .foregroundStyle(.paeoniaTextPrimary)
+            .accessibilityLabel(Text(.callsPartnerMuted(partnerName)))
+            .accessibilityIdentifier("calls.partnerMuted")
     }
 }

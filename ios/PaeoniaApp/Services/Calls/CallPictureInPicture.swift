@@ -116,7 +116,8 @@ final class CallPictureInPicture {
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let controller = self?.controller, controller.isPictureInPictureActive else { return }
+                guard let self, let controller = self.controller, controller.isPictureInPictureActive else { return }
+                self.restoreDelegate.isStoppedByApp = true
                 controller.stopPictureInPicture()
             }
         }
@@ -186,6 +187,16 @@ final class CallPictureInPicture {
         photoAnchors.removeAll { $0.view == nil }
         photoAnchors.append(WeakView(view: anchor))
         anchor.onWindowChange = { [weak self] in self?.update() }
+    }
+
+    /// What the window says about the call itself: that it rings, connects or reconnects, that the
+    /// partner is muted, and that this phone sleeps.
+    func setCall(status: String?, isPartnerMuted: Bool, isSleeping: Bool) {
+        updateOverlay {
+            $0.status = status
+            $0.isPartnerMuted = isPartnerMuted
+            $0.isSleeping = isSleeping
+        }
     }
 
     /// Where the partner is in the app and what they do there.
@@ -304,16 +315,18 @@ final class CallPictureInPicture {
         var lane: CallCameraLane?
     }
 
-    /// Hears the person tap Picture in Picture's button back to the app, which a return through the
-    /// app switcher or the Home Screen does not count as. The window first grows back into the video
-    /// it started from, and only then does the app open what it said. Opened at once, the call
-    /// shrank to its bubble under the window, which then grew into a call screen no longer there
-    /// (2026-11-27).
+    /// Hears the person tap Picture in Picture's button back to the app. A return through the app
+    /// switcher or the Home Screen closes the window from the app (`isStoppedByApp`), which AVKit may
+    /// also hand here, and opens nothing. The window first grows back into the video it started from,
+    /// and only then does the app open what it said. Opened at once, the call shrank to its bubble under
+    /// the window, which then grew into a call screen no longer there (2026-11-27).
     private final class RestoreDelegate: NSObject, AVPictureInPictureControllerDelegate {
         let callout: @MainActor () -> PresenceCallout?
         let restored: @MainActor (PresenceCallout?) -> Void
         /// What the window said as the person tapped back, opened once it has closed.
         private var opensOnStop: (@MainActor () -> Void)?
+        /// The app closes the window because the person came back some other way.
+        var isStoppedByApp = false
 
         init(
             callout: @escaping @MainActor () -> PresenceCallout?,
@@ -328,6 +341,7 @@ final class CallPictureInPicture {
             restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
         ) {
             MainActor.assumeIsolated {
+                guard !isStoppedByApp else { return }
                 let said = callout()
                 opensOnStop = { [restored] in restored(said) }
             }
@@ -338,6 +352,7 @@ final class CallPictureInPicture {
             MainActor.assumeIsolated {
                 let open = opensOnStop
                 opensOnStop = nil
+                isStoppedByApp = false
                 open?()
             }
         }
