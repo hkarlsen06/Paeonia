@@ -3,6 +3,7 @@ import { listActiveMembers } from "./access";
 import { dailyQuestionThreadLink, isSharedRound, loadQuestionRounds } from "./dailyQuestionRounds";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid, withUpdatedAt } from "./db";
+import { nowIso } from "./time";
 
 // What a chat's row keeps so the chat list (`threads:get_conversation_threads`) and the app icon
 // (`lib/badges.ts`) read a bounded number of rows: `counted_message_id`, the newest message that
@@ -46,12 +47,13 @@ const RECOUNT_LIMIT = 50;
 /**
  * Whether a message can make its chat wait for the other member. A taken back or hidden one never
  * does, so an older unread message counts again. A completed call and a declined one never do: the
- * person called chose to decline, and the caller sent the row. An ask to talk does only while it is open.
+ * person called chose to decline, and the caller sent the row. An ask to talk does only while it is open,
+ * and an ask whose alert waits for the partner's morning only from then (`talk:deliver_talk`).
  */
 function marksUnread(message: Doc<"thread_messages">): boolean {
   if (message.deleted_at !== undefined || message.moderation_status !== "visible") return false;
   if (message.call) return message.call.outcome !== "completed" && message.call.end !== "declined";
-  if (message.talk) return message.talk.state === "asked";
+  if (message.talk) return message.talk.state === "asked" && (message.talk.deliver_at ?? "") <= nowIso();
   return true;
 }
 

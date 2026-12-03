@@ -69,18 +69,20 @@ export const ask_to_talk = mutation({
 
     const threadId = await coupleChatThreadId(ctx, coupleId, userId);
     const expiresAt = addMs(deliverAt, TALK_ASK_MS);
+    const waits = deliverAt > now;
     await ctx.db.insert("thread_messages", {
       id: messageId,
       thread_id: threadId,
       couple_id: coupleId,
       sender_user_id: userId,
-      talk: { state: "asked", expires_at: expiresAt },
+      talk: { state: "asked", expires_at: expiresAt, deliver_at: waits ? deliverAt : undefined },
       moderation_status: "visible",
       created_at: now,
       updated_at: now,
     });
     await refreshThreadSummary(ctx, threadId);
     await ctx.scheduler.runAt(Date.parse(expiresAt), internal.talk.expire_talk, { message_id: messageId });
+    if (waits) await ctx.scheduler.runAt(Date.parse(deliverAt), internal.talk.deliver_talk, { message_id: messageId });
     await enqueueNotificationForUser(ctx, {
       recipient_user_id: partner.user_id,
       kind: "talk_asked",
@@ -153,6 +155,22 @@ export const answer_talk = mutation({
       dedupe_key: `talk_answered:${message.id}`,
     });
     return askView((await getByUuid(ctx, "thread_messages", message.id))!);
+  },
+});
+
+/**
+ * An ask whose alert waited reaches its time: it starts to make the chat wait for the partner and
+ * counts on their app icon. Does nothing once it was answered or is gone.
+ */
+export const deliver_talk = internalMutation({
+  args: { message_id: v.string() },
+  handler: async (ctx, args) => {
+    const message = await getByUuid(ctx, "thread_messages", args.message_id);
+    if (message?.talk?.state !== "asked") return null;
+    await refreshThreadSummary(ctx, message.thread_id);
+    const waiting = (await listActiveMembers(ctx, message.couple_id)).find((member) => member.user_id !== message.sender_user_id);
+    if (waiting) await ctx.scheduler.runAfter(0, internal.talk.refresh_badge, { user_id: waiting.user_id });
+    return null;
   },
 });
 

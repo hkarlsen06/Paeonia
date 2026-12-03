@@ -81,6 +81,9 @@ const talkRecord = v.object({
   answered_at: optTs,
   // The time the partner picked, for "in_10_min" and "tonight".
   planned_for: optTs,
+  // When the ask's alert waits for the partner's morning, that time. Until then the ask doesn't make
+  // the chat wait for the partner, and the app shows it without the answers.
+  deliver_at: optTs,
 });
 
 // Nothing clears `moderated_by` or `moderation_report_id` when the user or report it names goes, so

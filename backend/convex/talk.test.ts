@@ -168,13 +168,18 @@ describe("answering", () => {
 });
 
 describe("asking for later", () => {
-  test("an ask for the partner's morning waits to alert until then, and stays open two hours after", async () => {
+  test("an ask for the partner's morning waits to alert and to count until then, and stays open two hours after", async () => {
     const { t, couple } = await setup();
     const morning = "2026-11-22T15:00:00.000Z";
     const asked = await couple.first.as.mutation(api.talk.ask_to_talk, { p_message_id: newUuid(), p_deliver_at: morning });
     expect(asked.talk?.expires_at).toBe("2026-11-22T17:00:00.000Z");
+    expect(asked.talk?.deliver_at).toBe(morning);
     expect(await deliverDuePushes(t)).toEqual([]);
-    vi.setSystemTime(new Date(morning));
+    // Until the morning the ask doesn't make the chat wait for the partner.
+    expect(await iconOf(couple.second)).toBe(0);
+    vi.advanceTimersByTime(Date.parse(morning) - START);
+    await t.finishInProgressScheduledFunctions();
+    expect(await iconOf(couple.second)).toBe(1);
     expect((await deliverDuePushes(t)).map((push) => push.payload.type)).toEqual(["talk_asked"]);
     expect((await failure(couple.first.as.mutation(api.talk.ask_to_talk, {
       p_message_id: newUuid(), p_deliver_at: "2026-11-25T15:00:00.000Z",

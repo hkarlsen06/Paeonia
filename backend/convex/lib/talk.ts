@@ -27,6 +27,7 @@ export function talkOfMessage(message: Doc<"thread_messages">) {
     expires_at: message.talk.expires_at,
     answer: message.talk.answer ?? null,
     planned_for: message.talk.planned_for ?? null,
+    deliver_at: message.talk.deliver_at ?? null,
   };
 }
 

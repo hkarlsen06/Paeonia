@@ -148,7 +148,7 @@ The person can add the partner to Contacts so calls show the partner's photo and
 
 ## Knowing when to call
 
-- "Ask to talk" rings nobody. Answers are Now, In 10 min and Tonight. A reminder is a time-sensitive alert with a Call button, not a VoIP ring, because a VoIP push must report a call that a person's phone starts. Now under an ask and Call under a reminder ask neither the busy nor the night question, because the two already agreed to talk then (the developer, 2026-12-03).
+- "Ask to talk" rings nobody. Answers are Now, In 10 min and Tonight. A reminder is a time-sensitive alert with a Call button, not a VoIP ring, because a VoIP push must report a call that a person's phone starts. Now under an ask and Call under a reminder ask neither the busy nor the night question, because the two already agreed to talk then (the developer, 2026-12-03). An ask from the night question waits to alert the partner until their morning. Its row shows in their chat at once, but asks for no answer and makes the chat wait only from then, and the asker's row says when the alert goes (the developer, 2026-12-03).
 - Planned calls get their own table, because countdowns are date-only and remind at 09:00. A reminder sends only while the plan still has that time, so a moved or deleted plan stays silent. Its sound stays on at night because the couple picked the time. A local time that doesn't exist on a clock-change day moves to the next minute, unlike the streak clock.
 - Busy comes by hand or from a Focus filter. `INFocusStatusCenter` is left out, because it is one Bool, needs a prompt and goes stale in the background. The Focus filter runs with little time and maybe no network, so it saves to the App Group first, and the newest phone time wins on the server.
 

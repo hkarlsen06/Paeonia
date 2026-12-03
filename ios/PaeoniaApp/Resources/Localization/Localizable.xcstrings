@@ -9541,6 +9541,24 @@
         }
       }
     },
+    "calls.talk.row.plannedTomorrow" : {
+      "comment" : "Row in Just us for an ask to talk answered with a time the next morning. %@ is the time on the reader's own clock, such as 08:00.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Talk tomorrow at %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prat i morgen klokka %@"
+          }
+        }
+      }
+    },
     "calls.talk.row.talked" : {
       "comment" : "Row in Just us for an ask to talk that a call answered.",
       "extractionState" : "manual",
@@ -9555,6 +9573,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dere pratet"
+          }
+        }
+      }
+    },
+    "calls.talk.row.waiting" : {
+      "comment" : "Row in the couple chat for the partner's ask to talk whose alert waits for this person's morning. %1$@ is the partner's name, %2$@ the time the alert comes, such as 07:00. It has no answer buttons until then.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ wants to talk at %2$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ vil prate kl. %2$@"
+          }
+        }
+      }
+    },
+    "calls.talk.row.waitingOwn" : {
+      "comment" : "Row in the couple chat for this person's own ask to talk whose alert waits for the partner's morning. %@ is the time the partner gets the alert, such as 07:00.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You asked to talk at %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du spurte om å prate kl. %@"
           }
         }
       }
