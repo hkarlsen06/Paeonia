@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 
 /// The row of round buttons at the bottom of the call screen in every call: mute, speaker (or the
-/// system's picker with AirPods or a car), camera, Message and end. Message opens "Just us" with the
-/// call in its bubble, and waits greyed while the chat can't open. The person's camera row, with flip,
+/// system's picker with AirPods, a car, or on an iPad), camera, Message and end. Message opens "Just us"
+/// with the call in its bubble, and waits greyed while the chat can't open. The person's camera row, with flip,
 /// sits above it (`CallCameraControls`).
 struct CallControls: View {
     let session: CallSession
@@ -45,9 +45,16 @@ struct CallControls: View {
         }
     }
 
+    /// Where the sound plays while only the system's picker can move it: AirPods, a headset or a car, or an
+    /// iPad's speaker, since an iPad has no earpiece for Speaker to switch to.
+    private var pickedRoute: String? {
+        if case let .external(name) = session.audioRoute { return name }
+        return UIDevice.current.userInterfaceIdiom == .pad ? String(localized: .callsControlSpeaker) : nil
+    }
+
     @ViewBuilder
     private var speaker: some View {
-        if case let .external(name) = session.audioRoute {
+        if let name = pickedRoute {
             VStack(spacing: PaeoniaSpacing.space8) {
                 CallRoutePicker()
                     .callTurned()
@@ -216,6 +223,8 @@ struct CallRoundButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(label))
+        // A switch that is on reads as selected, as on the full call screen (`CallControlButton`).
+        .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }
 }
@@ -223,8 +232,6 @@ struct CallRoundButton: View {
 /// A round call button with its name under it. A switch that is on turns white. With the phone on
 /// its side the symbol turns upright, and the name, which has no room to turn, fades out.
 struct CallControlButton: View {
-        // A switch that is on reads as selected, as on the full call screen (`CallControlButton`).
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     nonisolated static let size: CGFloat = 60
 
     @Environment(\.callTurn) private var turn
