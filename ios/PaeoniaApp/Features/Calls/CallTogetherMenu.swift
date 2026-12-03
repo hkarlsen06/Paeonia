@@ -67,7 +67,7 @@ private struct CallTogetherPresenter: ViewModifier {
         content
             .overlay {
                 if isShown {
-                    CallTogetherMenu(canSendHeart: isUnderWay) { choice in
+                    CallTogetherMenu(isUnderWay: isUnderWay) { choice in
                         isShown = false
                         if let choice { run(choice) }
                     }
@@ -101,8 +101,9 @@ private struct CallTogetherPresenter: ViewModifier {
 
 /// The cards of Together: things to do with the partner during the call. The bottom card rises first
 /// and the title last. Closing drops them all at once, then `close` runs with the card picked, or nil.
+/// The cards stay off until the call is under way, because nothing reaches the partner before that.
 private struct CallTogetherMenu: View {
-    let canSendHeart: Bool
+    let isUnderWay: Bool
     let close: (CallTogetherChoice?) -> Void
 
     @State private var isOpen = false
@@ -172,7 +173,7 @@ private struct CallTogetherMenu: View {
                 .contentShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
         }
         .buttonStyle(CallTogetherCardStyle())
-        .disabled(choice == .heart && !canSendHeart)
+        .disabled(!isUnderWay)
         .accessibilityIdentifier(choice.identifier)
     }
 
