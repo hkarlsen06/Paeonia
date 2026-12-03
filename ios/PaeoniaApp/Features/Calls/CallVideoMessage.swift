@@ -40,6 +40,11 @@ final class CallVideoMessage {
         preview = StoryCameraPreview.PreviewView(camera: camera)
     }
 
+    /// A take plays for review, so closing would throw it away.
+    var showsTake: Bool {
+        phase == .review || phase == .sending
+    }
+
     /// A take waits, or a recording that a new call stopped is still being written into one.
     var holdsTake: Bool {
         take != nil || phase == .recording
@@ -173,13 +178,15 @@ final class CallVideoMessage {
     }
 }
 
-/// The video message camera, over the whole no-answer screen.
+/// The video message camera, over the whole no-answer screen. Closing it with a take to review asks
+/// first, because closing throws the take away.
 struct CallVideoMessageRecorder: View {
     let model: CallVideoMessage
     let send: () -> Void
     let close: () -> Void
 
     @Environment(\.openURL) private var openURL
+    @State private var isConfirmingClose = false
 
     var body: some View {
         ZStack {
@@ -187,14 +194,7 @@ struct CallVideoMessageRecorder: View {
             picture
             VStack(spacing: PaeoniaSpacing.space16) {
                 HStack {
-                    Button(action: close) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 17, weight: .semibold))
-                            .accessibilityHidden(true)
-                    }
-                    .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
-                    .accessibilityLabel(Text(.callsVideoMessageClose))
-                    .accessibilityIdentifier("calls.videoMessage.close")
+                    closeButton
                     Spacer(minLength: 0)
                 }
                 Spacer(minLength: 0)
@@ -212,6 +212,27 @@ struct CallVideoMessageRecorder: View {
         // A tap or a swipe here never reaches the call screen under it.
         .contentShape(.rect)
         .accessibilityAddTraits(.isModal)
+    }
+
+    private var closeButton: some View {
+        Button {
+            if model.showsTake { isConfirmingClose = true } else { close() }
+        } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 17, weight: .semibold))
+                .accessibilityHidden(true)
+        }
+        .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+        .accessibilityLabel(Text(.callsVideoMessageClose))
+        .accessibilityIdentifier("calls.videoMessage.close")
+        .confirmationDialog(
+            Text(.callsVideoMessageDiscardTitle), isPresented: $isConfirmingClose, titleVisibility: .visible
+        ) {
+            Button(role: .destructive, action: close) {
+                Text(.callsVideoMessageDiscard)
+            }
+            .accessibilityIdentifier("calls.videoMessage.discard")
+        }
     }
 
     @ViewBuilder

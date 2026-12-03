@@ -21,7 +21,6 @@ extension CallEngine {
             photoNoticeChanged(.failed, in: run)
             return
         }
-        run.media?.sendCapture(.photo)
         center?.session?.photoFlashes += 1
         let callID = run.callID
         let moment = CallMomentRecording(layout: layout, feeds: feeds)
@@ -38,6 +37,8 @@ extension CallEngine {
                 self?.photoNoticeChanged(.failed, in: run)
                 return
             }
+            // The partner hears of the photo only once it saved, so they never hear of one that failed.
+            if !run.isFinished { run.media?.sendCapture(.photo) }
             self?.photoNoticeChanged(.taken(id: UUID(), thumbnail: photo.thumbnail, memoryID: memoryID), in: run)
         }
     }

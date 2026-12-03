@@ -9919,6 +9919,42 @@
         }
       }
     },
+    "calls.videoMessage.discard" : {
+      "comment" : "Destructive button that throws away the recorded video message and closes the camera.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forkast"
+          }
+        }
+      }
+    },
+    "calls.videoMessage.discardTitle" : {
+      "comment" : "Question before closing the camera on the no-answer screen while it holds a recorded video that was not sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard this video?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vil du forkaste videoen?"
+          }
+        }
+      }
+    },
     "calls.videoMessage.notSaved" : {
       "comment" : "Shown on the video message screen when the recorded video could not be saved. The video is still there to send again.",
       "extractionState" : "manual",
