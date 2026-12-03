@@ -24,34 +24,25 @@ extension HomeMapLayout {
 
     /// Together, the map's heart between the avatars says it, so the bar leaves the distance out.
     private func hasTitle(_ couple: HomeMapCouple?, at now: Date) -> Bool {
-        hearts?.incomingLine != nil || couple.map { !$0.isTogether(at: now) } == true
+        couple.map { !$0.isTogether(at: now) } == true
     }
 
-    /// The partner's hearts while they play, otherwise how far apart the couple is.
+    /// How far apart the couple is.
     @ViewBuilder
     private func title(_ couple: HomeMapCouple?) -> some View {
-        ZStack {
-            if let line = hearts?.incomingLine {
-                HeartsIncomingLine(text: line)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .transition(.opacity)
-            } else if let couple {
-                HomeMapDistanceLine(
-                    current: couple.current,
-                    partner: couple.partner,
-                    partnerCoordinate: couple.partner.coordinate,
-                    partnerWasStaleAtLastRefresh: couple.partnerWasStaleAtLastRefresh,
-                    partnerName: partnerName,
-                    compass: compass
-                )
-                .accessibilityAction(named: Text(.heartsSendAction)) { sendHeart() }
-                // A new place pans the map over `homeLayoutDuration`, and the distance rolls to match.
-                .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: [couple.current, couple.partner])
-                .transition(.opacity)
-            }
+        if let couple {
+            HomeMapDistanceLine(
+                current: couple.current,
+                partner: couple.partner,
+                partnerCoordinate: couple.partner.coordinate,
+                partnerWasStaleAtLastRefresh: couple.partnerWasStaleAtLastRefresh,
+                partnerName: partnerName,
+                compass: compass
+            )
+            .accessibilityAction(named: Text(.heartsSendAction)) { sendHeart() }
+            // A new place pans the map over `homeLayoutDuration`, and the distance rolls to match.
+            .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: [couple.current, couple.partner])
+            .transition(.opacity)
         }
-        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: hearts?.incomingLine)
     }
-
 }
