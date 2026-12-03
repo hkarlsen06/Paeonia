@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 /// The call screen in sleep mode, over the full call screen while the call is under way. True
@@ -6,11 +7,14 @@ import SwiftUI
 /// the partner's camera sends, their video shows under black at `videoDim`, and the clock sits in
 /// the black beside it when it fits there. A tap shows Mute, Camera, Timer, Wake up and End for 4
 /// seconds, with the chevron that shrinks the call and, while this person's camera is on, what it
-/// sends. Someone who uses VoiceOver, Switch Control or the Extra controls setting keeps them on
-/// screen. The clock moves to another place each minute (`CallSleepClockPlace`), for a screen that
-/// stays on all night: sleep mode keeps it awake (`CallCenter.keepsScreenAwake`), and the person
-/// can lock the phone themselves. The app never changes the screen's brightness, because
-/// that change would outlive the call until the phone locks.
+/// sends. Wake up shows the call on this phone only, and the partner's phone stays asleep. Someone
+/// who uses VoiceOver, Switch Control or the Extra controls setting keeps them on screen. The clock
+/// moves to another place each minute (`CallSleepClockPlace`), for a screen that stays on all night:
+/// this screen keeps it awake while it shows, and the person can lock the phone themselves. The app
+/// never changes the screen's brightness, because that change would outlive the call until the phone
+/// locks. While Voice Isolation is on, which could cut the breathing a partner wants to hear, the
+/// buttons show at first with one that opens the system's microphone modes, since no app can change
+/// the mode itself.
 struct CallSleepScreen: View {
     let session: CallSession
     let engine: any CallEngineActions
@@ -21,6 +25,7 @@ struct CallSleepScreen: View {
     let minimize: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.callScreenPins.sleepControlsShown) private var controlsPinned
     @AccessibilityPresentation(.controls) private var keepsControls
     @State private var controlsTapped = false
@@ -28,6 +33,7 @@ struct CallSleepScreen: View {
     @State private var touches = 0
     @State private var isTimerShown = false
     @State private var showsHint = true
+    @State private var isVoiceIsolated = false
     /// The clock with its margin, as it last measured.
     @State private var clockFrame = CGSize.zero
     /// Where the chevron's row ends and the buttons start, in `Self.space`. While the buttons stay
@@ -87,6 +93,14 @@ struct CallSleepScreen: View {
             try? await Task.sleep(for: Self.hintDelay)
             showsHint = false
         }
+        .onAppear {
+            followMicrophoneMode()
+            if isVoiceIsolated { controlsTapped = true }
+        }
+        // The person comes back from the system's microphone modes, or from anywhere they changed it.
+        .onChange(of: scenePhase) { _, phase in if phase == .active { followMicrophoneMode() } }
+        .onChange(of: showsControls) { followMicrophoneMode() }
+        .keepsScreenAwake()
         .confirmationDialog(Text(.callsSleepTimerTitle), isPresented: $isTimerShown, titleVisibility: .visible) {
             ForEach(CallSleepTimer.allCases, id: \.self) { timer in
                 Button {
@@ -95,9 +109,19 @@ struct CallSleepScreen: View {
                     Text(timer.title)
                 }
             }
+        } message: {
+            if let endsAt = session.sleep.endsAt {
+                Text(.callsSleepEndsAt(endsAt.formatted(date: .omitted, time: .shortened)))
+            } else {
+                Text(.callsSleepTimerNone)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("calls.sleep.screen")
+    }
+
+    private func followMicrophoneMode() {
+        isVoiceIsolated = AVCaptureDevice.activeMicrophoneMode == .voiceIsolation
     }
 
     /// Any change to these starts the wait over. The controls stay while the timer's choice is up.
@@ -159,7 +183,7 @@ struct CallSleepScreen: View {
                 CallSleepClock(
                     session: session, partnerName: partnerName, partnerTimeZone: partnerTimeZone,
                     date: context.date, isOverVideo: place.isOverVideo, showsHint: showsHint,
-                    showsControls: showsControls)
+                    showsControls: showsControls, isVoiceIsolated: isVoiceIsolated)
                     .padding(.horizontal, PaeoniaSpacing.space24)
                     .padding(.vertical, PaeoniaSpacing.space16)
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { clockFrame = $0 }
@@ -193,6 +217,10 @@ struct CallSleepScreen: View {
                 controlsTop = $0
             }
             Spacer(minLength: 0)
+            if isVoiceIsolated {
+                voiceIsolationButton
+                    .padding(.bottom, PaeoniaSpacing.space16)
+            }
             buttons
                 .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
                 .simultaneousGesture(TapGesture().onEnded { touches += 1 })
@@ -223,6 +251,19 @@ struct CallSleepScreen: View {
             .accessibilityIdentifier("calls.sleep.video.local")
     }
 
+    /// No app can change the microphone's mode, so this opens the system's choice of modes.
+    private var voiceIsolationButton: some View {
+        Button {
+            AVCaptureDevice.showSystemUserInterface(.microphoneModes)
+        } label: {
+            Text(.callsSleepVoiceIsolationOff)
+        }
+        .buttonStyle(PaeoniaQuietButtonStyle())
+        .accessibilityHint(Text(.callsSleepVoiceIsolationOffHint))
+        .accessibilityIdentifier("calls.sleep.voiceIsolation")
+        .simultaneousGesture(TapGesture().onEnded { touches += 1 })
+    }
+
     private var buttons: some View {
         HStack(alignment: .top, spacing: 0) {
             CallControlButton(
@@ -242,8 +283,8 @@ struct CallSleepScreen: View {
 
             CallControlButton(
                 systemImage: "sun.max.fill", title: .callsSleepWakeUp, identifier: "calls.sleep.wakeUp"
-            ) { engine.setSleepMode(false) }
-            .accessibilityHint(Text(.callsSleepWakeUpHint))
+            ) { engine.wakeUpHere() }
+            .accessibilityHint(Text(.callsSleepWakeUpHint(partnerName)))
 
             CallControlButton(
                 systemImage: "phone.down.fill", title: .callsControlEnd, fill: .paeoniaError,
@@ -262,7 +303,7 @@ extension View {
         minimize: @escaping () -> Void
     ) -> some View {
         let isSleeping = switch session.phase {
-        case .active, .reconnecting: session.sleep.isOn
+        case .active, .reconnecting: session.sleep.isAsleepHere
         default: false
         }
         return accessibilityHidden(isSleeping)
@@ -278,11 +319,14 @@ extension View {
 }
 
 extension CallSleepNotice {
-    /// "Robin turned on sleep mode" or "Robin turned off sleep mode".
+    /// "Robin turned on sleep mode", "Robin set the call to end at 01:30" and the like.
     func text(partnerName: String) -> LocalizedStringResource {
         switch self {
         case .partnerTurnedOn: .callsSleepPartnerTurnedOn(partnerName)
         case .partnerTurnedOff: .callsSleepPartnerTurnedOff(partnerName)
+        case let .partnerSetTimer(endsAt):
+            .callsSleepPartnerSetTimer(partnerName, endsAt.formatted(date: .omitted, time: .shortened))
+        case .partnerRemovedTimer: .callsSleepPartnerRemovedTimer(partnerName)
         }
     }
 }

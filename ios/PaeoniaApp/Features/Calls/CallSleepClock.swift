@@ -13,6 +13,8 @@ struct CallSleepClock: View {
     let showsHint: Bool
     /// The sleep screen's buttons show, and the lines under the clock make way for them.
     let showsControls: Bool
+    /// The microphone's Voice Isolation could cut out the partner's breathing.
+    let isVoiceIsolated: Bool
 
     @ScaledMetric(relativeTo: .largeTitle) private var clockSize: CGFloat = 72
 
@@ -86,6 +88,13 @@ struct CallSleepClock: View {
                 Text(.callsSleepCameraOn)
             } icon: {
                 Image(systemName: "video.fill")
+            }
+        }
+        if isVoiceIsolated {
+            Label {
+                Text(.callsSleepVoiceIsolationOn)
+            } icon: {
+                Image(systemName: "waveform")
             }
         }
     }

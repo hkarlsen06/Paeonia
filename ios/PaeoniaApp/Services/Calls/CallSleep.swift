@@ -5,6 +5,9 @@ import Foundation
 /// changes it for both. Each phone's rest is its own, and only that phone sets it.
 nonisolated struct CallSleep: Equatable, Sendable {
     private(set) var mode = CallSleepMode()
+    /// This person woke up on this phone while the mode stays on for the partner, so only this phone
+    /// shows the call again. Only this phone sets it, and the mode turning on or off clears it.
+    private(set) var isAwakeHere = false
     /// Whether this phone's person seems to sleep (`CallQuiet`).
     private(set) var rest = CallRest.unknown
     /// Goes up with each change to `rest`, so the partner's phone keeps the newest it has heard.
@@ -20,6 +23,12 @@ nonisolated struct CallSleep: Equatable, Sendable {
         mode.isOn
     }
 
+    /// Sleep mode is on and this person has not woken up on this phone, so it shows the dark sleep screen
+    /// and stays quiet.
+    var isAsleepHere: Bool {
+        mode.isOn && !isAwakeHere
+    }
+
     /// When the call ends by itself, or nil without a timer.
     var endsAt: Date? {
         mode.endsAt
@@ -27,10 +36,30 @@ nonisolated struct CallSleep: Equatable, Sendable {
 
     /// This person turned sleep mode on or off, or set its timer, on this phone's clock.
     mutating func set(isOn: Bool, endsAt: Date?) {
+        if isOn != mode.isOn {
+            isAwakeHere = false
+        }
         mode = CallSleepMode(isOn: isOn, endsAt: isOn ? endsAt : nil, version: mode.version + 1)
         if !isOn {
             forgetRest()
         }
+    }
+
+    /// This person turned sleep mode on or off for both phones. On while the mode is already on puts
+    /// only this phone back to sleep. Returns whether the mode changed, which the partner's phone must hear.
+    mutating func choose(isOn: Bool) -> Bool {
+        if isOn, mode.isOn {
+            isAwakeHere = false
+            return false
+        }
+        guard isOn != mode.isOn else { return false }
+        set(isOn: isOn, endsAt: nil)
+        return true
+    }
+
+    /// This person woke up on this phone only. The partner's phone keeps the mode.
+    mutating func wakeUpHere() {
+        isAwakeHere = mode.isOn
     }
 
     /// Takes the mode the partner's phone sent when it is newer, and says whether anything changed.
@@ -41,6 +70,9 @@ nonisolated struct CallSleep: Equatable, Sendable {
         guard partners.version > mode.version || (partners.version == mode.version && !isCaller),
               !partners.matches(mode)
         else { return false }
+        if partners.isOn != mode.isOn {
+            isAwakeHere = false
+        }
         mode = partners
         if !mode.isOn {
             forgetRest()
@@ -173,10 +205,13 @@ nonisolated enum CallSleepTimer: CaseIterable, Equatable, Sendable {
     }
 }
 
-/// What the call says for a few seconds when the partner changed sleep mode.
+/// What the call says for a few seconds when the partner changed sleep mode or its timer.
 nonisolated enum CallSleepNotice: Equatable, Sendable {
     case partnerTurnedOn
     case partnerTurnedOff
+    /// The partner set the call to end at this time on this phone's clock.
+    case partnerSetTimer(endsAt: Date)
+    case partnerRemovedTimer
 }
 
 /// How long the room at one phone has been quiet, from the level of the audio it sends. Nothing is
