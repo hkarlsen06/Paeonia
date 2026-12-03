@@ -3,7 +3,7 @@ import SwiftUI
 /// What the plan editor opens on: a new weekly call, or one of the couple's plans.
 nonisolated enum CallPlanEditorTarget: Equatable, Sendable {
     case new
-    /// `occurrence` is the time the Us tab showed, which Skip skips.
+    /// `occurrence` is the time the Us tab showed, which may be one that just passed.
     case edit(CallPlan, occurrence: Date)
 }
 
@@ -129,7 +129,9 @@ struct CallPlanEditor: View {
             Section {
                 if plan.repeats == .weekly {
                     Button {
-                        run { gateway in try await gateway.skip(plan.id, occurrence: occurrence) }
+                        // The next time, not the one the row shows, which for 3 hours after a time is that time.
+                        let next = plan.nextAt ?? occurrence
+                        run { gateway in try await gateway.skip(plan.id, occurrence: next) }
                     } label: {
                         Text(.callsPlanSkipNext)
                     }
