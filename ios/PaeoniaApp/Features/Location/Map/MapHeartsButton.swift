@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// The heart row on the compact Home card, for couples who have no map. Both
-/// avatars sit with a glossy heart between them. A tap squishes the heart, plays a soft
-/// sound and a tap on the phone, and sends a heart. The partner's hearts fly back to the
-/// person's avatar here. The heart beats once when the row first appears.
+/// avatars sit with a glossy heart between them. A tap squishes the heart, plays a tap
+/// on the phone, and sends a heart. The partner's hearts fly back to the person's avatar
+/// here. The heart beats once when the row first appears.
 struct MapHeartsButton: View {
     let currentName: String
     let currentProfilePhotoAssetID: UUID?
@@ -25,7 +25,6 @@ struct MapHeartsButton: View {
 
     var body: some View {
         Button {
-            GameSound.send.play(in: .app)
             flights.send()
             onSend()
         } label: {

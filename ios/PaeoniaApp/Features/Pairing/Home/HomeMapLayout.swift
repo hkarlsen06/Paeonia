@@ -433,10 +433,9 @@ extension HomeMapLayout {
     }
 
     /// Every way of sending a heart (the row's heart, a tap on the map, the VoiceOver action)
-    /// sounds and taps the same.
+    /// gives the same feedback.
     func sendHeart() {
         guard let hearts else { return }
-        GameSound.send.play(in: .app)
         flights.send()
         hearts.tap()
     }

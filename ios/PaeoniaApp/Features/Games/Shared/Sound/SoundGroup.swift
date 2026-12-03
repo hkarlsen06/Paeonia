@@ -3,7 +3,7 @@ import Foundation
 /// The sets of sounds a person can turn off on their phone, under the You tab, Settings, Sounds.
 /// Call sounds belong to neither, because a call needs them.
 nonisolated enum SoundGroup: String, CaseIterable, Sendable {
-    /// Sounds outside Games, such as a heart sent or a letter opened.
+    /// Sounds outside Games, such as a letter opened or a streak flame filling.
     case app
     /// Everything a game plays, including the partner coming and going.
     case game
