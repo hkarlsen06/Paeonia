@@ -323,6 +323,12 @@ final class CallCameras {
         isInterrupted = interrupted
         onInterruption?(interrupted)
         if interrupted {
+            // An interrupted front camera sees no face, as a stopped one, and a share from another app can keep it so.
+            if runningDevice(of: .front) != nil {
+                CallHoldSensor.shared.faceCameraStopped { [weak self] in
+                    self?.isInterrupted == false && CallFaceCamera.shared.isLive
+                }
+            }
             // A stopped camera sends no frame, so its deadline starts again once it runs.
             for lane in CallCameraLane.allCases {
                 lanes[lane].firstFrameWatch?.cancel()

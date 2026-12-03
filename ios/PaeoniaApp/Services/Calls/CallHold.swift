@@ -178,6 +178,7 @@ final class CallHoldSensor {
     @ObservationIgnored private var isFollowingGravity = false
     @ObservationIgnored private var offered: CallHold?
     @ObservationIgnored private var offerTask: Task<Void, Never>?
+    @ObservationIgnored private var faceRestartTask: Task<Void, Never>?
 
     private init() {
         motion.accelerometerUpdateInterval = 0.1
@@ -215,12 +216,13 @@ final class CallHoldSensor {
     /// the phone another way for a second (`CallFaceHold.tick`). A restart, such as a flip to both cameras, takes
     /// about a second, and dropping the turn meanwhile turned a person lying down to gravity and back. A camera that
     /// stays off can't see the face again, and with no button a person who then sat up stayed turned, so the turn
-    /// goes to gravity once the camera has stayed off for `faceRestartWait`.
-    func faceCameraStopped() {
+    /// goes to gravity once the camera has stayed off for `faceRestartWait`. `isOn` says whether it runs again.
+    func faceCameraStopped(isOn: @escaping @MainActor () -> Bool = { CallFaceCamera.shared.isLive }) {
         face.lose()
-        Task { [weak self] in
+        faceRestartTask?.cancel()
+        faceRestartTask = Task { [weak self] in
             try? await Task.sleep(for: Self.faceRestartWait)
-            guard let self, !CallFaceCamera.shared.isLive else { return }
+            guard !Task.isCancelled, let self, !isOn() else { return }
             let before = face.hold
             face.reset()
             if face.hold != before { faceHoldChanged(from: before) }

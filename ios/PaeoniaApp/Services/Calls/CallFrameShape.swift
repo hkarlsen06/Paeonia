@@ -47,9 +47,11 @@ nonisolated enum CallFrameShape {
         let dimensions = device.activeFormat.formatDescription.dimensions
         let shape = CGFloat(dimensions.width) / CGFloat(max(1, dimensions.height))
         guard let whole = ratios.first(where: { sensorAspectRatio($0) == shape }) ?? ratios.first else { return true }
-        // A lock another client holds for a moment, as at a flip, gets a second try.
-        for _ in 0..<2 where device.dynamicAspectRatio != whole {
-            _ = crop(device, to: whole)
+        // A lock another client holds for a moment, as at a flip, gets a second try. A crop that timed out doesn't,
+        // since a second one would hold the capture session queue another second.
+        for attempt in 0..<2 where device.dynamicAspectRatio != whole {
+            if attempt > 0 { Thread.sleep(forTimeInterval: 0.05) }
+            guard crop(device, to: whole) == nil else { break }
         }
         return device.dynamicAspectRatio == whole
     }

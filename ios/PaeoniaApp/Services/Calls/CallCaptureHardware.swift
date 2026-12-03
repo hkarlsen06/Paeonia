@@ -98,7 +98,7 @@ final class CallLiveCapture: CallCaptureHardware {
         LKRTCDispatcher.dispatchAsync(on: .typeCaptureSession) { @Sendable in
             guard frames.withRun({ $0.start == start }) else { return }
             guard CallFrameShape.uncrop(camera) else {
-                return Self.keptCrop(lens, start, frames, ended)
+                return Self.keptCrop(lens, start, ended)
             }
             frames.withRun { run in
                 guard run.start == start else { return }
@@ -127,11 +127,10 @@ final class CallLiveCapture: CallCaptureHardware {
 
     /// A camera whose crop wouldn't go back fails its start, which a start with the crop would end the app in.
     private nonisolated static func keptCrop(
-        _ lens: CallCameraLens, _ start: Int, _ frames: CallCameraFrames,
+        _ lens: CallCameraLens, _ start: Int,
         _ ended: @escaping @MainActor @Sendable (_ start: Int, _ failed: Bool) -> Void
     ) {
         CallCameraTrace.note("the \(lens) camera kept its crop, so it didn't start")
-        frames.withRun { $0.startEnded(start) }
         DispatchQueue.main.async {
             MainActor.assumeIsolated { ended(start, true) }
         }
