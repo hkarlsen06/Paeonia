@@ -91,6 +91,16 @@ final class CallOverlayModel {
     /// The window with the partner's shared screen over the app, placed beside the bubble the first
     /// time it shows during a share. Nil while the partner shares nothing.
     var screenWindow: CallFloat?
+
+    /// The partner's shared screen is on the display, on the call screen or in its window over the app, so a
+    /// screenshot shows it.
+    private var showsPartnerScreen: Bool {
+        switch shownLayer {
+        case .screen: true
+        case .bubble: screenWindow.map { !$0.isTucked } ?? false
+        case .hidden, .ring, .rejoin, .presence: false
+        }
+    }
     /// Which video fills the call screen. Each call starts over.
     var stageOrder = CallStageOrder()
     /// The corner of the call screen the person dragged the previews to.
@@ -181,6 +191,7 @@ final class CallOverlayModel {
     /// began between this model's creation and now.
     func followCalls() {
         center.sessionDidChange = { [weak self] old, new in self?.sessionChanged(from: old, to: new) }
+        center.showsPartnerScreen = { [weak self] in self?.showsPartnerScreen ?? false }
         if center.session != lastSession { sessionChanged(from: lastSession, to: center.session) }
         followNoAnswer(center.session)
     }

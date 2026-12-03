@@ -139,6 +139,8 @@ final class CallCenter {
     /// Runs when the person goes back to the app with Picture in Picture's own button, with what its
     /// window last said in words. The call overlay sets it to open that, or where the partner is.
     @ObservationIgnored var returnedFromPictureInPicture: (@MainActor (PresenceCallout?) -> Void)?
+    /// Whether the partner's shared screen is on the display, so a screenshot shows it. The call overlay sets it.
+    @ObservationIgnored var showsPartnerScreen: @MainActor () -> Bool = { true }
     @ObservationIgnored let engine: any CallEngineActions
 
     init(engine: any CallEngineActions, session: CallSession? = nil) {

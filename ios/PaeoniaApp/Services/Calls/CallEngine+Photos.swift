@@ -58,8 +58,8 @@ extension CallEngine {
         }
     }
 
-    /// A screenshot taken while the partner's shared screen is on this phone tells the partner, as
-    /// a call photo does.
+    /// A screenshot taken while the partner's shared screen is on this phone's display tells the partner, as
+    /// a call photo does. One of another screen of the app, with the share's window tucked away, doesn't.
     func observeScreenshots() -> any NSObjectProtocol {
         NotificationCenter.default.addObserver(
             forName: UIApplication.userDidTakeScreenshotNotification,
@@ -67,8 +67,8 @@ extension CallEngine {
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, let run = self.run, !run.isFinished,
-                      self.center?.session?.isPartnerSharingScreen == true
+                guard let self, let run = self.run, !run.isFinished, let center = self.center,
+                      center.session?.isPartnerSharingScreen == true, center.showsPartnerScreen()
                 else { return }
                 run.media?.sendCapture(.screenshot)
             }
