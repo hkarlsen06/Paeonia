@@ -193,9 +193,9 @@ private struct CallOverlayHost: ViewModifier {
     /// only for a signed-in couple with access, so the request is also paired by then. The sheets
     /// and covers over the app close first, as for Call on the partner's avatar, because the night
     /// question is an alert under them. A sheet that must stay open, such as one with unsaved work,
-    /// keeps them all open, and the request is then dropped instead of calling behind it. Going to
-    /// the background and a change of couple cancel a request under way, with any night question
-    /// it shows.
+    /// keeps them all open, and the request then waits, within its deadline, for the person to close
+    /// it, instead of calling behind it or doing nothing. Going to the background and a change of
+    /// couple cancel a request under way, with any night question it shows.
     private func takingStartRequests(_ content: some View) -> some View {
         content
             .onChange(
@@ -206,10 +206,7 @@ private struct CallOverlayHost: ViewModifier {
             ) { _, gate in
                 guard gate.isOpen, let request = CallStartRequests.shared.take() else { return }
                 starter.hold(request)
-                let closes = AppCovers.close { [starter, partnerName = participants.partnerName] in
-                    starter.start(request, partnerName: partnerName)
-                }
-                if !closes { starter.cancelRequest() }
+                let closes = startOnceCoversClose(request)
                 let source = String(describing: request.source)
                 CallStartRequests.log.notice(
                     "start request taken: source=\(source, privacy: .public), sheets closed=\(closes)")
@@ -237,6 +234,28 @@ private struct CallOverlayHost: ViewModifier {
                     model.dismissReadyToCall()
                 }
             }
+    }
+
+    /// Closes the sheets over the app and starts `request`. A sheet with unsaved work stays open, so
+    /// the request waits for the person to close it, until its deadline. Returns whether the sheets
+    /// closed at once.
+    private func startOnceCoversClose(_ request: CallStartRequest) -> Bool {
+        let start: @MainActor @Sendable () -> Void = { [starter, partnerName = participants.partnerName] in
+            starter.start(request, partnerName: partnerName)
+        }
+        guard !AppCovers.close(then: start) else { return true }
+        let closed = NotificationCenter.default.notifications(named: PaeoniaAppWindow.coverDidClose).map { _ in }
+        let waiting = Task { [starter] in
+            for await _ in closed {
+                guard starter.holds(request) else { return }
+                if AppCovers.close(then: start) { return }
+            }
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(max(0, (request.deadline ?? .now).timeIntervalSinceNow)))
+            waiting.cancel()
+        }
+        return false
     }
 
     /// Gives the partner's shared screen the big spot, says whether "Just us" can open, and tells the

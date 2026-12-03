@@ -8,7 +8,7 @@ Voice and video calls between partners. This file holds what the code can't say:
 - Nobody's camera turns on without their own tap. A video call turns on the caller's camera. The partner answers with it off unless they tap "Answer with video", which a voice call offers too (the developer, 2026-12-02). The system's Answer has no video flag.
 - Never call calls "private" or "end-to-end encrypted". The media is DTLS-SRTP and the keys travel through Paeonia's server.
 - No SharePlay. The developer does not want it.
-- A request that leaves the app or meets sign-in, pairing or the paywall is dropped without a word. A call never rings later by surprise.
+- A request that leaves the app or meets sign-in, pairing or the paywall is dropped without a word. A call never rings later by surprise. Behind a sheet with unsaved work a request waits, within its deadline, until the person closes the sheet, because dropping it there looked like the app ignored them (the developer, 2026-12-03).
 
 ## Starting a call
 

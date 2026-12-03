@@ -119,6 +119,11 @@ final class CallStarter {
         self.request = request
     }
 
+    /// Whether `request` is the one under way, not canceled.
+    func holds(_ request: CallStartRequest) -> Bool {
+        self.request?.id == request.id
+    }
+
     /// Starts the call a held request from outside the app's screens asked for. `CallOverlayHost`
     /// took the request, which set its deadline. The request stops without a sound when it was
     /// canceled or no longer stands by the time the call would ring (`stands`).
