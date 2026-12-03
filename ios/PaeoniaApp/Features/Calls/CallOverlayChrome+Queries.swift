@@ -22,16 +22,18 @@ nonisolated extension CallOverlayChrome {
         Self.rest(on: edge, span: span, pieces: pieces.filter { $0.part != .previewTab }, base: base, seen: seen)
     }
 
+    /// `gap` is how far a piece of that part is kept from, `clearance` unless the one resting is a button.
     static func rest(
-        on edge: Edge, span: ClosedRange<CGFloat>, pieces: [Piece], base: EdgeInsets, seen: CGSize
+        on edge: Edge, span: ClosedRange<CGFloat>, pieces: [Piece], base: EdgeInsets, seen: CGSize,
+        gap: (Part) -> CGFloat = { _ in clearance }
     ) -> CGFloat {
         let axis: Axis = edge == .top || edge == .bottom ? .horizontal : .vertical
-        let under = pieces.filter { $0.edge == edge && near($0.rect, span, along: axis) }.map(\.rect)
+        let under = pieces.filter { $0.edge == edge && near($0.rect, span, along: axis) }
         return switch edge {
-        case .top: under.map { $0.maxY + clearance }.reduce(base.top, max)
-        case .bottom: under.map { $0.minY - clearance }.reduce(seen.height - base.bottom, min)
-        case .leading: under.map { $0.maxX + clearance }.reduce(base.leading, max)
-        case .trailing: under.map { $0.minX - clearance }.reduce(seen.width - base.trailing, min)
+        case .top: under.map { $0.rect.maxY + gap($0.part) }.reduce(base.top, max)
+        case .bottom: under.map { $0.rect.minY - gap($0.part) }.reduce(seen.height - base.bottom, min)
+        case .leading: under.map { $0.rect.maxX + gap($0.part) }.reduce(base.leading, max)
+        case .trailing: under.map { $0.rect.minX - gap($0.part) }.reduce(seen.width - base.trailing, min)
         }
     }
 

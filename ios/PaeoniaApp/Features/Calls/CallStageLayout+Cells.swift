@@ -74,7 +74,7 @@ nonisolated extension CallStageLayout {
         return CallPreviewCorner(vertical: .top, horizontal: edge)
     }
 
-    /// How far in the person's camera row starts (`CallCameraControls.inset`), so on an upright
+    /// How far in the person's camera group starts (`CallCameraControls.inset`), so on an upright
     /// phone the inset in a picture leads where the flashlight button does. A phone on its
     /// side lines its controls up with the chevron instead, so it has none.
     static func buttonsAlignment(frameWidth: CGFloat, turn: CallTurn) -> CGFloat {

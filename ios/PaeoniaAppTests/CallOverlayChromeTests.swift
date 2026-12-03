@@ -3,8 +3,8 @@ import SwiftUI
 import Testing
 @testable import PaeoniaApp
 
-/// The call screen's overlay: what sits over the videos keeps 16 pt apart in every layout, and the rotate-screen
-/// button falls where it should while the controls hide.
+/// The call screen's overlay: what sits over the videos keeps 16 pt apart, and buttons 8 pt, in every layout, and
+/// the rotate-screen button falls where it should while the controls hide.
 struct CallOverlayChromeTests {
     private static let phones = [CGSize(width: 375, height: 812), CGSize(width: 402, height: 874),
                                  CGSize(width: 440, height: 956)]
@@ -41,8 +41,9 @@ struct CallOverlayChromeTests {
         #expect(turn.onScreen(middle) == CGPoint(x: rect.midX - display.width / 2, y: rect.midY - display.height / 2))
     }
 
-    /// Every piece, and a preview in any corner, keeps 16 pt from every other piece, upright or turned, shown or
-    /// hidden, on the smallest and the largest phones, with a narrow or a wide pill and notice.
+    /// Every piece, and a preview in any corner, keeps 16 pt from every other piece, and a button 8 pt from another
+    /// button, upright or turned, shown or hidden, on the smallest and the largest phones, with a narrow or a wide
+    /// pill and notice.
     @Test func piecesKeepTheirClearanceInEveryLayout() {
         var crowded: [String] = []
         for phone in Self.phones {
@@ -58,7 +59,7 @@ struct CallOverlayChromeTests {
                         for (index, piece) in pieces.enumerated() {
                             for other in pieces[(index + 1)...] where !Self.together(piece.part, other.part) {
                                 let gap = CallOverlayChrome.distance(piece.rect, other.rect)
-                                if gap < CallOverlayChrome.clearance - 0.01 {
+                                if gap < CallOverlayChrome.gap(piece.part, other.part) - 0.01 {
                                     crowded.append("\(layout): \(piece.part) and \(other.part) \(gap)")
                                 }
                             }
@@ -74,7 +75,7 @@ struct CallOverlayChromeTests {
     }
 
     /// Hidden, the rotate-screen button takes the display's bottom trailing corner as the phone is held, unless the
-    /// photo button or the camera group crowds it there: a row above the flip button when the group is under that
+    /// photo button or the camera group crowds it there: a button above the flip button when the group is under that
     /// corner, else level with the photo button. Turned left that corner is the photo button's.
     @Test func theHiddenRotateButtonFallsToItsFirstFreePlace() throws {
         let phone = CGSize(width: 402, height: 874)
@@ -86,14 +87,52 @@ struct CallOverlayChromeTests {
 
         let back = Self.chrome(phone, turn: .none, fallen: true)
         let flip = try #require(back.rect(.camera(.flip)))
-        #expect(back.rect(.turnButton) == CGRect(x: flip.minX, y: flip.minY - 60, width: 44, height: 44))
+        #expect(back.rect(.turnButton) == CGRect(x: flip.minX, y: flip.minY - 52, width: 44, height: 44))
 
-        for turn in [CallTurn.left, .right] {
-            let turned = Self.chrome(phone, turn: turn, fallen: true)
-            let photo = try #require(turned.rect(.photo))
-            let want = turn == .left
-                ? CGRect(x: photo.minX - 60, y: photo.minY, width: 44, height: 44) : turn.asSeen(corner, in: phone)
-            #expect(turned.rect(.turnButton) == want, "\(turn)")
+        // Turned left the photo button has the corner the group's flip button is under, so the turn button goes
+        // where nothing is within 8 pt of it.
+        let turnedLeft = Self.chrome(phone, turn: .left, fallen: true)
+        let turn = try #require(turnedLeft.rect(.turnButton))
+        for piece in turnedLeft.pieces where piece.part.isButton && piece.part != .turnButton
+            && piece.part != .sharedScreenTurnButton {
+            #expect(CallOverlayChrome.distance(turn, piece.rect) >= 8 - 0.01, "\(piece.part)")
+        }
+    }
+
+    /// The flashlight button is on mute's center line, the flip button on end's, and the slider 8 pt from each, upright
+    /// and turned, shown and hidden. Hidden, the row has fallen straight down to the bottom edge without leaving
+    /// those lines, and where the photo button would meet it, it stays on end's line 8 pt above flip.
+    @Test(arguments: turns)
+    func theCameraRowKeepsTheCallButtonsLines(turn: CallTurn) throws {
+        let phone = CGSize(width: 402, height: 874)
+        for fallen in [false, true] {
+            let chrome = Self.chrome(phone, turn: turn, fallen: fallen)
+            let buttons = turn.onScreen(
+                try #require(Self.chrome(phone, turn: turn, fallen: false).rect(.callButtons)), in: phone)
+            let (mute, end) = (buttons.minX + buttons.width / 10, buttons.maxX - buttons.width / 10)
+            let (torch, zoom, flip) = (
+                turn.onScreen(try #require(chrome.rect(.camera(.flashlight))), in: phone),
+                turn.onScreen(try #require(chrome.rect(.camera(.zoom))), in: phone),
+                turn.onScreen(try #require(chrome.rect(.camera(.flip))), in: phone))
+            let layout = "\(turn) fallen \(fallen)"
+            #expect(abs(torch.midX - mute) < 0.01, "\(layout) flashlight \(torch.midX) mute \(mute)")
+            #expect(abs(flip.midX - end) < 0.01, "\(layout) flip \(flip.midX) end \(end)")
+            #expect(abs(zoom.minX - torch.maxX - 8) < 0.01 && abs(flip.minX - zoom.maxX - 8) < 0.01, "\(layout)")
+            if fallen {
+                #expect(abs(flip.maxY - (phone.height - CallHiddenCorners.edge)) < 0.01, "\(layout)")
+            }
+            if fallen, turn == .left {
+                let photo = turn.onScreen(try #require(chrome.rect(.photo)), in: phone)
+                #expect(abs(photo.midX - end) < 0.01 && abs(flip.minY - photo.maxY - 8) < 0.01, "\(layout)")
+            }
+            if !fallen, turn == .left {
+                // The photo button, More, the rotate buttons and flip form one column on end's line, 8 pt apart.
+                let column = try [CallOverlayChrome.Part.topButtons, .sharedScreenTurnButton, .turnButton,
+                                  .camera(.flip)].map { turn.onScreen(try #require(chrome.rect($0)), in: phone) }
+                for (above, below) in zip(column, column.dropFirst()) {
+                    #expect(abs(above.midX - end) < 0.01 && abs(below.minY - above.maxY - 8) < 0.01, "\(layout)")
+                }
+            }
         }
     }
 
@@ -103,12 +142,12 @@ struct CallOverlayChromeTests {
         for fallen in [false, true] {
             let chrome = Self.chrome(phone, turn: .none, fallen: fallen, back: false)
             let rotate = try #require(chrome.rect(.turnButton))
-            #expect(chrome.rect(.sharedScreenTurnButton) == rotate.offsetBy(dx: 0, dy: -60))
+            #expect(chrome.rect(.sharedScreenTurnButton) == rotate.offsetBy(dx: 0, dy: -52))
         }
     }
 
-    /// A preview rests only on what is under its own span: a lone flip button at the other end of the row leaves a
-    /// bottom leading preview on the call's buttons' line.
+    /// A preview rests only on what is under its own span: a lone flip button in the middle of the row leaves a
+    /// bottom corner's preview on the call's buttons' line.
     @Test func aLoneFlipButtonLiftsOnlyThePreviewOverIt() throws {
         let phone = CGSize(width: 402, height: 874)
         let chrome = Self.chrome(phone, turn: .none, fallen: false, back: false)

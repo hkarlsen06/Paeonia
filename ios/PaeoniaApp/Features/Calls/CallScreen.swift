@@ -19,14 +19,14 @@ import SwiftUI
 /// The partner's shared screen is the other exception to the wait. While it is the
 /// big video the controls stay until a tap, which hides them and the person's own preview and lets the screen fill the
 /// display, with the partner's camera still in the corner (`CallSharedScreenMode`). Over any video, the
-/// person's own camera has a row above the call's buttons, with the flip button at its end and, with the back camera
-/// on, the flashlight and a zoom slider (`CallCameraControls`). A
+/// person's own camera has a row above the call's buttons, with the flip button at its end and, with the back camera on,
+/// the flashlight and a zoom slider (`CallCameraControls`). A
 /// pinch on the person's own camera zooms too. A double-tap on the person's own camera while it fills the screen flips
 /// it, and one on the partner sends a heart (`CallDoubleTap`, `CallHeartPulse`). A phone held on its side turns the
-/// videos and the symbols the way it is held, while the screen stays upright (`CallTurn`), and the top bar and the
-/// camera row move to the edges that are the top and the bottom to the person (`CallTurnedHUD`). Each photo of
-/// the call flashes the screen white and taps the phone, like a camera's shutter. In sleep mode the dark sleep screen
-/// covers all of it while the call is under way (`CallSleepScreen`).
+/// videos and the symbols the way it is held, while the screen stays upright (`CallTurn`), and the top bar moves to the
+/// edge that is the top to the person (`CallTurnedHUD`). Each photo of the call flashes the screen white and taps the
+/// phone, like a camera's shutter. In sleep mode the dark sleep screen covers all of it while the call is under
+/// way (`CallSleepScreen`).
 struct CallScreen: View {
     let center: CallCenter
     let session: CallSession
@@ -230,8 +230,7 @@ struct CallScreen: View {
         isUnderWay && photoLayout != nil
     }
 
-    /// A phone on its side lays the top bar and the camera row along the edges that are the top and the
-    /// bottom to the person (`CallTurnedHUD`).
+    /// A phone on its side lays the top bar along the edge that is the top to the person (`CallTurnedHUD`).
     private var isTurnedHUD: Bool {
         hasMainVideo && turn.isSideways
     }
@@ -485,18 +484,12 @@ struct CallScreen: View {
         }
     }
 
-    /// While the controls hide on a phone on its side, the camera group that stays runs along the edge that is the
-    /// bottom to the person (`floating`), and the row over the call's buttons is empty.
-    private var groupFallsAlongSeenBottom: Bool {
-        isTurnedHUD && !makesRoomForControls
-    }
-
-    /// Upright, the group that stays slides from the row to its piece on the bottom edge.
+    /// The group that stays slides from the row to its piece on the bottom edge, upright or turned.
     private func cameraRow(_ chrome: CallOverlayChrome) -> some View {
         CallCameraControls(
-            center: center, session: session, showsButtons: showsHUD,
-            keepsGroup: keepsCameraGroup && !groupFallsAlongSeenBottom, onZoomEditingChanged: { isAdjustingZoom = $0 })
-            .offset(isTurnedHUD ? .zero : chrome.shift(.camera(.flip)))
+            center: center, session: session, showsButtons: showsHUD, keepsGroup: keepsCameraGroup,
+            onZoomEditingChanged: { isAdjustingZoom = $0 })
+            .offset(chrome.shift(.camera(.flip)))
             .transition(.opacity)
     }
 
@@ -624,8 +617,8 @@ extension CallScreen {
         }
     }
 
-    /// What floats over the videos at its piece (`CallOverlayChrome`): the rotate buttons, the pill, the notices,
-    /// a turned phone's camera group while the controls hide, and the tab of tucked previews.
+    /// What floats over the videos at its piece (`CallOverlayChrome`): the rotate buttons, the pill, the notices and
+    /// the tab of tucked previews.
     private func floating(_ chrome: CallOverlayChrome) -> some View {
         GeometryReader { _ in
             if let choice = shownTurnChoice, let rect = chrome.rect(.turnButton) {
@@ -647,13 +640,6 @@ extension CallScreen {
                     .transition(.opacity)
             }
             notices(chrome)
-            if groupFallsAlongSeenBottom, keepsCameraGroup, let group = chrome.cameraGroup {
-                CallCameraControls(
-                    center: center, session: session, showsButtons: false, keepsGroup: true,
-                    onZoomEditingChanged: { isAdjustingZoom = $0 }, alignsToCallButtons: false)
-                    .modifier(CallChromePlacement(rect: group, turn: turn, display: displaySize))
-                    .transition(.opacity)
-            }
             if let rect = chrome.rect(.previewTab) {
                 previewTab(at: rect)
             }

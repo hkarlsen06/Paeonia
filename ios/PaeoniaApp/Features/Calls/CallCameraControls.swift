@@ -1,15 +1,13 @@
 import SwiftUI
 
-/// The row of the person's own camera, above the call's buttons: while the back camera sends, the flashlight
-/// button, a zoom slider of one compact length centered between them as in the Camera app, and the flip
-/// button at the end, in every camera state, so it is never anywhere else. While the back camera sends and is
-/// big, the three are one group that stays while the controls hide and falls to the bottom edge
-/// (`CallOverlayChrome`), because the flashlight and flip belong with the zoom (the developer, 2026-12-01).
-/// Otherwise the row hides with the call's buttons. A phone on its side runs the row along the edge that is the
-/// bottom to the person, as long and in the same order as upright. While the controls show, upright
-/// or turned, the row is a row of the screen above the call's buttons, with the flashlight button on the mute
-/// button's center line and the flip button on the end button's, so a turned phone sees it as a column beside
-/// the call's buttons' column.
+/// The row of the person's own camera, above the call's buttons: while the back camera sends, the flashlight button on
+/// the mute button's center line, a zoom slider filling the room between, `PaeoniaSpacing.space8` from each as other
+/// button pairs are, and the flip button on the end button's, in every camera state, so it is never anywhere else.
+/// While the back camera sends and is big, the three are one group that stays while the controls hide and falls
+/// straight down to the screen's bottom edge, on a phone turned too, so it is always by the charging port and never
+/// leaves the call's buttons' lines (`CallOverlayChrome`), because the flashlight and flip belong with the zoom (the
+/// developer, 2026-12-01). Otherwise the row hides with the call's buttons. A turned phone sees the row as a column
+/// beside the call's buttons' column, its symbols turned to the person.
 struct CallCameraControls: View {
     let center: CallCenter
     let session: CallSession
@@ -18,14 +16,12 @@ struct CallCameraControls: View {
     /// The group stays while the call's buttons hide (`CallOverlayChrome.Input.keepsCameraGroup`).
     let keepsGroup: Bool
     let onZoomEditingChanged: (Bool) -> Void
-    /// The row lines up with the center lines of the call's buttons below it. Off, the caller pads it, such as
-    /// the call screen along the edge that is the bottom while the controls hide on a turned phone.
-    var alignsToCallButtons = true
 
     /// Every button in the row, and the slider's capsule, are this tall, which is as tall as the chevron.
     nonisolated static let buttonSize = PaeoniaSpacing.compactButtonHeight
-    /// The zoom slider's length, short of the row's, so it reads as a control and not a bar.
-    nonisolated static let sliderLength: CGFloat = 200
+
+    /// The gap between two controls of the row, as between other button pairs.
+    nonisolated static let gap = PaeoniaSpacing.space8
 
     /// How far the row's outer buttons sit in from the edges of a row `width` wide, which holds five of the call's
     /// buttons: their edges are as far in as the call's outer circles' centers are, so the flashlight button is
@@ -42,30 +38,28 @@ struct CallCameraControls: View {
     private var showsGroup: Bool { showsButtons || keepsGroup }
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space12) {
-            // Gone, not faded, like the flip button below.
+        HStack(spacing: Self.gap) {
+            // Gone, not faded, so the controls that stay keep their places.
             if let isTorchOn = backCamera?.isTorchOn, showsGroup {
                 CallTorchButton(isOn: isTorchOn) { engine.setBackCameraTorch(!isTorchOn) }
                     .transition(.opacity)
             } else if backCamera?.isTorchOn != nil || backCamera?.zoom != nil {
-                // Keeps the slider centered between the row's ends.
+                // Keeps the slider's start where the flashlight button's end is.
                 Color.clear.frame(width: Self.buttonSize, height: Self.buttonSize)
             }
-            Spacer(minLength: 0)
             if let zoom = backCamera?.zoom, showsGroup {
                 CameraZoomSlider(
                     zoom: zoom, identifier: "calls.zoom", setZoom: engine.setBackCameraZoom,
                     onEditingChanged: onZoomEditingChanged, height: Self.buttonSize
                 )
-                .frame(maxWidth: Self.sliderLength)
-                .layoutPriority(1)
+                .frame(maxWidth: .infinity)
                 .transition(.opacity)
                 // A touch on the slider only zooms. Without this the call screen's tap toggled the controls, and
                 // on a turned phone a drag along the slider was the swipe down that shrinks the call.
                 .gesture(DragGesture(minimumDistance: 0))
-                Spacer(minLength: 0)
             } else if backCamera?.zoom != nil {
-                Color.clear.frame(maxWidth: Self.sliderLength, maxHeight: Self.buttonSize).layoutPriority(1)
+                Color.clear.frame(maxWidth: .infinity, maxHeight: Self.buttonSize)
+            } else {
                 Spacer(minLength: 0)
             }
             // Gone, not faded, so the slider keeps the room between the same margins.
@@ -76,7 +70,7 @@ struct CallCameraControls: View {
                 Color.clear.frame(width: Self.buttonSize, height: Self.buttonSize)
             }
         }
-        .padding(.horizontal, alignsToCallButtons ? Self.inset(rowWidth: width) : 0)
+        .padding(.horizontal, Self.inset(rowWidth: width))
         .frame(maxWidth: .infinity, alignment: .leading)
         // The slider comes with the back camera's first frame, which can be while the controls hide.
         .animation(PaeoniaMotion.callOverlay, value: backCamera?.zoom != nil)
@@ -91,7 +85,7 @@ nonisolated enum CallCameraControl: String, Hashable, Sendable, CaseIterable {
 
 nonisolated extension CallCameraControls {
     /// Where the row's controls sit in a row `width` wide whose ends are `inset` in, as `body` lays them out: the
-    /// flashlight button at the start, the flip button at the end, and the zoom slider centered between them.
+    /// flashlight button at the start, the flip button at the end, and the zoom slider between them, `gap` from each.
     static func spots(width: CGFloat, inset: CGFloat, torch: Bool, zoom: Bool) -> [CallCameraControl: CGRect] {
         let size = buttonSize
         var spots: [CallCameraControl: CGRect] = [
@@ -101,9 +95,8 @@ nonisolated extension CallCameraControls {
             spots[.flashlight] = CGRect(x: inset, y: 0, width: size, height: size)
         }
         if zoom {
-            // The flashlight's place, two spacers and the flip button, with the stack's spacing between all five.
-            let length = min(sliderLength, max(0, width - 2 * inset - 2 * size - 4 * PaeoniaSpacing.space12))
-            spots[.zoom] = CGRect(x: (width - length) / 2, y: 0, width: length, height: size)
+            let start = inset + size + gap
+            spots[.zoom] = CGRect(x: start, y: 0, width: max(0, width - inset - size - gap - start), height: size)
         }
         return spots
     }

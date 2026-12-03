@@ -12,8 +12,8 @@ struct CallControls: View {
 
     @Environment(\.callTurn) private var turn
 
-    /// How far the outer buttons' circles sit in from the edges of a row `width` wide, which holds
-    /// five buttons. A row above lines its edges up with theirs.
+    /// How far the outer buttons' circles sit in from the edges of a row `width` wide, which holds five
+    /// buttons. A row above lines its edges up with theirs.
     nonisolated static func circleInset(rowWidth width: CGFloat) -> CGFloat {
         max(0, (width / 5 - CallControlButton.size) / 2)
     }

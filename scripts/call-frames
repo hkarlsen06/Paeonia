@@ -8,24 +8,24 @@ the call's top buttons. Frames are in points, as the screen is drawn.
     frames.json...
   scripts/call-frames --self-test
 
-The row above the call's buttons holds the flashlight button, the zoom slider and the flip button, each only
-when the camera has it, and the flip button is always there. The row is a row of the screen, upright and turned
-alike (a turned phone sees it as a column beside the call's buttons' column). The ones present share one center
-line within 1 pt, the flip button and the flashlight button are one size, and the gaps between neighbours are
-equal within 1 pt. The flashlight button's center is the mute button's, and the flip button's the end button's
-(calls.mute, calls.end), within 0.5 pt, which the circles of the call's buttons are centered on. While the controls
-hide, with --turned the person's camera group sits along the edge that is the bottom to the person: flip, zoom and
-flashlight share one center line (x) within 1 pt, one group no longer than upright, with equal gaps. The small
-camera (calls.video.local.other) is at least 16 pt from each top button, and upright it leads where the
-flashlight button does. With --turned and the controls shown, the top bar down the screen's side centers on the
-line of the call button at that end of the row (the end button turned left, mute turned right), within 0.5 pt.
+The row above the call's buttons holds the flashlight button, the zoom slider and the flip button, each only when
+the camera has it, and the flip button is always there. The row is a row of the screen, upright and turned alike (a
+turned phone sees it as a column beside the call's buttons' column). The ones present share one center line within 1
+pt, the flip button and the flashlight button are one size, and every gap between neighbours is 8 pt within 1 pt. The
+flashlight button's center is the mute button's, and the flip button's the end button's (calls.mute, calls.end),
+within 0.5 pt, which the circles of the call's buttons are centered on. While the controls hide, the group falls
+straight down to the screen's bottom edge as the phone is held, turned too: on the screen it is 21 pt from the bottom
+edge, with the same gaps, and the photo button is 8 pt from it. The small camera (calls.video.local.other) is at least
+16 pt from each top button, and upright it leads where the flashlight button does. With --turned and the controls
+shown, the top bar down the screen's side centers on the line of the call button at that end of the row (the end
+button turned left, mute turned right), within 0.5 pt.
 
 --turn-button: the phone's hold differs from the call's, so the rotate-screen button (calls.turnWithPhone) is on
-screen, controls shown or hidden. Shown, it is on the center line of the flip button and the end button within
-0.5 pt, stacked above the flip button (or, with no flip button, above the call's buttons) with the same gap as the
-camera row has above the call's buttons, and the shared screen's turn button a row above it. Hidden, it takes the
-first place 16 pt clear of the photo button and the camera group: the display's bottom trailing corner as the phone
-is held, a row above the flip button when the group is under that corner, or level with the photo button.
+screen, controls shown or hidden. Shown, it is on the center line of the end button within
+0.5 pt, 8 pt above the camera group's top (16 pt above the call's buttons with no group), and the shared screen's
+turn button 8 pt above it. Hidden, it takes the first place 8 pt clear of the photo button and the camera group: the
+display's bottom trailing corner as the phone is held, a button above the flip button when the group is under that
+corner, or level with the photo button.
 
 --controls: no two controls overlap (the top bar's buttons, the name and timer, the place beside the timer, the
 camera row, the call's buttons, the small camera and the person's own preview), and no place pill lies over any
@@ -269,6 +269,8 @@ SAFE_BOTTOM = 34
 EDGE = 21.0  # PaeoniaSpacing.screenHorizontalPadding, how far in the previews, the pill and the slider sit
 BUTTON = 44.0
 ROW_GAP = 16.0
+# The gap between two neighboring buttons of the overlay (CallOverlayChrome.buttonGap).
+BUTTON_GAP = 8.0
 TOLERANCE = 3.0
 
 
@@ -316,20 +318,24 @@ def check_hidden(path, f, check, turned, turn_button=False, big=False):
               f"the display corner's {want:.1f}")
     zoom, pill = seen.get("calls.zoom"), seen.get("presence.pill")
     floor = sh - EDGE
-    middle = sw / 2
+
+    # Two pictures side by side put the pill on the gap between them, because the screen's middle lies over the
+    # wider one's face.
+    middle, where = seam(seen, sh) or (sw / 2, "the middle")
     if zoom:
-        bottom = sh - (zoom["y"] + zoom["height"])
+        # The group falls straight down from its row to the screen's bottom edge, so it is measured on the screen.
+        group = [f[k] for k in ("calls.flashlight", "calls.zoom", "calls.flip") if k in f]
+        bottom = height - (f["calls.zoom"]["y"] + f["calls.zoom"]["height"])
         check(abs(bottom - EDGE) <= TOLERANCE, f"zoom slider is {bottom:.1f} pt from the bottom edge, wanted {EDGE:.0f}")
-        floor = zoom["y"] - ROW_GAP
-        # Two pictures side by side put the group on the gap between them, because the screen's middle lies over
-        # the wider one's face, where the pill above the group would sit.
-        line, where = seam(seen, sh) or (sw / 2, "the middle")
-        middle = zoom["x"] + zoom["width"] / 2
-        check(abs(middle - line) <= TOLERANCE, f"zoom slider centers at {middle:.1f}, {where} {line:.1f}")
+        if not turned:
+            floor = zoom["y"] - ROW_GAP
+        if photo is not None:
+            near_photo = min(gap(f["calls.takePhoto"], r) for r in group)
+            check(near_photo >= BUTTON_GAP - 0.25, f"camera group is {near_photo:.1f} pt from the photo button")
     if pill and not big:
         at = pill["x"] + pill["width"] / 2
         check(abs(at - middle) <= TOLERANCE,
-              f"pill is centered at {at:.1f}, " + (f"above the slider's {middle:.1f}" if zoom else f"the middle {middle:.1f}"))
+              f"pill is centered at {at:.1f}, " + f"on {where} {middle:.1f}")
         low = pill["y"] + pill["height"]
         check(abs(low - floor) <= 12, f"pill's bottom is at {low:.1f}, on the bottom edge's {floor:.1f}")
     def holds(big, small):
@@ -344,10 +350,7 @@ def check_hidden(path, f, check, turned, turn_button=False, big=False):
         return min(pictures, key=lambda c: c["width"] * c["height"]) if pictures else \
             {"x": 0, "y": 0, "width": sw, "height": sh}
 
-    row = [seen[k] for k in ("calls.flashlight", "calls.zoom", "calls.flip") if k in seen and zoom]
-    check_tight_row(row, min(sw, sh), check)
-    group = row and {"x": min(r["x"] for r in row), "y": min(r["y"] for r in row),
-                     "width": max(r["x"] + r["width"] for r in row) - min(r["x"] for r in row)}
+    check_tight_row([f[k] for k in ("calls.flashlight", "calls.zoom", "calls.flip") if k in f and zoom], check)
     smalls = [k for k in ("calls.video.local", "calls.video.partner") if k in seen
               and seen[k]["width"] * seen[k]["height"] < 0.3 * sw * sh
               and seen[k]["width"] < 0.9 * sw and seen[k]["height"] < 0.9 * sh]
@@ -395,10 +398,10 @@ def check_hidden(path, f, check, turned, turn_button=False, big=False):
 
 
 def check_hidden_turn_button(path, f, seen, photo, check, turned, big=False):
-    """While hidden the rotate-screen button stays, at the first of three places that is 16 pt clear of the photo
-    button and the camera group: the display's bottom trailing corner as the phone is held, concentric with it; one row
-    gap above the flip button on its line, when the group lies under that corner; or level with the photo button,
-    16 pt from it. The shared screen's turn button takes the next place in that column: above the phone's, or beside
+    """While hidden the rotate-screen button stays, at the first of three places that is 8 pt clear of the photo
+    button and the camera group: the display's bottom trailing corner as the phone is held, concentric with it; one
+    button gap above the flip button on its line, when the group lies under that corner; or level with the photo
+    button, 8 pt from it. The shared screen's turn button takes the next place in that column: above the phone's, or beside
     it when the phone's is level with the photo button. Over a big shared screen, or where the place beside the photo
     button meets the camera housing, they move on to places check_stream, check_island and check_model test."""
     width, height = screen_size(path)
@@ -412,7 +415,7 @@ def check_hidden_turn_button(path, f, seen, photo, check, turned, big=False):
     blockers = ([photo] if photo else []) + group
 
     def clear(r):
-        return r is not None and all(gap(r, b) >= CLEARANCE - 0.25 for b in blockers)
+        return r is not None and all(gap(r, b) >= BUTTON_GAP - 0.25 for b in blockers)
 
     def square(x, y):
         return {"x": x, "y": y, "width": BUTTON, "height": BUTTON}
@@ -421,34 +424,32 @@ def check_hidden_turn_button(path, f, seen, photo, check, turned, big=False):
     flip = seen.get("calls.flip") if group else None
     sh = height if not turned else width
     under = flip is not None and corner["y"] > sh / 2 and any(near(g, corner, "x") for g in group)
-    above_flip = flip and square(flip["x"], flip["y"] - ROW_GAP - BUTTON)
-    beside_photo = photo and square(photo["x"] - ROW_GAP - BUTTON, photo["y"])
+    above_flip = flip and square(flip["x"], flip["y"] - BUTTON_GAP - BUTTON)
+    beside_photo = photo and square(photo["x"] - BUTTON_GAP - BUTTON, photo["y"])
     if clear(corner):
         want, where = corner, "the display's bottom trailing corner"
     elif under and clear(above_flip):
-        want, where = above_flip, "a row above the flip button"
+        want, where = above_flip, "a button above the flip button"
     else:
-        want, where = beside_photo, "level with the photo button, 16 pt from it"
+        want, where = beside_photo, "level with the photo button, 8 pt from it"
         island = housing(path, turned)
         if want and island and gap(want, island) < CLEARANCE:
             return
     check(want is not None and same(button, want),
           f"the rotate-screen button sits at {fmt(button)}, wanted {where} at {fmt(want)}")
     if shared and want is not None:
-        nxt = square(want["x"] - ROW_GAP - BUTTON, want["y"]) if want is beside_photo else \
-            square(want["x"], want["y"] - ROW_GAP - BUTTON)
+        nxt = square(want["x"] - BUTTON_GAP - BUTTON, want["y"]) if want is beside_photo else \
+            square(want["x"], want["y"] - BUTTON_GAP - BUTTON)
         check(same(shared, nxt), f"the shared screen's turn button sits at {fmt(shared)}, the next place {fmt(nxt)}")
 
 
-def check_tight_row(row, short, check):
-    """The camera row as one tight group: as long as it is upright, never spread along a turned screen's long
-    edge, with equal gaps."""
+def check_tight_row(row, check):
+    """The camera group as one tight group: every gap is the button gap."""
     if len(row) < 2:
         return
-    length = max(r["x"] + r["width"] for r in row) - min(r["x"] for r in row)
-    check(length <= short - 2 * EDGE + 1, f"camera row is {length:.1f} long, at most the upright {short - 2 * EDGE:.0f}")
     gaps = [b["x"] - (a["x"] + a["width"]) for a, b in zip(row, row[1:])]
-    check(max(gaps) - min(gaps) <= 1.0, f"camera row gaps {', '.join(f'{g:.1f}' for g in gaps)} are equal within 1 pt")
+    check(all(abs(g - BUTTON_GAP) <= 1.0 for g in gaps),
+          f"camera group gaps {', '.join(f'{g:.1f}' for g in gaps)} are {BUTTON_GAP:.0f} pt within 1 pt")
 
 
 def seam(seen, height):
@@ -461,8 +462,8 @@ def seam(seen, height):
 
 
 def check_upright_row(f, flip, zoom, torch, check):
-    """The row above the call's buttons: flashlight, zoom slider, flip, on one center line, one size
-    for the buttons, equal gaps, the flashlight on mute's line and flip on the end button's."""
+    """The row above the call's buttons: flashlight, zoom slider, flip, on one center line, one size for the
+    buttons, every gap 8 pt, the flashlight on mute's line and flip on the end button's."""
     row = [r for r in (torch, zoom, flip) if r]
     check(flip is not None, "the flip button is in the row")
     if not flip:
@@ -475,9 +476,7 @@ def check_upright_row(f, flip, zoom, torch, check):
     if torch and flip:
         check(abs(torch["width"] - flip["width"]) <= 1.0,
               f"flashlight is {torch['width']:.1f} wide, flip {flip['width']:.1f}")
-    gaps = [b["x"] - (a["x"] + a["width"]) for a, b in zip(row, row[1:])]
-    if len(gaps) > 1:
-        check(max(gaps) - min(gaps) <= 1.0, f"gaps {', '.join(f'{g:.1f}' for g in gaps)} are equal within 1 pt")
+    check_tight_row(row, check)
     mute, end = f.get("calls.mute"), f.get("calls.end")
     if torch and mute:
         check(abs(center(torch, True) - center(mute, True)) <= 0.5,
@@ -489,8 +488,8 @@ def check_upright_row(f, flip, zoom, torch, check):
 
 
 def check_turn_button(f, shown, check):
-    """The rotate-screen button, on screen while the phone's hold differs from the call's. Shown, it is stacked
-    above the flip button on its center line, with the camera row's gap above the call's buttons."""
+    """The rotate-screen button, on screen while the phone's hold differs from the call's. Shown, it is on the end
+    button's center line, 8 pt above the camera group, or 16 pt above the call's buttons without one."""
     button, flip, end = f.get("calls.turnWithPhone"), f.get("calls.flip"), f.get("calls.end")
     check(button is not None, "the rotate-screen button is on screen")
     if not button or not shown:
@@ -498,21 +497,17 @@ def check_turn_button(f, shown, check):
     if end:
         check(abs(center(button, True) - center(end, True)) <= 0.5,
               f"rotate button's center is at {center(button, True):.1f}, the end button's at {center(end, True):.1f}")
-    if flip:
-        check(abs(center(button, True) - center(flip, True)) <= 0.5,
-              f"rotate button's center is at {center(button, True):.1f}, flip's at {center(flip, True):.1f}")
     below = flip or end
-    if below and end:
-        want = end["y"] - (flip["y"] + flip["height"]) if flip else ROW_GAP
+    if below:
+        want = BUTTON_GAP if flip else ROW_GAP
         got = below["y"] - (button["y"] + button["height"])
-        check(abs(got - want) <= 1.0 and got >= ROW_GAP - 1.0,
-              f"rotate button is {got:.1f} pt above {'flip' if flip else 'the end button'}, the camera row's gap "
-              f"above the call's buttons is {want:.1f}")
+        check(abs(got - want) <= 1.0,
+              f"rotate button is {got:.1f} pt above {'the camera group' if flip else 'the end button'}, wanted {want:.0f}")
     shared = f.get("calls.turnSharedScreen")
     if shared and end:
         check(abs(center(shared, True) - center(end, True)) <= 0.5 and
-              abs(button["y"] - ROW_GAP - (shared["y"] + shared["height"])) <= 1.0,
-              f"the shared screen's turn button at {fmt(shared)} is a row above the rotate button on its line")
+              abs(button["y"] - BUTTON_GAP - (shared["y"] + shared["height"])) <= 1.0,
+              f"the shared screen's turn button at {fmt(shared)} is 8 pt above the rotate button on its line")
 
 
 def check_turned_bar(f, turned, check):

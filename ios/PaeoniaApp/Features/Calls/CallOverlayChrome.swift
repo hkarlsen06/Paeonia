@@ -22,6 +22,14 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
         case previewTab
         /// The Dynamic Island or the notch (`CallSensorHousing`).
         case sensorHousing
+
+        /// The overlay's buttons, which keep `buttonGap` from each other (`gap`).
+        var isButton: Bool {
+            switch self {
+            case .topButtons, .photo, .turnButton, .sharedScreenTurnButton, .camera: true
+            default: false
+            }
+        }
     }
 
     /// A place a piece may take, and the edge it rests on there.
@@ -46,10 +54,17 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
     }
 
     static let clearance = PaeoniaSpacing.space16
+    /// The gap between two neighboring buttons of the overlay, which the call's own buttons keep `clearance` from.
+    static let buttonGap = PaeoniaSpacing.space8
     /// A piece is under a picture when its span comes nearer the picture's than this, so the two clear each
     /// other across the edge or along it.
     static let reach = clearance
     private static let button = PaeoniaSpacing.compactButtonHeight
+
+    /// How far two pieces keep apart: `buttonGap` between two buttons, `clearance` otherwise.
+    static func gap(_ one: Part, _ other: Part) -> CGFloat {
+        one.isButton && other.isButton ? buttonGap : clearance
+    }
 
     /// The display as the person sees it.
     let seen: CGSize
@@ -63,8 +78,6 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
     /// Where a view that moves to its piece is laid out: the photo button in the top bar, and the camera row's
     /// controls over the call's buttons.
     private(set) var homes: [Part: CGRect] = [:]
-    /// The camera group that stays while hidden, its ends past the controls in it.
-    private(set) var cameraGroup: CGRect?
     /// The partner's shared screen, while it is the big video.
     private(set) var sharedScreen: CGRect?
     /// What covers the shared screen because none of its places is clear of it.
@@ -140,11 +153,9 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
     private mutating func placeKept(_ input: Input, stack: Stack) {
         let radius = CallDisplayCorner.radius(of: display)
         let inset = CallHiddenCorners.captureInset(displayRadius: radius)
-        if input.fallen, input.photo {
-            add(.photo, CGRect(x: seen.width - inset - Self.button, y: inset, width: Self.button, height: Self.button))
-        }
         let groupCenter = input.fallen && input.keepsCameraGroup
-            ? placeCameraGroup(input.cameraRow, seam: input.seam) : nil
+            ? placeCameraGroup(input.cameraRow, seam: input.seam, stack: stack) : nil
+        if input.fallen, input.photo { placePhoto(inset: inset) }
         if let screen = input.sharedScreen {
             let room = freeRoom(for: screen.ratio, within: screen.isFull ? safe : nil)
             let size = CallStageLayout.fit(screen.ratio, in: room.size)
@@ -203,19 +214,6 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
         rects.map { $0.intersection(area) }.filter { !$0.isNull }.map { $0.width * $0.height }.reduce(0, +)
     }
 
-    /// The camera group at the bottom, centered on the pictures' seam or the screen; returns its center.
-    private mutating func placeCameraGroup(_ row: CameraRow?, seam: CGFloat?) -> CGFloat? {
-        guard let row else { return nil }
-        let length = CallHiddenCorners.groupLength(screen: seen)
-        let center = CallHiddenCorners.center(seam: seam, seen: seen, room: (base.leading, base.trailing))
-        let origin = CGPoint(x: center - length / 2, y: seen.height - base.bottom - Self.button)
-        for (control, spot) in CallCameraControls.spots(width: length, inset: 0, torch: row.torch, zoom: row.zoom) {
-            add(.camera(control), spot.offsetBy(dx: origin.x, dy: origin.y), edge: .bottom)
-        }
-        cameraGroup = CGRect(origin: origin, size: CGSize(width: length, height: Self.button))
-        return center
-    }
-
     /// The notices as one block resting on the bottom at `center`, each centered in it.
     private mutating func placeNotices(_ notices: [CGSize], center: CGFloat) {
         guard !notices.isEmpty else { return }
@@ -232,8 +230,8 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
         }
     }
 
-    /// Shown, the rotate-screen button sits on the end button's line a row above the camera row, or on mute's line
-    /// clear of a shared screen. Hidden, the buttons take the first of these places whose every button is 16 pt clear
+    /// Shown, the rotate-screen button sits on the end button's line above the camera row, or on mute's line clear
+    /// of a shared screen. Hidden, the buttons take the first of these places whose every button is `buttonGap` clear
     /// of the photo button and the camera group: up from the display's bottom trailing corner as the phone is held,
     /// concentric with it; up from a row above the flip button when the group lies under that corner; leading from
     /// the photo button; down the trailing edge under it; up from the bottom leading corner; or down from the top
@@ -254,10 +252,10 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
         for (part, slot) in zip(parts, firstClear(slots, for: parts)) { add(part, slot.rect, edge: slot.edge) }
     }
 
-    /// The hidden rotate buttons' places in order, `count` buttons each, every button clear of the photo button and
-    /// the camera group.
+    /// The hidden rotate buttons' places in order, `count` buttons each, every button `buttonGap` clear of the photo
+    /// button and the camera group.
     private func fallenTurnSlots(_ count: Int, inset: CGFloat) -> [[CGRect]] {
-        let step = Self.clearance + Self.button
+        let step = Self.buttonGap + Self.button
         let photo = rect(.photo)
         let group = pieces.filter { if case .camera = $0.part { true } else { false } }.map(\.rect)
         let blockers = [photo].compactMap(\.self) + group
@@ -269,7 +267,7 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
         }
         func clear(_ rects: [CGRect]?) -> Bool {
             guard let rects else { return false }
-            return rects.allSatisfy { rect in blockers.allSatisfy { Self.distance(rect, $0) >= Self.clearance } }
+            return rects.allSatisfy { rect in blockers.allSatisfy { Self.distance(rect, $0) >= Self.buttonGap } }
         }
         let corner = turn.asSeen(
             square(display.width - inset - Self.button, display.height - inset - Self.button), in: display)
@@ -291,11 +289,11 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
             .compactMap(\.self)
     }
 
-    /// `count` shown rotate buttons, on the screen as it is: up `line` from the camera row.
+    /// `count` shown rotate buttons, on the screen as it is: up `line` from the camera row, `buttonGap` apart.
     private static func shownTurnButtons(_ count: Int, line: CGFloat, stack: Stack) -> [CGRect] {
         guard stack.callButtons.width > 0 else { return [] }
         return (0..<count).map { index in
-            let top = stack.top - (clearance + button) * CGFloat(index + 1)
+            let top = stack.top - stack.turnGap - button - (buttonGap + button) * CGFloat(index)
             return CGRect(x: line - button / 2, y: top, width: button, height: button)
         }
     }
@@ -308,6 +306,37 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
 // MARK: - The shown layout
 
 nonisolated extension CallOverlayChrome {
+    /// The camera group, which falls straight down from its row over the call's buttons to the bottom edge of the
+    /// screen, as the phone is held: the edge by the charging port, which a phone on its side sees as a side edge. Its
+    /// controls keep the call's buttons' lines. Returns the center the pill takes along the edge as seen: the gap
+    /// between two pictures side by side, else the middle.
+    private mutating func placeCameraGroup(_ row: CameraRow?, seam: CGFloat?, stack: Stack) -> CGFloat? {
+        guard row != nil, stack.callButtons.width > 0 else { return nil }
+        let y = display.height - CallHiddenCorners.edge - Self.button
+        for control in CallCameraControl.allCases {
+            guard let home = homes[.camera(control)] else { continue }
+            let drawn = turn.onScreen(home, in: display)
+            add(
+                .camera(control),
+                turn.asSeen(CGRect(origin: CGPoint(x: drawn.minX, y: y), size: drawn.size), in: display),
+                edge: turn.asSeen(Edge.bottom))
+        }
+        return CallHiddenCorners.center(seam: seam, width: seen.width, room: (base.leading, base.trailing), half: 0)
+    }
+
+    /// The photo button in the top trailing corner as seen, concentric with the display. Where that meets the camera
+    /// group it stays on the flip button's line, `buttonGap` above it, and the group doesn't move for it.
+    private mutating func placePhoto(inset: CGFloat) {
+        let corner = CGRect(x: seen.width - inset - Self.button, y: inset, width: Self.button, height: Self.button)
+        let group = pieces.filter { if case .camera = $0.part { true } else { false } }.map(\.rect)
+        guard group.contains(where: { Self.distance($0, corner) < Self.buttonGap }), let flip = rect(.camera(.flip))
+        else { return add(.photo, corner) }
+        let drawn = turn.onScreen(flip, in: display)
+        let above = CGRect(
+            x: drawn.minX, y: drawn.minY - Self.buttonGap - Self.button, width: Self.button, height: Self.button)
+        add(.photo, turn.asSeen(above, in: display), edge: turn.asSeen(Edge.bottom))
+    }
+
     /// What sits at the bottom of the screen as it is drawn: the call's buttons, the camera row over them and the
     /// microphone's wait over those, and the lines the rotate buttons and the top bar center on.
     private struct Stack {
@@ -318,6 +347,9 @@ nonisolated extension CallOverlayChrome {
         var endLine: CGFloat = 0
         var muteLine: CGFloat = 0
         var callButtons = CGRect.zero
+        /// How far above `top` the first rotate button goes: a button's gap over the camera row, and over the call's
+        /// buttons the call's own.
+        var turnGap = CallOverlayChrome.clearance
         /// Where the upright top bar's photo and ••• buttons start.
         var buttonsOrigin = CGPoint.zero
     }
@@ -347,6 +379,7 @@ nonisolated extension CallOverlayChrome {
                 }
             }
             stack.top = y
+            stack.turnGap = buttonGap
         }
         if let mic = input.micWaiting {
             stack.parts.append((.micWaiting, CGRect(
@@ -377,7 +410,9 @@ nonisolated extension CallOverlayChrome {
         ).midY
         let band = (middle - Self.button / 2)...(middle + Self.button / 2)
         let start = Self.rest(on: .leading, span: band, pieces: shown, base: base, seen: seen)
-        let end = Self.rest(on: .trailing, span: band, pieces: shown, base: base, seen: seen)
+        let end = Self.rest(on: .trailing, span: band, pieces: shown, base: base, seen: seen) {
+            Self.gap(.topButtons, $0)
+        }
         let bar = CGRect(x: start, y: band.lowerBound, width: max(0, end - start), height: Self.button)
         turnedBar = bar
         let buttons = CGRect(
