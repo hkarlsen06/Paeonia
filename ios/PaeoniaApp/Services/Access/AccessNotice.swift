@@ -5,7 +5,8 @@ import Foundation
 nonisolated enum AccessNotice: Equatable, Sendable {
     /// Apple could not take this person's subscription payment and keeps trying during the grace
     /// period. Only the person who pays sees it. The server shows the partner plain `active`.
-    /// `graceEndsAt` is when Apple stops trying, which tells one failed payment from the next.
+    /// `graceEndsAt` is when Apple stops trying. The card names that day, and it tells one failed
+    /// payment from the next.
     case paymentProblem(graceEndsAt: Date?)
     /// The couple's access ends on `endsAt` because nobody's subscription renews. `canRenew` is true
     /// for the person who pays, who can turn renewal back on. The partner's notice names nobody.

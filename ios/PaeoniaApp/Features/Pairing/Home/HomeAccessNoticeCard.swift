@@ -86,7 +86,9 @@ struct HomeAccessNoticeCard: View {
 
     private var message: LocalizedStringResource? {
         switch notice {
-        case .paymentProblem: .homeAccessNoticePaymentMessage
+        case let .paymentProblem(graceEndsAt?):
+            .homeAccessNoticePaymentDeadlineMessage(graceEndsAt.formatted(.dateTime.day().month(.abbreviated)))
+        case .paymentProblem(nil): .homeAccessNoticePaymentMessage
         case .ending(_, canRenew: true): .homeAccessNoticeEndingPayerMessage
         case .ending(_, canRenew: false): nil
         case let .running(renewsAt, _):

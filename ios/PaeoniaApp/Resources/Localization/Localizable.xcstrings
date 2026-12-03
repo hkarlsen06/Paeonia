@@ -25663,8 +25663,26 @@
         }
       }
     },
+    "home.accessNotice.payment.deadlineMessage" : {
+      "comment" : "Us tab notice text under the failed payment title, shown only to the person who pays. The argument is a short date, like 12 Nov, the day Paeonia stops working unless the payment goes through.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update your payment details in the App Store before %@ to keep Paeonia active."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oppdater betalingsinformasjonen i App Store før %@ for å beholde Paeonia."
+          }
+        }
+      }
+    },
     "home.accessNotice.payment.message" : {
-      "comment" : "Us tab notice text under the failed payment title. 'Paeonia for you both' means the couple keeps using the app",
+      "comment" : "Us tab notice text under the failed payment title, shown only to the person who pays, when the day Paeonia stops working is unknown.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
