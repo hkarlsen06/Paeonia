@@ -137,9 +137,9 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     /// What each camera that runs may send.
     var limits: CallVideoLimits
     /// Each camera captures the format nearest 640x480 in its full size's shape: in sleep mode, and while the
-    /// partner shows the cameras small and this person doesn't show their own big, which a share ignores. A pair keeps its format
-    /// whatever the size, because restarting both cameras freezes them for 1 to 4 s, so its limits
-    /// alone follow the size.
+    /// partner shows the cameras small and this person doesn't show their own big, which a share ignores. A
+    /// pair keeps its format whatever the size, because restarting both cameras freezes them for 1 to 4 s, so
+    /// its limits alone follow the size.
     var capturesSmall: Bool
     var partnerSendsBoth: Bool
     /// The strip the partner's screen has for this phone's second picture.
