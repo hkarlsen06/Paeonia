@@ -12,8 +12,12 @@ struct CallTitlePlace: View {
     var body: some View {
         if case let .place(place, _) = content {
             Button { open(place) } label: {
-                // A line of small text is far shorter than a finger, so the tap reaches past it to 44 pt tall.
-                label.contentShape(Rectangle().inset(by: -14))
+                // A line of small text is far shorter than a finger, so the tap reaches above and below it to
+                // 44 pt tall, and not sideways into the chevron.
+                label
+                    .padding(.vertical, 14)
+                    .contentShape(.rect)
+                    .padding(.vertical, -14)
             }
             .buttonStyle(.plain)
             .accessibilityHint(Text(.presencePillAccessibilityHint))
