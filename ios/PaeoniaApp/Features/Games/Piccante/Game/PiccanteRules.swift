@@ -8,6 +8,17 @@ nonisolated enum PiccanteRules {
             && previous.bites == next.bites
     }
 
+    /// The partner's bite already crunched on this phone, so the turn it hands over only taps.
+    /// The partner's hide is silent here, so the turn to hide plays the nudge.
+    static func attention(in game: RemotePiccanteGame, userID: UUID) -> GameAttention {
+        guard game.turnUserID == userID else { return GameAttention() }
+        let partnerBit = game.bites.last.map { $0.userID != userID } ?? false
+        let partnerHid = game.phase == .hiding && game.partnerHidden && game.myChili == nil
+        guard partnerBit || partnerHid else { return GameAttention() }
+        return GameAttention(
+            turn: "\(game.gameNumber):\(game.phase.rawValue):\(game.bites.count)", turnWasHeard: partnerBit)
+    }
+
     static func validNote(_ note: String) -> Bool {
         let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.unicodeScalars.count <= 60

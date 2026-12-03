@@ -206,13 +206,7 @@ final class PiccanteViewModel {
             beginReplay(from: document.shown)
         }
         if let game {
-            let lastPartner = game.bites.last?.userID != userID && !game.bites.isEmpty
-            attention.update(
-                GameAttention(
-                    turn: isMyTurn
-                        && (lastPartner || game.phase == .hiding && game.partnerHidden && game.myChili == nil)
-                        ? "\(game.gameNumber):\(game.phase.rawValue):\(game.bites.count)" : nil),
-                isActive: running && active)
+            attention.update(PiccanteRules.attention(in: game, userID: userID), isActive: running && active)
         }
         await restoreRefusedMoves(ownerUserID: userID)
     }
