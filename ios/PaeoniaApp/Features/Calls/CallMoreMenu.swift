@@ -11,7 +11,6 @@ struct CallMoreMenu: UIViewRepresentable {
         let identifier: String
         /// A second line under the title, for what the item does beyond its name.
         var subtitle: String?
-        var isEnabled = true
         let action: () -> Void
     }
 
@@ -35,10 +34,7 @@ struct CallMoreMenu: UIViewRepresentable {
         button.setOpen = setOpen
         button.accessibilityLabel = label
         button.menu = UIMenu(children: items.map { item in
-            let action = UIAction(
-                title: item.title, image: UIImage(systemName: item.symbol),
-                attributes: item.isEnabled ? [] : .disabled
-            ) { _ in item.action() }
+            let action = UIAction(title: item.title, image: UIImage(systemName: item.symbol)) { _ in item.action() }
             action.accessibilityIdentifier = item.identifier
             action.subtitle = item.subtitle
             return action
