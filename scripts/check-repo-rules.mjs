@@ -253,6 +253,12 @@ const lib = (name) => `backend/convex/lib/${name}`;
 // `code` ignores comment lines.
 const LINE_RULES = [
   {
+    files: (path) => /^(backend|scripts|\.github)\/|(^|\/)\.env|\.(toml|ya?ml)$/.test(path) && !/\.(png|jpe?g|webp|caf|m4a|mp4|zip)$/.test(path),
+    allow: [],
+    line: /CONVEX_SELF_HOSTED_ADMIN_KEY\s*[=:]\s*["']?[A-Za-z0-9|_-]{20,}/,
+    message: "commits the hosted backend's admin key. Keep CONVEX_SELF_HOSTED_ADMIN_KEY in the shell environment, and rotate the key if this was pushed.",
+  },
+  {
     files: isBackendSource,
     allow: [lib("auth.ts")],
     line: /\.insert\(\s*"users"/,
