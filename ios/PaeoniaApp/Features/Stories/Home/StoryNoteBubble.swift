@@ -46,9 +46,11 @@ struct StoryNoteBubble: View {
                     .foregroundStyle(.paeoniaTextPrimary)
                     .lineLimit(Self.maxLines)
             } else {
+                // A word and an ellipsis, so the bubble grows past `maxWidth` at large text sizes
+                // rather than cutting the word off.
                 Text(.storiesNotePlaceholder)
                     .foregroundStyle(.paeoniaTextSecondary)
-                    .lineLimit(1)
+                    .fixedSize()
             }
         }
         .modifier(BodyStyle())

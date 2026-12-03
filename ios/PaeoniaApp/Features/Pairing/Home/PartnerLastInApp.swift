@@ -11,14 +11,22 @@ struct PartnerLastInApp: View {
 
     private static let shownAfter: TimeInterval = 60
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// At accessibility sizes the line wraps at this width, about a portrait's, which still holds
+    /// "siden" whole. 44 points at the default size is about 146 at the largest.
+    @ScaledMetric(relativeTo: .caption) private var accessibleWidth: CGFloat = 44
+
     var body: some View {
         TimelineView(.everyMinute) { context in
             if context.date.timeIntervalSince(lastInAppAt) >= Self.shownAfter {
                 Text(lastInAppAt, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))
                     .font(PaeoniaTypography.caption.weight(.semibold))
                     .foregroundStyle(.paeoniaTextSecondary)
-                    .lineLimit(1)
-                    .fixedSize()
+                    // One line runs off the screen at accessibility sizes, since the portrait can sit
+                    // near its edge.
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
+                    .frame(width: dynamicTypeSize.isAccessibilitySize ? accessibleWidth : nil)
                     .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
                     .accessibilityLabel(Text(.homePartnerLastInAppAccessibility(
                         lastInAppAt.formatted(.relative(presentation: .named, unitsStyle: .wide))
