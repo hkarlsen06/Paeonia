@@ -18,6 +18,9 @@ extension View {
     /// Each time `lessons` grows the edge plays the swipe lesson: it springs in, tugs inward in
     /// time with three arrows and the words beside it, holds, and goes back. The Just us button's
     /// first tap starts it. When the lesson can't play, the chat opens.
+    ///
+    /// The swipe works on the right edge of `coupleChatWindowAbove` too, which steps aside as the
+    /// chat comes in and comes back if it goes back.
     func coupleChatSlideOver( // swiftlint:disable:this function_parameter_count
         isPresented: Binding<Bool>, isEnabled: Bool, peeks: Bool, partnerOpened: Int, partnerPeeks: Bool,
         lessons: Int
@@ -29,6 +32,19 @@ extension View {
             )
         )
     }
+}
+
+/// A window over the app's screens, such as the full call screen, whose right edge pulls the couple
+/// chat in as the screens' own does. `stepAside` takes it out of the chat's way when a swipe starts,
+/// and says whether it could. `comeBack` puts it back when the swipe ends without opening the chat.
+struct CoupleChatWindowAbove {
+    let window: UIWindow
+    let stepAside: () -> Bool
+    let comeBack: () -> Void
+}
+
+extension EnvironmentValues {
+    @Entry var coupleChatWindowAbove: CoupleChatWindowAbove?
 }
 
 /// Where the couple chat is between the right edge and covering the screen.
@@ -61,6 +77,7 @@ private struct CoupleChatSlideOver: ViewModifier {
     let lessons: Int
 
     @Environment(\.threadChatContext) private var chatContext
+    @Environment(\.coupleChatWindowAbove) private var windowAbove
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @State private var position = CoupleChatSlidePosition.hidden
@@ -85,6 +102,8 @@ private struct CoupleChatSlideOver: ViewModifier {
     @State private var lessonTug: CGFloat = 0
     /// Shows the words and arrows beside the strip, from when their first pulse starts.
     @State private var lessonHintStart: Date?
+    /// The window above that stepped aside for the swipe in progress.
+    @State private var steppedAside: CoupleChatWindowAbove?
 
     private var slide: Animation? {
         reduceMotion ? nil : .spring(duration: PaeoniaMotion.motionDefault, bounce: 0)
@@ -173,8 +192,7 @@ private struct CoupleChatSlideOver: ViewModifier {
             // whole of a swipe, which shows the chat and so ends the screen's `isEnabled`.
             CoupleChatEdgeSwipe(
                 edge: .right,
-                isEnabled: draggingEdge == .right || showsPeek
-                    || (isEnabled && chatContext.isAvailable && !isMounted),
+                isEnabled: (draggingEdge == .right && steppedAside == nil) || showsPeek || opens,
                 reach: showsPeek ? Self.peekWidth : CoupleChatEdgeSwipe.edgeWidth,
                 onBegan: begin,
                 onChanged: { position = .dragging(swipeStart + $0, from: .right) },
@@ -188,6 +206,7 @@ private struct CoupleChatSlideOver: ViewModifier {
                 onChanged: { position = .dragging(width - $0, from: .left) },
                 onEnded: endClosing(projectedDistance:)
             )
+            windowAboveSwipe
         }
     }
 
@@ -297,16 +316,19 @@ private struct CoupleChatSlideOver: ViewModifier {
         try? await Task.sleep(for: .milliseconds(50))
     }
 
-    private func end(projectedDistance: CGFloat) {
+    /// Says whether the chat opened.
+    @discardableResult
+    private func end(projectedDistance: CGFloat) -> Bool {
         guard projectedDistance > width * Self.settleFraction else {
             hide()
-            return
+            return false
         }
         PaeoniaHaptics.selection()
         SwipeLessons[.justUs].swiped()
         withAnimation(slide) { position = .shown }
         isPresented = true
         AccessibilityNotification.ScreenChanged().post()
+        return true
     }
 
     private func endClosing(projectedDistance: CGFloat) {
@@ -344,6 +366,33 @@ private struct CoupleChatSlideOver: ViewModifier {
 }
 
 extension CoupleChatSlideOver {
+    /// A swipe can open the chat now.
+    private var opens: Bool {
+        isEnabled && chatContext.isAvailable && !isMounted
+    }
+
+    /// The swipe in from the right edge of the window above, which keeps its window to the end.
+    @ViewBuilder private var windowAboveSwipe: some View {
+        if let window = steppedAside?.window ?? windowAbove?.window {
+            CoupleChatEdgeSwipe(
+                edge: .right,
+                window: window,
+                isEnabled: steppedAside != nil || (windowAbove != nil && opens),
+                onBegan: {
+                    guard let windowAbove, windowAbove.stepAside() else { return }
+                    steppedAside = windowAbove
+                    begin()
+                },
+                onChanged: { if steppedAside != nil { position = .dragging($0, from: .right) } },
+                onEnded: { distance in
+                    guard let window = steppedAside else { return }
+                    steppedAside = nil
+                    if !end(projectedDistance: distance) { window.comeBack() }
+                }
+            )
+        }
+    }
+
     private var peekStrip: some View {
         CoupleChatPeekStrip(participants: chatContext.participants, width: Self.peekWidth)
             .onTapGesture { isPresented = true }

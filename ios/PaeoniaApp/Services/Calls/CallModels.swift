@@ -198,6 +198,14 @@ nonisolated enum CallPhase: Equatable, Sendable {
     case reconnecting(since: Date)
     /// The call is over. The call screen shows why for a moment, then `CallCenter` clears the session.
     case ended(CallEndReason)
+
+    /// Answered and not over: the two talk, or their phones are finding each other again.
+    var isUnderWay: Bool {
+        switch self {
+        case .active, .reconnecting: true
+        default: false
+        }
+    }
 }
 
 nonisolated enum CallEndReason: Equatable, Sendable {

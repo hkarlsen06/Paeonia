@@ -6,9 +6,9 @@ import SwiftUI
 import UIKit
 
 /// A swipe that starts at one edge of the screen and moves away from it. It sits on the window,
-/// because the tabs are UIKit containers with SwiftUI inside, and takes only touches on the
-/// screens under this view, never on a sheet over them. At the edge it wins over the
-/// scrolling, dragging and buttons under the finger, as the system's back swipe does.
+/// because the tabs are UIKit containers with SwiftUI inside, and takes only touches on that
+/// window's screens, never on a sheet over them. At the edge it wins over the scrolling,
+/// dragging and buttons under the finger, as the system's back swipe does.
 struct CoupleChatEdgeSwipe: UIViewRepresentable {
     enum Edge {
         /// Opens the chat over the screens.
@@ -22,6 +22,8 @@ struct CoupleChatEdgeSwipe: UIViewRepresentable {
     static let edgeWidth: CGFloat = 24
 
     let edge: Edge
+    /// The window it sits on, such as the call's over the app's, or nil for this view's own.
+    var window: UIWindow?
     let isEnabled: Bool
     /// How far from the edge a touch can start the swipe.
     var reach = edgeWidth
@@ -49,7 +51,7 @@ struct CoupleChatEdgeSwipe: UIViewRepresentable {
         context.coordinator.reach = reach
         // The window is there once this view is in it.
         DispatchQueue.main.async {
-            context.coordinator.install(from: uiView)
+            context.coordinator.install(on: window ?? uiView.window)
         }
     }
 
@@ -78,8 +80,9 @@ struct CoupleChatEdgeSwipe: UIViewRepresentable {
             self.edge = edge
         }
 
-        func install(from view: UIView) {
-            guard recognizer == nil, let window = view.window else { return }
+        func install(on window: UIWindow?) {
+            guard let window, recognizer?.view !== window else { return }
+            remove()
             screens = window.rootViewController?.view
             let recognizer = UIPanGestureRecognizer(target: self, action: #selector(handle(_:)))
             recognizer.maximumNumberOfTouches = 1
@@ -121,7 +124,7 @@ struct CoupleChatEdgeSwipe: UIViewRepresentable {
             case .right:
                 // A drawing, a map, a game's 3D scene or board, and a slider keep a drag that
                 // starts on them, even at the edge.
-                guard point.x >= window.bounds.maxX - reach, !GameDragRegionView.holds(point)
+                guard point.x >= window.bounds.maxX - reach, !GameDragRegionView.holds(point, in: window)
                 else { return false }
                 return !touch.startsInView { view in
                     (view is PKCanvasView && view.isUserInteractionEnabled) || view is MKMapView

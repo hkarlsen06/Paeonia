@@ -38,9 +38,9 @@ final class GameDragRegionView: UIView {
         }
     }
 
-    /// A marked region holds `point`, in the window's coordinates.
-    static func holds(_ point: CGPoint) -> Bool {
-        onScreen.allObjects.contains { $0.convert($0.bounds, to: nil).contains(point) }
+    /// A marked region in `window` holds `point`, in its coordinates.
+    static func holds(_ point: CGPoint, in window: UIWindow) -> Bool {
+        onScreen.allObjects.contains { $0.window === window && $0.convert($0.bounds, to: nil).contains(point) }
     }
 }
 
@@ -52,7 +52,7 @@ enum GameChatSwipeRules {
     /// finger up or down: no drawing canvas, map, 3D scene or marked region, and no
     /// scroll view that can still scroll that way.
     static func isFree(at point: CGPoint, in window: UIWindow, fingerMovesUp: Bool, scrollsAlwaysWin: Bool) -> Bool {
-        guard !GameDragRegionView.holds(point) else { return false }
+        guard !GameDragRegionView.holds(point, in: window) else { return false }
         var view = window.hitTest(point, with: nil)
         while let current = view {
             // A map pans, and Ludo's die is carried and thrown with a drag on its scene.

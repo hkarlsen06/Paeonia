@@ -404,6 +404,23 @@ final class CallOverlayModel {
 // MARK: Covering the app
 
 extension CallOverlayModel {
+    /// The full call screen while "Just us" can open from it, for the swipe in from its right edge
+    /// that pulls the chat in over the app. The call shrinks to its bubble as the chat comes, as Chat
+    /// in the ••• menu shrinks it, after the covers over the app close. One with unsaved work keeps the
+    /// call where it is. The call comes back if the chat goes back.
+    func chatWindowAbove(_ window: UIWindow?) -> CoupleChatWindowAbove? {
+        guard let window, shownLayer == .screen, canOpenChat, center.session?.phase.isUnderWay == true
+        else { return nil }
+        return CoupleChatWindowAbove(
+            window: window,
+            stepAside: { [self] in
+                guard AppCovers.close(then: {}) else { return false }
+                presentation = .small
+                return true
+            },
+            comeBack: { [self] in presentation = .full })
+    }
+
     /// A finger landed on the window, or the last one lifted.
     func windowTouched(_ isTouched: Bool) {
         guard isTouched != self.isTouched else { return }

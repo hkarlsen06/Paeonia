@@ -49,10 +49,7 @@ extension CallEngine {
     }
 
     private var isUnderWay: Bool {
-        switch center?.session?.phase {
-        case .active, .reconnecting: true
-        default: false
-        }
+        center?.session?.phase.isUnderWay == true
     }
 }
 

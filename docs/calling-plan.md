@@ -113,6 +113,7 @@ The person can add the partner to Contacts so calls show the partner's photo and
 ## Inside the call
 
 - Drawing together needs no feature, because the call keeps running while people move around the app.
+- A swipe in from the full call screen's right edge opens "Just us", as on the app's screens, because the developer found Chat in the ••• menu too slow for sending a photo or a link (2026-12-03). The call shrinks to its bubble as the chat follows the finger, and comes back if the chat goes back. The tab of tucked-away previews keeps its own pull at that edge.
 - Together offers today's question, a topic, drawing, a game, a memory and "Send a heart". It is the only way to send a heart in a call: a double-tap flips the camera. A live topic round is a mode of Topics that exists only during a call. It is not a game kind, so it has no Games card, history or score. It skips questions that need a voice note or a photo, because the call holds the microphone. A private topic is never named to the partner.
 - A round on screen is a place of its own, so the partner's pill says "Answering Travel" and a tap joins it. Today's question is a place too. The picker, the letters and every other sheet stay the tab under them, because they would give a surprise away.
 - What the partner opens from Together stays on the call until this person opens it, closes it or is already there, and no later notice replaces it. A round invite is the one that asks for something, so it has Join and plays the nudge with a light tap, never in sleep mode.

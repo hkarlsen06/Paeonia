@@ -7,6 +7,8 @@ import UIKit
 @MainActor
 final class CallOverlayWindowController {
     private var window: CallOverlayWindow?
+    /// The window, once installed.
+    var uiWindow: UIWindow? { window }
     private var hideTask: Task<Void, Never>?
     /// The app window's root view, while it hides under the call screen.
     private weak var hiddenApp: UIView?

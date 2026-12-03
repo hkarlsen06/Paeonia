@@ -115,10 +115,7 @@ struct CallScreen: View {
     }
 
     private var isUnderWay: Bool {
-        switch session.phase {
-        case .active, .reconnecting: true
-        default: false
-        }
+        session.phase.isUnderWay
     }
 
     private var stage: CallStage {
@@ -677,6 +674,8 @@ extension CallScreen {
                 let pulled = value.translation.width
                 if (edge == .leading ? pulled : -pulled) > PresenceTab.size.width * 1.5 { untuckPreviews() }
             })
+            // The pull is the tab's, not the swipe in from the right edge that opens Just us.
+            .keepsVerticalDrags()
             .modifier(CallChromePlacement(rect: rect, turn: turn, display: displaySize))
             .transition(.move(edge: edge == .leading ? .leading : .trailing).combined(with: .opacity))
     }

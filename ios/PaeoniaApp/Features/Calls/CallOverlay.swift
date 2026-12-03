@@ -109,6 +109,7 @@ private struct CallOverlayHost: ViewModifier {
     func body(content: Content) -> some View {
         showingThePartnerInPictureInPicture(takingStartRequests(followingTheCall(content)))
             .environment(\.callScreenCoversApp, model.coversApp)
+            .environment(\.coupleChatWindowAbove, model.chatWindowAbove(window.uiWindow))
             .environment(starter)
             .callNightCheck(starter)
             .callBusyCheck(starter)
