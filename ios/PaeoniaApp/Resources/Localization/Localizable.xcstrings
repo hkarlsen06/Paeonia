@@ -5563,6 +5563,132 @@
         }
       }
     },
+    "calls.cameraNotice.close" : {
+      "comment" : "VoiceOver label of the X button that closes a line about the person's camera on the call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lukk"
+          }
+        }
+      }
+    },
+    "calls.cameraNotice.couldNotStart" : {
+      "comment" : "Line on the call when the person's camera did not start and turned off. Beside it is a Try again button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your camera couldn't start."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kameraet ditt kunne ikke starte."
+          }
+        }
+      }
+    },
+    "calls.cameraNotice.denied" : {
+      "comment" : "Line on the call when the person tried to use their camera but has not allowed camera access. Beside it is a button that opens Settings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow camera access in Settings to use video."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gi tilgang til kameraet i Innstillinger for å bruke video."
+          }
+        }
+      }
+    },
+    "calls.cameraNotice.flashlightUnavailable" : {
+      "comment" : "Short line on a video call when the person tapped the flashlight but it could not turn on, such as when the phone is too hot.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The flashlight can't turn on right now"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lommelykten kan ikke slås på akkurat nå"
+          }
+        }
+      }
+    },
+    "calls.cameraNotice.oneCameraLowPower" : {
+      "comment" : "Short line on a video call when the phone sends one camera instead of the front and back cameras together, because Low Power Mode is on. Low Power Mode is the iOS setting's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only one camera while Low Power Mode is on"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bare ett kamera mens strømsparingsmodus er på"
+          }
+        }
+      }
+    },
+    "calls.cameraNotice.oneCameraWarm" : {
+      "comment" : "Short line on a video call when the phone sends one camera instead of the front and back cameras together, because the phone is warm.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only one camera while your phone is warm"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bare ett kamera mens telefonen er varm"
+          }
+        }
+      }
+    },
+    "calls.cameraNotice.tryAgain" : {
+      "comment" : "Button beside the line saying the person's camera couldn't start during a call. Turns the camera on again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prøv igjen"
+          }
+        }
+      }
+    },
     "calls.cameraOff.hot" : {
       "comment" : "Short reason in a one-row notice on a video call while the phone is getting hot. Turn off camera and a close button follow it.",
       "extractionState" : "manual",
@@ -6247,6 +6373,24 @@
         }
       }
     },
+    "calls.ended.couldNotAnswer" : {
+      "comment" : "Caller's call screen line when the partner's phone rang but could not take the call, such as when the partner refused the microphone. Sits beside 'Their phone can't ring right now'.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their phone couldn't take the call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefonen deres kunne ikke ta imot samtalen"
+          }
+        }
+      }
+    },
     "calls.ended.couldNotRing" : {
       "comment" : "Call screen line when the partner's phone could not ring at all: no phone of theirs could be woken and Paeonia was not open.",
       "extractionState" : "manual",
@@ -6355,20 +6499,38 @@
         }
       }
     },
-    "calls.failed.couldNotConnect" : {
-      "comment" : "Call screen line when the two phones could not reach each other, or the call did not come back after it dropped.",
+    "calls.failed.callAgain" : {
+      "comment" : "Button under a call that could not connect or dropped. Calls the partner again.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn't connect. Try again later."
+            "value" : "Call again"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kunne ikke koble til. Prøv igjen senere."
+            "value" : "Ring igjen"
+          }
+        }
+      }
+    },
+    "calls.failed.couldNotConnect" : {
+      "comment" : "Call screen line when the two phones could not reach each other, or the call did not come back after it dropped. A Call again button sits under it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't connect. Try again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunne ikke koble til. Prøv igjen."
           }
         }
       }
@@ -6913,6 +7075,24 @@
         }
       }
     },
+    "calls.noAnswer.close" : {
+      "comment" : "VoiceOver label of the chevron at the top left of the screen that shows after the partner didn't answer. A tap closes that screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lukk"
+          }
+        }
+      }
+    },
     "calls.noAnswer.microphoneDenied" : {
       "comment" : "Shown on the call screen after the partner did not answer, when the person taps Voice message but Paeonia may not use the microphone.",
       "extractionState" : "manual",
@@ -7107,6 +7287,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kameraet til %@ er satt på pause"
+          }
+        }
+      }
+    },
+    "calls.partnerMuted" : {
+      "comment" : "Shown next to the partner on a call, and read by VoiceOver, while the partner has muted their microphone. The argument is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@'s microphone is off"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mikrofonen til %@ er av"
           }
         }
       }
@@ -8264,7 +8462,7 @@
       }
     },
     "calls.shareScreen.starting" : {
-      "comment" : "VoiceOver label of the call screen's share button while this person's screen share is starting, after they chose to share in the system's picker. The button shows a spinner and does nothing when tapped.",
+      "comment" : "Second line under Stop sharing your screen in the call's ••• menu while this person's screen share is starting, after they chose to share in the system's picker. A tap on the item cancels it.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -8295,6 +8493,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Delingen startet ikke. Prøv igjen."
+          }
+        }
+      }
+    },
+    "calls.sharing.partnerStopped" : {
+      "comment" : "Short notice on the call when the partner stopped sharing their screen, so it no longer shows. %@ is the partner's name. It goes away after a few seconds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ stopped sharing their screen."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sluttet å dele skjermen sin."
+          }
+        }
+      }
+    },
+    "calls.sharing.partnerTookOver" : {
+      "comment" : "Short notice on the call when the partner started sharing their screen, which stopped this person's own screen sharing. %@ is the partner's name. It goes away after a few seconds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is sharing their screen now."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ deler skjermen sin nå."
           }
         }
       }
@@ -8335,6 +8569,60 @@
         }
       }
     },
+    "calls.sharing.stopped" : {
+      "comment" : "Short notice on the call, above the buttons or beside the small call bubble, when the phone stopped this person's screen sharing without them tapping Stop. It goes away after a few seconds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen sharing stopped."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjermdelingen stoppet."
+          }
+        }
+      }
+    },
+    "calls.sharing.stoppedForSleep" : {
+      "comment" : "Short notice on the call, above the buttons or beside the small call bubble, when sleep mode ends after it stopped this person's screen sharing. Sleep mode darkens both phones for the night. It goes away after a few seconds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sleep mode stopped your screen sharing."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Søvnmodus stoppet skjermdelingen din."
+          }
+        }
+      }
+    },
+    "calls.sharing.unavailable" : {
+      "comment" : "Short notice on the call, above the buttons or beside the small call bubble, after this person tapped Share your screen and the phone could not offer screen sharing at all. It goes away after a few seconds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Screen sharing isn't available right now."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjermdeling er ikke tilgjengelig akkurat nå."
+          }
+        }
+      }
+    },
     "calls.sharingScreen" : {
       "comment" : "Shown on the call while this person shares their phone screen with their partner.",
       "extractionState" : "manual",
@@ -8349,6 +8637,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Du deler skjermen din"
+          }
+        }
+      }
+    },
+    "calls.sharingScreen.muted" : {
+      "comment" : "Replaces You're sharing your screen in the notice above the call's buttons while this person is muted and shares their screen. Mute silences only their voice, so the partner still hears the sound of the apps on the shared screen. Next to a Stop button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your screen's sound is still shared"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lyden fra skjermen deles fortsatt"
           }
         }
       }
@@ -8439,6 +8745,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mikrofonen din er av"
+          }
+        }
+      }
+    },
+    "calls.sleep.partnerRemovedTimer" : {
+      "comment" : "Short notice on a call in sleep mode. The partner removed the time the call would end by itself. The argument is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ turned off the timer"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ slo av nedtellingen"
+          }
+        }
+      }
+    },
+    "calls.sleep.partnerSetTimer" : {
+      "comment" : "Short notice on a call in sleep mode. The partner set when the call ends by itself. Argument 1 is the partner's name, argument 2 a clock time such as 01:30.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ set the call to end at %2$@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ satte samtalen til å slutte kl. %2$@"
           }
         }
       }
@@ -8551,6 +8893,24 @@
         }
       }
     },
+    "calls.sleep.timer.none" : {
+      "comment" : "Line under the title of the sleep timer menu while no timer is set, so the call goes on until someone hangs up.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No timer"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ingen nedtelling"
+          }
+        }
+      }
+    },
     "calls.sleep.timer.off" : {
       "comment" : "Choice for a call in sleep mode: the call never ends by itself.",
       "extractionState" : "manual",
@@ -8605,6 +8965,24 @@
         }
       }
     },
+    "calls.sleep.turnOffForBoth" : {
+      "comment" : "Item in the call's ••• menu while sleep mode is on but this person woke up on their phone. It turns sleep mode off on both partners' phones.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off sleep mode for both"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slå av søvnmodus for begge"
+          }
+        }
+      }
+    },
     "calls.sleep.turnOn" : {
       "comment" : "VoiceOver label of the moon button at the top of the call screen. It turns on sleep mode, for a couple who fall asleep on the call.",
       "extractionState" : "manual",
@@ -8619,6 +8997,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Slå på søvnmodus"
+          }
+        }
+      }
+    },
+    "calls.sleep.turnOn.sharingSubtitle" : {
+      "comment" : "Second line under Turn on sleep mode in the call's ••• menu while this person shares their screen. Sleep mode darkens both partners' phones while the call goes on, and it stops the screen sharing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Both your screens go dark, your screen sharing stops, and the call stays on."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjermene til dere begge blir mørke, skjermdelingen din stopper, og samtalen fortsetter."
           }
         }
       }
@@ -8641,8 +9037,62 @@
         }
       }
     },
+    "calls.sleep.voiceIsolationOff" : {
+      "comment" : "Button on a call's sleep screen. It opens the iPhone's microphone mode picker, where the person can turn off Voice Isolation (use Apple's name for it).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off Voice Isolation"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slå av stemmeisolering"
+          }
+        }
+      }
+    },
+    "calls.sleep.voiceIsolationOff.hint" : {
+      "comment" : "VoiceOver hint of the button that opens the microphone mode picker on a call's sleep screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice Isolation can cut out quiet sounds, like breathing."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stemmeisolering kan fjerne stille lyder, som pust."
+          }
+        }
+      }
+    },
+    "calls.sleep.voiceIsolationOn" : {
+      "comment" : "Line under the clock on a call's dark sleep screen. Voice Isolation is the iPhone microphone mode (use Apple's name for it), which can cut out quiet sounds.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voice Isolation is on"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stemmeisolering er på"
+          }
+        }
+      }
+    },
     "calls.sleep.wakeUp" : {
-      "comment" : "Button on the dark sleep screen of a call. It turns sleep mode off for both partners and shows the normal call screen again.",
+      "comment" : "Button on the dark sleep screen of a call. It shows the normal call screen again on this phone only. Sleep mode stays on for the partner.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -8660,19 +9110,19 @@
       }
     },
     "calls.sleep.wakeUp.hint" : {
-      "comment" : "VoiceOver hint of the Wake up button on the sleep screen of a call.",
+      "comment" : "VoiceOver hint of the Wake up button on the sleep screen of a call. The argument is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turns off sleep mode for both of you."
+            "value" : "Shows the call on your phone. Sleep mode stays on for %@."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Slår av søvnmodus for dere begge."
+            "value" : "Viser samtalen på telefonen din. Søvnmodus er fortsatt på hos %@."
           }
         }
       }
@@ -9267,24 +9717,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Snu med telefonen"
-          }
-        }
-      }
-    },
-    "calls.unmute" : {
-      "comment" : "VoiceOver label of the bubble's microphone button while it is muted.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Unmute"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Slå på lyden"
           }
         }
       }
@@ -36821,6 +37253,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vil du svare %@?"
+          }
+        }
+      }
+    },
+    "notifications.callMicrophone.message" : {
+      "comment" : "Body of the notification after a call could not be answered because the microphone is refused. Tapping it opens the app's page in Settings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia can't use your microphone. Tap to open Settings."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia får ikke bruke mikrofonen. Trykk for å åpne Innstillinger."
+          }
+        }
+      }
+    },
+    "notifications.callMicrophone.title" : {
+      "comment" : "Title of the notification the phone shows after the person tried to answer the partner's call on the Lock Screen, but had refused Paeonia the microphone. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on the microphone to answer %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slå på mikrofonen for å svare %@"
           }
         }
       }

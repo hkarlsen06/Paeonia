@@ -436,7 +436,8 @@ struct CallScreen: View {
     }
 
     /// Pointing at the charging port, because the call shrinks down the screen there, so on a turned phone it
-    /// turns back against the top bar it sits in.
+    /// turns back against the top bar it sits in. The no-answer screen has no call left to shrink, so there it
+    /// closes the screen, and it waits, dimmed, while a message is recorded or sent (`CallOverlayModel.minimize`).
     private var minimizeButton: some View {
         Button(action: shrink) {
             Image(systemName: "chevron.down")
@@ -444,7 +445,8 @@ struct CallScreen: View {
                 .rotationEffect(isTurnedHUD ? -turn.angle : .zero)
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
-        .accessibilityLabel(Text(.callsMinimize))
+        .disabled(session.offersFollowUp && followUp?.isBusy == true)
+        .accessibilityLabel(Text(session.offersFollowUp ? .callsNoAnswerClose : .callsMinimize))
         .accessibilityIdentifier("calls.minimize")
     }
 

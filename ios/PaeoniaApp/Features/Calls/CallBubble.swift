@@ -79,7 +79,9 @@ struct CallBubble: View {
             )
         }
         .overlay { CallHeartPulse(count: session.heartPulses, size: 30) }
-        .accessibilityHidden(true)
+        // Read first in the voice bubble's one element, before what the call is doing.
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(.callsBubbleAccessibilityLabel(participants.partnerName)))
     }
 
     private var voice: some View {
@@ -92,8 +94,8 @@ struct CallBubble: View {
                     .lineLimit(2)
                     .frame(maxWidth: 132, alignment: .leading)
             }
+            // "Call with Robin, 4:07", or "Reconnecting…", as the status line reads it now.
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(Text(.callsBubbleAccessibilityLabel(participants.partnerName)))
             .accessibilityAddTraits(.isButton)
             // Here and not on the whole bubble, where it would replace the mute and end buttons' own.
             .accessibilityIdentifier("calls.bubble")
@@ -101,7 +103,7 @@ struct CallBubble: View {
             if !isEnded {
                 CallRoundButton(
                     systemImage: session.isMuted ? "mic.slash.fill" : "mic.fill",
-                    label: session.isMuted ? .callsUnmute : .callsControlMute,
+                    label: .callsControlMute,
                     isOn: session.isMuted, identifier: "calls.bubble.mute"
                 ) { center.engine.setMuted(!session.isMuted) }
                 CallRoundButton(

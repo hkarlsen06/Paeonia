@@ -223,6 +223,8 @@ struct CallRoundButton: View {
 /// A round call button with its name under it. A switch that is on turns white. With the phone on
 /// its side the symbol turns upright, and the name, which has no room to turn, fades out.
 struct CallControlButton: View {
+        // A switch that is on reads as selected, as on the full call screen (`CallControlButton`).
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     nonisolated static let size: CGFloat = 60
 
     @Environment(\.callTurn) private var turn
