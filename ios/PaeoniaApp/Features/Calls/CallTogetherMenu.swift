@@ -39,8 +39,9 @@ nonisolated enum CallTogetherChoice: CaseIterable, Sendable {
 
 extension View {
     /// The Together menu over the call screen while `isShown`: frosted glass cards over the call that
-    /// rise one after another from the bottom. A tap outside, or VoiceOver's escape, closes it. Each card
-    /// closes the menu first. Then a heart goes to the partner and VoiceOver says it went, or the call
+    /// rise one after another from the bottom. A tap outside, or VoiceOver's escape, closes it. "Send a
+    /// heart" sends one at each tap and leaves the menu open, so a few hearts in a row take a tap each,
+    /// and VoiceOver says each went. Every other card closes the menu first, then the call
     /// shrinks to its bubble and `open` opens the question, the live round's topic picker, the drawing,
     /// the games or the memories in the app, because the call's window has no app environment. Today's
     /// question, the drawing and the games tell the partner at once. A round's question or a memory
@@ -70,7 +71,7 @@ private struct CallTogetherPresenter: ViewModifier {
         content
             .overlay {
                 if isShown {
-                    CallTogetherMenu(isUnderWay: isUnderWay, turn: turn) { choice in
+                    CallTogetherMenu(isUnderWay: isUnderWay, turn: turn, sendHeart: { run(.heart) }) { choice in
                         isShown = false
                         if let choice { run(choice) }
                     }
@@ -110,6 +111,7 @@ private struct CallTogetherPresenter: ViewModifier {
 private struct CallTogetherMenu: View {
     let isUnderWay: Bool
     let turn: CallTurn
+    let sendHeart: () -> Void
     let close: (CallTogetherChoice?) -> Void
 
     @State private var isOpen = false
@@ -214,7 +216,9 @@ private struct CallTogetherMenu: View {
     }
 
     private func card(_ choice: CallTogetherChoice) -> some View {
-        Button { finish(choice) } label: {
+        Button {
+            if choice == .heart { sendHeart() } else { finish(choice) }
+        } label: {
             // Only a heart is sent here. Every other card opens a screen, so it has the chevron.
             PaeoniaDisclosureRow(
                 title: choice.title, systemImage: choice.systemImage,
