@@ -237,10 +237,13 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
         lastIsUnturned.store(false, ordering: .relaxed)
     }
 
-    /// How the phone lies changed. A still screen sends no new picture, so the partner hears it from here.
+    /// How the phone lies changed. A still screen sends no new picture, so the partner hears it from here, on the
+    /// frames' queue, so a picture on its way can't come between the check and the report.
     func holdChanged() {
-        guard lastIsUnturned.load(ordering: .relaxed) else { return }
-        report(Self.sideways(isUpright: true))
+        gate.queue.async {
+            guard self.lastIsUnturned.load(ordering: .relaxed) else { return }
+            self.report(Self.sideways(isUpright: true))
+        }
     }
 
     private func report(_ new: CallShareSideways) {

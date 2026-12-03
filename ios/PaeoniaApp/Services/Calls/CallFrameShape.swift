@@ -58,7 +58,10 @@ nonisolated enum CallFrameShape {
     /// the capture session queue's next step sees it. Returns how long it took and its error, or nil
     /// when it was already there or the device couldn't be locked.
     static func crop(_ device: AVCaptureDevice, to ratio: AVCaptureDevice.AspectRatio) -> (CFTimeInterval, Error?)? {
-        guard ratio != device.dynamicAspectRatio, (try? device.lockForConfiguration()) != nil else { return nil }
+        // A format chosen since the ratio was may not offer it, and AVFoundation throws for one it doesn't.
+        guard ratio != device.dynamicAspectRatio, device.activeFormat.supportedDynamicAspectRatios.contains(ratio),
+              (try? device.lockForConfiguration()) != nil
+        else { return nil }
         let began = CACurrentMediaTime()
         let done = DispatchSemaphore(value: 0)
         let failure = Mutex<(any Error)?>(nil)

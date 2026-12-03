@@ -155,7 +155,7 @@ final class CallCameras {
     func setFrontShape(_ aspectRatio: CGFloat, sideways: Bool) {
         guard frontShape?.aspectRatio != aspectRatio || frontShape?.sideways != sideways else { return }
         frontShape = (aspectRatio, sideways)
-        if !isInterrupted, let device = runningDevice(of: .front) {
+        if let device = runningDevice(of: .front) {
             reshape(device)
         }
     }
@@ -352,7 +352,8 @@ extension CallCameras {
     private func reshape(_ device: AVCaptureDevice) {
         // A start still on its way would run after this crop and throw on it, and its end crops anyway.
         let lane = lanes.firstLane { $0.device === device }
-        guard let (aspectRatio, sideways) = frontShape, let lane, hardware.run(of: lane)?.hasStartEnded == true
+        guard !isInterrupted, let (aspectRatio, sideways) = frontShape, let lane,
+              hardware.run(of: lane)?.hasStartEnded == true
         else { return }
         let ratio = CallFrameShape.ratio(
             nearest: aspectRatio, sideways: sideways, in: device.activeFormat.supportedDynamicAspectRatios)

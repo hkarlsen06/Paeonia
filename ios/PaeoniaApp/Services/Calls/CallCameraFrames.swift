@@ -87,6 +87,8 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
     func capturer(_ capturer: LKRTCVideoCapturer, didCapture frame: LKRTCVideoFrame) {
         let now = CACurrentMediaTime()
         let size = (width: frame.width, height: frame.height)
+        // Before anything counts it as the camera's first frame, which shows the camera as on.
+        guard lock.withLock({ lens }) != .front || isInAskedShape(size, at: now) else { return }
         let (source, lens, first, gap, previousSize) = lock.withLock {
             defer { (lastFrameAt, lastSize) = (now, size) }
             return (source, lens, run.frameArrived().flatMap { generation in
@@ -107,7 +109,6 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
             // camera runs by the time it gets the frame.
             DispatchQueue.main.async { MainActor.assumeIsolated { report(generation) } }
         }
-        guard lens != .front || isInAskedShape(size, at: now) else { return }
         let hold = CallHoldSensor.hold(for: lens)
         let rotation = hold.cameraRotation(lens)
         source.capturer(capturer, didCapture: frame.rotation == rotation ? frame : LKRTCVideoFrame(
@@ -119,8 +120,8 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
     private func isInAskedShape(_ size: (width: Int32, height: Int32), at now: CFTimeInterval) -> Bool {
         let asked = CallFrameShape.asked.withLock { $0 }
         return lock.withLock {
-            guard let asked, size.height > 0,
-                  abs(CGFloat(size.width) / CGFloat(size.height) - asked) >= 0.01
+            guard let asked, size.height > 0, size.width > 0,
+                  abs(log(CGFloat(size.width) / CGFloat(size.height) / asked)) >= 0.03
             else {
                 cropMissed = nil
                 return true
