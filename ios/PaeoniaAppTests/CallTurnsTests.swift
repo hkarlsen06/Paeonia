@@ -264,15 +264,19 @@ struct CallRoundTurnsTests {
         var called = CallRoundTurns()
         let callersMove = caller.next()
         let calledsMove = called.next()
-        #expect(!caller.follows(calledsMove, isCaller: true))
-        #expect(called.follows(callersMove, isCaller: false))
+        let callerFollows = caller.follows(calledsMove, isCaller: true)
+        let calledFollows = called.follows(callersMove, isCaller: false)
+        #expect(!callerFollows)
+        #expect(calledFollows)
     }
 
     @Test func aMoveAfterHearingThePartnersWins() {
         var caller = CallRoundTurns()
         var called = CallRoundTurns()
-        #expect(called.follows(caller.next(), isCaller: false))
-        #expect(caller.follows(called.next(), isCaller: true))
+        let calledFollows = called.follows(caller.next(), isCaller: false)
+        let callerFollows = caller.follows(called.next(), isCaller: true)
+        #expect(calledFollows)
+        #expect(callerFollows)
     }
 
     @Test func bothPhonesEndOnTheSameQuestionWhenOneMovesTwiceMeanwhile() {
@@ -281,8 +285,11 @@ struct CallRoundTurnsTests {
         let callersMove = caller.next()
         let calledsFirst = called.next()
         let calledsSecond = called.next()
-        #expect(!caller.follows(calledsFirst, isCaller: true))
-        #expect(caller.follows(calledsSecond, isCaller: true))
-        #expect(!called.follows(callersMove, isCaller: false))
+        let callerFollowsFirst = caller.follows(calledsFirst, isCaller: true)
+        let callerFollowsSecond = caller.follows(calledsSecond, isCaller: true)
+        let calledFollows = called.follows(callersMove, isCaller: false)
+        #expect(!callerFollowsFirst)
+        #expect(callerFollowsSecond)
+        #expect(!calledFollows)
     }
 }

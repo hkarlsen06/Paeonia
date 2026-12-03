@@ -118,7 +118,8 @@ struct CallCameraPlanTests {
         var choice = CallCameraChoice(isOn: true, mode: .bothCameras)
         var conditions = Self.cool
         conditions.heat = .warm
-        #expect(choice.narrow(for: CallCameraPolicy.plan(choice, conditions).bothBlock))
+        let narrowed = choice.narrow(for: CallCameraPolicy.plan(choice, conditions).bothBlock)
+        #expect(narrowed)
         #expect(choice.mode == .single(.back))
         conditions.heat = .normal
         #expect(CallCameraPolicy.plan(choice, conditions).mode == .single(.back))
@@ -127,7 +128,8 @@ struct CallCameraPlanTests {
 
         var shared = CallCameraChoice(isOn: true, mode: .bothCameras)
         conditions.isSharingScreen = true
-        #expect(!shared.narrow(for: CallCameraPolicy.plan(shared, conditions).bothBlock), "a share keeps the wish")
+        let sharedNarrowed = shared.narrow(for: CallCameraPolicy.plan(shared, conditions).bothBlock)
+        #expect(!sharedNarrowed, "a share keeps the wish")
     }
 
     @Test func aFlipAfterASwapWhileBothAreStoppedGoesFromTheCameraThatRuns() {

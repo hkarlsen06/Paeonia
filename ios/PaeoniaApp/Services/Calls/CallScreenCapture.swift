@@ -117,7 +117,7 @@ final class CallScreenCapture {
             return
         }
         phase = .starting(stream)
-        onShareChange?(.starting)
+        onShareChange?(.starting, nil)
         let started = ObjectIdentifier(stream)
         startLimit = Task { [weak self] in
             try? await Task.sleep(for: Self.longestStart)
