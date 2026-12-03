@@ -677,10 +677,13 @@ extension CallScreen {
             .onTapGesture { untuckPreviews() }
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { untuckPreviews() }
+            // The tab's own space turns with it (`CallChromePlacement`), so the pull is already as the person sees it.
             .gesture(DragGesture(minimumDistance: 8).onEnded { value in
-                let pulled = turn.asSeen(CGPoint(x: value.translation.width, y: value.translation.height)).x
+                let pulled = value.translation.width
                 if (edge == .leading ? pulled : -pulled) > PresenceTab.size.width * 1.5 { untuckPreviews() }
             })
+            // It stays over the video while the controls hide.
+            .environment(\.paeoniaGlassMode, showsHUD ? .glass : .plain)
             .modifier(CallChromePlacement(rect: rect, turn: turn, display: displaySize))
             .transition(.move(edge: edge == .leading ? .leading : .trailing).combined(with: .opacity))
     }

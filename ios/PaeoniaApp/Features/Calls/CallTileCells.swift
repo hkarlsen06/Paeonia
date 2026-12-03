@@ -264,12 +264,18 @@ nonisolated extension CallTileArrangement {
         let leads = place.corner.horizontal == .leading
         let x = leads ? corner.minX : corner.maxX - size.width
         let span = x...(x + size.width)
-        let frame = CGRect(
+        var frame = CGRect(
             x: x,
             y: top
                 ? max(corner.minY, fallen.chrome.rest(on: .top, span: span))
                 : min(corner.maxY, fallen.chrome.rest(on: .bottom, span: span)) - size.height,
             width: size.width, height: size.height)
+        // Turned, a notch sits on the side as the person sees it, so the inset steps in past it there.
+        let clearance = CallOverlayChrome.clearance
+        if let housing = fallen.chrome.pieces.first(where: { $0.part == .sensorHousing })?.rect
+            .insetBy(dx: -clearance, dy: -clearance), housing.intersects(frame) {
+            frame.origin.x = leads ? housing.maxX : housing.minX - size.width
+        }
         // Concentric with its picture's corner, which is the display's where the picture reaches it.
         let mainRadii = CallDisplayCorner.radii(
             of: main, in: fallen.screen, display: fallen.displayRadius, small: splitRadius)

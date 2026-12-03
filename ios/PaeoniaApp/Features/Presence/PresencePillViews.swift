@@ -379,7 +379,7 @@ struct PresenceTab: View {
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
-        .glassEffect(.regular.interactive(), in: shape)
+        .paeoniaGlassEffect(.regular.interactive(), in: shape)
         .overlay(alignment: edge == .trailing ? .topLeading : .topTrailing) {
             if hasWaitingNotice {
                 Circle()
