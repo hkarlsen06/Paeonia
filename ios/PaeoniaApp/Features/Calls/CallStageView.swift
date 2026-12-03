@@ -29,8 +29,7 @@ struct CallStageView: View {
     @Binding var isTucked: Bool
     let sharedScreen: CallSharedScreenMode
     /// Fills the display with the big shared screen, or fits it back beside the previews. VoiceOver and
-    /// Switch Control reach it on that tile. Nil while the controls can't hide, such as while the call
-    /// reconnects.
+    /// Switch Control reach it on that tile. Nil while the controls can't hide, such as before the call connects.
     let toggleSharedScreen: (() -> Void)?
     let bringForward: (CallVideoSource) -> Void
     /// The back camera's zoom while it sends. Nil while a pinch can't zoom.

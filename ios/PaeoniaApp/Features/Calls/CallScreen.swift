@@ -562,7 +562,7 @@ struct CallScreen: View {
     )
 
     /// What the person can do about a call that could not go through. Waiting does not help with
-    /// the microphone, so that one opens Settings.
+    /// the microphone, so that one opens Settings. A call that could not connect or dropped calls again.
     @ViewBuilder
     private var endedActions: some View {
         switch session.phase {
@@ -575,7 +575,11 @@ struct CallScreen: View {
             .buttonStyle(PaeoniaQuietButtonStyle())
         case .ended(.failed(.other)):
             PaeoniaSupportLink()
-        case .ended(.noAnswer), .ended(.couldNotRing):
+        case .ended(.failed(.couldNotConnect)):
+            CallControlButton(
+                systemImage: "phone.fill", title: .callsFailedCallAgain, fill: .paeoniaSuccess,
+                identifier: "calls.failed.callAgain", action: callAgain)
+        case .ended(.noAnswer), .ended(.couldNotRing), .ended(.partnerCouldNotAnswer):
             if session.offersFollowUp, let followUp {
                 CallNoAnswerActions(model: followUp, partnerName: participants.partnerName, callAgain: callAgain)
             }
@@ -591,11 +595,16 @@ extension CallScreen {
     /// The partner's name and what the call is doing, over the video.
     private var videoTitle: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-            Text(verbatim: participants.partnerName)
-                .font(PaeoniaTypography.sectionTitle)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .lineLimit(1)
-                .alignmentGuide(.callTitleMiddle) { $0[.bottom] + PaeoniaSpacing.space2 / 2 }
+            HStack(spacing: PaeoniaSpacing.space4) {
+                Text(verbatim: participants.partnerName)
+                    .font(PaeoniaTypography.sectionTitle)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .lineLimit(1)
+                if session.isPartnerMuted {
+                    CallPartnerMutedSymbol(partnerName: participants.partnerName)
+                }
+            }
+            .alignmentGuide(.callTitleMiddle) { $0[.bottom] + PaeoniaSpacing.space2 / 2 }
             // Between the chevron and the bar's buttons a long status, such as "Reconnecting…", and a place don't fit
             // on one line, so the place goes under the status rather than wrap it and cut itself short.
             ViewThatFits(in: .horizontal) {
@@ -846,9 +855,16 @@ extension CallScreen {
     /// controls keeps them on screen, except over the partner's shared screen, where hiding them is how
     /// the screen fills the display. A tap hides them while the person's own camera is the big video too, as
     /// long as something else shares the screen (`cameraTapped`). Alone it never hides them (the developer,
-    /// 2026-11-30). Zooming leaves them as they are (`isZooming`).
+    /// 2026-11-30). Zooming leaves them as they are (`isZooming`). A reconnect brings them back, except over a
+    /// shared screen the person filled the display with, which stays full through a short drop, its picture
+    /// blurred while it waits.
     private var canToggleHUD: Bool {
-        guard hasMainVideo, !stage.isAlone(.local), case .active = session.phase else { return false }
+        guard hasMainVideo, !stage.isAlone(.local) else { return false }
+        switch session.phase {
+        case .active: break
+        case .reconnecting where isPartnerScreenMain: break
+        default: return false
+        }
         return !session.isWaitingForMicrophone && (!showsControls || isPartnerScreenMain)
     }
 
