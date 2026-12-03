@@ -33,44 +33,18 @@ struct CallCameraNoticeView: View {
         }
     }
 
-    /// One row like the camera-off offer's: the reason, a button that acts on it, and a ✕ that closes it.
+    /// One row like the camera-off offer's (`CallNoticeRow`): the reason, a button that acts on it, and a ✕ that
+    /// closes it.
     private func row(
         text: LocalizedStringResource, symbol: String, action: LocalizedStringResource, perform: @escaping () -> Void
     ) -> some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            Image(systemName: symbol)
-                .foregroundStyle(.paeoniaWarning)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaTextPrimary)
-            Button(action: perform) {
-                Text(action)
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextInverse)
-                    .padding(.horizontal, PaeoniaSpacing.space12)
-                    .padding(.vertical, PaeoniaSpacing.space4)
-                    .background(.paeoniaTextPrimary, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("calls.cameraNotice.action")
-            Button(action: engine.dismissCameraNotice) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .frame(width: 36)
-                    .frame(maxHeight: .infinity)
-                    .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(.callsCameraNoticeClose))
-            .accessibilityIdentifier("calls.cameraNotice.close")
+        CallNoticeRow {
+            CallNoticeMessage(text: text, symbol: symbol, tint: .paeoniaWarning)
+        } actions: {
+            CallNoticeButton(title: action, action: perform)
+                .accessibilityIdentifier("calls.cameraNotice.action")
+            CallNoticeDismiss(label: .callsCameraNoticeClose, action: engine.dismissCameraNotice)
+                .accessibilityIdentifier("calls.cameraNotice.close")
         }
-        .padding(.leading, PaeoniaSpacing.space12)
-        .padding(.vertical, PaeoniaSpacing.space8)
-        .fixedSize()
-        .paeoniaGlassEffect(.regular.interactive(), in: Capsule())
-        .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
-        .accessibilityElement(children: .contain)
     }
 }

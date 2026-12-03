@@ -116,7 +116,7 @@ struct CallStageView: View {
             .highPriorityGesture(pinch, including: pinches ? .all : .subviews)
             .modifier(CallStageTileAccessibility(
                 video: video, partnerName: partnerName, isPrimary: isPrimary, value: accessibilityValue(of: video),
-                hint: accessibilityHint(isMain: isBig, toggles: toggles != nil),
+                hint: accessibilityHint(isMain: isBig, toggles: toggles != nil, swaps: swapsPictures),
                 isButton: !isBig || toggles != nil || swapsPictures,
                 onActivate: { if !isBig { bringForward(source) } else if swapsPictures { swap() } else { toggles?() } },
                 onFlip: { flip() }, onHide: isBig ? nil : { tuck() }))
@@ -158,8 +158,9 @@ struct CallStageView: View {
 
     private func swap() { engine.swapCameras() }
 
-    private func accessibilityHint(isMain: Bool, toggles: Bool) -> Text {
+    private func accessibilityHint(isMain: Bool, toggles: Bool, swaps: Bool) -> Text {
         if !isMain { return Text(.callsPreviewHint) }
+        if swaps { return Text(.callsInsetHint) }
         guard toggles else { return Text(verbatim: "") }
         return switch sharedScreen {
         case .fitted: Text(.callsPartnerScreenFillHint)
@@ -167,13 +168,18 @@ struct CallStageView: View {
         }
     }
 
-    /// What VoiceOver says about the partner's video or screen while it waits for frames.
+    /// What VoiceOver says about a video while it waits for frames or its camera is paused.
     private func accessibilityValue(of video: CallStageVideo) -> Text {
         switch video {
         case let .partner(lane):
             CallPartnerVideoCover.accessibilityValue(of: session, lane: lane, partnerName: partnerName)
         case .partnerScreen: CallPartnerScreenCover.accessibilityValue(of: session, partnerName: partnerName)
-        case .local: Text(verbatim: "")
+        case let .local(lane):
+            if session.localCameras.sending.states[lane] == .paused {
+                Text(.callsYourCameraPaused)
+            } else {
+                Text(verbatim: "")
+            }
         }
     }
 
@@ -338,9 +344,9 @@ private struct CallFocusRing: View {
     }
 }
 
-/// One video with what it says when the partner's picture stops: blurred with a spinner while it
-/// catches up, or with a pause symbol while their camera is paused. The partner's screen shows a
-/// spinner until its first picture too.
+/// One video with what it says when its picture stops: blurred with a spinner while the partner's
+/// catches up, or with a pause symbol while a camera, theirs or this person's own, is paused. The
+/// partner's screen shows a spinner until its first picture too.
 private struct CallStageTile: View {
     let engine: any CallEngineActions
     let video: CallStageVideo
@@ -359,7 +365,13 @@ private struct CallStageTile: View {
                         CallPartnerFaceCard(photo: partnerPhoto, name: partnerName)
                     }
                 case .partnerScreen: CallPartnerScreenCover(session: session)
-                case let .local(lane): CallStartingCameraCover(isStarting: session.localCameras.isStarting(lane))
+                case let .local(lane):
+                    let isPaused = session.localCameras.sending.states[lane] == .paused
+                    ZStack {
+                        if isPaused { CallPausedCameraCover(text: Text(.callsYourCameraPaused)) }
+                    }
+                    .animation(PaeoniaMotion.standardCurve(duration: 0.3), value: isPaused)
+                    CallStartingCameraCover(isStarting: session.localCameras.isStarting(lane))
                 }
             }
     }
@@ -423,19 +435,7 @@ struct CallPartnerVideoCover: View {
     var body: some View {
         ZStack {
             if camera == .paused {
-                cover {
-                    VStack(spacing: PaeoniaSpacing.space8) {
-                        Image(systemName: "pause.fill")
-                            .font(.system(size: 22, weight: .semibold))
-                            .accessibilityHidden(true)
-                        Text(.callsPartnerCameraPaused(partnerName))
-                            .font(PaeoniaTypography.caption)
-                            .multilineTextAlignment(.center)
-                            .minimumScaleFactor(0.8)
-                    }
-                    .foregroundStyle(.white)
-                    .padding(PaeoniaSpacing.space8)
-                }
+                CallPausedCameraCover(text: Text(.callsPartnerCameraPaused(partnerName)))
             } else if picture.isStalled, camera == .on {
                 cover { ProgressView().tint(.white) }
             }

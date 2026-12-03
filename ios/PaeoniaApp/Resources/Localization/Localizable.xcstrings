@@ -6841,6 +6841,24 @@
         }
       }
     },
+    "calls.inset.hint" : {
+      "comment" : "VoiceOver hint on the small picture of the person's other camera while they send both cameras on a call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swaps your two cameras."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bytter plass på de to kameraene dine."
+          }
+        }
+      }
+    },
     "calls.menu.askToTalk" : {
       "comment" : "Long-press menu item on the call button that asks the partner to talk instead of calling.",
       "extractionState" : "manual",
@@ -10059,6 +10077,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kameraet ditt"
+          }
+        }
+      }
+    },
+    "calls.yourCameraPaused" : {
+      "comment" : "Over the person's own camera picture on a call while iOS has paused their camera, such as while the phone is too hot. The partner sees it paused too.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your camera is paused"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kameraet ditt er satt på pause"
           }
         }
       }

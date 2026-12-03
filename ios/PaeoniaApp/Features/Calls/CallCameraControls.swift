@@ -128,6 +128,8 @@ private struct CallRowFlipButton: View {
                 .background { Circle().fill(.clear).paeoniaGlassEffect(.regular.interactive(), in: Circle()) }
         }
         .buttonStyle(.plain)
+        // The symbol grows with the text size only as far as its circle, which stays the call buttons' size.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityLabel(Text(.callsFlipCamera))
         .accessibilityHint(Text(hint))
         .accessibilityIdentifier("calls.flip")
@@ -166,6 +168,7 @@ struct CallTorchButton: View {
                 }
         }
         .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityLabel(Text(.callsFlashlight))
         .accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
         .accessibilityIdentifier("calls.flashlight")
