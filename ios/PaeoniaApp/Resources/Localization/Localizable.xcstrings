@@ -9452,19 +9452,19 @@
       }
     },
     "calls.weakConnection.partner" : {
-      "comment" : "Small line on the call while the partner's internet connection is weak. %@ is the partner's name.",
+      "comment" : "Small line on the call while what the partner's phone sends arrives badly. It names no one, because the fault can be either phone's network.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@'s connection is weak"
+            "value" : "The connection is weak"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ har svak forbindelse"
+            "value" : "Forbindelsen er svak"
           }
         }
       }

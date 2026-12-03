@@ -58,7 +58,7 @@ struct CallNotices: View {
                         .transition(Self.arrival)
                 }
                 if let side = session.weakConnection {
-                    CallWeakConnectionLine(side: side, partnerName: partnerName)
+                    CallWeakConnectionLine(side: side)
                         .callNoticeFrame()
                         .transition(Self.arrival)
                 }
@@ -239,14 +239,14 @@ private struct CallCameraOffNotice: View {
     }
 }
 
-/// A small plain line while the connection is weak, so a blurry or late picture has a reason.
+/// A small plain line while the connection is weak, so a blurry or late picture has a reason. The partner's side
+/// names no one, because a phone can't tell its own bad download from the partner's bad upload.
 private struct CallWeakConnectionLine: View {
     let side: CallWeakSide
-    let partnerName: String
 
     var body: some View {
         CallNoticeLine(
-            text: side == .mine ? .callsWeakConnectionMine : .callsWeakConnectionPartner(partnerName),
+            text: side == .mine ? .callsWeakConnectionMine : .callsWeakConnectionPartner,
             symbol: "wifi.exclamationmark", identifier: "calls.weakConnection")
     }
 }

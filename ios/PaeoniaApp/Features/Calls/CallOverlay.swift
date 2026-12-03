@@ -289,7 +289,7 @@ private struct CallOverlayRoot: View {
             guard let side else { return }
             AccessibilityNotification.Announcement(side == .mine
                 ? String(localized: .callsWeakConnectionMine)
-                : String(localized: .callsWeakConnectionPartner(model.participants.partnerName))).post()
+                : String(localized: .callsWeakConnectionPartner)).post()
         }
         .onChange(of: model.shownLayer == .rejoin) { _, isShown in
             guard isShown else { return }
