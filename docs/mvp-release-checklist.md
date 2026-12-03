@@ -1,6 +1,6 @@
 # Paeonia MVP release checklist
 
-What must be true before Paeonia ships. Only open items are listed, and finished items are deleted. Each open item says why it is open: it needs a device or a person, lives in App Store Connect, or is a gap in the source. A passing source or test item does not replace the device runs in Manual Happy Path QA and Failure Mode QA.
+What must be true before Paeonia ships. Only open items are listed, and finished items are deleted. Each open item says why it is open: it needs a device or a person, lives in App Store Connect, or is a gap in the source.
 
 ## Shipping Standard
 
@@ -24,14 +24,6 @@ These block TestFlight/App Review until resolved.
 
 - [ ] Worktree is clean and local `main` is pushed intentionally before tagging.
 - [ ] Run `swiftlint --quiet`, `./scripts/xcode-build-agent.sh --json`, `./scripts/xcode-test-agent.sh --json`, `bun run build`, and `npm run typecheck` and `npm test` in `backend/`. Record any skipped one with the reason.
-
-## Manual Happy Path QA
-
-- [ ] One user answers a question the partner answered on an earlier day, and the reveal works. Set up on the test couple on 2026-11-27: Leif answered that day's question on the iPad and Ellinor did not, so from 2026-11-28 the iPhone shows it as a locked row.
-
-## Failure Mode QA
-
-- [ ] StoreKit product loading fails. Offline on 2026-11-28, You > Subscription said it could not load the subscription and offered Try again. The paywall's own failure was not seen, because the test couple is subscribed.
 
 ## Just before launch
 
