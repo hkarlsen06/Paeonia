@@ -13,12 +13,6 @@ Paeonia is ready for MVP when:
 - every public claim, screenshot, legal page, and privacy label matches the shipped build
 - no reachable surface contains test, placeholder, or "not ready" language
 
-## Release Blockers
-
-These block TestFlight/App Review until resolved.
-
-- [ ] App Review can access a paired demo state without needing two reviewer-controlled devices. Three demo partners (`review1-3@hkarlsen06.dev`, slots Alex, Sam, Nora) are registered on the hosted backend, and a redeemed code was checked on 2026-11-17. Since 2026-11-23 a redeemed couple also holds the partner's content (`backend/convex/reviewDemo.ts`). On 2026-12-03 the backend was deployed and fresh codes minted, which staged 9 demo files for each partner for the first time. Still to do: redeem one code on a spare account to check the content after the sandbox purchase, and paste the notes into App Store Connect.
-
 ## Release candidate
 
 - [ ] Worktree is clean and local `main` is pushed intentionally before tagging.
@@ -33,10 +27,9 @@ These block TestFlight/App Review until resolved.
 
 `ios/app-store/README.md` has the upload workflow.
 
-- [ ] App Review notes are pasted into App Store Connect (`ios/Scripts/mint-review-codes.mjs` prints them with fresh codes).
-- [ ] In-app purchases submitted with the build.
+- [ ] Submit the draft review submission. It holds version 1.0.0 with build 20261203.2345, both subscriptions, their group, the streak restore and the retention message. After approval, run `bun ios/Scripts/revoke-review-codes.mjs`.
 - [ ] Mac (Apple silicon) and Apple Vision Pro availability is off. Calls cannot ring in an iPhone app on a Mac, and a Mac with a VoIP token would take each ring and fail ([calling decisions](calling-plan.md#not-built)).
-- [ ] Version 1.0 is set to Manual Release, and paeonia.no points to the App Store just before pressing Release. The home page still says "Launching soon", its buttons link to a launch email, and its first FAQ answer says Paeonia launches soon (`hero`, `contact`, `faq.description` and the first of `faq.items` in `marketing/src/lib/i18n/dictionaries/marketing.*.ts`). The listing's marketing URL opens that page, so an automatic release after an overnight approval would send people to a waitlist. Switch the buttons to `https://apps.apple.com/us/app/paeonia/id6779833892`, rewrite that FAQ answer, deploy the site, then release.
+- [ ] paeonia.no points to the App Store just before pressing Release. The home page still says "Launching soon", its buttons link to a launch email, and its first FAQ answer says Paeonia launches soon (`hero`, `contact`, `faq.description` and the first of `faq.items` in `marketing/src/lib/i18n/dictionaries/marketing.*.ts`). The listing's marketing URL opens that page, which is why 1.0.0 is on Manual Release: an automatic release would send people to a waitlist. Switch the buttons to `https://apps.apple.com/us/app/paeonia/id6779833892`, rewrite that FAQ answer, deploy the site, then release.
 
 ## TestFlight
 
