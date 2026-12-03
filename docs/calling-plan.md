@@ -195,6 +195,8 @@ None of these has run:
 - Locked ringing, AirPods and car routes, Wi-Fi changes, an alarm or Siri mid-call, Reset Media Services, and the side button with the call on the receiver ([forum 852594](https://developer.apple.com/forums/thread/852594)).
 - A voice call answered on the Lock Screen or from a banner, then held to the ear: whether it moves from the speaker to the earpiece, because iOS may tell only an app on screen that the phone is at the ear. If it stays on the speaker, a call answered outside the app starts on the earpiece.
 - Voice and video messages right after an unanswered call, and "Reply to Robin?" after a Lock Screen decline.
+- An outgoing call that ends before it connects (offline, a server refusal, the connect timeout, the partner hanging up while it connects) with no "Paeonia Audio unavailable" sheet. A Lock Screen answer with the microphone refused: the caller's "couldn't take the call", and the notification opening Settings.
+- Both partners calling at once: whether the partner's push, landing while this phone's own start is in flight, flashes an incoming call and leaves a missed call in Recents. PushKit makes the app report every VoIP push, so the code can't rule it out.
 - A share with banners, a password field and Netflix on screen.
 - A turned phone with the camera on, with Portrait Orientation Lock on and off.
 - A share from a phone lying on its side, with a portrait app and with a landscape one: the turn button on the partner's screen, the share turning and back, a photo and its Live clip of the turned share, and Picture in Picture.
