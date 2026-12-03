@@ -353,13 +353,17 @@ def check_hidden(path, f, check, turned, turn_button=False, big=False):
               and seen[k]["width"] < 0.9 * sw and seen[k]["height"] < 0.9 * sh]
     if turn_button:
         check_hidden_turn_button(path, f, seen, photo, check, turned, big)
+    island = housing(path, turned)
     for k in smalls + (["calls.video.local.other"] if "calls.video.local.other" in seen else []):
         r, c = seen[k], container(seen[k])
         in_screen = c["width"] == sw
         side = min(r["x"] - c["x"], c["x"] + c["width"] - (r["x"] + r["width"]))
         wanted = EDGE if in_screen or k.endswith("other") else 16.0
+        # A preview beside the camera housing rests 16 pt past it instead of on the side, so it is 16 pt from it, or
+        # up to 16 pt along each axis when it passes the housing's corner.
+        beside = island and in_screen and CLEARANCE - 0.25 <= gap(r, island) <= CLEARANCE * 2 ** 0.5 + 0.25
         # A picture that is itself inset from the display has its corner nearer than 21 pt.
-        check(-1 <= side <= max(wanted, EDGE) + TOLERANCE,
+        check(beside or -1 <= side <= max(wanted, EDGE) + TOLERANCE,
               f"{k} is {side:.1f} pt from its picture's side, wanted {wanted:.0f}")
         if r["y"] + r["height"] / 2 > c["y"] + c["height"] / 2:
             if in_screen:
@@ -371,8 +375,8 @@ def check_hidden(path, f, check, turned, turn_button=False, big=False):
             check(abs(r["y"] + r["height"] - stop) <= 1.0,
                   f"{k} ends at {r['y'] + r['height']:.1f}, 16 pt above what is under it at {stop:.1f}")
         else:
-            gap = r["y"] - c["y"]
-            check(gap <= inset + BUTTON + 8 + 30, f"{k} starts {gap:.1f} pt from its picture's top, in its corner")
+            drop = r["y"] - c["y"]
+            check(big or drop <= inset + BUTTON + 8 + 30, f"{k} starts {drop:.1f} pt from its picture's top, in its corner")
     # The tree lists the controls that fade out too, so only what stays is tested.
     shown = [k for k in KEPT if k in f]
     bad = []

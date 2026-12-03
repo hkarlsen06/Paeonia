@@ -153,7 +153,7 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
         }
         placeTurnButtons(input, stack: stack, inset: inset)
         var middle = groupCenter ?? seen.width / 2
-        if let pill = input.pill, let rect = firstClear(along(pill, middle: middle), for: .pill).first {
+        if let pill = input.pill, let rect = firstClear(along(pill, middle: middle), for: [.pill]).first {
             add(.pill, rect.rect, edge: rect.edge)
             middle = rect.rect.midX
         }
@@ -170,7 +170,7 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
                     rect: CGRect(x: leads ? 0 : seen.width - tab.width, y: top, width: tab.width, height: tab.height),
                     edge: edge)]
             }
-            if let tab = firstClear(slots, for: .previewTab).first { add(.previewTab, tab.rect, edge: tab.edge) }
+            if let tab = firstClear(slots, for: [.previewTab]).first { add(.previewTab, tab.rect, edge: tab.edge) }
         }
     }
 
@@ -183,8 +183,8 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
     }
 
     /// The first of `slots` 16 pt clear of the camera housing and the shared screen, or, with none clear of the
-    /// screen, the one clear of the housing that covers least of it.
-    private mutating func firstClear(_ slots: [[Spot]], for part: Part) -> [Spot] {
+    /// screen, the one clear of the housing that covers least of it. `parts` are what takes each spot of a slot.
+    private mutating func firstClear(_ slots: [[Spot]], for parts: [Part]) -> [Spot] {
         func clear(_ slot: [Spot], of other: CGRect?) -> Bool {
             guard let other else { return true }
             return slot.allSatisfy { Self.distance($0.rect, other) >= Self.clearance - 0.01 }
@@ -195,7 +195,7 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
         if let clear = slots.first(where: { clear($0, of: screen) }) { return clear }
         let room = screen.insetBy(dx: -Self.clearance, dy: -Self.clearance)
         let least = slots.min { Self.covered($0.map(\.rect), room) < Self.covered($1.map(\.rect), room) } ?? []
-        if Self.covered(least.map(\.rect), screen) > 1 { covering.append(part) }
+        covering += zip(parts, least).filter { Self.covered([$1.rect], screen) > 1 }.map(\.0)
         return least
     }
 
@@ -223,7 +223,7 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
         let block = CGSize(
             width: notices.map(\.width).max() ?? 0,
             height: notices.map(\.height).reduce(0, +) + gap * CGFloat(notices.count - 1))
-        guard let rect = firstClear(along(block, middle: center), for: .notice(0)).first?.rect else { return }
+        guard let rect = firstClear(along(block, middle: center), for: [.notice(0)]).first?.rect else { return }
         var top = rect.minY
         for (index, size) in notices.enumerated() {
             let notice = CGRect(x: rect.midX - size.width / 2, y: top, width: size.width, height: size.height)
@@ -251,7 +251,7 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
                     .map { Spot(rect: turn.asSeen($0, in: display), edge: turn.asSeen(Edge.bottom)) }
             }
         }
-        for (part, slot) in zip(parts, firstClear(slots, for: parts[0])) { add(part, slot.rect, edge: slot.edge) }
+        for (part, slot) in zip(parts, firstClear(slots, for: parts)) { add(part, slot.rect, edge: slot.edge) }
     }
 
     /// The hidden rotate buttons' places in order, `count` buttons each, every button clear of the photo button and
