@@ -136,6 +136,12 @@ final class AccessibilitySettingsJourneyUITests: XCTestCase {
 
     @MainActor
     private func openDrawing(_ app: XCUIApplication) {
+        // Scrolling down the You tab shrinks the tab bar to its selected tab. Scrolling back up
+        // brings Us back.
+        if app.descendants(matching: .any)["settings.accessibility.form"].firstMatch.exists {
+            app.navigationBars.buttons.firstMatch.tap()
+            scrollTo(app.buttons["settings.profile"], in: app, scrollsDown: false)
+        }
         app.tabBars.firstMatch.buttons.element(boundBy: 0).tap()
         let drawing = app.buttons["home.widgetDrawing"]
         scrollTo(drawing, in: app)
