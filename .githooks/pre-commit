@@ -54,6 +54,16 @@ fi
 echo "[pre-commit] Checking rules that span the backend, relay, app and site"
 node scripts/check-repo-rules.mjs --staged
 
+# These tests read the backend's source rather than run it. Agents in the 2026-12-03 ablation committed a
+# push that read the partner's time zone without running them, so they run on every backend commit.
+if printf '%s\n' "$STAGED_PATHS" | grep -E '^backend/convex/' >/dev/null; then
+  echo "[pre-commit] Checking the backend's source rules"
+  scripts/ensure-deps backend >/dev/null
+  (cd backend && npx vitest run --reporter=dot \
+    convex/partnerNames.test.ts convex/partnerTimeZones.test.ts convex/publicFunctionTests.test.ts \
+    convex/schemaFieldRules.test.ts convex/lib/pushCopyNeverNamesApp.test.ts convex/lib/gameContent.test.ts)
+fi
+
 # .swiftlint.yml covers only ios/. Its app rules, such as no print(), don't fit the command line tools elsewhere.
 STAGED_SWIFT_FILES="$(
   git diff --cached --name-only --diff-filter=ACMR |
