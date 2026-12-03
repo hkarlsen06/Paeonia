@@ -111,6 +111,7 @@ final class CallLiveCapture: CallCaptureHardware {
     func stop(_ lane: CallCameraLane) {
         guard let (capturer, frames) = CallCapturers.made[lane] else { return }
         if frames.stop() == .front {
+            CallFaceCamera.shared.stop()
             CallHoldSensor.shared.faceCameraStopped()
         }
         capturer.stopCapture()

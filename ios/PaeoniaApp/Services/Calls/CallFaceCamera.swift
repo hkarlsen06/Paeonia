@@ -1,18 +1,22 @@
 import AVFoundation
 @preconcurrency import LiveKitWebRTC
+import os
 import QuartzCore
 
 /// The front camera's faces, which tell `CallHoldSensor` how the person looks at the screen (`CallFaceHold`). One
 /// metadata output on the call's capture session, connected to the front camera's metadata port after each of its
-/// starts, because a start replaces the camera's input and its connections go with it. On the multi-camera session
-/// an output takes no connection of its own (face probe, 2026-12-03). The camera reports 30 times a second while it
-/// sees a face and not at all while it sees none.
+/// starts, because a start replaces the camera's input and its connections go with it, and LiveKit adds inputs with no
+/// connections on either kind of session (face probe, 2026-12-03). The camera reports 30 times a second while it sees
+/// a face and not at all while it sees none. Each start is a run of its own, and a report counts only while its run
+/// is the live one, so a report still on its way after a stop can't turn the call.
 nonisolated final class CallFaceCamera: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unchecked Sendable {
     static let shared = CallFaceCamera()
 
     private static let queue = DispatchQueue(label: "no.paeonia.calls.faces", qos: .userInitiated)
     private static let logInterval: CFTimeInterval = 2
     private let output = AVCaptureMetadataOutput()
+    /// The run whose reports count, nil while the front camera is stopped, and the last run started.
+    private let runs = OSAllocatedUnfairLock(initialState: (live: Int?.none, last: 0))
     /// Touched only on `queue`.
     private var lastLogAt: CFTimeInterval = 0
 
@@ -20,9 +24,15 @@ nonisolated final class CallFaceCamera: NSObject, AVCaptureMetadataOutputObjects
     /// queue behind the start.
     func attach(to session: AVCaptureSession, device: AVCaptureDevice) {
         nonisolated(unsafe) let (session, device) = (session, device)
+        runs.withLock { $0.last += 1; $0.live = $0.last }
         LKRTCDispatcher.dispatchAsync(on: .typeCaptureSession) { @Sendable in
             self.connect(session, device)
         }
+    }
+
+    /// The front camera stopped: no report from before counts any more.
+    func stop() {
+        runs.withLock { $0.live = nil }
     }
 
     private func connect(_ session: AVCaptureSession, _ device: AVCaptureDevice) {
@@ -40,14 +50,10 @@ nonisolated final class CallFaceCamera: NSObject, AVCaptureMetadataOutputObjects
             }
             CallCameraTrace.note("faces \(output.metadataObjectTypes.contains(.face) ? "connected" : "unavailable")")
         }
-        guard let multiCam = session as? AVCaptureMultiCamSession else {
-            if !session.outputs.contains(output), session.canAddOutput(output) { session.addOutput(output) }
-            return
-        }
-        connect(multiCam, ports.first)
+        connect(session, ports.first)
     }
 
-    private func connect(_ session: AVCaptureMultiCamSession, _ port: AVCaptureInput.Port?) {
+    private func connect(_ session: AVCaptureSession, _ port: AVCaptureInput.Port?) {
         if !session.outputs.contains(output) { session.addOutputWithNoConnections(output) }
         for connection in output.connections {
             session.removeConnection(connection)
@@ -61,13 +67,15 @@ nonisolated final class CallFaceCamera: NSObject, AVCaptureMetadataOutputObjects
         _ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection
     ) {
         let faces = objects.compactMap { $0 as? AVMetadataFaceObject }.filter(\.hasRollAngle)
-        guard let roll = CallFaceHold.roll(ofLargest: faces.map { ($0.bounds, Double($0.rollAngle)) }) else { return }
+        guard let run = runs.withLock(\.live),
+              let roll = CallFaceHold.roll(ofLargest: faces.map { ($0.bounds, Double($0.rollAngle)) }) else { return }
         let now = CACurrentMediaTime()
         let logs = now - lastLogAt >= Self.logInterval
         if logs { lastLogAt = now }
         let count = faces.count
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
+                guard self.runs.withLock(\.live) == run else { return }
                 CallHoldSensor.shared.faceSeen(roll: roll)
                 guard logs else { return }
                 CallStatsLog.note(

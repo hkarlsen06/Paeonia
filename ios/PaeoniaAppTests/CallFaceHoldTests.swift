@@ -88,6 +88,17 @@ struct CallFaceHoldTests {
         #expect(face.hold == .portrait)
     }
 
+    @Test func gravityPassingThroughSeveralWaysKeepsTheFaceUntilOneHoldsASecond() {
+        var face = CallFaceHold()
+        Self.see(&face, roll: 272, times: 10, gravity: .portrait)
+        face.tick(at: 1, gravity: .left)
+        face.tick(at: 1.5, gravity: .upsideDown)
+        face.tick(at: 2.1, gravity: .right)
+        #expect(face.hold == .portrait)
+        face.tick(at: 3.1, gravity: .right)
+        #expect(face.hold == nil)
+    }
+
     @Test func aFaceHoldsItsTurnThroughDropoutsAndBriefOtherReadings() {
         var face = CallFaceHold()
         Self.see(&face, roll: 270, times: 10)

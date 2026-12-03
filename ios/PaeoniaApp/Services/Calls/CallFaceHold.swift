@@ -27,9 +27,14 @@ nonisolated struct CallFaceHold: Equatable, Sendable {
     private var candidate: CallHold?
     private var streak = 0
     private var lastSeenAt: TimeInterval?
-    /// Gravity's hold while the face was last sure, and since when gravity has said another.
+    /// Gravity's hold while the face was last sure, and the other hold gravity has said since, from when.
     private var gravityWhenSure: CallHold?
-    private var gravityMovedAt: TimeInterval?
+    private var gravityMoved: Moved?
+
+    private struct Moved: Equatable {
+        let hold: CallHold
+        let at: TimeInterval
+    }
 
     /// The face is in view and steady on `hold` now.
     var isSure: Bool {
@@ -49,26 +54,26 @@ nonisolated struct CallFaceHold: Equatable, Sendable {
         guard streak >= Self.steadyReports else { return }
         hold = seen
         gravityWhenSure = gravity
-        gravityMovedAt = nil
+        gravityMoved = nil
     }
 
     /// The passing of time with gravity's hold, such as at each accelerometer reading: a face that stopped
-    /// reporting is gone, and a gone or unsure face keeps its hold until gravity moves away from where it was
-    /// while the face was sure, for `gravityWait`.
+    /// reporting is gone, and a gone or unsure face keeps its hold until gravity holds one other way than it did
+    /// while the face was sure for `gravityWait`. Passing through several ways restarts the wait at each.
     mutating func tick(at time: TimeInterval, gravity: CallHold?) {
         if let lastSeenAt, time - lastSeenAt > Self.lostAfter {
             (candidate, streak) = (nil, 0)
             self.lastSeenAt = nil
         }
         guard hold != nil, !isSure, let gravity, gravity != gravityWhenSure else {
-            gravityMovedAt = nil
+            gravityMoved = nil
             return
         }
-        guard let movedAt = gravityMovedAt else {
-            gravityMovedAt = time
+        guard let moved = gravityMoved, moved.hold == gravity else {
+            gravityMoved = Moved(hold: gravity, at: time)
             return
         }
-        if time - movedAt >= Self.gravityWait {
+        if time - moved.at >= Self.gravityWait {
             self = Self()
         }
     }
