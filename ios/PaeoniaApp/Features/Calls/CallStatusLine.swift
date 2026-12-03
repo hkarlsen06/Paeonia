@@ -67,6 +67,7 @@ struct CallStatusLine: View {
         case .couldNotConnect: .callsFailedCouldNotConnect
         case .microphoneDenied: .callsFailedMicrophone
         case .notPartner: .callsFailedNotPartner
+        case .oldName: .callsFailedOldName
         case .tooManyCalls: .callsFailedTooManyCalls
         case .relayUnavailable: .callsFailedRelayUnavailable
         case .other: .callsFailedOther

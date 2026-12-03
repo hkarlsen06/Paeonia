@@ -25,7 +25,7 @@ extension CallEngine {
         guard let partner, answersCallBack ?? true else {
             CallStartRequests.log.notice(
                 "start refused: has partner=\(partner != nil), names them=\(answersCallBack ?? true)")
-            showEnded(.failed(.notPartner))
+            showEnded(.failed(partner == nil ? .notPartner : .oldName))
             return
         }
         guard await CallAudio.microphoneAllowed() else {
