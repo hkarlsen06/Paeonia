@@ -50,13 +50,17 @@ protocol CallEngineActions: AnyObject {
     func shareTogether(_ together: CallTogether)
     /// Turns sleep mode on or off for both phones while the call is under way. Turning it on stops
     /// each phone's screen share. A camera stays as its person left it and sends at sleep mode's
-    /// limit (`CallVideoLimits.sleep`).
+    /// limit (`CallVideoLimits.sleep`). On while the mode is on puts only this phone back to sleep.
     func setSleepMode(_ isOn: Bool)
+    /// Shows the call again on this phone only, while sleep mode stays on for the partner.
+    func wakeUpHere()
     /// Sets how long the sleeping call runs before it ends by itself, for both phones.
     func setSleepTimer(_ timer: CallSleepTimer)
     /// Hides `CallSession.cameraOffSuggestion` for the rest of the call. The same reason does not
     /// come back, though the other reason can.
     func dismissCameraOffSuggestion()
+    /// Closes `CallSession.cameraNotice`.
+    func dismissCameraNotice()
     /// Zooms the back camera. `factor` counts the way `CameraZoom` does.
     func setBackCameraZoom(_ factor: Double)
     /// Focuses the person's own camera where `point` lands on its video in a view of `size`.
@@ -150,15 +154,15 @@ final class CallCenter {
         return true
     }
 
-    /// Video or a shared screen is watched without touching the phone, so it must not dim. So is
-    /// sleep mode, which people turn on to keep the clock and each other on screen through the
-    /// night, and a lit screen also keeps a camera sending, since iOS stops a locked phone's camera.
-    /// The sleep screen is black with a dim clock, and the person can lock the phone themselves. A
-    /// voice call leaves the screen to the proximity sensor and the idle timer.
+    /// Video or a shared screen is watched without touching the phone, so it must not dim. A lit
+    /// screen also keeps a camera sending, since iOS stops a locked phone's camera. The sleep screen
+    /// keeps the screen awake itself, only while it shows (`CallSleepScreen`), so a bright app under the
+    /// call's bubble still locks at night. A voice call leaves the screen to the proximity sensor and the
+    /// idle timer.
     private static func keepsScreenAwake(_ session: CallSession) -> Bool {
         let showsPicture = session.camera.isOn || session.isPartnerCameraOn
             || session.isSharingScreen || session.isPartnerSharingScreen
-        guard showsPicture || session.sleep.isOn else {
+        guard showsPicture else {
             return false
         }
         return switch session.phase {

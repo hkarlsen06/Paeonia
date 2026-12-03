@@ -37,31 +37,47 @@ nonisolated enum CallCameraMode: Equatable, Sendable {
     }
 }
 
-/// What the person asked for. The mode stays while the camera is off, and while the policy runs
-/// one camera of two, so both come back by themselves. Back means both, as in FaceTime: the back
-/// camera is only ever asked for together with the front one, and only a block (`CallCameraPolicy`)
-/// narrows it to the back camera alone. So the choice is the front camera alone or both cameras.
+/// What the person asked for. The mode stays while the camera is off. Both cameras run with the back one as
+/// main, as in FaceTime. The back camera runs alone only where both can't run: on a phone that can't run two
+/// cameras, and under heat or Low Power Mode (`CallBothCamerasBlock.lasts`), which also narrow a choice of both to
+/// the camera that runs (`narrow`), so the other never turns on by itself once the block lifts. A share and sleep
+/// mode, which the person ends, keep a choice of both, so both come back with their end.
 nonisolated struct CallCameraChoice: Equatable, Sendable {
     var isOn = false
     private(set) var mode = CallCameraMode.single(.front)
 
     init(isOn: Bool = false, mode: CallCameraMode = .single(.front)) {
         self.isOn = isOn
-        self.mode = mode == .single(.back) ? .bothCameras : mode
+        self.mode = mode
     }
 
-    /// The flip button: from the front camera alone to both, with the back one as main, and from
-    /// both, whichever is main, back to the front camera alone.
-    mutating func flip() {
-        mode = mode.isBoth ? .single(.front) : .bothCameras
+    /// The flip button, from the camera that runs under `block`: from the front camera to both, with the back one
+    /// as main, or to the back camera alone while a lasting block stops both. From the back camera alone to both,
+    /// or to the front camera while anything stops both. From both, whichever is main, to the front camera alone.
+    /// While a block runs only the main of both, flip goes from that one, so it never lands on what already runs.
+    mutating func flip(_ block: CallBothCamerasBlock?) {
+        let toBack = block?.lasts == true ? CallCameraMode.single(.back) : .bothCameras
+        mode = switch mode {
+        case .single(.front): toBack
+        case .single(.back): block == nil ? .bothCameras : .single(.front)
+        case let .both(main): block != nil && main == .front ? toBack : .single(.front)
+        }
     }
 
-    /// The partner started sending both after this phone did, so only theirs runs (`CallTurns`). This
-    /// phone goes to the front camera alone, as a share that was taken over does, and does not come back
-    /// by itself when the partner stops. Nothing changes while one camera runs.
+    /// The partner started sending both after this phone, so only theirs runs (`CallTurns`). This phone keeps the
+    /// camera that runs as main, alone, and does not send both again by itself when the partner stops. Nothing
+    /// changes while one camera runs.
     mutating func giveUpBoth() {
         guard mode.isBoth else { return }
-        mode = .single(.front)
+        mode = .single(mode.main)
+    }
+
+    /// A lasting block (`CallBothCamerasBlock.lasts`) keeps only the camera that runs, so its end turns on no
+    /// camera the person didn't tap for. Returns true when it changed the choice.
+    mutating func narrow(for block: CallBothCamerasBlock?) -> Bool {
+        guard block?.lasts == true, mode.isBoth else { return false }
+        mode = .single(mode.main)
+        return true
     }
 
     /// A tap on the small camera: the two trade places. One camera has none to trade with.
@@ -82,6 +98,12 @@ nonisolated enum CallBothCamerasBlock: Equatable, Sendable {
     case sleepMode
     /// `CallHeat.warm` or hotter, which Low Power Mode also gives.
     case heat
+
+    /// The block lasts until something the person didn't do, or for good, so a choice of both narrows to the
+    /// camera that runs (`CallCameraChoice.narrow`). A share and sleep mode end with the person's own tap.
+    var lasts: Bool {
+        self == .unsupported || self == .heat
+    }
 }
 
 /// Everything besides the person's choice that decides what the cameras do.

@@ -129,10 +129,10 @@
   /// neither lands next to a flip in the recording.
   nonisolated extension DeveloperScenario {
     private static let ownMotionTimeline = [
-      DeveloperCallStep(after: .seconds(7)) { $0.camera.flip() },
+      DeveloperCallStep(after: .seconds(7)) { $0.camera.flip(nil) },
       DeveloperCallStep(after: .seconds(9.5)) { $0.camera.swapMain() },
-      DeveloperCallStep(after: .seconds(13)) { $0.camera.flip() },
-      DeveloperCallStep(after: .seconds(16.5)) { $0.camera.flip() },
+      DeveloperCallStep(after: .seconds(13)) { $0.camera.flip(nil) },
+      DeveloperCallStep(after: .seconds(16.5)) { $0.camera.flip(nil) },
     ]
 
     private static func callDualOwnMotion(
@@ -169,8 +169,8 @@
       "You flip back to the front camera while both are still turning on, so the back camera slides out again "
         + "with no jump",
       timeline: [
-        DeveloperCallStep(after: .seconds(3)) { $0.camera.flip() },
-        DeveloperCallStep(after: .seconds(3.4)) { $0.camera.flip() },
+        DeveloperCallStep(after: .seconds(3)) { $0.camera.flip(nil) },
+        DeveloperCallStep(after: .seconds(3.4)) { $0.camera.flip(nil) },
       ])
     static let callDualOwnTurnMotion = DeveloperScenario(
       "call-dual-own-turn-motion", "Call · you send both cameras and Robin turns their phone",

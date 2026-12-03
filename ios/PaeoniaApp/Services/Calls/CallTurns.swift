@@ -37,8 +37,8 @@ nonisolated struct CallTurns: Equatable, Sendable {
     }
 
     /// Hears the partner's turn. True when it is a start this phone hasn't heard, and this phone's wish
-    /// to run, whether it runs now or waits for a block to lift, yields to it. A wish that waits holds
-    /// no turn, so the partner's newer start cancels it, and the end of the block can't take over again
+    /// to run, whether it runs now or waits for a share or sleep mode to end, yields to it. A wish that waits
+    /// holds no turn, so the partner's newer start cancels it, and the end of the wait can't take over again
     /// without the person asking. A phone says its turn again each time the other rejoins the relay or
     /// answers, which starts nothing. A phone that can never run it (`canRun`) has no wish to give up.
     mutating func partnerTakesOver(_ turn: Int?, isCaller: Bool, canRun: Bool) -> Bool {

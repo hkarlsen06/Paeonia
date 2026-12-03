@@ -189,6 +189,12 @@ final class CallCameraMedia {
         set { cameras.onTorchChange = newValue }
     }
 
+    /// The back camera's flashlight didn't turn on (`CallCameras.onTorchFailed`).
+    var onTorchFailed: (() -> Void)? {
+        get { cameras.onTorchFailed }
+        set { cameras.onTorchFailed = newValue }
+    }
+
     /// The effects iOS draws on a camera (`CallCameras.onEffects`).
     var onEffects: ((CallCameraEffects) -> Void)? {
         get { cameras.onEffects }

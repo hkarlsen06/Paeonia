@@ -43,6 +43,10 @@ extension CallEngine {
         let run = begin(
             CallRun(machine: machine, conversationID: callID), effects: effects, isVideo: isVideo, isCameraOn: isVideo)
         run.isStillWanted = isStillWanted
+        if video, !isVideo {
+            // A video call without the camera goes on as voice, and says why.
+            showCameraNotice(.denied, in: run)
+        }
         updateCameraOffSuggestion(in: run)
         CallStartRequests.log.notice("call starts: video=\(isVideo), call back=\(requestedHandle != nil)")
         do {
@@ -316,7 +320,7 @@ extension CallEngine {
         let microphone = CallAudio.microphonePermission
         guard microphone != .denied else {
             request.fail()
-            send(.failed(.microphoneDenied), to: run)
+            failForRefusedMicrophone(run)
             return
         }
         Task {
@@ -342,6 +346,15 @@ extension CallEngine {
                 let stoppedRinging = CallBackend.isServerError(error, code: CallBackend.notRingingCode)
                 send(stoppedRinging ? .ended(.missed) : .failed(CallFailure(error)), to: run)
             }
+        }
+    }
+
+    /// Ends a ring answered with the microphone already refused. Outside the app nothing else says why
+    /// the call stopped, so a notification does. The open app's call screen says it with Open Settings.
+    private func failForRefusedMicrophone(_ run: CallRun) {
+        send(.failed(.microphoneDenied), to: run)
+        if UIApplication.shared.applicationState != .active {
+            Task { await CallMicrophoneNotice.post() }
         }
     }
 

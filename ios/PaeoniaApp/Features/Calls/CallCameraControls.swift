@@ -142,9 +142,13 @@ struct CallTorchButton: View {
 
     private static let size = CallCameraControls.buttonSize
 
+    /// What the latest tap asked for, so the switch's tap plays once the flashlight did it, and never for one
+    /// that didn't turn on.
+    @State private var asked: Bool?
+
     var body: some View {
         Button {
-            PaeoniaHaptics.flashlightSwitched(on: !isOn)
+            asked = !isOn
             toggle()
         } label: {
             Image(systemName: isOn ? "flashlight.on.fill" : "flashlight.off.fill")
@@ -165,5 +169,10 @@ struct CallTorchButton: View {
         .accessibilityLabel(Text(.callsFlashlight))
         .accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
         .accessibilityIdentifier("calls.flashlight")
+        .onChange(of: isOn) { _, isOn in
+            guard asked == isOn else { return }
+            asked = nil
+            PaeoniaHaptics.flashlightSwitched(on: isOn)
+        }
     }
 }

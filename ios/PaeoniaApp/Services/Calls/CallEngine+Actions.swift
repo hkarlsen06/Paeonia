@@ -48,7 +48,7 @@ extension CallEngine: CallEngineActions {
         guard let run, !run.isFinished else { return }
         Task {
             if isOn {
-                guard await CallAudio.cameraAllowed() else { return }
+                guard await CallAudio.cameraAllowed() else { return showCameraNotice(.denied, in: run) }
             }
             turnCamera(isOn, in: run)
         }
@@ -58,6 +58,10 @@ extension CallEngine: CallEngineActions {
     func turnCamera(_ isOn: Bool, in run: CallRun) {
         guard run === self.run, !run.isFinished, center?.session?.camera.isOn != isOn else { return }
         changeCamera(in: run) { $0.isOn = isOn }
+        // A camera that turns on answers a notice that it couldn't.
+        if isOn, center?.session?.cameraNotice?.passes == false {
+            showCameraNotice(nil, in: run)
+        }
         // A video call is held away from the ear.
         if isOn, CallAudio.currentRoute() == .receiver {
             CallAudio.useSpeaker(true)
@@ -68,13 +72,36 @@ extension CallEngine: CallEngineActions {
         noteSleepCamera(in: run)
     }
 
+    /// From the camera that runs (`CallCameraChoice.flip`). A flip that lands on one camera where it would bring
+    /// both says why.
     func flipCamera() {
-        guard let run, !run.isFinished else { return }
-        changeCamera(in: run) { $0.flip() }
+        guard let run, !run.isFinished, let session = center?.session else { return }
+        let block = session.localCameras.plan.bothBlock
+        changeCamera(in: run) { $0.flip(block) }
+        if block == .heat, center?.session?.camera.mode == .single(.back) {
+            showOneCameraNotice(in: run)
+        }
     }
 
-    /// The partner started sending both cameras after this phone, so only theirs runs and this phone goes
-    /// back to its front camera, as a screen share that was taken over stops.
+    /// Heat or Low Power Mode narrowed this person's choice of both cameras to the one that runs
+    /// (`CallCameraChoice.narrow`), and the call says why while the camera is on.
+    func bothCamerasNarrowed(by block: CallBothCamerasBlock, in run: CallRun) {
+        guard run === self.run, !run.isFinished else { return }
+        var narrowed = false
+        changeCamera(in: run) { narrowed = $0.narrow(for: block) }
+        if narrowed, block == .heat, center?.session?.camera.isOn == true {
+            showOneCameraNotice(in: run)
+        }
+    }
+
+    private func showOneCameraNotice(in run: CallRun) {
+        let power = run.power?.state
+        let isHot = power.map { $0.thermalState == .serious || $0.thermalState == .critical } ?? false
+        showCameraNotice(.oneCamera(isLowPowerMode: power?.isLowPowerMode == true && !isHot), in: run)
+    }
+
+    /// The partner started sending both cameras after this phone, so only theirs runs and this phone keeps the
+    /// camera that runs as main, alone, as a screen share that was taken over stops.
     /// The stage keeps drawing the pair until the partner's `camera` message, so both slide in one motion.
     func bothCamerasTaken(in run: CallRun) {
         guard run === self.run, !run.isFinished, let center else { return }
@@ -232,6 +259,15 @@ extension CallEngine: CallEngineActions {
         }
     }
 
+    /// The partner's phone says when they mute, so the call shows it beside them.
+    func watchPartnerMute(of media: CallMediaSession, in run: CallRun) {
+        media.onPartnerMuted = { [weak self, weak run] isMuted in
+            guard let self, let run, run === self.run, center?.session?.isPartnerMuted != isMuted else { return }
+            center?.session?.isPartnerMuted = isMuted
+            updatePictureInPicture()
+        }
+    }
+
     func applyMute(_ isMuted: Bool, in run: CallRun) {
         guard run === self.run else { return }
         run.media?.setMuted(isMuted)
@@ -371,9 +407,14 @@ extension CallEngine: CallEngineActions {
         }
         var shownCameras = session
         shownCameras.partnerCameras = session.partnerCamerasShowingFrames
-        let isTalking = switch session.phase {
-        case .active, .reconnecting: true
-        default: false
+        // From the ring of an outgoing call, so a caller who leaves during the ringback keeps the window,
+        // and their camera with it, when the partner answers. An incoming ring shows on the system's UI.
+        let (isOn, status): (Bool, LocalizedStringResource?) = switch session.phase {
+        case .ringing: (session.direction == .outgoing, .callsStatusCalling)
+        case .connecting: (true, .callsStatusConnecting)
+        case .reconnecting: (true, .callsStatusReconnecting)
+        case .active: (true, nil)
+        case .ended: (false, nil)
         }
         // The partner's shared screen is what a person wants to keep watching in another app. With
         // no video from the partner, their photo shows where they are in the app, keeps this
@@ -390,6 +431,9 @@ extension CallEngine: CallEngineActions {
         }
         pictureInPicture.show(content, showsCameraOff: session.isVideo || session.camera.isOn)
         pictureInPicture.setCameraPaused(session.partnerMainCamera == .paused)
-        pictureInPicture.setEnabled(isTalking)
+        pictureInPicture.setCall(
+            status: status.map { String(localized: $0) }, isPartnerMuted: session.isPartnerMuted,
+            isSleeping: session.sleep.isAsleepHere)
+        pictureInPicture.setEnabled(isOn)
     }
 }

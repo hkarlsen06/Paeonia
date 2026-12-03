@@ -62,8 +62,9 @@ extension CallCenter {
 final class CallEngine {
     /// How long the call screen shows why a call ended.
     static let endedLinger: Duration = .seconds(2)
-    /// How long the screen of an outgoing call nobody answered stays, with Call again, Voice
-    /// message and Video on it, unless the person acts first.
+    /// How long an ended screen that offers something stays (`CallSession.holdsEndedScreen`), such as
+    /// Call again, Voice message and Video after no answer, or Open Settings, unless the person acts
+    /// or swipes it away first.
     static let noAnswerLinger: Duration = .seconds(60)
     /// How long `releaseAudio(of:)` waits for the system to let go of an ended call's audio.
     static let audioReleaseLimit: Duration = .seconds(3)
@@ -283,6 +284,7 @@ final class CallEngine {
             send(isConnected ? .connected : .connectionLost, to: run)
         }
         media.onPartnerReturned = { [weak self, weak run] in if let self, let run { send(.partnerReturned, to: run) } }
+        watchPartnerMute(of: media, in: run)
         watchConnection(of: media, in: run)
         watchScreens(of: media, in: run)
         watchPhotos(of: media, in: run)
@@ -325,6 +327,8 @@ final class CallEngine {
                 switch server {
                 case .decline:
                     try? await backend.declineCall(callID: callID)
+                case .couldNotAnswer:
+                    try? await backend.declineCall(callID: callID, couldNotAnswer: true)
                 case .end:
                     try? await backend.endCall(callID: callID, deviceID: deviceID)
                 case .endAsleep:
@@ -334,7 +338,13 @@ final class CallEngine {
         }
         if !run.isEndingFromSystem {
             afterGoodbye(in: run) { [system] in
-                system.reportEnded(run.conversationID, reason: reason)
+                // iOS covers the app with its own "unavailable" sheet for an outgoing call it hears ended
+                // before it connected, whatever the reason, so such a call ends as if the caller hung up.
+                if run.machine.direction == .outgoing, !run.machine.didTalk {
+                    Task { try? await system.requestEnd(run.conversationID) }
+                } else {
+                    system.reportEnded(run.conversationID, reason: reason)
+                }
             }
         }
         scheduleClear(of: run)
@@ -438,6 +448,7 @@ private extension CallEngine {
     /// Both phones' cameras, and the back camera's zoom and flashlight, which the call screen shows
     /// (`CallCenter.backCamera`).
     func watchCameras(of media: CallMediaSession, in run: CallRun) {
+        watchCameraNotices(of: media, in: run)
         media.onPartnerCameras = { [weak self, weak run] sending in
             guard let self, let run else { return }
             partnerCamerasChanged(sending, in: run)
@@ -456,6 +467,7 @@ private extension CallEngine {
         media.onCameraFailed = { [weak self, weak run] in
             guard let self, let run else { return }
             turnCamera(false, in: run)
+            showCameraNotice(.couldNotStart, in: run)
         }
         media.onLocalCameras = { [weak self, weak run] cameras in
             guard let self, let run else { return }

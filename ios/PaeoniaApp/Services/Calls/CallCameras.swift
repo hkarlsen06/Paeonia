@@ -32,6 +32,8 @@ final class CallCameras {
     /// The back camera's flashlight went on or off. iOS turns it off when the phone gets too hot,
     /// and while the camera is stopped for now.
     var onTorchChange: ((Bool) -> Void)?
+    /// The back camera's flashlight didn't turn on when asked, such as on a phone too hot for it.
+    var onTorchFailed: (() -> Void)?
     /// The effects iOS draws on a camera, read once it starts and again before it stops.
     var onEffects: ((CallCameraEffects) -> Void)?
     /// A camera of the pair failed to start, or sent no first frame in time, so both lanes stopped and
@@ -146,7 +148,12 @@ final class CallCameras {
     /// Turns the back camera's flashlight on or off. `onTorchChange` reports it once it does.
     func setTorch(_ isOn: Bool) {
         guard let backCamera else { return }
-        Self.onDevice(backCamera) { $0.setTorch(isOn) }
+        Self.onDevice(backCamera) { [weak self] device in
+            guard !device.setTorch(isOn), isOn else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.onTorchFailed?() }
+            }
+        }
     }
 
     /// Crops the square front camera's frames to the shape nearest `aspectRatio`, width over height as the
@@ -587,16 +594,19 @@ private nonisolated extension AVCaptureDevice {
             || (isExposurePointOfInterestSupported && isExposureModeSupported(.continuousAutoExposure))
     }
 
-    /// Turns the flashlight on or off.
-    func setTorch(_ isOn: Bool) {
-        guard hasTorch, (torchMode == .on) != isOn, (try? lockForConfiguration()) != nil else { return }
-        if isOn {
-            // Throws while the phone is too hot for the flashlight.
-            try? setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel)
-        } else {
+    /// Turns the flashlight on or off. Returns whether it is as asked.
+    @discardableResult
+    func setTorch(_ isOn: Bool) -> Bool {
+        guard hasTorch else { return false }
+        guard (torchMode == .on) != isOn else { return true }
+        guard (try? lockForConfiguration()) != nil else { return false }
+        defer { unlockForConfiguration() }
+        guard isOn else {
             torchMode = .off
+            return true
         }
-        unlockForConfiguration()
+        // Throws while the phone is too hot for the flashlight.
+        return (try? setTorchModeOn(level: AVCaptureDevice.maxAvailableTorchLevel)) != nil
     }
 
     /// Keeps focus and exposure on `point` as the scene changes, as they keep on the middle until a

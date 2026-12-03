@@ -97,13 +97,20 @@ struct CallBothCamerasTakeoverTests {
         var plan: CallCameraPlan { CallCameraPolicy.plan(choice, conditions) }
         var sendsBoth: Bool { plan.mode?.isBoth == true }
 
+        /// Heat narrows a choice of both to the camera that runs, as `CallMediaSession` has the engine do.
         mutating func setHeat(_ heat: CallHeat) {
             conditions.heat = heat
+            _ = choice.narrow(for: plan.bothBlock)
+            claim()
+        }
+
+        mutating func setSharing(_ isSharing: Bool) {
+            conditions.isSharingScreen = isSharing
             claim()
         }
 
         mutating func flip() {
-            choice.flip()
+            choice.flip(plan.bothBlock)
             claim()
         }
 
@@ -145,7 +152,7 @@ struct CallBothCamerasTakeoverTests {
         var senders: Int { [caller, called].filter(\.sendsBoth).count }
     }
 
-    @Test func theLaterFlipToBothTakesOverAndTheFirstGoesBackToItsFrontCamera() {
+    @Test func theLaterFlipToBothTakesOverAndTheFirstKeepsItsMainCamera() {
         var call = Call()
         call.caller.flip()
         call.deliver()
@@ -154,7 +161,7 @@ struct CallBothCamerasTakeoverTests {
         call.called.flip()
         #expect(call.senders == 2)
         call.deliver()
-        #expect(call.caller.choice.mode == .single(.front))
+        #expect(call.caller.choice.mode == .single(.back))
         #expect(call.called.sendsBoth)
         #expect(call.senders == 1)
     }
@@ -169,7 +176,7 @@ struct CallBothCamerasTakeoverTests {
         call.called.flip()
         call.deliver()
         #expect(call.senders == 0)
-        #expect(call.caller.choice.mode == .single(.front))
+        #expect(call.caller.choice.mode == .single(.back))
     }
 
     @Test(arguments: [true, false])
@@ -198,10 +205,10 @@ struct CallBothCamerasTakeoverTests {
         call.deliver()
         call.deliver()
         #expect(call.caller.sendsBoth)
-        #expect(call.called.choice.mode == .single(.front))
+        #expect(call.called.choice.mode == .single(.back))
     }
 
-    @Test func aPhoneHeldBackByHeatGivesWayAndDoesNotTakeOverWhenItCools() {
+    @Test func aPhoneHeldBackByHeatKeepsItsCameraAndDoesNotTakeOverWhenItCools() {
         var call = Call()
         call.caller.flip()
         call.deliver()
@@ -212,7 +219,7 @@ struct CallBothCamerasTakeoverTests {
         call.deliver()
         call.caller.setHeat(.normal)
         call.deliver()
-        #expect(call.caller.choice.mode == .single(.front))
+        #expect(call.caller.choice.mode == .single(.back))
         #expect(call.called.sendsBoth)
         #expect(call.senders == 1)
     }
@@ -221,7 +228,7 @@ struct CallBothCamerasTakeoverTests {
         var call = Call()
         call.called.flip()
         call.deliver()
-        call.caller.setHeat(.warm)
+        call.caller.setSharing(true)
         call.caller.flip()
         #expect(call.caller.plan.mode == .single(.back))
 

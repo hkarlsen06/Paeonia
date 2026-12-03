@@ -99,14 +99,47 @@ struct CallCameraPlanTests {
         #expect(plan.bothBlock == .sharingScreen)
     }
 
-    @Test func bothCamerasComeBackWhenTheBlockLifts() {
+    @Test func bothCamerasComeBackWhenAShareEnds() {
         var choice = CallCameraChoice(isOn: true, mode: .single(.front))
-        choice.flip()
+        choice.flip(nil)
+        var conditions = Self.cool
+        conditions.isSharingScreen = true
+        #expect(CallCameraPolicy.plan(choice, conditions).mode == .single(.back))
+        conditions.isSharingScreen = false
+        #expect(CallCameraPolicy.plan(choice, conditions).mode == .both(main: .back))
+    }
+
+    /// Nobody's camera turns on without their own tap, so heat's or Low Power Mode's end brings the front camera
+    /// back only with a flip (the developer, 2026-12-03).
+    @Test func heatKeepsOnlyTheCameraThatRunsAndItsEndTurnsNoCameraOn() {
+        var choice = CallCameraChoice(isOn: true, mode: .bothCameras)
         var conditions = Self.cool
         conditions.heat = .warm
-        #expect(CallCameraPolicy.plan(choice, conditions).mode == .single(.back))
+        #expect(choice.narrow(for: CallCameraPolicy.plan(choice, conditions).bothBlock))
+        #expect(choice.mode == .single(.back))
         conditions.heat = .normal
+        #expect(CallCameraPolicy.plan(choice, conditions).mode == .single(.back))
+        choice.flip(CallCameraPolicy.plan(choice, conditions).bothBlock)
         #expect(CallCameraPolicy.plan(choice, conditions).mode == .both(main: .back))
+
+        var shared = CallCameraChoice(isOn: true, mode: .bothCameras)
+        conditions.isSharingScreen = true
+        #expect(!shared.narrow(for: CallCameraPolicy.plan(shared, conditions).bothBlock), "a share keeps the wish")
+    }
+
+    @Test func aFlipAfterASwapWhileBothAreStoppedGoesFromTheCameraThatRuns() {
+        let blocks: [(inout CallCameraConditions) -> Void] = [
+            { $0.isSharingScreen = true }, { $0.isSleepModeOn = true },
+        ]
+        for block in blocks {
+            var conditions = Self.cool
+            var choice = CallCameraChoice(isOn: true, mode: .bothCameras)
+            choice.swapMain()
+            block(&conditions)
+            #expect(CallCameraPolicy.plan(choice, conditions).mode == .single(.front))
+            choice.flip(CallCameraPolicy.plan(choice, conditions).bothBlock)
+            #expect(CallCameraPolicy.plan(choice, conditions).mode == .single(.back))
+        }
     }
 
     @Test func theBlockIsReportedWhileOneCameraOrNoneRuns() {
@@ -116,38 +149,40 @@ struct CallCameraPlanTests {
         #expect(off.bothBlock == .unsupported)
     }
 
-    @Test func theBackCameraIsNeverAskedForAlone() {
-        #expect(CallCameraChoice(isOn: true, mode: .single(.back)).mode == .both(main: .back))
+    @Test func theBackCameraAloneRunsAlone() {
         for isOn in [true, false] {
             let plan = Self.plan(.single(.back), isOn: isOn)
-            #expect(plan.mode == (isOn ? .both(main: .back) : nil))
+            #expect(plan.mode == (isOn ? .single(.back) : nil))
         }
     }
 
     @Test func theFlipGoesFromTheFrontCameraToBothAndFromBothBackToTheFrontCamera() {
         var choice = CallCameraChoice(isOn: true)
-        choice.flip()
+        choice.flip(nil)
         #expect(choice.mode == .both(main: .back))
-        choice.flip()
+        choice.flip(nil)
         #expect(choice.mode == .single(.front))
         choice.swapMain()
         #expect(choice.mode == .single(.front), "one camera has none to trade places with")
-        choice.flip()
+        choice.flip(nil)
         choice.swapMain()
         #expect(choice.mode == .both(main: .front))
-        choice.flip()
+        choice.flip(nil)
         #expect(choice.mode == .single(.front), "from both, whichever is main")
+        var back = CallCameraChoice(isOn: true, mode: .single(.back))
+        back.flip(nil)
+        #expect(back.mode == .both(main: .back), "the back camera alone, once both can run again, brings both")
     }
 
-    @Test func givingUpBothGoesToTheFrontCameraAloneWhicheverIsMainAndChangesNothingElse() {
+    @Test func givingUpBothKeepsTheMainCameraAloneAndChangesNothingElse() {
         for main in [CallCameraLens.front, .back] {
             var choice = CallCameraChoice(isOn: true, mode: .both(main: main))
             choice.giveUpBoth()
-            #expect(choice == CallCameraChoice(isOn: true, mode: .single(.front)))
+            #expect(choice == CallCameraChoice(isOn: true, mode: .single(main)))
         }
         var off = CallCameraChoice(isOn: false, mode: .bothCameras)
         off.giveUpBoth()
-        #expect(off == CallCameraChoice(isOn: false, mode: .single(.front)))
+        #expect(off == CallCameraChoice(isOn: false, mode: .single(.back)))
         var front = CallCameraChoice(isOn: true)
         front.giveUpBoth()
         #expect(front == CallCameraChoice(isOn: true))
@@ -159,9 +194,9 @@ struct CallCameraPlanTests {
             block(&conditions)
             var choice = CallCameraChoice(isOn: true)
             #expect(CallCameraPolicy.plan(choice, conditions).mode == .single(.front))
-            choice.flip()
+            choice.flip(CallCameraPolicy.plan(choice, conditions).bothBlock)
             #expect(CallCameraPolicy.plan(choice, conditions).mode == .single(.back))
-            choice.flip()
+            choice.flip(CallCameraPolicy.plan(choice, conditions).bothBlock)
             #expect(CallCameraPolicy.plan(choice, conditions).mode == .single(.front))
         }
     }

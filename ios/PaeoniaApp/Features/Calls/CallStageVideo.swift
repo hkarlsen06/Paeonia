@@ -122,13 +122,14 @@ nonisolated extension CallSession {
             : lane == partnerCameras.main && shownLocalCameras.sendsBoth
     }
 
-    /// What the flip button does now, for VoiceOver: from the front camera to both, or to the back
-    /// camera alone while something stops both, and from the back camera back to the front one.
+    /// What the flip button does now, for VoiceOver: what runs after it (`CallCameraChoice.flip`), both cameras or
+    /// the one camera that runs while something stops both.
     var flipHint: LocalizedStringResource {
-        switch localCameras.plan.mode {
-        case .single(.front), nil: localCameras.plan.bothBlock == nil ? .callsFlipCameraToBoth : .callsFlipCameraToBack
-        case .single(.back), .both: .callsFlipCameraToFront
-        }
+        let block = localCameras.plan.bothBlock
+        var next = camera
+        next.flip(block)
+        if next.mode.isBoth, block == nil { return .callsFlipCameraToBoth }
+        return next.mode.main == .back ? .callsFlipCameraToBack : .callsFlipCameraToFront
     }
 
     /// The main picture of this person's cameras and of the partner's as each phone holds it, which is wide

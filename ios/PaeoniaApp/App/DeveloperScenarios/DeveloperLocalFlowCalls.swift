@@ -155,7 +155,7 @@
     }
 
     func flipCamera() {
-      center?.developerCameras { $0.camera.flip() }
+      center?.developerCameras { $0.camera.flip($0.localCameras.plan.bothBlock) }
       updateBackCamera()
     }
 
@@ -170,6 +170,7 @@
     func focusCamera(at _: CGPoint, in _: CGSize) -> Bool { true }
     func setBackCameraTorch(_ isOn: Bool) { center?.developerTorch(isOn) }
     func setSleepMode(_ isOn: Bool) { center?.developerSleepMode(isOn) }
+    func wakeUpHere() { center?.developerWakeUpHere() }
     func setSleepTimer(_ timer: CallSleepTimer) { center?.developerSleepTimer(timer) }
     func partnerVoice() -> CallVoiceSample? { stills.partnerVoice() }
 
@@ -209,6 +210,10 @@
 
     func dismissCameraOffSuggestion() {
       center?.session?.cameraOffSuggestion = nil
+    }
+
+    func dismissCameraNotice() {
+      center?.session?.cameraNotice = nil
     }
 
     /// Saves the call's photo through the app's own `keepPhoto`, so the flow's memories get it as a
@@ -466,12 +471,10 @@
     /// Sleep mode for the developer engines, on this phone alone. It stops your share and leaves the
     /// cameras as they are, as both phones do in a real call.
     func developerSleepMode(_ isOn: Bool) {
-      guard var sleep = session?.sleep, sleep.isOn != isOn else { return }
-      sleep.set(isOn: isOn, endsAt: nil)
+      guard var sleep = session?.sleep else { return }
+      let changed = sleep.choose(isOn: isOn)
       session?.sleep = sleep
-      if isOn {
-        session?.screenShare = .off
-      }
+      if changed, isOn { session?.screenShare = .off }
     }
 
     /// Turns Robin's screen for the developer engines, which have no feed to turn its frames, so its shape
@@ -482,6 +485,8 @@
       session.partnerScreenAspectRatio = session.partnerScreenAspectRatio.map { 1 / $0 }
       self.session = session
     }
+
+    func developerWakeUpHere() { session?.sleep.wakeUpHere() }
 
     func developerSleepTimer(_ timer: CallSleepTimer) {
       guard var sleep = session?.sleep, sleep.isOn else { return }
