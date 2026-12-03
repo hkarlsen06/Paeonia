@@ -132,6 +132,11 @@ final class CallScreenCapture {
         }
     }
 
+    func holdChanged() {
+        guard phase.hasStream else { return }
+        frames.holdChanged()
+    }
+
     fileprivate func sidewaysChanged(_ sideways: CallShareSideways) {
         guard phase.hasStream else { return }
         onSideways?(sideways)
@@ -204,6 +209,8 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
     private static let pixelFormat = Atomic<OSType>(0)
     /// The last sideways reported to `capture`, so only a change goes to the main thread.
     private let sideways = Mutex(CallShareSideways())
+    /// The last picture was an upright one that ScreenCaptureKit left unturned, so how the phone lies decides.
+    private let lastIsUnturned = Atomic(false)
 
     init(source: LKRTCVideoSource) {
         gate = CallFrameGate(
@@ -215,6 +222,7 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
             return CallScreenAudio.shared.play(sampleBuffer)
         }
         guard type == .screen, let picture = Self.picture(from: sampleBuffer) else { return }
+        lastIsUnturned.store(picture.isUnturned, ordering: .relaxed)
         report(picture.sideways)
         Self.picturesCaptured.add(1, ordering: .relaxed)
         if Self.pixelFormat.load(ordering: .relaxed) == 0 {
@@ -226,6 +234,13 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
     /// A new share starts with none, so its first sideways frame reports.
     func forgetSideways() {
         sideways.withLock { $0 = CallShareSideways() }
+        lastIsUnturned.store(false, ordering: .relaxed)
+    }
+
+    /// How the phone lies changed. A still screen sends no new picture, so the partner hears it from here.
+    func holdChanged() {
+        guard lastIsUnturned.load(ordering: .relaxed) else { return }
+        report(Self.sideways(isUpright: true))
     }
 
     private func report(_ new: CallShareSideways) {
@@ -261,6 +276,7 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
         let buffer: LKRTCCVPixelBuffer
         let rotation: LKRTCVideoRotation
         let sideways: CallShareSideways
+        var isUnturned = false
     }
 
     /// Frames that only say the screen did not change carry no picture.
@@ -283,10 +299,13 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
         // drawn sideways from a person lying on their side with an upright one, so the partner decides, unless the
         // face says (`CallShareSideways`). A frame already in the screen's turned shape needs no turn.
         let isUpright = CVPixelBufferGetHeight(pixelBuffer) > CVPixelBufferGetWidth(pixelBuffer)
-        let sideways = isUpright
+        return Picture(buffer: picture, rotation: ._0, sideways: sideways(isUpright: isUpright), isUnturned: isUpright)
+    }
+
+    private static func sideways(isUpright: Bool) -> CallShareSideways {
+        isUpright
             ? CallShareSideways(turn: CallHoldSensor.screenHold.turn, isFaces: CallHoldSensor.screenHoldIsFaces)
             : CallShareSideways()
-        return Picture(buffer: picture, rotation: ._0, sideways: sideways)
     }
 
     /// Logs, under `CallStats` at a level a phone keeps, each change in what ScreenCaptureKit attaches
@@ -370,6 +389,8 @@ final class CallScreenCapture {
     init(source _: LKRTCVideoSource) {}
 
     func setMaxFramesPerSecond(_: Int) {}
+
+    func holdChanged() {}
 
     func start() {
         onShareChange?(.failed)

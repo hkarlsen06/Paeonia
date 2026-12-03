@@ -48,6 +48,11 @@ final class CallScreenMedia {
         capture.stop()
     }
 
+    /// How the phone lies changed, which a shared screen that stays still must tell the partner too.
+    func holdChanged() {
+        capture.holdChanged()
+    }
+
     func limit(to limits: CallVideoLimits) {
         capture.setMaxFramesPerSecond(limits.maxFramesPerSecond)
         if let transceiver {

@@ -748,6 +748,7 @@ extension CallMediaSession {
         self.held = held
         turnedChanged()
         shapeFrontCamera()
+        screen.holdChanged()
     }
 
     /// The main camera's hold changed, which the partner's screen shapes its strip by

@@ -31,15 +31,13 @@ nonisolated enum CallFrameShape {
         return width / height
     }
 
-    /// Puts the camera's crop back to its whole sensor ahead of a start, on LiveKit's capture session queue. A
-    /// start sets the capturer's output to the format's whole size, and AVFoundation throws when that doesn't
-    /// match the crop, which ended the app at the first flip to both cameras (2026-12-03).
-    static func uncrop(_ device: AVCaptureDevice) {
-        nonisolated(unsafe) let device = device
-        LKRTCDispatcher.dispatchAsync(on: .typeCaptureSession) { @Sendable in
-            guard let whole = device.activeFormat.supportedDynamicAspectRatios.first else { return }
-            _ = crop(device, to: whole)
-        }
+    /// Puts the camera's crop back to its whole sensor ahead of a start, on LiveKit's capture session queue, and
+    /// says whether it is back. A start sets the capturer's output to the format's whole size, and AVFoundation
+    /// throws when that doesn't match the crop, which ended the app at the first flip to both cameras (2026-12-03).
+    static func uncrop(_ device: AVCaptureDevice) -> Bool {
+        guard let whole = device.activeFormat.supportedDynamicAspectRatios.first else { return true }
+        _ = crop(device, to: whole)
+        return device.dynamicAspectRatio == whole
     }
 
     /// Crops `device` to `ratio`, unless it has it, and waits for the crop to take, at most a second, so

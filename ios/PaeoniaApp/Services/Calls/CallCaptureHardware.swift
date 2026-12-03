@@ -79,33 +79,55 @@ final class CallLiveCapture: CallCaptureHardware {
         }
         guard let (device, format) = found else { return nil }
         let (capturer, frames) = trace.step("get the capturer", " of the \(lane) lane") { CallCapturers.capturer(lane) }
-        CallFrameShape.uncrop(device)
         let askedAt = CACurrentMediaTime()
         // Its faces say how the person looks at the screen (`CallFaceCamera`).
         nonisolated(unsafe) let faceCamera = capture.lens == .front ? device : nil
+        let faceRun = faceCamera == nil ? nil : CallFaceCamera.shared.begin()
         let start = frames.bind(
             source: sources[lane], lens: capture.lens, device: device, session: capturer.captureSession,
             onFirstFrame: firstFrame
         )
-        capturer.startCapture(
-            with: device,
-            format: format,
-            fps: CallCameras.frameRate(fps, in: format),
-            completionHandler: { @Sendable error in
-                let took = CallCameraTrace.milliseconds(CACurrentMediaTime() - askedAt)
-                CallCameraTrace.note("the \(capture.lens) camera's capture session started \(took) after it was asked")
-                frames.withRun { $0.startEnded(start) }
-                frames.updateConnection()
-                let failed = error != nil
-                if !failed, let faceCamera {
-                    CallFaceCamera.shared.attach(to: capturer.captureSession, device: faceCamera)
-                }
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated { ended(start, failed) }
-                }
+        nonisolated(unsafe) let (starting, camera, cameraFormat) = (capturer, device, format)
+        let frameRate = CallCameras.frameRate(fps, in: format)
+        let lens = capture.lens
+        // A start with the sensor still cropped ends the app (`CallFrameShape.uncrop`), so a crop that won't go
+        // fails the start instead.
+        LKRTCDispatcher.dispatchAsync(on: .typeCaptureSession) { @Sendable in
+            guard CallFrameShape.uncrop(camera) else {
+                return Self.keptCrop(lens, start, frames, ended)
             }
-        )
+            starting.startCapture(
+                with: camera,
+                format: cameraFormat,
+                fps: frameRate,
+                completionHandler: { @Sendable error in
+                    let took = CallCameraTrace.milliseconds(CACurrentMediaTime() - askedAt)
+                    CallCameraTrace.note("the \(lens) camera's capture session started \(took) after it was asked")
+                    frames.withRun { $0.startEnded(start) }
+                    frames.updateConnection()
+                    let failed = error != nil
+                    if !failed, let faceCamera, let faceRun {
+                        CallFaceCamera.shared.attach(to: starting.captureSession, device: faceCamera, run: faceRun)
+                    }
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated { ended(start, failed) }
+                    }
+                }
+            )
+        }
         return (start, device)
+    }
+
+    /// A camera whose crop wouldn't go back fails its start, which a start with the crop would end the app in.
+    private nonisolated static func keptCrop(
+        _ lens: CallCameraLens, _ start: Int, _ frames: CallCameraFrames,
+        _ ended: @escaping @MainActor @Sendable (_ start: Int, _ failed: Bool) -> Void
+    ) {
+        CallCameraTrace.note("the \(lens) camera kept its crop, so it didn't start")
+        frames.withRun { $0.startEnded(start) }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { ended(start, true) }
+        }
     }
 
     func stop(_ lane: CallCameraLane) {

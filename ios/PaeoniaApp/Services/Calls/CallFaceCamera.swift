@@ -7,26 +7,44 @@ import QuartzCore
 /// metadata output on the call's capture session, connected to the front camera's metadata port after each of its
 /// starts, because a start replaces the camera's input and its connections go with it, and LiveKit adds inputs with no
 /// connections on either kind of session (face probe, 2026-12-03). The camera reports 30 times a second while it sees
-/// a face and not at all while it sees none. Each start is a run of its own, and a report counts only while its run
-/// is the live one, so a report still on its way after a stop can't turn the call.
+/// a face and not at all while it sees none. Each start is a run of its own (`begin`), and a report counts only when
+/// it came through that run's connection while the run is live, so neither a report on its way after a stop nor a
+/// start that ends after a stop can turn the call.
 nonisolated final class CallFaceCamera: NSObject, AVCaptureMetadataOutputObjectsDelegate, @unchecked Sendable {
     static let shared = CallFaceCamera()
 
     private static let queue = DispatchQueue(label: "no.paeonia.calls.faces", qos: .userInitiated)
     private static let logInterval: CFTimeInterval = 2
     private let output = AVCaptureMetadataOutput()
-    /// The run whose reports count, nil while the front camera is stopped, and the last run started.
-    private let runs = OSAllocatedUnfairLock(initialState: (live: Int?.none, last: 0))
+    private let runs = OSAllocatedUnfairLock(initialState: Runs())
+
+    private struct Runs {
+        /// The run whose reports count, nil while the front camera is stopped.
+        var live: Int?
+        var last = 0
+        /// The connection the faces come through, and the run that made it.
+        var connection: ObjectIdentifier?
+        var connectionRun: Int?
+    }
+
+    /// A start of the front camera: its run, which `attach` and the reports carry.
+    func begin() -> Int {
+        runs.withLock {
+            $0.last += 1
+            $0.live = $0.last
+            return $0.last
+        }
+    }
     /// Touched only on `queue`.
     private var lastLogAt: CFTimeInterval = 0
 
-    /// Connects the faces of `device`, the front camera that just started on `session`, on LiveKit's capture session
-    /// queue behind the start.
-    func attach(to session: AVCaptureSession, device: AVCaptureDevice) {
+    /// Connects the faces of `device`, the front camera that just started on `session` as `run`, on LiveKit's capture
+    /// session queue behind the start, unless the camera stopped since.
+    func attach(to session: AVCaptureSession, device: AVCaptureDevice, run: Int) {
         nonisolated(unsafe) let (session, device) = (session, device)
-        runs.withLock { $0.last += 1; $0.live = $0.last }
         LKRTCDispatcher.dispatchAsync(on: .typeCaptureSession) { @Sendable in
-            self.connect(session, device)
+            guard self.runs.withLock({ $0.live == run }) else { return }
+            self.connect(session, device, run: run)
         }
     }
 
@@ -35,12 +53,16 @@ nonisolated final class CallFaceCamera: NSObject, AVCaptureMetadataOutputObjects
         runs.withLock { $0.live = nil }
     }
 
-    private func connect(_ session: AVCaptureSession, _ device: AVCaptureDevice) {
+    private func connect(_ session: AVCaptureSession, _ device: AVCaptureDevice, run: Int) {
         guard let input = session.inputs.lazy.compactMap({ $0 as? AVCaptureDeviceInput }).first(where: {
             $0.device === device
         }) else { return }
         let ports = input.ports(for: .metadataObject, sourceDeviceType: device.deviceType, sourceDevicePosition: .front)
-        if output.connections.contains(where: { $0.inputPorts.contains { ports.contains($0) } }) { return }
+        if let connection = output.connections.first(where: { $0.inputPorts.contains { ports.contains($0) } }) {
+            let id = ObjectIdentifier(connection)
+            runs.withLock { ($0.connection, $0.connectionRun) = (id, run) }
+            return
+        }
         session.beginConfiguration()
         defer {
             session.commitConfiguration()
@@ -50,24 +72,28 @@ nonisolated final class CallFaceCamera: NSObject, AVCaptureMetadataOutputObjects
             }
             CallCameraTrace.note("faces \(output.metadataObjectTypes.contains(.face) ? "connected" : "unavailable")")
         }
-        connect(session, ports.first)
+        connect(session, ports.first, run: run)
     }
 
-    private func connect(_ session: AVCaptureSession, _ port: AVCaptureInput.Port?) {
+    private func connect(_ session: AVCaptureSession, _ port: AVCaptureInput.Port?, run: Int) {
         if !session.outputs.contains(output) { session.addOutputWithNoConnections(output) }
         for connection in output.connections {
             session.removeConnection(connection)
         }
         guard let port else { return }
         let connection = AVCaptureConnection(inputPorts: [port], output: output)
-        if session.canAddConnection(connection) { session.addConnection(connection) }
+        guard session.canAddConnection(connection) else { return }
+        session.addConnection(connection)
+        let id = ObjectIdentifier(connection)
+        runs.withLock { ($0.connection, $0.connectionRun) = (id, run) }
     }
 
     func metadataOutput(
         _ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection
     ) {
         let faces = objects.compactMap { $0 as? AVMetadataFaceObject }.filter(\.hasRollAngle)
-        guard let run = runs.withLock(\.live),
+        let from = ObjectIdentifier(connection)
+        guard let run = runs.withLock({ $0.connection == from && $0.connectionRun == $0.live ? $0.live : nil }),
               let roll = CallFaceHold.roll(ofLargest: faces.map { ($0.bounds, Double($0.rollAngle)) }) else { return }
         let now = CACurrentMediaTime()
         let logs = now - lastLogAt >= Self.logInterval
