@@ -2,7 +2,7 @@
 
 A script for the recording sent with the 1.0 submission. Apple often asks new developers for one under guideline 2.1. Their request usually asks for a recording on a physical iPhone that starts at launch and shows the typical flow: sign-up, sign-in, paid content, user content, permission prompts, reporting and account deletion.
 
-The recording also shows what a reviewer cannot test alone: a call and the drawing widget between two paired phones. The review notes (`ios/Scripts/app-review-notes.txt`) say these need two accounts on two devices.
+The recording also shows what a reviewer cannot test alone: a call and the drawing widget between two paired phones. The review notes (`ios/app-store/metadata/review-information.json`) say these need two accounts on two devices.
 
 Phone A records. Phone B is the partner and stays off camera.
 
@@ -121,6 +121,6 @@ Stop recording.
 
 - Trim the end, but keep the Home Screen at the start.
 - Export as MP4 and keep the file small enough to upload. Compress it rather than sending a link.
-- In App Store Connect, attach the video under App Review Information and paste the review notes printed by `bun run review-codes:mint`.
+- In App Store Connect, attach the video under App Review Information.
 - If Apple asks for the recording after submission, reply to the request with the same file and answers, then press Resubmit.
 - Record again if a screen in the script changes before submission.
