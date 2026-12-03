@@ -251,6 +251,8 @@ export const callQualityReport = v.object({
     "could_not_connect",
     "microphone_denied",
     "not_partner",
+    "too_many_calls",
+    "relay_unavailable",
     "other",
   ),
   answered: v.boolean(),

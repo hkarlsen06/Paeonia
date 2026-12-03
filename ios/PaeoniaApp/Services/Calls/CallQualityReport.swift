@@ -15,6 +15,8 @@ nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
         case couldNotConnect = "could_not_connect"
         case microphoneDenied = "microphone_denied"
         case notPartner = "not_partner"
+        case tooManyCalls = "too_many_calls"
+        case relayUnavailable = "relay_unavailable"
         case other
 
         init(_ reason: CallEndReason) {
@@ -35,6 +37,8 @@ nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
             case .couldNotConnect: .couldNotConnect
             case .microphoneDenied: .microphoneDenied
             case .notPartner: .notPartner
+            case .tooManyCalls: .tooManyCalls
+            case .relayUnavailable: .relayUnavailable
             case .other: .other
             }
         }

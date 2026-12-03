@@ -6643,6 +6643,42 @@
         }
       }
     },
+    "calls.failed.relayUnavailable" : {
+      "comment" : "Shown on the call screen when the person has paused location sharing, so the call must go through Paeonia's relay to hide their address, and the relay is down.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While your location is paused, calls go through Paeonia, and that isn't working right now. Try again later."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mens posisjonen din er satt på pause, går samtaler gjennom Paeonia, og det virker ikke akkurat nå. Prøv igjen senere."
+          }
+        }
+      }
+    },
+    "calls.failed.tooManyCalls" : {
+      "comment" : "Shown on the call screen when the server refuses a call because the person started many calls in the last hour.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You've called many times in a short while. Try again in a few minutes."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du har ringt mange ganger på kort tid. Prøv igjen om noen minutter."
+          }
+        }
+      }
+    },
     "calls.flashlight" : {
       "comment" : "VoiceOver label of the call screen button that turns the back camera's flashlight on or off during a video call.",
       "extractionState" : "manual",

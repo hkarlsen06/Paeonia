@@ -272,6 +272,11 @@ nonisolated enum CallFailure: Equatable, Sendable {
     case microphoneDenied
     /// A call back from Recents or Siri to someone who is no longer the partner.
     case notPartner
+    /// The server refused another call so soon after many others.
+    case tooManyCalls
+    /// The person paused location sharing, so the call must go through the relay, and the relay
+    /// is out.
+    case relayUnavailable
     /// Any other error. The copy says something went wrong and to try again.
     case other
 }

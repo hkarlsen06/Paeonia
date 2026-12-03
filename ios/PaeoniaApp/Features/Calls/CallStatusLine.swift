@@ -45,6 +45,7 @@ struct CallStatusLine: View {
         }
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     static func text(for reason: CallEndReason) -> LocalizedStringResource {
         switch reason {
         case .hungUp: .callsEndedHungUp
@@ -66,6 +67,8 @@ struct CallStatusLine: View {
         case .couldNotConnect: .callsFailedCouldNotConnect
         case .microphoneDenied: .callsFailedMicrophone
         case .notPartner: .callsFailedNotPartner
+        case .tooManyCalls: .callsFailedTooManyCalls
+        case .relayUnavailable: .callsFailedRelayUnavailable
         case .other: .callsFailedOther
         }
     }

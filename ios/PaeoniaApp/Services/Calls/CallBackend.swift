@@ -150,6 +150,11 @@ nonisolated struct CallIceServers: Decodable, Sendable {
 /// The server functions a call uses (`backend/convex/calls.ts`).
 nonisolated struct CallBackend: Sendable {
     static let notRingingCode = "P0002"
+    /// Too many calls started in a short time (`callRing` and `callJoin` in `lib/rateLimits.ts`).
+    static let tooManyCallsCode = "53300"
+    /// No relay for a person who must relay, because Cloudflare failed or the call used up its relay
+    /// credentials (`get_call_ice_servers`).
+    static let relayUnavailableCode = "P0003"
 
     private func client() throws -> PaeoniaConvexClient {
         try PaeoniaConvexClientProvider.shared.client()
@@ -348,7 +353,13 @@ nonisolated extension CallBackend {
 nonisolated extension CallFailure {
     /// What a failed server call means for the call, per `PaeoniaFailure`.
     init(_ error: any Error) {
-        self = PaeoniaFailure(error) == .offline ? .offline : .other
+        if CallBackend.isServerError(error, code: CallBackend.tooManyCallsCode) {
+            self = .tooManyCalls
+        } else if CallBackend.isServerError(error, code: CallBackend.relayUnavailableCode) {
+            self = .relayUnavailable
+        } else {
+            self = PaeoniaFailure(error) == .offline ? .offline : .other
+        }
     }
 }
 
