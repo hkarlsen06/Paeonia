@@ -99,6 +99,9 @@ final class PaeoniaAppUITests: XCTestCase {
         drawAndSend(app)
         let landedContinue = app.buttons["inviterSetup.landed.continue"]
         XCTAssertTrue(landedContinue.waitForExistence(timeout: 5))
+        // It turns on once the drawing has landed.
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: landedContinue)
+        XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 5), .completed)
         landedContinue.tap()
 
         skipTheWidgetAndAnswerTheFirstQuestion(app)
