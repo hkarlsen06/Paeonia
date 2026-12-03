@@ -665,7 +665,9 @@ extension CallScreen {
 
     /// The notices, each at its piece, laid out in a width that never depends on where they go.
     private func notices(_ chrome: CallOverlayChrome) -> some View {
-        let width = min(turn.asSeen(displaySize).width - 2 * CallHiddenCorners.edge, PaeoniaSpacing.focusedContentWidth)
+        // The display measures zero before its first layout.
+        let width = max(
+            min(turn.asSeen(displaySize).width - 2 * CallHiddenCorners.edge, PaeoniaSpacing.focusedContentWidth), 0)
         let rects = chrome.pieces.filter { if case .notice = $0.part { true } else { false } }.map(\.rect)
         let block = rects.first.map { first in rects.reduce(first) { $0.union($1) } }
             ?? CGRect(x: turn.asSeen(displaySize).width / 2, y: turn.asSeen(displaySize).height, width: 0, height: 0)
