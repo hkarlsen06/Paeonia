@@ -38,7 +38,7 @@ struct ThreadChatCallRow: View {
         VStack(spacing: PaeoniaSpacing.space8) {
             header(for: call, prominent: isMissedFromPartner)
             if isFromPartnerUnanswered {
-                CallBackButton()
+                CallBackButton(video: call.isVideo)
             }
         }
     }

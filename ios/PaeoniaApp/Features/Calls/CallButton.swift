@@ -159,17 +159,18 @@ private struct NightMenu {
 }
 
 /// "Call back" under a missed call in "Just us". It goes through the same start path as the
-/// phone buttons, night check included.
+/// phone buttons, night check included, and starts video after a missed video call.
 struct CallBackButton: View {
+    let video: Bool
     @Environment(CallStarter.self) private var starter: CallStarter?
     @Environment(\.threadChatContext) private var context
 
     var body: some View {
         if let starter, context.isAvailable {
             Button {
-                starter.start(partnerName: context.participants.partnerName)
+                starter.start(partnerName: context.participants.partnerName, video: video)
             } label: {
-                Label(.callsCallBack, systemImage: "phone.fill")
+                Label(.callsCallBack, systemImage: video ? "video.fill" : "phone.fill")
             }
             .buttonStyle(PaeoniaGlassPillButtonStyle())
             .accessibilityLabel(Text(.callsCallBackAccessibilityLabel(context.participants.partnerName)))
