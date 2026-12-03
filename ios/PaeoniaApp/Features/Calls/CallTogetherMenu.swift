@@ -7,7 +7,7 @@ nonisolated enum CallTogetherChoice: CaseIterable, Sendable {
     case drawing
     case game
     case memory
-    /// For VoiceOver and Switch Control, which can't double-tap the partner.
+    /// The only way to send a heart in a call.
     case heart
 
     var title: LocalizedStringResource {

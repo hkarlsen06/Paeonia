@@ -4,15 +4,16 @@ import SwiftUI
 /// local time, and the controls. During video one of up to three videos fills the screen, the partner's camera, their
 /// shared screen or your own, and the others are previews in a corner you drag them to (`CallStageView`). A tap on a
 /// preview makes it the big one. A swipe down, or the chevron, shrinks the call to the bubble, or to the ring pill
-/// while the partner's call rings inside the app. The message button at the top right shrinks the call to its bubble
-/// and slides "Just us" in over the app, as a tap on the partner's message notice does. Together, in the row at the
-/// bottom, opens a menu of things to do together (`callTogetherMenu`). What the partner just did and the call's own
-/// news show above the controls (`CallNotices`), because the partner's avatar and the app's banners are under the call.
-/// Where the partner is shows as a pill (`CallPlacePill`), under the name, or in a video call under those notices,
-/// where it stays while the controls hide. During video the controls fade out after a few seconds without a touch, so
-/// nothing covers the video, and a tap brings them back. A tap hides them at once too, and a second brings them back,
-/// except on the person's own back camera, where it focuses. What stays while the rest hides, the photo button, the
-/// zoom slider, the previews and the pill, falls to the corners and the bottom edge. One model lays out everything
+/// while the partner's call rings inside the app. Open Just us, in the ••• menu at the top right, shrinks the call to
+/// its bubble and slides "Just us" in over the app, as a tap on the partner's message notice does. Together, in the row
+/// at the bottom, opens a menu of things to do together (`callTogetherMenu`). What the partner just did and the call's
+/// own news show above the controls (`CallNotices`), because the partner's avatar and the app's banners are under the
+/// call. Where the partner is shows in the line with the call's time under the name (`CallTitlePlace`), and while a
+/// video call's controls hide, as a pill on the bottom edge (`CallPlacePill`). During video the controls fade out
+/// after a few seconds without a touch, so nothing covers the video, and a tap brings them back. A tap hides them at
+/// once too, and a second brings them back, except on the person's own back camera, where it focuses. What stays
+/// while the rest hides, the photo button, the zoom slider, the previews and the pill, falls to the corners and the
+/// bottom edge. One model lays out everything
 /// over the videos, shown or hidden, and the previews rest clear of it (`CallOverlayChrome`). The previews tuck away
 /// at the side they are pushed over, and their tab brings them back.
 /// While the person's own camera fills the screen alone, the controls never hide, because a tap there focuses.
@@ -22,7 +23,7 @@ import SwiftUI
 /// person's own camera has a row above the call's buttons, with the flip button at its end and, with the back camera on,
 /// the flashlight and a zoom slider (`CallCameraControls`). A
 /// pinch on the person's own camera zooms too. A double-tap on the person's own camera while it fills the screen flips
-/// it, and one on the partner sends a heart (`CallDoubleTap`, `CallHeartPulse`). A phone held on its side turns the
+/// it (`CallDoubleTap`). A phone held on its side turns the
 /// videos and the symbols the way it is held, while the screen stays upright (`CallTurn`), and the top bar moves to the
 /// edge that is the top to the person (`CallTurnedHUD`). Each photo of the call flashes the screen white and taps the
 /// phone, like a camera's shutter. In sleep mode the dark sleep screen covers all of it while the call is under
@@ -298,7 +299,7 @@ struct CallScreen: View {
         .contentShape(.rect)
         // Hides with the controls, as in full-screen video, so the photo button's corner is clear.
         .statusBarHidden(!makesRoomForControls)
-        .gesture(SpatialTapGesture().onEnded { screenTapped(at: $0.location) })
+        .gesture(TapGesture().onEnded { screenTapped() })
         .callSleepScreen(
             session: session, engine: center.engine, partnerName: participants.partnerName,
             partnerTimeZone: center.partnerTimeZone, minimize: shrink)
@@ -737,26 +738,22 @@ extension CallScreen {
 // MARK: - Double-tap
 
 extension CallScreen {
-    /// A double-tap flips the person's camera while it sends (the developer, 2026-12-03). A single tap shows or
-    /// hides the controls once a second tap can no longer come, so a double-tap leaves them as they were.
-    private func screenTapped(at location: CGPoint) {
-        tapped(at: location, toggles: true)
+    /// A tap off the person's own big camera shows or hides the controls at once. Only a double-tap on that camera
+    /// flips it, so two quick taps on the partner never turn the back camera on (the developer, 2026-12-03).
+    private func screenTapped() {
+        pendingToggle?.cancel()
+        pendingToggle = nil
+        toggleHUD()
     }
 
     /// A tap on the person's own big camera focuses it there at once, and the controls stay. One the camera can't
-    /// focus, such as the front camera's, is a tap anywhere else while something else shares the screen. With the
-    /// camera alone on the screen there is no anywhere else, so the controls stay.
+    /// focus, such as the front camera's, shows or hides the controls while something else shares the screen, once
+    /// a second tap can no longer come, so a double-tap that flips leaves them as they were. With the camera alone
+    /// on the screen there is nothing else to show, so the controls stay.
     private func cameraTapped(at location: CGPoint, focused: Bool) {
-        tapped(at: location, toggles: !focused && !stage.isAlone(.local))
-    }
-
-    private func tapped(at location: CGPoint, toggles: Bool) {
+        let toggles = !focused && !stage.isAlone(.local)
         pendingToggle?.cancel()
         pendingToggle = nil
-        guard hasCameraRow else {
-            if toggles { toggleHUD() }
-            return
-        }
         if doubleTap.isSecondTap(at: location) {
             center.engine.flipCamera()
             return

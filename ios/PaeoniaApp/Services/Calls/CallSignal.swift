@@ -41,7 +41,7 @@ nonisolated struct CallSignal: Equatable, Sendable {
         /// The sender took a photo of this phone's video, or a screenshot while this phone's shared
         /// screen showed on theirs. The capture names the message's type.
         case capture(CallCapture)
-        /// The sender double-tapped this person, or sent a heart from Together. Each phone sends at
+        /// The sender sent a heart from Together. Each phone sends at
         /// most 3 a second and plays at most 3 a second (`CallHeartRate`).
         case heart
         /// The sender opened something to do together during the call (`CallTogether`).

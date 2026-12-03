@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// The pill that says where the partner is, on the call: under the bubble, under the face in a voice
-/// call, above the controls in a video call, and in the partner's picture while either phone sends both
-/// cameras. A tap on a place goes there, and the call shrinks to its
-/// bubble, or opens the call screen while the partner has it open.
+/// The pill that says where the partner is, on the call: under the bubble, on the ready-to-call screen, and on the
+/// bottom edge of a video call while its controls hide. While they show, the place is in the line with the call's
+/// time (`CallTitlePlace`). A tap on a place goes there, and the call shrinks to its bubble, or opens the call screen
+/// while the partner has it open.
 struct CallPlacePill: View {
     let content: PresencePlacePill.Content
     let open: (AppPlace) -> Void

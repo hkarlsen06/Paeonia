@@ -5,7 +5,7 @@ import ThinkingOrbsKit
 /// screen while no video fills it. The photo and the name grow out of the ring pill (`callMorph`).
 /// The call covers the partner's avatar, so where they are shows in the line with the call's timer
 /// (`CallTitlePlace`), in the name's block rather than as a pill of its own beside the previews.
-/// A double-tap on the face sends the partner a heart, which pulses over it (`CallHeartPulse`).
+/// A heart pulses over the face (`CallHeartPulse`).
 /// While the call is under way a ring around the face grows with the partner's voice (`CallVoiceRing`).
 struct CallIdentity: View {
     let engine: any CallEngineActions

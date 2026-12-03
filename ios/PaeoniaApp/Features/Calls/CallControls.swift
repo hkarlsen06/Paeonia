@@ -76,8 +76,8 @@ struct CallControls: View {
 
 /// Answer and decline on the call screen, for the partner's call while it rings inside the app.
 /// Answer keeps this person's camera off, and a second green button, "Answer with video", turns it
-/// on. Message sits above Decline, as in FaceTime, and declines with a message
-/// for "Just us": one of two ready-made ones, or one the person writes.
+/// on. Message sits beside Decline and declines with a message for "Just us": one of two ready-made
+/// ones, or one the person writes.
 struct CallAnswerControls: View {
     let engine: any CallEngineActions
     /// Declines and sends this message. Nil without a couple, and then Message does not show.
@@ -85,7 +85,7 @@ struct CallAnswerControls: View {
     var writeReply: () -> Void = {}
 
     var body: some View {
-        // One row of round buttons, as in the call: Decline, Message, Answer with video, Answer.
+        // One row of round buttons, as in the call: Decline, Message, Answer, Answer with video.
         HStack(alignment: .top, spacing: 0) {
             CallControlButton(
                 systemImage: "phone.down.fill", title: .callsControlDecline, fill: .paeoniaError,
@@ -110,7 +110,7 @@ struct CallAnswerControls: View {
     }
 }
 
-/// The Message button above Decline, and the messages it declines the call with.
+/// The Message button beside Decline, and the messages it declines the call with.
 private struct CallReplyMenu: View {
     @Environment(\.callTurn) private var turn
 
@@ -180,6 +180,8 @@ struct CallReplyWriter: ViewModifier {
                 } label: {
                     Text(.callsReplyWriteSend)
                 }
+                // A blank message would leave the call ringing and send nothing.
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button(role: .cancel) {} label: { Text(.commonCancel) }
             }
             .onChange(of: isPresented) { _, isWriting in
