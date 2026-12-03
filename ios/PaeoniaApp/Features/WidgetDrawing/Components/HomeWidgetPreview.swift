@@ -154,10 +154,9 @@ struct HomeWidgetCard: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("home.widgetDrawing")
         // Beside the card's button, not inside it, so a tap on the reaction does not open the drawing.
-        // On the drawing's bottom corner, above the line under it.
-        .overlay(alignment: Alignment(horizontal: .drawingTrailing, vertical: .drawingBottom)) {
+        // On the drawing's top leading corner, across from the photo button Home puts on the other one.
+        .overlay(alignment: .topLeading) {
             WidgetDrawingReactionControl(shownRevisionID: model.content.revisionID)
-                .padding(PaeoniaSpacing.space4)
         }
         // Before the first frame, so a saved drawing doesn't fade in over an empty canvas.
         .onAppear {
@@ -198,8 +197,6 @@ struct HomeWidgetCard: View {
         VStack(spacing: PaeoniaSpacing.space8) {
             drawingSurface
                 .shadow(color: PaeoniaTileTone.plain.shadow, radius: 18, x: 0, y: 10)
-                .alignmentGuide(.drawingTrailing) { $0[.trailing] }
-                .alignmentGuide(.drawingBottom) { $0[.bottom] }
                 .homeTilePicture()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             header
@@ -334,24 +331,6 @@ private extension HomeWidgetCard {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
-}
-
-private extension HorizontalAlignment {
-    enum DrawingTrailing: AlignmentID {
-        static func defaultValue(in context: ViewDimensions) -> CGFloat { context[.trailing] }
-    }
-
-    /// The drawing's trailing edge, which the reaction sits on.
-    static let drawingTrailing = HorizontalAlignment(DrawingTrailing.self)
-}
-
-private extension VerticalAlignment {
-    enum DrawingBottom: AlignmentID {
-        static func defaultValue(in context: ViewDimensions) -> CGFloat { context[.bottom] }
-    }
-
-    /// The drawing's bottom edge, which the reaction sits on.
-    static let drawingBottom = VerticalAlignment(DrawingBottom.self)
 }
 
 #if DEBUG
