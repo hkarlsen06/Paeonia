@@ -47,7 +47,7 @@ struct CallCallout: View {
             }
         }
         .fixedSize()
-        .glassEffect(.regular.interactive(), in: Self.glass)
+        .paeoniaGlassEffect(.regular.interactive(), in: Self.glass)
         .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
     }
 

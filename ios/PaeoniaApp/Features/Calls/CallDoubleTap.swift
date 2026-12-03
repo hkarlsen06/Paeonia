@@ -1,9 +1,7 @@
 import CoreGraphics
 
-/// Tells a double-tap from two single taps without making the first tap wait: each tap acts at once,
-/// and a second tap within `interval` and `distance` of the first also counts as a double-tap. A
-/// double-tap uses both taps up, so a third tap starts over. `SpatialTapGesture(count: 2)` would
-/// hold every single tap until the double-tap's time ran out.
+/// Tells a double-tap from two single taps: a second tap within `interval` and `distance` of the first counts as a
+/// double-tap. A double-tap uses both taps up, so a third tap starts over.
 nonisolated struct CallDoubleTap {
     static let interval: Duration = .milliseconds(300)
     static let distance: CGFloat = 40

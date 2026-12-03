@@ -19,7 +19,7 @@ struct CallPartnerTime: View {
             .foregroundStyle(.paeoniaTextSecondary)
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
-            .glassEffect(.regular, in: Capsule())
+            .paeoniaGlassEffect(.regular, in: Capsule())
         }
     }
 }

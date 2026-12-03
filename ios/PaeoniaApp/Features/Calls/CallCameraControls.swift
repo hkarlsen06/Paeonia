@@ -78,8 +78,6 @@ struct CallCameraControls: View {
         }
         .padding(.horizontal, alignsToCallButtons ? Self.inset(rowWidth: width) : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
-        // What stays over the video while the call's buttons hide drops its glass (`PaeoniaGlassMode`).
-        .environment(\.paeoniaGlassMode, showsButtons ? .glass : .plain)
         // The slider comes with the back camera's first frame, which can be while the controls hide.
         .animation(PaeoniaMotion.callOverlay, value: backCamera?.zoom != nil)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }

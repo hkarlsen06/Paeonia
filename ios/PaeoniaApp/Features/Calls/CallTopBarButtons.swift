@@ -27,57 +27,51 @@ struct CallTopBarButtons: View {
     var setMenuOpen: (Bool) -> Void = { _ in }
 
     @Environment(\.displayScale) private var displayScale
-    @Namespace private var glassNamespace
 
     private var takesOverPartnersShare: Bool {
         session.isPartnerSharingScreen && (session.screenShare == .off || session.screenShare == .failed)
     }
 
     var body: some View {
-        // The shutter's glass grows out of the menu's when the first video comes on.
-        GlassEffectContainer {
-            HStack(spacing: PaeoniaSpacing.space8) {
-                if let photo {
-                    Button {
-                        engine.takePhoto(photo, scale: displayScale)
-                    } label: {
-                        Image(systemName: "camera.shutter.button")
-                            .font(.system(size: 17, weight: .semibold))
-                            .callTurned()
-                    }
-                    .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
-                    // Alone over the video while the rest hides, without glass (`PaeoniaGlassMode`).
-                    .environment(\.paeoniaGlassMode, showsMenu ? .glass : .plain)
-                    .accessibilityLabel(Text(.callsTakePhoto))
-                    .accessibilityHint(Text(.callsTakePhotoHint(partnerName)))
-                    .glassEffectID("photo", in: glassNamespace)
-                    .offset(captureOffset)
-                    .accessibilityIdentifier("calls.takePhoto")
+        HStack(spacing: PaeoniaSpacing.space8) {
+            if let photo {
+                Button {
+                    engine.takePhoto(photo, scale: displayScale)
+                } label: {
+                    Image(systemName: "camera.shutter.button")
+                        .font(.system(size: 17, weight: .semibold))
+                        .callTurned()
                 }
-                // The menu doesn't fade like a button does, so it leaves, and the photo button keeps its place.
-                if showsMenu {
-                    moreMenu
-                        .transition(.opacity)
-                } else {
-                    Color.clear.frame(
-                        width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
-                }
+                .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+                .accessibilityLabel(Text(.callsTakePhoto))
+                .accessibilityHint(Text(.callsTakePhotoHint(partnerName)))
+                .offset(captureOffset)
+                .accessibilityIdentifier("calls.takePhoto")
+            }
+            // The menu doesn't fade like a button does, so it leaves, and the photo button keeps its place.
+            if showsMenu {
+                moreMenu
+                    .transition(.opacity)
+            } else {
+                Color.clear.frame(
+                    width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
             }
         }
     }
 
     private var moreMenu: some View {
-        // The glass circle only draws; the menu's UIKit button over it takes the taps and reads to VoiceOver.
+        // The circle only draws; the menu's UIKit button over it takes the taps and reads to VoiceOver.
         Button {} label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(session.isSharingScreen ? Color.paeoniaTextInverse : Color.paeoniaTextPrimary)
                 .callTurned()
+                .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+                .background {
+                    if session.isSharingScreen { Circle().fill(.white) }
+                }
         }
-        .buttonStyle(PaeoniaGlassCircleButtonStyle(
-            face: PaeoniaSpacing.compactButtonHeight,
-            glass: session.isSharingScreen ? .regular.tint(.white) : .regular))
-        .glassEffectID("more", in: glassNamespace)
+        .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .overlay {

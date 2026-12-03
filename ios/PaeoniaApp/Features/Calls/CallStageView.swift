@@ -508,7 +508,7 @@ struct CallFlipButton: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: face, height: face)
-                .glassEffect(.regular.interactive(), in: Circle())
+                .paeoniaGlassEffect(.regular.interactive(), in: Circle())
                 // A larger target than the circle, inside the preview's corner.
                 .padding(margin)
                 .contentShape(.rect)

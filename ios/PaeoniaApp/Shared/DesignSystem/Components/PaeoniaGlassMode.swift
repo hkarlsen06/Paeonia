@@ -1,13 +1,11 @@
 import SwiftUI
 
 /// How `paeoniaGlassEffect` draws. Liquid Glass samples and filters what is behind it each time the screen
-/// draws, which over live video is every frame, so a call's controls that stay over the video while the rest
-/// hides draw `.plain`, and controls that have faded out draw `.off`.
+/// draws, which over live video is every frame, so the call screen draws `.plain`.
 nonisolated enum PaeoniaGlassMode: Sendable {
     case glass
     /// A translucent dark fill in the glass's shape, which samples nothing.
     case plain
-    case off
 }
 
 extension EnvironmentValues {

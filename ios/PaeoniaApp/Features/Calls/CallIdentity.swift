@@ -17,7 +17,6 @@ struct CallIdentity: View {
     var openPlace: (AppPlace) -> Void = { _ in }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var doubleTap = CallDoubleTap()
 
     private static let avatarSize: CGFloat = 132
     /// The glow at its largest. It breathes between `glowScales`, which never go past 1.
@@ -82,11 +81,6 @@ struct CallIdentity: View {
             decoration.frame(width: Self.glowSize, height: Self.glowSize).accessibilityHidden(true)
         }
         .overlay { CallHeartPulse(count: session.heartPulses, size: Self.avatarSize * 0.6) }
-        // A single tap on the face does nothing, so the first tap waits for nothing.
-        .contentShape(Circle())
-        .gesture(SpatialTapGesture().onEnded { tap in
-            if doubleTap.isSecondTap(at: tap.location) { engine.sendHeart() }
-        })
         .callMorph(.photo, size: Self.avatarSize)
         // The frame holds the glow at its largest in every phase, so it never reaches the name
         // and the name stays put when the call connects.

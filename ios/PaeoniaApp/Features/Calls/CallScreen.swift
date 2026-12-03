@@ -91,6 +91,8 @@ struct CallScreen: View {
     /// is off meanwhile.
     @State private var isPinching = false
     @State private var doubleTap = CallDoubleTap()
+    /// A tap's toggle of the controls, waiting out a double-tap's second tap.
+    @State private var pendingToggle: Task<Void, Never>?
     @State private var isTogetherShown = false
     @State private var isMoreOpen = false
     /// Measured here, because the stage ignores the safe area and reads none of its own.
@@ -290,6 +292,9 @@ struct CallScreen: View {
                     .transition(.opacity)
             }
         }
+        // Every control draws a plain dark fill, never Liquid Glass (`PaeoniaGlassMode`): over live video glass
+        // redraws from the video's pixels every frame, and it morphed oddly as the controls hid.
+        .environment(\.paeoniaGlassMode, .plain)
         // Buttons and the callout win their own taps. While the controls are hidden they take
         // none, so the first tap only brings them back.
         .onGeometryChange(for: EdgeInsets.self, of: { $0.safeAreaInsets }, action: { safeArea = $0 })
@@ -617,20 +622,16 @@ extension CallScreen {
         GeometryReader { _ in
             if let choice = shownTurnChoice, let rect = chrome.rect(.turnButton) {
                 CallTurnButton(choice: choice, toggle: toggleTurn)
-                    .environment(\.paeoniaGlassMode, showsHUD ? .glass : .plain)
                     .modifier(CallChromePlacement(rect: rect, turn: turn, display: displaySize, turns: false))
             }
             if let choice = sharedScreenTurnChoice, let rect = chrome.rect(.sharedScreenTurnButton) {
                 CallTurnButton(choice: choice, sharedScreenOf: participants.partnerName) {
                     center.engine.turnSharedScreen()
                 }
-                .environment(\.paeoniaGlassMode, showsHUD ? .glass : .plain)
                 .modifier(CallChromePlacement(rect: rect, turn: turn, display: displaySize))
             }
             if let pill = hudPlacePill, let rect = chrome.rect(.pill) {
                 CallPlacePill(content: pill, open: openPlace)
-                    // It shows only over the video while the controls hide, so it never draws glass.
-                    .environment(\.paeoniaGlassMode, .plain)
                     .fixedSize()
                     .onGeometryChange(for: CGSize.self) { $0.size } action: { measured.pill = $0 }
                     .modifier(CallChromePlacement(
@@ -682,8 +683,6 @@ extension CallScreen {
                 let pulled = value.translation.width
                 if (edge == .leading ? pulled : -pulled) > PresenceTab.size.width * 1.5 { untuckPreviews() }
             })
-            // It stays over the video while the controls hide.
-            .environment(\.paeoniaGlassMode, showsHUD ? .glass : .plain)
             .modifier(CallChromePlacement(rect: rect, turn: turn, display: displaySize))
             .transition(.move(edge: edge == .leading ? .leading : .trailing).combined(with: .opacity))
     }
@@ -744,35 +743,35 @@ extension CallScreen {
 // MARK: - Double-tap
 
 extension CallScreen {
-    /// The first tap shows or hides the controls at once, so a single tap never waits. A second tap
-    /// close by toggles them back, so they end as they were, and does what a double-tap on the big
-    /// video does.
+    /// A double-tap flips the person's camera while it sends (the developer, 2026-12-03). A single tap shows or
+    /// hides the controls once a second tap can no longer come, so a double-tap leaves them as they were.
     private func screenTapped(at location: CGPoint) {
-        let isDouble = doubleTap.isSecondTap(at: location)
-        toggleHUD()
-        guard isDouble, let action = doubleTapAction else { return }
-        action()
+        tapped(at: location, toggles: true)
     }
 
-    /// A tap on the person's own big camera focuses it there, and the controls stay, so only a double-tap
-    /// does more. One the camera can't focus, such as the front camera's, is a tap anywhere else while
-    /// something else shares the screen. With the camera alone on the screen there is no anywhere else, so
-    /// the controls stay.
+    /// A tap on the person's own big camera focuses it there at once, and the controls stay. One the camera can't
+    /// focus, such as the front camera's, is a tap anywhere else while something else shares the screen. With the
+    /// camera alone on the screen there is no anywhere else, so the controls stay.
     private func cameraTapped(at location: CGPoint, focused: Bool) {
-        let isDouble = doubleTap.isSecondTap(at: location)
-        if !focused, !stage.isAlone(.local) { toggleHUD() }
-        guard isDouble else { return }
-        center.engine.flipCamera()
+        tapped(at: location, toggles: !focused && !stage.isAlone(.local))
     }
 
-    /// Sends a heart on the partner's video, and flips the person's own camera while it is the big
-    /// video. A double-tap on a preview would make every swap wait, and the partner's shared screen
-    /// grows and shrinks with each tap.
-    private var doubleTapAction: (() -> Void)? {
-        switch stage.main {
-        case .partner: { center.engine.sendHeart() }
-        case .local: { center.engine.flipCamera() }
-        case .partnerScreen, nil: nil
+    private func tapped(at location: CGPoint, toggles: Bool) {
+        pendingToggle?.cancel()
+        pendingToggle = nil
+        guard hasCameraRow else {
+            if toggles { toggleHUD() }
+            return
+        }
+        if doubleTap.isSecondTap(at: location) {
+            center.engine.flipCamera()
+            return
+        }
+        guard toggles else { return }
+        pendingToggle = Task {
+            try? await Task.sleep(for: CallDoubleTap.interval)
+            guard !Task.isCancelled else { return }
+            toggleHUD()
         }
     }
 }
