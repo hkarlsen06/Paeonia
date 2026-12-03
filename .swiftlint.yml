@@ -235,3 +235,129 @@ custom_rules:
       VoiceOver reads a vertical TextField as a scroll bar instead of its label. Use
       PaeoniaMultilineTextField, which sets the label for accessibility.
     severity: error
+
+  # ConvexClientWithAuth.logout() signs the person out of Clerk. Sign out through Clerk and the client
+  # follows. PaeoniaConvexAuthProvider is the one place that drives the client's own sign-out.
+  no_convex_client_logout:
+    name: Convex client logout
+    regex: '\.logout\('
+    excluded: 'Services/Live/PaeoniaConvexAuthProvider\.swift'
+    excluded_match_kinds: [comment, doccomment]
+    message: >-
+      logout() on the live Convex client signs out of Clerk. Sign out through Clerk and the client follows.
+    severity: error
+
+  # VoiceGlowKit's VoiceMeter runs its own audio engine and sets its own session category, which fights
+  # DailyVoiceAudioSession and the AVAudioRecorder that records the take.
+  no_voice_meter:
+    name: VoiceGlowKit VoiceMeter
+    regex: '(?<![A-Za-z0-9_])VoiceMeter\b'
+    included: 'ios/PaeoniaApp/'
+    excluded_match_kinds: [comment, doccomment]
+    message: >-
+      VoiceMeter runs its own audio engine and session category, which fight the recorder. Drive the glow
+      with levelProvider: recorder.liveLevel.
+    severity: error
+
+  # docs/calling-plan.md, "Incoming calls". The flag is private CallKit behaviour, so it risks App Review.
+  no_should_suppress_in_call_ui:
+    name: shouldSuppressInCallUI
+    regex: 'shouldSuppressInCallUI'
+    excluded_match_kinds: [comment, doccomment]
+    message: >-
+      shouldSuppressInCallUI is private CallKit behaviour and risks App Review. Report the call at ring and
+      accept the system banner next to the app's own pill.
+    severity: error
+
+  no_phone_start_call_schema:
+    name: .phone.startCall schema
+    regex: '\.phone\.startCall\b'
+    excluded_match_kinds: [comment, doccomment]
+    message: >-
+      Siri never calls perform() on the iOS 27 .phone.startCall schema. Keep the App Shortcuts beside
+      Siri and the call start in CallIntentHandler.
+    severity: error
+
+  no_voice_processing_input_mute:
+    name: Voice processing input mute
+    regex: '(?i)VoiceProcessingInputMuted'
+    excluded_match_kinds: [comment, doccomment]
+    message: >-
+      Voice processing's own mute crashed the iPhone's audio service on 2026-11-15. Mute through CallMediaSession.setMuted.
+    severity: error
+
+  no_screen_brightness_write:
+    name: UIScreen brightness write
+    regex: '(UIScreen[^\n]*|\bscreen[?!]?)\.brightness\s*=(?!=)'
+    excluded_match_kinds: [comment, doccomment]
+    message: >-
+      A brightness change outlives the app until the phone locks. Leave UIScreen.brightness alone and dim
+      the content instead.
+    severity: error
+
+  no_focus_status_center:
+    name: INFocusStatusCenter
+    regex: 'INFocusStatusCenter'
+    excluded_match_kinds: [comment, doccomment]
+    message: >-
+      INFocusStatusCenter is one Bool, needs a prompt and goes stale in the background. Busy comes by hand
+      or from the Focus filter, which saves to the App Group first.
+    severity: error
+
+  no_ui_screen_size:
+    name: UIScreen size
+    regex: '(?<![A-Za-z0-9_])UIScreen\.(main|screens)\b'
+    excluded_match_kinds: [comment, doccomment]
+    message: >-
+      Size from the space the view gets, never from UIScreen. Use GeometryReader, a layout, or the
+      environment's size classes, since the app runs in Split View and on the unfolded Duo.
+    severity: error
+
+  # docs/agent-guides/ios-design.md, "Tokens and cards". Previews and the developer scenarios under
+  # App/ may use raw colours.
+  no_feature_color_literal:
+    name: Colour literal in a feature view
+    regex: '#colorLiteral|\bColor\((red:|hex|\.(sRGB|displayP3|sRGBLinear),)|\bUIColor\((red:|displayP3Red:)'
+    included: 'ios/PaeoniaApp/Features/'
+    excluded_match_kinds: [comment, doccomment]
+    message: >-
+      Do not hardcode colours in feature views. Use a semantic colour from PaeoniaPalette or the shared
+      design system tokens.
+    severity: error
+
+  # Red stays for irreversible destructive actions, so it is not in this list.
+  no_feature_system_palette_color:
+    name: System palette colour in a feature view
+    regex: '\b(Color|UIColor)\.(blue|orange|yellow|green|indigo|mint|teal|cyan|purple|brown|system[A-Z][A-Za-z]*)\b|\.(foregroundStyle|foregroundColor|tint|background|fill|stroke)\(\.(blue|orange|yellow|green|indigo|mint|teal|cyan|purple|brown)\b'
+    included: 'ios/PaeoniaApp/Features/'
+    excluded_match_kinds: [comment, doccomment]
+    message: >-
+      Do not use system blue, warning colours or per-row accents. Use a semantic colour from PaeoniaPalette,
+      and red only for irreversible destructive actions.
+    severity: error
+
+  # The hub picture is already hidden from VoiceOver, so each asset image inside it is decoration too.
+  hub_image_accessibility_hidden:
+    name: Hub image without accessibilityHidden
+    regex: 'Image\(\.gameHub\w*\)\s*\.resizable\(\)(?!\s*\.accessibilityHidden\(true\))'
+    message: Put .accessibilityHidden(true) right after .resizable() on a game hub image.
+    severity: error
+
+  # An alert action is a button inside a button with the same identifier, so a plain subscript matches two
+  # elements and the tap fails.
+  no_alert_button_subscript:
+    name: Alert button subscript
+    regex: 'alerts(\.(firstMatch|element)|\[[^\]]*\])?\.buttons\['
+    included: 'ios/PaeoniaAppUITests/'
+    message: >-
+      An alert action matches two elements, so the tap fails. Use
+      .buttons.matching(identifier:).firstMatch.
+    severity: error
+
+  no_expected_frame_rate:
+    name: ExpectedFrameRate
+    regex: 'ExpectedFrameRate'
+    excluded_match_kinds: [comment, doccomment]
+    message: ExpectedFrameRate made VideoToolbox drop frames in the H.265 encoder. Leave it unset.
+    severity: error
+

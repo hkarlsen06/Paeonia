@@ -1,7 +1,6 @@
 #!/usr/bin/env node
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
@@ -30,17 +29,43 @@ const userVisible = [
   ...tracked("backend/convex/*.ts", "backend/convex/lib/*.ts").filter((path) => !/\.(test|testing|setup|fixtures)\.ts$|\/_generated\//.test(path)),
 ];
 
-let base = root;
-if (process.argv.includes("--staged")) {
-  base = mkdtempSync(join(tmpdir(), "paeonia-repo-rules-"));
-  process.on("exit", () => rmSync(base, { recursive: true, force: true }));
-  const inputs = new Set([
-    GAME_KINDS_FILE, RELAY_TICKET_FILE, SWIFT_GAME_KIND_FILE, SWIFT_TRIAL_FILE, BACKEND_TRIAL_FILE,
-    FIRST_DAY_FILE, TERMS_VERSION_FILE, TERMS_TEXT_FILE, PACKAGE_PINS_FILE, PACKAGE_LICENCES_FILE, ...systemQuestionFiles, ...userVisible, ...iosSwift,
-  ]);
-  execFileSync("git", ["checkout-index", "-z", "--stdin", `--prefix=${base}/`], { cwd: root, input: [...inputs].join("\0") });
+const staged = process.argv.includes("--staged");
+const contents = new Map();
+let indexBlobs;
+function load(paths) {
+  const todo = [...new Set(paths)].filter((path) => !contents.has(path));
+  if (!todo.length) return;
+  if (!staged) {
+    for (const path of todo) contents.set(path, readFileSync(join(root, path), "utf8"));
+    return;
+  }
+  indexBlobs ??= new Map(
+    execFileSync("git", ["ls-files", "-s", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
+      .split("\0")
+      .filter(Boolean)
+      .map((entry) => [entry.split("\t")[1], entry.split(" ")[1]]),
+  );
+  const shas = todo.map((path) => {
+    if (!indexBlobs.has(path)) throw new Error(`${path} is not in the index`);
+    return indexBlobs.get(path);
+  });
+  const out = execFileSync("git", ["cat-file", "--batch"], { cwd: root, input: `${shas.join("\n")}\n`, maxBuffer: 1 << 30 });
+  let at = 0;
+  for (const path of todo) {
+    const header = out.indexOf("\n", at);
+    const size = Number(out.toString("latin1", at, header).split(" ")[2]);
+    contents.set(path, out.toString("utf8", header + 1, header + 1 + size));
+    at = header + size + 2;
+  }
 }
-const read = (path) => readFileSync(join(base, path), "utf8");
+const read = (path) => {
+  load([path]);
+  return contents.get(path);
+};
+load([
+  GAME_KINDS_FILE, RELAY_TICKET_FILE, SWIFT_GAME_KIND_FILE, SWIFT_TRIAL_FILE, BACKEND_TRIAL_FILE,
+  FIRST_DAY_FILE, TERMS_VERSION_FILE, TERMS_TEXT_FILE, PACKAGE_PINS_FILE, PACKAGE_LICENCES_FILE, ...systemQuestionFiles, ...userVisible, ...iosSwift,
+]);
 
 const failures = [];
 const fail = (message) => failures.push(message);
@@ -96,7 +121,8 @@ for (const path of userVisible) {
 const BLAMES_CONNECTION =
   /check your connection|you'?re offline|you are offline|^offline\b|connect to the internet|when you'?re (back )?(online|connected)|once you'?re (back )?(online|connected)|needs? a connection|waiting for a connection|connection lost|when you have a connection/i;
 const connectionCopy = new Map();
-for (const [key, entry] of Object.entries(JSON.parse(read(APP_STRINGS_FILE)).strings)) {
+const appStrings = JSON.parse(read(APP_STRINGS_FILE));
+for (const [key, entry] of Object.entries(appStrings.strings)) {
   if (!BLAMES_CONNECTION.test(entry.localizations?.en?.stringUnit?.value ?? key)) continue;
   const [first, ...rest] = key.split(/[^A-Za-z0-9]+/);
   connectionCopy.set(first + rest.map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(""), key);
@@ -211,6 +237,279 @@ const pinHeadings = JSON.parse(read(PACKAGE_PINS_FILE)).pins.map(
 );
 if ([...licenceHeadings].sort().join("\n") !== [...pinHeadings].sort().join("\n")) {
   fail(`${PACKAGE_LICENCES_FILE} does not match Package.resolved. Run ios/Scripts/collect-package-licences.py.`);
+}
+
+const allFiles = tracked();
+const fileSet = new Set(allFiles);
+const isBackendSource = (path) => /^backend\/convex\/.*\.ts$/.test(path) && !/\.(test|testing|setup|fixtures)\.ts$|\/_generated\//.test(path);
+const isIosSwift = (path) => /^ios\/.*\.swift$/.test(path);
+const isEntitlements = (path) => path.endsWith(".entitlements");
+const isPbxproj = (path) => path.endsWith("/project.pbxproj");
+const isJsTest = (path) => /^(backend|relay|marketing)\/.*\.(test|spec)\.[cm]?[jt]s$/.test(path);
+const isDeveloperScenario = (path) => /^ios\/PaeoniaApp\/App\/DeveloperScenarios\/.*\.swift$/.test(path);
+const lib = (name) => `backend/convex/lib/${name}`;
+
+// Each rule bans `line` in the tracked files `files` selects, except in `allow` (a path, or a directory ending in "/").
+// `code` ignores comment lines.
+const LINE_RULES = [
+  {
+    files: isBackendSource,
+    allow: [lib("auth.ts")],
+    line: /\.insert\(\s*"users"/,
+    message: "inserts a users row. Create users in ensureCurrentUser in lib/auth.ts.",
+  },
+  {
+    files: isBackendSource,
+    // reviewAccess.ts seeds the demo partner's profile for App Review.
+    allow: [lib("auth.ts"), lib("reviewAccess.ts")],
+    line: /\.insert\(\s*"profiles"/,
+    message: "inserts a profiles row. Create profiles in ensureCurrentUser in lib/auth.ts.",
+  },
+  {
+    files: isBackendSource,
+    allow: [lib("notifications.ts")],
+    line: /\.insert\(\s*"(?:notification_outbox|widget_push_outbox)"/,
+    message: "inserts an outbox row. Queue pushes through the helpers in lib/notifications.ts.",
+  },
+  {
+    files: isBackendSource,
+    allow: [lib("dailyAnswers.ts")],
+    line: /\.insert\(\s*"(?:daily_question_answers|daily_answer_(?:text|media|partner_choice|option_choice))"/,
+    message: "inserts a daily answer row. Write answers through lib/dailyAnswers.ts.",
+  },
+  {
+    files: isBackendSource,
+    allow: [lib("auth.ts"), "backend/convex/dataExport.ts", "backend/convex/dataExportStatus.ts", "backend/convex/identity.ts"],
+    line: /\brequireUserIdIncluding(?:Banned|Deleted)\b/,
+    message: "reads a banned or deleted user as signed in. A banned user reads as signed out, so call requireUserId. Only data export and account deletion may call this.",
+  },
+  {
+    files: (path) => isBackendSource(path) && /^backend\/convex\/[^/]+\.ts$/.test(path),
+    line: /^export const (?![a-z][a-z0-9_]* =)\w+ = (?:query|mutation|action|internalQuery|internalMutation|internalAction)\(/,
+    message: "is a Convex function whose name is not snake_case. Name it like get_access_snapshot, because the app calls it by that name.",
+  },
+  {
+    files: isBackendSource,
+    // dataExportBuild.ts and lib/callPlans.ts still call new Date().toISOString(). Move them to nowIso() and drop them here.
+    allow: [lib("time.ts"), "backend/convex/dataExportBuild.ts", lib("callPlans.ts")],
+    line: /new Date\(\)\.toISOString\(\)/,
+    message: "reads the clock with new Date().toISOString(). Call nowIso() from lib/time.ts.",
+  },
+  {
+    files: isBackendSource,
+    allow: ["backend/convex/backup.ts"],
+    line: /\bstorage\.getUrl\(/,
+    message: "hands out a storage URL. Never give the app storage URLs. Use the signed GET /media links (get_media_signed_url).",
+  },
+  {
+    files: isJsTest,
+    line: /\b(?:test|it|describe)\.(?:only|skip)\(/,
+    message: "focuses or skips a test. Fix the test or the code instead.",
+  },
+  {
+    files: isIosSwift,
+    allow: ["ios/PaeoniaAppUITests/GridlinesCapture.swift", "ios/PaeoniaAppUITests/SimulatorOrientation.swift"],
+    line: /\bXCTSkip\w*\(/,
+    code: true,
+    message: "skips a test. Fix the test or the code instead.",
+  },
+  {
+    files: (path) => /^(marketing\/src|functions)\//.test(path),
+    line: /api\.paeonia\.no|convex|CLERK_SECRET/i,
+    message: "reaches the backend or its keys. Backend traffic does not go through the marketing app. See docs/marketing-app-contract.md.",
+  },
+  {
+    files: isIosSwift,
+    allow: ["ios/PaeoniaApp/", "ios/PaeoniaAppTests/"],
+    line: /^\s*(?:@preconcurrency\s+)?import\s+ConvexMobile\b/,
+    message: "imports ConvexMobile outside the app target. The widget and notification extensions stay HTTP-only, so use ConvexMobile only under ios/PaeoniaApp.",
+  },
+  {
+    files: isPbxproj,
+    line: /CURRENT_PROJECT_VERSION = /,
+    message: "sets CURRENT_PROJECT_VERSION in the project. scripts/generate-ios-build-number.sh generates the build number.",
+  },
+  {
+    files: isPbxproj,
+    line: /ASSETCATALOG_COMPILER_APPICON_NAME = (?!paeonia_app;)/,
+    message: "does not use the layered app icon. Set ASSETCATALOG_COMPILER_APPICON_NAME = paeonia_app (ios/PaeoniaApp/Resources/AppIcon/paeonia_app.icon). A flat AppIcon.appiconset PNG showed black in dark mode.",
+  },
+  {
+    files: isDeveloperScenario,
+    line: /^\s*(?:@preconcurrency\s+)?import\s+(?:ConvexMobile|Clerk\w*)\b/,
+    message: "imports a live service. Developer scenarios run on fixtures, so drop ConvexMobile and Clerk.",
+  },
+  {
+    files: isDeveloperScenario,
+    // The fake StoreKit service must name StoreKit's Product to conform to PaeoniaStoreKitServicing.
+    allow: ["ios/PaeoniaApp/App/DeveloperScenarios/DeveloperScenarioFixtures.swift"],
+    line: /^\s*(?:@preconcurrency\s+)?import\s+StoreKit\b/,
+    message: "imports StoreKit. Developer scenarios run on fixtures, so build them on the fake service in DeveloperScenarioFixtures.swift.",
+  },
+  {
+    files: isIosSwift,
+    allow: ["ios/PaeoniaApp/Features/Calls/CallStarter.swift", "ios/PaeoniaApp/App/DeveloperScenarios/"],
+    line: /\.startCall\(video:/,
+    code: true,
+    message: "starts a call without CallStarter. Go through CallStarter.start, so the night question, rejoin, answering a ringing call and the already-in-a-call check apply.",
+  },
+  {
+    files: (path) => path.endsWith(".xcstrings") || /^(ios\/app-store\/metadata|marketing\/src)\//.test(path),
+    line: /(?<!\b(?:not|ikke)\b[^.]{0,20})\b(?:end-to-end|ende-til-ende)/gi,
+    message: 'says "end-to-end". Paeonia is not end-to-end encrypted. Say "not end-to-end encrypted" or drop the claim.',
+  },
+  {
+    files: (path) => isIosSwift(path) || isEntitlements(path),
+    line: /\bimport\s+GroupActivities\b|com\.apple\.developer\.group-session/,
+    code: true,
+    message: "adds SharePlay. Paeonia has no SharePlay, so remove GroupActivities and the group-session entitlement.",
+  },
+  {
+    files: isEntitlements,
+    line: /com\.apple\.developer\.screen-recording/,
+    message: "adds the screen-recording entitlement, which makes provisioning fail. ScreenCaptureKit needs no entitlement on iOS.",
+  },
+  {
+    files: isIosSwift,
+    line: /\bRPSystemBroadcastPickerView\b/,
+    code: true,
+    message: "uses RPSystemBroadcastPickerView, which iOS 27 deprecates. Share screens with ScreenCaptureKit inside the app.",
+  },
+  {
+    files: (path) => /^ios\/PaeoniaApp\/Features\/Games\/ExquisiteCorpse\/.*\.swift$/.test(path),
+    line: /\battach\(to:|\blocalDrawingDidChange\b/,
+    code: true,
+    message: "attaches the canvas to WidgetLiveDrawing. The relay's stroke messages would carry the hidden part, so stream the strip messages (docs/games/exquisite-corpse.md).",
+  },
+];
+
+const ownerOf = (path, allow = []) => allow.some((entry) => (entry.endsWith("/") ? path.startsWith(entry) : path === entry));
+const LOCKFILES = new Set(["backend/package-lock.json", "bun.lock", "relay/package-lock.json", "scripts/render/bun.lock"]);
+const BUILD_SYSTEM_FILES = /(^|\/)(Podfile(\.lock)?|Cartfile(\.resolved)?|project\.yml|Project\.swift|Package\.swift|pnpm-lock\.yaml|yarn\.lock|build\.gradle(\.kts)?|Makefile|package-lock\.json|bun\.lockb?)$|(^|\/)(\.?[Tt]uist)\//;
+const LOCALIZATION_DIR = "ios/PaeoniaApp/Resources/Localization/";
+const PBXPROJ_FILE = "ios/Paeonia.xcodeproj/project.pbxproj";
+const DEVELOPER_SCENARIOS = allFiles.filter(isDeveloperScenario);
+const appLanguages = new Set([
+  appStrings.sourceLanguage,
+  ...Object.values(appStrings.strings).flatMap((entry) => Object.keys(entry.localizations ?? {})),
+  ...allFiles.flatMap((path) => path.startsWith(LOCALIZATION_DIR) ? path.slice(LOCALIZATION_DIR.length).match(/^([^/]+)\.lproj\//)?.slice(1) ?? [] : []),
+]);
+const vocabularyFile = (language) => `${LOCALIZATION_DIR}${language}.lproj/AppIntentVocabulary.plist`;
+const docFiles = allFiles.filter((path) => /^\.agents\/skills\/.*\.md$|^docs\/(agent-guides|games)\/[^/]+\.md$|^docs\/implementation-map\.md$|(^|\/)AGENTS\.md$/.test(path));
+const matchedFiles = LINE_RULES.map((rule) => allFiles.filter(rule.files));
+load([...matchedFiles.flat(), ...docFiles, ...DEVELOPER_SCENARIOS, PBXPROJ_FILE, ...[...appLanguages].map(vocabularyFile).filter((path) => fileSet.has(path))]);
+
+LINE_RULES.forEach((rule, index) => {
+  const pattern = new RegExp(rule.line.source, rule.line.flags.replace(/[gm]/g, "") + "gm");
+  for (const path of matchedFiles[index].filter((path) => !ownerOf(path, rule.allow))) {
+    const text = read(path);
+    let line = 1;
+    let counted = 0;
+    for (const match of text.matchAll(pattern)) {
+      const start = text.lastIndexOf("\n", match.index) + 1;
+      if (rule.code && /^\s*(\/\/|\/?\*)/.test(text.slice(start, match.index))) continue;
+      for (let at = text.indexOf("\n", counted); at !== -1 && at < match.index; at = text.indexOf("\n", counted)) {
+        line++;
+        counted = at + 1;
+      }
+      fail(`${path}:${line} ${rule.message}`);
+    }
+  }
+});
+
+for (const path of allFiles) {
+  if (BUILD_SYSTEM_FILES.test(path) && !LOCKFILES.has(path)) {
+    fail(`${path} adds a build system or package manager. Ask the developer before adding one (AGENTS.md).`);
+  }
+  if (path === "ios/BuildNumber.xcconfig") {
+    fail(`${path} is tracked. It is generated at build time, so keep it git-ignored. See scripts/generate-ios-build-number.sh.`);
+  }
+}
+
+for (const path of DEVELOPER_SCENARIOS) {
+  if (!read(path).startsWith("#if DEBUG\n")) fail(`${path} does not start with \`#if DEBUG\`. Developer scenarios never ship, so open the file with it.`);
+}
+
+for (const [key, entry] of Object.entries(appStrings.strings)) {
+  const placeholder = [key, ...Object.values(entry.localizations ?? {}).map((localization) => localization.stringUnit?.value ?? "")].find((text) =>
+    /coming soon|kommer snart/i.test(text),
+  );
+  if (placeholder !== undefined) {
+    fail(`${APP_STRINGS_FILE} says "${placeholder}" in ${key}. Ship no placeholder for an unfinished feature. Hide the feature until it works.`);
+  }
+}
+
+for (const path of new Set(allFiles.filter((path) => path.startsWith("ios/PaeoniaApp/Resources/")))) {
+  const asset = path.match(/\/Assets\.xcassets\/((?:[^/]+\/)*)([^/]+)\.imageset\/Contents\.json$/);
+  if (asset && /GameHub/.test(asset[1] + asset[2]) && !/^GameHub[A-Z][A-Za-z0-9]+$/.test(asset[2])) {
+    fail(`${path} names the asset "${asset[2]}". Name game hub art GameHub<Game><Thing> or GameHub<Thing>, such as GameHubPeonyBud.`);
+  }
+}
+
+for (const language of appLanguages) {
+  const file = vocabularyFile(language);
+  const phrases = fileSet.has(file) && /<key>IntentPhrases<\/key>\s*<array>\s*<dict>[\s\S]*?<key>IntentExamples<\/key>\s*<array>\s*<string>/.test(read(file));
+  if (!phrases) {
+    fail(`${file} needs an IntentPhrases entry with example phrases. App Store Connect rejects an INStartCallIntent handler without them in every language (ITMS-90626).`);
+  }
+}
+
+const pbxproj = read(PBXPROJ_FILE);
+if ((pbxproj.match(/"EXCLUDED_ARCHS\[sdk=iphonesimulator\*\]" = x86_64;/g) ?? []).length < 2) {
+  fail(`${PBXPROJ_FILE} must keep \`EXCLUDED_ARCHS[sdk=iphonesimulator*] = x86_64\` in both project build configurations. ConvexMobile has no x86_64 slice.`);
+}
+const convexBuildFiles = [...pbxproj.matchAll(/^\s*(\w+) \/\* ConvexMobile in Frameworks \*\/ = \{isa = PBXBuildFile/gm)].map((match) => match[1]);
+const convexPhases = [...pbxproj.matchAll(/^\t\t(\w+) \/\* [^*]* \*\/ = \{\n\t\t\tisa = PBXFrameworksBuildPhase;[\s\S]*?\n\t\t\};/gm)]
+  .filter((phase) => convexBuildFiles.some((id) => phase[0].includes(id)))
+  .map((phase) => phase[1]);
+const nativeTargets = [...pbxproj.matchAll(/^\t\t\w+ \/\* [^*]* \*\/ = \{\n\t\t\tisa = PBXNativeTarget;[\s\S]*?\n\t\t\};/gm)].map((match) => match[0]);
+const convexTargets = nativeTargets.filter((target) => /ConvexMobile/.test(target) || convexPhases.some((id) => target.includes(id)));
+if (!convexBuildFiles.length || !nativeTargets.length) {
+  fail(`Could not find ConvexMobile or the native targets in ${PBXPROJ_FILE}.`);
+} else if (convexTargets.length !== 1 || !/\n\t\t\tname = PaeoniaApp;/.test(convexTargets[0])) {
+  fail(`${PBXPROJ_FILE} links ConvexMobile in a target other than PaeoniaApp. The widget and notification extensions stay HTTP-only, so link it only into the app target.`);
+}
+
+const dirSet = new Set();
+const knownNames = new Set();
+for (const path of allFiles) {
+  const parts = path.split("/");
+  parts.forEach((part, index) => {
+    if (index < parts.length - 1) dirSet.add(parts.slice(0, index + 1).join("/"));
+    knownNames.add(part.split(".")[0]);
+  });
+}
+// Apple's system process names, which the docs quote from logs.
+const SYSTEM_NAMES = new Set(["InCallService"]);
+const LOOSE_BASES = ["", "ios/PaeoniaApp/", "backend/convex/"];
+const exists = (path, bases) => bases.some((prefix) => fileSet.has(prefix + path) || dirSet.has(prefix + path.replace(/\/$/, "")));
+const identifiers = new Map();
+for (const doc of docFiles) {
+  const bases = [...LOOSE_BASES, doc.replace(/[^/]*$/, "")];
+  read(doc)
+    .split("\n")
+    .forEach((text, index) => {
+      for (const [, token] of text.matchAll(/`([^`\s]+)`/g)) {
+        if (token.includes("/")) {
+          const path = token.replace(/^\.\//, "").replace(/[:#].*$/, "");
+          if (/[*<>{}$~|()[\]=,\\]|\.\.\.|^\/|:\/\//.test(path) || !exists(path.split("/")[0], bases)) continue;
+          if (!exists(path, bases)) fail(`${doc}:${index + 1} points at \`${token}\`, which does not exist. Fix the path or drop the reference.`);
+        } else if (/^[A-Z][A-Za-z0-9]*$/.test(token) && /[a-z]/.test(token) && (token.match(/[A-Z]/g) ?? []).length >= 2 && !knownNames.has(token) && !SYSTEM_NAMES.has(token) && !/^NS[A-Z]/.test(token)) {
+          identifiers.set(token, [...(identifiers.get(token) ?? []), `${doc}:${index + 1}`]);
+        }
+      }
+    });
+}
+if (identifiers.size) {
+  const found = spawnSync(
+    "git",
+    ["grep", "-I", "-h", "-o", "-w", "-F", "-f", "-", ...(staged ? ["--cached"] : []), "--", "scripts", ...["swift", "ts", "mjs", "js", "py", "sh", "svelte", "pbxproj", "xcconfig", "plist", "entitlements", "xcscheme", "xcstrings", "yml"].map((extension) => `*.${extension}`)],
+    { cwd: root, encoding: "utf8", input: [...identifiers.keys()].join("\n") + "\n", maxBuffer: 1 << 28 },
+  );
+  const used = new Set(found.stdout.split("\n"));
+  for (const [token, places] of identifiers) {
+    if (!used.has(token)) for (const place of places) fail(`${place} names \`${token}\`, which no code uses. Rename it to the current symbol or drop it.`);
+  }
 }
 
 if (failures.length) {

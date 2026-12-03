@@ -34,6 +34,9 @@ COLLECTION_KINDS = {"system", "custom", "mini_game", "topic"}
 STATUSES = {"draft", "active", "retired", "archived"}
 VERSION_STATUSES = {"draft", "active", "retired"}
 ANSWER_KINDS = {"text", "photo", "voice", "partner_choice", "either_or"}
+RETIRED_AT_RE = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\+00")
+RESURFACE_AFTER_MONTHS = 6
+PRIVATE_TOPICS = {"flirt"}
 KEY_RE = re.compile(r"^[a-z][a-z0-9_]{2,120}$")
 VERSION_DIR_RE = re.compile(r"^v(\d{3})$")
 HOSTED_URL = "https://api.paeonia.no"
@@ -383,6 +386,29 @@ def lint_catalog(questions: list[Question]) -> list[str]:
     return problems
 
 
+def catalog_rule_problems(questions: list[Question], topics: list[Topic]) -> list[str]:
+    """Every file field that breaks a rule of the paeonia-questions skill, in any status."""
+    problems: list[str] = []
+    for topic in topics:
+        if topic.key in PRIVATE_TOPICS and not topic.private:
+            problems.append(f"{topic.key}/topic.md: the {topic.key} topic needs private: true, so its chat pushes name only the sender")
+    for question in questions:
+        question_path = question.path / "question.md"
+        if question.collection == "topic":
+            if question.resurfaceable or question.resurface_after_months is not None:
+                problems.append(f"{question_path}: a topic question needs resurfaceable: false and resurface_after_months: null")
+        elif question.resurfaceable and question.resurface_after_months != RESURFACE_AFTER_MONTHS:
+            problems.append(f"{question_path}: a resurfaceable question needs resurface_after_months: {RESURFACE_AFTER_MONTHS}")
+        for version in question.versions:
+            version_path = version.path / "version.md"
+            if version.status == "retired":
+                if version.retired_at is None or not RETIRED_AT_RE.fullmatch(str(version.retired_at)):
+                    problems.append(f'{version_path}: a retired version needs retired_at as a UTC time like "2026-10-28 01:19:06+00"')
+            elif version.retired_at is not None:
+                problems.append(f"{version_path}: only a retired version has retired_at. Set status: retired or retired_at: null")
+    return problems
+
+
 def print_list(questions: list[Question], collection: str | None, status: str | None) -> None:
     for question in questions:
         if collection and question.collection != collection or status and question.status != status:
@@ -536,7 +562,7 @@ def main() -> None:
         print_list(questions, args.collection, args.status)
         return
 
-    problems = lint_catalog(questions)
+    problems = catalog_rule_problems(questions, topics) + lint_catalog(questions)
     if problems:
         for problem in problems:
             print(f"error: {problem}", file=sys.stderr)
