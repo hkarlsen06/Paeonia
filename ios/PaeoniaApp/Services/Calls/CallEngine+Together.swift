@@ -33,8 +33,16 @@ extension CallEngine {
         }
     }
 
+    /// Today's question, the drawing and Games come only from a tap in Together, so each tap tells the
+    /// partner again. A topic, a memory or a round is told as it opens, once, and never back to the
+    /// partner who opened it.
     func shareTogether(_ together: CallTogether) {
-        guard let run, !run.isFinished, isUnderWay, together != run.sentTogether, together != run.receivedTogether
+        let isTap = switch together {
+        case .question, .drawing, .games: true
+        case .topic, .round, .memory: false
+        }
+        guard let run, !run.isFinished, isUnderWay,
+              isTap || (together != run.sentTogether && together != run.receivedTogether)
         else { return }
         run.sentTogether = together
         run.media?.sendTogether(together)
