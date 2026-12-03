@@ -137,16 +137,19 @@ final class AccessibilityReleaseChecksUITests: XCTestCase {
         }
     }
 
-    /// The map is never the only place the distance shows. The Home distance line and the
-    /// iPad map card each read the distance, or that the two are together, and how old the
-    /// partner's place is. The other states say in text why there is no distance.
+    /// The map is never the only place the distance shows. Apart, the Home distance line reads
+    /// the distance and how old the partner's place is. Together, Home's bar leaves the distance
+    /// out and the heart between the avatars says it. The iPad map card reads the distance, or
+    /// that the two are together, and how old the place is. The other states say in text why
+    /// there is no distance.
     @MainActor
     func testLocationStateIsReadAsText() throws {
         let spoken = [
-            "paired-home": "home.map.distance", "location-live": "location.map", "location-stale": "location.map"
+            "home-map-apart": "home.map.distance", "paired-home": "home.map.heart",
+            "location-live": "location.map", "location-stale": "location.map"
         ]
         let quiet = ["location-not-sharing", "location-current-missing"]
-        for scenario in ["paired-home", "location-live", "location-stale"] + quiet {
+        for scenario in ["home-map-apart", "paired-home", "location-live", "location-stale"] + quiet {
             let app = launch(scenario)
             XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 15))
             if let identifier = spoken[scenario] {
@@ -154,7 +157,7 @@ final class AccessibilityReleaseChecksUITests: XCTestCase {
                 XCTAssertTrue(element.waitForExistence(timeout: 10), "\(scenario) has no \(identifier)")
                 XCTAssertFalse(element.label.isEmpty)
                 let value = element.value as? String ?? ""
-                XCTAssertFalse(value.isEmpty, "\(scenario) does not say how old the place is")
+                XCTAssertFalse(value.isEmpty, "\(scenario) reads no location state in \(identifier)")
             }
             let lines = try app.snapshot().flattened()
                 .filter { !$0.label.isEmpty || !($0.value as? String ?? "").isEmpty }

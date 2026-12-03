@@ -239,10 +239,17 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
             let heartOpacity = couple.isNear ? 1 : rowHeartFade
             if heartOpacity > 0, hearts != nil {
                 let middle = CGPoint(x: (points.own.x + points.partner.x) / 2, y: (points.own.y + points.partner.y) / 2)
-                togetherHeart
-                    .opacity(metrics.avatarOpacity(at: middle) * heartOpacity)
-                    .position(middle)
-                    .allowsHitTesting(couple.isNear)
+                // Together, the bar leaves the distance out and this heart says it, so VoiceOver
+                // hears it here. A day-old place stops reading as together while the screen stays open.
+                TimelineView(.everyMinute) { context in
+                    togetherHeart
+                        .accessibilityValue(couple.isTogether(at: context.date)
+                            ? Text(.homeMapTogetherAccessibility) : Text(verbatim: ""))
+                        .accessibilityIdentifier("home.map.heart")
+                }
+                .opacity(metrics.avatarOpacity(at: middle) * heartOpacity)
+                .position(middle)
+                .allowsHitTesting(couple.isNear)
             }
             KissLayer(start: points.own, end: points.partner, tapKisses: flights.kisses)
                 .allowsHitTesting(false)
