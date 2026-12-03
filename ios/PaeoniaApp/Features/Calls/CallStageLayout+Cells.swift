@@ -50,13 +50,19 @@ nonisolated extension CallStageLayout {
         }
     }
 
-    /// The middle of the gap between two videos that share a turned screen side by side, from its leading edge
-    /// as the person sees it, or nil.
+    /// The middle of the gap between two pictures that share a turned screen side by side, from its leading edge
+    /// as the person sees it, or nil. They are two videos, or the two cameras of one.
     static func seam(_ stage: CallStage, session: CallSession, seen: CGSize, held: CallTurn) -> CGFloat? {
         guard held.isSideways else { return nil }
-        let rects = mainRegions(stage, session: session, seen: seen, held: held, stripsFill: true)
-            .map(\.rect).sorted { $0.minX < $1.minX }
-        return rects.count == 2 ? (rects[0].maxX + rects[1].minX) / 2 : nil
+        let pictures = mainRegions(stage, session: session, seen: seen, held: held, stripsFill: true)
+            .flatMap { region in
+                session.arrangement(of: region.source).cells(
+                    in: region.rect, role: region.role, insetEdge: .leading, stripsFill: true,
+                    anyShape: session.takesAnyShape
+                ) { session.layoutAspectRatio(of: $0, sideways: true) }
+            }
+            .filter { !$0.isInset }.map(\.frame).sorted { $0.minX < $1.minX }
+        return pictures.count == 2 ? (pictures[0].maxX + pictures[1].minX) / 2 : nil
     }
 
     /// The corner the inset starts in, until the person throws it to another: the top one on the side away

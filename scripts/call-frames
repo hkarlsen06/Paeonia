@@ -362,9 +362,9 @@ def check_hidden(path, f, check, turned, turn_button=False, big=False):
         in_screen = c["width"] == sw
         side = min(r["x"] - c["x"], c["x"] + c["width"] - (r["x"] + r["width"]))
         wanted = EDGE if in_screen or k.endswith("other") else 16.0
-        # A preview beside the camera housing rests 16 pt past it instead of on the side, so it is 16 pt from it, or
-        # up to 16 pt along each axis when it passes the housing's corner.
-        beside = island and in_screen and CLEARANCE - 0.25 <= gap(r, island) <= CLEARANCE * 2 ** 0.5 + 0.25
+        # A preview or an inset beside the camera housing rests 16 pt past it instead of on the side, so it is 16 pt
+        # from it, or up to 16 pt along each axis when it passes the housing's corner.
+        beside = island and CLEARANCE - 0.25 <= gap(r, island) <= CLEARANCE * 2 ** 0.5 + 0.25
         # A picture that is itself inset from the display has its corner nearer than 21 pt.
         check(beside or -1 <= side <= max(wanted, EDGE) + TOLERANCE,
               f"{k} is {side:.1f} pt from its picture's side, wanted {wanted:.0f}")

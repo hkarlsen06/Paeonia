@@ -14,15 +14,11 @@ nonisolated enum CallHiddenCorners {
         max(edge, displayRadius - button / 2)
     }
 
-    /// Where the pill centers along the bottom edge of a screen `width` wide as seen,
-    /// given how far in from its ends `room` lets something `half` wide on each side run. Two pictures side by side
-    /// put it on the gap between them, so neither face is under the pill: the screen's middle lies over the wider
-    /// picture's face. Otherwise it is the middle.
-    static func center(
-        seam: CGFloat?, width: CGFloat, room: (leading: CGFloat, trailing: CGFloat), half: CGFloat
-    ) -> CGFloat {
-        let (low, high) = (room.leading + half, width - room.trailing - half)
-        guard let seam, low <= high else { return width / 2 }
-        return min(max(seam, low), high)
+    /// Where the pill centers along the bottom edge of a screen `width` wide as seen, given how far in from its ends
+    /// `room` lets it run. Two pictures side by side put it on the gap between them, so neither face is under the
+    /// pill: the screen's middle lies over the wider picture's face. Otherwise it is the middle.
+    static func center(seam: CGFloat?, width: CGFloat, room: (leading: CGFloat, trailing: CGFloat)) -> CGFloat {
+        guard let seam, room.leading <= width - room.trailing else { return width / 2 }
+        return min(max(seam, room.leading), width - room.trailing)
     }
 }
