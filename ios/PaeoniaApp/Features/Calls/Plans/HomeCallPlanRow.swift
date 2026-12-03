@@ -20,9 +20,10 @@ final class CallPlansModel {
     }
 }
 
-/// The next planned call on the Us tab: "Sunday call · in 2 days · 20:00", with "(14:00 for Robin)"
-/// while the partner's zone is shown, or "Talked · 42 min" after a call near its time. A tap opens
-/// the plan to change, skip or delete it. Nothing shows without a plan.
+/// The planned calls on the Us tab, soonest first, one row each: "Sunday call · in 2 days · 20:00",
+/// with "(14:00 for Robin)" while the partner's zone is shown, or "Talked · 42 min" after a call near
+/// its time. Every plan shows, so each can be reached. A tap opens the plan to change, skip or delete
+/// it. Nothing shows without a plan.
 struct HomeCallPlanRow: View {
     let model: CallPlansModel
     let partnerName: String
@@ -31,15 +32,17 @@ struct HomeCallPlanRow: View {
 
     var body: some View {
         TimelineView(.everyMinute) { context in
-            if let shown = shown(at: context.date) {
-                row(shown.plan, shown.line)
+            VStack(spacing: PaeoniaSpacing.space8) {
+                ForEach(shown(at: context.date), id: \.plan.id) { shown in
+                    row(shown.plan, shown.line)
+                }
             }
         }
     }
 
-    /// The plan with the soonest line.
-    private func shown(at now: Date) -> (plan: CallPlan, line: CallPlanLine)? {
-        guard let reading = model.reading else { return nil }
+    /// The plans with a line, soonest first.
+    private func shown(at now: Date) -> [(plan: CallPlan, line: CallPlanLine)] {
+        guard let reading = model.reading else { return [] }
         let partnerZone = reading.partnerTimeZoneID.flatMap(TimeZone.init(identifier:))
         return reading.plans
             .compactMap { plan in
@@ -47,7 +50,7 @@ struct HomeCallPlanRow: View {
                     plan, now: now, calendar: .current, partnerTimeZone: partnerZone, partnerName: partnerName
                 ).map { (plan: plan, line: $0) }
             }
-            .min { $0.line.occurrence < $1.line.occurrence }
+            .sorted { $0.line.occurrence < $1.line.occurrence }
     }
 
     private func row(_ plan: CallPlan, _ line: CallPlanLine) -> some View {

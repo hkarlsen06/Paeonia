@@ -62,7 +62,7 @@ extension PairedHomeView {
         }
     }
 
-    /// The next planned call, when the couple has one.
+    /// The couple's planned calls, when they have any.
     @ViewBuilder
     var callPlanRow: some View {
         if callPlans.reading?.plans.isEmpty == false {
