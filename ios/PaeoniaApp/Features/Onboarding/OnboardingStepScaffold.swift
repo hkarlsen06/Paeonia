@@ -160,7 +160,8 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
                     Text(primary.title)
                 }
                 .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: primary.isLoading))
-                .disabled(!primary.isEnabled)
+                // Off while the bar is still invisible, so no tap or VoiceOver action lands unseen.
+                .disabled(!primary.isEnabled || !isReady)
                 .accessibilityIdentifier(primary.identifier ?? "")
                 .transition(buttonTransition)
             }
@@ -170,7 +171,7 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
                     Text(secondary.title)
                 }
                 .buttonStyle(PaeoniaQuietButtonStyle())
-                .disabled(!secondary.isEnabled)
+                .disabled(!secondary.isEnabled || !isReady)
                 .frame(maxWidth: .infinity)
                 .transition(buttonTransition)
             }
