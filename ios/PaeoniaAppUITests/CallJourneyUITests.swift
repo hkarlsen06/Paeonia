@@ -3,7 +3,8 @@ import XCTest
 /// Calls through the real root, with a partner in place of the call service. One starts from a
 /// game's toolbar, shrinks to the bubble, follows the person into "Just us", and ends from the
 /// bubble with its row in the chat. Another opens "Just us" from the full call, which shrinks to its
-/// bubble, and grows the call back from the bubble. In another the partner calls while the app is
+/// bubble, and grows the call back from the bubble, and another pulls it in with a swipe from the call
+/// screen's right edge. In another the partner calls while the app is
 /// open, and the call rings in its pill, opens to the call screen and connects when the person
 /// answers. The last picks a topic during a call and locks in an answer in its live round.
 final class CallJourneyUITests: XCTestCase {
@@ -45,13 +46,14 @@ final class CallJourneyUITests: XCTestCase {
         attach(app, named: "Just us with the finished call's row")
     }
 
-    /// Message on the call screen shrinks the call to its bubble and slides "Just us" over the app. A
+    /// Chat in the call's ••• menu shrinks the call to its bubble and slides "Just us" over the app. A
     /// message sent there shows in the chat, and a tap on the bubble opens the full call again.
     @MainActor
     func testMessageSlidesJustUsOverTheAppAndTheBubbleOpensTheCall() throws {
         let app = launch(scenario: "local-flow-call")
 
         let minimize = startCallFromGame(in: app)
+        app.buttons["calls.more"].tap()
         let message = app.buttons["calls.openChat"]
         XCTAssertTrue(message.waitForExistence(timeout: 5), app.debugDescription)
         message.tap()
@@ -74,6 +76,23 @@ final class CallJourneyUITests: XCTestCase {
         XCTAssertTrue(minimize.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.buttons["calls.end"].isHittable, app.debugDescription)
         attach(app, named: "The full call opened again from the bubble")
+    }
+
+    /// A swipe in from the full call screen's right edge pulls "Just us" over the app as the call
+    /// shrinks to its bubble, as the same swipe does on the app's screens.
+    @MainActor
+    func testSwipeInFromTheCallScreensRightEdgeSlidesJustUsOver() throws {
+        let app = launch(scenario: "local-flow-call")
+
+        let minimize = startCallFromGame(in: app)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.4)).press(
+            forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.4)))
+
+        let bubble = app.descendants(matching: .any)["calls.bubble"].firstMatch
+        XCTAssertTrue(bubble.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(minimize.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["chat.slideOver.back"].waitForExistence(timeout: 10), app.debugDescription)
+        attach(app, named: "Just us pulled in from the call screen's edge")
     }
 
     @MainActor
