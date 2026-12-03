@@ -17,7 +17,7 @@ Paeonia is ready for MVP when:
 
 These block TestFlight/App Review until resolved.
 
-- [ ] App Review can access a paired demo state without needing two reviewer-controlled devices. Three demo partners (`review1-3@hkarlsen06.dev`, slots Alex, Sam, Nora) are registered on the hosted backend, and a redeemed code was checked on 2026-11-17. Since 2026-11-23 a redeemed couple also holds the partner's content (`backend/convex/reviewDemo.ts`). The mint script uploads and stages its files, and that upload has not run against the hosted backend yet. Before submission, deploy the backend, mint fresh codes (`bun run review-codes:mint`), redeem one on a spare account to check the content after the sandbox purchase, and paste the notes into App Store Connect.
+- [ ] App Review can access a paired demo state without needing two reviewer-controlled devices. Three demo partners (`review1-3@hkarlsen06.dev`, slots Alex, Sam, Nora) are registered on the hosted backend, and a redeemed code was checked on 2026-11-17. Since 2026-11-23 a redeemed couple also holds the partner's content (`backend/convex/reviewDemo.ts`). On 2026-12-03 the backend was deployed and fresh codes minted, which staged 9 demo files for each partner for the first time. Still to do: redeem one code on a spare account to check the content after the sandbox purchase, and paste the notes into App Store Connect.
 
 ## Release candidate
 
