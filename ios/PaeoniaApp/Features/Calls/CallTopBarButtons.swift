@@ -24,6 +24,8 @@ struct CallTopBarButtons: View {
     var captureOffset = CGSize.zero
     /// Told when the ••• menu opens and closes, so the controls stay while it is open.
     var setMenuOpen: (Bool) -> Void = { _ in }
+    /// A tap on the photo button, which starts the controls' wait to hide over.
+    var touched: () -> Void = {}
 
     @Environment(\.displayScale) private var displayScale
 
@@ -36,6 +38,7 @@ struct CallTopBarButtons: View {
             if let photo {
                 Button {
                     engine.takePhoto(photo, scale: displayScale)
+                    touched()
                 } label: {
                     Image(systemName: "camera.shutter.button")
                         .font(.system(size: 17, weight: .semibold))

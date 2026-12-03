@@ -16,6 +16,8 @@ struct CallCameraControls: View {
     /// The group stays while the call's buttons hide (`CallOverlayChrome.Input.keepsCameraGroup`).
     let keepsGroup: Bool
     let onZoomEditingChanged: (Bool) -> Void
+    /// A tap on the flashlight or flip button, which starts the controls' wait to hide over.
+    var touched: () -> Void = {}
 
     /// Every button in the row, and the slider's capsule, are this tall, which is as tall as the chevron.
     nonisolated static let buttonSize = PaeoniaSpacing.compactButtonHeight
@@ -41,7 +43,10 @@ struct CallCameraControls: View {
         HStack(spacing: Self.gap) {
             // Gone, not faded, so the controls that stay keep their places.
             if let isTorchOn = backCamera?.isTorchOn, showsGroup {
-                CallTorchButton(isOn: isTorchOn) { engine.setBackCameraTorch(!isTorchOn) }
+                CallTorchButton(isOn: isTorchOn) {
+                    engine.setBackCameraTorch(!isTorchOn)
+                    touched()
+                }
                     .transition(.opacity)
             } else if backCamera?.isTorchOn != nil || backCamera?.zoom != nil {
                 // Keeps the slider's start where the flashlight button's end is.
@@ -64,7 +69,10 @@ struct CallCameraControls: View {
             }
             // Gone, not faded, so the slider keeps the room between the same margins.
             if showsGroup {
-                CallRowFlipButton(hint: session.flipHint) { engine.flipCamera() }
+                CallRowFlipButton(hint: session.flipHint) {
+                    engine.flipCamera()
+                    touched()
+                }
                     .transition(.opacity)
             } else {
                 Color.clear.frame(width: Self.buttonSize, height: Self.buttonSize)

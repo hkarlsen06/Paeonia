@@ -475,7 +475,8 @@ struct CallScreen: View {
             CallTopBarButtons(
                 session: session, engine: center.engine, partnerName: participants.partnerName,
                 photo: photoLayout, openTogether: { isTogetherShown = true }, showsMenu: showsHUD,
-                captureOffset: chrome.shift(.photo, drawnTurned: isTurnedHUD), setMenuOpen: { isMoreOpen = $0 })
+                captureOffset: chrome.shift(.photo, drawnTurned: isTurnedHUD), setMenuOpen: { isMoreOpen = $0 },
+                touched: { hudTouches += 1 })
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { measured.topButtons = $0 }
                 .transition(.opacity)
         }
@@ -485,7 +486,7 @@ struct CallScreen: View {
     private func cameraRow(_ chrome: CallOverlayChrome) -> some View {
         CallCameraControls(
             center: center, session: session, showsButtons: showsHUD, keepsGroup: keepsCameraGroup,
-            onZoomEditingChanged: { isAdjustingZoom = $0 })
+            onZoomEditingChanged: { isAdjustingZoom = $0 }, touched: { hudTouches += 1 })
             .offset(chrome.shift(.camera(.flip)))
             .transition(.opacity)
     }
@@ -621,12 +622,16 @@ extension CallScreen {
     private func floating(_ chrome: CallOverlayChrome) -> some View {
         GeometryReader { _ in
             if let choice = shownTurnChoice, let rect = chrome.rect(.turnButton) {
-                CallTurnButton(choice: choice, toggle: toggleTurn)
+                CallTurnButton(choice: choice) {
+                    toggleTurn()
+                    hudTouches += 1
+                }
                     .modifier(CallChromePlacement(rect: rect, turn: turn, display: displaySize, turns: false))
             }
             if let choice = sharedScreenTurnChoice, let rect = chrome.rect(.sharedScreenTurnButton) {
                 CallTurnButton(choice: choice, sharedScreenOf: participants.partnerName) {
                     center.engine.turnSharedScreen()
+                    hudTouches += 1
                 }
                 .modifier(CallChromePlacement(rect: rect, turn: turn, display: displaySize))
             }
@@ -656,6 +661,8 @@ extension CallScreen {
             session: session, engine: center.engine, partnerName: participants.partnerName,
             callout: shownCallout, together: together, openCallout: openCallout,
             openTogether: openTogether, dismissTogether: dismissTogether, measured: { measured.notices = $0 })
+            // A touch on a notice, such as Stop or Not now, starts the controls' wait to hide over.
+            .simultaneousGesture(TapGesture().onEnded { hudTouches += 1 })
             .frame(width: width, alignment: .top)
             .fixedSize(horizontal: false, vertical: true)
             .modifier(CallChromePlacement(
