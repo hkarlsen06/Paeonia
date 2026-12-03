@@ -175,8 +175,8 @@ struct CallSharedCropTests {
     /// Alex sends both cameras, the back one main on the second lane, and Robin sends their front camera. Each
     /// screen's strip is what its own layout gives it, which it tells the other phone.
     private static func phones() -> (alex: CallSession, robin: CallSession) {
-        let alexStrip = CallTileArrangement.stripShape(onScreen: alexScreen, mainRatio: 3.0 / 4)
-        let robinStrip = CallTileArrangement.stripShape(onScreen: robinScreen, mainRatio: 3.0 / 4)
+        let alexStrip = CallTileArrangement.stripShape(onScreen: alexScreen, mainRatio: 3.0 / 4, anyShape: false)
+        let robinStrip = CallTileArrangement.stripShape(onScreen: robinScreen, mainRatio: 3.0 / 4, anyShape: false)
         let alexChoice = CallCameraChoice(isOn: true, mode: .bothCameras)
         let alexLenses = CallByLane<CallCameraLens?>(first: .front, second: .back)
         var alex = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))

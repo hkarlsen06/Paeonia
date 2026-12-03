@@ -226,6 +226,10 @@ nonisolated struct CallOwnLane: Equatable, Sendable {
 nonisolated struct CallCameraSending: Equatable, Sendable {
     var states: CallByLane<CallCameraState>
     var main: CallCameraLane
+    /// The lane whose camera crops its frames at capture to the shape the partner's screen asks for, the square
+    /// front camera (`CallFrameShape`), so the partner's screen gives its picture all the room it has, in any
+    /// shape (`CallTileArrangement.Want.room`). Nil while no lane has it.
+    var anyShape: CallCameraLane?
 
     static let off = Self(states: CallByLane(repeating: .off), main: .first)
 
@@ -242,9 +246,10 @@ nonisolated struct CallCameraSending: Equatable, Sendable {
             ?? .first
     }
 
-    init(states: CallByLane<CallCameraState>, main: CallCameraLane) {
+    init(states: CallByLane<CallCameraState>, main: CallCameraLane, anyShape: CallCameraLane? = nil) {
         self.states = states
         self.main = main
+        self.anyShape = anyShape
     }
 
     /// One camera on the first lane, as a phone that has run no other sends it.

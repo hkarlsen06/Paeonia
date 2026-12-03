@@ -183,3 +183,19 @@ nonisolated enum CallStripShape {
         return min(max((ratio * 100).rounded() / 100, allowed.lowerBound), allowed.upperBound)
     }
 }
+
+/// The shapes a screen tells the other phone with its hold (`CallSignal.Message.hold`), width over height
+/// as its person sees it, each as sent (`CallStripShape.sent`): the strip it shows the other phone's second
+/// picture in, and the whole screen, which the other phone's lone camera fills. The screen is nil until the
+/// call screen has laid itself out, and the other phone's lone camera then sends the shape it is held in.
+nonisolated struct CallScreenShapes: Equatable, Sendable {
+    let strip: CGFloat
+    let screen: CGFloat?
+
+    static let fallback = Self(strip: CallStripShape.fallback, screen: nil)
+
+    init(strip: CGFloat, screen: CGFloat?) {
+        self.strip = CallStripShape.sent(strip)
+        self.screen = screen.map(CallStripShape.sent)
+    }
+}

@@ -172,6 +172,10 @@ final class CallCameraMedia {
         cameras.setTorch(isOn)
     }
 
+    func setFrontShape(_ aspectRatio: CGFloat, sideways: Bool) {
+        cameras.setFrontShape(aspectRatio, sideways: sideways)
+    }
+
     /// Focuses the camera of the main lane, the one this person's stage shows, on `point` in its
     /// frame (`CallCameras.focus`).
     func focus(at point: CGPoint) -> Bool {
@@ -212,7 +216,8 @@ final class CallCameraMedia {
         isBackCameraSending = isBackSending
         let sending = CallCameraSending(lanes: lanes, main: plan.mode?.main, isPaused: isInterrupted)
         let lenses = lanes.map(\.sending)
-        let staged = CallLocalCameras(plan: plan, sending: sending, lenses: lenses, planned: planned).staged
+        var staged = CallLocalCameras(plan: plan, sending: sending, lenses: lenses, planned: planned).staged
+        staged.anyShape = hardware.frontTakesAnyShape ? planned.firstLane { $0 == .front } : nil
         let changed = sending != self.sending || lenses != self.lenses
         (self.sending, self.lenses) = (sending, lenses)
         if staged != self.staged {

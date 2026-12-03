@@ -70,7 +70,7 @@
     static let callDualPartnerSideways = screen(
       "call-dual-partner-sideways", "Call · Robin sends both cameras and the phone is on its side",
       "The phone is held with its top to the left and Robin's is upright, so their tall back camera and "
-        + "their face, the strip the room leaves, sit side by side, centered",
+        + "their face, from their square front camera, sit side by side, filling the screen",
       phase: DeveloperCallFixture.active, turn: .left
     ) {
       DeveloperCallFixture.bothCameras(&$0)
@@ -79,7 +79,7 @@
     static let callDualPartnerSenderTurned = screen(
       "call-dual-partner-sender-turned", "Call · Robin sends both cameras and holds their phone on its side",
       "Your phone is upright and Robin's is on its side, so their wide back camera is whole at full width "
-        + "and their face below it is at most a square, with your preview in its corner",
+        + "and their face, from their square front camera, fills the rest, with your preview in its corner",
       phase: DeveloperCallFixture.active
     ) {
       DeveloperCallFixture.bothCameras(&$0)
@@ -291,7 +291,7 @@
     static func partnerStrip(_ session: CallSession) -> CGFloat {
       let phone = CGSize(width: 402, height: 874)
       let seen = session.partnerIsTurned ? CGSize(width: phone.height, height: phone.width) : phone
-      return CallTileArrangement.stripShape(onScreen: seen, mainRatio: session.bothMainRatio)
+      return CallTileArrangement.stripShape(onScreen: seen, mainRatio: session.bothMainRatio, anyShape: false)
     }
 
     /// The shape of a camera's whole frames on a phone held upright or on its side.
@@ -307,9 +307,10 @@
     }
 
     /// Robin sends both cameras, the back camera on the second lane as the main one unless `main` says
-    /// otherwise, and this phone's lone camera shows in their strip.
+    /// otherwise, and this phone's lone camera shows in their strip. Robin's phone has the square front camera,
+    /// on the first lane, which takes any shape (`CallCameraSending.anyShape`).
     static func partnerSendsBothCameras(main: CallCameraLane = .second, _ session: inout CallSession) {
-      heard(CallCameraSending(states: CallByLane(repeating: .on), main: main), &session)
+      heard(CallCameraSending(states: CallByLane(repeating: .on), main: main, anyShape: .first), &session)
       session.runDeveloperCameras()
     }
 

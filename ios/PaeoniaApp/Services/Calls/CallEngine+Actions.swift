@@ -93,11 +93,10 @@ extension CallEngine: CallEngineActions {
 
     /// Picture in Picture shows the partner's cameras in the strip too (`CallSession.crop(of:)`), and their
     /// whole frames keep their size, so no new frame size redraws it.
-    func setStripShape(_ ratio: CGFloat) {
-        let shape = CallStripShape.sent(ratio)
-        stripShape = shape
-        center?.session?.stripShape = shape
-        run?.media?.setStripShape(shape)
+    func setScreenShapes(_ shapes: CallScreenShapes) {
+        screenShapes = shapes
+        center?.session?.stripShape = shapes.strip
+        run?.media?.setScreenShapes(shapes)
         updatePictureInPicture()
     }
 

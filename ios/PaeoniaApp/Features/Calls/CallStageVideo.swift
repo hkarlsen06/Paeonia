@@ -103,6 +103,17 @@ nonisolated extension CallSession {
         }
     }
 
+    /// The partner's `video` crops at capture to the shape this screen gives it (`CallCameraSending.anyShape`),
+    /// so it takes all the room it has, in any shape (`CallTileArrangement.Want.room`).
+    func takesAnyShape(_ video: CallStageVideo) -> Bool {
+        if case let .partner(lane) = video { lane == partnerCameras.anyShape } else { false }
+    }
+
+    /// The picture in the strip takes any shape: the partner's lane that this screen lays out there.
+    var stripTakesAnyShape: Bool {
+        partnerCameras.anyShape.map(laysOutInStrip) ?? false
+    }
+
     /// The stage lays the partner's `lane` out in the strip: the other of their two cameras, or their lone
     /// camera beside this person's two.
     func laysOutInStrip(_ lane: CallCameraLane) -> Bool {

@@ -13,15 +13,19 @@ nonisolated struct CallSignal: Equatable, Sendable {
         /// offer it already replaced.
         case answer(sdp: String, number: Int)
         case candidate(CallIceCandidate)
-        /// What each of the sender's camera lanes sends, and the lane of their main camera, which
-        /// this phone shows, as the sender's stage draws them from the tap. Sent as
-        /// `"first": "on", "second": "starting", "main": "second"`.
+        /// What each of the sender's camera lanes sends, the lane of their main camera, which this phone
+        /// shows, as the sender's stage draws them from the tap, and the lane whose camera crops to any shape
+        /// (`CallCameraSending.anyShape`). Sent as `"first": "on", "second": "starting", "main": "second"`,
+        /// and `"any_shape": "second"` while one does.
         case camera(CallCameraSending)
         /// Whether the sender holds their phone on its side, which makes their main picture of both
         /// cameras wide, so the receiver's screen splits itself around it (`CallTileArrangement.line`), and
         /// the shape of the strip the sender's screen shows the receiver's second picture in, which the
-        /// receiver's own views show it in too (`CallStripShape`). Sent as `"turned": true, "strip": 1.22`.
-        case hold(isTurned: Bool, strip: CGFloat)
+        /// receiver's own views show it in too (`CallStripShape`), and of the sender's screen as their person
+        /// sees it, which a lone camera of the receiver's fills, so the square front camera sends that shape
+        /// (`CallFrameShape`). Sent as `"turned": true, "strip": 1.22, "screen": 0.5`, with no `screen` before
+        /// it has one.
+        case hold(isTurned: Bool, shapes: CallScreenShapes)
         /// Whether what the sender sends reaches this phone badly (`CallConnectionHealth`).
         case connection(isWeak: Bool)
         /// The sender started or stopped sharing their screen. `turn` is the running share's turn
@@ -105,6 +109,8 @@ nonisolated extension CallSignal: Codable {
         case mainCamera = "main"
         case isTurned = "turned"
         case strip
+        case screen
+        case anyShape = "any_shape"
         case isWeak = "weak"
         case turn
         case sideways
@@ -188,8 +194,8 @@ nonisolated extension CallSignal: Codable {
             try container.encode(candidate.sdpMLineIndex, forKey: .sdpMLineIndex)
         case let .camera(sending):
             try Self.encode(sending, to: &container)
-        case let .hold(isTurned, strip):
-            try Self.encode(isTurned: isTurned, strip: strip, to: &container)
+        case let .hold(isTurned, shapes):
+            try Self.encode(isTurned: isTurned, shapes: shapes, to: &container)
         case let .connection(isWeak):
             try container.encode("connection", forKey: .type)
             try container.encode(isWeak, forKey: .isWeak)
@@ -326,15 +332,18 @@ nonisolated extension CallSignal {
     private static func decodeHold(from container: KeyedDecodingContainer<CodingKeys>) throws -> Message {
         try .hold(
             isTurned: container.decode(Bool.self, forKey: .isTurned),
-            strip: CallStripShape.sent(container.decode(CGFloat.self, forKey: .strip)))
+            shapes: CallScreenShapes(
+                strip: container.decode(CGFloat.self, forKey: .strip),
+                screen: container.decodeIfPresent(CGFloat.self, forKey: .screen)))
     }
 
     private static func encode(
-        isTurned: Bool, strip: CGFloat, to container: inout KeyedEncodingContainer<CodingKeys>
+        isTurned: Bool, shapes: CallScreenShapes, to container: inout KeyedEncodingContainer<CodingKeys>
     ) throws {
         try container.encode("hold", forKey: .type)
         try container.encode(isTurned, forKey: .isTurned)
-        try container.encode(strip, forKey: .strip)
+        try container.encode(shapes.strip, forKey: .strip)
+        try container.encodeIfPresent(shapes.screen, forKey: .screen)
     }
 
     private static func decodeCameras(from container: KeyedDecodingContainer<CodingKeys>) throws -> CallCameraSending {
@@ -342,7 +351,8 @@ nonisolated extension CallSignal {
             states: CallByLane(
                 first: container.decode(CallCameraState.self, forKey: .firstCamera),
                 second: container.decode(CallCameraState.self, forKey: .secondCamera)),
-            main: container.decode(CallCameraLane.self, forKey: .mainCamera))
+            main: container.decode(CallCameraLane.self, forKey: .mainCamera),
+            anyShape: container.decodeIfPresent(CallCameraLane.self, forKey: .anyShape))
     }
 
     private static func encode(
@@ -352,6 +362,7 @@ nonisolated extension CallSignal {
         try container.encode(sending.states.first, forKey: .firstCamera)
         try container.encode(sending.states.second, forKey: .secondCamera)
         try container.encode(sending.main, forKey: .mainCamera)
+        try container.encodeIfPresent(sending.anyShape, forKey: .anyShape)
     }
 }
 

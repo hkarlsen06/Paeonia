@@ -100,7 +100,7 @@ struct CallStripShapeTests {
     }
 
     @Test func aPhoneAsksForTheStripFaceTimeGivesIt() {
-        let ratio = CallTileArrangement.stripShape(onScreen: Self.phone, mainRatio: Self.tall)
+        let ratio = CallTileArrangement.stripShape(onScreen: Self.phone, mainRatio: Self.tall, anyShape: false)
 
         #expect(abs(ratio - 1.22) < 0.02)
     }
@@ -145,21 +145,39 @@ struct CallStripShapeTests {
         #expect(ends.2 == 0 && ends.3 == 0)
     }
 
-    @Test func aScreenAsksForWhateverItsSizeLeaves() {
-        let tablet = CallTileArrangement.stripShape(onScreen: CGSize(width: 820, height: 1_180), mainRatio: Self.tall)
-        let wide = CallTileArrangement.stripShape(onScreen: CGSize(width: 1_366, height: 1_024), mainRatio: Self.tall)
+    /// The square front camera sends the strip's shape, so its picture has no cap and the pair has no margins.
+    @Test(arguments: [(true, false), (false, true)])
+    func aPictureThatTakesAnyShapeFillsTheRoomOfPhonesHeldOtherWays(isTurned: Bool, senderIsTurned: Bool) {
+        let screen = isTurned ? Self.turnedPhone : Self.phone
+        let main = senderIsTurned ? Self.wide : Self.tall
+        let frames = CallTileArrangement.line([.whole(main), .room], in: CGRect(origin: .zero, size: screen))
+        let strip = frames[1]
 
-        let phone = CallTileArrangement.stripShape(onScreen: Self.phone, mainRatio: Self.tall)
+        #expect(isTurned ? frames[0].minX == 0 && strip.maxX == 874 : frames[0].minY == 0 && strip.maxY == 874)
+        let ratio = CallTileArrangement.stripShape(onScreen: screen, mainRatio: main, anyShape: true)
+        #expect(abs(ratio - strip.width / strip.height) < 0.01 && (isTurned ? ratio > 1.3 : ratio < 0.8))
+    }
+
+    @Test func aScreenAsksForWhateverItsSizeLeaves() {
+        let tablet = CallTileArrangement.stripShape(
+            onScreen: CGSize(width: 820, height: 1_180), mainRatio: Self.tall, anyShape: false)
+        let wide = CallTileArrangement.stripShape(
+            onScreen: CGSize(width: 1_366, height: 1_024), mainRatio: Self.tall, anyShape: false)
+
+        let phone = CallTileArrangement.stripShape(onScreen: Self.phone, mainRatio: Self.tall, anyShape: false)
         #expect(CallStripShape.allowed.contains(tablet) && tablet > phone)
         #expect(CallStripShape.allowed.contains(wide) && wide < 1)
-        #expect(CallTileArrangement.stripShape(onScreen: .zero, mainRatio: Self.tall) == CallStripShape.fallback)
+        #expect(
+            CallTileArrangement.stripShape(onScreen: .zero, mainRatio: Self.tall, anyShape: false)
+                == CallStripShape.fallback)
     }
 
     @Test func theAskedShapeFollowsTheSendersHold() {
-        #expect(CallTileArrangement.stripShape(onScreen: Self.phone, mainRatio: Self.tall) > 1.2)
-        #expect(CallTileArrangement.stripShape(onScreen: Self.phone, mainRatio: Self.wide) == 1)
-        #expect(CallTileArrangement.stripShape(onScreen: Self.turnedPhone, mainRatio: Self.tall) == 1)
-        #expect(CallTileArrangement.stripShape(onScreen: Self.turnedPhone, mainRatio: Self.wide) < 0.85)
+        #expect(CallTileArrangement.stripShape(onScreen: Self.phone, mainRatio: Self.tall, anyShape: false) > 1.2)
+        #expect(CallTileArrangement.stripShape(onScreen: Self.phone, mainRatio: Self.wide, anyShape: false) == 1)
+        #expect(CallTileArrangement.stripShape(onScreen: Self.turnedPhone, mainRatio: Self.tall, anyShape: false) == 1)
+        #expect(
+            CallTileArrangement.stripShape(onScreen: Self.turnedPhone, mainRatio: Self.wide, anyShape: false) < 0.85)
     }
 
     @Test func aWindowTallerThanBothPicturesCanFillStopsTheOtherAtASquareInTheMiddle() {
@@ -169,7 +187,7 @@ struct CallStripShapeTests {
 
         #expect(strip.width == 320 && strip.height == 320)
         #expect(abs(frames[0].minY - (1_180 - strip.maxY)) < 0.001)
-        #expect(CallTileArrangement.stripShape(onScreen: window.size, mainRatio: Self.tall) == 1)
+        #expect(CallTileArrangement.stripShape(onScreen: window.size, mainRatio: Self.tall, anyShape: false) == 1)
     }
 
     @Test func aNearlySquareWindowLaysTheStripOutInTheWidestShapeItCanBeCutTo() {
@@ -179,7 +197,7 @@ struct CallStripShapeTests {
         #expect(abs(strip.width / strip.height - CallStripShape.allowed.upperBound) < 0.001)
         #expect(strip.maxY <= window.maxY && strip.minX >= 0 && strip.maxX <= 600)
         #expect(
-            CallTileArrangement.stripShape(onScreen: window.size, mainRatio: Self.tall)
+            CallTileArrangement.stripShape(onScreen: window.size, mainRatio: Self.tall, anyShape: false)
                 == CallStripShape.allowed.upperBound)
     }
 
@@ -216,7 +234,7 @@ struct CallStripShapeTests {
         let video = CallStageVideo.partner(.first)
 
         let want = CallTileArrangement.whole(video)
-            .want(stripsFill: onScreen) { session.layoutAspectRatio(of: $0, sideways: false) }
+            .want(stripsFill: onScreen, anyShape: false) { session.layoutAspectRatio(of: $0, sideways: false) }
 
         #expect(want == (onScreen ? .fill : .whole(1.22)))
     }

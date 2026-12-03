@@ -1,4 +1,5 @@
 import ObjectiveC
+import QuartzCore
 import VideoToolbox
 @preconcurrency import LiveKitWebRTC
 
@@ -28,6 +29,9 @@ nonisolated final class CallH265Encoder: LKRTCVideoEncoderH265 {
     private var bitsPerSecond = 0
     private var framesPerSecond = 30
     private var limitedSession: VTCompressionSession?
+    /// The size of the last frame, to log what a new size costs, such as the square front camera's new crop
+    /// (`CallFrameShape`).
+    private var frameSize: (width: Int32, height: Int32)?
 
     override func setBitrate(_ bitrateKbit: UInt32, framerate: UInt32) -> Int32 {
         let result = super.setBitrate(bitrateKbit, framerate: framerate)
@@ -43,8 +47,22 @@ nonisolated final class CallH265Encoder: LKRTCVideoEncoderH265 {
         codecSpecificInfo info: (any LKRTCCodecSpecificInfo)?,
         frameTypes: [NSNumber]
     ) -> Int {
+        let size = (width: frame.width, height: frame.height)
+        guard let frameSize, frameSize != size else {
+            frameSize = size
+            applyLimits()
+            return super.encode(frame, codecSpecificInfo: info, frameTypes: frameTypes)
+        }
+        self.frameSize = size
+        // LiveKit makes a new session at a new size inside the encode.
+        let began = CACurrentMediaTime()
+        let result = super.encode(frame, codecSpecificInfo: info, frameTypes: frameTypes)
         applyLimits()
-        return super.encode(frame, codecSpecificInfo: info, frameTypes: frameTypes)
+        let isKey = frameTypes.contains { $0.uintValue == LKRTCFrameType.videoFrameKey.rawValue }
+        CallCameraTrace.note(
+            "the encoder went from \(frameSize.width)x\(frameSize.height) to \(size.width)x\(size.height)"
+                + " in \(CallCameraTrace.milliseconds(CACurrentMediaTime() - began)), key frame asked \(isKey)")
+        return result
     }
 
     /// The data rate limits VideoToolbox holds the running session to, as bytes and seconds by

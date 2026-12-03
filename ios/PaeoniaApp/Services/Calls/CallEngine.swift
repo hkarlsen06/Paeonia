@@ -101,9 +101,8 @@ final class CallEngine {
     /// How big this phone shows each camera (`setCamerasShown`). Small until the call's overlay
     /// says otherwise, because nothing shows a camera before it does.
     var camerasShown = CallCamerasShown.small
-    /// The strip this screen shows the partner's second picture in, kept to tell a media session made
-    /// after the call screen said it.
-    var stripShape = CallStripShape.fallback
+    /// This screen's shapes, kept to tell a media session made after the call screen said them.
+    var screenShapes = CallScreenShapes.fallback
     /// This person's pair waits on the stage for the partner's `camera` message after giving way
     /// (`CallSession.ownPairGivingWay`): as long as the partner's second camera may take to its first
     /// frame, and a slow round trip through the relay.
@@ -292,7 +291,7 @@ final class CallEngine {
         watchSleep(of: media, in: run)
         watchCameras(of: media, in: run)
         measureQuality(of: media, in: run)
-        media.setStripShape(stripShape)
+        media.setScreenShapes(screenShapes)
         center?.session?.isTurned = CallHoldSensor.shared.isHeldSideways
         return media
     }

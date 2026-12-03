@@ -8,6 +8,8 @@ import QuartzCore
 protocol CallCaptureHardware: AnyObject {
     /// The phone can run the front and the back camera at once.
     var canRunBoth: Bool { get }
+    /// The front camera crops its frames to the shape the partner's screen asks for (`CallFrameShape`).
+    var frontTakesAnyShape: Bool { get }
     /// True when iOS stops every camera for now, and false when they send again.
     var onInterruption: ((Bool) -> Void)? { get set }
 
@@ -41,6 +43,7 @@ struct CallCaptureTimer {
 /// The phone's capturers (`CallCapturers`), which LiveKit runs on one capture session.
 final class CallLiveCapture: CallCaptureHardware {
     var canRunBoth: Bool { CallCameras.canRunBoth }
+    var frontTakesAnyShape: Bool { CallCameras.frontTakesAnyShape }
     var onInterruption: ((Bool) -> Void)?
 
     private let sources: CallByLane<LKRTCVideoSource>

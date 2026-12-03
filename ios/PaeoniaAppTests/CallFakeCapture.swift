@@ -58,6 +58,7 @@ final class CallFakeCapture: CallCaptureHardware {
 
     let phone: Phone
     var canRunBoth: Bool { phone.canRunBoth }
+    let frontTakesAnyShape = false
     var onInterruption: ((Bool) -> Void)?
     /// Runs after every event, so a test can check what holds at each moment.
     var afterEvent: (() -> Void)?

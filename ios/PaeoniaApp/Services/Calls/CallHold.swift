@@ -111,6 +111,12 @@ final class CallHoldSensor {
         state.hold
     }
 
+    /// How gravity holds the phone, whatever iOS says, nil before its first reading. For `CallFaceRoll`'s log.
+    /// Read on the capture threads.
+    nonisolated static var gravityHold: CallHold? {
+        state.gravityHold
+    }
+
     /// For the turn a share offers the partner (`CallScreenCapture`). Paeonia itself stays upright on an
     /// iPhone, so only another app on screen can be drawn sideways. Read on the capture threads.
     nonisolated static var screenHold: CallHold {
@@ -231,6 +237,7 @@ final class CallHoldSensor {
     private func measured(_ acceleration: CMAcceleration) {
         let before = (gravity.hold, gravity.clearHold)
         gravity.add(x: acceleration.x, y: acceleration.y)
+        Self.state.setGravityHold(gravity.hold)
         guard (gravity.hold, gravity.clearHold) != before else { return }
         update()
     }
@@ -305,6 +312,7 @@ final class CallHoldSensor {
     private nonisolated final class State: Sendable {
         let isInBackground = Atomic(false)
         private let storedHold = Atomic(CallHold.portrait.rawValue)
+        private let storedGravityHold = Atomic(UInt8.max)
 
         var hold: CallHold {
             CallHold(rawValue: storedHold.load(ordering: .relaxed)) ?? .portrait
@@ -312,6 +320,14 @@ final class CallHoldSensor {
 
         func setHold(_ hold: CallHold) {
             storedHold.store(hold.rawValue, ordering: .relaxed)
+        }
+
+        var gravityHold: CallHold? {
+            CallHold(rawValue: storedGravityHold.load(ordering: .relaxed))
+        }
+
+        func setGravityHold(_ hold: CallHold?) {
+            storedGravityHold.store(hold?.rawValue ?? .max, ordering: .relaxed)
         }
     }
 

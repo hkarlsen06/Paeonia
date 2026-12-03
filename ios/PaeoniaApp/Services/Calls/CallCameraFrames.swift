@@ -16,6 +16,9 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
     /// When the last frame came, to log a gap such as the one another camera's start or stop causes.
     private var lastFrameAt: CFTimeInterval?
     private static let loggedGap: CFTimeInterval = 0.1
+    /// The size of the last frame, to log when the square front camera's crop changes it (`CallFrameShape`).
+    private var lastSize: (width: Int32, height: Int32)?
+    private let faceRoll = CallFaceRoll()
 
     /// Starts the lane on `source`. Returns the start, which `onFirstFrame` hears of by its
     /// generation (`CallLaneRun`).
@@ -30,6 +33,7 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
             self.session = session
             self.onFirstFrame = onFirstFrame
             lastFrameAt = nil
+            lastSize = nil
             return run.started()
         }
     }
@@ -74,14 +78,20 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
 
     func capturer(_ capturer: LKRTCVideoCapturer, didCapture frame: LKRTCVideoFrame) {
         let now = CACurrentMediaTime()
-        let (source, lens, first, gap) = lock.withLock {
-            defer { lastFrameAt = now }
+        let size = (width: frame.width, height: frame.height)
+        let (source, lens, first, gap, previousSize) = lock.withLock {
+            defer { (lastFrameAt, lastSize) = (now, size) }
             return (source, lens, run.frameArrived().flatMap { generation in
                 onFirstFrame.map { ($0, generation) }
-            }, lastFrameAt.map { now - $0 })
+            }, lastFrameAt.map { now - $0 }, lastSize)
         }
         if let gap, gap >= Self.loggedGap {
             CallCameraTrace.note("the \(lens) camera's frames stopped for \(CallCameraTrace.milliseconds(gap))")
+        }
+        if let previousSize, previousSize != size {
+            CallCameraTrace.note(
+                "the \(lens) camera's frames went from \(previousSize.width)x\(previousSize.height)"
+                    + " to \(size.width)x\(size.height)")
         }
         guard let source else { return }
         if let (report, generation) = first {
@@ -89,7 +99,11 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
             // camera runs by the time it gets the frame.
             DispatchQueue.main.async { MainActor.assumeIsolated { report(generation) } }
         }
-        let rotation = CallHoldSensor.hold.cameraRotation(lens)
+        let hold = CallHoldSensor.hold
+        let rotation = hold.cameraRotation(lens)
+        if lens == .front {
+            faceRoll.offer(frame, rotation: rotation, hold: hold)
+        }
         source.capturer(capturer, didCapture: frame.rotation == rotation ? frame : LKRTCVideoFrame(
             buffer: frame.buffer, rotation: rotation, timeStampNs: frame.timeStampNs))
     }

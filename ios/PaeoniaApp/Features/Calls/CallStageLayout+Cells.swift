@@ -40,7 +40,11 @@ nonisolated extension CallStageLayout {
         }
         let sources = held == .left && seen.width > seen.height ? [second, main] : [main, second]
         let ratio: (CallStageVideo) -> CGFloat = { session.layoutAspectRatio(of: $0, sideways: held.isSideways) }
-        let wants = sources.map { session.arrangement(of: $0).want(stripsFill: stripsFill, ratio: ratio) }
+        let wants = sources.map { source in
+            let arrangement = session.arrangement(of: source)
+            return arrangement.want(
+                stripsFill: stripsFill, anyShape: session.takesAnyShape(arrangement.main), ratio: ratio)
+        }
         return zip(sources, CallTileArrangement.line(wants, in: bounds)).map { source, rect in
             Region(source: source, rect: rect, role: .split)
         }
@@ -138,7 +142,7 @@ nonisolated extension CallStageLayout {
                 anchor: CallTileArrangement.InsetAnchor(
                     turnedTop: sideways ? seen.headerTop : nil, leadingAlignment: seen.buttonsAlignment,
                     fallen: seen.fallenInset),
-                stripsFill: stripsFill
+                stripsFill: stripsFill, anyShape: session.takesAnyShape
             ) { session.layoutAspectRatio(of: $0, sideways: sideways) }
             let isFallenPreview = seen.fallen != nil && region.role == .preview && !arrangement.isSplit
             for cell in cells {

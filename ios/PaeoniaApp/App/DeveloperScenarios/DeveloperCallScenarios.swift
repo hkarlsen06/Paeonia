@@ -637,10 +637,10 @@
     func setCameraOn(_ isOn: Bool) { center?.developerCameras { $0.camera.isOn = isOn } }
     func flipCamera() { center?.developerCameras { $0.camera.flip() } }
     func swapCameras() { center?.developerCameras { $0.camera.swapMain() } }
-    func setStripShape(_ ratio: CGFloat) {
-      guard center?.session?.stripShape != ratio else { return }
+    func setScreenShapes(_ shapes: CallScreenShapes) {
+      guard center?.session?.stripShape != shapes.strip else { return }
       center?.developerCameras {
-        $0.stripShape = ratio
+        $0.stripShape = shapes.strip
         // Robin's main camera stays the one they chose, as their phone sends the new shape without a flip.
         if $0.partnerCameras.sendsBoth {
           DeveloperCallFixture.partnerSendsBothCameras(main: $0.partnerCameras.main, &$0)

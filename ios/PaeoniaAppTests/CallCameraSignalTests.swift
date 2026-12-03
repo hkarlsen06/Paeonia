@@ -50,16 +50,22 @@ struct CallCameraSignalTests {
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: upsideDown) }
     }
 
-    @Test func theHoldMessageSaysWhetherThePhoneIsOnItsSideAndTheShapeOfItsStrip() throws {
+    @Test func theHoldMessageSaysWhetherThePhoneIsOnItsSideAndTheShapesOfItsStripAndScreen() throws {
         let callID = UUID()
         for isTurned in [false, true] {
-            let wire = Data(
-                #"{"call_id":"\#(callID)","devices_version":2,"type":"hold","turned":\#(isTurned),"strip":1.22}"#.utf8)
-            let message = CallSignal.Message.hold(isTurned: isTurned, strip: 1.22)
+            let fields = #""type":"hold","turned":\#(isTurned),"strip":1.22,"screen":0.5"#
+            let wire = Data(#"{"call_id":"\#(callID)","devices_version":2,\#(fields)}"#.utf8)
+            let shapes = CallScreenShapes(strip: 1.22, screen: 0.5)
+            let message = CallSignal.Message.hold(isTurned: isTurned, shapes: shapes)
             #expect(try JSONDecoder().decode(CallSignal.self, from: wire).message == message)
             let data = try JSONEncoder().encode(CallSignal(callID: callID, devicesVersion: 2, message: message))
             #expect(try JSONDecoder().decode(CallSignal.self, from: data).message == message)
         }
+        let unlaidOut = Data(
+            #"{"call_id":"\#(callID)","devices_version":2,"type":"hold","turned":false,"strip":1.33}"#.utf8)
+        #expect(
+            try JSONDecoder().decode(CallSignal.self, from: unlaidOut).message
+                == .hold(isTurned: false, shapes: CallScreenShapes(strip: 1.33, screen: nil)))
         for fields in [#""type":"hold""#, #""type":"hold","turned":false"#] {
             let wire = Data(#"{"call_id":"\#(callID)","devices_version":2,\#(fields)}"#.utf8)
             #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: wire) }
@@ -68,9 +74,12 @@ struct CallCameraSignalTests {
 
     @Test func aStripFromAnotherScreenIsKeptWithinWhatAPictureCanBeCutTo() throws {
         let wire = Data(
-            #"{"call_id":"\#(UUID())","devices_version":2,"type":"hold","turned":false,"strip":9.0}"#.utf8)
+            #"{"call_id":"\#(UUID())","devices_version":2,"type":"hold","turned":false,"strip":9.0,"screen":0.2}"#
+                .utf8)
         let message = try JSONDecoder().decode(CallSignal.self, from: wire).message
-        #expect(message == .hold(isTurned: false, strip: CallStripShape.allowed.upperBound))
+        let allowed = CallStripShape.allowed
+        let shapes = CallScreenShapes(strip: allowed.upperBound, screen: allowed.lowerBound)
+        #expect(message == .hold(isTurned: false, shapes: shapes))
     }
 
     /// The partner's stage slides a camera in from the tap, before its first frame.
@@ -79,6 +88,17 @@ struct CallCameraSignalTests {
         let fields = #""first":"on","second":"starting","main":"second""#
         let wire = Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"camera",\#(fields)}"#.utf8)
         let sending = CallCameraSending(states: CallByLane(first: .on, second: .starting), main: .second)
+        let signal = CallSignal(callID: callID, devicesVersion: 2, message: .camera(sending))
+        #expect(try JSONDecoder().decode(CallSignal.self, from: wire) == signal)
+        #expect(try JSONDecoder().decode(CallSignal.self, from: JSONEncoder().encode(signal)) == signal)
+    }
+
+    /// The square front camera's lane, whose picture the partner's screen lets take any shape.
+    @Test func theCameraMessageNamesTheLaneThatTakesAnyShape() throws {
+        let callID = UUID()
+        let fields = #""first":"on","second":"on","main":"first","any_shape":"second""#
+        let wire = Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"camera",\#(fields)}"#.utf8)
+        let sending = CallCameraSending(states: CallByLane(first: .on, second: .on), main: .first, anyShape: .second)
         let signal = CallSignal(callID: callID, devicesVersion: 2, message: .camera(sending))
         #expect(try JSONDecoder().decode(CallSignal.self, from: wire) == signal)
         #expect(try JSONDecoder().decode(CallSignal.self, from: JSONEncoder().encode(signal)) == signal)

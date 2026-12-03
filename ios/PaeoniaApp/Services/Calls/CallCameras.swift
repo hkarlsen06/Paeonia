@@ -14,6 +14,8 @@ final class CallCameras {
 
     static let canRunBoth = AVCaptureMultiCamSession.isMultiCamSupported
         && [CallCameraLens.front, .back].allSatisfy { pairedCamera($0, small: false) != nil }
+    /// The square front camera, whose frames take the shape the partner's screen asks for (`setFrontShape`).
+    static let frontTakesAnyShape = frontCamera?.formats.contains { $0.supportedDynamicAspectRatios.count > 1 } == true
     /// How long a camera may take to its first frame, beyond the 2.3 s the slowest took.
     static let firstFrameDeadline: Duration = .seconds(4)
 
@@ -68,6 +70,8 @@ final class CallCameras {
     /// most one lock behind the one that runs.
     private let pendingZoom = OSAllocatedUnfairLock<Double?>(initialState: nil)
     private var torchObservation: NSKeyValueObservation?
+    /// The shape the square front camera's frames should take (`setFrontShape`), nil until the call says one.
+    private var frontShape: (aspectRatio: CGFloat, sideways: Bool)?
 
     init(hardware: any CallCaptureHardware) {
         self.hardware = hardware
@@ -144,6 +148,17 @@ final class CallCameras {
         Self.onDevice(backCamera) { $0.setTorch(isOn) }
     }
 
+    /// Crops the square front camera's frames to the shape nearest `aspectRatio`, width over height as the
+    /// partner sees them, with the phone held on its side when `sideways` (`CallFrameShape`). Each start takes
+    /// it again, because a new format starts square. A camera with one shape ignores it.
+    func setFrontShape(_ aspectRatio: CGFloat, sideways: Bool) {
+        guard frontShape?.aspectRatio != aspectRatio || frontShape?.sideways != sideways else { return }
+        frontShape = (aspectRatio, sideways)
+        if let device = runningDevice(of: .front) {
+            reshape(device)
+        }
+    }
+
     // MARK: Steps
 
     private func take(_ step: CallCaptureStep) {
@@ -182,13 +197,16 @@ final class CallCameras {
         }
         watchFirstFrame(of: lane)
         guard let device = lanes[lane].device else { return }
-        let isMultiCam = CallCapturers.session is AVCaptureMultiCamSession
+        if device.position == .front {
+            reshape(device)
+        }
+        nonisolated(unsafe) let multiCam = CallCapturers.session as? AVCaptureMultiCamSession
         Self.onDevice(device) { [weak self] device in
             let began = CACurrentMediaTime()
             // A tap before the switch left its point on the device.
             _ = device.focus(at: CGPoint(x: 0.5, y: 0.5))
             let effects = CallCameraEffects(device: device)
-            let line = Self.startLine(of: device, on: lane, effects: effects, isMultiCam: isMultiCam)
+            let line = Self.startLine(of: device, on: lane, effects: effects, multiCam: multiCam)
             CallCameraTrace.note(
                 "focus and read the effects of the \(lane) lane took"
                     + " \(CallCameraTrace.milliseconds(CACurrentMediaTime() - began)) on the camera device queue")
@@ -318,6 +336,29 @@ final class CallCameras {
 // MARK: Starts
 
 extension CallCameras {
+    /// Sets the front camera's crop to `frontShape` on the device queue, because the switch blocks its
+    /// thread for 45 to 99 ms. Its first frame of the new shape follows about 80 ms later, after one or two
+    /// of the old (device probe, 2026-12-03).
+    private func reshape(_ device: AVCaptureDevice) {
+        guard let (aspectRatio, sideways) = frontShape else { return }
+        Self.onDevice(device) { device in
+            guard let ratio = CallFrameShape.ratio(
+                nearest: aspectRatio, sideways: sideways, in: device.activeFormat.supportedDynamicAspectRatios),
+                ratio != device.dynamicAspectRatio, (try? device.lockForConfiguration()) != nil
+            else { return }
+            let from = CallFrameShape.name(device.dynamicAspectRatio)
+            let began = CACurrentMediaTime()
+            device.setDynamicAspectRatio(ratio) { _, error in
+                let took = CallCameraTrace.milliseconds(CACurrentMediaTime() - began)
+                CallCameraTrace.note(
+                    "the front camera's crop went from \(from) to \(CallFrameShape.name(ratio)) in \(took)"
+                        + " for \(String(format: "%.2f", aspectRatio))\(sideways ? " on its side" : "")"
+                        + (error.map { ", error \($0.localizedDescription)" } ?? ""))
+            }
+            device.unlockForConfiguration()
+        }
+    }
+
     private func observeTorch(of device: AVCaptureDevice) {
         torchObservation = device.observe(\.isTorchActive, options: [.new]) { @Sendable [weak self] device, _ in
             let isOn = device.isTorchActive
@@ -370,17 +411,23 @@ extension CallCameras {
 
 extension CallCameras {
     /// The `CallStats` line for a camera that started, with whether the session is the shared
-    /// multi-camera one, which allows only formats that support several cameras at once.
+    /// multi-camera one, which allows only formats that support several cameras at once, and what its
+    /// cameras cost it.
     fileprivate nonisolated static func startLine(
-        of device: AVCaptureDevice, on lane: CallCameraLane, effects: CallCameraEffects, isMultiCam: Bool
+        of device: AVCaptureDevice, on lane: CallCameraLane, effects: CallCameraEffects,
+        multiCam: AVCaptureMultiCamSession?
     ) -> String {
         let format = device.activeFormat
         let size = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
         return "camera \(device.position == .front ? "front" : "back") \(size.width)x\(size.height)"
-            + " on the \(lane) lane"
+            + " \(device.deviceType.rawValue) on the \(lane) lane"
             + ", binned \(format.isVideoBinned), effects supported \(effects.supported.line)"
             + ", active \(effects.active.line), multi-camera format \(format.isMultiCamSupported)"
-            + ", multi-camera session \(isMultiCam)"
+            + ", shapes \(format.supportedDynamicAspectRatios.map(CallFrameShape.name))"
+            + ", multi-camera session \(multiCam != nil)"
+            + (multiCam.map {
+                String(format: ", hardware cost %.3f, pressure cost %.3f", $0.hardwareCost, $0.systemPressureCost)
+            } ?? "")
     }
 
     /// Locking a running camera for configuration waits on its capture session: 140 to 150 ms on the
@@ -406,7 +453,7 @@ extension CallCameras {
     /// Not `LKRTCCameraVideoCapturer.captureDevices()`, which lists only single wide lenses, so the
     /// back camera could not zoom below 1×.
     private static func camera(front: Bool, small: Bool) -> (AVCaptureDevice, AVCaptureDevice.Format)? {
-        let frontCameras = [frontCamera()].compactMap(\.self)
+        let frontCameras = [frontCamera].compactMap(\.self)
         let candidates = front ? frontCameras : backCameras
         let other = front ? backCameras : frontCameras
         for device in candidates.isEmpty ? Array(other.prefix(1)) : candidates {
@@ -418,8 +465,11 @@ extension CallCameras {
     }
 
     /// The format nearest 1080p, or for a small capture the one nearest 640x480 in that format's
-    /// shape.
+    /// shape. On a camera that crops to several shapes while it runs, such as the square front camera, only
+    /// those formats count (`CallFrameShape`).
     private static func format(in formats: [AVCaptureDevice.Format], small: Bool) -> AVCaptureDevice.Format? {
+        let shaping = formats.filter { $0.supportedDynamicAspectRatios.count > 1 }
+        let formats = shaping.isEmpty ? formats : shaping
         let full = nearest(targetPixels, in: formats)
         guard small, let full else { return full }
         let shape = CMVideoFormatDescriptionGetDimensions(full.formatDescription)
@@ -437,7 +487,7 @@ extension CallCameras {
     private static func pairedCamera(
         _ lens: CallCameraLens, small: Bool
     ) -> (AVCaptureDevice, AVCaptureDevice.Format)? {
-        guard let device = lens == .front ? frontCamera() : pairedBackCamera else { return nil }
+        guard let device = lens == .front ? frontCamera : pairedBackCamera else { return nil }
         let formats = device.formats.filter { format in
             format.isMultiCamSupported && format.isVideoBinned
                 && format.videoSupportedFrameRateRanges.contains { $0.maxFrameRate >= 30 }
@@ -450,14 +500,16 @@ extension CallCameras {
     /// Found once, because the discovery asks the media server on the main thread each time.
     private static let backCameras = AVCaptureDevice.backCameras()
 
-    private static func frontCamera() -> AVCaptureDevice? {
-        AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
-    }
+    /// The square front camera, whose frames take the partner's tile's shape (`CallFrameShape`), or the
+    /// wide-angle one on a phone without it. Found once, because the discovery asks the media server on the
+    /// main thread each time.
+    private static let frontCamera = AVCaptureDevice.default(.builtInUltraWideCamera, for: .video, position: .front)
+        ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front)
 
-    /// The back camera with the most lenses that runs beside the front one. The triple camera is
-    /// in no such set on an iPhone 18 Pro Max, and started beside the front one it delivered no
-    /// frames while LiveKit reported success, so there this is the dual wide (0.5× and 1×). Found
-    /// once, because the discovery asks the media server on the main thread each time, and every
+    /// The back camera with the most lenses that runs beside the front one. The triple camera is in no
+    /// such set beside either front camera on an iPhone 18 Pro or Pro Max, and started beside the front
+    /// one it delivered no frames while LiveKit reported success, so there this is the dual wide (0.5×
+    /// and 1×). Found once, because the discovery asks the media server on the main thread each time, and every
     /// flip to both cameras started the back camera with it.
     private static let pairedBackCamera: AVCaptureDevice? = {
         let order: [AVCaptureDevice.DeviceType] = [
@@ -468,7 +520,7 @@ extension CallCameras {
             position: .unspecified)
         let pairable = discovery.supportedMultiCamDeviceSets
             .filter { set in
-                set.count == 2 && set.contains { $0.position == .front && $0.deviceType == .builtInWideAngleCamera }
+                set.count == 2 && set.contains { $0.uniqueID == frontCamera?.uniqueID }
             }
             .flatMap { $0.filter { $0.position == .back } }
         return order.lazy.compactMap { type in pairable.first { $0.deviceType == type } }.first
@@ -480,9 +532,12 @@ extension CallCameras {
         }
     }
 
+    /// A square format that crops counts as its 16:9 crop, the shape it sends most, so 1920x1920 sends
+    /// 1920x1080 as the wide-angle camera's 1080p did.
     private static func pixels(_ format: AVCaptureDevice.Format) -> Int {
         let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-        return Int(dimensions.width) * Int(dimensions.height)
+        let (width, height) = (Int(dimensions.width), Int(dimensions.height))
+        return format.supportedDynamicAspectRatios.count > 1 ? width * min(height, width * 9 / 16) : width * height
     }
 
     /// Caps the frame rate, also when a dim room's longer exposures would lower it.
