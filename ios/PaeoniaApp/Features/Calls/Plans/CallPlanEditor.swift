@@ -21,8 +21,31 @@ struct CallPlanEditor: View {
     @State private var time: Date
     /// The date of a one-off plan on this phone's clock. Nil for a weekly plan.
     private let oneOffDate: String?
-    @State private var failure: PaeoniaFailure?
+    @State private var failure: Failure?
     @State private var isSaving = false
+    @State private var isConfirmingDelete = false
+
+    private enum Failure: Equatable {
+        case offline
+        case timePassed
+        case other
+
+        init(_ error: any Error) {
+            if case let .server(_, message)? = error as? PaeoniaConvexError, message.contains("the time has passed") {
+                self = .timePassed
+            } else {
+                self = PaeoniaFailure(error) == .offline ? .offline : .other
+            }
+        }
+
+        var text: LocalizedStringResource {
+            switch self {
+            case .offline: .callsFailedOffline
+            case .timePassed: .callsPlanTimePassed
+            case .other: .callsFailedOther
+            }
+        }
+    }
 
     init(target: CallPlanEditorTarget, partnerName: String, calendar: Calendar = .current) {
         self.target = target
@@ -41,6 +64,12 @@ struct CallPlanEditor: View {
             _time = State(initialValue: occurrence)
             oneOffDate = plan.repeats == .once ? Self.dateString(occurrence, calendar: calendar) : nil
         }
+    }
+
+    /// 0 for Sunday to 6 for Saturday, from the locale's first day of the week, so Norway's week
+    /// starts on Monday.
+    nonisolated static func weekdays(in calendar: Calendar) -> [Int] {
+        (0..<7).map { (calendar.firstWeekday - 1 + $0) % 7 }
     }
 
     /// "YYYY-MM-DD" of `date` on `calendar`.
@@ -88,7 +117,7 @@ struct CallPlanEditor: View {
                 fields
                 planActions
                 if let failure {
-                    Text(failure == .offline ? .callsFailedOffline : .callsFailedOther)
+                    Text(failure.text)
                         .foregroundStyle(.paeoniaTextSecondary)
                 }
             }
@@ -104,7 +133,7 @@ struct CallPlanEditor: View {
             .accessibilityIdentifier("calls.plan.title")
             if oneOffDate == nil {
                 Picker(selection: $weekday) {
-                    ForEach(0..<7, id: \.self) { day in
+                    ForEach(Self.weekdays(in: .current), id: \.self) { day in
                         Text(verbatim: Calendar.current.weekdaySymbols[day]).tag(day)
                     }
                 } label: {
@@ -138,11 +167,21 @@ struct CallPlanEditor: View {
                     .accessibilityIdentifier("calls.plan.skip")
                 }
                 Button(role: .destructive) {
-                    run { gateway in try await gateway.delete(plan.id) }
+                    isConfirmingDelete = true
                 } label: {
                     Text(.callsPlanDelete)
                 }
                 .accessibilityIdentifier("calls.plan.delete")
+                .confirmationDialog(
+                    Text(.callsPlanDeleteConfirmTitle), isPresented: $isConfirmingDelete, titleVisibility: .visible
+                ) {
+                    Button(role: .destructive) {
+                        run { gateway in try await gateway.delete(plan.id) }
+                    } label: {
+                        Text(.callsPlanDelete)
+                    }
+                    .accessibilityIdentifier("calls.plan.delete.confirm")
+                }
             }
         }
     }
@@ -166,7 +205,7 @@ struct CallPlanEditor: View {
                 try await change(gateway)
                 dismiss()
             } catch {
-                failure = PaeoniaFailure(error)
+                failure = Failure(error)
             }
         }
     }

@@ -7633,6 +7633,24 @@
         }
       }
     },
+    "calls.plan.delete.confirmTitle" : {
+      "comment" : "Title of the question before a planned call is deleted. The plan and its reminders go for both partners.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete this planned call for both of you?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vil du slette denne planlagte samtalen for dere begge?"
+          }
+        }
+      }
+    },
     "calls.plan.editTitle" : {
       "comment" : "Title of the screen for a planned call.",
       "extractionState" : "manual",
@@ -7809,6 +7827,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Klokkeslett"
+          }
+        }
+      }
+    },
+    "calls.plan.timePassed" : {
+      "comment" : "Shown in the planned call form when the person saves a one-off planned call at a time that is already over.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "That time has passed. Pick a later time."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det tidspunktet er allerede passert. Velg et senere tidspunkt."
           }
         }
       }

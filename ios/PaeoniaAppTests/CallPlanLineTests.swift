@@ -37,4 +37,13 @@ struct CallPlanLineTests {
         #expect(newYork != nil)
         #expect(newYork?.contains("Robin") == true)
     }
+
+    @Test func thePlanFormsDaysStartOnTheLocalesFirstDay() {
+        var monday = Calendar(identifier: .gregorian)
+        monday.firstWeekday = 2
+        #expect(CallPlanEditor.weekdays(in: monday) == [1, 2, 3, 4, 5, 6, 0])
+        var sunday = Calendar(identifier: .gregorian)
+        sunday.firstWeekday = 1
+        #expect(CallPlanEditor.weekdays(in: sunday) == [0, 1, 2, 3, 4, 5, 6])
+    }
 }
