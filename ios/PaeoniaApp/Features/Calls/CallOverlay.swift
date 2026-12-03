@@ -275,6 +275,7 @@ private struct CallOverlayRoot: View {
         // The window's layer stays the same, so VoiceOver hears of the call's callout only from here.
         .onChange(of: model.presence.callCallout) { _, callout in
             guard let callout else { return }
+        .callAnnouncements(model)
             AccessibilityNotification.Announcement(
                 callout.accessibilityLabel(partnerName: model.participants.partnerName)
             ).post()

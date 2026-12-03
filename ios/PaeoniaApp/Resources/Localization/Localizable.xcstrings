@@ -5329,6 +5329,42 @@
         }
       }
     },
+    "calls.announcement.connected" : {
+      "comment" : "Spoken by VoiceOver when a call connects, or connects again after the connection dropped.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connected"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tilkoblet"
+          }
+        }
+      }
+    },
+    "calls.announcement.partnerSharing" : {
+      "comment" : "Spoken by VoiceOver when the partner starts sharing their phone screen during a call, and it fills the call screen. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is sharing their screen"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ deler skjermen sin"
+          }
+        }
+      }
+    },
     "calls.bubble.accessibilityLabel" : {
       "comment" : "VoiceOver label of the small call bubble over the app. %@ is the partner's name.",
       "extractionState" : "manual",
