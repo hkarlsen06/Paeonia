@@ -8083,6 +8083,24 @@
         }
       }
     },
+    "calls.rejoin.end" : {
+      "comment" : "Button on the pill that offers to rejoin a call the app closed during. Hangs up the call instead of rejoining it, so the partner stops waiting.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "End call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legg på"
+          }
+        }
+      }
+    },
     "calls.rejoin.status" : {
       "comment" : "Line under the partner's name in the pill that offers to rejoin a call the person is still in, after the app closed during it.",
       "extractionState" : "manual",

@@ -20,7 +20,7 @@ struct CallRejoinLayer: View {
 
 /// A call this person is still in while no call runs in the app, such as after iOS closed the app
 /// during it and the partner's phone waits for it to come back (`CallCenter.callToRejoin`). Rejoin
-/// takes the call up again here.
+/// takes the call up again here, and End hangs it up, so the partner doesn't wait a minute for nothing.
 struct CallRejoinPill: View {
     let participants: DailyChallengeParticipants
 
@@ -31,26 +31,13 @@ struct CallRejoinPill: View {
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
-            HStack(spacing: PaeoniaSpacing.space12) {
-                PaeoniaProfilePhotoAvatar(
-                    mediaAssetID: participants.partnerProfilePhotoAssetID,
-                    name: participants.partnerName,
-                    tint: .paeoniaPartnerTwo,
-                    size: Self.avatarSize
-                )
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-                    Text(verbatim: participants.partnerName)
-                        .font(PaeoniaTypography.bodyEmphasis)
-                        .foregroundStyle(.paeoniaTextPrimary)
-                    Text(.callsRejoinStatus)
-                        .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                }
-                .lineLimit(1)
-                Spacer(minLength: 0)
+            caller
+            CallRoundButton(
+                systemImage: "phone.down.fill", label: .callsRejoinEnd, size: Self.buttonSize, symbolSize: 20,
+                fill: .paeoniaError, identifier: "calls.rejoin.end"
+            ) {
+                starter?.center.engine.endCallToRejoin()
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(.callsRejoinAccessibilityLabel(participants.partnerName)))
             CallRoundButton(
                 systemImage: "phone.fill", label: .callsRejoinCall, size: Self.buttonSize, symbolSize: 20,
                 fill: .paeoniaSuccess, identifier: "calls.rejoin"
@@ -64,5 +51,28 @@ struct CallRejoinPill: View {
                 .glassEffect(.regular.interactive(), in: Capsule())
                 .shadow(color: .black.opacity(0.3), radius: 16, y: 6)
         }
+    }
+
+    private var caller: some View {
+        HStack(spacing: PaeoniaSpacing.space12) {
+            PaeoniaProfilePhotoAvatar(
+                mediaAssetID: participants.partnerProfilePhotoAssetID,
+                name: participants.partnerName,
+                tint: .paeoniaPartnerTwo,
+                size: Self.avatarSize
+            )
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+                Text(verbatim: participants.partnerName)
+                    .font(PaeoniaTypography.bodyEmphasis)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                Text(.callsRejoinStatus)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+            }
+            .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(.callsRejoinAccessibilityLabel(participants.partnerName)))
     }
 }

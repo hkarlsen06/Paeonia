@@ -28,6 +28,16 @@ extension CallEngine {
         center?.session = nil
     }
 
+    /// Ends the running call this person left without rejoining it. The server ends it only for the
+    /// device it still has in the call, which is this one while the rejoin pill shows.
+    func endCallToRejoin() {
+        guard isIdle, let call = latestLiveCall, call.state == .active else { return }
+        finishedCallIDs.insert(call.callID)
+        offerRejoin(call)
+        let (backend, deviceID) = (backend, deviceID)
+        Task { try? await backend.endCall(callID: call.callID, deviceID: deviceID) }
+    }
+
     /// Keeps an ended call's screen until `dismissEnded()`, while the person records or sends
     /// from it.
     func holdEnded() {

@@ -64,6 +64,10 @@
       if center?.session?.isEnded == true { center?.session = nil }
     }
 
+    func endCallToRejoin() {
+      center?.callToRejoin = nil
+    }
+
     // swiftlint:disable:next async_without_await
     func releaseAudio(of _: UUID) async -> Bool { true }
 

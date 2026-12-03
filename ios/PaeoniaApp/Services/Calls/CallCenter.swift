@@ -75,6 +75,9 @@ protocol CallEngineActions: AnyObject {
     func refreshCallContext()
     /// Clears an ended call's screen now, as when the person swipes the no-answer screen down.
     func dismissEnded()
+    /// Hangs up the call this person could rejoin (`CallCenter.callToRejoin`) without rejoining it, so the
+    /// partner's phone stops waiting for this one.
+    func endCallToRejoin()
     /// Keeps an ended call's screen until `dismissEnded()`, while the person records or sends
     /// from it.
     func holdEnded()
