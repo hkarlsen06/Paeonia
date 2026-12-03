@@ -1,4 +1,6 @@
 import AVFoundation
+import QuartzCore
+@preconcurrency import LiveKitWebRTC
 
 /// The shape the square front camera sends its frames in. Its formats crop the square sensor to several
 /// shapes while it runs (`AVCaptureDeviceFormat.supportedDynamicAspectRatios`), so the frames can take the
@@ -27,6 +29,34 @@ nonisolated enum CallFrameShape {
             return nil
         }
         return width / height
+    }
+
+    /// Puts the camera's crop back to its whole sensor ahead of a start, on LiveKit's capture session queue. A
+    /// start sets the capturer's output to the format's whole size, and AVFoundation throws when that doesn't
+    /// match the crop, which ended the app at the first flip to both cameras (2026-12-03).
+    static func uncrop(_ device: AVCaptureDevice) {
+        nonisolated(unsafe) let device = device
+        LKRTCDispatcher.dispatchAsync(on: .typeCaptureSession) { @Sendable in
+            guard let whole = device.activeFormat.supportedDynamicAspectRatios.first else { return }
+            _ = crop(device, to: whole)
+        }
+    }
+
+    /// Crops `device` to `ratio`, unless it has it, and waits for the crop to take, at most a second, so
+    /// the capture session queue's next step sees it. Returns how long it took and its error, or nil
+    /// when it was already there or the device couldn't be locked.
+    static func crop(_ device: AVCaptureDevice, to ratio: AVCaptureDevice.AspectRatio) -> (CFTimeInterval, Error?)? {
+        guard ratio != device.dynamicAspectRatio, (try? device.lockForConfiguration()) != nil else { return nil }
+        let began = CACurrentMediaTime()
+        let done = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var failure: Error?
+        device.setDynamicAspectRatio(ratio) { _, error in
+            failure = error
+            done.signal()
+        }
+        device.unlockForConfiguration()
+        _ = done.wait(timeout: .now() + 1)
+        return (CACurrentMediaTime() - began, failure)
     }
 
     /// The ratio's name as `CallStats` logs it, such as `16x9`.

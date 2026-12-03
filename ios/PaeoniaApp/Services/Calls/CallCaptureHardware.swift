@@ -79,6 +79,7 @@ final class CallLiveCapture: CallCaptureHardware {
         }
         guard let (device, format) = found else { return nil }
         let (capturer, frames) = trace.step("get the capturer", " of the \(lane) lane") { CallCapturers.capturer(lane) }
+        CallFrameShape.uncrop(device)
         let askedAt = CACurrentMediaTime()
         let start = frames.bind(
             source: sources[lane], lens: capture.lens, device: device, session: capturer.captureSession,

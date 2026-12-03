@@ -336,26 +336,24 @@ final class CallCameras {
 // MARK: Starts
 
 extension CallCameras {
-    /// Sets the front camera's crop to `frontShape` on the device queue, because the switch blocks its
-    /// thread for 45 to 99 ms. Its first frame of the new shape follows about 80 ms later, after one or two
-    /// of the old (device probe, 2026-12-03).
+    /// Sets the front camera's crop to `frontShape`. Its first frame of the new shape follows about 80 ms
+    /// later, after one or two of the old (device probe, 2026-12-03). The switch blocks its thread for 45 to
+    /// 99 ms, and it runs on LiveKit's capture session queue, never between the steps of a start, which sets
+    /// the output to the format's whole size (`CallFrameShape.uncrop`).
     private func reshape(_ device: AVCaptureDevice) {
         guard let (aspectRatio, sideways) = frontShape else { return }
-        Self.onDevice(device) { device in
+        nonisolated(unsafe) let device = device
+        LKRTCDispatcher.dispatchAsync(on: .typeCaptureSession) { @Sendable in
+            let from = CallFrameShape.name(device.dynamicAspectRatio)
             guard let ratio = CallFrameShape.ratio(
                 nearest: aspectRatio, sideways: sideways, in: device.activeFormat.supportedDynamicAspectRatios),
-                ratio != device.dynamicAspectRatio, (try? device.lockForConfiguration()) != nil
+                let (took, error) = CallFrameShape.crop(device, to: ratio)
             else { return }
-            let from = CallFrameShape.name(device.dynamicAspectRatio)
-            let began = CACurrentMediaTime()
-            device.setDynamicAspectRatio(ratio) { _, error in
-                let took = CallCameraTrace.milliseconds(CACurrentMediaTime() - began)
-                CallCameraTrace.note(
-                    "the front camera's crop went from \(from) to \(CallFrameShape.name(ratio)) in \(took)"
-                        + " for \(String(format: "%.2f", aspectRatio))\(sideways ? " on its side" : "")"
-                        + (error.map { ", error \($0.localizedDescription)" } ?? ""))
-            }
-            device.unlockForConfiguration()
+            CallCameraTrace.note(
+                "the front camera's crop went from \(from) to \(CallFrameShape.name(ratio))"
+                    + " in \(CallCameraTrace.milliseconds(took))"
+                    + " for \(String(format: "%.2f", aspectRatio))\(sideways ? " on its side" : "")"
+                    + (error.map { ", error \($0.localizedDescription)" } ?? ""))
         }
     }
 
