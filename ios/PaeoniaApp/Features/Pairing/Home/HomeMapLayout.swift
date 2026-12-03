@@ -355,8 +355,6 @@ extension HomeMapLayout {
             .padding(.horizontal, -screen.mapBleed.width)
             .padding(.top, -screen.mapBleed.height)
             .opacity(mapOpacity(couple))
-            // The world preview only hints at the map to come.
-            .accessibilityHidden(couple == nil)
 
             if couple != nil {
                 mapControls(metrics)
@@ -393,6 +391,9 @@ extension HomeMapLayout {
                     camera.projection = projection
                 }
             )
+            // The view lists nothing itself (`FramingMapView`), so SwiftUI's element for it would
+            // be an empty, unnamed box the size of the map.
+            .accessibilityHidden(true)
         }
     }
 
