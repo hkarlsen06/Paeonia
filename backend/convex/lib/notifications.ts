@@ -66,7 +66,8 @@ const NOTIFICATION_PAYLOAD_FIELDS = {
   ],
   thread_message_deleted: ["type", "couple_id", "actor_user_id", "thread_id", "message_id"],
   // The callee missed a call (lib/calls.ts). `message_id` is the call's row in the couple chat, which is also the call id.
-  missed_call: ["type", "couple_id", "actor_user_id", "route", "deeplink", "thread_id", "message_id"],
+  // `video` is true for a missed video call, so the push's Call back calls back with video.
+  missed_call: ["type", "couple_id", "actor_user_id", "route", "deeplink", "thread_id", "message_id", "video"],
   // The partner asked to talk (talk.ts). `message_id` is the ask's row in the couple chat, and the alert ends at `expires_at`.
   talk_asked: ["type", "couple_id", "actor_user_id", "route", "deeplink", "thread_id", "message_id", "expires_at"],
   // The partner answered the recipient's ask with a time (talk.ts). `talk_answer` is "in_10_min" or

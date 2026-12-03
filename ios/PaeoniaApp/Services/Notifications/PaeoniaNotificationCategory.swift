@@ -51,14 +51,14 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
         }
     }
 
-    /// A message can be answered with a typed reply or a heart, a missed call with a message
-    /// to the couple chat, and a drawing with a heart. An answer, a memory or a story gets no
+    /// A message can be answered with a typed reply or a heart, a missed call with a call back or a
+    /// message to the couple chat, and a drawing with a heart. An answer, a memory or a story gets no
     /// heart here, because those are worth opening first. Every button needs an unlocked phone,
     /// so a lock screen alone cannot send as the person.
     private var actions: [UNNotificationAction] {
         switch self {
         case .message: [Self.replyAction, Self.heartAction]
-        case .call: [Self.callReplyAction]
+        case .call: [Self.callBackAction, Self.callReplyAction]
         case .callDeclined: Self.declinedCallActions
         case .talk: Self.talkActions
         case .callPlan: [Self.callAction]
@@ -138,6 +138,16 @@ nonisolated enum PaeoniaNotificationCategory: String, CaseIterable {
                 icon: UNNotificationActionIcon(systemImageName: "moon")
             ),
         ]
+    }
+
+    /// Opens the app, which calls the partner back through `CallStarter`, night question included.
+    private static var callBackAction: UNNotificationAction {
+        UNNotificationAction(
+            identifier: PaeoniaNotificationActionID.callBack,
+            title: String(localized: .notificationsActionCallBack),
+            options: [.foreground],
+            icon: UNNotificationActionIcon(systemImageName: "phone")
+        )
     }
 
     /// Opens the app, which calls the partner through `CallStarter`.

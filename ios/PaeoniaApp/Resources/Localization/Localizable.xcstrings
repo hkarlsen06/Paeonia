@@ -37167,6 +37167,24 @@
         }
       }
     },
+    "notifications.action.callBack" : {
+      "comment" : "Button under a missed call notification. Opens the app and calls the partner back, with video when the missed call was a video call.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call back"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring tilbake"
+          }
+        }
+      }
+    },
     "notifications.action.callReply" : {
       "comment" : "Button under a missed call notification that lets the person type a message to their partner without opening the app. The message goes to the couple chat.",
       "extractionState" : "manual",

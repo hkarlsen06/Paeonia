@@ -928,8 +928,11 @@ describe("ringing", () => {
     await couple.first.as.mutation(api.calls.start_call, { p_call_id: missed, p_device_id: newUuid(), p_video: true });
     expect(await couple.second.as.query(api.calls.get_live_call, {})).toMatchObject({ call_id: missed, is_video: true });
     expect(await t.query(internal.calls.prepare_call_ring, { call_id: missed })).toMatchObject([{ call_id: missed, is_video: true }]);
+    tick(6_000);
     await couple.first.as.mutation(api.calls.end_call, { p_call_id: missed });
     expect(await callRows(t)).toMatchObject([{ id: missed, call: { outcome: "missed", is_video: true } }]);
+    // Call back under the missed-call push calls back with video.
+    expect((await missedCallPushes(t))[0].payload).toMatchObject({ type: "missed_call", video: true });
 
     // The partner's voice start answers the video call, which stays a video call.
     tick(1);

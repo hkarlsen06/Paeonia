@@ -175,6 +175,7 @@ export async function endCall(
           deeplink: coupleChatDeepLink,
           thread_id: threadId,
           message_id: call.id,
+          ...(call.is_video ? { video: true } : {}),
         },
         dedupe_key: `missed_call:${call.id}`,
         apns_push_type: "alert",
