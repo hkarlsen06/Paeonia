@@ -15,7 +15,6 @@ Read the guide for the kind of change. Paths are relative to the repository root
 | Visual, interaction, motion, accessibility or widget | `docs/agent-guides/ios-design.md` |
 | A new screen or feature, or a developer scenario | `docs/developer-scenario-harness.md` |
 | Text a person reads | the `paeonia-copy` skill |
-| Auth, RPC or backend client | the `paeonia-backend` skill |
 
 ## Partner names
 

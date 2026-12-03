@@ -9,7 +9,6 @@ Most of the test weight sits on integration and end-to-end tests. Unit tests are
 
 - Do not add tests unless the developer asks for them or a rule in the list below requires one. A behavior change alone does not need a new test.
 - These changes need a test in the same change:
-  - A changed public backend function's test checks that someone outside the couple, or without access, is refused.
   - A new cross-screen journey in an interactive local flow gets one UI test.
   - A bug fix in the pure logic below gets a test that fails without the fix.
   - A new rule in the pure logic below gets a case in that logic's existing tests.
@@ -29,10 +28,8 @@ Most of the test weight sits on integration and end-to-end tests. Unit tests are
 Write it at the highest layer that can catch the bug. Prefer a UI test when the bug would show on screen, and an integration test when it would show in what is stored or sent.
 
 - A UI test in `ios/PaeoniaAppUITests/` drives a real journey through the production root in an interactive local flow (`docs/developer-scenario-harness.md`). Find controls by accessibility identifier, never by copy, so the test passes in any language, and add an identifier when the control has none. `AccountJourneyUITests` shows the pattern.
-- An integration test runs real components with a fake only at the network or OS boundary: a backend `convex-test` test in `backend/convex/*.test.ts`, or an iOS test in `ios/PaeoniaAppTests/` that wires a real view model, repository and local store.
+- An integration test runs real components with a fake only at the network or OS boundary, such as an iOS test in `ios/PaeoniaAppTests/` that wires a real view model, repository and local store.
 - A unit test covers only the pure logic above.
-
-Backend test mechanics (fake timers, pushes, workpools, presence) are in the `paeonia-backend` skill's `tests.md`.
 
 ## iOS test gotchas
 
