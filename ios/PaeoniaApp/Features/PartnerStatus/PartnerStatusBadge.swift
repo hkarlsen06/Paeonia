@@ -59,6 +59,7 @@ struct PartnerStatusBadge: View {
                             Text(verbatim: LockScreenWeather.temperatureText(celsius: temperature, locale: .current))
                         }
                     }
+                    .accessibilityIdentifier("home.partnerStatus.temperature")
                 }
             }
         }
