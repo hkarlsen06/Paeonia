@@ -9,7 +9,8 @@ struct CallMoreMenu: UIViewRepresentable {
         let title: String
         let symbol: String
         let identifier: String
-        var hint: String?
+        /// A second line under the title, for what the item does beyond its name.
+        var subtitle: String?
         var isEnabled = true
         let action: () -> Void
     }
@@ -39,7 +40,7 @@ struct CallMoreMenu: UIViewRepresentable {
                 attributes: item.isEnabled ? [] : .disabled
             ) { _ in item.action() }
             action.accessibilityIdentifier = item.identifier
-            action.accessibilityHint = item.hint
+            action.subtitle = item.subtitle
             return action
         })
     }

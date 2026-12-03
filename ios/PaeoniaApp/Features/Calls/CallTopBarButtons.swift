@@ -7,8 +7,8 @@ import SwiftUI
 /// (`CallPhotoLayout`), and falls to the top trailing corner when the rest hides.
 /// Share asks the system's picker, and the call shares only once the person picks there. While they share,
 /// the ••• button is white and Share says so, and a tap stops it. While the partner shares, a new share
-/// takes over and the partner's stops (`CallTurns`), so VoiceOver says so. Sleep mode darkens both phones
-/// (`CallSleepScreen`), which then covers this row.
+/// takes over and the partner's stops (`CallTurns`), so the item says so under its name. Sleep mode darkens both
+/// phones (`CallSleepScreen`), which then covers this row, and says so under its name too.
 struct CallTopBarButtons: View {
     static let shareSymbol = "rectangle.inset.filled.and.person.filled"
 
@@ -99,7 +99,7 @@ struct CallTopBarButtons: View {
         [
             CallMoreMenu.Item(
                 title: String(localized: shareLabel), symbol: Self.shareSymbol, identifier: "calls.shareScreen",
-                hint: takesOverPartnersShare
+                subtitle: takesOverPartnersShare
                     ? String(localized: .callsShareScreenPartnerSharingHint(partnerName)) : nil,
                 isEnabled: session.screenShare != .starting
             ) {
@@ -111,7 +111,7 @@ struct CallTopBarButtons: View {
             },
             CallMoreMenu.Item(
                 title: String(localized: .callsSleepTurnOn), symbol: "moon.fill", identifier: "calls.sleep",
-                hint: String(localized: .callsSleepTurnOnHint)
+                subtitle: String(localized: .callsSleepTurnOnSubtitle)
             ) { engine.setSleepMode(true) },
         ]
     }

@@ -8246,7 +8246,7 @@
       }
     },
     "calls.shareScreen.partnerSharingHint" : {
-      "comment" : "VoiceOver hint of the share button on the call screen while the partner shares their screen and this person does not. Only one person can share at a time, so starting a share stops the partner's. %@ is the partner's name.",
+      "comment" : "Second line under Share your screen in the call's ••• menu while the partner shares. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -8623,20 +8623,20 @@
         }
       }
     },
-    "calls.sleep.turnOn.hint" : {
-      "comment" : "VoiceOver hint of the moon button that turns on sleep mode during a call.",
+    "calls.sleep.turnOn.subtitle" : {
+      "comment" : "Second line under Turn on sleep mode in the call's ••• menu. Sleep mode darkens both partners' phones while the call goes on.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The screen goes dark for both of you, and the call ends without a sound."
+            "value" : "Both your screens go dark, and the call stays on."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skjermen blir mørk hos dere begge, og samtalen slutter uten lyd."
+            "value" : "Skjermene til dere begge blir mørke, og samtalen fortsetter."
           }
         }
       }
@@ -42757,6 +42757,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Åpnet et tema"
+          }
+        }
+      }
+    },
+    "presence.status.openedDrawing" : {
+      "comment" : "Shown on the call beside the partner's face or above the call buttons when the partner opened the couple's drawing from Together during the call. A tap opens the drawing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opened the drawing"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpnet tegningen"
+          }
+        }
+      }
+    },
+    "presence.status.openedGames" : {
+      "comment" : "Shown on the call beside the partner's face or above the call buttons when the partner opened the Games tab from Together during the call. A tap opens Games.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opened Games"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Åpnet Spill"
           }
         }
       }
