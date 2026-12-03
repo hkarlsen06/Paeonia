@@ -261,6 +261,8 @@ final class AccessibilityReleaseChecksUITests: XCTestCase {
         // A text field's frame is its lines of text. Its box focuses it on a tap, which
         // testTappingAFieldsPaddingFocusesIt proves.
         case .textField, .textView: return true
+        // A Toggle is a UISwitch, which keeps its own 63 by 28 points and ignores the frame it gets.
+        case .switch, .toggle: return true
         default: break
         }
         // The system paste button keeps its own 34-point height. controlSize and frame
