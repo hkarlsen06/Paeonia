@@ -102,10 +102,18 @@ struct PartnerStatusBadge: View {
         Button(action: open) {
             label()
                 .fixedSize()
-                // A little past the bubble, so a small drop is still easy to hit.
-                .contentShape(.rect.inset(by: -PaeoniaSpacing.space4))
+                .contentShape(MinimumTargetShape())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// A small drop's rectangle grown around its middle to the 44-point minimum target, without
+/// moving the drop off the portrait's edge as a larger frame would.
+nonisolated private struct MinimumTargetShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let target = PaeoniaSpacing.compactButtonHeight
+        return Path(rect.insetBy(dx: min(0, (rect.width - target) / 2), dy: min(0, (rect.height - target) / 2)))
     }
 }
 
