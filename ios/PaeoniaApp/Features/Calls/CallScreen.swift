@@ -473,8 +473,7 @@ struct CallScreen: View {
         if isUnderWay {
             CallTopBarButtons(
                 session: session, engine: center.engine, partnerName: participants.partnerName,
-                photo: photoLayout, canOpenChat: canOpenChat,
-                openChat: { openCallout(.place(.chat(.couple))) }, showsMenu: showsHUD,
+                photo: photoLayout, openTogether: { isTogetherShown = true }, showsMenu: showsHUD,
                 captureOffset: chrome.shift(.photo, drawnTurned: isTurnedHUD), setMenuOpen: { isMoreOpen = $0 })
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { measured.topButtons = $0 }
                 .transition(.opacity)
@@ -542,7 +541,9 @@ struct CallScreen: View {
                     writeReply: { isWritingReply = true })
                     .transition(Self.controlsSwap)
             } else {
-                CallControls(session: session, engine: center.engine) { isTogetherShown = true }
+                CallControls(
+                    session: session, engine: center.engine,
+                    openChat: canOpenChat ? { openCallout(.place(.chat(.couple))) } : nil)
                     // The Together menu's cards sit over this row, so it fades out under them.
                     .opacity(isTogetherShown ? 0 : 1)
                     .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isTogetherShown)

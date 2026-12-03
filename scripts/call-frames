@@ -64,13 +64,13 @@ import os
 import subprocess
 import sys
 
-TOP_BUTTONS = ("calls.minimize", "calls.takePhoto", "calls.more")
+TOP_BUTTONS = ("calls.minimize", "calls.takePhoto", "calls.together", "calls.more")
 # The call's notices. With one notice the snapshot names it by its container, so the container stands for them all.
 NOTICES = ("calls.notices",)
 # What takes a tap or says something, and so must not be covered or cover another.
 CONTROLS = TOP_BUTTONS + (
     "calls.title", "calls.flashlight", "calls.zoom", "calls.flip", "calls.mute", "calls.speaker", "calls.camera",
-    "calls.together", "calls.end", "calls.turnWithPhone", "calls.turnSharedScreen", "presence.pill", "calls.place",
+    "calls.openChat", "calls.end", "calls.turnWithPhone", "calls.turnSharedScreen", "presence.pill", "calls.place",
     "calls.previewTab", "calls.video.local.other",
     # The name's block, with the place and the partner's time, while no video fills the screen.
     "calls.status") + NOTICES
@@ -643,9 +643,9 @@ def check_rest(path, f, check, turned, hidden, corner=None):
 
 
 # What stays put while the partner shares their screen, which the screen takes its room from first.
-FIXED_SHOWN = ("calls.minimize", "calls.title", "calls.takePhoto", "calls.more", "calls.flashlight", "calls.zoom",
-               "calls.flip", "calls.mute", "calls.speaker", "calls.route", "calls.camera", "calls.together",
-               "calls.end")
+FIXED_SHOWN = ("calls.minimize", "calls.title", "calls.takePhoto", "calls.together", "calls.more", "calls.flashlight",
+               "calls.zoom", "calls.flip", "calls.mute", "calls.speaker", "calls.route", "calls.camera",
+               "calls.openChat", "calls.end")
 FIXED_HIDDEN = ("calls.takePhoto", "calls.flashlight", "calls.zoom", "calls.flip")
 
 
@@ -770,7 +770,7 @@ DRAWN = {"photo": ("calls.takePhoto",), "turnButton": ("calls.turnWithPhone",),
          "sharedScreenTurnButton": ("calls.turnSharedScreen",), "pill": ("presence.pill",),
          "previewTab": ("calls.previewTab",), "camera.flashlight": ("calls.flashlight",),
          "camera.zoom": ("calls.zoom",), "camera.flip": ("calls.flip",), "notices": NOTICES,
-         "callButtons": ("calls.mute", "calls.speaker", "calls.route", "calls.camera", "calls.together", "calls.end")}
+         "callButtons": ("calls.mute", "calls.speaker", "calls.route", "calls.camera", "calls.openChat", "calls.end")}
 
 
 def chrome(path):

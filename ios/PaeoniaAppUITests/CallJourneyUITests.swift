@@ -46,14 +46,14 @@ final class CallJourneyUITests: XCTestCase {
         attach(app, named: "Just us with the finished call's row")
     }
 
-    /// Chat in the call's ••• menu shrinks the call to its bubble and slides "Just us" over the app. A
-    /// message sent there shows in the chat, and a tap on the bubble opens the full call again.
+    /// Message on the call screen shrinks the call to its bubble and slides "Just us" over the app. A
+    /// message sent there shows in the chat, a tap on the bubble opens the full call again, and Together in
+    /// its top bar opens Together's cards.
     @MainActor
     func testMessageSlidesJustUsOverTheAppAndTheBubbleOpensTheCall() throws {
         let app = launch(scenario: "local-flow-call")
 
         let minimize = startCallFromGame(in: app)
-        app.buttons["calls.more"].tap()
         let message = app.buttons["calls.openChat"]
         XCTAssertTrue(message.waitForExistence(timeout: 5), app.debugDescription)
         message.tap()
@@ -76,6 +76,10 @@ final class CallJourneyUITests: XCTestCase {
         XCTAssertTrue(minimize.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(app.buttons["calls.end"].isHittable, app.debugDescription)
         attach(app, named: "The full call opened again from the bubble")
+
+        app.buttons["calls.together"].tap()
+        XCTAssertTrue(app.buttons["calls.together.question"].waitForExistence(timeout: 5), app.debugDescription)
+        attach(app, named: "Together's cards from the top bar")
     }
 
     /// A swipe in from the full call screen's right edge pulls "Just us" over the app as the call

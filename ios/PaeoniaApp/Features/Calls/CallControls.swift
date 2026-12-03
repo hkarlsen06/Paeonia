@@ -2,13 +2,14 @@ import SwiftUI
 import UIKit
 
 /// The row of round buttons at the bottom of the call screen in every call: mute, speaker (or the
-/// system's picker with AirPods or a car), camera, Together and end. The person's camera row, with flip,
+/// system's picker with AirPods or a car), camera, Message and end. Message opens "Just us" with the
+/// call in its bubble, and waits greyed while the chat can't open. The person's camera row, with flip,
 /// sits above it (`CallCameraControls`).
 struct CallControls: View {
     let session: CallSession
     let engine: any CallEngineActions
-    /// Opens the Together menu (`callTogetherMenu`).
-    let openTogether: () -> Void
+    /// Opens "Just us", or nil while it can't open.
+    let openChat: (() -> Void)?
 
     @Environment(\.callTurn) private var turn
 
@@ -34,8 +35,9 @@ struct CallControls: View {
             ) { engine.setCameraOn(!session.camera.isOn) }
 
             CallControlButton(
-                systemImage: "arcade.stick.console", title: .callsControlTogether, identifier: "calls.together",
-                action: openTogether)
+                systemImage: "bubble.left.fill", title: .callsControlMessage, identifier: "calls.openChat",
+                action: { openChat?() })
+                .disabled(openChat == nil)
 
             CallControlButton(
                 systemImage: "phone.down.fill", title: .callsControlEnd, fill: .paeoniaError, identifier: "calls.end"

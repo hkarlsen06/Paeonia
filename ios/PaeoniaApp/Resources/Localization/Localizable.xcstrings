@@ -6157,6 +6157,24 @@
         }
       }
     },
+    "calls.control.message" : {
+      "comment" : "Call button in the bottom row of the call screen, between Camera and End. It shrinks the call to its small bubble and opens the couple's chat, called Just us, to send a message, a photo or a link.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Message"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Melding"
+          }
+        }
+      }
+    },
     "calls.control.mute" : {
       "comment" : "Call button that turns the person's microphone off.",
       "extractionState" : "manual",
@@ -6194,7 +6212,7 @@
       }
     },
     "calls.control.together" : {
-      "comment" : "Call button that opens a sheet with things to do together during the call, such as today's question, a game or a memory.",
+      "comment" : "Button at the top right of the call screen, beside the photo button. It opens cards with things to do together during the call, such as today's question, a game or a memory. VoiceOver reads it.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -6734,7 +6752,7 @@
       }
     },
     "calls.more" : {
-      "comment" : "VoiceOver label of the ••• button at the top right of the call screen. It opens a menu with Share your screen, Sleep mode and Open Just us.",
+      "comment" : "VoiceOver label of the ••• button at the top right of the call screen. It opens a menu with Share your screen and Sleep mode.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -7053,24 +7071,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Åpne samtalen"
-          }
-        }
-      }
-    },
-    "calls.openChat" : {
-      "comment" : "VoiceOver label of the message button at the top right of the call screen. It shrinks the call to its small bubble and opens the couple's chat, called Just us, over the app.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Open Just us"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Åpne Bare oss"
           }
         }
       }
