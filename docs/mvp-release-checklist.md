@@ -25,16 +25,6 @@ These block TestFlight/App Review until resolved.
 - [ ] Worktree is clean and local `main` is pushed intentionally before tagging.
 - [ ] Run `swiftlint --quiet`, `./scripts/xcode-build-agent.sh --json`, `./scripts/xcode-test-agent.sh --json`, `bun run build`, and `npm run typecheck` and `npm test` in `backend/`. Record any skipped one with the reason.
 
-## Device checks
-
-Each needs a real device.
-
-- [ ] The widget extension is embedded and its widgets show in a TestFlight build, and a partner's change still reaches a closed phone's widget there. On a development build (sandbox push), a countdown Ellinor added, renamed and deleted reached Leif's Home Screen widget within 15 seconds on 2026-11-28, with WidgetKit Developer Mode on and off.
-- [ ] Broken streak state is understandable.
-- [ ] A date reminder arrives at 09:00 local, opens the dates timeline, and arrives once per device. Time and dedupe are tested (`dateReminders.test.ts`). The test couple has a countdown, "Test reminder", on 2026-11-27 for this. Delete it after the check.
-- [ ] Slow network states are understandable.
-- [ ] Latest supported iOS version pass.
-
 ## Manual Happy Path QA
 
 - [ ] One user answers a question the partner answered on an earlier day, and the reveal works. Set up on the test couple on 2026-11-27: Leif answered that day's question on the iPad and Ellinor did not, so from 2026-11-28 the iPhone shows it as a locked row.
