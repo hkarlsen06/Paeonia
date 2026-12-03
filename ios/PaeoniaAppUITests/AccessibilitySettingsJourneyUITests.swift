@@ -140,9 +140,10 @@ final class AccessibilitySettingsJourneyUITests: XCTestCase {
         // brings Us back.
         if app.descendants(matching: .any)["settings.accessibility.form"].firstMatch.exists {
             app.navigationBars.buttons.firstMatch.tap()
-            scrollTo(app.buttons["settings.profile"], in: app, scrollsDown: false)
         }
-        app.tabBars.firstMatch.buttons.element(boundBy: 0).tap()
+        let us = app.tabBars.buttons["Us"]
+        for _ in 0..<8 where !us.isHittable { app.swipeDown() }
+        us.tap()
         let drawing = app.buttons["home.widgetDrawing"]
         scrollTo(drawing, in: app)
         drawing.tap()
