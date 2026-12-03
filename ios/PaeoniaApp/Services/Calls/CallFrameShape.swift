@@ -58,14 +58,14 @@ nonisolated enum CallFrameShape {
         guard ratio != device.dynamicAspectRatio, (try? device.lockForConfiguration()) != nil else { return nil }
         let began = CACurrentMediaTime()
         let done = DispatchSemaphore(value: 0)
-        nonisolated(unsafe) var failure: Error?
+        let failure = Mutex<(any Error)?>(nil)
         device.setDynamicAspectRatio(ratio) { _, error in
-            failure = error
+            failure.withLock { $0 = error }
             done.signal()
         }
         device.unlockForConfiguration()
         _ = done.wait(timeout: .now() + 1)
-        return (CACurrentMediaTime() - began, failure)
+        return (CACurrentMediaTime() - began, failure.withLock { $0 })
     }
 
     /// The ratio's name as `CallStats` logs it, such as `16x9`.

@@ -155,7 +155,7 @@ final class CallCameras {
     func setFrontShape(_ aspectRatio: CGFloat, sideways: Bool) {
         guard frontShape?.aspectRatio != aspectRatio || frontShape?.sideways != sideways else { return }
         frontShape = (aspectRatio, sideways)
-        if let device = runningDevice(of: .front) {
+        if !isInterrupted, let device = runningDevice(of: .front) {
             reshape(device)
         }
     }
@@ -259,6 +259,10 @@ final class CallCameras {
         lanes[lane].capture = .running(capture)
         hardware.resume(lane)
         watchFirstFrame(of: lane)
+        // A paused camera missed the shapes asked meanwhile.
+        if capture.lens == .front, let device = lanes[lane].device {
+            reshape(device)
+        }
     }
 
     private func firstFrame(_ lane: CallCameraLane, _ generation: Int) {
@@ -325,6 +329,10 @@ final class CallCameras {
                 lanes[lane].firstFrameWatch = nil
             }
         } else {
+            // An interrupted camera sends no frame for a crop to land on, so the crop waits for this.
+            if let device = runningDevice(of: .front) {
+                reshape(device)
+            }
             for lane in CallCameraLane.allCases {
                 watchFirstFrame(of: lane)
             }

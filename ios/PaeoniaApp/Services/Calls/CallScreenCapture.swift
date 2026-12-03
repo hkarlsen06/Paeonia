@@ -303,9 +303,9 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
     }
 
     private static func sideways(isUpright: Bool) -> CallShareSideways {
-        isUpright
-            ? CallShareSideways(turn: CallHoldSensor.screenHold.turn, isFaces: CallHoldSensor.screenHoldIsFaces)
-            : CallShareSideways()
+        guard isUpright else { return CallShareSideways() }
+        let (hold, isFaces) = CallHoldSensor.screenHold
+        return CallShareSideways(turn: hold.turn, isFaces: isFaces)
     }
 
     /// Logs, under `CallStats` at a level a phone keeps, each change in what ScreenCaptureKit attaches
@@ -323,7 +323,7 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
             .sorted()
             .joined(separator: ", ")
         let line = "\(CVPixelBufferGetWidth(pixelBuffer))x\(CVPixelBufferGetHeight(pixelBuffer)), "
-            + "gravity \(CallHoldSensor.screenHold), \(info.isEmpty ? "nothing else attached" : info)"
+            + "gravity \(CallHoldSensor.screenHold.hold), \(info.isEmpty ? "nothing else attached" : info)"
         let changed = lastFrameInfo.withLock { last in
             guard last != line else { return false }
             last = line

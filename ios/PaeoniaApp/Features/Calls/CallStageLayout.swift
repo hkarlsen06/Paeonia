@@ -271,7 +271,8 @@ nonisolated struct CallStageLayout {
         if session.crop(of: video) != nil {
             return fit(session.layoutAspectRatio(of: video, sideways: false), in: stage)
         }
-        guard let aspectRatio = session.frameAspectRatio(of: video),
+        // A square frame, such as the square front camera's 1:1 crop, belongs to neither way and fills.
+        guard let aspectRatio = session.frameAspectRatio(of: video), abs(aspectRatio - 1) >= 0.01,
               (aspectRatio > 1) != (stage.width > stage.height)
         else { return stage }
         return fit(aspectRatio, in: stage)

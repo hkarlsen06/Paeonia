@@ -143,15 +143,12 @@ final class CallHoldSensor {
         state.gravityHold
     }
 
-    /// For the turn a share offers the partner (`CallScreenCapture`). Paeonia itself stays upright on an
-    /// iPhone, so only another app on screen can be drawn sideways. Read on the capture threads.
-    nonisolated static var screenHold: CallHold {
-        state.isInBackground.load(ordering: .relaxed) ? state.hold : .portrait
-    }
-
-    /// The face set `screenHold`, so the partner's screen turns the share by it without asking.
-    nonisolated static var screenHoldIsFaces: Bool {
-        state.isInBackground.load(ordering: .relaxed) && state.isFaces.load(ordering: .relaxed)
+    /// For the turn a share offers the partner (`CallScreenCapture`), and whether the face set it, so the partner's
+    /// screen turns the share without asking. Paeonia itself stays upright on an iPhone, so only another app on
+    /// screen can be drawn sideways. Read on the capture threads, in one piece.
+    nonisolated static var screenHold: (hold: CallHold, isFaces: Bool) {
+        let (hold, isFaces) = state.holdAndFaces
+        return state.isInBackground.load(ordering: .relaxed) ? (hold, isFaces) : (.portrait, false)
     }
 
     /// How far the full call screen turns its videos and symbols from the way the screen is drawn.
@@ -303,7 +300,8 @@ final class CallHoldSensor {
 
     private func update() {
         let isInBackground = Self.state.isInBackground.load(ordering: .relaxed)
-        if isFollowingGravity, gravity.clearHold == systemHold || users.isEmpty {
+        // A face's turn answers the question a tap did, so once the face is gone the button asks again.
+        if isFollowingGravity, gravity.clearHold == systemHold || users.isEmpty || face.hold != nil {
             isFollowingGravity = false
         }
         // While the face decides there is no turn button, so the back camera follows gravity by itself.
@@ -375,13 +373,18 @@ final class CallHoldSensor {
 
     private nonisolated final class State: Sendable {
         let isInBackground = Atomic(false)
-        let isFaces = Atomic(false)
-        private let storedHold = Atomic(CallHold.portrait.rawValue)
+        /// The hold and whether the face set it, stored together so no reader sees one without the other.
+        private let storedHold = Atomic(UInt16(CallHold.portrait.rawValue))
         private let storedWorldHold = Atomic(CallHold.portrait.rawValue)
         private let storedGravityHold = Atomic(UInt8.max)
 
         var hold: CallHold {
-            CallHold(rawValue: storedHold.load(ordering: .relaxed)) ?? .portrait
+            holdAndFaces.hold
+        }
+
+        var holdAndFaces: (hold: CallHold, isFaces: Bool) {
+            let stored = storedHold.load(ordering: .relaxed)
+            return (CallHold(rawValue: UInt8(truncatingIfNeeded: stored)) ?? .portrait, stored >> 8 != 0)
         }
 
         var worldHold: CallHold {
@@ -389,9 +392,8 @@ final class CallHoldSensor {
         }
 
         func setHold(_ hold: CallHold, world: CallHold, isFaces: Bool) {
-            storedHold.store(hold.rawValue, ordering: .relaxed)
+            storedHold.store(UInt16(hold.rawValue) | (isFaces ? 1 << 8 : 0), ordering: .relaxed)
             storedWorldHold.store(world.rawValue, ordering: .relaxed)
-            self.isFaces.store(isFaces, ordering: .relaxed)
         }
 
         var gravityHold: CallHold? {
