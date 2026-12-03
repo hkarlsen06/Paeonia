@@ -249,4 +249,6 @@ nonisolated enum PresenceDestination: Equatable, Sendable {
     case place(AppPlace)
     /// Where the partner's notification goes, as if it were tapped.
     case link(PaeoniaDeepLink)
+    /// The sheet about what the partner has right now (`PartnerStatusSheet`).
+    case partnerStatus
 }

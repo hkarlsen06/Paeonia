@@ -221,8 +221,8 @@ struct PresenceCalloutContent: View {
 /// Where the partner is, then Call and Message, as round buttons inside the avatar's capsule. The
 /// place sits next to the face and says where they are, "Here with you" when that is where this
 /// person is, or when they left. A tap on a place this person is not in goes there, as the pill under
-/// the face does. The buttons are smaller than the face, so they read as the avatar's own controls
-/// rather than things beside it.
+/// the face does. Otherwise it opens the sheet about what the partner has right now. The buttons are
+/// smaller than the face, so they read as the avatar's own controls rather than things beside it.
 struct PresenceActions: View {
     static let buttonSize: CGFloat = 32
     /// Fits "Spiller Prikker og streker" on one line. A narrower phone wraps it onto a second.
@@ -262,7 +262,8 @@ struct PresenceActions: View {
         .padding(.horizontal, PaeoniaSpacing.space4)
     }
 
-    /// The avatar's own VoiceOver label already says where the partner is, and the pill goes there.
+    /// The avatar's own VoiceOver label already says where the partner is, and its actions go there
+    /// or open the sheet.
     @ViewBuilder
     private var placeCaption: some View {
         if let caption {
@@ -277,10 +278,7 @@ struct PresenceActions: View {
             // The touch target stays the size of the capsule's height, like the buttons'.
             .frame(minHeight: PresenceAvatar.outerSize.height)
             .contentShape(.rect)
-            .onTapGesture {
-                if let pill = status?.pill { open(.place(pill)) }
-            }
-            .allowsHitTesting(status?.pill != nil)
+            .onTapGesture { open(status?.pill.map(PresenceDestination.place) ?? .partnerStatus) }
             .accessibilityHidden(true)
         }
     }

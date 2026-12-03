@@ -202,6 +202,12 @@ nonisolated enum CoupleMapState: Equatable, Sendable {
     /// Your partner turned sharing on but has not sent a location yet.
     case waitingForPartnerLocation
     case ready(current: LocationPoint, partner: LocationPoint, partnerWasStaleAtLastRefresh: Bool)
+
+    /// When the partner's place on the map was recorded, for the sheet about them. Nil without a map.
+    var partnerCapturedAt: Date? {
+        guard case let .ready(_, partner, _) = self else { return nil }
+        return partner.capturedAt
+    }
 }
 
 nonisolated struct LocationIdentity: Equatable, Hashable, Sendable {

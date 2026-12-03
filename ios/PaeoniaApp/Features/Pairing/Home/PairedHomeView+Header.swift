@@ -14,16 +14,11 @@ extension PairedHomeView {
             }
             if let stories, let storyPeople {
                 HomeStoriesStrip(
-                    viewModel: stories, people: storyPeople, partnerLocationCapturedAt: partnerLocationCapturedAt
+                    viewModel: stories, people: storyPeople,
+                    partnerLocationCapturedAt: locationMapState.partnerCapturedAt
                 )
             }
         }
-    }
-
-    /// When the partner's place on the map card was recorded, for the sheet about them.
-    private var partnerLocationCapturedAt: Date? {
-        guard case let .ready(_, partner, _) = locationMapState else { return nil }
-        return partner.capturedAt
     }
 
     /// The mark on the leading side, the call button and the Just us button on the trailing side,

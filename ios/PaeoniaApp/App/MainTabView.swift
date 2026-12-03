@@ -180,6 +180,8 @@ struct MainTabView: View {
     @State var showStreakDetail = false
     /// The Search sheet, opened from the search button in a tab's navigation bar.
     @State var isSearchPresented = false
+    /// The sheet about what the partner has right now, opened from their floating avatar.
+    @State var isPartnerStatusPresented = false
     /// A `paeonia://call` deep link waiting for `CallOverlayHost` to open the full call screen.
     @State var pendingCallDeepLink: CallDeepLink?
     /// Until when a notification tap waits for the sheets it closed to leave the screen.
@@ -532,6 +534,7 @@ extension MainTabView {
             || showStreakDetail
             || streakMilestone != nil
             || isSearchPresented
+            || isPartnerStatusPresented
             || gameChatSheet != nil
             || isLookBackDrawingHistoryPresented
             || models.recap.presented != nil

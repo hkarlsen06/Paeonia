@@ -256,6 +256,8 @@ struct PresencePillLayer: View {
             .accessibilityActions {
                 if let pill {
                     Button(.presenceActionGoToPartner(partnerName)) { open(.place(pill)) }
+                } else if !coversHoldUnsavedWork {
+                    Button(.homePartnerStatusTitle(partnerName)) { open(.partnerStatus) }
                 }
             }
             .accessibilityIdentifier("presence.avatar")

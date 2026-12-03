@@ -54,6 +54,10 @@ extension MainTabView {
             isLookBackDrawingHistoryPresented = false
             closed = true
         }
+        if isPartnerStatusPresented {
+            isPartnerStatusPresented = false
+            closed = true
+        }
         if models.recap.presented != nil, !deepLink.isRecap {
             models.recap.presented = nil
             closed = true

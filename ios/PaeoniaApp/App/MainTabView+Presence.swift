@@ -38,7 +38,7 @@ extension MainTabView {
     /// Runs the presence model while the app is in front or a call runs, keeps it told what is on
     /// screen, and opens what the avatar asks for. The model is in the environment for Settings.
     func runningPresence(on content: some View) -> some View {
-        followingYourTurns(on: content)
+        followingYourTurns(on: presentingPartnerStatus(on: content))
             .environment(presenceModel)
             // The partner's battery and weather on the Us tab, and "Share my battery" in Settings.
             .environment(models.partnerStatus)
@@ -83,6 +83,16 @@ extension MainTabView {
                 else { return }
                 presenceModel.gameNeedsYou(news.kind, news.need)
             }
+    }
+
+    /// What the partner has right now, opened from the middle of the avatar's toolbar when it has no
+    /// place to go to.
+    private func presentingPartnerStatus(on content: some View) -> some View {
+        content.sheet(isPresented: $isPartnerStatusPresented) {
+            PartnerStatusSheet(
+                status: models.partnerStatus, partnerName: dailyChallengeParticipants.partnerName,
+                locationCapturedAt: locationMapState.partnerCapturedAt)
+        }
     }
 
     /// Tells the model the games where it is this person's turn. Picture in Picture reads them with the
@@ -188,6 +198,8 @@ extension MainTabView {
         case let .link(link):
             isCoupleChatSlidOver = false
             PaeoniaNotificationRouter.shared.route(link)
+        case .partnerStatus:
+            isPartnerStatusPresented = true
         case nil:
             break
         }
