@@ -85,11 +85,20 @@ final class AccessibilityJourneyUITests: XCTestCase {
         defer { app.terminate() }
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
-        capture(app, "\(scenario)-before-audit\(largestText ? "-AX5" : "-standard")\(norwegian ? "-nb" : "-en")")
+        let screenshot = app.screenshot()
+        capture(screenshot, "\(scenario)-before-audit\(largestText ? "-AX5" : "-standard")\(norwegian ? "-nb" : "-en")")
         try app.performAccessibilityAudit { issue in
             // A reaction's emoji is a picture in its own colors, sized by `.fixedSize()`. The text
             // checks measure it as letters: its red reads as low contrast and its glyph as clipped.
             if [.contrast, .textClipped].contains(issue.auditType), Self.isOnlyEmoji(issue.element?.label) {
+                return true
+            }
+            if issue.auditType == .contrast, let frame = issue.element?.frame,
+               let ratio = RenderedContrast.ratio(in: frame, of: screenshot), ratio >= RenderedContrast.minimum {
+                return true
+            }
+            if issue.auditType == .dynamicType, let identifier = issue.element?.identifier,
+               Self.fixedSizeByTheSystem.contains(identifier) {
                 return true
             }
             let details = """
@@ -106,6 +115,11 @@ final class AccessibilityJourneyUITests: XCTestCase {
         }
         capture(app, "\(scenario)\(largestText ? "-AX5" : "")\(norwegian ? "-nb" : "-en")")
     }
+
+    /// Text whose size the system holds, which the audit reports as not scaling. The temperature
+    /// drop uses `caption2` and grows 3.8 times from Large to AX5. A navigation bar item keeps its
+    /// size and shows the large content viewer when held.
+    private static let fixedSizeByTheSystem: Set<String> = ["home.partnerStatus.temperature", "questions.streak.count"]
 
     private static func isOnlyEmoji(_ label: String?) -> Bool {
         guard let label, !label.isEmpty else { return false }
@@ -129,7 +143,12 @@ final class AccessibilityJourneyUITests: XCTestCase {
 
     @MainActor
     private func capture(_ app: XCUIApplication, _ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+        capture(app.screenshot(), name)
+    }
+
+    @MainActor
+    private func capture(_ screenshot: XCUIScreenshot, _ name: String) {
+        let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)

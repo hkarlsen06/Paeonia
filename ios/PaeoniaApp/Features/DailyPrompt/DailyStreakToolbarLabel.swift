@@ -183,6 +183,7 @@ struct DailyStreakToolbarLabel: View {
                         : state.isPaused ? .paeoniaTextSecondary : .paeoniaTextPrimary
                 )
                 .shadow(color: .paeoniaInkGold.opacity(state.isMilestone ? 0.8 : 0), radius: 4)
+                .accessibilityIdentifier("questions.streak.count")
                 .shadow(color: .paeoniaInkGold.opacity(state.isMilestone ? 0.4 : 0), radius: 8)
 
             if state.isAtRisk {
