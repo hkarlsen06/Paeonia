@@ -6,7 +6,7 @@ There is one plum-led theme. Do not design separate light and dark appearances u
 
 ## Tokens and cards
 
-Use the semantic colors in `ios/PaeoniaShared/PaeoniaPalette.swift` and the shared spacing, radii, typography, motion, haptics, buttons and cards in `Shared/DesignSystem/`. Do not hardcode colors in feature views. A one-off spacing value needs a reason and a named local constant.
+Use the semantic colors in `ios/PaeoniaShared/PaeoniaPalette.swift` and the shared spacing, radii, typography, motion, haptics, buttons and cards in `Shared/DesignSystem/`. A one-off spacing value needs a reason and a named local constant.
 
 Use a card only when the frame means something, such as a distinct repeated item, a modal or a tool. Do not wrap ordinary screen content in cards. Feature cards compose `PaeoniaCard`. A screen that explains something before it asks, such as a permission or a consent, uses `PaeoniaPointsCard`. `LocationSharingPrimerView` is the reference.
 
@@ -16,7 +16,6 @@ A card or row that a tab badge counts wears a waiting edge for as long as it cou
 
 - Put primary actions near the bottom when that helps thumb reach. Pin a bottom bar with `paeoniaBottomBar`, not a bare `safeAreaInset`, so the keyboard covers the bar instead of pushing it up into the keyboard's Done button. Only inputs that belong above the keyboard, like a chat composer, ride up with it.
 - A screen that can show a keyboard sets its background with `paeoniaScreenBackground()`. A plain `.background` stops at the keyboard's top edge, and black shows beside the keyboard's rounded corners.
-- A text-only action in a bottom cluster still gets a button-sized hit target and button spacing.
 - Chats, Games and Memories use inline navigation titles. You has no toolbar title. Us keeps its custom map header.
 - The paywall lets its purchase controls scroll at accessibility text sizes, or when they would take more than half the height.
 - Sheets are for focused tasks. Do not nest sheets more than one level.
@@ -27,16 +26,16 @@ A card or row that a tab badge counts wears a waiting edge for as long as it cou
 Build one adaptive layout, not a separate iPad design. The app can run at any width, from a narrow Split View column to full landscape.
 
 - Put `.paeoniaReadableWidth()` on a screen's content inside its scroll view, and on bottom button bars. Welcome, onboarding, paywall, pairing and the permission primers use the narrower `focusedContentWidth`, which `PaeoniaScreenFrame` and `PaeoniaEmptyStateView` already apply.
-- Size from the space the view gets, never from `UIScreen` or the device type. An unfolded Duo has a regular width but is still an iPhone to `userInterfaceIdiom`.
-- In an iPad window the close and resize controls sit in the top leading corner. A navigation bar keeps clear of them. A screen that draws its own top row puts `.containerCornerOffset(.leading, sizeToFit: true)` on it, as Home's header does.
+- Never size from the device type. An unfolded Duo has a regular width but is still an iPhone to `userInterfaceIdiom`.
+- In an iPad window the close and resize controls sit in the top leading corner. A navigation bar keeps clear of them. A screen that draws its own top row puts `.containerCornerOffset(.leading, sizeToFit: true)` on it.
 
 ## Tap targets
 
-Every control takes taps over at least 44 by 44 points, and `AccessibilityReleaseChecksUITests` fails below that. A `.plain` button takes taps only on what its label draws, so a 44-point `frame` around a glyph needs `.contentShape(Rectangle())` after it, unless a filled background covers the frame. In a compact row, put `paeoniaTapTarget()` on the label, so the target reaches into the row's padding without making the row taller.
+A `.plain` button takes taps only on what its label draws, so a 44-point `frame` around a glyph needs `.contentShape(Rectangle())` after it, unless a filled background covers the frame. In a compact row, put `paeoniaTapTarget()` on the label, so the target reaches into the row's padding without making the row taller. A text-only action in a bottom cluster gets a button-sized target and button spacing.
 
 ## List rows
 
-Rows use primary text and tint their icons `paeoniaAccentPrimary`. The You menu draws its rows with `SettingsMenuLabel`, which lays out its own icon tile, because a system `Label` puts its icon column 4 points off the row's content inset. Pushed settings screens use plain glyphs. Only irreversible destructive actions, such as leaving the relationship or deleting the account, are red. Do not use system blue, warning colors or per-row accents.
+Rows use primary text and tint their icons `paeoniaAccentPrimary`. The You menu draws its rows with `SettingsMenuLabel`, which lays out its own icon tile, because a system `Label` puts its icon column 4 points off the row's content inset. Pushed settings screens use plain glyphs. Only irreversible destructive actions, such as leaving the relationship or deleting the account, are red.
 
 ## Long lists
 

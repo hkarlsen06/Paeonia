@@ -17,7 +17,7 @@ node scripts/models/sync-scheduler.mjs              # every variant
 node scripts/models/sync-scheduler.mjs current      # one variant, with its counterexamples
 ```
 
-CI runs it in `.github/workflows/smoke.yml`. Each line reads `ok` when the variant behaves as expected: `current` keeps both promises, and each other variant, the current code with one fix taken out, breaks the promise its bug broke. A `before-<sha>` variant puts back a past commit's bug, and `runOnce-ignores-schedule-generation` the race a review of this model found. A variant that stops breaking its promise means the model lost the power to see that bug.
+Each line reads `ok` when its variant behaves as its `expect` in `VARIANTS` says. A variant that stops breaking its promise means the model lost the power to see that bug.
 
 ## Covered code
 
@@ -43,6 +43,6 @@ Last confirmed to describe the Swift at commit `dd304cabe`. Before you trust a p
 
 ## Scope
 
-The search runs two scenarios (`SCENARIOS`), each with the events that can break one promise, because all events together exhaust memory. The model leaves out server failures (every failed write failed offline), the foreground interval skip, `flushPendingWrites`'s timeout, live feeds and stream contents. `runOnce` runs only in the purge scenario.
+The model leaves out server failures (every failed write failed offline), the foreground interval skip, `flushPendingWrites`'s timeout, live feeds and stream contents. `runOnce` runs only in the purge scenario.
 
 It assumes Root configures a new sync session after every purge (`RootViewModel+AccessResolution`). A request that reaches `scheduleSync` while a purge holds the lock is dropped, and `finishPrivacyPurgeQuiescence` starts no run, so if Root kept the same session, a write saved during a purge would wait for the next trigger.

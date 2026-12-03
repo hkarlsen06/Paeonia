@@ -105,8 +105,8 @@ nonisolated enum CallEffect: Equatable, Sendable {
     case askRingOutcome(Int)
 }
 
-/// One call's phase and the facts its transitions depend on. Pure, so the rules in
-/// `docs/calling-plan.md` ("Call states") are testable without a phone.
+/// One call's phase and the facts its transitions depend on. Pure, so the call rules are
+/// testable without a phone.
 nonisolated struct CallMachine: Equatable, Sendable {
     static let connectTimeout: TimeInterval = 30
     /// Long enough for the partner to reopen the app after iOS closed it during the call and tap Rejoin.

@@ -7,7 +7,7 @@ description: Make illustrated raster assets for the Paeonia iOS app with Codex i
 
 Every illustration in the app looks like it came from one sticker set. You get that by holding four things fixed on every asset: the **style block**, a **style reference** from the approved set, the **checks**, and the **import**. Only the subject and its composition change.
 
-Every asset is an **object**: one thing on a transparent background that code places and animates. The one exception is the daily question card's room (`GameHubBackdrop`). Game cards take their backdrop colors from their own objects, so the objects' colors decide the card's colors. Read `docs/games/hub-artwork.md` before you brief objects for a hub card. It has the zones and the beats.
+Every asset is an **object**: one thing on a transparent background that code places and animates. Read `docs/games/hub-artwork.md` before you brief objects for a hub card. It has the zones and the beats.
 
 The approved set lives in `ios/PaeoniaApp/Resources/Assets.xcassets/GameHub/`. `GameHubPeony` and `GameHubConnectFourDiscPink` are the clearest examples of the object style, and `GameHubLudoBoard` and `GameHubStoryChainNotebook` of the hub card objects.
 
@@ -28,8 +28,8 @@ For each asset, decide and write down:
 - **Subject.** One object, named plainly: "a fountain pen", "a glossy game disc".
 - **Composition.** The view and the anchor points code depends on. Ask for a strict front view, flat and evenly lit, for anything code draws on, like paper, a card face or a tile. Name where a tip or nib must be, such as "the nib tip is the lowest-left point of the object". Words, letters and numbers come from the String Catalog and are drawn in code, so the asset stays blank where they go.
 - **Color.** Partner colors are fixed: pink #F27EB2 for the first player, lavender #B99CF2 for the second.
-- **Display size.** The largest size in points the app shows it at. The import size is three times that.
-- **File name.** Short and kebab-case for the original, such as `peony-bud.png`. The asset name is `GameHub<Game><Thing>`, or `GameHub<Thing>` when several games share it.
+- **Display size.** The largest size in points the app shows it at.
+- **File name.** Short and kebab-case for the original, such as `peony-bud.png`.
 
 A hub card object's brief also names the camera and what the **beat** needs: the element left out for the app to animate, and the spot on the object where it lands. Ask for that spot's position in the object's pixels. Use this camera line for anything that lies flat, and a front view for things that stand upright:
 
@@ -57,7 +57,7 @@ Run the checker on every file (setup is in the script's header):
 /tmp/paeonia-art-venv/bin/python -I .agents/skills/paeonia-illustrations/scripts/art_asset.py check ~/agent-shots/paeonia/art/*.png
 ```
 
-It prints corner alpha, the share of pale fringe on the cutout's edge, and the object's bounds. It also writes `~/agent-shots/paeonia/art-preview/plum.png`, which shows every asset on the app's plum. Open the preview and look at each asset:
+Open its preview, `~/agent-shots/paeonia/art-preview/plum.png`, and look at each asset on the app's plum:
 
 - a clean edge on plum, with no grey or white halo;
 - the same finish and light as the references;
@@ -67,7 +67,7 @@ A white or cream object, like paper, reads as some fringe because its own edge i
 
 For a hub card, ask for two candidates of the main object and keep the better one. Compose the card on deep plum before you write code, with the objects at their planned places, and check it against the zones in `docs/games/hub-artwork.md`. The app colors a game card's backdrop from these objects, so their colors also decide how the card stands apart from its neighbors. Look at it next to the other cards: the same camera, the same size, the same light.
 
-Game cards need no contrast run, since `GameHubPalette` caps their backdrop's colors. If you change the daily question card's room or where a card's text starts, run `text`. It lays the card frame's shadow and blur over the room and checks every line against the contrast it needs, for a full card and a hub card. It also checks that a cream object stands out 3:1 from the wall. Its numbers follow `GameHubBackdrop` and `PaeoniaIllustratedCardLayout.Scene`:
+Game cards need no contrast run, since `GameHubPalette` caps their backdrop's colors. If you change the daily question card's room or where a card's text starts, run `text`. Its numbers follow `GameHubBackdrop` and `PaeoniaIllustratedCardLayout.Scene`:
 
 ```bash
 /tmp/paeonia-art-venv/bin/python -I .agents/skills/paeonia-illustrations/scripts/art_asset.py text ~/agent-shots/paeonia/art/backdrop.png
@@ -79,14 +79,12 @@ Done when every file prints `ok` (or passes by eye as a pale object) and looks r
 
 ### 4. Import
 
-From the repository root, import each asset at three times its display size. A hub card object is sized in canvas pixels, so import it at 1.5 times its width on the canvas, which covers the widest phone and iPad cards:
+From the repository root, import each asset. A hub card object is sized in canvas pixels, so import it at 1.5 times its width on the canvas, which covers the widest phone and iPad cards:
 
 ```bash
 /tmp/paeonia-art-venv/bin/python -I .agents/skills/paeonia-illustrations/scripts/art_asset.py import ~/agent-shots/paeonia/art/peony-bud.png GameHubPeonyBud 96
 /tmp/paeonia-art-venv/bin/python -I .agents/skills/paeonia-illustrations/scripts/art_asset.py import ~/agent-shots/paeonia/art/ludo-board.png GameHubLudoBoard 900
 ```
-
-The script's header lists `--opaque` and `--folder`. The import trims the transparent margin, so the image's edges are the object's edges, and prints the final aspect ratio.
 
 Done when every asset is in the catalog.
 
@@ -97,9 +95,8 @@ Image generation never hits exact geometry. Asked for 4:3, the paper came out 1.
 - Frame the image at its measured aspect ratio.
 - Give anchor points as fractions of the image, measured from the pixels.
 - Place a hub card object with `GameHubPlacement`, and its beat with `point(_:_:)` at fractions of the object. Codex reports the beat's position, but check it: draw a marker there on a crop of the object, and zoom in with a pixel grid for anything that must line up exactly, like the Four in a Row holes or the strike line through three hearts. Then check it lands on the device.
-- Every `Image` of an asset gets `.accessibilityHidden(true)` right after `.resizable()`, since the picture around it is already hidden from VoiceOver.
 
-Done when the code uses measured numbers and SwiftLint is clean on the touched files.
+Done when the code uses measured numbers.
 
 ## What the generator is good and bad at
 

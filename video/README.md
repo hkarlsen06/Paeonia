@@ -1,12 +1,12 @@
 # Paeonia film
 
-`blender/` renders Paeonia's 29.5-second promotional film at 886 x 1920 and 30 fps, in English (`en-US`) and Norwegian (`no`). That is App Store Connect's app preview size for every iPhone from 5.8 to 6.9 inches, and the same file works for social media. `blender/phone3d.py` renders the phones in Blender, `blender/showcase.py` draws everything else with skia-python and writes the mp4, and `blender/timeline.py` holds what both share. Their docstrings list the flags and outputs.
+`blender/` renders Paeonia's promotional film in English and Norwegian, at App Store Connect's app preview size for every iPhone from 5.8 to 6.9 inches. The same file works for social media. `blender/phone3d.py` renders the phones in Blender, `blender/showcase.py` draws everything else with skia-python and writes the mp4, and `blender/timeline.py` holds what both share. Their docstrings list the flags and outputs.
 
 ## Before the first render
 
 You need Blender 5.3 at `/Applications/Blender.app`, `uv` and `ffmpeg`, and the music at `video/blender/music.mp3` (the URL is in `showcase.py`). Its license forbids redistributing the file, so git ignores it.
 
-The captures and recordings go in `ios/ASConnectScreenshots/<version>/raw/<locale>/`, from `scripts/capture-app-store-screenshots.py` and its `--record` mode. The events each recording must carry are listed beside its cut in `FOOTAGE` in `timeline.py`, and a missing one stops both scripts. Without real captures, `showcase.py --placeholders <dir>` writes marked stand-ins to render with through `--captures`.
+The captures and recordings come from `scripts/capture-app-store-screenshots.py` and its `--record` mode.
 
 ## Recording on the iPhone
 
@@ -37,7 +37,7 @@ Every part of a capture that lifts off the glass or gets strokes is a box in `RE
 
 ## The website
 
-paeonia.no plays the film below the hero. After a full render of both languages, run `scripts/marketing-film` to make the 3 MB copies and posters in `marketing/static/film/`. Pass one locale after rendering only that one, or an older render replaces the site's copy of the other. In a worktree, point `PAEONIA_FILMS` at the main checkout's `video/blender/out`.
+paeonia.no plays the film below the hero. After a full render of both languages, run `scripts/marketing-film` to make the 3 MB copies and posters in `marketing/static/film/`. Pass one locale after rendering only that one, or an older render replaces the site's copy of the other.
 
 ## Other assets
 

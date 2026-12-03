@@ -12,14 +12,14 @@ On the iPhone and iPad:
 
 - They are the developer's own devices. What you do on them is real. A call rings out loud and lands in Recents, and a message reaches the partner.
 - Keep the app's data. Never uninstall the app, sign out, leave the couple or delete content you did not create. Content you create for a test is fine, and you remove it afterwards when the app lets you.
-- Install only builds that talk to `api.paeonia.no`. `install` refuses a local-backend build, because it would sign the partner out. When the developer agrees to one for a task, set `PAEONIA_DEVICES_ALLOW_LOCAL_BACKEND=1`, then reinstall a production build and sign the partner back in when you are done.
+- Install only builds that talk to `api.paeonia.no`. When the developer agrees to a local-backend build for a task, reinstall a production build and sign the partner back in when you are done.
 - Change a device setting only when the test needs it, and set it back afterwards.
 
 The DevPhone is a test phone, used like a simulator. Install any build, including a local-backend one, and uninstall, reset, sign in and out and change settings as the test needs. It has no passcode, so a sleeping DevPhone wakes for `snapshot` or `home`, though not for `open`. Keep it without one.
 
 On all three:
 
-- Run `scripts/devices release` when you are done. It restarts Paeonia, because an app that `agent-device` drove keeps showing extra controls until it restarts.
+- Run `scripts/devices release` when you are done.
 - `agent-device` cannot wake a locked screen, so a command on a locked device stops at once. Ask the developer to unlock it.
 - System UI, such as a system sheet, an alert or the call banner, is in no snapshot. Tap it by coordinates from a screenshot.
 - Save screenshots in `~/agent-shots/paeonia/<date>-<topic>/`, not `/tmp`. T3 loads each image you read from its path, so one under `/tmp` turns into "Image unavailable" once it is deleted, and Claude's Read hook refuses images under `/tmp`.
@@ -36,7 +36,7 @@ To share a screen with motion on it, press "Del skjermen din", screenshot, and t
 
 ## Measuring smoothness
 
-Measure speed, heat and battery on `scripts/devices install --release-build`. A Debug build runs the app's own code unoptimized, so it makes the app look costlier than it is.
+Measure speed, heat and battery on `scripts/devices install --release-build`.
 
 For heat in a video call, ask the developer to place the call by hand: the call screen keeps its controls up in a Paeonia that `agent-device` drove, and restarting Paeonia ends the call. Cold Harbor's Time Profiler also stops after about a second ("Device got disconnected") while an `agent-device` runner runs there. `xcrun devicectl device capture screenshot --device <udid> --destination <png>` checks the screen without a runner. Record both phones at once with `xcrun xctrace record --template 'Time Profiler' --instrument 'Activity Monitor' --instrument 'Thermal State' --instrument 'Core Animation FPS' --all-processes --time-limit 30s --device <udid> --output <scratch>/<name>.trace`.
 

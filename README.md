@@ -4,11 +4,7 @@ Pronunciation: pay-OH-nee-uh
 
 Paeonia is a private relationship app for couples who want to feel close through distance. It is named after the botanical genus for peonies, one of the founder's favorite flowers.
 
-Canonical domain: `paeonia.no`
-
-Convex API domain: `api.paeonia.no` (HTTP actions on `actions.paeonia.no`)
-
-Backend hosting: Self-hosted Convex on the `one-s` server, with Clerk for sign-in. See `backend/docs/hosted-deployment.md`.
+The site is `paeonia.no`. `backend/docs/hosted-deployment.md` covers how the backend is hosted.
 
 ## Product idea
 

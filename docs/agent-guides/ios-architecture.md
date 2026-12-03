@@ -6,14 +6,7 @@ Use SwiftUI for all UI. If UIKit looks necessary, stop and report why SwiftUI is
 
 ## One enum per lifecycle
 
-When two or more stored properties together say what stage something is in, such as `isSending` with `sendFailed`, store one enum and derive the booleans from it. Separate flags can be set or cleared on their own, so a path that forgets one leaves a combination no screen expects. Reuse these before you add one:
-
-- `GameSendState` is how a game's queued moves are doing. A game screen reads `isHeldOnPhone` or `isFailing`, never flags of its own.
-- `SyncRunLock` is the sync service's one run slot. Only `finishPrivacyPurgeQuiescence` ends a privacy purge's hold.
-- `MainTabView.isModalOpen` lists every sheet and cover on the tab view. Add a new one there, so moments that open by themselves wait for it.
-- `ThreadChatDelivery` is where a chat message stands: sent, sending or failed.
-- `ImageLoad<Key>` is a view's photo load. It keeps the key with the result, so a reused view never shows the last photo.
-- `PendingSyncFailure` records why a queued write failed. Read `failedWhileOnline` or `lastFailureKind`, never the text in `lastError`.
+When two or more stored properties together say what stage something is in, such as `isSending` with `sendFailed`, store one enum and derive the booleans from it. Separate flags can be set or cleared on their own, so a path that forgets one leaves a combination no screen expects. Reuse these before you add one: `GameSendState`, `SyncRunLock`, `MainTabView.isModalOpen`, `ThreadChatDelivery`, `ImageLoad<Key>` and `PendingSyncFailure`. Only `finishPrivacyPurgeQuiescence` ends a privacy purge's hold. Read a `PendingSyncFailure`'s `failedWhileOnline` or `lastFailureKind`, never the text in `lastError`.
 
 ## Stable first presentation
 
@@ -23,15 +16,12 @@ During a refresh, keep the last stable state on screen. Do not clear content, pr
 
 ## Presence
 
-What this phone has in front is `PresenceFront`, and where the partner is, is `PartnerPlace`. The call's screen is a window above the app's, so a screen under it never disappears.
-
-- Anything that tells the partner a screen is open, such as a heartbeat, a relay room or an open room, claims the screen's spot from `PresenceFront` and runs only while that spot is in front. `GameScreenLoops` and `WidgetLiveDrawing` already do. A new place joins `AppPlace` and `MainTabView.presencePlace`.
-- A screen that says the partner is in a game, in the drawing or on Us asks `PartnerPlace`, never a room's or the server's flag alone.
+`PresenceFront` owns what this phone tells the partner it has in front, and `PartnerPlace` owns where the partner is. A new place joins `AppPlace` and `MainTabView.presencePlace`.
 
 ## Swift concurrency gotchas
 
 - Pass a stored `@MainActor () async -> T` property to another view through a closure literal, as in `Row(load: { await load() })`. Passing it directly warns "converting non-Sendable function value", and adding `@Sendable` to both types does not stop it.
-- In `PaeoniaAppTests`, conform a test actor to a `nonisolated protocol` in an extension: `actor FakeCache { ... }`, then `extension FakeCache: ProfilePhotoImageCaching {}`. With the conformance on the actor itself, Xcode 27 can fail with "'nonisolated' on an actor's synchronous initializer is invalid". Whether it fails depends on how the build batches files, so a local build can pass while CI fails. The app target is not affected, because it defaults to `MainActor` isolation.
+- In tests, declare an actor's nonisolated-protocol conformance in an extension. On the actor itself, Xcode 27 fails some batch orders with "'nonisolated' on an actor's synchronous initializer is invalid", so a local build can pass while CI fails.
 
 ### `.task(id:)` keys hold only inputs that change what loads
 

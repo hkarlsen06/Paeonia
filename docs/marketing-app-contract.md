@@ -1,14 +1,14 @@
 # Marketing app contract
 
-What `marketing/` must serve for the iOS app to work. `paeonia.no` is the public site and the Universal Link domain. Backend traffic never goes through the marketing app, and sign-in runs through Clerk, so no OAuth callback lives here.
+What `marketing/` must serve for the iOS app to work. `paeonia.no` is the public site and the Universal Link domain. Sign-in runs through Clerk, so no OAuth callback lives here.
 
 ## Routes the app depends on
 
-- `/privacy`, `/terms`, `/support` and `/accessibility` are stable URLs the App Store and the app link to. `functions/[path].js` sends each to `/no/<page>/` or `/en/<page>/` by browser language. The policy and terms must match shipped behavior. Review `/accessibility` with `docs/accessibility-report.md` before publishing accessibility metadata.
-- `/join/<code>` is the invite link. The static `/join/` page never reveals invite details, because preview and acceptance belong in the app and backend. When the app is not installed, its App Store button copies the link to the clipboard, because iOS cannot carry a link through an install. On first launch the welcome screen offers the system Paste button, which reads it without a permission prompt.
+- `/privacy`, `/terms`, `/support` and `/accessibility` are stable URLs the App Store and the app link to. The policy and terms must match shipped behavior. Review `/accessibility` with `docs/accessibility-report.md` before publishing accessibility metadata.
+- `/join/<code>` is the invite link. The static `/join/` page never reveals invite details, because preview and acceptance belong in the app and backend.
 - `/.well-known/apple-app-site-association` must answer 200 over HTTPS with `application/json` and no redirect. Update it in the same change as any new Universal Link route in the app.
 
-No app-required endpoint may depend on a server runtime other than these Pages Functions. Convex keys, Clerk or OAuth secrets, app data, invite lookup, and relationship or subscription state never live here.
+No app-required endpoint may depend on a server runtime other than these Pages Functions. OAuth secrets, app data, invite lookup, and relationship or subscription state never live here.
 
 ## Cloudflare Pages
 

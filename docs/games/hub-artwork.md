@@ -4,7 +4,7 @@ The standard for the pictures on game cards (Games tab, and the Us tab while the
 
 ## The series
 
-- **Each game card's backdrop comes from its own objects** (`GameHubPalette`), so the series comes from the objects and the camera, not from a shared room. There is no haze, no light rays, no bokeh, no sparkles and no floor. That calm keeps the cards from looking generated.
+- **Each game card's backdrop comes from its own objects** (`GameHubPalette`). There is no haze, no light rays, no bokeh, no sparkles and no floor. That calm keeps the cards from looking generated.
 - **Only the daily question card keeps a painted room** (`GameHubBackdrop`).
 - **Few objects.** The main object and at most two props that belong to the game.
 - **The main object stands at the same spot on every card**, so the cards line up as you scroll.
@@ -22,7 +22,6 @@ A card's picture is laid out on a 1024 by 1536 pixel canvas, as wide as the card
 
 ## Contrast
 
-- `GameHubPalette` caps each color's luminance, so no picture can make the text faint. The cap, the text shadow and `GameHubPaletteTests` hold the same numbers. Change them together.
 - On the daily question card, `art_asset.py text` checks the text against the room. The script holds the same numbers as `PaeoniaIllustratedCardLayout` and `GameHubBackdrop`. Change them together.
 - The status line is white, not pink, because pink text can't keep 4.5:1 on a pink backdrop without a heavy shadow, and the card's pink glow already marks your turn.
 - A dark object gets a light rim so it stands out from the backdrop.

@@ -1,6 +1,6 @@
 # Privacy and data export
 
-"Download my data" (You tab, Privacy and safety) answers the right of access (GDPR Art. 15) and portability (Art. 20) in the app. It is free, needs no email, and works without a subscription and for a banned account. The old manual `access` and `export` privacy requests are gone. Correction and deletion remain requests.
+"Download my data" (You tab, Privacy and safety) answers the right of access (GDPR Art. 15) and portability (Art. 20) in the app. Correction and deletion remain requests.
 
 ## The scope rule
 
@@ -14,15 +14,6 @@
 Why. Art. 15(4) and Art. 20(4) say the copy must not harm others, and Art. 20 covers data the person provided. A partner's message, photo or location is the partner's personal data, and handing it over would also bypass the app's own rules, such as hiding an answer until both have answered. "Yours plus shared" needs no per-row visibility checks, so the export cannot leak what the app would not show.
 
 `backend/convex/lib/dataExportRegistry.ts` applies the rule per table, and each entry's `about` text says what it holds. The privacy policy ("Your choices and rights") and the export README (`lib/dataExportReadme.ts`) say the same, so change the three together.
-
-What the export cannot hold, and the README says so: usage statistics at PostHog (the person writes to contact@paeonia.no), and sign-in details at Apple, Google and Clerk. Paeonia's database stores no email address.
-
-## Design decisions
-
-- A download is a background job, not one call, because years of photos fit in neither one transaction nor one action. It is never made at request time, lives three days, and a failure leaves no files behind.
-- A link's signature is its only credential, so it works for its hour without an auth header, and an expired or deleted download answers 404.
-- A file that vanished from storage before the build is skipped and counted, and the README says how many.
-- If the host ever caps HTTP action responses, lower `PAEONIA_EXPORT_PART_LIMIT_BYTES` below the cap.
 
 ## Together days and the partner's status
 

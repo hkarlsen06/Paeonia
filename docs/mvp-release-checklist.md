@@ -26,7 +26,7 @@ These block TestFlight/App Review until resolved.
 
 ## Just before launch
 
-- [ ] Make synced question versions immutable again: remove the three `ponytail:` steps in `backend/convex/catalog.ts`, then restore the versioning rule in step 4 of `.agents/skills/paeonia-questions/SKILL.md`.
+- [ ] Make synced question versions immutable again: remove the three `ponytail:` steps in `backend/convex/catalog.ts`, then add to step 4 of `.agents/skills/paeonia-questions/SKILL.md` that a changed wording or answer kind needs a new `versions/vNNN/` and retires the old version.
 - [ ] `scripts/local-backend` stops copying the hosted data. Seed local backends with the test couple only, so real couples' content never lands on a development machine.
 
 ## App Store Connect

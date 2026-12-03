@@ -22,7 +22,6 @@ Read `git log <ref>..HEAD -- ios/ backend/`. Include `backend/` only where it ch
 
 - Write English and Norwegian Bokmal together, as `-` bullets starting with a verb (`Added`, `Fixed`, `Improved`, `Lagt til`, `Rettet`, `Forbedret`).
 - Natural Bokmal, not a literal translation.
-- Each locale stays well under the 4000-character `release_notes` limit.
 
 ## Update
 

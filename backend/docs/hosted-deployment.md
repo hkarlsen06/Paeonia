@@ -4,13 +4,13 @@ Read this before deploying, editing hosted data, touching `one-s`, changing envi
 
 ## Local backend
 
-Test a branch with `scripts/local-backend` from the worktree root. While it runs, plain `npx convex run`, `data` and `import` from `backend/` reach the local backend. Do not set `CONVEX_SELF_HOSTED_URL` in that shell, because the CLI then targets `api.paeonia.no`.
+While `scripts/local-backend` runs, plain `npx convex run`, `data` and `import` from `backend/` reach the local backend. Do not set `CONVEX_SELF_HOSTED_URL` in that shell, because the CLI then targets `api.paeonia.no`.
 
 Live games still go through `relay.paeonia.no`, whose rooms are keyed by couple. Two worktrees that test live play with the same couple at the same time hear each other's strokes.
 
 ## Hosted deployment
 
-There is no production yet. The hosted deployment at `api.paeonia.no` holds the developer's test data. Deploying `main` to it and editing its data for testing are pre-approved, so deploy after tests pass and say so in your summary. Deploy only from `main`, and test a branch on a local backend (see above). Schema changes do not need migrations or backfills. If old test rows block a deploy or no longer fit, delete or edit them.
+There is no production yet. The hosted deployment at `api.paeonia.no` holds the developer's test data. Deploying `main` to it and editing its data for testing are pre-approved, so deploy after tests pass and say so in your summary. Schema changes do not need migrations or backfills. If old test rows block a deploy or no longer fit, delete or edit them.
 
 Deploy with `scripts/deploy-backend`. When `backend/.env.local` exists, add `CONVEX_DEPLOYMENT=` (empty) to any other hosted command, because the CLI refuses it next to `CONVEX_SELF_HOSTED_URL`. A failed deploy regenerates `convex/_generated/api.d.ts`. Commit it before you retry, because the script refuses a dirty `backend/`.
 
@@ -40,8 +40,6 @@ Settings that look odd and must stay:
 - The containers log to journald, which deletes logs after 30 days, as the privacy policy says. Caddy writes no access log.
 
 Runtime upgrades and rollback use `/srv/convex-runtime/source` on the server, shared with Tidex. Its `README.md` has the steps. Edit the server copy and keep the previous one as `source.<revision>`. The Tidex checkout's `backend/ops/convex-runtime/` is an older copy. Paeonia runs the stable `precompiled-2026-11-21-cf39368` with packaged jemalloc (since 2026-11-26); Tidex stays on its own pin. `upgrade.py` stops Postgres and copies its data directory into the checkpoint, and a physical rollback restores that copy and the R2 objects together. For the rehearsal, `prepare.py` dumps Paeonia's Postgres before it copies the buckets, and `rehearse.py` restores the dump into a Postgres of its own for each stage, so the new engine opens a copy of the live database in place and the rollback starts from the dump again. `prune-upgrade-copies.sh` deletes Paeonia's checkpoints and rehearsal copies after `UPGRADE_KEEP_DAYS=10`: a cold copy holds deleted revisions up to 2 days old, its bucket copies hold orphans up to about 3 days old, and the nightly prune can run a day late.
-
-Through 2026-12-01 UTC (the day before `PRUNE_R2_FROM`), the move to Postgres can be undone with `sudo python3 /srv/convex-runtime/source/postgres-move.py rollback`. It brings back the SQLite file, compose file, `.env` and backup tools from `/srv/convex-runtime/checkpoints/20261125-211450-postgres-move-paeonia`, and moves the Postgres data and dumps into that checkpoint. Everything written since the move is lost, so set a new `PAEONIA_DATA_EPOCH` after it and run `accountDeletion:reconcile_deleted_clerk_users` as after a restore. From 2026-12-02 the R2 orphan sweep deletes the objects only SQLite names, and the command refuses. `prune-upgrade-copies.sh` deletes the checkpoint 10 days after the move.
 
 Paeonia stays self-hosted. Do not propose hosted Convex unless the developer raises it or the server costs more than about 5% of revenue. Hosted Convex in the EU bills every call, while the server is a fixed $9 a month. When traffic needs more, first make reads fewer and cheaper. The privacy policy (marketing legal dictionaries) and the export README (`lib/dataExportReadme.ts`) name Leipzig, the Cloudflare EU backup, and Clerk, Cloudflare and PostHog as the American providers. A move or a new provider updates both.
 
@@ -86,13 +84,10 @@ Usage statistics are in EU project 309819, and `posthog-cli` on this Mac is sign
 
 ## Environment variables
 
-Set them with `npx convex env set` and never commit values. Most are the `process.env` reads in `convex/`. The APNs keys (`APNS_*`) are read through `readApnsConfig(process.env)` in `lib/apns.ts`, so a grep for `process.env.APNS` misses them. Non-obvious ones:
+Set them with `npx convex env set` and never commit values. Most are the `process.env` reads in `convex/`, and `readApnsConfig` (`lib/apns.ts`) reads the `APNS_*` ones. Non-obvious ones:
 
-- `CLERK_DEV_JWT_ISSUER_DOMAIN` and `CLERK_DEV_SECRET_KEY` are stored on `api.paeonia.no` only for `scripts/local-backend`, `scripts/test-couple` and `scripts/sim-sign-in`. The deployment itself ignores them.
-- While `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_API_TOKEN` are unset, `calls:get_call_ice_servers` returns no ICE servers. A local backend leaves them unset.
 - `POSTHOG_PERSONAL_API_KEY` has only `person:write` and `query:read`. While it is unset, PostHog deletes wait in `admin:operator_inbox` and account deletion still finishes.
 - `WEATHERKIT_KEY_ID`, `WEATHERKIT_TEAM_ID`, `WEATHERKIT_SERVICE_ID` and `WEATHERKIT_PRIVATE_KEY` are a WeatherKit key from the Apple Developer account (Certificates, Identifiers & Profiles, a key with WeatherKit enabled) and its service identifier, read by `readWeatherKitConfig` in `lib/weatherKit.ts`. While any is unset, nobody's weather is looked up, and a local backend leaves them unset.
-- `PAEONIA_DATA_EPOCH` is optional. Change it only after a restore or a hand edit of game rows.
 
 ## Breach notice
 

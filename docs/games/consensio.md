@@ -12,7 +12,6 @@ Decided by the developer on 2026-10-18 unless noted.
 
 - **Paeonia's own game.** Only the rules of the party game it comes from are reused. It never uses that game's name, dial, colors or cards, and has no dial at all. No topic comes from a published card set.
 - **Always together.** Consensio ignores the play style and keeps one shared score. Against each other, only the guesser could score, so the placer's best move would be to hide the marker where the partner won't look, and nobody can check an honest answer. Together, both want the guess to land, so honesty wins.
-- **The real spot stays on the server until the guess.** The guesser's phone never holds it, and the relay never carries it: no live message type has a field for it.
 - **The marker starts in the middle.** A marker that appeared only on the first touch left people unsure what to do. The developer chose this knowing a default can pull answers toward the middle.
 - **The next placer's three topics are dealt when a round opens for a guess**, so a guess and the next placement can both be made offline.
 - **Only placing counts toward the streak**, because the turn isn't done until you place yours.
@@ -22,7 +21,7 @@ Decided by the developer on 2026-10-18 unless noted.
 
 ## Writing topics
 
-- A subject is a thing, a habit or a small situation, never a first-person question. The screen asks "Where are you on this?" in Paeonia's voice.
+- A subject is a thing, a habit or a small situation.
 - Good subjects are tastes, habits and small preferences with a real range. Both ends are fine places to be.
 - Stay away from the relationship itself, exes, money, bodies and looks, sex, religion, politics, family conflict and health, and from anything where a far guess could hurt. "How tidy is [Name]?" is a fight waiting to happen. No topic assumes gender, living together, marriage, children or a holiday.
 - The reveal shows ends inside sentences ("closer to never again"), so each end must read well mid-sentence.

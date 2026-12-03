@@ -20,7 +20,7 @@ The first game and the worked example for every shared seam. One partner draws a
 - **Every attempt is saved.** The drawer watches the guesses arrive, live or afterward ("They tried CAT, then HAT..."). That is the drawer's payoff for the turn.
 - **Hints decide nothing on the server.** The phone picks which letters a hint shows, and the server only counts them. The guesser's phone holds the word to build the tiles. Cheating is not a real risk between partners.
 - **A correct live guess ends the round at once**, with the drawing as it is. The roles swap, and two partners online can play back and forth without leaving the screen.
-- **The game has its own relay room**, so it doesn't share the 4-socket cap with the Us tab and the widget canvas.
+- **The game has its own relay room**, so it doesn't share the relay's socket cap with the Us tab and the widget canvas.
 
 ## Scoring
 
