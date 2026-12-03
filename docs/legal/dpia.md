@@ -144,15 +144,15 @@ Signed by the controller:
 
 Name: Hjalmar Karlsen
 
-Date: 21 November 2026
+Date: 3 December 2026
 
-Signature: on the signed PDF of version 2, which the controller keeps with the signed PostHog agreement outside the repository.
+Signature: on the signed PDF of version 5, which the controller keeps with the signed PostHog agreement outside the repository.
 
 ## To confirm or sign outside the repository
 
 - **Data processing agreements.** PostHog's was signed on 17 October 2026, and the controller keeps the signed copy. Clerk's and Cloudflare's apply automatically with their service terms. one.com's agreement (dated 17 June 2025, one.com/en/legal/dpa) applies automatically with its terms and covers the VPS, with dogado GmbH and Envia TEL GmbH in Germany as sub-processors. It speaks of customers in the EU, and one.com confirmed by email on 1 December 2026 that it applies to all customers, this Norwegian order included. The controller keeps that email with the signed PostHog agreement. The mail for contact@paeonia.no and support@paeonia.no goes to iCloud Mail, and Apple offers no processing agreement for iCloud+. The controller accepts that for a one-person support inbox and moves the two addresses to a provider with an agreement if support grows.
 - **Transfers to the USA.** Clerk, Inc., PostHog Inc and Cloudflare, Inc. are active on the EU-US Data Privacy Framework list (checked 18 November 2026). Apple Inc. gets the weather lookups from Paeonia's server: a position rounded to about a kilometre with nothing that names the person, under the Apple Developer Program License Agreement. Paeonia treats this as a transfer of pseudonymous data with low risk. Apple's own Data Privacy Framework entry was not confirmed on 25 November 2026. Check it, and these, at each yearly review.
-- **The latest version.** Sign it the way version 2 was signed, once nothing more changes before submission. The release checklist (`docs/mvp-release-checklist.md`) tracks it.
+- **A new version.** Sign it the way version 5 was signed.
 - **App Store Connect privacy answers.** They must match the privacy manifests (`ios/PaeoniaApp/Resources/PrivacyInfo.xcprivacy`) and the record of processing.
 - **Age rating.** Answer the questionnaire so that the rating is 16+.
 - **EU trader status.** A private person who sells a paid app is most likely a trader under the Digital Services Act. Apple then publishes the trader's address and phone number on the App Store page, and asks for both to be verified.
