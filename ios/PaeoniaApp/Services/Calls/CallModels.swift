@@ -161,6 +161,11 @@ nonisolated enum CallTogether: Equatable, Sendable {
     /// phone moves to it.
     case round(TopicRound)
     case memory(id: UUID)
+    /// The couple's drawing. It goes over the call too, because presence says nothing while either
+    /// partner hides it.
+    case drawing
+    /// The Games tab, for the same reason.
+    case games
 
     /// Longer than any topic key the catalog has. A longer one from the relay is refused.
     static let maxTopicKeyLength = 64

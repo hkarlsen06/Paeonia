@@ -55,8 +55,8 @@ extension PresenceCallout {
 }
 
 extension CallTogetherNotice {
-    /// "Opened today's question", "Opened Travel", "Opened a topic", "Started Travel" or "Opened a
-    /// memory", the way the callout says the partner opened a game.
+    /// "Opened today's question", "Opened Travel", "Opened a topic", "Started Travel", "Opened a
+    /// memory", "Opened the drawing" or "Opened Games", the way the callout says the partner opened a game.
     var title: String {
         switch together {
         case .question: String(localized: .presenceStatusOpenedTodaysQuestion)
@@ -65,6 +65,8 @@ extension CallTogetherNotice {
         case .round: topicTitle.map { String(localized: .presenceStatusStartedTopic($0)) }
             ?? String(localized: .presenceStatusStartedATopic)
         case .memory: String(localized: .presenceStatusOpenedMemory)
+        case .drawing: String(localized: .presenceStatusOpenedDrawing)
+        case .games: String(localized: .presenceStatusOpenedGames)
         }
     }
 }

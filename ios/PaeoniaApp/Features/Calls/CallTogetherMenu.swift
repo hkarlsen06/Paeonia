@@ -43,8 +43,8 @@ extension View {
     /// closes the menu first. Then a heart goes to the partner and VoiceOver says it went, or the call
     /// shrinks to its bubble and `open` opens the question, the live round's topic picker, the drawing,
     /// the games or the memories in the app, because the call's window has no app environment. Today's
-    /// question tells the partner at once. A round's question or a memory tells them as it opens in the
-    /// app (`CallTogetherSharing`), and games and the drawing through presence.
+    /// question, the drawing and the games tell the partner at once. A round's question or a memory
+    /// tells them as it opens in the app (`CallTogetherSharing`).
     func callTogetherMenu(
         isShown: Binding<Bool>, engine: any CallEngineActions, isUnderWay: Bool, partnerName: String,
         open: @escaping (PresenceDestination) -> Void
@@ -88,8 +88,10 @@ private struct CallTogetherPresenter: ViewModifier {
         case .topic:
             open(.link(.topicRoundPicker))
         case .drawing:
+            engine.shareTogether(.drawing)
             open(.place(.drawing))
         case .game:
+            engine.shareTogether(.games)
             open(.link(.gamesHub))
         case .memory:
             open(.link(.memories))

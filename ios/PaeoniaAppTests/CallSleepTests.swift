@@ -161,6 +161,8 @@ struct CallTogetherSignalTests {
             .together(.topic(key: "travel_and_places")),
             .together(.round(TopicRound(topicKey: "travel_and_places", questionID: questionID))),
             .together(.memory(id: UUID())),
+            .together(.drawing),
+            .together(.games),
         ]
         for message in messages {
             let data = try JSONEncoder().encode(CallSignal(callID: callID, devicesVersion: 2, message: message))

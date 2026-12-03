@@ -156,6 +156,8 @@ nonisolated struct CallTogetherNotice: Equatable, Sendable {
         case let .topic(key): knowsTopic ? .topic(key: key) : .topics
         case let .round(round): knowsTopic ? .topicRound(round) : .topics
         case let .memory(id): .memory(memoryID: id, showsComments: false)
+        case .drawing: .widgetDrawing
+        case .games: .gamesHub
         }
     }
 

@@ -230,7 +230,8 @@ nonisolated extension CallSignal: Codable {
 }
 
 /// A `together` message: `{"type": "together", "what": "question"}`, `"what": "topic", "topic": "<key>"`,
-/// `"what": "round", "topic": "<key>", "question_id": "<id>"`, or `"what": "memory", "memory_id": "<id>"`.
+/// `"what": "round", "topic": "<key>", "question_id": "<id>"`, `"what": "memory", "memory_id": "<id>"`,
+/// `"what": "drawing"` or `"what": "games"`.
 /// A topic key longer than `CallTogether.maxTopicKeyLength` is refused.
 nonisolated extension CallSignal {
     private static func decodeTogether(from container: KeyedDecodingContainer<CodingKeys>) throws -> CallTogether {
@@ -247,6 +248,10 @@ nonisolated extension CallSignal {
             ))
         case "memory":
             return try .memory(id: container.decode(UUID.self, forKey: .memoryID))
+        case "drawing":
+            return .drawing
+        case "games":
+            return .games
         default:
             throw DecodingError.dataCorruptedError(
                 forKey: .together, in: container, debugDescription: "Unknown together \(what)")
@@ -277,6 +282,10 @@ nonisolated extension CallSignal {
         case let .memory(id):
             try container.encode("memory", forKey: .together)
             try container.encode(id, forKey: .memoryID)
+        case .drawing:
+            try container.encode("drawing", forKey: .together)
+        case .games:
+            try container.encode("games", forKey: .together)
         }
     }
 }

@@ -297,7 +297,7 @@ struct CallTogetherSharing: ViewModifier {
         let key: String? = switch together {
         case let .topic(key): key
         case let .round(round): round.topicKey
-        case .question, .memory: nil
+        case .question, .memory, .drawing, .games: nil
         }
         guard let key, let topic = topics.topic(key) else {
             return CallTogetherNotice(together: together)
