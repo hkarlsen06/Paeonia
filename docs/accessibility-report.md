@@ -103,7 +103,7 @@ Recommended App Store Connect answers today: support none of the nine labels on 
 - [ ] Verify authored media alternatives through creation, editing, interrupted upload, sharing, display, export and deletion. Do not send intimate media externally without explicit consent.
 - [ ] Reconcile the public statement and App Store answers with the final tested build, and publish only through the normal release process.
 
-For actual-size cohorts, take the simulator lock, set Large or `accessibility-extra-extra-extra-large` with the Device panel, close the panel before the wrapper, and leave `XCODE_TEST_AGENT_DESTINATION` unset. Restore Large afterwards, even after a failure. Physical assistive-technology checks need an authorized device session.
+For actual-size cohorts, take the simulator lock, set Large or `accessibility-extra-extra-extra-large` with the Device panel, close the panel before the wrapper, and leave `XCODE_TEST_AGENT_DESTINATION` unset. The wrapper puts the simulator back to Large when the run ends. Physical assistive-technology checks need an authorized device session.
 
 ## Usability protocol, pending
 

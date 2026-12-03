@@ -71,7 +71,7 @@ elif [ "$HEARTBEAT_INTERVAL" -lt "$MIN_HEARTBEAT_INTERVAL" ]; then
   HEARTBEAT_INTERVAL="$MIN_HEARTBEAT_INTERVAL"
 fi
 
-# In phase 2, XCODEBUILD_PID is scripts/lock, and xcodebuild is its child.
+# In phase 2, XCODEBUILD_PID is scripts/lock. Its child sh passes the stop on to xcodebuild.
 stop_xcodebuild() {
   if [ -n "${XCODEBUILD_PID:-}" ]; then
     pkill -TERM -P "$XCODEBUILD_PID" 2>/dev/null || true
@@ -246,12 +246,23 @@ if [ "$EXIT_CODE" -eq 0 ]; then
   : >"$XA_STATUS_FILE"
   if [ -n "$SIMULATOR_LOCK" ]; then
     # Under the simulator's lock: note when it was taken and which simulator
-    # it is, then test on it.
+    # it is, then test on it. A UI test can raise the system text size to AX5
+    # (WelcomeDoodleJourneyUITests), so the run puts it back to Large for the
+    # next agent, even after a failure.
     ./scripts/lock run "$SIMULATOR_LOCK" -- sh -c '
       log="$1"
       shift
       printf "%s|%s\n" "$(date +%s)" "$AGENT_SIMULATOR_NAME" >"$0"
-      exec "$@" -destination "platform=iOS Simulator,id=$AGENT_SIMULATOR_UDID" >>"$log" 2>&1
+      "$@" -destination "platform=iOS Simulator,id=$AGENT_SIMULATOR_UDID" >>"$log" 2>&1 &
+      child=$!
+      trap "kill -TERM $child 2>/dev/null" TERM INT
+      while :; do
+        wait "$child"
+        status=$?
+        kill -0 "$child" 2>/dev/null || break
+      done
+      xcrun simctl ui "$AGENT_SIMULATOR_UDID" content_size large >/dev/null 2>&1
+      exit "$status"
     ' "$SIMULATOR_FILE" "$LOG_FILE" \
       "${XA_XCODEBUILD[@]}" "${TEST_ARGS[@]}" &
   else
