@@ -21,7 +21,7 @@ final class CallScreenCapture {
     /// Each change in how this phone lies from the screen it shares, which the partner's screen offers to
     /// turn the share by. iOS doesn't tell a background app whether the app on screen is drawn sideways, so
     /// a phone on its side may show an upright app, and the share goes unturned (`docs/calling-plan.md`).
-    var onSideways: ((CallTurn) -> Void)?
+    var onSideways: ((CallShareSideways) -> Void)?
 
     private enum Phase {
         case idle
@@ -132,7 +132,7 @@ final class CallScreenCapture {
         }
     }
 
-    fileprivate func sidewaysChanged(_ sideways: CallTurn) {
+    fileprivate func sidewaysChanged(_ sideways: CallShareSideways) {
         guard phase.hasStream else { return }
         onSideways?(sideways)
     }
@@ -202,8 +202,8 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
     /// Atomic so the stats can read them on the main thread without making the gate's queue wait.
     private static let picturesCaptured = Atomic(0)
     private static let pixelFormat = Atomic<OSType>(0)
-    /// The last `CallTurn` reported to `capture`, so only a change goes to the main thread.
-    private let sideways = Atomic(CallTurn.none.rawValue)
+    /// The last sideways reported to `capture`, so only a change goes to the main thread.
+    private let sideways = Mutex(CallShareSideways())
 
     init(source: LKRTCVideoSource) {
         gate = CallFrameGate(
@@ -225,12 +225,16 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
 
     /// A new share starts with none, so its first sideways frame reports.
     func forgetSideways() {
-        sideways.store(CallTurn.none.rawValue, ordering: .relaxed)
+        sideways.withLock { $0 = CallShareSideways() }
     }
 
-    private func report(_ turn: CallTurn) {
-        guard sideways.exchange(turn.rawValue, ordering: .relaxed) != turn.rawValue else { return }
-        onMain { $0.sidewaysChanged(turn) }
+    private func report(_ new: CallShareSideways) {
+        let changed = sideways.withLock { old in
+            defer { old = new }
+            return old != new
+        }
+        guard changed else { return }
+        onMain { $0.sidewaysChanged(new) }
     }
 
     static var captured: CallStatsSample.Captured {
@@ -256,7 +260,7 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
     private struct Picture {
         let buffer: LKRTCCVPixelBuffer
         let rotation: LKRTCVideoRotation
-        let sideways: CallTurn
+        let sideways: CallShareSideways
     }
 
     /// Frames that only say the screen did not change carry no picture.
@@ -273,13 +277,16 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
         let marked = attachments[.videoOrientation] as? UInt32
         noteFrameInfo(attachments, pixelBuffer)
         if let orientation = marked.flatMap(CGImagePropertyOrientation.init), orientation != .up {
-            return Picture(buffer: picture, rotation: rotation(for: orientation), sideways: .none)
+            return Picture(buffer: picture, rotation: rotation(for: orientation), sideways: CallShareSideways())
         }
         // ScreenCaptureKit leaves a turned iPhone's screen unturned (2026-11-29), and gravity can't tell an app
-        // drawn sideways from a person lying on their side with an upright one, so the partner decides. A frame
-        // already in the screen's turned shape needs no turn.
+        // drawn sideways from a person lying on their side with an upright one, so the partner decides, unless the
+        // face says (`CallShareSideways`). A frame already in the screen's turned shape needs no turn.
         let isUpright = CVPixelBufferGetHeight(pixelBuffer) > CVPixelBufferGetWidth(pixelBuffer)
-        return Picture(buffer: picture, rotation: ._0, sideways: isUpright ? CallHoldSensor.screenHold.turn : .none)
+        let sideways = isUpright
+            ? CallShareSideways(turn: CallHoldSensor.screenHold.turn, isFaces: CallHoldSensor.screenHoldIsFaces)
+            : CallShareSideways()
+        return Picture(buffer: picture, rotation: ._0, sideways: sideways)
     }
 
     /// Logs, under `CallStats` at a level a phone keeps, each change in what ScreenCaptureKit attaches
@@ -356,7 +363,7 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
 /// The simulator's SDK has no ScreenCaptureKit, so a share never starts there.
 final class CallScreenCapture {
     var onShareChange: ((CallScreenShare) -> Void)?
-    var onSideways: ((CallTurn) -> Void)?
+    var onSideways: ((CallShareSideways) -> Void)?
 
     static let captured = CallStatsSample.Captured()
 

@@ -407,7 +407,7 @@
       let size = sharedScreenSize(wide: wide)
       session.isPartnerSharingScreen = true
       session.partnerScreenAspectRatio = size.width / size.height
-      session.partnerScreenTurn.heard(lying)
+      session.partnerScreenTurn.heard(CallShareSideways(turn: lying))
     }
 
     static func sharedScreenSize(wide: Bool) -> CGSize {

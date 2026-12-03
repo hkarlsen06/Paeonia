@@ -38,7 +38,7 @@
         timeline: [
           DeveloperCallStep(after: .seconds(2)) { DeveloperCallFixture.partnerShares(&$0, lying: .left) },
           DeveloperCallStep(after: .seconds(6)) {
-            $0.partnerScreenTurn.heard(.none)
+            $0.partnerScreenTurn.heard(CallShareSideways())
             $0.isPartnerSharingScreen = false
             $0.partnerScreenAspectRatio = nil
           },

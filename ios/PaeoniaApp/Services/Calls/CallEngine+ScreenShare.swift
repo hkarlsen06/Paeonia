@@ -60,7 +60,7 @@ extension CallEngine {
         changeSharedScreenTurn { $0.toggle() }
     }
 
-    func partnerScreenChanged(_ isOn: Bool, sideways: CallTurn, in run: CallRun) {
+    func partnerScreenChanged(_ isOn: Bool, sideways: CallShareSideways, in run: CallRun) {
         guard run === self.run, let center else { return }
         changeSharedScreenTurn { $0.heard(sideways) }
         guard center.session?.isPartnerSharingScreen != isOn else { return }

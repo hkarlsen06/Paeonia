@@ -81,6 +81,8 @@ final class CallLiveCapture: CallCaptureHardware {
         let (capturer, frames) = trace.step("get the capturer", " of the \(lane) lane") { CallCapturers.capturer(lane) }
         CallFrameShape.uncrop(device)
         let askedAt = CACurrentMediaTime()
+        // Its faces say how the person looks at the screen (`CallFaceCamera`).
+        nonisolated(unsafe) let faceCamera = capture.lens == .front ? device : nil
         let start = frames.bind(
             source: sources[lane], lens: capture.lens, device: device, session: capturer.captureSession,
             onFirstFrame: firstFrame
@@ -95,6 +97,9 @@ final class CallLiveCapture: CallCaptureHardware {
                 frames.withRun { $0.startEnded(start) }
                 frames.updateConnection()
                 let failed = error != nil
+                if !failed, let faceCamera {
+                    CallFaceCamera.shared.attach(to: capturer.captureSession, device: faceCamera)
+                }
                 DispatchQueue.main.async {
                     MainActor.assumeIsolated { ended(start, failed) }
                 }
@@ -105,7 +110,9 @@ final class CallLiveCapture: CallCaptureHardware {
 
     func stop(_ lane: CallCameraLane) {
         guard let (capturer, frames) = CallCapturers.made[lane] else { return }
-        frames.stop()
+        if frames.stop() == .front {
+            CallHoldSensor.shared.faceCameraStopped()
+        }
         capturer.stopCapture()
     }
 

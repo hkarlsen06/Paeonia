@@ -1,4 +1,5 @@
 import CoreMotion
+import QuartzCore
 @preconcurrency import LiveKitWebRTC
 import Synchronization
 import UIKit
@@ -86,7 +87,22 @@ nonisolated enum CallHold: UInt8, Sendable {
     }
 }
 
-/// Follows how the phone is held while a call's media session, the camera, a share or the call screen runs. On screen
+/// Which way the phone is held on its side: as the person looks at it, which turns the call and the front camera,
+/// and as gravity hangs it, which turns the back camera, because that one films the world. They differ while the
+/// person lies on their side or the phone lies flat.
+nonisolated struct CallHeldSideways: Equatable, Sendable {
+    var person = false
+    var world = false
+
+    /// The way `lens` films is held on its side.
+    func of(_ lens: CallCameraLens) -> Bool {
+        lens == .front ? person : world
+    }
+}
+
+/// Follows how the phone is held while a call's media session, the camera, a share or the call screen runs. While
+/// the front camera sees the person's face and is sure which way it stands (`CallFaceHold`), the call turns by it
+/// without asking, because the face is how the person looks at the screen. Otherwise, on screen
 /// it follows iOS's own orientation, so Portrait Orientation Lock keeps the call upright. When
 /// gravity holds the phone another way for a second, the call screen offers to turn (`choice`).
 /// After a tap the call follows gravity until the phone is back the way iOS has it, and the same
@@ -106,12 +122,22 @@ final class CallHoldSensor {
         case callScreen
     }
 
-    /// For the camera. Read on the capture threads.
+    /// How the person looks at the screen, for the call and the front camera. Read on the capture threads.
     nonisolated static var hold: CallHold {
         state.hold
     }
 
-    /// How gravity holds the phone, whatever iOS says, nil before its first reading. For `CallFaceRoll`'s log.
+    /// How gravity and iOS hold the phone, for the back camera, which films the world. Read on the capture threads.
+    nonisolated static var worldHold: CallHold {
+        state.worldHold
+    }
+
+    /// The hold that turns `lens`'s frames upright (`CallHold.cameraRotation`).
+    nonisolated static func hold(for lens: CallCameraLens) -> CallHold {
+        lens == .front ? hold : worldHold
+    }
+
+    /// How gravity holds the phone, whatever iOS says, nil before its first reading. For `CallFaceCamera`'s log.
     /// Read on the capture threads.
     nonisolated static var gravityHold: CallHold? {
         state.gravityHold
@@ -123,24 +149,30 @@ final class CallHoldSensor {
         state.isInBackground.load(ordering: .relaxed) ? state.hold : .portrait
     }
 
+    /// The face set `screenHold`, so the partner's screen turns the share by it without asking.
+    nonisolated static var screenHoldIsFaces: Bool {
+        state.isInBackground.load(ordering: .relaxed) && state.isFaces.load(ordering: .relaxed)
+    }
+
     /// How far the full call screen turns its videos and symbols from the way the screen is drawn.
     /// An iPad turns its own screen, so only the difference to it counts there.
     private(set) var turn = CallTurn.none
     /// The call screen's turn button, while it shows.
     private(set) var choice: CallTurnChoice?
-    /// Whether the phone is held on its side while anything uses the sensor. It
-    /// follows the hold, which iOS settles and gravity smooths with a 15 degree margin, so a brief
+    /// Whether the phone is held on its side while anything uses the sensor, as the person looks at it and as
+    /// gravity hangs it. It follows the holds, which the face, iOS and gravity settle with margins, so a brief
     /// tilt never changes it.
-    private(set) var isHeldSideways = false
-    /// The call's media session hears each change to `isHeldSideways`, to tell the partner and to
+    private(set) var heldSideways = CallHeldSideways()
+    /// The call's media session hears each change to `heldSideways`, to tell the partner and to
     /// reshape its cameras.
-    @ObservationIgnored var onSidewaysChange: ((Bool) -> Void)?
+    @ObservationIgnored var onSidewaysChange: ((CallHeldSideways) -> Void)?
 
     private nonisolated static let state = State()
     @ObservationIgnored private var users: Set<User> = []
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private let motion = CMMotionManager()
     @ObservationIgnored private var gravity = Gravity()
+    @ObservationIgnored private var face = CallFaceHold()
     /// iOS's own orientation, which stops changing under Portrait Orientation Lock.
     @ObservationIgnored private var systemHold = CallHold.portrait
     @ObservationIgnored private var isFollowingGravity = false
@@ -160,8 +192,8 @@ final class CallHoldSensor {
         update()
     }
 
-    /// Tells `onChange` each change to `isHeldSideways` and keeps the sensor running until `stopFollowing`.
-    func follow(_ onChange: @escaping (Bool) -> Void) {
+    /// Tells `onChange` each change to `heldSideways` and keeps the sensor running until `stopFollowing`.
+    func follow(_ onChange: @escaping (CallHeldSideways) -> Void) {
         onSidewaysChange = onChange
         setUsed(true, by: .session)
     }
@@ -169,6 +201,27 @@ final class CallHoldSensor {
     func stopFollowing() {
         onSidewaysChange = nil
         setUsed(false, by: .session)
+    }
+
+    /// One report of the front camera's largest face, its roll in degrees in the sensor's frame (`CallFaceHold`).
+    func faceSeen(roll: Double) {
+        let before = face.hold
+        face.seen(roll: roll, at: CACurrentMediaTime(), gravity: gravity.hold)
+        if face.hold != before { faceHoldChanged(from: before) }
+    }
+
+    /// The front camera stopped, so its face no longer decides.
+    func faceCameraStopped() {
+        let before = face.hold
+        face.reset()
+        if face.hold != before { faceHoldChanged(from: before) }
+    }
+
+    private func faceHoldChanged(from before: CallHold?) {
+        CallStatsLog.note(
+            "face hold \(before.map { "\($0)" } ?? "none") to \(face.hold.map { "\($0)" } ?? "none"), gravity "
+                + "\(gravity.hold.map { "\($0)" } ?? "unknown"), iOS \(systemHold)")
+        update()
     }
 
     /// The call follows gravity until the phone is back the way iOS has it, or follows iOS again.
@@ -211,6 +264,7 @@ final class CallHoldSensor {
         motion.stopAccelerometerUpdates()
         Self.state.isInBackground.store(false, ordering: .relaxed)
         isFollowingGravity = false
+        face.reset()
     }
 
     private func handle(_ name: Notification.Name) {
@@ -238,6 +292,11 @@ final class CallHoldSensor {
         let before = (gravity.hold, gravity.clearHold)
         gravity.add(x: acceleration.x, y: acceleration.y)
         Self.state.setGravityHold(gravity.hold)
+        let faceBefore = face.hold
+        face.tick(at: CACurrentMediaTime(), gravity: gravity.hold)
+        if face.hold != faceBefore {
+            return faceHoldChanged(from: faceBefore)
+        }
         guard (gravity.hold, gravity.clearHold) != before else { return }
         update()
     }
@@ -247,12 +306,14 @@ final class CallHoldSensor {
         if isFollowingGravity, gravity.clearHold == systemHold || users.isEmpty {
             isFollowingGravity = false
         }
-        let hold = isInBackground || isFollowingGravity ? gravity.hold ?? systemHold : systemHold
-        Self.state.setHold(hold)
-        let isSideways = !users.isEmpty && hold.isSideways
-        if isSideways != isHeldSideways {
-            isHeldSideways = isSideways
-            onSidewaysChange?(isSideways)
+        let worldHold = isInBackground || isFollowingGravity ? gravity.hold ?? systemHold : systemHold
+        let hold = face.hold ?? worldHold
+        Self.state.setHold(hold, world: worldHold, isFaces: face.hold != nil)
+        let sideways = users.isEmpty
+            ? CallHeldSideways() : CallHeldSideways(person: hold.isSideways, world: worldHold.isSideways)
+        if sideways != heldSideways {
+            heldSideways = sideways
+            onSidewaysChange?(sideways)
         }
         if users.contains(.callScreen) {
             // Upside down keeps the last turn.
@@ -270,7 +331,8 @@ final class CallHoldSensor {
         // Once offered, the offer stays while gravity's steadier hold agrees, so a tilt doesn't end it.
         let held = offered != nil && gravity.hold == offered ? offered : gravity.clearHold
         var wanted: CallHold?
-        if users.contains(.callScreen), !isInBackground,
+        // The face settles the turn, so there is nothing to ask.
+        if face.hold == nil, users.contains(.callScreen), !isInBackground,
            let held, held != systemHold, held != .upsideDown, systemHold != .upsideDown {
             wanted = held
         }
@@ -311,15 +373,23 @@ final class CallHoldSensor {
 
     private nonisolated final class State: Sendable {
         let isInBackground = Atomic(false)
+        let isFaces = Atomic(false)
         private let storedHold = Atomic(CallHold.portrait.rawValue)
+        private let storedWorldHold = Atomic(CallHold.portrait.rawValue)
         private let storedGravityHold = Atomic(UInt8.max)
 
         var hold: CallHold {
             CallHold(rawValue: storedHold.load(ordering: .relaxed)) ?? .portrait
         }
 
-        func setHold(_ hold: CallHold) {
+        var worldHold: CallHold {
+            CallHold(rawValue: storedWorldHold.load(ordering: .relaxed)) ?? .portrait
+        }
+
+        func setHold(_ hold: CallHold, world: CallHold, isFaces: Bool) {
             storedHold.store(hold.rawValue, ordering: .relaxed)
+            storedWorldHold.store(world.rawValue, ordering: .relaxed)
+            self.isFaces.store(isFaces, ordering: .relaxed)
         }
 
         var gravityHold: CallHold? {

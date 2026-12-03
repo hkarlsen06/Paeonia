@@ -10,7 +10,7 @@ final class CallScreenMedia {
     /// This phone's screen sends.
     private(set) var isSharing = false
     /// Each change in how this phone lies from the screen it shares (`CallScreenCapture.onSideways`).
-    var onSideways: ((CallTurn) -> Void)? {
+    var onSideways: ((CallShareSideways) -> Void)? {
         get { capture.onSideways }
         set { capture.onSideways = newValue }
     }

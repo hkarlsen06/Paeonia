@@ -18,7 +18,6 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
     private static let loggedGap: CFTimeInterval = 0.1
     /// The size of the last frame, to log when the square front camera's crop changes it (`CallFrameShape`).
     private var lastSize: (width: Int32, height: Int32)?
-    private let faceRoll = CallFaceRoll()
 
     /// Starts the lane on `source`. Returns the start, which `onFirstFrame` hears of by its
     /// generation (`CallLaneRun`).
@@ -39,11 +38,13 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
     }
 
     /// The lane's camera stopped. Frames still on their way go nowhere, and the call's source is let go.
-    func stop() {
+    /// Returns the camera that ran.
+    func stop() -> CallCameraLens {
         lock.withLock {
             run.stopped()
             source = nil
             onFirstFrame = nil
+            return lens
         }
     }
 
@@ -58,8 +59,10 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
         LKRTCDispatcher.dispatchAsync(on: .typeCaptureSession) { @Sendable in
             let (device, session, isEnabled) = self.lock.withLock { (self.device, self.session, self.run.isEnabled) }
             guard let device, let session else { return }
+            // The camera's video, not its faces (`CallFaceCamera`).
             let connection = session.connections.first { connection in
-                connection.inputPorts.contains { ($0.input as? AVCaptureDeviceInput)?.device === device }
+                connection.output is AVCaptureVideoDataOutput
+                    && connection.inputPorts.contains { ($0.input as? AVCaptureDeviceInput)?.device === device }
             }
             if let connection, connection.isEnabled != isEnabled {
                 connection.isEnabled = isEnabled
@@ -99,11 +102,8 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
             // camera runs by the time it gets the frame.
             DispatchQueue.main.async { MainActor.assumeIsolated { report(generation) } }
         }
-        let hold = CallHoldSensor.hold
+        let hold = CallHoldSensor.hold(for: lens)
         let rotation = hold.cameraRotation(lens)
-        if lens == .front {
-            faceRoll.offer(frame, rotation: rotation, hold: hold)
-        }
         source.capturer(capturer, didCapture: frame.rotation == rotation ? frame : LKRTCVideoFrame(
             buffer: frame.buffer, rotation: rotation, timeStampNs: frame.timeStampNs))
     }

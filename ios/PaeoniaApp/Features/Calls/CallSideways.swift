@@ -156,14 +156,25 @@ nonisolated struct CallTurnChoice: Equatable, Sendable {
     var turnsBack = false
 }
 
+/// How a sharing phone lies from the screen it shares (`CallScreenCapture`), and whether the person's face said
+/// so (`CallFaceHold`). Gravity can't tell an app drawn sideways from a person lying on their side with an upright
+/// one, so the partner decides. A face turned with the phone looks at an app drawn sideways, so the partner's
+/// screen turns the share without asking.
+nonisolated struct CallShareSideways: Equatable, Sendable {
+    var turn = CallTurn.none
+    var isFaces = false
+}
+
 /// The partner's shared screen as this person turned it. The partner's phone says how it lies from the screen it
 /// shares, because only this person can see whether the app on it is drawn sideways (`CallScreenCapture`). While
 /// it lies on its side the stage offers to turn the share. After a tap the share follows how it lies until it is
-/// upright again, as the call's own turn follows the phone (`CallHoldSensor.toggleTurn`).
+/// upright again, as the call's own turn follows the phone (`CallHoldSensor.toggleTurn`). While the partner's face
+/// says how it lies, the share turns by it and nothing asks.
 nonisolated struct CallSharedScreenTurn: Equatable, Sendable {
     /// How the partner's phone lies from the screen it shares, as their phone last said.
     private(set) var sideways = CallTurn.none
     private(set) var isTurned = false
+    private(set) var isFaces = false
 
     /// How the share shows here: drawn upright on a phone turned this way.
     var shown: CallTurn {
@@ -173,13 +184,14 @@ nonisolated struct CallSharedScreenTurn: Equatable, Sendable {
     /// The button on the shared screen, while the partner's phone lies on its side. The share's picture turns
     /// with the stage, so its symbol needs no turn of its own.
     var choice: CallTurnChoice? {
-        sideways == .none ? nil : CallTurnChoice(turn: .none, turnsBack: isTurned)
+        sideways == .none || isFaces ? nil : CallTurnChoice(turn: .none, turnsBack: isTurned)
     }
 
-    /// An upright phone ends the turn, so the next time it lies on its side the stage asks again.
-    mutating func heard(_ sideways: CallTurn) {
-        self.sideways = sideways
-        if sideways == .none { isTurned = false }
+    /// An upright phone ends the turn, so the next time it lies on its side the stage asks again. A face turns it.
+    mutating func heard(_ sideways: CallShareSideways) {
+        self.sideways = sideways.turn
+        isFaces = sideways.isFaces
+        if sideways.turn == .none || sideways.isFaces { isTurned = sideways.turn != .none }
     }
 
     mutating func toggle() {

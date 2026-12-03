@@ -39,7 +39,7 @@ final class CallMediaSession {
     var onHolds: ((_ isTurned: Bool, _ partnerIsTurned: Bool) -> Void)?
     /// The partner started or stopped sharing their screen, and how their phone lies from it, which is none
     /// while no share runs (`CallSignal.Message.screen`).
-    var onPartnerScreen: ((_ isOn: Bool, _ sideways: CallTurn) -> Void)?
+    var onPartnerScreen: ((_ isOn: Bool, _ sideways: CallShareSideways) -> Void)?
     /// The partner started sending both cameras after this phone did, so this phone's person goes back to
     /// the front camera (`CallTurns`).
     var onBothCamerasTaken: (() -> Void)?
@@ -102,7 +102,10 @@ final class CallMediaSession {
     private var partnerSendsBoth = false
     /// This phone and the partner's are held on their sides, by `CallHoldSensor` and the partner's
     /// newest `hold` message.
-    private var isTurned = false, partnerIsTurned = false
+    private var isTurned = CallHoldSensor.shared.heldSideways.of(.front), partnerIsTurned = false
+    /// How this phone is held on its side as the person looks at it and as gravity hangs it. `isTurned` is the
+    /// main camera's: the person's for the front camera and gravity's for the back one, which films the world.
+    private var held = CallHoldSensor.shared.heldSideways
     /// This phone's screen and the strip it shows the partner's second picture in, and the partner's
     /// (`CallScreenShapes`).
     private var shapes = CallScreenShapes.fallback
@@ -113,7 +116,7 @@ final class CallMediaSession {
     /// Which phone's screen share runs when both start one, and which phone's both cameras.
     private var shareTurns = CallTurns()
     /// How this phone lies from the screen it shares (`CallScreenCapture.onSideways`), none while it shares none.
-    private var shareSideways = CallTurn.none
+    private var shareSideways = CallShareSideways()
     private var bothTurns = CallTurns()
     /// Sleep mode and this phone's rest as the engine last set them, to say again when the partner
     /// appears. Sleep mode also sets the cameras' plan.
@@ -206,8 +209,7 @@ final class CallMediaSession {
         cameras.onStaged = { [weak self] staged in self?.send(.camera(staged)) }
         cameras.onChange = { [weak self] in self?.reportCameras() }
         cameras.onPairTriesChange = { [weak self] in self?.applyVideo() }
-        CallHoldSensor.shared.follow { [weak self] in self?.turnedChanged($0) }
-        isTurned = CallHoldSensor.shared.isHeldSideways
+        CallHoldSensor.shared.follow { [weak self] in self?.heldChanged($0) }
         watchScreen()
         applyVideo()
         relay.onSignal = { continuation.yield(.signal($0, devicesVersion: $1)) }
@@ -375,7 +377,7 @@ final class CallMediaSession {
         case let .screen(turn, sideways):
             guard !isHeld else { return }
             shareTurns.partnerChanged(to: turn)
-            onPartnerScreen?(turn != nil, turn == nil ? .none : sideways)
+            onPartnerScreen?(turn != nil, turn == nil ? CallShareSideways() : sideways)
             if shareTurns.ownGivesWay(isCaller: role == .offerer) {
                 screen.stop()
             }
@@ -696,6 +698,7 @@ extension CallMediaSession {
             send(.bothCameras(turn: bothTurns.own))
         }
         cameras.apply(plan)
+        turnedChanged()
         shapeFrontCamera()
         screen.limit(to: screenLimits)
         guard plan != previous else { return }
@@ -741,23 +744,30 @@ extension CallMediaSession {
         send(.hold(isTurned: isTurned, shapes: shapes))
     }
 
-    /// This phone's hold changed, which the partner's screen shapes its strip by (`CallTileArrangement.stripShape`),
-    /// and which turns the square front camera's frames a quarter less or more (`CallFrameShape`).
-    private func turnedChanged(_ isTurned: Bool) {
+    private func heldChanged(_ held: CallHeldSideways) {
+        self.held = held
+        turnedChanged()
+        shapeFrontCamera()
+    }
+
+    /// The main camera's hold changed, which the partner's screen shapes its strip by
+    /// (`CallTileArrangement.stripShape`).
+    private func turnedChanged() {
+        let isTurned = held.of(cameraPlan.mode?.main ?? .front)
         guard isTurned != self.isTurned else { return }
         self.isTurned = isTurned
         sendHold()
         onHolds?(isTurned, partnerIsTurned)
-        shapeFrontCamera()
     }
 
     /// The square front camera sends the shape the partner's screen shows it in: its crop's, which every view
     /// shows it in (`CallCameraPlan.crop`), or alone the partner's whole screen, and until the partner's screen
-    /// has said, the 16:9 picture of how this phone is held.
+    /// has said, the 16:9 picture of how this phone is held. Its frames turn as the person looks at the screen.
     private func shapeFrontCamera() {
-        let shape = cameraPlan.crop(of: .front)?.aspectRatio(sideways: isTurned)
-            ?? partnerShapes.screen ?? (isTurned ? 16 / 9 : 9 / 16)
-        cameras.setFrontShape(shape, sideways: isTurned)
+        let sideways = held.person
+        let shape = cameraPlan.crop(of: .front)?.aspectRatio(sideways: sideways)
+            ?? partnerShapes.screen ?? (sideways ? 16 / 9 : 9 / 16)
+        cameras.setFrontShape(shape, sideways: sideways)
     }
 
     private func reportCameras() {
@@ -984,7 +994,7 @@ extension CallMediaSession {
     fileprivate func screenShareChanged(_ share: CallScreenShare) {
         if share == .starting {
             // The capture reports again from its first frame (`CallScreenCapture.picked`).
-            shareSideways = .none
+            shareSideways = CallShareSideways()
             startVideoEstimate(limits: screenLimits)
         }
         if (shareTurns.own != nil) != screen.isSharing {
@@ -994,14 +1004,14 @@ extension CallMediaSession {
                 shareTurns.startOwn()
             } else {
                 shareTurns.stopOwn()
-                shareSideways = .none
+                shareSideways = CallShareSideways()
             }
             sendScreen()
         }
         onScreenShare?(share)
     }
 
-    fileprivate func shareSidewaysChanged(_ sideways: CallTurn) {
+    fileprivate func shareSidewaysChanged(_ sideways: CallShareSideways) {
         guard sideways != shareSideways else { return }
         shareSideways = sideways
         if shareTurns.own != nil { sendScreen() }

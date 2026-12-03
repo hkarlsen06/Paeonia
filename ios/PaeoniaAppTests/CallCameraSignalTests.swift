@@ -34,10 +34,11 @@ struct CallCameraSignalTests {
     @Test func theScreenMessageCarriesTheShareTurnAndHowThePhoneLiesFromItsScreen() throws {
         let callID = UUID()
         let cases: [(String, CallSignal.Message)] = [
-            (#","turn":3,"sideways":"left""#, .screen(turn: 3, sideways: .left)),
-            (#","turn":3,"sideways":"right""#, .screen(turn: 3, sideways: .right)),
-            (#","turn":3"#, .screen(turn: 3, sideways: .none)),
-            ("", .screen(turn: nil, sideways: .none)),
+            (#","turn":3,"sideways":"left""#, .screen(turn: 3, sideways: CallShareSideways(turn: .left))),
+            (#","turn":3,"sideways":"right","by_face":true"#,
+             .screen(turn: 3, sideways: CallShareSideways(turn: .right, isFaces: true))),
+            (#","turn":3"#, .screen(turn: 3, sideways: CallShareSideways())),
+            ("", .screen(turn: nil, sideways: CallShareSideways())),
         ]
         for (fields, message) in cases {
             let wire = Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"screen"\#(fields)}"#.utf8)

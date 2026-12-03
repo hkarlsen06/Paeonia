@@ -30,9 +30,10 @@ nonisolated struct CallSignal: Equatable, Sendable {
         case connection(isWeak: Bool)
         /// The sender started or stopped sharing their screen. `turn` is the running share's turn
         /// (`CallTurns`), and nil when the share stopped. `sideways` is how the sender's phone lies from the
-        /// screen it shares, which this phone offers to turn the share by (`CallSharedScreenTurn`), and none
-        /// while it shares none. Sent as `"turn": 3, "sideways": "left"`, with no `sideways` for none.
-        case screen(turn: Int?, sideways: CallTurn)
+        /// screen it shares, which this phone offers to turn the share by, or turns it by when the sender's face
+        /// said so (`CallSharedScreenTurn`), and none while it shares none. Sent as
+        /// `"turn": 3, "sideways": "left", "by_face": true`, with no `sideways` for none and no `by_face` for false.
+        case screen(turn: Int?, sideways: CallShareSideways)
         /// The sender started or stopped sending both cameras. `turn` is the running start's turn
         /// (`CallTurns`), and nil when they stopped. Only one phone sends both, so the one with the lower
         /// turn goes back to its front camera. Sent as `"type": "both", "turn": 3`.
@@ -114,6 +115,7 @@ nonisolated extension CallSignal: Codable {
         case isWeak = "weak"
         case turn
         case sideways
+        case isFaces = "by_face"
         case together = "what"
         case topic
         case questionID = "question_id"
@@ -202,7 +204,8 @@ nonisolated extension CallSignal: Codable {
         case let .screen(turn, sideways):
             try container.encode("screen", forKey: .type)
             try container.encodeIfPresent(turn, forKey: .turn)
-            try container.encodeIfPresent(Self.sidewaysNames[sideways], forKey: .sideways)
+            try container.encodeIfPresent(Self.sidewaysNames[sideways.turn], forKey: .sideways)
+            if sideways.isFaces { try container.encode(true, forKey: .isFaces) }
         case let .bothCameras(turn):
             try container.encode("both", forKey: .type)
             try container.encodeIfPresent(turn, forKey: .turn)
@@ -320,13 +323,14 @@ nonisolated extension CallSignal {
 
     private static let sidewaysNames: [CallTurn: String] = [.left: "left", .right: "right"]
 
-    private static func decodeSideways(from container: KeyedDecodingContainer<CodingKeys>) throws -> CallTurn {
-        guard let name = try container.decodeIfPresent(String.self, forKey: .sideways) else { return .none }
-        guard let turn = sidewaysNames.first(where: { $0.value == name })?.key else {
+    private static func decodeSideways(from container: KeyedDecodingContainer<CodingKeys>) throws -> CallShareSideways {
+        let isFaces = try container.decodeIfPresent(Bool.self, forKey: .isFaces) ?? false
+        let name = try container.decodeIfPresent(String.self, forKey: .sideways)
+        guard let turn = name == nil ? CallTurn.none : sidewaysNames.first(where: { $0.value == name })?.key else {
             throw DecodingError.dataCorruptedError(
                 forKey: .sideways, in: container, debugDescription: "Unknown sideways")
         }
-        return turn
+        return CallShareSideways(turn: turn, isFaces: isFaces)
     }
 
     private static func decodeHold(from container: KeyedDecodingContainer<CodingKeys>) throws -> Message {

@@ -292,7 +292,7 @@ final class CallEngine {
         watchCameras(of: media, in: run)
         measureQuality(of: media, in: run)
         media.setScreenShapes(screenShapes)
-        center?.session?.isTurned = CallHoldSensor.shared.isHeldSideways
+        center?.session?.isTurned = CallHoldSensor.shared.heldSideways.of(.front)
         return media
     }
 
