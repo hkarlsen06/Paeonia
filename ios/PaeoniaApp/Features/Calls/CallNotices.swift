@@ -29,8 +29,8 @@ struct CallNotices: View {
     /// tucked away.
     static func hasNews(_ session: CallSession, callout: PresenceCallout?, together: CallTogetherNotice?) -> Bool {
         if case .ended = session.phase { return false }
-        return session.screenShare == .failed || session.photoNotice != nil
-            || cameraOffSuggestion(in: session) != nil
+        return session.shareNotice != nil || session.photoNotice != nil
+            || cameraOffSuggestion(in: session) != nil || session.cameraNotice != nil
             || session.weakConnection != nil || session.sleepNotice != nil || callout != nil || together != nil
     }
 
@@ -54,6 +54,11 @@ struct CallNotices: View {
                     CallCameraOffNotice(
                         suggestion: suggestion, turnOff: { engine.setCameraOn(false) },
                         dismiss: engine.dismissCameraOffSuggestion)
+                        .callNoticeFrame()
+                        .transition(Self.arrival)
+                }
+                if let notice = session.cameraNotice {
+                    CallCameraNoticeView(notice: notice, engine: engine)
                         .callNoticeFrame()
                         .transition(Self.arrival)
                 }
@@ -99,12 +104,12 @@ struct CallNotices: View {
     @ViewBuilder
     private var shareNotices: some View {
         if session.isSharingScreen {
-            CallSharingNotice(stop: engine.stopScreenShare)
+            CallSharingNotice(isMuted: session.isMuted, stop: engine.stopScreenShare)
                 .callNoticeFrame()
                 .transition(Self.arrival)
         }
-        if session.screenShare == .failed {
-            CallShareFailedLine()
+        if let notice = session.shareNotice {
+            CallShareNoticeLine(notice: notice, partnerName: partnerName)
                 .callNoticeFrame()
                 .transition(Self.arrival)
         }
@@ -135,8 +140,10 @@ private extension View {
 }
 
 /// "You're sharing your screen", with Stop. iOS shows its own red sign as well, but that one is easy
-/// to miss in the Dynamic Island.
+/// to miss in the Dynamic Island. Muted, it says the screen's sound still goes to the partner, because
+/// mute silences only the voice (`CallScreenAudio`).
 private struct CallSharingNotice: View {
+    let isMuted: Bool
     let stop: () -> Void
 
     var body: some View {
@@ -144,7 +151,7 @@ private struct CallSharingNotice: View {
             Image(systemName: "record.circle")
                 .foregroundStyle(.paeoniaError)
                 .accessibilityHidden(true)
-            Text(.callsSharingScreen)
+            Text(isMuted ? .callsSharingScreenMuted : .callsSharingScreen)
                 .font(PaeoniaTypography.caption.weight(.semibold))
                 .foregroundStyle(.paeoniaTextPrimary)
             Button(action: stop) {
@@ -251,16 +258,27 @@ private struct CallWeakConnectionLine: View {
     }
 }
 
-/// The share did not start, such as when the system's picker could not show or the screen could not
-/// be captured. It goes away after a few seconds, or at the next tap on Share.
-private struct CallShareFailedLine: View {
+/// A share that did not start or ended without this person's tap (`CallShareNotice`). It goes away after a
+/// few seconds, or at the next tap on Share.
+private struct CallShareNoticeLine: View {
+    let notice: CallShareNotice
+    let partnerName: String
+
     var body: some View {
-        CallNoticeLine(text: .callsSharingFailed, symbol: "exclamationmark.circle", identifier: "calls.sharing.failed")
+        CallNoticeLine(text: notice.text(partnerName: partnerName), symbol: symbol, identifier: "calls.sharing.notice")
+    }
+
+    private var symbol: String {
+        switch notice {
+        case .unavailable, .didNotStart, .stopped: "exclamationmark.circle"
+        case .stoppedForSleep: "moon.fill"
+        case .partnerSharing, .partnerStopped: CallTopBarButtons.shareSymbol
+        }
     }
 }
 
 /// One plain line of news on the call, with a symbol.
-private struct CallNoticeLine: View {
+struct CallNoticeLine: View {
     let text: LocalizedStringResource
     let symbol: String
     let identifier: String

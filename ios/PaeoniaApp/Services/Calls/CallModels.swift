@@ -12,6 +12,8 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     /// system call UI and the call's row in "Just us" keep calling it video.
     var isVideo = false
     var isMuted = false
+    /// The partner's phone said they muted their microphone (`CallSignal.Message.muted`).
+    var isPartnerMuted = false
     var audioRoute: CallAudioRoute = .receiver
     /// What this person asked of their cameras.
     var camera = CallCameraChoice()
@@ -41,6 +43,8 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     var partnerPictures = CallByLane(repeating: CallPicture())
     /// This person's screen share (`CallScreenCapture`).
     var screenShare = CallScreenShare.off
+    /// What the call says for a few seconds about a share that did not start or ended by itself.
+    var shareNotice: CallShareNotice?
     var isPartnerSharingScreen = false
     /// The width of the partner's shared screen over its height, as this phone turns it. Nil until its first frame
     /// arrives.
@@ -55,6 +59,8 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     var weakConnection: CallWeakSide?
     /// Why the call screen offers to turn this person's camera off, or nil when it does not.
     var cameraOffSuggestion: CallCameraOffSuggestion?
+    /// What the call says about this person's camera, or nil (`CallCameraNotice`).
+    var cameraNotice: CallCameraNotice?
     /// What the call says about a photo of the call for a few seconds.
     var photoNotice: CallPhotoNotice?
     /// Goes up by one each time either person takes a photo, or the partner a screenshot of this
@@ -92,7 +98,20 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     /// This person's call rang out with no answer, so its ended screen stays and offers to call
     /// again or leave a voice message or a video.
     var offersFollowUp: Bool {
-        direction == .outgoing && (phase == .ended(.noAnswer) || phase == .ended(.couldNotRing))
+        guard direction == .outgoing, case let .ended(reason) = phase else { return false }
+        return switch reason {
+        case .noAnswer, .couldNotRing, .partnerCouldNotAnswer: true
+        default: false
+        }
+    }
+
+    /// The ended screen says something the person needs time to read or act on, such as Open Settings
+    /// or Call again, so it stays until they swipe it away, or for `CallEngine.noAnswerLinger`, and
+    /// opens full when the call was small.
+    var holdsEndedScreen: Bool {
+        guard case let .ended(reason) = phase else { return false }
+        if case .failed = reason { return true }
+        return offersFollowUp
     }
 
     /// The partner's video has a window: a camera of theirs sends, or iOS paused it for a moment.
@@ -108,17 +127,24 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
         partnerPictures[partnerMainLane]
     }
 
-    /// A voice call on the phone's own earpiece or speaker, which the person may hold to their ear.
-    /// The screen turns off there, so their cheek cannot press anything, and `CallEngine` moves the
-    /// speaker's sound to the earpiece. An incoming ring is not held to the ear.
+    /// A call the person may hold to their ear. The screen turns off there, so their cheek cannot press
+    /// anything, and `CallEngine` moves the speaker's sound to the earpiece. A call on the earpiece keeps
+    /// the sensor whatever video starts, because a phone held to the ear is always on the earpiece, and the
+    /// screen would light against the cheek. A speaker call drops it for video, and in sleep mode, where a
+    /// phone laid face down would move the partner's breathing to the earpiece. An incoming ring is not held
+    /// to the ear.
     var usesProximitySensor: Bool {
-        let isOnPhone = audioRoute == .receiver || audioRoute == .speaker
-        guard isOnPhone, !camera.isOn, !isPartnerCameraOn, !isSharingScreen, !isPartnerSharingScreen
-        else { return false }
-        return switch phase {
+        let isHeld = switch phase {
         case .ringing: direction == .outgoing
         case .connecting, .active, .reconnecting: true
         case .ended: false
+        }
+        guard isHeld else { return false }
+        return switch audioRoute {
+        case .receiver: true
+        case .speaker:
+            !sleep.isAsleepHere && !camera.isOn && !isPartnerCameraOn && !isSharingScreen && !isPartnerSharingScreen
+        case .external: false
         }
     }
 }
@@ -130,9 +156,6 @@ nonisolated enum CallScreenShare: Equatable, Sendable {
     /// The person picked in the system's picker, and the stream is starting.
     case starting
     case on
-    /// The picker could not show, or the stream did not start. The call says so for a few seconds,
-    /// then it is `off` again.
-    case failed
 }
 
 nonisolated enum CallPhotoNotice: Equatable, Sendable {
@@ -220,6 +243,8 @@ nonisolated enum CallEndReason: Equatable, Sendable {
     case noAnswer
     /// No phone of the partner's could ring: the server woke none and Paeonia was not open on any.
     case couldNotRing
+    /// The partner's phone rang but could not take the call, such as with the microphone refused.
+    case partnerCouldNotAnswer
     /// You did not answer an incoming call before it stopped ringing.
     case missed
     /// Another of your devices answered.
@@ -346,4 +371,25 @@ nonisolated enum CallCameraOffSuggestion: Equatable, Sendable {
     case lowBattery
     /// The phone is hot, and iOS will slow it down.
     case hot
+}
+
+/// Why this person's camera, or its flashlight, didn't do what they asked, which the call says beside its video.
+nonisolated enum CallCameraNotice: Equatable, Sendable {
+    /// The camera isn't allowed, so it stays off, also for a video call or an answer with video, which go on as
+    /// voice. It stays until the person closes it or the camera turns on, and offers Settings.
+    case denied
+    /// The camera didn't start, or sent nothing in time, so it turned off. It stays until the person closes it or
+    /// tries again.
+    case couldNotStart
+    /// Both cameras narrowed to the one that runs, because the phone is warm or in Low Power Mode, which last.
+    case oneCamera(isLowPowerMode: Bool)
+    case flashlightUnavailable
+
+    /// The notice goes by itself after a moment, because it asks nothing of the person.
+    var passes: Bool {
+        switch self {
+        case .denied, .couldNotStart: false
+        case .oneCamera, .flashlightUnavailable: true
+        }
+    }
 }

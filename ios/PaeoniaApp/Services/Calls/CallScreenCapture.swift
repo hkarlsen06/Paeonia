@@ -14,10 +14,9 @@ import Synchronization
 /// person chooses there. The stream keeps running while Paeonia is in the background because the
 /// app declares the `screen-capture` background mode.
 final class CallScreenCapture {
-    /// `starting` once the person picked, `on` once the stream runs, `failed` when the picker or
-    /// the stream could not start, and `off` when a share stops, whether the app or the person
-    /// stopped it.
-    var onShareChange: ((CallScreenShare) -> Void)?
+    /// `starting` once the person picked, `on` once the stream runs, and `off` when a share stops or
+    /// could not start, with what the call should say about it unless the person stopped it themselves.
+    var onShareChange: ((CallScreenShare, CallShareNotice?) -> Void)?
     /// Each change in how this phone lies from the screen it shares, which the partner's screen offers to
     /// turn the share by. iOS doesn't tell a background app whether the app on screen is drawn sideways, so
     /// a phone on its side may show an upright app, and the share goes unturned (`docs/calling-plan.md`).
@@ -43,6 +42,11 @@ final class CallScreenCapture {
         didSet { CallHoldSensor.shared.setUsed(phase.hasStream, by: .screen) }
     }
     private let frames: CallScreenFrames
+    /// Gives up on a stream whose start has not ended by then (`picked`).
+    private var startLimit: Task<Void, Never>?
+
+    /// Starting a stream takes a moment, so one that takes this long is stuck.
+    private static let longestStart: Duration = .seconds(10)
 
     init(source: LKRTCVideoSource) {
         frames = CallScreenFrames(source: source)
@@ -62,7 +66,7 @@ final class CallScreenCapture {
             return
         case .idle:
             guard picker.isAvailable else {
-                onShareChange?(.failed)
+                onShareChange?(.off, .unavailable)
                 return
             }
             // One picker serves the whole app, and while it is active system UI can hand the app
@@ -76,9 +80,12 @@ final class CallScreenCapture {
         picker.present()
     }
 
-    func stop() {
+    /// Stops the share, and says `notice` about it when one ran or was starting.
+    func stop(notice: CallShareNotice? = nil) {
         let previous = phase
         phase = .idle
+        startLimit?.cancel()
+        startLimit = nil
         releasePicker()
         frames.gate.stopResending()
         CallScreenAudio.shared.stop()
@@ -87,7 +94,7 @@ final class CallScreenCapture {
             break
         case let .starting(stream), let .sharing(stream):
             stream.stopCapture(completionHandler: nil)
-            onShareChange?(.off)
+            onShareChange?(.off, notice)
         }
     }
 
@@ -106,18 +113,29 @@ final class CallScreenCapture {
             try stream.addStreamOutput(frames, type: .audio, sampleHandlerQueue: frames.audioQueue)
         } catch {
             phase = .idle
-            onShareChange?(.failed)
+            onShareChange?(.off, .didNotStart)
             return
         }
         phase = .starting(stream)
         onShareChange?(.starting)
+        let started = ObjectIdentifier(stream)
+        startLimit = Task { [weak self] in
+            try? await Task.sleep(for: Self.longestStart)
+            guard !Task.isCancelled, let self, case let .starting(current) = phase, ObjectIdentifier(current) == started
+            else { return }
+            CallStatsLog.note("screen share: the stream did not start within \(Self.longestStart)")
+            stop(notice: .didNotStart)
+        }
         Task {
             do {
                 try await stream.startCapture()
             } catch {
                 if case let .starting(current) = phase, current === stream {
+                    CallStatsLog.note("screen share did not start: \(error.localizedDescription)")
                     phase = .idle
-                    onShareChange?(.failed)
+                    startLimit?.cancel()
+                    startLimit = nil
+                    onShareChange?(.off, .didNotStart)
                 }
                 return
             }
@@ -127,8 +145,10 @@ final class CallScreenCapture {
                 return
             }
             phase = .sharing(stream)
+            startLimit?.cancel()
+            startLimit = nil
             frames.gate.startResending()
-            onShareChange?(.on)
+            onShareChange?(.on, nil)
         }
     }
 
@@ -147,14 +167,17 @@ final class CallScreenCapture {
         guard case .picking = phase else { return }
         phase = .idle
         releasePicker()
-        if failed { onShareChange?(.failed) }
+        if failed { onShareChange?(.off, .didNotStart) }
     }
 
-    /// The system stopped the stream, such as when the person ended the share from its indicator.
-    fileprivate func streamStopped(_ stream: SCStream) {
+    /// The system stopped the stream. The person ending the share from the system's indicator needs no word
+    /// about it, and any other reason does.
+    fileprivate func streamStopped(_ stream: SCStream, error: any Error) {
         switch phase {
         case let .starting(current) where current === stream, let .sharing(current) where current === stream:
-            stop()
+            let byPerson = (error as? SCStreamError)?.code == .userStopped
+            CallStatsLog.note("screen share stopped by the system: \(error.localizedDescription)")
+            stop(notice: byPerson ? nil : .stopped)
         default:
             break
         }
@@ -351,7 +374,7 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
 
     func stream(_ stream: SCStream, didStopWithError error: any Error) {
         nonisolated(unsafe) let stream = stream
-        onMain { $0.streamStopped(stream) }
+        onMain { $0.streamStopped(stream, error: error) }
     }
 
     func contentSharingPicker(
@@ -384,7 +407,7 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
 #else
 /// The simulator's SDK has no ScreenCaptureKit, so a share never starts there.
 final class CallScreenCapture {
-    var onShareChange: ((CallScreenShare) -> Void)?
+    var onShareChange: ((CallScreenShare, CallShareNotice?) -> Void)?
     var onSideways: ((CallShareSideways) -> Void)?
 
     static let captured = CallStatsSample.Captured()
@@ -396,9 +419,9 @@ final class CallScreenCapture {
     func holdChanged() {}
 
     func start() {
-        onShareChange?(.failed)
+        onShareChange?(.off, .unavailable)
     }
 
-    func stop() {}
+    func stop(notice _: CallShareNotice? = nil) {}
 }
 #endif

@@ -6,9 +6,10 @@ import SwiftUI
 /// the shutter on the left takes a photo of the stage as the person arranged it for a new memory
 /// (`CallPhotoLayout`), and falls to the top trailing corner when the rest hides.
 /// Share asks the system's picker, and the call shares only once the person picks there. While they share,
-/// the ••• button is white and Share says so, and a tap stops it. While the partner shares, a new share
-/// takes over and the partner's stops (`CallTurns`), so the item says so under its name. Sleep mode darkens both
-/// phones (`CallSleepScreen`), which then covers this row, and says so under its name too.
+/// the ••• button is white and Share says so, and a tap stops it, as it cancels a share that is still starting.
+/// While the partner shares, a new share takes over and the partner's stops (`CallTurns`), so the item says so
+/// under its name. Sleep mode darkens both phones (`CallSleepScreen`), which then covers this row, and says so
+/// under its name too.
 struct CallTopBarButtons: View {
     static let shareSymbol = "rectangle.inset.filled.and.person.filled"
 
@@ -30,7 +31,7 @@ struct CallTopBarButtons: View {
     @Environment(\.displayScale) private var displayScale
 
     private var takesOverPartnersShare: Bool {
-        session.isPartnerSharingScreen && (session.screenShare == .off || session.screenShare == .failed)
+        session.isPartnerSharingScreen && session.screenShare == .off
     }
 
     var body: some View {
@@ -96,31 +97,42 @@ struct CallTopBarButtons: View {
     }
 
     private var menuItems: [CallMoreMenu.Item] {
-        [
+        var items = [
             CallMoreMenu.Item(
                 title: String(localized: shareLabel), symbol: Self.shareSymbol, identifier: "calls.shareScreen",
-                subtitle: takesOverPartnersShare
-                    ? String(localized: .callsShareScreenPartnerSharingHint(partnerName)) : nil,
-                isEnabled: session.screenShare != .starting
+                subtitle: shareSubtitle.map { String(localized: $0) }
             ) {
                 switch session.screenShare {
-                case .on: engine.stopScreenShare()
-                case .off, .failed: engine.startScreenShare()
-                case .starting: break
+                // A share that is starting can be stuck, so it stops like one that runs.
+                case .on, .starting: engine.stopScreenShare()
+                case .off: engine.startScreenShare()
                 }
             },
             CallMoreMenu.Item(
                 title: String(localized: .callsSleepTurnOn), symbol: "moon.fill", identifier: "calls.sleep",
-                subtitle: String(localized: .callsSleepTurnOnSubtitle)
+                subtitle: String(localized: session.screenShare == .off
+                    ? .callsSleepTurnOnSubtitle : .callsSleepTurnOnSharingSubtitle)
             ) { engine.setSleepMode(true) },
         ]
+        // This person woke up on this phone, and the partner's may still be asleep.
+        if session.sleep.isOn {
+            items.append(CallMoreMenu.Item(
+                title: String(localized: .callsSleepTurnOffForBoth), symbol: "sun.max.fill",
+                identifier: "calls.sleep.turnOffForBoth"
+            ) { engine.setSleepMode(false) })
+        }
+        return items
     }
 
     private var shareLabel: LocalizedStringResource {
         switch session.screenShare {
-        case .on: .callsSharingStopAccessibilityLabel
-        case .starting: .callsShareScreenStarting
-        case .off, .failed: .callsShareScreen
+        case .on, .starting: .callsSharingStopAccessibilityLabel
+        case .off: .callsShareScreen
         }
+    }
+
+    private var shareSubtitle: LocalizedStringResource? {
+        if session.screenShare == .starting { return .callsShareScreenStarting }
+        return takesOverPartnersShare ? .callsShareScreenPartnerSharingHint(partnerName) : nil
     }
 }

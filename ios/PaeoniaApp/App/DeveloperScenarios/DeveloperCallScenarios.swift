@@ -23,7 +23,8 @@
       callJustUsReplies, callCard,
       callJustUsTalk,
       callVideoScreenShare, callVideoScreenShareWide, callScreenSharePartnerAway, callVoiceScreenShare,
-      callSharingScreen, callShareStarting, callShareFailed, callPhotoTaken, callPartnerTookPhoto,
+      callSharingScreen, callSharingScreenMuted, callShareStarting, callShareFailed, callPartnerStoppedSharing,
+      callPhotoTaken, callPartnerTookPhoto,
       callPartnerTookScreenshot,
       callPartnerScreenLoading, callPartnerScreenStalled, callVideoPaused, callVideoStalled,
       callWeakConnection, callCameraOffBattery, callCameraOffHot, callVideoSideways, callScreenShareSideways,
@@ -635,7 +636,7 @@
     func setMuted(_: Bool) {}
     func toggleSpeaker() {}
     func setCameraOn(_ isOn: Bool) { center?.developerCameras { $0.camera.isOn = isOn } }
-    func flipCamera() { center?.developerCameras { $0.camera.flip() } }
+    func flipCamera() { center?.developerCameras { $0.camera.flip($0.localCameras.plan.bothBlock) } }
     func swapCameras() { center?.developerCameras { $0.camera.swapMain() } }
     func setScreenShapes(_ shapes: CallScreenShapes) {
       guard center?.session?.stripShape != shapes.strip else { return }
@@ -676,6 +677,7 @@
     func focusCamera(at _: CGPoint, in _: CGSize) -> Bool { true }
     func setBackCameraTorch(_ isOn: Bool) { center?.developerTorch(isOn) }
     func setSleepMode(_ isOn: Bool) { center?.developerSleepMode(isOn) }
+    func wakeUpHere() { center?.developerWakeUpHere() }
     func setSleepTimer(_ timer: CallSleepTimer) { center?.developerSleepTimer(timer) }
 
     // swiftlint:disable:next async_without_await
@@ -697,6 +699,10 @@
 
     func dismissCameraOffSuggestion() {
       center?.session?.cameraOffSuggestion = nil
+    }
+
+    func dismissCameraNotice() {
+      center?.session?.cameraNotice = nil
     }
 
     func makeVideoView(_ source: CallVideoSource) -> UIView {

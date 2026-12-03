@@ -149,9 +149,10 @@ private struct CallOverlayHost: ViewModifier {
     }
 
     /// Picture in Picture shows where the partner is and what they do there. Its button back to the
-    /// app opens what the partner opened from Together while the window says it, or else where they
-    /// are, with the call in its bubble. It shows in the background, where no view draws, so it hears
-    /// the partner from the model and not from a view's change.
+    /// app returns to what was on screen, and opens only what the partner opened from Together, or the
+    /// game where it is this person's turn, while the window says it, with the call in its bubble. It
+    /// shows in the background, where no view draws, so it hears the partner from the model and not from
+    /// a view's change.
     private func showingThePartnerInPictureInPicture(_ content: some View) -> some View {
         content
             .task {
@@ -160,11 +161,13 @@ private struct CallOverlayHost: ViewModifier {
                 }
             }
             .onAppear {
+                // The person tapped back to the call, so anything else would close what they had
+                // open. Only a callout that asks them to come is opened.
                 center.returnedFromPictureInPicture = { [model] callout in
-                    if case let .together(notice) = callout {
-                        model.openTogether(notice)
-                    } else if case let .place(place, _) = model.presence.callPill {
-                        model.openPartnerPlace(place)
+                    switch callout {
+                    case let .together(notice): model.openTogether(notice)
+                    case let .game(kind, .yourTurn): model.openPartnerPlace(.game(kind))
+                    default: break
                     }
                 }
             }
@@ -272,10 +275,10 @@ private struct CallOverlayRoot: View {
         .environment(\.scenePhase, model.scenePhase)
         .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: model.shownLayer)
         .preferredColorScheme(.dark)
+        .callAnnouncements(model)
         // The window's layer stays the same, so VoiceOver hears of the call's callout only from here.
         .onChange(of: model.presence.callCallout) { _, callout in
             guard let callout else { return }
-        .callAnnouncements(model)
             AccessibilityNotification.Announcement(
                 callout.accessibilityLabel(partnerName: model.participants.partnerName)
             ).post()
@@ -308,9 +311,10 @@ private struct CallOverlayRoot: View {
             AccessibilityNotification.Announcement(
                 String(localized: notice.text(partnerName: model.participants.partnerName))).post()
         }
-        .onChange(of: model.center.session?.screenShare == .failed) { _, failed in
-            guard failed else { return }
-            AccessibilityNotification.Announcement(String(localized: .callsSharingFailed)).post()
+        .onChange(of: model.center.session?.shareNotice) { _, notice in
+            guard let notice else { return }
+            AccessibilityNotification.Announcement(
+                String(localized: notice.text(partnerName: model.participants.partnerName))).post()
         }
         // The full call screen follows how the phone is held, like the Camera app.
         .onChange(of: model.shownLayer == .screen && model.center.session != nil, initial: true) { _, isScreen in

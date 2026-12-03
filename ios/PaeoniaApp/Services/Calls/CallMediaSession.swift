@@ -40,9 +40,12 @@ final class CallMediaSession {
     /// The partner started or stopped sharing their screen, and how their phone lies from it, which is none
     /// while no share runs (`CallSignal.Message.screen`).
     var onPartnerScreen: ((_ isOn: Bool, _ sideways: CallShareSideways) -> Void)?
-    /// The partner started sending both cameras after this phone did, so this phone's person goes back to
-    /// the front camera (`CallTurns`).
+    /// The partner started sending both cameras after this phone did, so this phone's person keeps the camera
+    /// that runs (`CallTurns`).
     var onBothCamerasTaken: (() -> Void)?
+    /// Heat or Low Power Mode, or a phone found unable, stops both cameras for a while, so the person's choice of
+    /// both should narrow to the camera that runs (`CallCameraChoice.narrow`).
+    var onBothCamerasBlocked: ((CallBothCamerasBlock) -> Void)?
     /// The camera that ran alone failed to start or sent no first frame in time, so this phone's person's
     /// camera turns off, and the partner's phone stops waiting for it. A tap tries it again.
     var onCameraFailed: (() -> Void)? {
@@ -62,8 +65,10 @@ final class CallMediaSession {
     /// The partner's phone left the relay, came back with a new connection, or their call moved to
     /// another device, so what it said about its rest no longer counts.
     var onPartnerAway: (() -> Void)?
-    /// Each change to this phone's screen share.
-    var onScreenShare: ((CallScreenShare) -> Void)?
+    /// The partner muted or unmuted their microphone.
+    var onPartnerMuted: ((Bool) -> Void)?
+    /// Each change to this phone's screen share, with what the call says about it.
+    var onScreenShare: ((CallScreenShare, CallShareNotice?) -> Void)?
     /// Whose end of the call is weak, or nil while both are fine (`CallConnectionHealth`).
     var onWeakConnection: ((CallWeakSide?) -> Void)?
     /// Each `CallStatsLog` sample while the phones are connected.
@@ -254,6 +259,8 @@ final class CallMediaSession {
     /// Also reports the cameras' first plan, which `init` made before the engine could hear it.
     func start() {
         reportCameras()
+        // The first plan came before the engine could hear a block.
+        narrowIfBlocked()
         applyMute()
         relay.start()
         pathMonitor.pathUpdateHandler = { [weak self] path in
@@ -346,6 +353,7 @@ final class CallMediaSession {
         send(.bothCameras(turn: bothTurns.own))
         sendSleepState()
         send(.shown(camerasShown.partner))
+        send(.muted(isMuted))
     }
 
     /// Every message to the relay goes through here, so a ringing phone sends nothing.
@@ -380,7 +388,7 @@ final class CallMediaSession {
             shareTurns.partnerChanged(to: turn)
             onPartnerScreen?(turn != nil, turn == nil ? CallShareSideways() : sideways)
             if shareTurns.ownGivesWay(isCaller: role == .offerer) {
-                screen.stop()
+                screen.stop(notice: .partnerSharing)
             }
         case let .bothCameras(turn) where !isHeld:
             if bothTurns.partnerTakesOver(
@@ -403,6 +411,8 @@ final class CallMediaSession {
             onPartnerRest?(rest, counter)
         case let .shown(size) where !isHeld:
             followShownByPartner(size)
+        case let .muted(isMuted) where !isHeld:
+            onPartnerMuted?(isMuted)
         case .restart where role == .offerer:
             // An answering phone asks as it joins the room, just as this phone offers on seeing it
             // join. A second offer would take back the first after the partner answered it.
@@ -411,7 +421,8 @@ final class CallMediaSession {
                 return
             }
             queueOffer()
-        case .offer, .answer, .restart, .hold, .bothCameras, .capture, .heart, .together, .sleep, .rest, .shown:
+        case .offer, .answer, .restart, .hold, .bothCameras, .capture, .heart, .together, .sleep, .rest, .shown,
+             .muted:
             break
         }
     }
@@ -562,6 +573,7 @@ extension CallMediaSession {
     func setMuted(_ isMuted: Bool) {
         self.isMuted = isMuted
         applyMute()
+        send(.muted(isMuted))
     }
 
     /// A muted person who shares their screen still sends the screen's sound, so then only the
@@ -702,6 +714,7 @@ extension CallMediaSession {
         turnedChanged()
         shapeFrontCamera()
         screen.limit(to: screenLimits)
+        narrowIfBlocked()
         guard plan != previous else { return }
         let limits = plan.limits
         let mode = plan.mode.map { $0.isBoth ? "both with \($0.main) main" : "\($0.main) alone" } ?? "off"
@@ -714,6 +727,13 @@ extension CallMediaSession {
             , strip \(plan.partnerStrip), screen \(partnerShapes.screen.map { "\($0)" } ?? "unheard")
             """)
         reportCameras()
+    }
+
+    /// A lasting block narrows the person's choice of both to the camera that runs (`CallCameraChoice.narrow`).
+    private func narrowIfBlocked() {
+        if choice.mode.isBoth, let block = cameraPlan.bothBlock, block.lasts {
+            onBothCamerasBlocked?(block)
+        }
     }
 
     /// A lone camera here shows in the partner's strip while the partner sends both (`CallCameraPlan.crop`).
@@ -959,6 +979,12 @@ extension CallMediaSession {
         set { cameras.onTorchChange = newValue }
     }
 
+    /// The back camera's flashlight didn't turn on (`CallCameras.onTorchFailed`).
+    var onBackCameraTorchFailed: (() -> Void)? {
+        get { cameras.onTorchFailed }
+        set { cameras.onTorchFailed = newValue }
+    }
+
     func setBackCameraTorch(_ isOn: Bool) {
         cameras.setTorch(isOn)
     }
@@ -978,12 +1004,17 @@ extension CallMediaSession {
         screen.start()
     }
 
-    func stopScreenShare() {
-        screen.stop()
+    /// Stops the share, and says `notice` about it when one ran.
+    func stopScreenShare(notice: CallShareNotice? = nil) {
+        screen.stop(notice: notice)
     }
 
     fileprivate func watchScreen() {
-        screen.onShareChange = { [weak self] share in self?.screenShareChanged(share) }
+        screen.onShareChange = { [weak self] share, notice in self?.screenShareChanged(share, notice: notice) }
+        // A share's sound keeps the muted person's track on, so mute must hear where the microphone went.
+        CallScreenAudio.shared.onInputConnected { [weak self] in
+            Task { @MainActor in self?.applyMute() }
+        }
         screen.onSideways = { [weak self] sideways in self?.shareSidewaysChanged(sideways) }
     }
 
@@ -992,7 +1023,7 @@ extension CallMediaSession {
     ///
     /// The screen joins the call once its capture runs, so the estimate lifts as the person picks
     /// what to share, and the capture's start gives WebRTC time to take it before the first frame.
-    fileprivate func screenShareChanged(_ share: CallScreenShare) {
+    fileprivate func screenShareChanged(_ share: CallScreenShare, notice: CallShareNotice?) {
         if share == .starting {
             // The capture reports again from its first frame (`CallScreenCapture.picked`).
             shareSideways = CallShareSideways()
@@ -1009,7 +1040,7 @@ extension CallMediaSession {
             }
             sendScreen()
         }
-        onScreenShare?(share)
+        onScreenShare?(share, notice)
     }
 
     fileprivate func shareSidewaysChanged(_ sideways: CallShareSideways) {

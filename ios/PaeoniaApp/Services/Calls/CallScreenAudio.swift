@@ -39,6 +39,8 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
     private var isMicrophoneOnOwnMixer = false
     /// Read on the engine's tap thread.
     private let microphoneMute = OSAllocatedUnfairLock(initialState: CallMicrophoneMute())
+    /// Told on the engine's thread each time WebRTC connected the input again (`onInputConnected`).
+    private let inputConnected = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
 
     /// Whether mute can silence the microphone alone, because it reaches WebRTC through
     /// `microphone`.
@@ -57,6 +59,12 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
             engine.attach(microphone)
             self.engine = engine
         }
+    }
+
+    /// `body` runs after each `connectInput`, so mute follows `mutesMicrophoneAlone`, which can change there.
+    /// A microphone that fell back to a direct connection would otherwise send while muted during a share.
+    func onInputConnected(_ body: (@Sendable () -> Void)?) {
+        inputConnected.withLock { $0 = body }
     }
 
     /// WebRTC is about to connect its engine's input, which it does again when the route or
@@ -87,6 +95,7 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
                 format=\(format, privacy: .public)
                 """)
         }
+        inputConnected.withLock { $0 }?()
     }
 
     /// Runs under `lock`. Routes the microphone through `microphone` so mute silences it alone,

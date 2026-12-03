@@ -4,9 +4,9 @@
 /// which sends while the person shares it, and the partner's, which shows in `partnerFeed`. The
 /// partner's screen shows on the simulator too, where this phone cannot share.
 final class CallScreenMedia {
-    /// Each change to this phone's share (`CallScreenCapture.onShareChange`), after `isSharing`
-    /// follows it.
-    var onShareChange: ((CallScreenShare) -> Void)?
+    /// Each change to this phone's share, with what the call says about it (`CallScreenCapture.onShareChange`),
+    /// after `isSharing` follows it.
+    var onShareChange: ((CallScreenShare, CallShareNotice?) -> Void)?
     /// This phone's screen sends.
     private(set) var isSharing = false
     /// Each change in how this phone lies from the screen it shares (`CallScreenCapture.onSideways`).
@@ -26,7 +26,7 @@ final class CallScreenMedia {
         track = factory.videoTrack(with: source, trackId: "screen")
         capture = CallScreenCapture(source: source)
         self.partnerFeed = partnerFeed
-        capture.onShareChange = { [weak self] share in self?.shareChanged(share) }
+        capture.onShareChange = { [weak self] share, notice in self?.shareChanged(share, notice: notice) }
     }
 
     /// Also takes the transceiver of a connection that replaced the call's first one.
@@ -44,8 +44,9 @@ final class CallScreenMedia {
         capture.start()
     }
 
-    func stop() {
-        capture.stop()
+    /// Stops the share, and says `notice` about it when one ran.
+    func stop(notice: CallShareNotice? = nil) {
+        capture.stop(notice: notice)
     }
 
     /// How the phone lies changed, which a shared screen that stays still must tell the partner too.
@@ -65,7 +66,7 @@ final class CallScreenMedia {
         partnerTrack?.remove(partnerFeed)
     }
 
-    private func shareChanged(_ share: CallScreenShare) {
+    private func shareChanged(_ share: CallScreenShare, notice: CallShareNotice?) {
         if isSharing != (share == .on) {
             isSharing = share == .on
             if let transceiver {
@@ -73,6 +74,6 @@ final class CallScreenMedia {
                 CallSenders.change("the screen's track") { transceiver.sender.track = track }
             }
         }
-        onShareChange?(share)
+        onShareChange?(share, notice)
     }
 }

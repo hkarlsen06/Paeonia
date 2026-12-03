@@ -45,15 +45,28 @@
       "You're sharing your screen, with Stop above the buttons and the share button white",
       phase: DeveloperCallFixture.active
     ) { $0.screenShare = .on }
+    static let callSharingScreenMuted = screen(
+      "call-sharing-screen-muted", "Call · you share your screen muted",
+      "You're muted while you share, so the notice above the buttons says your screen's sound is still shared",
+      phase: DeveloperCallFixture.active
+    ) {
+      $0.screenShare = .on
+      $0.isMuted = true
+    }
     static let callShareStarting = screen(
       "call-share-starting", "Call · your share is starting",
-      "You picked in the system's picker, so the share button shows a spinner and takes no tap",
+      "You picked in the system's picker, so the ••• menu offers to stop the share that is starting",
       phase: DeveloperCallFixture.active
     ) { $0.screenShare = .starting }
     static let callShareFailed = screen(
       "call-share-failed", "Call · your share did not start",
       "Above the buttons the call says sharing didn't start and to try again", phase: DeveloperCallFixture.active
-    ) { $0.screenShare = .failed }
+    ) { $0.shareNotice = .didNotStart }
+    static let callPartnerStoppedSharing = screen(
+      "call-partner-stopped-sharing", "Call · Robin stopped sharing",
+      "Robin's screen is gone, and above the buttons the call says Robin stopped sharing their screen",
+      phase: DeveloperCallFixture.active
+    ) { $0.shareNotice = .partnerStopped }
     static let callPartnerScreenLoading = screen(
       "call-partner-screen-loading", "Call · Robin's screen on its way",
       "Robin started sharing, and a spinner waits on a dim tile for the first picture",

@@ -16,10 +16,12 @@ final class CallRun {
     var quality = CallQualityTally()
     /// The phone's heat and battery while the call runs.
     var power: CallDevicePower?
-    /// Turns a share that did not start back to `off` once the call has said so for a moment.
-    var screenShareFailure: Task<Void, Never>?
+    /// Clears `CallSession.shareNotice` once the call has shown it for a moment.
+    var shareNotice: Task<Void, Never>?
     /// Clears `CallSession.photoNotice` once the call has shown it for a moment.
     var photoNotice: Task<Void, Never>?
+    /// Clears a `CallSession.cameraNotice` that passes once the call has shown it for a moment.
+    var cameraNotice: Task<Void, Never>?
     /// The hearts this phone sent and played in the last second (`CallHeartRate`).
     var sentHearts = CallHeartRate()
     var playedHearts = CallHeartRate()
@@ -92,10 +94,12 @@ final class CallRun {
         }
         power = nil
         goodbye?.cancel()
-        screenShareFailure?.cancel()
-        screenShareFailure = nil
+        shareNotice?.cancel()
+        shareNotice = nil
         photoNotice?.cancel()
         photoNotice = nil
+        cameraNotice?.cancel()
+        cameraNotice = nil
         sleepNotice?.cancel()
         sleepNotice = nil
     }

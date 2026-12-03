@@ -7,11 +7,24 @@ extension CallEngine {
     /// How long the call says that the partner turned sleep mode on or off.
     static let sleepNoticeLinger: Duration = .seconds(6)
 
+    /// Turns sleep mode on or off for both phones. On while the mode is already on, it puts only this
+    /// phone back to sleep after `wakeUpHere()`.
     func setSleepMode(_ isOn: Bool) {
-        guard let run, !run.isFinished, isTalking, var sleep = center?.session?.sleep, sleep.isOn != isOn
-        else { return }
-        sleep.set(isOn: isOn, endsAt: nil)
-        sleepModeChanged(to: sleep, in: run, byPartner: false)
+        guard let run, !run.isFinished, isTalking, var sleep = center?.session?.sleep else { return }
+        if sleep.choose(isOn: isOn) {
+            sleepModeChanged(to: sleep, in: run, byPartner: false)
+        } else {
+            center?.session?.sleep = sleep
+        }
+    }
+
+    /// Shows the call again on this phone only. The partner may still be asleep, so their phone keeps
+    /// sleep mode, and so does the call: its timer, its silent end and the cameras' limits.
+    func wakeUpHere() {
+        guard let run, !run.isFinished, var sleep = center?.session?.sleep, sleep.isOn else { return }
+        sleep.wakeUpHere()
+        center?.session?.sleep = sleep
+        CallStatsLog.note("sleep: woke up on this phone, sleep mode stays on")
     }
 
     func setSleepTimer(_ timer: CallSleepTimer) {
@@ -52,12 +65,14 @@ extension CallEngine {
         if turned {
             run.sleepListening = CallSleepListening()
             showSleepNotice(byPartner ? (sleep.isOn ? .partnerTurnedOn : .partnerTurnedOff) : nil, in: run)
+        } else if byPartner, sleep.isOn, old.endsAt != nil || sleep.endsAt != nil {
+            showSleepNotice(sleep.endsAt.map { .partnerSetTimer(endsAt: $0) } ?? .partnerRemovedTimer, in: run)
         }
         send(.sleepChanged(isOn: sleep.isOn, endsAt: sleep.endsAt), to: run)
         if turned, sleep.isOn {
             // Nobody watches a shared screen in a sleeping call. A camera stays as its person left
             // it, and `setSleep` below lowers what it sends.
-            stopScreenShare()
+            run.media?.stopScreenShare(notice: .stoppedForSleep)
         }
         let timer = sleep.endsAt.map { "ends at \($0.formatted(.iso8601))" } ?? "no timer"
         CallStatsLog.note("""
