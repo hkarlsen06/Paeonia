@@ -18,18 +18,26 @@ nonisolated struct CallPowerState: Equatable, Sendable {
         CallHeat(thermalState, isLowPowerMode: isLowPowerMode)
     }
 
+    /// The battery is at or under `lowBattery` and not charging.
+    var isBatteryLow: Bool {
+        guard let batteryLevel else { return false }
+        return batteryLevel <= Self.lowBattery && !isPluggedIn
+    }
+
     /// Why to offer turning the camera off, or nil. Heat comes first, because a phone at
     /// `critical` slows down and may stop the camera itself. A reason the person dismissed stays
-    /// away for the rest of the call.
+    /// away for the rest of the call. A low battery counts only once it fell low during the call
+    /// (`batteryWasFine`), because someone who starts a video call on a low battery chose to.
     func cameraOffSuggestion(
         isCameraOn: Bool,
-        dismissed: Set<CallCameraOffSuggestion>
+        dismissed: Set<CallCameraOffSuggestion>,
+        batteryWasFine: Bool
     ) -> CallCameraOffSuggestion? {
         guard isCameraOn else { return nil }
         if heat == .hot, !dismissed.contains(.hot) {
             return .hot
         }
-        if let batteryLevel, batteryLevel <= Self.lowBattery, !isPluggedIn, !dismissed.contains(.lowBattery) {
+        if isBatteryLow, batteryWasFine, !dismissed.contains(.lowBattery) {
             return .lowBattery
         }
         return nil
@@ -39,12 +47,15 @@ nonisolated struct CallPowerState: Equatable, Sendable {
 /// Watches the phone's heat, Low Power Mode and battery during one call.
 final class CallDevicePower {
     private(set) var state: CallPowerState
+    /// The battery was above `CallPowerState.lowBattery`, or charging, at some moment of this call.
+    private(set) var batteryWasFine: Bool
     private var observers: [any NSObjectProtocol] = []
 
     /// `onChange` runs on the main thread with each new state.
     init(onChange: @escaping @MainActor (CallPowerState) -> Void) {
         UIDevice.current.isBatteryMonitoringEnabled = true
         state = Self.read()
+        batteryWasFine = !state.isBatteryLow
         observers = [
             ProcessInfo.thermalStateDidChangeNotification,
             Notification.Name.NSProcessInfoPowerStateDidChange,
@@ -57,6 +68,7 @@ final class CallDevicePower {
                     let state = Self.read()
                     guard state != self.state else { return }
                     self.state = state
+                    if !state.isBatteryLow { self.batteryWasFine = true }
                     onChange(state)
                 }
             }

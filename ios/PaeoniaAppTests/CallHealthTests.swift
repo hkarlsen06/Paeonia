@@ -204,19 +204,31 @@ struct CallPowerStateTests {
         #expect(state(.critical, lowPower: true).heat == .hot)
     }
 
+    private func offer(
+        _ state: CallPowerState, isCameraOn: Bool = true, dismissed: Set<CallCameraOffSuggestion> = [],
+        batteryWasFine: Bool = true
+    ) -> CallCameraOffSuggestion? {
+        state.cameraOffSuggestion(isCameraOn: isCameraOn, dismissed: dismissed, batteryWasFine: batteryWasFine)
+    }
+
     @Test func aHotPhoneOffersTheCameraOffFirst() {
         let hotAndLow = state(.critical, battery: 0.1)
-        #expect(hotAndLow.cameraOffSuggestion(isCameraOn: true, dismissed: []) == .hot)
-        #expect(hotAndLow.cameraOffSuggestion(isCameraOn: true, dismissed: [.hot]) == .lowBattery)
-        #expect(hotAndLow.cameraOffSuggestion(isCameraOn: true, dismissed: [.hot, .lowBattery]) == nil)
-        #expect(hotAndLow.cameraOffSuggestion(isCameraOn: false, dismissed: []) == nil)
-        #expect(state(.serious).cameraOffSuggestion(isCameraOn: true, dismissed: []) == nil)
+        #expect(offer(hotAndLow) == .hot)
+        #expect(offer(hotAndLow, dismissed: [.hot]) == .lowBattery)
+        #expect(offer(hotAndLow, dismissed: [.hot, .lowBattery]) == nil)
+        #expect(offer(hotAndLow, isCameraOn: false) == nil)
+        #expect(offer(state(.serious)) == nil)
     }
 
     @Test func aLowBatteryCountsOnlyUnplugged() {
-        #expect(state(battery: 0.2).cameraOffSuggestion(isCameraOn: true, dismissed: []) == .lowBattery)
-        #expect(state(battery: 0.25).cameraOffSuggestion(isCameraOn: true, dismissed: []) == nil)
-        #expect(state(battery: 0.1, pluggedIn: true).cameraOffSuggestion(isCameraOn: true, dismissed: []) == nil)
-        #expect(state(battery: nil).cameraOffSuggestion(isCameraOn: true, dismissed: []) == nil)
+        #expect(offer(state(battery: 0.2)) == .lowBattery)
+        #expect(offer(state(battery: 0.25)) == nil)
+        #expect(offer(state(battery: 0.1, pluggedIn: true)) == nil)
+        #expect(offer(state(battery: nil)) == nil)
+    }
+
+    @Test func aBatteryThatWasLowWhenTheCallStartedOffersNothing() {
+        #expect(offer(state(battery: 0.15), batteryWasFine: false) == nil)
+        #expect(offer(state(.critical, battery: 0.15), batteryWasFine: false) == .hot)
     }
 }

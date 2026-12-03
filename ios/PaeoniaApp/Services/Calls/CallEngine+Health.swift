@@ -42,7 +42,8 @@ extension CallEngine {
         guard run === self.run, let center, let session = center.session, let power = run.power else { return }
         let suggestion = power.state.cameraOffSuggestion(
             isCameraOn: session.camera.isOn,
-            dismissed: run.dismissedCameraOffSuggestions
+            dismissed: run.dismissedCameraOffSuggestions,
+            batteryWasFine: power.batteryWasFine
         )
         if session.cameraOffSuggestion != suggestion {
             center.session?.cameraOffSuggestion = suggestion
