@@ -34,7 +34,10 @@ final class FirstStepsJourneyUITests: XCTestCase {
         usTab.tap()
         XCTAssertTrue(memoryRow.waitForExistence(timeout: 5))
         scrollUntilHittable(memoryRow, in: app)
-        memoryRow.swipeLeft()
+        // A short swipe only shows the card's button. A full swipe runs it. The drag
+        // starts clear of the right edge, which opens the chat.
+        memoryRow.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: memoryRow.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)))
         XCTAssertTrue(memoryRow.waitForNonExistence(timeout: 5))
         XCTAssertFalse(memoriesTab.isSelected, "the swipe never also taps the row under it")
     }
