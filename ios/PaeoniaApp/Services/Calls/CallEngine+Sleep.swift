@@ -15,6 +15,7 @@ extension CallEngine {
             sleepModeChanged(to: sleep, in: run, byPartner: false)
         } else {
             center?.session?.sleep = sleep
+            updatePictureInPicture()
         }
     }
 
@@ -24,6 +25,7 @@ extension CallEngine {
         guard let run, !run.isFinished, var sleep = center?.session?.sleep, sleep.isOn else { return }
         sleep.wakeUpHere()
         center?.session?.sleep = sleep
+        updatePictureInPicture()
         CallStatsLog.note("sleep: woke up on this phone, sleep mode stays on")
     }
 

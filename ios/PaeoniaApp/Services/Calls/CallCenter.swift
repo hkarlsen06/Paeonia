@@ -167,7 +167,7 @@ final class CallCenter {
     private static func keepsScreenAwake(_ session: CallSession) -> Bool {
         let showsPicture = session.camera.isOn || session.isPartnerCameraOn
             || session.isSharingScreen || session.isPartnerSharingScreen
-        guard showsPicture else {
+        guard showsPicture, !session.sleep.isAsleepHere else {
             return false
         }
         return switch session.phase {

@@ -29,7 +29,8 @@ private struct CallAnnouncements: ViewModifier {
             }
             .onChange(of: session?.isPartnerSharingScreen == true) { _, isSharing in
                 // A share that takes over this person's own says so in its own notice.
-                guard isSharing, session?.isSharingScreen != true else { return }
+                guard isSharing, session?.isSharingScreen != true, session?.shareNotice != .partnerSharing
+                else { return }
                 announce(.callsAnnouncementPartnerSharing(partnerName))
             }
     }
