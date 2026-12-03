@@ -113,15 +113,6 @@ nonisolated struct CallHeldSideways: Equatable, Sendable {
 final class CallHoldSensor {
     static let shared = CallHoldSensor()
 
-    enum User {
-        /// The call's media session, for as long as it lives, so the partner is told the real hold even
-        /// with no camera, share or call screen running, such as in a receive-only call or a minimized one.
-        case session
-        case camera
-        case screen
-        case callScreen
-    }
-
     /// How the person looks at the screen, for the call and the front camera. Read on the capture threads.
     nonisolated static var hold: CallHold {
         state.hold
@@ -168,7 +159,7 @@ final class CallHoldSensor {
     @ObservationIgnored private var toldScreenHold = (hold: CallHold.portrait, isFaces: false)
 
     private nonisolated static let state = State()
-    @ObservationIgnored private var users: Set<User> = []
+    @ObservationIgnored private var users = Users()
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
     @ObservationIgnored private let motion = CMMotionManager()
     @ObservationIgnored private var gravity = Gravity()
@@ -185,10 +176,10 @@ final class CallHoldSensor {
     }
 
     func setUsed(_ isUsed: Bool, by user: User) {
-        let wasUsed = !users.isEmpty
-        if isUsed { users.insert(user) } else { users.remove(user) }
-        if users.isEmpty != wasUsed {
-            if isUsed { start() } else { stop() }
+        switch users.set(isUsed, by: user) {
+        case .start: start()
+        case .stop: stop()
+        case nil: break
         }
         update()
     }
