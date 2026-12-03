@@ -811,6 +811,9 @@ extension CallScreen {
 struct CallPhotoFlash: View {
     let count: Int
 
+    /// Dim Flashing Lights turns the flash into a faint glow that rises and fades.
+    @Environment(\.accessibilityDimFlashingLights) private var dimsFlashes
+
     var body: some View {
         Color.white
             .ignoresSafeArea()
@@ -819,8 +822,13 @@ struct CallPhotoFlash: View {
             .keyframeAnimator(initialValue: 0.0, trigger: count) { flash, opacity in
                 flash.opacity(opacity)
             } keyframes: { _ in
-                MoveKeyframe(0.7)
-                CubicKeyframe(0, duration: 0.35)
+                if dimsFlashes {
+                    CubicKeyframe(0.15, duration: 0.2)
+                    CubicKeyframe(0, duration: 0.5)
+                } else {
+                    MoveKeyframe(0.7)
+                    CubicKeyframe(0, duration: 0.35)
+                }
             }
     }
 }
