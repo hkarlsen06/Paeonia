@@ -70,6 +70,10 @@ struct CallScreen: View {
     @Environment(\.callScreenPins.hud) private var pinnedHUD
     @Environment(\.callScreenPins.place) private var pinnedPlace
     @State private var dragOffset: CGFloat = 0
+    /// A swipe down is under way. It resets when the system cancels the swipe too, such as for Notification Center,
+    /// which never calls `onEnded`, so the screen still goes back up (`swipeDownStopped`).
+    @GestureState private var isSwipingDown = false
+    @State private var swipeDownEnded = false
     /// The height of what sits under the face while the call runs. An ended call keeps it, so the
     /// face and the name stay put when the call ends.
     @State private var bottomHeight: CGFloat?
@@ -291,6 +295,9 @@ struct CallScreen: View {
             session: session, engine: center.engine, partnerName: participants.partnerName,
             partnerTimeZone: center.partnerTimeZone, minimize: shrink)
         .offset(y: dragOffset)
+        .onChange(of: isSwipingDown) { _, isSwiping in
+            if !isSwiping { swipeDownStopped() }
+        }
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: session)
         .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: shownCallout)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: shownPlace)
@@ -745,10 +752,12 @@ extension CallScreen {
     /// went back up as the screen followed it, and the screen jumped between two places on every frame.
     private var swipeDown: some Gesture {
         DragGesture(minimumDistance: CallMinimizeSwipe.start, coordinateSpace: .global)
+            .updating($isSwipingDown) { _, isSwiping, _ in isSwiping = true }
             .onChanged { value in
                 dragOffset = max(0, value.translation.height)
             }
             .onEnded { value in
+                swipeDownEnded = true
                 let predicted = value.predictedEndTranslation
                 if CallMinimizeSwipe.minimizes(translation: value.translation, predicted: predicted) {
                     shrink()
@@ -756,6 +765,12 @@ extension CallScreen {
                     withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
                 }
             }
+    }
+
+    private func swipeDownStopped() {
+        defer { swipeDownEnded = false }
+        guard !swipeDownEnded, dragOffset != 0 else { return }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
     }
 
     private func shrink() {
