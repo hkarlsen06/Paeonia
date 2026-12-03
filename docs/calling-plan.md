@@ -195,7 +195,6 @@ None of these has run:
 - Both cameras in Picture in Picture and in a call photo: the window's shape and its source while the partner swaps their main camera, and the photo's pictures, inset and Live clip against the screen, upright and turned.
 - "Your turn" in Picture in Picture, from the partner's move to the window, with the app in the background, and the badges clear of the corner at the smallest window.
 - A camera the partner shows small: 640x480 while they play with the bubble or watch Picture in Picture, 1080p again as they open the full call screen and how long it takes to look sharp, and no restart for a look away shorter than ten seconds. With both cameras on, the pair's small multi-camera formats and that both lanes restart together.
-- Heat in a video call after the compositor changes of 2026-12-03, on a Release build: backboardd's CPU, the screen's frames a second and the thermal state against the earlier traces. Picture in Picture opening on the partner's video, not black, now that its views take frames only once they are in a window.
 
 ## Open questions
 

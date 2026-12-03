@@ -2,7 +2,7 @@
 
 `scripts/devices --help` lists the commands. This guide says when to use the devices and what to leave alone.
 
-The iPhone (Cold Harbor) is signed in as Ellinor and the iPad (Allentown) as Leif, the two partners of one couple on `api.paeonia.no`. Both show the app in Norwegian. The DevPhone 18 Pro (`devphone`) is a spare test phone. The tabs are "Oss" (Us), "Chatter" (Chats), "Spill" (Games), "Minner" (Memories) and "Deg" (You).
+The iPhone (Cold Harbor) is signed in as Hjalmar and the DevPhone 18 Pro (`devphone`) as tore, the two partners of one couple on `api.paeonia.no` (2026-12-03). Both show the app in Norwegian. The iPad is Allentown. The tabs are "Oss" (Us), "Chatter" (Chats), "Spill" (Games), "Minner" (Memories) and "Deg" (You).
 
 Use a device for anything it shows better than a simulator: the real app with real data, iPad hardware, performance and smoothness, the camera, haptics, sound, widgets, pushes, background work, calls, screen sharing and Picture in Picture. The developer prefers a device for these (2026-11-17). If your change needs a device that `scripts/devices status` does not show, ask the developer to connect it and say what you will test. Calls need both. Keep developer scenarios and UI tests on the simulator, because they need fixture data.
 
@@ -37,6 +37,8 @@ To share a screen with motion on it, press "Del skjermen din", screenshot, and t
 ## Measuring smoothness
 
 Measure speed, heat and battery on `scripts/devices install --release-build`. A Debug build runs the app's own code unoptimized, so it makes the app look costlier than it is.
+
+For heat in a video call, ask the developer to place the call by hand: the call screen keeps its controls up in a Paeonia that `agent-device` drove, and restarting Paeonia ends the call. Cold Harbor's Time Profiler also stops after about a second ("Device got disconnected") while an `agent-device` runner runs there. `xcrun devicectl device capture screenshot --device <udid> --destination <png>` checks the screen without a runner. Record both phones at once with `xcrun xctrace record --template 'Time Profiler' --instrument 'Activity Monitor' --instrument 'Thermal State' --instrument 'Core Animation FPS' --all-processes --time-limit 30s --device <udid> --output <scratch>/<name>.trace`.
 
 An `agent-device` recording on a device runs at 7.5 frames a second, too slow to show a hitch, so use Instruments. Find the app's process id with `xcrun devicectl device info processes --device <udid> | grep PaeoniaApp$`. Start `xcrun xctrace record --template 'Animation Hitches' --device <udid> --attach <pid> --time-limit 15s --output <scratch>/hitches.trace` in the background and drive the animation while it records. The trace finishes writing some time after the limit, so export it only once the command has ended: `xcrun xctrace export --input <trace> --xpath '/trace-toc/run[@number="1"]/data/table[@schema="hitches"]'`. No rows means no hitches. The `displayed-surfaces-per-second` table shows the animation drew, at about 55 to 60 a second. A trace is about 1 GB, so delete it afterwards.
 
