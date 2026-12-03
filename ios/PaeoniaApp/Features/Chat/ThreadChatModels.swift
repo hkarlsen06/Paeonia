@@ -444,6 +444,8 @@ nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
     /// cannot tell a decline from a ring that ran out.
     nonisolated enum End: String, Codable, Sendable {
         case declined
+        /// The callee's phone rang but could not take the call, such as with the microphone refused.
+        case couldNotAnswer = "could_not_answer"
         case canceled
         case timedOut = "timed_out"
         /// No phone of the callee's could ring. Only the callee reads it.

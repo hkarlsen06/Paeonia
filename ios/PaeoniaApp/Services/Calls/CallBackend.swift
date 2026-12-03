@@ -171,8 +171,22 @@ nonisolated struct CallBackend: Sendable {
         return answered.devicesVersion
     }
 
-    func declineCall(callID: UUID) async throws {
-        try await client().mutation("calls:decline_call", args: ["p_call_id": callID.uuidString])
+    /// Stops the ring. `couldNotAnswer` says this phone rang but could not take the call, which the
+    /// caller is told instead of no answer.
+    func declineCall(callID: UUID, couldNotAnswer: Bool = false) async throws {
+        try await client().mutation(
+            "calls:decline_call",
+            args: DeclineArgs(callID: callID.uuidString, couldNotAnswer: couldNotAnswer ? true : nil))
+    }
+
+    private nonisolated struct DeclineArgs: Encodable {
+        let callID: String
+        let couldNotAnswer: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case callID = "p_call_id"
+            case couldNotAnswer = "p_could_not_answer"
+        }
     }
 
     /// Declines with a reply that the server writes in the couple chat, under `operationID` as the
@@ -303,6 +317,8 @@ nonisolated struct CallBackend: Sendable {
         case missed
         /// Only the caller hears it: no phone of the partner's could ring.
         case unreachable
+        /// Only the caller hears it: a phone of the partner's rang but could not take the call.
+        case couldNotAnswer = "could_not_answer"
     }
 
     private nonisolated struct RingOutcomeResult: Decodable {

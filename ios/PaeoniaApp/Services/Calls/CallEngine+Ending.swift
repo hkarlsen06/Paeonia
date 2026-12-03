@@ -10,9 +10,11 @@ extension CallEngine {
             removeRun()
             restoreAppAudio()
         }
-        center?.session = CallSession(id: UUID(), direction: .outgoing, phase: .ended(reason))
+        let session = CallSession(id: UUID(), direction: .outgoing, phase: .ended(reason))
+        center?.session = session
+        let linger = session.holdsEndedScreen ? Self.noAnswerLinger : Self.endedLinger
         clearTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.endedLinger)
+            try? await Task.sleep(for: linger)
             guard !Task.isCancelled, let self, run == nil else { return }
             center?.session = nil
         }
@@ -60,8 +62,8 @@ extension CallEngine {
 
     /// An ended call lets go of its run and its audio as soon as its ended sound has played, and
     /// only its screen stays: for `endedLinger`, or for `noAnswerLinger` when it offers what to
-    /// do next (`CallSession.offersFollowUp`). The recorders on that screen wait for
-    /// `releaseAudio(of:)`.
+    /// do next or says something to read (`CallSession.holdsEndedScreen`). The recorders on that
+    /// screen wait for `releaseAudio(of:)`.
     func scheduleClear(of run: CallRun) {
         // In a task of its own, so the step of the state machine that ended the call finishes first.
         Task { [weak self] in
@@ -69,7 +71,7 @@ extension CallEngine {
             self?.release(run)
         }
         let callID = run.callID
-        let linger = center?.session?.offersFollowUp == true ? Self.noAnswerLinger : Self.endedLinger
+        let linger = center?.session?.holdsEndedScreen == true ? Self.noAnswerLinger : Self.endedLinger
         clearTask?.cancel()
         clearTask = Task { [weak self] in
             try? await Task.sleep(for: linger)

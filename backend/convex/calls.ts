@@ -275,12 +275,17 @@ async function coupleOfCallTo(ctx: ReaderCtx, userId: string, callId: string, ca
  * caller hung up, or the callee answered on another device. A ringing call ends even when the
  * couple's access has lapsed. The reply is then refused, as any message is, and `reply_message_id`
  * is null. `thread_id` is the couple chat's thread. Returns null for a decline without a reply.
+ *
+ * `p_could_not_answer` says the callee's phone rang but could not take the call, such as when the
+ * microphone was refused before an answer on the Lock Screen. The ring then ends as
+ * `could_not_answer`, which `get_ring_outcome` tells the caller, so they don't read it as no answer.
  */
 export const decline_call = mutation({
   args: {
     p_call_id: v.string(),
     p_reply: v.optional(v.string()),
     p_client_operation_id: v.optional(v.string()),
+    p_could_not_answer: v.optional(v.boolean()),
   },
   handler: async (ctx, args): Promise<{ reply_message_id: string | null; thread_id: string } | null> => {
     const userId = await requireUserId(ctx);
@@ -289,7 +294,7 @@ export const decline_call = mutation({
     if (call && call.callee_user_id !== userId) return fail("42501", "only the callee can decline a call");
     const reply = btrimToNull(args.p_reply);
     if (reply === null) {
-      if (call?.state === "ringing") await endCall(ctx, call, "declined");
+      if (call?.state === "ringing") await endCall(ctx, call, args.p_could_not_answer === true ? "could_not_answer" : "declined");
       return null;
     }
 
@@ -388,13 +393,17 @@ export const get_live_call = query({
  * How the ring of call `p_call_id` ended, for a phone of the viewer's that rang until the call's
  * row went away. Read from the row the call left in the couple chat. `declined_elsewhere` goes only
  * to the person called, when they declined on another of their devices. Everything else is
- * `missed`, so the caller cannot tell a decline from a ring that ran out. The one exception is
- * `unreachable` for the caller, when no phone of the callee's could ring. Fails with 42501 for
- * anyone outside the call's couple, and for a call that left no row.
+ * `missed`, so the caller cannot tell a decline from a ring that ran out. The exceptions are for the
+ * caller: `unreachable` when no phone of the callee's could ring, and `could_not_answer` when one
+ * rang but could not take the call. Fails with 42501 for anyone outside the call's couple, and for a
+ * call that left no row.
  */
 export const get_ring_outcome = query({
   args: { p_call_id: v.string() },
-  handler: async (ctx, args): Promise<{ outcome: "declined_elsewhere" | "missed" | "unreachable" }> => {
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ outcome: "declined_elsewhere" | "missed" | "unreachable" | "could_not_answer" }> => {
     const userId = await requireUserId(ctx);
     const row = await getByUuid(ctx, "thread_messages", uuidArg(args.p_call_id));
     const couple = await findCurrentCouple(ctx, userId);
@@ -402,6 +411,7 @@ export const get_ring_outcome = query({
     // The row's sender is the caller.
     const isCaller = row.sender_user_id === userId;
     if (isCaller && row.call.end === "unreachable") return { outcome: "unreachable" };
+    if (isCaller && row.call.end === "could_not_answer") return { outcome: "could_not_answer" };
     return { outcome: !isCaller && row.call.end === "declined" ? "declined_elsewhere" : "missed" };
   },
 });

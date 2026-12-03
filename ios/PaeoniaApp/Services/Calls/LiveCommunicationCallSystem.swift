@@ -80,11 +80,11 @@ final class LiveCommunicationCallSystem: CallSystem {
     }
 
     func reportEnded(_ conversationID: UUID, reason: CallEndReason) {
-        guard reason != .noAnswer, reason != .couldNotRing, reason != .movedElsewhere else {
+        guard reason != .movedElsewhere else {
             // iOS shows its own "unavailable" sheet over the app for an outgoing call that the
-            // other side ends before it connects, whatever the reason, so the caller ends it here.
-            // A call that moved to another device ends here the same way, connected or not, since
-            // a ring the person moved is such an outgoing call.
+            // other side ends before it connects, whatever the reason, so the engine ends such a call
+            // with `requestEnd`. A call that moved to another device ends here the same way,
+            // connected or not, since a ring the person moved is such an outgoing call.
             Task { try? await requestEnd(conversationID) }
             return
         }
@@ -110,7 +110,7 @@ final class LiveCommunicationCallSystem: CallSystem {
 
     private static func systemReason(_ reason: CallEndReason) -> Conversation.EndedReason {
         switch reason {
-        case .hungUp, .noAnswer, .couldNotRing:
+        case .hungUp, .noAnswer, .couldNotRing, .partnerCouldNotAnswer:
             .remoteEnded
         case .missed:
             .unanswered

@@ -64,7 +64,7 @@ const optString = v.optional(v.string());
 const callRecord = v.object({
   outcome: literals("missed", "completed"),
   duration_seconds: v.optional(v.number()),
-  end: v.optional(literals("declined", "canceled", "timed_out", "unreachable", "left")),
+  end: v.optional(literals("declined", "could_not_answer", "canceled", "timed_out", "unreachable", "left")),
   is_video: v.optional(v.literal(true)),
   asleep: v.optional(v.literal(true)),
   games: v.optional(v.array(gameKind)),

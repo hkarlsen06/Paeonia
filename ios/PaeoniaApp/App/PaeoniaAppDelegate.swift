@@ -147,6 +147,8 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         "missed_call",
         // The open app has Just us one tap away, so it does not ask "Reply to Robin?" in a banner.
         CallDeclineReplyNotice.type,
+        // The open app's call screen says the microphone is off, with Open Settings.
+        CallMicrophoneNotice.type,
     ]
 
     /// Foreground pushes never show a system banner, play a push sound or enter
@@ -245,6 +247,14 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
                 await NotificationQuickActionHandler.handle(actionID: actionID, replyText: replyText, push: push)
                 finish()
             }
+            return
+        }
+
+        if userInfo["type"] as? String == CallMicrophoneNotice.type {
+            Task { @MainActor in
+                if let url = URL(string: UIApplication.openSettingsURLString) { await UIApplication.shared.open(url) }
+            }
+            completionHandler()
             return
         }
 

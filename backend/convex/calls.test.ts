@@ -620,6 +620,20 @@ describe("call states", () => {
     expect((await couple.second.as.query(api.threads.get_conversation_threads, {}))[0].has_unread).toBe(true);
   });
 
+  test("a ring the callee's phone could not take tells the caller so, with no missed-call push", async () => {
+    const { t, couple } = await setup();
+    const callId = await call(couple);
+    // Only the person called can say their phone could not take the call.
+    expect(
+      (await failure(couple.first.as.mutation(api.calls.decline_call, { p_call_id: callId, p_could_not_answer: true }))).code,
+    ).toBe("42501");
+    await couple.second.as.mutation(api.calls.decline_call, { p_call_id: callId, p_could_not_answer: true });
+    expect(await callRows(t)).toMatchObject([{ id: callId, call: { outcome: "missed", end: "could_not_answer" } }]);
+    expect(await couple.first.as.query(api.calls.get_ring_outcome, { p_call_id: callId })).toEqual({ outcome: "could_not_answer" });
+    expect(await couple.second.as.query(api.calls.get_ring_outcome, { p_call_id: callId })).toEqual({ outcome: "missed" });
+    expect(await missedCallPushes(t)).toEqual([]);
+  });
+
   test("the callee ending a ringing call declines it", async () => {
     const { t, couple } = await setup();
     const callId = await call(couple);

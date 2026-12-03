@@ -155,6 +155,15 @@ struct CallMachineTests {
             )
         }
 
+        var refused = outgoing()
+        _ = refused.reduce(started(.ringing), now: start)
+        _ = refused.reduce(.liveCall(row(.ringing)), now: start + 1)
+        _ = refused.reduce(.liveCall(nil), now: start + 5)
+        #expect(
+            refused.reduce(.ringOutcome(.couldNotAnswer, ask: 1), now: start + 5.3)
+                == [.finish(.partnerCouldNotAnswer, server: nil)]
+        )
+
         var silent = outgoing()
         _ = silent.reduce(started(.ringing), now: start)
         _ = silent.reduce(.liveCall(row(.ringing)), now: start + 1)
@@ -234,6 +243,14 @@ struct CallMachineTests {
         // The server never heard of a call that `start_call` has not returned for.
         var unregistered = outgoing()
         #expect(unregistered.reduce(.hangUp, now: start) == [.finish(.hungUp, server: nil)])
+    }
+
+    @Test func aRingThatFailsHereTellsTheCallerItCouldNotBeTakenInsteadOfDeclining() {
+        var ringing = incoming()
+        #expect(
+            ringing.reduce(.failed(.microphoneDenied), now: start)
+                == [.finish(.failed(.microphoneDenied), server: .couldNotAnswer)]
+        )
     }
 
     @Test func onlyACallThatConnectedEndsHavingTalked() {

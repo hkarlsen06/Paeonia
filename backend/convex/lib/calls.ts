@@ -49,15 +49,26 @@ export const RING_REACH_GRACE_MS = 5_000;
  * Why a call ended. A missed call that the callee did not choose (`canceled` by the caller, or
  * `timed_out`, or `unreachable` when no phone of theirs could ring) sends the callee a missed-call
  * push, unless the caller canceled within `QUICK_CANCEL_MS`. `declined` and `left` (sign-out,
- * leaving the relationship, account deletion) send none. `too_long` is a running call that reached
- * `MAX_CALL_MS`.
+ * leaving the relationship, account deletion) send none. Neither does `could_not_answer`, when the
+ * callee's phone rang but could not take the call, such as with the microphone refused, because
+ * that phone tells its person itself. `too_long` is a running call that reached `MAX_CALL_MS`.
  */
-export type CallEnd = "declined" | "canceled" | "timed_out" | "unreachable" | "hung_up" | "lost" | "too_long" | "left";
+export type CallEnd =
+  | "declined"
+  | "could_not_answer"
+  | "canceled"
+  | "timed_out"
+  | "unreachable"
+  | "hung_up"
+  | "lost"
+  | "too_long"
+  | "left";
 
 /**
  * How a ring ended without an answer, kept on the missed call's row in the chat. The caller never
  * reads it from the chat, so a decline looks to them like a ring that ran out (`callOfMessage`).
- * `calls:get_ring_outcome` tells the caller only `unreachable`, which ends the ring at once.
+ * `calls:get_ring_outcome` tells the caller only `unreachable` and `could_not_answer`, which end the
+ * ring at once.
  */
 export type RingEnd = Exclude<CallEnd, "hung_up" | "lost" | "too_long">;
 

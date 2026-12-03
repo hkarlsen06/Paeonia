@@ -60,6 +60,9 @@ nonisolated enum CallTimer: Hashable, Sendable, CaseIterable {
 /// What ending the call asks of the server.
 nonisolated enum CallServerEnd: Equatable, Sendable {
     case decline
+    /// Stops an incoming ring that this phone could not take, such as with the microphone refused,
+    /// so the caller is not told nobody answered.
+    case couldNotAnswer
     case end
     /// The call ended by itself in sleep mode, on its timer or after a drop, so its row in the
     /// chat says it ended while they slept (`end_call`'s `p_asleep`).
@@ -252,7 +255,9 @@ nonisolated struct CallMachine: Equatable, Sendable {
         case let .sleepChanged(isOn, endsAt):
             return changeSleep(isOn: isOn, endsAt: endsAt, now: now)
         case let .failed(failure):
-            return finish(.failed(failure), server: serverEnd)
+            // A ring that fails here was not declined, so the caller learns the phone could not take it.
+            let server = serverEnd == .decline ? CallServerEnd.couldNotAnswer : serverEnd
+            return finish(.failed(failure), server: server)
         case let .startUnconfirmed(failure):
             // Ending a call the server never started does nothing, and it stops the partner's
             // phone ringing when the server did start it.
@@ -420,6 +425,7 @@ nonisolated struct CallMachine: Equatable, Sendable {
     private func endReason(for outcome: CallBackend.RingOutcome?) -> CallEndReason {
         switch (direction, outcome) {
         case (.outgoing, .unreachable): .couldNotRing
+        case (.outgoing, .couldNotAnswer): .partnerCouldNotAnswer
         case (.outgoing, _): .noAnswer
         case (.incoming, .declinedElsewhere): .declinedElsewhere
         case (.incoming, _): .missed

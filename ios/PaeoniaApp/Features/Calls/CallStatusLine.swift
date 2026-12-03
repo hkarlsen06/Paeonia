@@ -50,6 +50,7 @@ struct CallStatusLine: View {
         case .hungUp: .callsEndedHungUp
         case .noAnswer: .callsEndedNoAnswer
         case .couldNotRing: .callsEndedCouldNotRing
+        case .partnerCouldNotAnswer: .callsEndedCouldNotAnswer
         case .missed: .callsEndedMissed
         case .answeredElsewhere: .callsEndedAnsweredElsewhere
         case .declinedElsewhere: .callsEndedDeclinedElsewhere

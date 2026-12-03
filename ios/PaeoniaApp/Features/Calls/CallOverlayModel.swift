@@ -18,12 +18,14 @@ nonisolated enum CallPresentation: Equatable, Sendable {
     /// What the call shows after `old` became `new`. A new call opens the full call screen, except a
     /// ring inside the app, which starts small as the ring pill. A ring that stops ringing inside the
     /// app, because the person answered it or it went to the system's call UI, opens the full call
-    /// screen too, where the call shows once it connects. Any other change keeps `current`, which the
-    /// person chose.
+    /// screen too, where the call shows once it connects. So does a call that ends with something to
+    /// read or do (`CallSession.holdsEndedScreen`), such as Call again after no answer, which only the
+    /// full screen offers. Any other change keeps `current`, which the person chose.
     static func after(_ old: CallSession?, _ new: CallSession?, current: Self) -> Self {
         guard let new else { return current }
         if new.id != old?.id { return new.ringsInApp ? .small : .full }
         if old?.ringsInApp == true, !new.ringsInApp { return .full }
+        if new.holdsEndedScreen, old?.isEnded == false { return .full }
         return current
     }
 }
@@ -199,9 +201,8 @@ final class CallOverlayModel {
         }
     }
 
-    /// Tells the no-answer screen's model when that screen shows and goes. A call that ended
-    /// unanswered while it was small clears after a moment like any ended call, because only
-    /// the full screen offers what to do next.
+    /// Tells the no-answer screen's model when that screen shows and goes. A call that was small
+    /// opens full when it ends unanswered (`CallPresentation.after`), so the person keeps what to do next.
     private func followNoAnswer(_ session: CallSession?) {
         guard let session, session.offersFollowUp else {
             followUp.end()
@@ -210,12 +211,6 @@ final class CallOverlayModel {
         guard followUp.callID != session.id else { return }
         followUp.partnerUserID = participants.partnerUserID
         followUp.begin(callID: session.id)
-        guard presentation == .small else { return }
-        Task { [weak self] in
-            try? await Task.sleep(for: CallEngine.endedLinger)
-            guard let self, center.session?.id == session.id, presentation == .small else { return }
-            center.engine.dismissEnded()
-        }
     }
 
     var layer: Layer {
@@ -274,9 +269,10 @@ final class CallOverlayModel {
     }
 
     /// Shrinks the call to its bubble, or to the ring pill while the partner's call rings in the
-    /// app. The no-answer screen closes instead, since a swipe down is how the person leaves it.
+    /// app. An ended screen that stays, such as no answer, closes instead, since a swipe down is how the
+    /// person leaves it.
     func minimize() {
-        if center.session?.offersFollowUp == true {
+        if center.session?.holdsEndedScreen == true {
             // A recording there stays until its own buttons end it.
             if !followUp.isBusy { center.engine.dismissEnded() }
             return
@@ -497,7 +493,7 @@ extension CallOverlayModel {
     /// that was held for it after the ring stopped.
     func setWritingReply(_ isWriting: Bool) {
         isWritingReply = isWriting
-        if !isWriting, let session = center.session, session.isEnded, !session.offersFollowUp {
+        if !isWriting, let session = center.session, session.isEnded, !session.holdsEndedScreen {
             // In a moment, so a message that is being sent closes the screen itself. A newer
             // call's screen stays.
             Task { [center] in
