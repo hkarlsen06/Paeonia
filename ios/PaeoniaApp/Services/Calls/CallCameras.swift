@@ -408,7 +408,9 @@ extension CallCameras {
     /// starts alone, also when it already served as the main camera alone, and a camera alone stops, so the
     /// person's camera turns off. A camera the plan holds paused waits for its resume, which watches it again.
     private func failed(_ lane: CallCameraLane, start: Int?) {
-        guard let wanted = plan.wanted[lane], start == nil || hardware.run(of: lane)?.start == start else { return }
+        guard start == nil || hardware.run(of: lane)?.start == start else { return }
+        // A camera paused before its start failed has nothing to resume, and the plan starts it again when it wants it.
+        guard let wanted = plan.wanted[lane] else { return stop(lane) }
         let setup = if case let .running(capture) = lanes[lane].capture { capture.setup } else { wanted.setup }
         switch setup {
         case .pair:

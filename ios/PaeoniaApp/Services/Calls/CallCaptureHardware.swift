@@ -84,11 +84,10 @@ final class CallLiveCapture: CallCaptureHardware {
         nonisolated(unsafe) let faceCamera = capture.lens == .front ? device : nil
         let faceRun = faceCamera == nil ? nil : CallFaceCamera.shared.begin()
         let start = frames.bind(
-            source: sources[lane], lens: capture.lens, device: device, session: capturer.captureSession,
+            source: sources[lane], lens: capture.lens, device: device, session: capturer.captureSession, rate: fps,
             onFirstFrame: firstFrame
         )
         nonisolated(unsafe) let (starting, camera, cameraFormat) = (capturer, device, format)
-        let frameRate = CallCameras.frameRate(fps, in: format)
         let lens = capture.lens
         // A start with the sensor still cropped ends the app (`CallFrameShape.uncrop`), so a crop that won't go
         // fails the start instead. The capturer queues its start as a block of its own, so a stop or a crop asked
@@ -100,12 +99,12 @@ final class CallLiveCapture: CallCaptureHardware {
             guard CallFrameShape.uncrop(camera) else {
                 return Self.keptCrop(lens, start, ended)
             }
-            frames.withRun { run in
+            frames.withRunAndRate { run, rate in
                 guard run.start == start else { return }
                 starting.startCapture(
                 with: camera,
                 format: cameraFormat,
-                fps: frameRate,
+                fps: CallCameras.frameRate(rate, in: cameraFormat),
                 completionHandler: { @Sendable error in
                     let took = CallCameraTrace.milliseconds(CACurrentMediaTime() - askedAt)
                     CallCameraTrace.note("the \(lens) camera's capture session started \(took) after it was asked")
