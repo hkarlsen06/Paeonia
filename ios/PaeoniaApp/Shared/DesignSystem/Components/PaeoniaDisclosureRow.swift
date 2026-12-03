@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A tappable destination row inside a `PaeoniaCard`: leading icon, title with
 /// an optional supporting message, and a trailing affordance — a chevron for
-/// in-app destinations or an outward arrow for links that leave the app.
+/// in-app destinations, an outward arrow for links that leave the app, or none for an action.
 /// Wrap it in the presenting `Button`/`NavigationLink` with `.plain` style.
 struct PaeoniaDisclosureRow: View {
     enum Accessory {
@@ -23,7 +23,7 @@ struct PaeoniaDisclosureRow: View {
     var message: LocalizedStringResource?
     let systemImage: String
     var iconTint: Color = .paeoniaAccentPrimary
-    var accessory: Accessory = .navigation
+    var accessory: Accessory? = .navigation
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
@@ -47,10 +47,12 @@ struct PaeoniaDisclosureRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            Image(systemName: accessory.systemImage)
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextTertiary)
-                .accessibilityHidden(true)
+            if let accessory {
+                Image(systemName: accessory.systemImage)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextTertiary)
+                    .accessibilityHidden(true)
+            }
         }
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, message == nil ? 0 : PaeoniaSpacing.space16)

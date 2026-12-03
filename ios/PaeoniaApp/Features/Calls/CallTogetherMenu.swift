@@ -45,12 +45,14 @@ extension View {
     /// the games or the memories in the app, because the call's window has no app environment. Today's
     /// question, the drawing and the games tell the partner at once. A round's question or a memory
     /// tells them as it opens in the app (`CallTogetherSharing`).
-    func callTogetherMenu(
-        isShown: Binding<Bool>, engine: any CallEngineActions, isUnderWay: Bool, partnerName: String,
-        open: @escaping (PresenceDestination) -> Void
+    /// The cards stand upright to the person on a phone held as `turn`, as the rest of the call does.
+    func callTogetherMenu( // swiftlint:disable:this function_parameter_count
+        isShown: Binding<Bool>, engine: any CallEngineActions, isUnderWay: Bool, turn: CallTurn,
+        partnerName: String, open: @escaping (PresenceDestination) -> Void
     ) -> some View {
         modifier(CallTogetherPresenter(
-            isShown: isShown, engine: engine, isUnderWay: isUnderWay, partnerName: partnerName, open: open))
+            isShown: isShown, engine: engine, isUnderWay: isUnderWay, turn: turn, partnerName: partnerName,
+            open: open))
     }
 }
 
@@ -58,6 +60,7 @@ private struct CallTogetherPresenter: ViewModifier {
     @Binding var isShown: Bool
     let engine: any CallEngineActions
     let isUnderWay: Bool
+    let turn: CallTurn
     let partnerName: String
     let open: (PresenceDestination) -> Void
 
@@ -67,7 +70,7 @@ private struct CallTogetherPresenter: ViewModifier {
         content
             .overlay {
                 if isShown {
-                    CallTogetherMenu(isUnderWay: isUnderWay) { choice in
+                    CallTogetherMenu(isUnderWay: isUnderWay, turn: turn) { choice in
                         isShown = false
                         if let choice { run(choice) }
                     }
@@ -102,8 +105,11 @@ private struct CallTogetherPresenter: ViewModifier {
 /// The cards of Together: things to do with the partner during the call. The bottom card rises first
 /// and the title last. Closing drops them all at once, then `close` runs with the card picked, or nil.
 /// The cards stay off until the call is under way, because nothing reaches the partner before that.
+/// On a phone held on its side the whole menu turns to stand upright to the person, and it scrolls
+/// where large text makes the cards taller than the screen.
 private struct CallTogetherMenu: View {
     let isUnderWay: Bool
+    let turn: CallTurn
     let close: (CallTogetherChoice?) -> Void
 
     @State private var isOpen = false
@@ -117,42 +123,83 @@ private struct CallTogetherMenu: View {
     private static let closeDuration: Double = 0.16
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            // Darker toward the bottom, so the call's buttons under the cards don't show between them.
-            LinearGradient(
-                colors: [.black.opacity(0.3), .black.opacity(0.55), .black.opacity(0.85)],
-                startPoint: .top, endPoint: .bottom
-            )
-                .opacity(isOpen ? 1 : 0)
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture { finish(nil) }
-                .animation(.easeOut(duration: PaeoniaMotion.motionDefault), value: isOpen)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-                Text(.callsTogetherTitle)
-                    .font(PaeoniaTypography.title)
-                    .foregroundStyle(.white)
-                    .padding(.leading, PaeoniaSpacing.space4)
-                    .padding(.bottom, PaeoniaSpacing.space4)
-                    .accessibilityAddTraits(.isHeader)
-                    .modifier(Rising(isOpen: isOpen, rise: rise, animation: animation(rank: Self.choices.count)))
-                ForEach(Array(Self.choices.enumerated()), id: \.element) { index, choice in
-                    card(choice)
-                        .modifier(Rising(
-                            isOpen: isOpen, rise: rise,
-                            animation: animation(rank: Self.choices.count - 1 - index)))
-                }
-            }
-            .paeoniaReadableWidth()
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
-            .padding(.bottom, PaeoniaSpacing.space16)
+        GeometryReader { proxy in
+            let insets = proxy.safeAreaInsets
+            let screen = CGSize(
+                width: proxy.size.width + insets.leading + insets.trailing,
+                height: proxy.size.height + insets.top + insets.bottom)
+            let seen = turn.asSeen(screen)
+            menu(seen: seen, margins: margins(turned: turn.isSideways, insets: insets))
+                .rotationEffect(turn.angle)
+                .frame(width: screen.width, height: screen.height)
+                .offset(x: -insets.leading, y: -insets.top)
         }
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { finish(nil) }
         .onAppear { isOpen = true }
+    }
+
+    /// The dimmed call and the cards, `seen` big as the person sees the screen.
+    private func menu(seen: CGSize, margins: EdgeInsets) -> some View {
+        ZStack {
+            // Darker toward the bottom, so the call's buttons under the cards don't show between them.
+            LinearGradient(
+                colors: [.black.opacity(0.3), .black.opacity(0.55), .black.opacity(0.85)],
+                startPoint: .top, endPoint: .bottom
+            )
+                .opacity(isOpen ? 1 : 0)
+                .animation(.easeOut(duration: PaeoniaMotion.motionDefault), value: isOpen)
+                .accessibilityHidden(true)
+            ScrollView {
+                cards
+                    .padding(margins)
+                    .frame(width: seen.width, alignment: .bottom)
+                    .frame(minHeight: seen.height, alignment: .bottom)
+                    .background {
+                        // A tap beside the cards closes the menu. VoiceOver closes it with escape.
+                        Color.clear
+                            .contentShape(Rectangle())
+                            .onTapGesture { finish(nil) }
+                            .accessibilityHidden(true)
+                    }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .defaultScrollAnchor(.bottom)
+            // The cards rise from below the bottom edge.
+            .scrollClipDisabled()
+        }
+        .frame(width: seen.width, height: seen.height)
+    }
+
+    private var cards: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+            Text(.callsTogetherTitle)
+                .font(PaeoniaTypography.title)
+                .foregroundStyle(.white)
+                .padding(.leading, PaeoniaSpacing.space4)
+                .padding(.bottom, PaeoniaSpacing.space4)
+                .accessibilityAddTraits(.isHeader)
+                .modifier(Rising(isOpen: isOpen, rise: rise, animation: animation(rank: Self.choices.count)))
+            ForEach(Array(Self.choices.enumerated()), id: \.element) { index, choice in
+                card(choice)
+                    .modifier(Rising(
+                        isOpen: isOpen, rise: rise,
+                        animation: animation(rank: Self.choices.count - 1 - index)))
+            }
+        }
+        .paeoniaReadableWidth()
+        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.bottom, PaeoniaSpacing.space16)
+    }
+
+    /// The safe area as the person sees it. Turned, the island or notch is on a side as seen and the home
+    /// indicator on another, so every side keeps the largest inset.
+    private func margins(turned: Bool, insets: EdgeInsets) -> EdgeInsets {
+        guard turned else { return insets }
+        let largest = max(insets.top, insets.bottom, insets.leading, insets.trailing)
+        return EdgeInsets(top: largest, leading: largest, bottom: largest, trailing: largest)
     }
 
     private var rise: CGFloat {
@@ -168,7 +215,10 @@ private struct CallTogetherMenu: View {
 
     private func card(_ choice: CallTogetherChoice) -> some View {
         Button { finish(choice) } label: {
-            PaeoniaDisclosureRow(title: choice.title, systemImage: choice.systemImage)
+            // Only a heart is sent here. Every other card opens a screen, so it has the chevron.
+            PaeoniaDisclosureRow(
+                title: choice.title, systemImage: choice.systemImage,
+                accessory: choice == .heart ? nil : .navigation)
                 .background { glass }
                 .contentShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
         }

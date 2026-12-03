@@ -351,7 +351,7 @@ struct CallScreen: View {
                     .accessibilityLabel(Text(verbatim: chrome.marker))
             }
         }
-        .callTogetherMenu(isShown: $isTogetherShown, engine: center.engine, isUnderWay: isUnderWay,
+        .callTogetherMenu(isShown: $isTogetherShown, engine: center.engine, isUnderWay: isUnderWay, turn: turn,
                            partnerName: participants.partnerName, open: openCallout)
         .accessibilityAction(.escape) { shrink() }
         .modifier(CallReplyWriter(
