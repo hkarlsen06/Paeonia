@@ -28,7 +28,7 @@ final class RestoreRelationshipJourneyUITests: XCTestCase {
         // The couple came back: the celebration plays once more, as a reunion.
         let pickUp = app.buttons["pairingCelebration.continue"]
         XCTAssertTrue(pickUp.waitForExistence(timeout: 10))
-        XCTAssertEqual(pickUp.label, "Pick up where you left off")
+        XCTAssertEqual(pickUp.label, "Continue")
         XCTAssertFalse(bringBack.exists)
         // The button turns on once the intro has played.
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: pickUp)
