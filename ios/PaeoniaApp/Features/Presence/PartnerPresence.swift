@@ -161,10 +161,16 @@ nonisolated struct CallTogetherNotice: Equatable, Sendable {
         }
     }
 
-    /// This person is in the live round the invite is about, however they got there, so it is done.
+    /// This person is already where the partner went, however they got there, so it is done: today's
+    /// question, the same topic, memory or round's topic, the drawing, or Games or a game.
     func isDone(at place: AppPlace) -> Bool {
-        guard case let .round(invited) = together, case let .round(here) = place else { return false }
-        return invited.topicKey == here.topicKey
+        switch (together, place) {
+        case (.question, .todaysQuestion), (.drawing, .drawing), (.games, .tab(.games)), (.games, .game): true
+        case let (.topic(key), .topic(here)): key == here
+        case let (.memory(id), .memory(here)): id == here
+        case let (.round(invited), .round(here)): invited.topicKey == here.topicKey
+        default: false
+        }
     }
 }
 
