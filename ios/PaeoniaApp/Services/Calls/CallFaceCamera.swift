@@ -48,6 +48,11 @@ nonisolated final class CallFaceCamera: NSObject, AVCaptureMetadataOutputObjects
         }
     }
 
+    /// A front camera start is under way or running.
+    var isLive: Bool {
+        runs.withLock { $0.live != nil }
+    }
+
     /// The front camera stopped: no report from before counts any more.
     func stop() {
         runs.withLock { $0.live = nil }

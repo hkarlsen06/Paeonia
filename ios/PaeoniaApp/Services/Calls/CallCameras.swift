@@ -350,7 +350,10 @@ extension CallCameras {
     /// 99 ms, and it runs on LiveKit's capture session queue, never between the steps of a start, which sets
     /// the output to the format's whole size (`CallFrameShape.uncrop`).
     private func reshape(_ device: AVCaptureDevice) {
-        guard let (aspectRatio, sideways) = frontShape else { return }
+        // A start still on its way would run after this crop and throw on it, and its end crops anyway.
+        let lane = lanes.firstLane { $0.device === device }
+        guard let (aspectRatio, sideways) = frontShape, let lane, hardware.run(of: lane)?.hasStartEnded == true
+        else { return }
         let ratio = CallFrameShape.ratio(
             nearest: aspectRatio, sideways: sideways, in: device.activeFormat.supportedDynamicAspectRatios)
         CallFrameShape.asked.withLock { $0 = ratio.flatMap(CallFrameShape.sensorAspectRatio) }

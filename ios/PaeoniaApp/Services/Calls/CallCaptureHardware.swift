@@ -91,12 +91,18 @@ final class CallLiveCapture: CallCaptureHardware {
         let frameRate = CallCameras.frameRate(fps, in: format)
         let lens = capture.lens
         // A start with the sensor still cropped ends the app (`CallFrameShape.uncrop`), so a crop that won't go
-        // fails the start instead.
+        // fails the start instead. The capturer queues its start as a block of its own, so a stop or a crop asked
+        // meanwhile would run first: a stop since leaves this start undone, the check and the start's block are
+        // queued under the run's lock that a stop takes too, and a crop waits for the start to end
+        // (`CallCameras.reshape`).
         LKRTCDispatcher.dispatchAsync(on: .typeCaptureSession) { @Sendable in
+            guard frames.withRun({ $0.start == start }) else { return }
             guard CallFrameShape.uncrop(camera) else {
                 return Self.keptCrop(lens, start, frames, ended)
             }
-            starting.startCapture(
+            frames.withRun { run in
+                guard run.start == start else { return }
+                starting.startCapture(
                 with: camera,
                 format: cameraFormat,
                 fps: frameRate,
@@ -113,7 +119,8 @@ final class CallLiveCapture: CallCaptureHardware {
                         MainActor.assumeIsolated { ended(start, failed) }
                     }
                 }
-            )
+                )
+            }
         }
         return (start, device)
     }

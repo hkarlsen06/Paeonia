@@ -19,8 +19,9 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
     private static let loggedGap: CFTimeInterval = 0.1
     /// The size of the last frame, to log when the square front camera's crop changes it (`CallFrameShape`).
     private var lastSize: (width: Int32, height: Int32)?
-    /// Since when the front camera's frames have had another shape than its crop asks (`CallFrameShape.asked`).
-    private var cropMissedSince: CFTimeInterval?
+    /// Since when the front camera's frames have had another shape than its crop asks (`CallFrameShape.asked`), and
+    /// that shape.
+    private var cropMissed: (since: CFTimeInterval, asked: CGFloat)?
 
     /// Starts the lane on `source`. Returns the start, which `onFirstFrame` hears of by its
     /// generation (`CallLaneRun`).
@@ -36,6 +37,7 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
             self.onFirstFrame = onFirstFrame
             lastFrameAt = nil
             lastSize = nil
+            cropMissed = nil
             return run.started()
         }
     }
@@ -115,16 +117,18 @@ nonisolated final class CallCameraFrames: NSObject, LKRTCVideoCapturerDelegate, 
     /// A front frame from before its crop landed, such as just after a turn or a start, waits for the crop, at
     /// most `CallFrameShape.cropWait`, so the partner never lays out for a shape that is gone 100 ms later.
     private func isInAskedShape(_ size: (width: Int32, height: Int32), at now: CFTimeInterval) -> Bool {
-        guard let asked = CallFrameShape.asked.withLock({ $0 }), size.height > 0 else { return true }
-        let isInShape = abs(CGFloat(size.width) / CGFloat(size.height) - asked) < 0.01
+        let asked = CallFrameShape.asked.withLock { $0 }
         return lock.withLock {
-            if isInShape {
-                cropMissedSince = nil
+            guard let asked, size.height > 0,
+                  abs(CGFloat(size.width) / CGFloat(size.height) - asked) >= 0.01
+            else {
+                cropMissed = nil
                 return true
             }
-            let since = cropMissedSince ?? now
-            cropMissedSince = since
-            return now - since >= CallFrameShape.cropWait
+            if cropMissed?.asked != asked {
+                cropMissed = (now, asked)
+            }
+            return now - (cropMissed?.since ?? now) >= CallFrameShape.cropWait
         }
     }
 }

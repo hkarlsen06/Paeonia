@@ -163,6 +163,9 @@ final class CallHoldSensor {
     /// The call's media session hears each change to `heldSideways`, to tell the partner and to
     /// reshape its cameras.
     @ObservationIgnored var onSidewaysChange: ((CallHeldSideways) -> Void)?
+    /// Each change to `screenHold`, which a shared screen that stays still must tell the partner itself.
+    @ObservationIgnored var onScreenHoldChange: (() -> Void)?
+    @ObservationIgnored private var toldScreenHold = (hold: CallHold.portrait, isFaces: false)
 
     private nonisolated static let state = State()
     @ObservationIgnored private var users: Set<User> = []
@@ -197,6 +200,7 @@ final class CallHoldSensor {
 
     func stopFollowing() {
         onSidewaysChange = nil
+        onScreenHoldChange = nil
         setUsed(false, by: .session)
     }
 
@@ -209,10 +213,21 @@ final class CallHoldSensor {
 
     /// The front camera stopped, which loses the face as looking away does: the face's turn stays until gravity holds
     /// the phone another way for a second (`CallFaceHold.tick`). A restart, such as a flip to both cameras, takes
-    /// about a second, and dropping the turn meanwhile turned a person lying down to gravity and back.
+    /// about a second, and dropping the turn meanwhile turned a person lying down to gravity and back. A camera that
+    /// stays off can't see the face again, and with no button a person who then sat up stayed turned, so the turn
+    /// goes to gravity once the camera has stayed off for `faceRestartWait`.
     func faceCameraStopped() {
         face.lose()
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.faceRestartWait)
+            guard let self, !CallFaceCamera.shared.isLive else { return }
+            let before = face.hold
+            face.reset()
+            if face.hold != before { faceHoldChanged(from: before) }
+        }
     }
+
+    private static let faceRestartWait = Duration.seconds(3)
 
     private func faceHoldChanged(from before: CallHold?) {
         CallStatsLog.note(
@@ -309,6 +324,11 @@ final class CallHoldSensor {
         let worldHold = followsGravity ? gravity.hold ?? systemHold : systemHold
         let hold = face.hold ?? worldHold
         Self.state.setHold(hold, world: worldHold, isFaces: face.hold != nil)
+        let screenHold = Self.screenHold
+        if screenHold != toldScreenHold {
+            toldScreenHold = screenHold
+            onScreenHoldChange?()
+        }
         let sideways = users.isEmpty
             ? CallHeldSideways() : CallHeldSideways(person: hold.isSideways, world: worldHold.isSideways)
         if sideways != heldSideways {

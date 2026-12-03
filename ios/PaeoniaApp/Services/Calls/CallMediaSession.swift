@@ -210,6 +210,7 @@ final class CallMediaSession {
         cameras.onChange = { [weak self] in self?.reportCameras() }
         cameras.onPairTriesChange = { [weak self] in self?.applyVideo() }
         CallHoldSensor.shared.follow { [weak self] in self?.heldChanged($0) }
+        CallHoldSensor.shared.onScreenHoldChange = { [weak self] in self?.screen.holdChanged() }
         watchScreen()
         applyVideo()
         relay.onSignal = { continuation.yield(.signal($0, devicesVersion: $1)) }
@@ -748,7 +749,6 @@ extension CallMediaSession {
         self.held = held
         turnedChanged()
         shapeFrontCamera()
-        screen.holdChanged()
     }
 
     /// The main camera's hold changed, which the partner's screen shapes its strip by
