@@ -130,7 +130,10 @@ final class CallOverlayModel {
     private(set) var lastSession: CallSession?
     /// Opened by a `paeonia://call` deep link while no call runs, waiting for the person's tap.
     private(set) var readyToCall: CallReadyPrompt? {
-        didSet { followCallScreen() }
+        didSet {
+            followCallScreen()
+            followCallOverlayVisibility()
+        }
     }
     /// The no-answer screen's recorder and the partner's reply.
     let followUp: CallFollowUpModel
@@ -170,6 +173,8 @@ final class CallOverlayModel {
     /// Hears `coversApp` change in the same change, before any view draws it.
     @ObservationIgnored var coversAppDidChange: ((Bool) -> Void)?
     @ObservationIgnored private var coverTask: Task<Void, Never>?
+    /// Waits for the call UI to finish leaving before clearing `CallCenter.isOverlayShowingCall`.
+    @ObservationIgnored private var overlayLeaveTask: Task<Void, Never>?
     /// A finger is on the window. On the full screen it may drag the screen down over the app.
     @ObservationIgnored private var isTouched = false
     /// The layer the window drew before, so the call screen and the ring pill can tell a morph
@@ -194,12 +199,16 @@ final class CallOverlayModel {
         center.showsPartnerScreen = { [weak self] in self?.showsPartnerScreen ?? false }
         if center.session != lastSession { sessionChanged(from: lastSession, to: center.session) }
         followNoAnswer(center.session)
+        followCallOverlayVisibility()
     }
 
     /// Each new call starts over with its videos in their first order.
     private func sessionChanged(from old: CallSession?, to new: CallSession?) {
         followNoAnswer(new)
-        defer { followCallScreen() }
+        defer {
+            followCallScreen()
+            followCallOverlayVisibility()
+        }
         guard let new else { return }
         lastSession = new
         if !new.isEnded { readyToCall = nil }
@@ -451,6 +460,36 @@ extension CallOverlayModel {
             guard let self, !Task.isCancelled else { return }
             coverTask = nil
             coversApp = true
+        }
+    }
+
+    /// Stops waiting on the overlay's transitions when the host leaves the hierarchy.
+    func stopFollowingCalls() {
+        readyToCall = nil
+        coverTask?.cancel()
+        coverTask = nil
+        overlayLeaveTask?.cancel()
+        overlayLeaveTask = nil
+        if center.isOverlayShowingCall { center.isOverlayShowingCall = false }
+    }
+
+    /// Keeps `CallCenter.isOverlayShowingCall` true while a call or the ready-to-call screen is up,
+    /// and for `layerSettles` after both clear while the call UI animates off screen.
+    fileprivate func followCallOverlayVisibility() {
+        if center.session != nil || readyToCall != nil {
+            overlayLeaveTask?.cancel()
+            overlayLeaveTask = nil
+            if !center.isOverlayShowingCall { center.isOverlayShowingCall = true }
+            return
+        }
+        guard center.isOverlayShowingCall, overlayLeaveTask == nil else { return }
+        overlayLeaveTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.layerSettles)
+            guard let self, !Task.isCancelled else { return }
+            overlayLeaveTask = nil
+            if center.session == nil, readyToCall == nil {
+                center.isOverlayShowingCall = false
+            }
         }
     }
 }

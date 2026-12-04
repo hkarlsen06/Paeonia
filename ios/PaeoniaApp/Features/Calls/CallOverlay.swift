@@ -143,7 +143,7 @@ private struct CallOverlayHost: ViewModifier {
             .onDisappear {
                 window.remove()
                 starter.cancelRequest()
-                model.dismissReadyToCall()
+                model.stopFollowingCalls()
             }
             .task { center.engine.refreshCallContext() }
     }

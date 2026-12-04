@@ -27,6 +27,11 @@ extension MainTabView {
             userID: identity.currentUserID,
             isScreenBusy: scenePhase != .active
                 || !launchIntroComplete
+                || AppLockModel.shared.isCovering
+                || callCenter?.isShowingCallUI == true
+                || PartnerContact.shared.offerIsDue
+                || rootCoversHome
+                || models.mail.presentation != nil
                 || isModalOpen
                 || visibleChatSubject != nil
                 || openGameKind != nil
@@ -47,8 +52,9 @@ extension MainTabView {
     /// Shows the moment a free save brought the streak back, the milestone moment when
     /// the streak reaches a milestone, or else the day's moment once both partners have
     /// shown up today, if this phone has not celebrated it. One of them shows per day.
-    /// Waits while the app is in the background, the launch intro is playing, or a
-    /// sheet, chat, game or drawing is in front, so it never covers what the person is doing.
+    /// Waits while the app is in the background or locked, the launch intro is playing,
+    /// a call UI is on screen or leaving, or a sheet, chat, game or drawing is in front,
+    /// so it never covers what the person is doing or plays under a call.
     private func celebrateStreakMilestoneIfDue() {
         let check = streakMilestoneCheck
         let streak = dailyChallengeViewModel.streak

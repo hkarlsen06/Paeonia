@@ -149,6 +149,10 @@ final class CallCenter {
         self.session = session
     }
 
+    /// True while the call overlay shows a call, the ready-to-call screen, or is still animating
+    /// the call UI away after `session` cleared. `CallOverlayModel` updates it.
+    var isOverlayShowingCall = false
+
     /// True while a call rings out, connects or runs, so a second call cannot start.
     var isInCall: Bool {
         guard let session else {
@@ -158,6 +162,13 @@ final class CallCenter {
             return false
         }
         return true
+    }
+
+    /// True while a call runs, its ended screen lingers, the ready-to-call screen is up, or the
+    /// call UI is still leaving. Moments that open by themselves wait until this is false, so they
+    /// never play under the call UI.
+    var isShowingCallUI: Bool {
+        session != nil || isOverlayShowingCall
     }
 
     /// Video or a shared screen is watched without touching the phone, so it must not dim. A lit
