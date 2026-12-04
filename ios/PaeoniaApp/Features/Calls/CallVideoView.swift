@@ -31,15 +31,41 @@ struct CallVideoView: UIViewRepresentable {
 struct CallStageVideoView: UIViewRepresentable {
     let engine: any CallEngineActions
     let video: CallStageVideo
+    var mirrorsCamera = true
 
     func makeUIView(context _: Context) -> UIView {
-        CallVideoView.configured(engine.makeVideoView(video))
+        let view = CallVideoView.configured(engine.makeVideoView(video))
+        (view as? CallVideoLayerView)?.allowsMirroring = mirrorsCamera
+        return view
     }
 
-    func updateUIView(_: UIView, context _: Context) {}
+    func updateUIView(_ view: UIView, context _: Context) {
+        (view as? CallVideoLayerView)?.allowsMirroring = mirrorsCamera
+    }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView _: UIView, context _: Context) -> CGSize? {
         proposal.replacingUnspecifiedDimensions()
+    }
+}
+
+struct CallPartnerFramingReport: ViewModifier {
+    let engine: any CallEngineActions
+    let callID: UUID
+    let surface: CallVideoSurface
+    let framing: CallCameraFraming?
+
+    private struct Report: Equatable {
+        let callID: UUID
+        let framing: CallCameraFraming?
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .task(id: Report(callID: callID, framing: framing)) {
+                guard (try? await Task.sleep(for: .milliseconds(180))) != nil else { return }
+                engine.setPartnerFraming(framing, from: surface, in: callID)
+            }
+            .onDisappear { engine.setPartnerFraming(nil, from: surface, in: callID) }
     }
 }
 

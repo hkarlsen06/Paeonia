@@ -11,6 +11,7 @@ struct CallBubble: View {
     let participants: DailyChallengeParticipants
     /// How much bigger or smaller than `videoSize(for:)` the video shows.
     var videoScale: CGFloat = 1
+    var isTucked = false
     /// VoiceOver's swipe up or down makes the video bigger or smaller.
     var resizeVideo: (AccessibilityAdjustmentDirection) -> Void = { _ in }
     /// Pushes the bubble into the side of the screen.
@@ -136,5 +137,8 @@ struct CallBubble: View {
             .accessibilityAddTraits(.isButton)
             .accessibilityAdjustableAction(resizeVideo)
             .accessibilityIdentifier("calls.bubble")
+            .modifier(CallPartnerFramingReport(
+                engine: center.engine, callID: session.id, surface: .bubble,
+                framing: isTucked ? nil : CallCameraFraming(lane: session.partnerMainLane, size: size)))
     }
 }

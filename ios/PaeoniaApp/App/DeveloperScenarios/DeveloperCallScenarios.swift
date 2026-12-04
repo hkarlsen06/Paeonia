@@ -106,6 +106,7 @@
       $0.camera.isOn = true
       $0.partnerCameras = .oneCamera(.on)
       $0.partnerPictures.first.aspectRatio = 9.0 / 16
+      $0.viewfinderFraming = CallCameraFraming(lane: .first, size: CGSize(width: 402, height: 874))
     }
     static let callVideoOwnCamera = screen(
       "call-video-own-camera", "Call · your camera only", "Your camera on, Robin's off",
@@ -729,6 +730,7 @@
     func setPictureInPicturePresence(_: CallPictureInPicturePresence) {}
 
     func setCamerasShown(_: CallCamerasShown) {}
+    func setPartnerFraming(_: CallCameraFraming?, from _: CallVideoSurface, in _: UUID) {}
   }
 
   /// The full call screen over a plain background. A ringing call plays the ringback, or the ring

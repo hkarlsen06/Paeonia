@@ -39,14 +39,22 @@ final class CallPartnerCamerasView: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let cells = arrangement.cells(in: bounds, role: .preview, insetEdge: .leading) {
-            Self.ratio(of: $0, shapes: self.shapes)
-        }
-        for cell in cells {
+        for cell in cells(in: bounds) {
             guard case let .partner(lane) = cell.video else { continue }
             pictures[lane].frame = cell.frame
             pictures[lane].layer.cornerRadius = cell.cornerRadius
             pictures[lane].layer.cornerCurve = .continuous
+        }
+    }
+
+    func framing(in bounds: CGRect) -> CallCameraFraming? {
+        let cells = cells(in: bounds)
+        return CallCameraFraming(CallByLane { lane in cells.first { $0.video == .partner(lane) }?.frame })
+    }
+
+    private func cells(in bounds: CGRect) -> [CallTileArrangement.Cell] {
+        arrangement.cells(in: bounds, role: .preview, insetEdge: .leading) {
+            Self.ratio(of: $0, shapes: self.shapes)
         }
     }
 }

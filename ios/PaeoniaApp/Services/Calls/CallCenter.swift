@@ -27,6 +27,7 @@ protocol CallEngineActions: AnyObject {
     /// (`CallScreenShapes`), which the partner's cameras take. The call screen says them whenever its layout
     /// changes.
     func setScreenShapes(_ shapes: CallScreenShapes)
+    func setPartnerFraming(_ framing: CallCameraFraming?, from surface: CallVideoSurface, in callID: UUID)
     /// With both cameras running, makes the small one the main one and the main one the small one.
     func swapCameras()
     /// Shows the system's screen sharing picker. Sharing starts once the person chooses there, and

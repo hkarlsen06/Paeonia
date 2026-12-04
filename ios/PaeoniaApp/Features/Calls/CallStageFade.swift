@@ -9,6 +9,7 @@ nonisolated struct CallStageCameras: Equatable, Sendable {
     /// Each camera picture's shape as its latest frame has it, nil before its first.
     var localShapes: CallByLane<CGFloat?>
     var partnerShapes: CallByLane<CGFloat?>
+    var viewfinderFraming: CallCameraFraming?
 
     /// Which phone's two cameras the stage draws. A change slides a second camera in or out
     /// (`CallTileSlide`).
@@ -41,11 +42,13 @@ nonisolated struct CallStageCameras: Equatable, Sendable {
         partner = session.partnerCameras
         localShapes = session.localAspectRatios
         partnerShapes = session.partnerPictures.map(\.aspectRatio)
+        viewfinderFraming = session.viewfinderFraming
     }
 
     /// Whether a picture changes shape, such as when a phone turns.
     func changesShape(to new: Self) -> Bool {
-        Self.differ(localShapes, new.localShapes) || Self.differ(partnerShapes, new.partnerShapes)
+        viewfinderFraming != new.viewfinderFraming
+            || Self.differ(localShapes, new.localShapes) || Self.differ(partnerShapes, new.partnerShapes)
     }
 
     private static func differ(_ old: CallByLane<CGFloat?>, _ new: CallByLane<CGFloat?>) -> Bool {
@@ -90,6 +93,7 @@ final class CallStageFade {
         if drawn.changesPartner(to: new) { shown.partnerCameras = drawn.partner }
         if drawn.changesShape(to: new) {
             shown.localAspectRatios = drawn.localShapes
+            shown.viewfinderFraming = drawn.viewfinderFraming
             for lane in CallCameraLane.allCases {
                 shown.partnerPictures[lane].aspectRatio = drawn.partnerShapes[lane]
             }

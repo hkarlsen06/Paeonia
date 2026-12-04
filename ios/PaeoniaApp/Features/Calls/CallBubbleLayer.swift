@@ -77,7 +77,7 @@ struct CallBubbleLayer: View {
         ) { scale, resize, tuck in
             CallBubble(
                 center: model.center, session: session, participants: model.participants,
-                videoScale: scale,
+                videoScale: scale, isTucked: model.bubble.isTucked,
                 resizeVideo: resize, tuck: tuck, open: { model.openFull(showing: .partner) })
         } notices: { below in
             VStack(alignment: model.spot.isLeading ? .leading : .trailing, spacing: PaeoniaSpacing.space8) {

@@ -127,6 +127,25 @@ extension CallEngine: CallEngineActions {
         updatePictureInPicture()
     }
 
+    func setPartnerFraming(_ framing: CallCameraFraming?, from surface: CallVideoSurface, in callID: UUID) {
+        guard center?.session?.id == callID, framingBySurface[surface] != framing else { return }
+        framingBySurface[surface] = framing
+        run?.media?.setFramingForPartner(framingForPartner)
+    }
+
+    var framingForPartner: CallCameraFraming? {
+        CallVideoSurface.allCases.lazy.compactMap { self.framingBySurface[$0] }.first
+    }
+
+    func watchFraming(of media: CallMediaSession, in run: CallRun) {
+        media.onFraming = { [weak self, weak run] framing in
+            guard let self, let run, run === self.run,
+                  center?.session?.viewfinderFraming != framing
+            else { return }
+            center?.session?.viewfinderFraming = framing
+        }
+    }
+
     func swapCameras() {
         guard let run, !run.isFinished else { return }
         changeCamera(in: run) { $0.swapMain() }
@@ -398,6 +417,16 @@ extension CallEngine: CallEngineActions {
         let ratio = size.width / size.height
         if let current, abs(current - ratio) < 0.01 { return nil }
         return ratio
+    }
+
+    func makePictureInPicture() -> CallPictureInPicture {
+        CallPictureInPicture(
+            partner: partnerCameraFeeds, partnerScreen: partnerScreen,
+            framingChanged: { [weak self] framing in
+                guard let self, let callID = center?.session?.id else { return }
+                setPartnerFraming(framing, from: .pictureInPicture, in: callID)
+            },
+            restored: { [weak self] in self?.center?.returnedFromPictureInPicture?($0) })
     }
 
     func updatePictureInPicture() {

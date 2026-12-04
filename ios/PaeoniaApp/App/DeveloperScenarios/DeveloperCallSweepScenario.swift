@@ -111,6 +111,9 @@
         case .bothFront: DeveloperCallFixture.partnerSendsBothCameras(main: .first, &session)
         case .off, .front, .back: session.runDeveloperCameras()
         }
+        if own == .front, partner == .front, hold == .upright {
+          session.viewfinderFraming = CallCameraFraming(lane: .first, size: CGSize(width: 402, height: 874))
+        }
         extra.share(&session)
       }
     }

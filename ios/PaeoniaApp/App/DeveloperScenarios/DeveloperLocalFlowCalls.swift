@@ -265,6 +265,7 @@
     func setPictureInPicturePresence(_: CallPictureInPicturePresence) {}
 
     func setCamerasShown(_: CallCamerasShown) {}
+    func setPartnerFraming(_: CallCameraFraming?, from _: CallVideoSurface, in _: UUID) {}
   }
 
   /// Puts a local flow's call center in the environment. Without one, a call center from outside

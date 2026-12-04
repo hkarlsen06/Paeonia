@@ -141,6 +141,9 @@ struct CallSleepScreen: View {
             CallVideoView(engine: engine, source: .partner)
                 .frame(width: size.width, height: size.height)
                 .frame(width: proxy.size.width, height: proxy.size.height)
+                .modifier(CallPartnerFramingReport(
+                    engine: engine, callID: session.id, surface: .sleep,
+                    framing: CallCameraFraming(lane: session.partnerMainLane, size: size)))
         }
         .overlay { Color.black.opacity(Self.videoDim) }
         .clipShape(ConcentricRectangle(corners: .concentric, isUniform: true))
@@ -236,7 +239,7 @@ struct CallSleepScreen: View {
     /// they sleep. It hides with them, because it would light the room.
     private var ownCamera: some View {
         let size = CallVideoSource.local.previewSize(in: session, sideways: false)
-        return CallVideoView(engine: engine, source: .local)
+        return CallStageVideoView(engine: engine, video: .local(session.shownLocalCameras.main), mirrorsCamera: false)
             .frame(width: size.width, height: size.height)
             .overlay(alignment: .bottomTrailing) {
                 CallFlipButton(hint: session.flipHint) { engine.flipCamera() }

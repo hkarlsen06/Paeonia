@@ -86,9 +86,7 @@ final class CallEngine {
     let localCameraFeeds = CallCameraFeeds()
     let partnerScreen = CallVideoFeed(historySide: CallMotion.longerSide)
     let sounds = CallSoundPlayer()
-    private(set) lazy var pictureInPicture = CallPictureInPicture(
-        partner: partnerCameraFeeds, partnerScreen: partnerScreen,
-        restored: { [weak self] in self?.center?.returnedFromPictureInPicture?($0) })
+    private(set) lazy var pictureInPicture = makePictureInPicture()
     var run: CallRun?
     /// Calls that rang on this phone in this run of the app. The push and the live query can both
     /// announce one call, and only the first counts.
@@ -104,6 +102,8 @@ final class CallEngine {
     var camerasShown = CallCamerasShown.small
     /// This screen's shapes, kept to tell a media session made after the call screen said them.
     var screenShapes = CallScreenShapes.fallback
+    var framingBySurface: [CallVideoSurface: CallCameraFraming] = [:]
+
     /// This person's pair waits on the stage for the partner's `camera` message after giving way
     /// (`CallSession.ownPairGivingWay`): as long as the partner's second camera may take to its first
     /// frame, and a slow round trip through the relay.
@@ -294,6 +294,7 @@ final class CallEngine {
         watchCameras(of: media, in: run)
         measureQuality(of: media, in: run)
         media.setScreenShapes(screenShapes)
+        media.setFramingForPartner(framingForPartner)
         center?.session?.isTurned = CallHoldSensor.shared.heldSideways.of(.front)
         return media
     }
@@ -460,6 +461,7 @@ private extension CallEngine {
             // The main of the partner's two cameras is wide while their phone is on its side.
             updatePictureInPicture()
         }
+        watchFraming(of: media, in: run)
         media.onBothCamerasTaken = { [weak self, weak run] in
             guard let self, let run else { return }
             bothCamerasTaken(in: run)

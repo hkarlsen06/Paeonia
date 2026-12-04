@@ -138,9 +138,12 @@ nonisolated extension CallVideoSource {
     /// The preview's size, upright as the person holds the phone, in the shape of its pictures. Your
     /// own camera is wide while the phone is on its side, because the camera then sends wide pictures.
     func previewSize(in session: CallSession, sideways: Bool) -> CGSize {
-        let ratio = session.arrangement(of: self).previewAspectRatio(sideways: sideways) {
+        let arrangement = session.arrangement(of: self)
+        let framing = self == .local ? session.localViewfinderFraming : nil
+        let frameRatio = arrangement.previewAspectRatio(sideways: sideways) {
             session.layoutAspectRatio(of: $0, sideways: sideways)
         }
+        let ratio = framing.map { $0.size.width / $0.size.height } ?? frameRatio
         return CGSize(width: (Self.previewArea * ratio).squareRoot(), height: (Self.previewArea / ratio).squareRoot())
     }
 }

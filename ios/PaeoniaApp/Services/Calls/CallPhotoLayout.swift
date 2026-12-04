@@ -14,8 +14,9 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
     struct Tile: Equatable, Sendable {
         let video: CallStageVideo
         /// Measured from the canvas's top left, in points.
-        let frame: CGRect
+        var frame: CGRect
         let cornerRadius: CGFloat
+        var mirrorsCamera = true
     }
 
     /// The canvas in points, upright as the person sees it.
@@ -47,7 +48,7 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
                 frame: CGRect(
                     x: tile.center.x - tile.size.width / 2, y: tile.center.y - tile.size.height / 2,
                     width: tile.size.width, height: tile.size.height),
-                cornerRadius: tile.cornerRadius)
+                cornerRadius: tile.cornerRadius, mirrorsCamera: video.source != .local || stage.fills(.local))
         }
         guard !tiles.isEmpty else { return nil }
         self.init(size: size, tiles: Self.lined(tiles, upWith: stage.main, corner: corner))
@@ -73,15 +74,19 @@ nonisolated struct CallPhotoLayout: Equatable, Sendable {
         }
         return tiles.map { tile in
             guard tile.video != .partnerScreen else { return tile }
-            return Tile(
-                video: tile.video, frame: tile.frame.offsetBy(dx: shift.width, dy: shift.height),
-                cornerRadius: tile.cornerRadius)
+            var placed = tile
+            placed.frame = tile.frame.offsetBy(dx: shift.width, dy: shift.height)
+            return placed
         }
     }
 
     init(size: CGSize, tiles: [Tile]) {
         self.size = size
         self.tiles = tiles
+    }
+
+    func mirrorsCamera(_ video: CallStageVideo) -> Bool {
+        tiles.first { $0.video == video }?.mirrorsCamera ?? true
     }
 
     /// The canvas drawn `pixelSize` big, with each tile's `images` filling its place, upright and

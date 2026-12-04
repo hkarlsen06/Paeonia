@@ -72,16 +72,19 @@ final class CallPictureInPicture {
     private var resignObserver: (any NSObjectProtocol)?
     private var activeObserver: (any NSObjectProtocol)?
     private let restoreDelegate: RestoreDelegate
+    private let framingChanged: (CallCameraFraming?) -> Void
 
     /// `restored` runs when the person goes back to the app with Picture in Picture's own button,
     /// with what the window last said in words.
     init(
         partner: CallCameraFeeds, partnerScreen: CallVideoFeed,
+        framingChanged: @escaping (CallCameraFraming?) -> Void,
         restored: @escaping @MainActor (PresenceCallout?) -> Void
     ) {
         let overlay = overlay
         restoreDelegate = RestoreDelegate(callout: { overlay.rootView.callout }, restored: restored)
         self.partner = partner
+        self.framingChanged = framingChanged
         video = CallPictureInPictureVideo(partner: partner, partnerScreen: partnerScreen)
         let overlayView: UIView = overlay.view
         overlayView.backgroundColor = .clear
@@ -98,6 +101,7 @@ final class CallPictureInPicture {
         }
         overlay.didMove(toParent: contentController)
         video.show(shown)
+        watchFraming()
         // The call screen and the bubble swap with animations that end after the last change
         // to window membership, so just before the app leaves, a source that has left the screen
         // is replaced.
@@ -122,7 +126,9 @@ final class CallPictureInPicture {
             }
         }
     }
+}
 
+extension CallPictureInPicture {
     private static func makePauseCover() -> UIVisualEffectView {
         let cover = UIVisualEffectView(effect: UIBlurEffect(style: .systemUltraThinMaterialDark))
         let pause = UIImageView(image: UIImage(
@@ -156,7 +162,21 @@ final class CallPictureInPicture {
         video.show(content)
         pauseCover.isHidden = !isCameraPaused || !content.isCamera
         contentController.preferredContentSize = contentSize
+        reportFraming()
         update()
+    }
+
+    private func reportFraming(active: Bool? = nil) {
+        let active = active ?? (controller?.isPictureInPictureActive == true)
+        framingChanged(active ? video.framing(for: shown, main: partner.mainLane) : nil)
+    }
+
+    private func watchFraming() {
+        video.onLayout = { [weak self] in self?.reportFraming() }
+        restoreDelegate.onActivity = { [weak self] controller, active in
+            guard let self, controller === self.controller else { return }
+            reportFraming(active: active)
+        }
     }
 
     /// The shape of the video shown (`Content.cameraAspectRatio`), or an upright phone's while the photo
@@ -226,6 +246,7 @@ final class CallPictureInPicture {
             // the window cannot animate back into the app. Releasing the controller stops it
             // there too, and `update()` makes a new one once Picture in Picture may start again.
             controller = nil
+            reportFraming(active: false)
         }
         isEnabled = enabled
         update()
@@ -327,6 +348,7 @@ final class CallPictureInPicture {
         private var opensOnStop: (@MainActor () -> Void)?
         /// The app closes the window because the person came back some other way.
         var isStoppedByApp = false
+        var onActivity: ((AVPictureInPictureController, Bool) -> Void)?
 
         init(
             callout: @escaping @MainActor () -> PresenceCallout?,
@@ -348,8 +370,13 @@ final class CallPictureInPicture {
             completionHandler(true)
         }
 
-        func pictureInPictureControllerDidStopPictureInPicture(_: AVPictureInPictureController) {
+        func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
+            MainActor.assumeIsolated { onActivity?(controller, true) }
+        }
+
+        func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
             MainActor.assumeIsolated {
+                onActivity?(controller, false)
                 let open = opensOnStop
                 opensOnStop = nil
                 isStoppedByApp = false
@@ -367,6 +394,7 @@ private final class CallPictureInPictureVideo: UIView {
     private let cameras: CallPartnerCamerasView
     private let screen: UIView
     private var shown: UIView?
+    var onLayout: (() -> Void)?
 
     init(partner: CallCameraFeeds, partnerScreen: CallVideoFeed) {
         camera = partner.makeView()
@@ -398,6 +426,16 @@ private final class CallPictureInPictureVideo: UIView {
         video.frame = bounds
         video.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         addSubview(video)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        onLayout?()
+    }
+
+    func framing(for content: CallPictureInPicture.Content, main: CallCameraLane) -> CallCameraFraming? {
+        guard content.isCamera else { return nil }
+        return content.showsBothCameras ? cameras.framing(in: bounds) : CallCameraFraming(lane: main, size: bounds.size)
     }
 }
 

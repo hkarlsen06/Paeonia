@@ -145,10 +145,10 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
 
     /// The newest frame upright and mirrored the way the views show it, for a photo of the call.
     @MainActor
-    func snapshot() -> CGImage? {
+    func snapshot(mirrorsCamera: Bool = true) -> CGImage? {
         guard let latest, case let .pixelBuffer(buffer) = latest.sample.content else { return nil }
         let orientation = Self.orientation(of: latest.rotation)
-        let isMirrored = isMirrored
+        let isMirrored = isMirrored && mirrorsCamera
         return buffer.withUnsafeBuffer { pixelBuffer in
             var image = CIImage(cvPixelBuffer: pixelBuffer).oriented(orientation)
             if isMirrored {

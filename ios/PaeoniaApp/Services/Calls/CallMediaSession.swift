@@ -37,6 +37,7 @@ final class CallMediaSession {
     /// Whether this phone and the partner's are held on their sides, each time either changes, because a
     /// phone shows its main camera wide then (`CallCameraCrop`).
     var onHolds: ((_ isTurned: Bool, _ partnerIsTurned: Bool) -> Void)?
+    var onFraming: ((CallCameraFraming?) -> Void)?
     /// The partner started or stopped sharing their screen, and how their phone lies from it, which is none
     /// while no share runs (`CallSignal.Message.screen`).
     var onPartnerScreen: ((_ isOn: Bool, _ sideways: CallShareSideways) -> Void)?
@@ -115,6 +116,7 @@ final class CallMediaSession {
     /// (`CallScreenShapes`).
     private var shapes = CallScreenShapes.fallback
     private var partnerShapes = CallScreenShapes.fallback
+    private var framingForPartner: CallCameraFraming?
     /// WebRTC's newest estimate of what this phone may send, from the stats.
     private var availableBitsPerSecond: Double?
     private var health = CallConnectionHealth()
@@ -326,11 +328,13 @@ final class CallMediaSession {
                 send(.restart)
             }
         case .partnerAbsent:
+            onFraming?(nil)
             onPartnerAway?()
         case let .signal(message, devicesVersion):
             guard devicesVersion >= partnerDevicesVersion else { return }
             if devicesVersion > partnerDevicesVersion {
                 // The partner's call is on another of their devices now.
+                onFraming?(nil)
                 onPartnerAway?()
             }
             partnerDevicesVersion = devicesVersion
@@ -349,6 +353,7 @@ final class CallMediaSession {
     private func sendState() {
         send(.camera(cameras.staged))
         sendHold()
+        send(.framing(framingForPartner))
         sendScreen()
         send(.bothCameras(turn: bothTurns.own))
         sendSleepState()
@@ -383,6 +388,8 @@ final class CallMediaSession {
             partnerCamerasHeard(sending)
         case let .hold(isTurned, shapes) where !isHeld:
             partnerHoldHeard(isTurned, shapes: shapes)
+        case let .framing(framing) where !isHeld:
+            onFraming?(framing)
         case let .screen(turn, sideways):
             guard !isHeld else { return }
             shareTurns.partnerChanged(to: turn)
@@ -421,8 +428,8 @@ final class CallMediaSession {
                 return
             }
             queueOffer()
-        case .offer, .answer, .restart, .hold, .bothCameras, .capture, .heart, .together, .sleep, .rest, .shown,
-             .muted:
+        case .offer, .answer, .restart, .hold, .framing, .bothCameras, .capture, .heart, .together,
+             .sleep, .rest, .shown, .muted:
             break
         }
     }
@@ -759,6 +766,12 @@ extension CallMediaSession {
         self.shapes = shapes
         CallStatsLog.note("strip shape \(shapes.strip) and screen \(shapes.screen.map { "\($0)" } ?? "none") sent")
         sendHold()
+    }
+
+    func setFramingForPartner(_ framing: CallCameraFraming?) {
+        guard framing != framingForPartner else { return }
+        framingForPartner = framing
+        send(.framing(framing))
     }
 
     private func sendHold() {

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import Testing
 @testable import PaeoniaApp
@@ -81,6 +82,31 @@ struct CallCameraSignalTests {
         let allowed = CallStripShape.allowed
         let shapes = CallScreenShapes(strip: allowed.upperBound, screen: allowed.lowerBound)
         #expect(message == .hold(isTurned: false, shapes: shapes))
+    }
+
+    @Test func theFramingMessageCarriesTheVisibleLanesAndCanClearThem() throws {
+        let callID = UUID()
+        func message(_ fields: String) -> Data {
+            Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"framing"\#(fields)}"#.utf8)
+        }
+        let framing = try #require(CallCameraFraming(CallByLane(
+            first: CGRect(x: 0, y: 0, width: 400, height: 500),
+            second: CGRect(x: 0, y: 600, width: 400, height: 400))))
+        let wire = message(#","framing":{"first":[[0,0],[0.4,0.5]],"second":[[0,0.6],[0.4,0.4]]}"#)
+        for (data, expected) in [(wire, CallSignal.Message.framing(framing)), (message(""), .framing(nil))] {
+            let signal = try JSONDecoder().decode(CallSignal.self, from: data)
+            #expect(signal.message == expected)
+            #expect(try JSONDecoder().decode(CallSignal.self, from: JSONEncoder().encode(signal)) == signal)
+        }
+
+        for fields in [
+            #","framing":{}"#,
+            #","framing":{"first":[[0,0],[0,1]]}"#,
+            #","framing":{"second":[[0,0],[2,1]]}"#,
+            #","framing":{"first":[[0,0],[0.0001,1]]}"#
+        ] {
+            #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: message(fields)) }
+        }
     }
 
     /// The partner's stage slides a camera in from the tap, before its first frame.

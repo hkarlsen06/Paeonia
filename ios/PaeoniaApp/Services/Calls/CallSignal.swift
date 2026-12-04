@@ -26,6 +26,7 @@ nonisolated struct CallSignal: Equatable, Sendable {
         /// (`CallFrameShape`). Sent as `"turned": true, "strip": 1.22, "screen": 0.5`, with no `screen` before
         /// it has one.
         case hold(isTurned: Bool, shapes: CallScreenShapes)
+        case framing(CallCameraFraming?)
         /// Whether what the sender sends reaches this phone badly (`CallConnectionHealth`).
         case connection(isWeak: Bool)
         /// The sender started or stopped sharing their screen. `turn` is the running share's turn
@@ -115,6 +116,7 @@ nonisolated extension CallSignal: Codable {
         case isTurned = "turned"
         case strip
         case screen
+        case framing
         case anyShape = "any_shape"
         case isWeak = "weak"
         case turn
@@ -157,6 +159,7 @@ nonisolated extension CallSignal: Codable {
             ))
         case "camera": message = try .camera(Self.decodeCameras(from: container))
         case "hold": message = try Self.decodeHold(from: container)
+        case "framing": message = try .framing(container.decodeIfPresent(CallCameraFraming.self, forKey: .framing))
         case "connection":
             message = try .connection(isWeak: container.decode(Bool.self, forKey: .isWeak))
         case "screen":
@@ -205,6 +208,9 @@ nonisolated extension CallSignal: Codable {
             try Self.encode(sending, to: &container)
         case let .hold(isTurned, shapes):
             try Self.encode(isTurned: isTurned, shapes: shapes, to: &container)
+        case let .framing(framing):
+            try container.encode("framing", forKey: .type)
+            try container.encodeIfPresent(framing, forKey: .framing)
         case let .connection(isWeak):
             try container.encode("connection", forKey: .type)
             try container.encode(isWeak, forKey: .isWeak)

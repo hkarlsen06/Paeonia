@@ -142,7 +142,7 @@ nonisolated extension CallStageLayout {
         var videos: [CallStageVideo: VideoTile] = [:]
         for region in regions {
             let arrangement = session.arrangement(of: region.source)
-            let cells = arrangement.cells(
+            let cells = viewfinderCells(in: region, session: session) ?? arrangement.cells(
                 in: region.rect, role: region.role, insetEdge: insetCorner.horizontal,
                 insetVertical: insetCorner.vertical, room: seen.room,
                 anchor: CallTileArrangement.InsetAnchor(
@@ -163,6 +163,27 @@ nonisolated extension CallStageLayout {
             }
         }
         return videos
+    }
+
+    private static func viewfinderCells(in region: Region, session: CallSession) -> [CallTileArrangement.Cell]? {
+        guard region.source == .local, region.role == .preview, let framing = session.localViewfinderFraming
+        else { return nil }
+        return CallCameraLane.allCases.compactMap { lane in
+            framing.frame(for: lane, in: region.rect).map {
+                CallTileArrangement.Cell(
+                    video: .local(lane), frame: $0, cornerRadius: CallVideoSource.previewRadius)
+            }
+        }
+    }
+
+    func partnerFraming(in frame: CGRect, turn: CallTurn) -> CallCameraFraming? {
+        CallCameraFraming(CallByLane { lane in
+            guard let tile = videos[.partner(lane)] else { return nil }
+            let center = turn.asSeen(CGPoint(x: tile.center.x - frame.midX, y: tile.center.y - frame.midY))
+            return CGRect(
+                x: center.x - tile.size.width / 2, y: center.y - tile.size.height / 2,
+                width: tile.size.width, height: tile.size.height)
+        })
     }
 
     /// A picture that shares the screen with another has corners concentric with the display. One that

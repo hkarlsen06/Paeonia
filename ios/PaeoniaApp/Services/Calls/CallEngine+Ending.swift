@@ -133,6 +133,7 @@ extension CallEngine {
         clearTask = nil
         run?.stop()
         run = nil
+        framingBySurface.removeAll()
         center?.backCamera = nil
         sounds.stopAll()
         CallAudio.stopEngine()

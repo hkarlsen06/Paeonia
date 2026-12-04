@@ -20,9 +20,9 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     /// What this phone's cameras do and send.
     var localCameras = CallLocalCameras()
     /// The width of each of this person's camera lanes over its height, as the phone is held. Nil
-    /// until the lane's first frame. The viewfinder takes the main lane's shape, so it shows what
-    /// the partner sees.
+    /// until the lane's first frame.
     var localAspectRatios = CallByLane<CGFloat?>(repeating: nil)
+    var viewfinderFraming: CallCameraFraming?
     /// The shape of the strip this screen shows the partner's second picture in, which the partner's
     /// own screen shows it in too (`CallStripShape`).
     var stripShape = CallStripShape.fallback

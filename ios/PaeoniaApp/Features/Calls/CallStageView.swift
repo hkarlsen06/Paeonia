@@ -78,7 +78,12 @@ struct CallStageView: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.callSlide, value: CallStageCameras(session).pairs)
         // The pictures grow or shrink into a new shape as the frames of it arrive, such as when a phone turns.
         .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: Self.frameShapes(session))
+        .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: session.localViewfinderFraming)
         .coordinateSpace(.named(Self.space))
+        .modifier(CallPartnerFramingReport(
+            engine: engine, callID: session.id, surface: .stage,
+            framing: session.isPartnerCameraOn && (stage.fills(.partner) || !isTucked)
+                ? layout.partnerFraming(in: frame, turn: turn) : nil))
         .onChange(of: pinchStart != nil) { _, isPinching in onPinch(isPinching) }
     }
 
@@ -101,7 +106,8 @@ struct CallStageView: View {
         let swapsPictures = isBig && cell.isInset
         // swiftlint:disable:next accessibility_trait_for_button
         return CallStageTile(
-            engine: engine, video: video, session: session, partnerName: partnerName, partnerPhoto: partnerPhoto)
+            engine: engine, video: video, session: session, partnerName: partnerName, partnerPhoto: partnerPhoto,
+            mirrorsCamera: isBig || source != .local)
             // The video view takes no touches, so the tile needs a shape of its own.
             .contentShape(.rect)
             .modifier(CallCameraFocus(
@@ -353,9 +359,10 @@ private struct CallStageTile: View {
     let session: CallSession
     let partnerName: String
     let partnerPhoto: UUID?
+    let mirrorsCamera: Bool
 
     var body: some View {
-        CallStageVideoView(engine: engine, video: video)
+        CallStageVideoView(engine: engine, video: video, mirrorsCamera: mirrorsCamera)
             .overlay {
                 switch video {
                 case let .partner(lane):
