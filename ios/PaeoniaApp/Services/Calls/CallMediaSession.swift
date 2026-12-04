@@ -104,6 +104,15 @@ final class CallMediaSession {
     private var isMuted: Bool
     private var isConnected = false
     private var heat: CallHeat
+    private var isLowPowerMode: Bool
+    /// How far dual cameras have stepped down while this phone stays in `CallHeat.fair`.
+    private var fairStep = CallFairStep.first
+    /// Escalates `fairStep` from `.first` to `.second` if dual cameras remain at `.fair`.
+    private var fairEscalation: Task<Void, Never>?
+    /// The partner's phone is warm or hot and asked this phone to cap its outbound video.
+    private var partnerThermalCap = false
+    /// Whether this phone has asked the partner to cap their video (`heat >= .warm`).
+    private var sendsThermalCap: Bool
     /// The partner's phone sends both cameras, by its newest `camera` message.
     private var partnerSendsBoth = false
     /// This phone and the partner's are held on their sides, by `CallHoldSensor` and the partner's
@@ -185,6 +194,7 @@ final class CallMediaSession {
         isMuted: Bool,
         camera: CallCameraChoice,
         heat: CallHeat,
+        isLowPowerMode: Bool = false,
         camerasShown: CallCamerasShown
     ) throws {
         let factory = CallMediaFactory.shared
@@ -196,6 +206,8 @@ final class CallMediaSession {
         choice = camera
         isHeld = role == .answerer
         self.heat = heat
+        self.isLowPowerMode = isLowPowerMode
+        sendsThermalCap = heat >= .warm
         self.camerasShown = camerasShown
         shownHere = CallShownHere(isCameraOn: camera.isOn, shown: camerasShown.own)
         relay = CallRelay(callID: callID, devicesVersion: devicesVersion, backend: backend)
@@ -278,6 +290,7 @@ final class CallMediaSession {
         cameras.close()
         camerasShrink?.cancel()
         ownShrink?.cancel()
+        fairEscalation?.cancel()
         screen.close()
         statsLog.stop()
         pathMonitor.cancel()
@@ -358,6 +371,7 @@ final class CallMediaSession {
         send(.bothCameras(turn: bothTurns.own))
         sendSleepState()
         send(.shown(camerasShown.partner))
+        send(.thermalCap(sendsThermalCap))
         send(.muted(isMuted))
     }
 
@@ -418,6 +432,10 @@ final class CallMediaSession {
             onPartnerRest?(rest, counter)
         case let .shown(size) where !isHeld:
             followShownByPartner(size)
+        case let .thermalCap(isCapped) where !isHeld:
+            guard partnerThermalCap != isCapped else { return }
+            partnerThermalCap = isCapped
+            applyVideo()
         case let .muted(isMuted) where !isHeld:
             onPartnerMuted?(isMuted)
         case .restart where role == .offerer:
@@ -429,7 +447,7 @@ final class CallMediaSession {
             }
             queueOffer()
         case .offer, .answer, .restart, .hold, .framing, .bothCameras, .capture, .heart, .together,
-             .sleep, .rest, .shown, .muted:
+             .sleep, .rest, .shown, .thermalCap, .muted:
             break
         }
     }
@@ -672,7 +690,7 @@ extension CallMediaSession {
             guard !isConnected else { return }
             isConnected = true
             if cameraPlan.mode != nil {
-                startVideoEstimate(limits: cameraPlan.limits)
+                startVideoEstimate(limits: cameraPlan.mainLimits)
             }
             statsLog.start(
                 peerConnection,
@@ -707,13 +725,15 @@ extension CallMediaSession {
         let plan = CallCameraPolicy.plan(choice, CallCameraConditions(
             canRunBoth: cameras.pairTries.isSupported, hasPairFailed: cameras.pairTries.hasFailed,
             isSharingScreen: screen.isSharing, isSleepModeOn: sleep.isOn,
-            heat: heat, shownByPartner: camerasShownByPartner, shownHere: shownHere.size,
+            heat: heat, isLowPowerMode: isLowPowerMode, fairStep: fairStep, partnerThermalCap: partnerThermalCap,
+            shownByPartner: camerasShownByPartner, shownHere: shownHere.size,
             partnerSendsBoth: partnerSendsBoth, partnerStrip: partnerShapes.strip))
         if (plan.mode?.lenses.count ?? 0) > (cameraPlan.mode?.lenses.count ?? 0) {
-            startVideoEstimate(limits: plan.limits)
+            startVideoEstimate(limits: plan.mainLimits)
         }
         let previous = cameraPlan
         cameraPlan = plan
+        updateFairEscalation(for: plan)
         if bothTurns.ownRuns(plan.mode?.isBoth == true) {
             send(.bothCameras(turn: bothTurns.own))
         }
@@ -723,17 +743,41 @@ extension CallMediaSession {
         screen.limit(to: screenLimits)
         narrowIfBlocked()
         guard plan != previous else { return }
-        let limits = plan.limits
+        let back = plan.limits.back, front = plan.limits.front
         let mode = plan.mode.map { $0.isBoth ? "both with \($0.main) main" : "\($0.main) alone" } ?? "off"
         CallStatsLog.note("""
-            cameras \(mode)\(plan.bothBlock.map { ", not both for \($0)" } ?? ""), each \
-            \(limits.maxBitsPerSecond / 1_000) kbps, \(limits.maxFramesPerSecond) fps, size divided by \
-            \(limits.scaleDown), \(plan.capturesSmall ? "small" : "full") capture, heat \(heat), shown \
-            \(camerasShownByPartner) on the partner's phone and \(shownHere.size) here\
-            \(plan.partnerSendsBoth ? ", the partner sends both" : "")\
+            cameras \(mode)\(plan.bothBlock.map { ", not both for \($0)" } ?? ""), \
+            back \(back.maxBitsPerSecond / 1_000) kbps/\(back.maxFramesPerSecond) fps/\(back.scaleDown)x, \
+            front \(front.maxBitsPerSecond / 1_000) kbps/\(front.maxFramesPerSecond) fps/\(front.scaleDown)x, \
+            \(plan.capturesSmall ? "small" : "full") capture, heat \(heat)\(isLowPowerMode ? " (LPM)" : "")\
+            \(partnerThermalCap ? ", partner capped" : ""), shown \(camerasShownByPartner) on the partner's phone \
+            and \(shownHere.size) here\(plan.partnerSendsBoth ? ", the partner sends both" : "")\
             , strip \(plan.partnerStrip), screen \(partnerShapes.screen.map { "\($0)" } ?? "unheard")
             """)
         reportCameras()
+    }
+
+    /// If dual cameras stay in `CallHeat.fair` without cooling back to `.normal`, escalate after a short window
+    /// from dropping only the front camera to dropping the back camera to 720p@24 as well.
+    private static let fairEscalationDelay: Duration = .seconds(45)
+
+    private func updateFairEscalation(for plan: CallCameraPlan) {
+        guard heat == .fair, plan.mode?.isBoth == true else {
+            fairEscalation?.cancel()
+            fairEscalation = nil
+            if heat == .normal || plan.mode?.isBoth != true {
+                fairStep = .first
+            }
+            return
+        }
+        guard fairStep == .first, fairEscalation == nil else { return }
+        fairEscalation = Task { [weak self] in
+            try? await Task.sleep(for: Self.fairEscalationDelay)
+            guard let self, !Task.isCancelled, self.heat == .fair else { return }
+            self.fairEscalation = nil
+            self.fairStep = .second
+            self.applyVideo()
+        }
     }
 
     /// A lasting block narrows the person's choice of both to the camera that runs (`CallCameraChoice.narrow`).
@@ -864,10 +908,17 @@ extension CallMediaSession {
         cameras.focus(at: point)
     }
 
-    /// Lowers or restores what the video sends as the phone heats up or cools down.
-    func setHeat(_ heat: CallHeat) {
-        guard heat != self.heat else { return }
+    /// Lowers or restores what the video sends as the phone heats up, cools down or toggles Low Power Mode,
+    /// and asks the partner to cap their video while this phone is warm or hot.
+    func setPower(heat: CallHeat, isLowPowerMode: Bool) {
+        guard heat != self.heat || isLowPowerMode != self.isLowPowerMode else { return }
         self.heat = heat
+        self.isLowPowerMode = isLowPowerMode
+        let wantsCap = heat >= .warm
+        if wantsCap != sendsThermalCap {
+            sendsThermalCap = wantsCap
+            send(.thermalCap(wantsCap))
+        }
         applyVideo()
     }
 

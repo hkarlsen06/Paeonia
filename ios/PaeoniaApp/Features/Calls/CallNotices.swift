@@ -53,6 +53,7 @@ struct CallNotices: View {
                 if let suggestion = Self.cameraOffSuggestion(in: session) {
                     CallCameraOffNotice(
                         suggestion: suggestion, turnOff: { engine.setCameraOn(false) },
+                        turnOffFront: { engine.toggleFrontCamera() },
                         dismiss: engine.dismissCameraOffSuggestion)
                         .callNoticeFrame()
                         .transition(Self.arrival)
@@ -162,29 +163,49 @@ private struct CallSharingNotice: View {
     }
 }
 
-/// Offers to turn the person's camera off while the battery is low or the phone runs hot, in one row
-/// like the share's notice: the reason, Turn off camera and a ✕ for Not now. Video makes both worse,
-/// and the voice can go on without it.
+/// Offers a thermal or battery camera action, or hints about active system camera effects, in one row:
+/// the reason, an action button when one applies, and a ✕ for Not now.
 private struct CallCameraOffNotice: View {
     let suggestion: CallCameraOffSuggestion
     let turnOff: () -> Void
+    let turnOffFront: () -> Void
     let dismiss: () -> Void
 
     var body: some View {
         CallNoticeRow {
             CallNoticeMessage(text: text, symbol: symbol, tint: tint)
         } actions: {
-            CallNoticeButton(title: .callsCameraOffTurnOff, action: turnOff)
-                .accessibilityIdentifier("calls.cameraOff.turnOff")
+            if let actionTitle {
+                CallNoticeButton(title: actionTitle, action: performAction)
+                    .accessibilityIdentifier("calls.cameraOff.turnOff")
+            }
             CallNoticeDismiss(label: .callsCameraOffNotNow, action: dismiss)
                 .accessibilityIdentifier("calls.cameraOff.notNow")
         }
         .accessibilityIdentifier("calls.cameraOff")
     }
 
+    private var actionTitle: LocalizedStringResource? {
+        switch suggestion {
+        case .lowBattery, .hot: .callsCameraOffTurnOff
+        case .warmDualCamera: .callsCameraOffTurnOffFront
+        case .cameraEffects: nil
+        }
+    }
+
+    private func performAction() {
+        switch suggestion {
+        case .lowBattery, .hot: turnOff()
+        case .warmDualCamera: turnOffFront()
+        case .cameraEffects: break
+        }
+    }
+
     private var text: LocalizedStringResource {
         switch suggestion {
         case .lowBattery: .callsCameraOffLowBattery
+        case .warmDualCamera: .callsCameraOffWarmDual
+        case .cameraEffects: .callsCameraOffEffects
         case .hot: .callsCameraOffHot
         }
     }
@@ -192,6 +213,8 @@ private struct CallCameraOffNotice: View {
     private var symbol: String {
         switch suggestion {
         case .lowBattery: "battery.25percent"
+        case .warmDualCamera: "thermometer.medium"
+        case .cameraEffects: "sparkles"
         case .hot: "thermometer.high"
         }
     }
@@ -199,7 +222,7 @@ private struct CallCameraOffNotice: View {
     private var tint: Color {
         switch suggestion {
         case .lowBattery: .paeoniaError
-        case .hot: .paeoniaWarning
+        case .warmDualCamera, .cameraEffects, .hot: .paeoniaWarning
         }
     }
 }

@@ -38,10 +38,11 @@ nonisolated enum CallCameraMode: Equatable, Sendable {
 }
 
 /// What the person asked for. The mode stays while the camera is off. Both cameras run with the back one as
-/// main, as in FaceTime. The back camera runs alone only where both can't run: on a phone that can't run two
-/// cameras, and under heat or Low Power Mode (`CallBothCamerasBlock.lasts`), which also narrow a choice of both to
-/// the camera that runs (`narrow`), so the other never turns on by itself once the block lifts. A share and sleep
-/// mode, which the person ends, keep a choice of both, so both come back with their end.
+/// main, as in FaceTime. The person can also turn off the front camera to send the back camera alone
+/// (`toggleFrontCamera`), and the back camera runs alone wherever both can't run: on a phone that can't run two
+/// cameras, and under critical heat or Low Power Mode (`CallBothCamerasBlock.lasts`), which also narrow a choice
+/// of both to the camera that runs (`narrow`), so the other never turns on by itself once the block lifts. A
+/// share and sleep mode, which the person ends, keep a choice of both, so both come back with their end.
 nonisolated struct CallCameraChoice: Equatable, Sendable {
     var isOn = false
     private(set) var mode = CallCameraMode.single(.front)
@@ -52,15 +53,30 @@ nonisolated struct CallCameraChoice: Equatable, Sendable {
     }
 
     /// The flip button, from the camera that runs under `block`: from the front camera to both, with the back one
-    /// as main, or to the back camera alone while a lasting block stops both. From the back camera alone to both,
-    /// or to the front camera while anything stops both. From both, whichever is main, to the front camera alone.
-    /// While a block runs only the main of both, flip goes from that one, so it never lands on what already runs.
+    /// as main, or to the back camera alone while a lasting block stops both. From the back camera alone, or from
+    /// both (whichever is main), back to the front camera alone. While a block runs only the main of both, flip
+    /// goes from that one, so it never lands on what already runs.
     mutating func flip(_ block: CallBothCamerasBlock?) {
         let toBack = block?.lasts == true ? CallCameraMode.single(.back) : .bothCameras
         mode = switch mode {
         case .single(.front): toBack
-        case .single(.back): block == nil ? .bothCameras : .single(.front)
+        case .single(.back): .single(.front)
         case let .both(main): block != nil && main == .front ? toBack : .single(.front)
+        }
+    }
+
+    /// Turns the front camera off while showing the back camera (`.single(.back)`), or back on alongside it
+    /// (`.bothCameras`) when nothing besides a past pair failure stops both.
+    mutating func toggleFrontCamera(_ block: CallBothCamerasBlock?) {
+        switch mode {
+        case .both:
+            mode = .single(.back)
+        case .single(.back):
+            if block == nil || block == .pairFailed {
+                mode = .bothCameras
+            }
+        case .single(.front):
+            break
         }
     }
 
@@ -96,7 +112,7 @@ nonisolated enum CallBothCamerasBlock: Equatable, Sendable {
     case pairFailed
     case sharingScreen
     case sleepMode
-    /// `CallHeat.warm` or hotter, which Low Power Mode also gives.
+    /// `CallHeat.hot` (`critical`) or Low Power Mode.
     case heat
 
     /// The block lasts until something the person didn't do, or for good, so a choice of both narrows to the
@@ -113,6 +129,12 @@ nonisolated struct CallCameraConditions: Equatable, Sendable {
     var isSharingScreen: Bool
     var isSleepModeOn: Bool
     var heat: CallHeat
+    /// Low Power Mode is on, which blocks dual cameras even when the phone itself is cool.
+    var isLowPowerMode = false
+    /// How far dual cameras have stepped down while the phone stays at `CallHeat.fair`.
+    var fairStep = CallFairStep.first
+    /// The partner's phone is warm or hot and asked this phone to cap its outbound video.
+    var partnerThermalCap = false
     /// How big the partner's phone shows this phone's cameras, as it says (`CallSignal.Message.shown`),
     /// once a change to small has lasted (`CallMediaSession.followShownByPartner`).
     var shownByPartner: CallShownSize
@@ -134,8 +156,8 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     /// Why both cameras can't run, or nil when they could. Set whatever the choice, so a control
     /// can say why.
     var bothBlock: CallBothCamerasBlock?
-    /// What each camera that runs may send.
-    var limits: CallVideoLimits
+    /// What each camera lens may send.
+    var limits: CallLensLimits
     /// Each camera captures the format nearest 640x480 in its full size's shape: in sleep mode, and while the
     /// partner shows the cameras small and this person doesn't show their own big, which a share ignores. A
     /// pair keeps its format whatever the size, because restarting both cameras freezes them for 1 to 4 s, so
@@ -146,11 +168,18 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     var partnerStrip = CallStripShape.fallback
     /// The person wants both cameras and only a share stops one for now, so it pauses and comes back
     /// at once, and the other keeps the pair's format. A paused camera's sensor keeps running, so under
-    /// heat or sleep mode, which last, and once the person turns it off, it stops, even during a share.
+    /// critical heat, Low Power Mode or sleep mode, which last, and once the person turns it off, it stops,
+    /// even during a share.
     var holdsBoth = false
 
     static let off = CallCameraPlan(
-        mode: nil, bothBlock: nil, limits: CallVideoLimits(), capturesSmall: false, partnerSendsBoth: false)
+        mode: nil, bothBlock: nil, limits: CallLensLimits(repeating: CallVideoLimits()), capturesSmall: false,
+        partnerSendsBoth: false)
+
+    /// The limits for the main camera, or the front limits while the camera is off.
+    var mainLimits: CallVideoLimits {
+        limits[mode?.main ?? .front]
+    }
 
     /// The crop every view shows `lens` in, or nil for none: the main of both cameras its own 3:4 picture
     /// as the phone is held, the other of them and a lone camera beside the partner's two the partner's strip.
@@ -175,19 +204,24 @@ nonisolated enum CallCameraPolicy {
             .sharingScreen
         } else if conditions.isSleepModeOn {
             .sleepMode
-        } else if conditions.heat != .normal {
+        } else if conditions.isLowPowerMode || conditions.heat == .hot {
             .heat
         } else {
             nil
         }
         let mode = choice.isOn ? (block == nil ? choice.mode : .single(choice.mode.main)) : nil
         let holdsBoth = choice.isOn && choice.mode.isBoth && conditions.canRunBoth && !conditions.hasPairFailed
-            && !conditions.isSleepModeOn && conditions.heat == .normal
+            && !conditions.isSleepModeOn && !conditions.isLowPowerMode && conditions.heat != .hot
+        let capturesSmall = conditions.isSleepModeOn || (!holdsBoth && shown(conditions) == .small)
+        var cameraLimits = limits(of: mode, conditions)
+        if conditions.partnerThermalCap, !capturesSmall, !conditions.isSleepModeOn {
+            cameraLimits = cameraLimits.capped(by: .partnerThermalCap)
+        }
         return CallCameraPlan(
             mode: mode,
             bothBlock: block,
-            limits: limits(of: mode, conditions),
-            capturesSmall: conditions.isSleepModeOn || (!holdsBoth && shown(conditions) == .small),
+            limits: cameraLimits,
+            capturesSmall: capturesSmall,
             partnerSendsBoth: conditions.partnerSendsBoth,
             partnerStrip: conditions.partnerStrip,
             holdsBoth: holdsBoth
@@ -205,13 +239,15 @@ nonisolated enum CallCameraPolicy {
 
     /// Sleep mode's limit is below every heat's, so in it heat changes nothing. A share leaves
     /// sleep mode, so the two meet only until the engine has turned it off.
-    private static func limits(of mode: CallCameraMode?, _ conditions: CallCameraConditions) -> CallVideoLimits {
+    private static func limits(of mode: CallCameraMode?, _ conditions: CallCameraConditions) -> CallLensLimits {
         if mode?.isBoth == true {
-            return shown(conditions) == .small ? CallVideoLimits(shown: .small) : .eachOfBothCameras
+            return CallVideoLimits.ofBothCameras(
+                heat: conditions.heat, fairStep: conditions.fairStep, shown: shown(conditions))
         }
-        return conditions.isSleepModeOn
-            ? .sleep
+        let single = conditions.isSleepModeOn
+            ? CallVideoLimits.sleep
             : CallVideoLimits(heat: conditions.heat, shown: shown(conditions))
+        return CallLensLimits(repeating: single)
     }
 }
 

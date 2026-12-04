@@ -373,11 +373,15 @@ nonisolated enum CallWeakSide: Equatable, Sendable {
     case partners
 }
 
-/// Why the call screen offers to turn this person's camera off.
+/// Why the call screen offers a thermal or battery camera action, or hints about active effects.
 nonisolated enum CallCameraOffSuggestion: Equatable, Sendable {
     /// The battery is low and the phone is not charging.
     case lowBattery
-    /// The phone is hot, and iOS will slow it down.
+    /// The phone is getting warm (`serious`) while both cameras run, recommending turning off the front camera.
+    case warmDualCamera
+    /// The phone is warm or hot while system camera effects (Portrait, Center Stage or Studio Light) are active.
+    case cameraEffects
+    /// The phone is hot (`critical`), and iOS will slow it down.
     case hot
 }
 

@@ -5725,6 +5725,24 @@
         }
       }
     },
+    "calls.cameraOff.effects" : {
+      "comment" : "Short hint in a one-row notice on a video call while the phone is warm and system camera effects like Portrait or Center Stage are active. Control Center is the iOS system name. A close button follows it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera effects in Control Center add heat"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kameraeffekter i Kontrollsenter gjør telefonen varmere"
+          }
+        }
+      }
+    },
     "calls.cameraOff.hot" : {
       "comment" : "Short reason in a one-row notice on a video call while the phone is getting hot. Turn off camera and a close button follow it.",
       "extractionState" : "manual",
@@ -5793,6 +5811,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Slå av kamera"
+          }
+        }
+      }
+    },
+    "calls.cameraOff.turnOffFront" : {
+      "comment" : "Button that turns off only the front camera during a dual-camera video call, after the short notice that the phone is getting warm.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off front"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slå av front"
+          }
+        }
+      }
+    },
+    "calls.cameraOff.warmDual" : {
+      "comment" : "Short reason in a one-row notice during a dual-camera video call while the phone is getting warm. A button to turn off the front camera and a close button follow it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your phone is getting warm"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Telefonen begynner å bli varm"
           }
         }
       }
@@ -6837,6 +6891,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vis meg som opptatt"
+          }
+        }
+      }
+    },
+    "calls.frontCamera.turnOff" : {
+      "comment" : "Round button on the back-camera viewfinder during a dual-camera video call. Turns off the front camera so only the back camera sends.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn off front camera"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slå av frontkamera"
+          }
+        }
+      }
+    },
+    "calls.frontCamera.turnOn" : {
+      "comment" : "Round button on the back-camera viewfinder during a video call while only the back camera sends. Turns the front camera back on alongside it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on front camera"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slå på frontkamera"
           }
         }
       }

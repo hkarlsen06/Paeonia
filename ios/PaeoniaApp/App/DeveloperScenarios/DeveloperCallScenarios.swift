@@ -638,6 +638,9 @@
     func toggleSpeaker() {}
     func setCameraOn(_ isOn: Bool) { center?.developerCameras { $0.camera.isOn = isOn } }
     func flipCamera() { center?.developerCameras { $0.camera.flip($0.localCameras.plan.bothBlock) } }
+    func toggleFrontCamera() {
+      center?.developerCameras { $0.camera.toggleFrontCamera($0.localCameras.plan.bothBlock) }
+    }
     func swapCameras() { center?.developerCameras { $0.camera.swapMain() } }
     func setScreenShapes(_ shapes: CallScreenShapes) {
       guard center?.session?.stripShape != shapes.strip else { return }

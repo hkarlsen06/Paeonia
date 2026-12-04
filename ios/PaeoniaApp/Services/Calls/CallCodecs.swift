@@ -128,21 +128,66 @@ nonisolated enum CallMediaPath: Equatable, Sendable {
     }
 }
 
-/// How hot the phone is, for the video it sends. iOS lowers FaceTime's frame rate at `serious`,
-/// and Apple asks apps to stop using the camera at `critical` (WWDC19 session 422).
-nonisolated enum CallHeat: Equatable, Sendable {
-    case normal
+/// How hot the phone is, for the video it sends. At `fair` a lone camera steps down to 720p at 24 fps
+/// and dual cameras step down progressively (front first, then back). At `serious` (`warm`) iOS lowers
+/// FaceTime's frame rate and Paeonia asks the partner to send lighter video and recommends turning off
+/// the front camera. At `critical` (`hot`) Apple asks apps to stop using the camera (WWDC19 session 422),
+/// so Paeonia drops dual cameras and offers to turn the camera off.
+nonisolated enum CallHeat: Int, Comparable, Equatable, Sendable {
+    case normal = 0
+    /// `ProcessInfo.ThermalState.fair`, without Low Power Mode.
+    case fair = 1
     /// `serious`, or Low Power Mode, which asks apps to save energy.
-    case warm
+    case warm = 2
     /// `critical`. The call screen also offers to turn the camera off.
-    case hot
+    case hot = 3
+
+    static func < (lhs: Self, rhs: Self) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
 
     init(_ thermalState: ProcessInfo.ThermalState, isLowPowerMode: Bool) {
         switch thermalState {
         case .critical: self = .hot
         case .serious: self = .warm
+        case .fair: self = isLowPowerMode ? .warm : .fair
         default: self = isLowPowerMode ? .warm : .normal
         }
+    }
+}
+
+/// How far dual cameras have stepped down while the phone stays at `CallHeat.fair`. First the front camera
+/// drops to 480p at 24 fps; if the phone still hasn't cooled, the back camera drops to 720p at 24 fps too.
+nonisolated enum CallFairStep: Equatable, Sendable {
+    case first
+    case second
+}
+
+/// The video limits for each camera lens, so dual cameras can run asymmetric quality (back 1080p@30,
+/// front 720p@24) and step each lens down independently as the phone warms up.
+nonisolated struct CallLensLimits: Equatable, Sendable {
+    var front: CallVideoLimits
+    var back: CallVideoLimits
+
+    init(repeating limits: CallVideoLimits) {
+        front = limits
+        back = limits
+    }
+
+    init(front: CallVideoLimits, back: CallVideoLimits) {
+        self.front = front
+        self.back = back
+    }
+
+    subscript(_ lens: CallCameraLens) -> CallVideoLimits {
+        get { lens == .front ? front : back }
+        set {
+            if lens == .front { front = newValue } else { back = newValue }
+        }
+    }
+
+    func capped(by cap: CallVideoLimits) -> Self {
+        Self(front: front.capped(by: cap), back: back.capped(by: cap))
     }
 }
 
@@ -193,13 +238,13 @@ nonisolated struct CallVideoLimits: Equatable, Sendable {
 
     /// The camera the partner shows large sends 1080p at up to 4 Mbps, which looks sharp full
     /// screen on an iPad, and replaces WebRTC's own limit, which would hold 1080p at 2.5 Mbps and
-    /// 320x180 at 600 kbps. A warm phone sends 720p at 24 frames a second, a third of the pixels
-    /// each second that 1080p at 30 takes, and a hot one 540p at 15, an eighth. Both still show a
-    /// face well on a phone.
+    /// 320x180 at 600 kbps. Already at `fair`, and at `warm` (`serious` / Low Power Mode), it steps down
+    /// to 720p at 24 frames a second, a third of the pixels each second that 1080p at 30 takes, and a hot
+    /// phone sends 540p at 15, an eighth. Both still show a face well on a phone.
     private static func large(for heat: CallHeat) -> CallVideoLimits {
         switch heat {
         case .normal: CallVideoLimits(4_000_000, 1, 30)
-        case .warm: CallVideoLimits(1_500_000, 1.5, 24)
+        case .fair, .warm: CallVideoLimits(1_500_000, 1.5, 24)
         case .hot: CallVideoLimits(600_000, 2, 15)
         }
     }
@@ -211,6 +256,7 @@ nonisolated struct CallVideoLimits: Equatable, Sendable {
     private static func small(for heat: CallHeat) -> CallVideoLimits {
         switch heat {
         case .normal: CallVideoLimits(1_500_000, 1, 15)
+        case .fair: CallVideoLimits(800_000, 1, 15)
         case .warm: CallVideoLimits(400_000, 1, 10)
         case .hot: CallVideoLimits(150_000, 2, 10)
         }
@@ -227,12 +273,44 @@ nonisolated struct CallVideoLimits: Equatable, Sendable {
     /// gigabyte.
     static let sleep = CallVideoLimits(150_000, 2, 20)
 
-    /// Each camera while both send, so the two together send one camera's 4 Mbps. Each sends its whole
-    /// 1920x1080 frames, of which a strip shows as little as 46%, and at 1.5 Mbps the probe's strip lane fell
-    /// to 1280x720 at qp 39 in one run of two (`call-media-probe`, 2026-12-02). Both run only on a
-    /// cool phone with no share and no sleep mode (`CallCameraPolicy`), so this has no table, and a
-    /// pair the partner shows small sends `small`'s cool row each.
-    static let eachOfBothCameras = CallVideoLimits(2_000_000, 1, 30)
+    /// What the partner asks this phone to stay under while their phone is warm or hot, cutting their
+    /// decode and radio load without restarting cameras.
+    static let partnerThermalCap = CallVideoLimits(1_500_000, 1.5, 24)
+
+    /// Returns the stricter ceiling of `self` and `other` on bitrate, resolution scale and frame rate.
+    func capped(by other: CallVideoLimits) -> CallVideoLimits {
+        CallVideoLimits(
+            min(maxBitsPerSecond, other.maxBitsPerSecond),
+            max(scaleDown, other.scaleDown),
+            min(maxFramesPerSecond, other.maxFramesPerSecond)
+        )
+    }
+
+    /// Per-lens limits while both cameras send: the back camera captures 1080p and starts at 1080p@30,
+    /// while the front camera captures 720p and starts at 720p@24. At `fair`, the front camera drops to
+    /// 480p@24 first (`CallFairStep.first`), and if the phone stays `fair`, the back camera drops to
+    /// 720p@24 (`CallFairStep.second`). At `warm` (`serious`), both step lower while the call offers to
+    /// turn off the front camera. A pair the partner shows small uses `small(for:)`.
+    static func ofBothCameras(
+        heat: CallHeat, fairStep: CallFairStep, shown: CallShownSize
+    ) -> CallLensLimits {
+        if shown == .small {
+            return CallLensLimits(repeating: CallVideoLimits(heat: heat, shown: .small))
+        }
+        let back: CallVideoLimits = switch heat {
+        case .normal: CallVideoLimits(2_500_000, 1, 30)
+        case .fair where fairStep == .first: CallVideoLimits(2_500_000, 1, 30)
+        case .fair: CallVideoLimits(1_500_000, 1.5, 24)
+        case .warm: CallVideoLimits(1_000_000, 1.5, 20)
+        case .hot: CallVideoLimits(600_000, 2, 15)
+        }
+        let front: CallVideoLimits = switch heat {
+        case .normal: CallVideoLimits(1_200_000, 1, 24)
+        case .fair: CallVideoLimits(600_000, 1.5, 24)
+        case .warm, .hot: CallVideoLimits(400_000, 1.5, 15)
+        }
+        return CallLensLimits(front: front, back: back)
+    }
 
     /// The shared screen comes first in a share. It sends up to 30 frames a second, so scrolling
     /// and moving between apps look smooth, at up to 4 Mbps, because at 2.5 Mbps an iPhone's busy
@@ -243,6 +321,7 @@ nonisolated struct CallVideoLimits: Equatable, Sendable {
     static func screen(heat: CallHeat = .normal) -> CallVideoLimits {
         switch heat {
         case .normal: CallVideoLimits(4_000_000, 1, 30)
+        case .fair: CallVideoLimits(3_000_000, 1, 30)
         case .warm: CallVideoLimits(2_500_000, 1, 30)
         case .hot: CallVideoLimits(1_000_000, 1.5, 24)
         }

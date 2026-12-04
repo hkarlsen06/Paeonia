@@ -26,7 +26,12 @@ extension CallEngine {
             noteSound(moment, at: instant, in: run)
         }
         media.onNetworkChange = { [weak run] in run?.quality.noteNetworkChange() }
-        media.onCameraEffects = { [weak run] in run?.quality.noteCameraEffects($0) }
+        media.onCameraEffects = { [weak self, weak run] effects in
+            guard let run else { return }
+            run.quality.noteCameraEffects(effects)
+            run.hasHeatAddingEffects = effects.active.hasHeatAdding
+            self?.updateCameraOffSuggestion(in: run)
+        }
     }
 
     /// Logs the steps to the first sound once the partner's voice plays here.

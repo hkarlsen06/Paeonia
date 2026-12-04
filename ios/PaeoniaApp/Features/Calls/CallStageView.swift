@@ -39,6 +39,10 @@ struct CallStageView: View {
     /// A tap on the person's own camera while it is the big video, where it landed on the video, and
     /// whether the camera focused there. One that didn't is a tap anywhere else (`CallScreen`).
     let onCameraTap: (CGPoint, Bool) -> Void
+    /// Whether the call screen's controls are shown, which also controls the viewfinder's front-camera toggle.
+    var showsHUD = true
+    /// A tap on the viewfinder's front-camera toggle resets the controls' wait to hide.
+    var touched: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset = CGSize.zero
@@ -73,6 +77,7 @@ struct CallStageView: View {
                     self.tile(video, at: cell, beside: main ?? cell, isHidden: isHidden, previews: layout.previews)
                 }
             }
+            frontCameraToggle(in: layout, isOverScreen: isOverScreen)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(reduceMotion ? nil : PaeoniaMotion.callSlide, value: CallStageCameras(session).pairs)
@@ -85,6 +90,26 @@ struct CallStageView: View {
             framing: session.isPartnerCameraOn && (stage.fills(.partner) || !isTucked)
                 ? layout.partnerFraming(in: frame, turn: turn) : nil))
         .onChange(of: pinchStart != nil) { _, isPinching in onPinch(isPinching) }
+    }
+
+    @ViewBuilder
+    private func frontCameraToggle(in layout: CallStageLayout, isOverScreen: Bool) -> some View {
+        if showsHUD, let button = layout.frontCameraButton {
+            let isHidden = button.isOnPreview && (isTucked || (isOverScreen && sharedScreen.hides(.local)))
+            let offset = button.isOnPreview ? dragOffset : .zero
+            let isFrontOn = session.camera.mode.isBoth && session.localCameras.plan.bothBlock == nil
+            CallFrontCameraButton(isOn: isFrontOn, size: button.size) {
+                engine.toggleFrontCamera()
+                touched()
+            }
+            .rotationEffect(turn.angle)
+            .position(x: button.center.x + offset.width, y: button.center.y + offset.height)
+            .zIndex(button.isOnPreview ? 2 : 1)
+            .opacity(isHidden ? 0 : 1)
+            .allowsHitTesting(!isHidden)
+            .accessibilityHidden(isHidden)
+            .transition(.opacity)
+        }
     }
 
     /// One structure for the big video and a preview, so a swap moves the same view instead of
@@ -523,5 +548,69 @@ struct CallFlipButton: View {
         .accessibilityLabel(Text(.callsFlipCamera))
         .accessibilityHint(Text(hint))
         .accessibilityIdentifier("calls.flip")
+    }
+}
+
+/// Turns the front camera on or off while showing the back camera, on the viewfinder, matching FaceTime's
+/// `person.crop.square.fill` toggle (with a diagonal slash when disabled).
+private struct CallFrontCameraButton: View {
+    let isOn: Bool
+    let size: CGFloat
+    let toggle: () -> Void
+
+    private static let hasSlashSymbol = UIImage(systemName: "person.crop.square.slash.fill") != nil
+
+    var body: some View {
+        Button(action: toggle) {
+            glyph
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background { Circle().fill(.clear).paeoniaGlassEffect(.regular.interactive(), in: Circle()) }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .accessibilityLabel(Text(isOn ? .callsFrontCameraTurnOff : .callsFrontCameraTurnOn))
+        .accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
+        .accessibilityIdentifier("calls.frontCamera")
+    }
+
+    private var glyphFont: Font {
+        size < CallCameraControls.buttonSize
+            ? .system(size: 16, weight: .semibold) : .system(size: 21, weight: .semibold)
+    }
+
+    @ViewBuilder
+    private var glyph: some View {
+        if isOn || Self.hasSlashSymbol {
+            Image(systemName: isOn ? "person.crop.square.fill" : "person.crop.square.slash.fill")
+                .font(glyphFont)
+                .contentTransition(.symbolEffect(.replace))
+        } else {
+            let strokeWidth: CGFloat = size < CallCameraControls.buttonSize ? 1.6 : 2.1
+            let slashInset: CGFloat = size < CallCameraControls.buttonSize ? 5.5 : 9.5
+            ZStack {
+                Image(systemName: "person.crop.square.fill")
+                    .font(glyphFont)
+                SlashLine(inset: slashInset)
+                    .stroke(.black, style: StrokeStyle(lineWidth: strokeWidth * 2.5, lineCap: .round))
+                    .blendMode(.destinationOut)
+                SlashLine(inset: slashInset)
+                    .stroke(.white, style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round))
+            }
+            .compositingGroup()
+        }
+    }
+}
+
+/// Top-leading to bottom-trailing diagonal stroke matching SF Symbols' slash geometry.
+private nonisolated struct SlashLine: Shape {
+    let inset: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + inset, y: rect.minY + inset))
+        path.addLine(to: CGPoint(x: rect.maxX - inset, y: rect.maxY - inset))
+        return path
     }
 }

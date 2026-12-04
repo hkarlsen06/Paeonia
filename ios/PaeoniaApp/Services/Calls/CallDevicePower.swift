@@ -24,18 +24,29 @@ nonisolated struct CallPowerState: Equatable, Sendable {
         return batteryLevel <= Self.lowBattery && !isPluggedIn
     }
 
-    /// Why to offer turning the camera off, or nil. Heat comes first, because a phone at
-    /// `critical` slows down and may stop the camera itself. A reason the person dismissed stays
-    /// away for the rest of the call. A low battery counts only once it fell low during the call
-    /// (`batteryWasFine`), because someone who starts a video call on a low battery chose to.
+    /// Why to offer a thermal or battery camera action, or nil. Critical heat comes first, because a phone at
+    /// `critical` slows down and may stop the camera itself. At `serious` with both cameras running, offer to
+    /// turn off the front camera; if system camera effects (Portrait, Center Stage or Studio Light) are active
+    /// while warm or hot, hint about them. A reason the person dismissed stays away for the rest of the call.
+    /// A low battery counts only once it fell low during the call (`batteryWasFine`), because someone who starts
+    /// a video call on a low battery chose to.
     func cameraOffSuggestion(
         isCameraOn: Bool,
+        isBothCamerasOn: Bool = false,
+        hasHeatAddingEffects: Bool = false,
         dismissed: Set<CallCameraOffSuggestion>,
         batteryWasFine: Bool
     ) -> CallCameraOffSuggestion? {
         guard isCameraOn else { return nil }
         if heat == .hot, !dismissed.contains(.hot) {
             return .hot
+        }
+        if thermalState == .serious, isBothCamerasOn, !dismissed.contains(.warmDualCamera) {
+            return .warmDualCamera
+        }
+        if thermalState == .serious || thermalState == .critical, hasHeatAddingEffects,
+           !dismissed.contains(.cameraEffects) {
+            return .cameraEffects
         }
         if isBatteryLow, batteryWasFine, !dismissed.contains(.lowBattery) {
             return .lowBattery

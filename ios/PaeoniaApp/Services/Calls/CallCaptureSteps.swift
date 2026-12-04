@@ -36,10 +36,13 @@ nonisolated struct CallCapturePlan: Equatable, Sendable {
     var isSmall: Bool
     /// A camera the plan stops for now pauses (`CallCameraPlan.holdsBoth`).
     var holdsBoth: Bool
-    var maxFramesPerSecond: Int
+    /// Each lane's capture frame rate, so dual cameras can run asymmetric rates (back 30, front 24)
+    /// and step down independently as the phone warms up.
+    var maxFramesPerSecond: CallByLane<Int>
 
     static let off = CallCapturePlan(
-        lanes: CallByLane(repeating: nil), isSmall: false, holdsBoth: false, maxFramesPerSecond: 30)
+        lanes: CallByLane(repeating: nil), isSmall: false, holdsBoth: false,
+        maxFramesPerSecond: CallByLane(repeating: 30))
 
     var setup: CallCaptureSetup {
         lanes.first != nil && lanes.second != nil ? .pair : .alone

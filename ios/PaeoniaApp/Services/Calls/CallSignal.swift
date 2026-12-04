@@ -55,6 +55,9 @@ nonisolated struct CallSignal: Equatable, Sendable {
         case rest(CallRest, counter: Int)
         /// How big the sender shows this phone's camera, or would once it turns on.
         case shown(CallShownSize)
+        /// Whether the sender's phone is warm or hot and asks this phone to cap its video to reduce decode
+        /// and radio load (`CallVideoLimits.partnerThermalCap`), sent as `"type": "thermal_cap", "on": true`.
+        case thermalCap(Bool)
         /// Whether the sender muted their microphone, sent as `"type": "muted", "on": true`.
         case muted(Bool)
         /// From the answering phone: its connection dropped, so the caller should offer again.
@@ -175,6 +178,7 @@ nonisolated extension CallSignal: Codable {
         case "sleep": message = try .sleep(Self.decodeSleep(from: container))
         case "rest": message = try Self.decodeRest(from: container)
         case "shown": message = try .shown(container.decode(CallShownSize.self, forKey: .size))
+        case "thermal_cap": message = try .thermalCap(container.decode(Bool.self, forKey: .isOn))
         case "restart": message = .restart
         default:
             guard let capture = CallCapture(rawValue: type) else {
@@ -240,6 +244,9 @@ nonisolated extension CallSignal: Codable {
         case let .shown(size):
             try container.encode("shown", forKey: .type)
             try container.encode(size, forKey: .size)
+        case let .thermalCap(isCapped):
+            try container.encode("thermal_cap", forKey: .type)
+            try container.encode(isCapped, forKey: .isOn)
         case .restart:
             try container.encode("restart", forKey: .type)
         }

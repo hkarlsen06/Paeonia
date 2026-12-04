@@ -402,4 +402,23 @@ extension CallPhotoTests {
         // Video compression moves a color a little.
         return zip(pixel, [red, green, blue]).allSatisfy { abs(CGFloat($0) - $1 * 255) < 30 }
     }
+
+    /// Pausing pre-shutter buffering drops frames before the shutter, and `beginCapture` / `endCapture`
+    /// captures only the post-shutter window.
+    @Test func pausedFrameHistoryRecordsOnlyDuringAnActiveCapture() throws {
+        let history = CallFrameHistory(longerSide: 160)
+        let buffer = try Self.frame(.red, CGSize(width: 160, height: 160), at: 1).buffer
+
+        history.setRecordsBeforeShutter(false)
+        history.add(buffer, rotation: ._0, at: 1.0)
+        #expect(history.frames(from: 0, through: 2).isEmpty)
+
+        history.beginCapture()
+        history.add(buffer, rotation: ._0, at: 2.0)
+        history.add(buffer, rotation: ._0, at: 2.2)
+        #expect(history.frames(from: 1.9, through: 2.5).count == 2)
+
+        history.endCapture()
+        #expect(history.frames(from: 0, through: 5).isEmpty, "clears buffered frames once the shutter finishes")
+    }
 }

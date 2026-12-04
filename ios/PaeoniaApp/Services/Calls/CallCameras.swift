@@ -10,6 +10,8 @@ final class CallCameras {
     /// Sharp full screen on the partner's iPad. Through TURN, on a hot phone and on a weak
     /// connection, WebRTC sends it smaller (`CallVideoLimits`).
     private static let targetPixels = 1_920 * 1_080
+    /// Front camera target in a pair (720p), cutting multi-cam sensor and ISP heat while back stays 1080p.
+    private static let pairFrontTargetPixels = 1_280 * 720
     /// For a small capture (`CallCameraPlan.capturesSmall`).
     private static let smallPixels = 640 * 480
 
@@ -82,6 +84,8 @@ final class CallCameras {
     /// most one lock behind the one that runs.
     private let pendingZoom = OSAllocatedUnfairLock<Double?>(initialState: nil)
     private var torchObservation: NSKeyValueObservation?
+    /// Live observations of system camera effects (Portrait, Center Stage, Studio Light) per lane.
+    private var effectObservations = CallByLane<[NSKeyValueObservation]>(repeating: [])
     /// The shape the square front camera's frames should take (`setFrontShape`), nil until the call says one.
     private var frontShape: (aspectRatio: CGFloat, sideways: Bool)?
 
@@ -120,9 +124,9 @@ final class CallCameras {
         }
         for lane in CallCameraLane.allCases {
             // A camera that just started took the rate with its start.
-            if plan.maxFramesPerSecond != previous.maxFramesPerSecond, !started.contains(lane),
+            if plan.maxFramesPerSecond[lane] != previous.maxFramesPerSecond[lane], !started.contains(lane),
                lanes[lane].capture != .off {
-                hardware.setFrameRate(plan.maxFramesPerSecond, of: lane)
+                hardware.setFrameRate(plan.maxFramesPerSecond[lane], of: lane)
             }
         }
         if isCapturing != wasCapturing {
@@ -200,7 +204,7 @@ final class CallCameras {
 
     private func start(_ lane: CallCameraLane, _ capture: CallLensCapture) {
         let askedAt = CACurrentMediaTime()
-        let started = hardware.start(lane, capture, fps: plan.maxFramesPerSecond) { [weak self] generation in
+        let started = hardware.start(lane, capture, fps: plan.maxFramesPerSecond[lane]) { [weak self] generation in
             self?.firstFrame(lane, generation)
         } ended: { [weak self] start, failed in
             self?.startEnded(lane, start, failed: failed)
@@ -213,8 +217,11 @@ final class CallCameras {
         lanes[lane].capture = .running(capture)
         lanes[lane].device = started.device
         lanes[lane].askedAt = askedAt
-        if capture.lens == .back, let device = started.device, device.hasTorch {
-            observeTorch(of: device)
+        if let device = started.device {
+            observeEffects(of: device, on: lane)
+            if capture.lens == .back, device.hasTorch {
+                observeTorch(of: device)
+            }
         }
     }
 
@@ -265,6 +272,7 @@ final class CallCameras {
             }
         }
         lanes[lane].firstFrameWatch?.cancel()
+        effectObservations[lane] = []
         lanes[lane] = Lane()
         hardware.stop(lane)
     }
@@ -426,6 +434,24 @@ extension CallCameras {
         }
     }
 
+    /// Watches Portrait, Center Stage and Studio Light so a heat hint appears or clears live when the person
+    /// toggles them in Control Center.
+    private func observeEffects(of device: AVCaptureDevice, on lane: CallCameraLane) {
+        let notify: @Sendable (AVCaptureDevice, NSKeyValueObservedChange<Bool>) -> Void = { [weak self] device, _ in
+            Self.onDevice(device) { [weak self] device in
+                let effects = CallCameraEffects(device: device)
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated { self?.onEffects?(effects) }
+                }
+            }
+        }
+        effectObservations[lane] = [
+            device.observe(\.isPortraitEffectActive, options: [.new], changeHandler: notify),
+            device.observe(\.isCenterStageActive, options: [.new], changeHandler: notify),
+            device.observe(\.isStudioLightActive, options: [.new], changeHandler: notify),
+        ]
+    }
+
     /// A camera that sends no frame in time while iOS lets it run failed, as one that failed its start
     /// did, so the partner never waits for it. A capture session waits behind the starts and stops before
     /// it, 4 s and more on a phone whose cameras restarted again and again (CallStats, 2026-12-01), so the
@@ -501,9 +527,12 @@ extension CallCameras {
     /// Locking a running camera for configuration waits on its capture session: 140 to 150 ms on the
     /// main thread of an iPhone 18 Pro each time the back camera joined the front one (CallStats,
     /// 2026-12-01), which hitched the stage's motion. So a camera's settings and reads run here.
-    fileprivate static let deviceQueue = DispatchQueue(label: "no.paeonia.calls.camera-device", qos: .userInitiated)
+    fileprivate nonisolated static let deviceQueue = DispatchQueue(
+        label: "no.paeonia.calls.camera-device", qos: .userInitiated)
 
-    fileprivate static func onDevice(_ device: AVCaptureDevice, _ work: @escaping @Sendable (AVCaptureDevice) -> Void) {
+    fileprivate nonisolated static func onDevice(
+        _ device: AVCaptureDevice, _ work: @escaping @Sendable (AVCaptureDevice) -> Void
+    ) {
         nonisolated(unsafe) let device = device
         deviceQueue.async { work(device) }
     }
@@ -532,13 +561,15 @@ extension CallCameras {
         return nil
     }
 
-    /// The format nearest 1080p, or for a small capture the one nearest 640x480 in that format's
+    /// The format nearest `target`, or for a small capture the one nearest 640x480 in that format's
     /// shape. On a camera that crops to several shapes while it runs, such as the square front camera, only
     /// those formats count (`CallFrameShape`).
-    private static func format(in formats: [AVCaptureDevice.Format], small: Bool) -> AVCaptureDevice.Format? {
+    private static func format(
+        in formats: [AVCaptureDevice.Format], target: Int = targetPixels, small: Bool
+    ) -> AVCaptureDevice.Format? {
         let shaping = formats.filter { $0.supportedDynamicAspectRatios.count > 1 }
         let formats = shaping.isEmpty ? formats : shaping
-        let full = nearest(targetPixels, in: formats)
+        let full = nearest(target, in: formats)
         guard small, let full else { return full }
         let shape = CMVideoFormatDescriptionGetDimensions(full.formatDescription)
         let sameShape = formats.filter { format in
@@ -548,10 +579,10 @@ extension CallCameras {
         return nearest(smallPixels, in: sameShape)
     }
 
-    /// A camera of the pair, in the binned 8-bit multi-camera format nearest 1080p, or for a small
-    /// capture nearest 640x480 in that shape. On an iPhone 18 Pro Max two binned 1080p cameras cost
-    /// the session 1.224 of its pressure budget and unbinned ones 2.379, and binned keeps the front
-    /// camera's Center Stage and Portrait.
+    /// A camera of the pair, in the binned 8-bit multi-camera format nearest 1080p for the back camera and
+    /// 720p for the front camera (or nearest 640x480 in that shape for a small capture). Running the front
+    /// inset at 720p cuts multi-camera sensor and ISP pressure while keeping the back camera sharp and keeping
+    /// the front camera's Center Stage and Portrait support.
     private static func pairedCamera(
         _ lens: CallCameraLens, small: Bool
     ) -> (AVCaptureDevice, AVCaptureDevice.Format)? {
@@ -562,7 +593,8 @@ extension CallCameras {
                 && [kCVPixelFormatType_420YpCbCr8BiPlanarFullRange, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]
                 .contains(CMFormatDescriptionGetMediaSubType(format.formatDescription))
         }
-        return format(in: formats, small: small).map { (device, $0) }
+        let target = lens == .front ? pairFrontTargetPixels : targetPixels
+        return format(in: formats, target: target, small: small).map { (device, $0) }
     }
 
     /// Found once, because the discovery asks the media server on the main thread each time.

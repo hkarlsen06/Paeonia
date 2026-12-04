@@ -18,8 +18,20 @@ nonisolated final class CallFrameHistory: @unchecked Sendable {
     static let span: TimeInterval = CallMotion.before + CallMotion.after + 0.25
     static let minimumGap: TimeInterval = 1.0 / 15 - 0.005
 
+    private struct State {
+        var frames: [Frame] = []
+        /// False when the phone is warm or hot (`CallHeat.warm`+), skipping continuous pixel copies before
+        /// the shutter while still recording the post-shutter clip during an active photo (`activeCaptures`).
+        var recordsBeforeShutter = true
+        var activeCaptures = 0
+
+        var isRecording: Bool {
+            recordsBeforeShutter || activeCaptures > 0
+        }
+    }
+
     private let longerSide: Int
-    private let frames = OSAllocatedUnfairLock(initialState: [Frame]())
+    private let state = OSAllocatedUnfairLock(initialState: State())
     /// Only touched on WebRTC's render thread.
     private var transfer: VTPixelTransferSession?
     private var pool: CVPixelBufferPool?
@@ -29,23 +41,53 @@ nonisolated final class CallFrameHistory: @unchecked Sendable {
         self.longerSide = longerSide
     }
 
+    /// Pauses or resumes continuous pre-shutter buffering. When paused outside an active shutter, buffered
+    /// frames are released immediately.
+    func setRecordsBeforeShutter(_ records: Bool) {
+        state.withLock { state in
+            state.recordsBeforeShutter = records
+            if !state.isRecording {
+                state.frames.removeAll()
+            }
+        }
+    }
+
+    /// Keeps frames arriving after a shutter press, even while pre-shutter buffering is paused for heat.
+    func beginCapture() {
+        state.withLock { $0.activeCaptures += 1 }
+    }
+
+    func endCapture() {
+        state.withLock { state in
+            state.activeCaptures = max(0, state.activeCaptures - 1)
+            if !state.isRecording {
+                state.frames.removeAll()
+            }
+        }
+    }
+
     /// Called on WebRTC's render thread.
     func add(_ buffer: CVPixelBuffer, rotation: LKRTCVideoRotation, at time: TimeInterval) {
-        if let last = frames.withLock({ $0.last?.time }), time - last < Self.minimumGap { return }
-        guard let copy = scaledCopy(of: buffer) else { return }
+        let shouldAdd = state.withLock { state -> Bool in
+            guard state.isRecording else { return false }
+            if let last = state.frames.last?.time, time - last < Self.minimumGap { return false }
+            return true
+        }
+        guard shouldAdd, let copy = scaledCopy(of: buffer) else { return }
         let frame = Frame(time: time, buffer: copy, rotation: rotation)
-        frames.withLock { frames in
-            frames.removeAll { time - $0.time > Self.span }
-            frames.append(frame)
+        state.withLock { state in
+            guard state.isRecording else { return }
+            state.frames.removeAll { time - $0.time > Self.span }
+            state.frames.append(frame)
         }
     }
 
     func frames(from start: TimeInterval, through end: TimeInterval) -> [Frame] {
-        frames.withLock { $0.filter { $0.time >= start && $0.time <= end } }
+        state.withLock { $0.frames.filter { $0.time >= start && $0.time <= end } }
     }
 
     func clear() {
-        frames.withLock { $0.removeAll() }
+        state.withLock { $0.frames.removeAll() }
     }
 
     private func scaledCopy(of source: CVPixelBuffer) -> CVPixelBuffer? {

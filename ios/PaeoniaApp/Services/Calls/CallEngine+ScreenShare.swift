@@ -60,6 +60,7 @@ extension CallEngine {
         // so frames that stop for longer mean the stream stalled.
         partnerScreen.watchForStalls(isOn, shortestStall: CallFrameGaps.stillScreenMinStall)
         updatePictureInPicture()
+        updateLocalFrameSync()
         if !isOn {
             // The next share may have another shape, and must not open on this one's last frame.
             partnerScreen.clear()

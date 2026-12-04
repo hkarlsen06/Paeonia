@@ -74,6 +74,14 @@ final class CallCameraRig {
         }
     }
 
+    func toggleFrontCamera() {
+        act {
+            var toggled = choice
+            toggled.toggleFrontCamera(plan.bothBlock)
+            setCamera(toggled)
+        }
+    }
+
     /// The app leaves the screen. Without Picture in Picture iOS stops the cameras.
     func leave(pictureInPicture: Bool) {
         act {
@@ -98,8 +106,13 @@ final class CallCameraRig {
         act { change { $0.isSharingScreen = isSharing } }
     }
 
-    func heat(_ heat: CallHeat) {
-        act { change { $0.heat = heat } }
+    func heat(_ heat: CallHeat, lowPowerMode: Bool = false) {
+        act {
+            change {
+                $0.heat = heat
+                $0.isLowPowerMode = lowPowerMode
+            }
+        }
     }
 
     private func act(_ action: () -> Void) {
@@ -281,11 +294,14 @@ final class CallCameraRig {
         }
     }
 
-    /// Every camera that runs captures at the plan's frame rate.
+    /// Every camera that runs captures at its lens's planned frame rate.
     private func expectPlannedRates() {
         for lane in CallCameraLane.allCases {
-            guard let rate = capture.frameRate(of: lane), rate != plan.limits.maxFramesPerSecond else { continue }
-            violate("the \(lane) lane's camera runs at \(rate) fps, not the plan's \(plan.limits.maxFramesPerSecond)")
+            guard let lens = media.planned[lane], let rate = capture.frameRate(of: lane) else { continue }
+            let expected = plan.limits[lens].maxFramesPerSecond
+            if rate != expected {
+                violate("the \(lane) lane's \(lens) camera runs at \(rate) fps, not the plan's \(expected)")
+            }
         }
     }
 }

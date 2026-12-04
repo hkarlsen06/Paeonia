@@ -37,6 +37,8 @@ final class CallRun {
     var sleepNotice: Task<Void, Never>?
     /// Reasons the person waved away, so they stay away for the rest of the call.
     var dismissedCameraOffSuggestions: Set<CallCameraOffSuggestion> = []
+    /// System camera effects (Portrait, Center Stage or Studio Light) are currently active on a running camera.
+    var hasHeatAddingEffects = false
     var timers: [CallTimer: Task<Void, Never>] = [:]
     var heartbeat: Task<Void, Never>?
     /// Reads the server's row while the call rings, connects or reconnects (`CallEngine.updateRingWatch`).

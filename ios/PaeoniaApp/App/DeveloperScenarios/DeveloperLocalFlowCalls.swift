@@ -163,6 +163,11 @@
       updateBackCamera()
     }
 
+    func toggleFrontCamera() {
+      center?.developerCameras { $0.camera.toggleFrontCamera($0.localCameras.plan.bothBlock) }
+      updateBackCamera()
+    }
+
     func setScreenShapes(_: CallScreenShapes) {}
 
     func swapCameras() {

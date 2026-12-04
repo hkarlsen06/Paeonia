@@ -14,6 +14,11 @@ nonisolated struct CallCameraEffects: Equatable, Sendable {
             "portrait \(portrait) center stage \(centerStage) studio light \(studioLight) reactions \(reactions)"
         }
 
+        /// System camera effects that add sustained GPU/Neural Engine load during a call.
+        var hasHeatAdding: Bool {
+            portrait || centerStage || studioLight
+        }
+
         enum CodingKeys: String, CodingKey {
             case portrait
             case centerStage = "center_stage"

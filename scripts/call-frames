@@ -71,7 +71,7 @@ NOTICES = ("calls.notices",)
 CONTROLS = TOP_BUTTONS + (
     "calls.title", "calls.flashlight", "calls.zoom", "calls.flip", "calls.mute", "calls.speaker", "calls.camera",
     "calls.openChat", "calls.end", "calls.turnWithPhone", "calls.turnSharedScreen", "presence.pill", "calls.place",
-    "calls.previewTab", "calls.video.local.other",
+    "calls.previewTab", "calls.video.local.other", "calls.frontCamera",
     # The name's block, with the place and the partner's time, while no video fills the screen.
     "calls.status") + NOTICES
 PICTURES = ("calls.video.local", "calls.video.partner", "calls.video.partner.other", "calls.video.local.other",
@@ -203,6 +203,9 @@ def check_controls(path, f, check, turned):
         for b in keys[i + 1:]:
             if {a, b} == {"calls.video.local", "calls.video.local.other"}:
                 continue  # The inset lies in the person's own picture by design.
+            if {a, b} == {"calls.video.local", "calls.frontCamera"} and holds(
+                    shown["calls.video.local"], shown["calls.frontCamera"]):
+                continue  # The viewfinder's front-camera toggle lies inside the person's own preview by design.
             w, h = overlap(shown[a], shown[b])
             for outer, inner in ((a, b), (b, a)):
                 if holds(shown[outer], shown[inner]) and (outer not in PICTURES or inner in PICTURES):
@@ -547,7 +550,7 @@ def visual(key, r):
 
 def pieces(f, seen, shown):
     """The overlay's pieces as drawn, as seen: the controls while shown, what stays while hidden."""
-    skip = PICTURES + ("calls.video.local.other", "calls.status", "calls.place")
+    skip = PICTURES + ("calls.video.local.other", "calls.frontCamera", "calls.status", "calls.place")
     found = {k: visual(k, seen[k]) for k in (CONTROLS if shown else KEPT)
              if k in seen and k not in skip and seen[k]["width"] > 1 and seen[k]["height"] > 1}
     # The name's block is as tall as the minimize button it follows (CallOverlayChrome's title).

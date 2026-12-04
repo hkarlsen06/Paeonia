@@ -81,9 +81,23 @@ extension CallEngine: CallEngineActions {
         if block == .heat, center?.session?.camera.mode == .single(.back) {
             showOneCameraNotice(in: run)
         }
+        updateCameraOffSuggestion(in: run)
     }
 
-    /// Heat or Low Power Mode narrowed this person's choice of both cameras to the one that runs
+    /// Turns the front camera off while showing the back camera, or back on alongside it
+    /// (`CallCameraChoice.toggleFrontCamera`). Says why when heat or Low Power Mode blocks both.
+    func toggleFrontCamera() {
+        guard let run, !run.isFinished, let session = center?.session else { return }
+        let block = session.localCameras.plan.bothBlock
+        let wasBackOnly = session.camera.mode == .single(.back)
+        changeCamera(in: run) { $0.toggleFrontCamera(block) }
+        if wasBackOnly, block == .heat, center?.session?.camera.mode == .single(.back) {
+            showOneCameraNotice(in: run)
+        }
+        updateCameraOffSuggestion(in: run)
+    }
+
+    /// Critical heat or Low Power Mode narrowed this person's choice of both cameras to the one that runs
     /// (`CallCameraChoice.narrow`), and the call says why while the camera is on.
     func bothCamerasNarrowed(by block: CallBothCamerasBlock, in run: CallRun) {
         guard run === self.run, !run.isFinished else { return }
@@ -92,11 +106,12 @@ extension CallEngine: CallEngineActions {
         if narrowed, block == .heat, center?.session?.camera.isOn == true {
             showOneCameraNotice(in: run)
         }
+        updateCameraOffSuggestion(in: run)
     }
 
     private func showOneCameraNotice(in run: CallRun) {
         let power = run.power?.state
-        let isHot = power.map { $0.thermalState == .serious || $0.thermalState == .critical } ?? false
+        let isHot = power.map { $0.thermalState == .critical } ?? false
         showCameraNotice(.oneCamera(isLowPowerMode: power?.isLowPowerMode == true && !isHot), in: run)
     }
 
@@ -107,6 +122,7 @@ extension CallEngine: CallEngineActions {
         guard run === self.run, !run.isFinished, let center else { return }
         let cameras = center.session?.localCameras
         changeCamera(in: run) { $0.giveUpBoth() }
+        updateCameraOffSuggestion(in: run)
         if let cameras, cameras.staged.sendsBoth {
             center.session?.ownPairGivingWay = cameras
             Task { [weak self] in
@@ -255,12 +271,37 @@ extension CallEngine: CallEngineActions {
 
     func setCamerasShown(_ shown: CallCamerasShown) {
         camerasShown = shown
-        // The person's own big camera is what they watch and tap to focus, so only a small one waits for the
-        // partner's frames.
-        for lane in CallCameraLane.allCases {
-            localCameraFeeds.lanes[lane].waitsForLead = shown.own == .small
-        }
+        updateLocalFrameSync()
         run?.media?.setCamerasShown(shown)
+    }
+
+    /// Syncs local camera rendering to the partner's frames (or to the local main camera when the partner
+    /// sends no video) so dual cameras don't wake the compositor out of phase 60-90 times a second.
+    /// - Small previews always follow the lead feed.
+    /// - In dual camera, the small inset always follows the lead feed; the big main camera also follows the
+    ///   partner's frames once the phone reaches `CallHeat.fair` or warmer.
+    func updateLocalFrameSync() {
+        let session = center?.session
+        let hasPartnerVideo = session?.isPartnerCameraOn == true || session?.isPartnerSharingScreen == true
+        let sendsBoth = session?.localCameras.sending.sendsBoth == true
+        let mainLane = session?.localCameras.sending.main ?? .first
+        let heat = run?.power?.state.heat ?? .normal
+        for lane in CallCameraLane.allCases {
+            localCameraFeeds.lanes[lane].followers = []
+        }
+        if sendsBoth, !hasPartnerVideo {
+            localCameraFeeds.lanes[mainLane].followers = [localCameraFeeds.lanes[mainLane.other]]
+        }
+        for lane in CallCameraLane.allCases {
+            let waits: Bool = if camerasShown.own == .small {
+                true
+            } else if sendsBoth {
+                lane != mainLane || (hasPartnerVideo && heat >= .fair)
+            } else {
+                false
+            }
+            localCameraFeeds.lanes[lane].waitsForLead = waits
+        }
     }
 
     /// Asks the system to do something to the call, so its call UI stays in step. The system
@@ -348,6 +389,7 @@ extension CallEngine: CallEngineActions {
             partnerMainLaneShown(in: run)
         }
         updatePictureInPicture()
+        updateLocalFrameSync()
         reportCapabilities(of: run)
         noteSleepCamera(in: run)
     }
@@ -379,6 +421,8 @@ extension CallEngine: CallEngineActions {
         CallCameraTrace.shared.mark("this phone's cameras changed on screen")
         center.session?.localCameras = cameras
         localCameraFeeds.setMainLane(cameras.sending.main)
+        updateLocalFrameSync()
+        updateCameraOffSuggestion(in: run)
         // The partner's lone camera takes the strip beside this person's pair.
         updatePictureInPicture()
     }

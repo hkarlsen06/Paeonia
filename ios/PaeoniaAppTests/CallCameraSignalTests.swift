@@ -130,4 +130,15 @@ struct CallCameraSignalTests {
         #expect(try JSONDecoder().decode(CallSignal.self, from: wire) == signal)
         #expect(try JSONDecoder().decode(CallSignal.self, from: JSONEncoder().encode(signal)) == signal)
     }
+
+    @Test func theThermalCapMessageCarriesWhetherThePartnerAsksForLighterVideo() throws {
+        let callID = UUID()
+        for isCapped in [true, false] {
+            let wire = Data(
+                #"{"call_id":"\#(callID)","devices_version":2,"type":"thermal_cap","on":\#(isCapped)}"#.utf8)
+            let signal = CallSignal(callID: callID, devicesVersion: 2, message: .thermalCap(isCapped))
+            #expect(try JSONDecoder().decode(CallSignal.self, from: wire) == signal)
+            #expect(try JSONDecoder().decode(CallSignal.self, from: JSONEncoder().encode(signal)) == signal)
+        }
+    }
 }

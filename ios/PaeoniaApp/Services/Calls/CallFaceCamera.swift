@@ -25,6 +25,20 @@ nonisolated final class CallFaceCamera: NSObject, AVCaptureMetadataOutputObjects
         /// The connection the faces come through, and the run that made it.
         var connection: ObjectIdentifier?
         var connectionRun: Int?
+        /// Minimum time between processed face reports, raised under thermal pressure so orientation
+        /// keeps working while cutting metadata processing and main-thread dispatches.
+        var minSampleInterval: CFTimeInterval = 0
+    }
+
+    /// Lowers face-processing cadence as the phone warms, staying well below `CallFaceHold.lostAfter`
+    /// (0.25 s) so face-based orientation keeps working smoothly.
+    func setHeat(_ heat: CallHeat) {
+        let interval: CFTimeInterval = switch heat {
+        case .normal: 0
+        case .fair: 0.08
+        case .warm, .hot: 0.12
+        }
+        runs.withLock { $0.minSampleInterval = interval }
     }
 
     /// A start of the front camera: its run, which `attach` and the reports carry.
@@ -37,6 +51,7 @@ nonisolated final class CallFaceCamera: NSObject, AVCaptureMetadataOutputObjects
     }
     /// Touched only on `queue`.
     private var lastLogAt: CFTimeInterval = 0
+    private var lastSampleAt: CFTimeInterval = 0
 
     /// Connects the faces of `device`, the front camera that just started on `session` as `run`, on LiveKit's capture
     /// session queue behind the start, unless the camera stopped since.
@@ -99,11 +114,17 @@ nonisolated final class CallFaceCamera: NSObject, AVCaptureMetadataOutputObjects
     func metadataOutput(
         _ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection
     ) {
-        let faces = objects.compactMap { $0 as? AVMetadataFaceObject }.filter(\.hasRollAngle)
-        let from = ObjectIdentifier(connection)
-        guard let run = runs.withLock({ $0.connection == from && $0.connectionRun == $0.live ? $0.live : nil }),
-              let roll = CallFaceHold.roll(ofLargest: faces.map { ($0.bounds, Double($0.rollAngle)) }) else { return }
         let now = CACurrentMediaTime()
+        let from = ObjectIdentifier(connection)
+        let check: (run: Int, minInterval: CFTimeInterval)? = runs.withLock {
+            guard $0.connection == from && $0.connectionRun == $0.live, let live = $0.live else { return nil }
+            return (live, $0.minSampleInterval)
+        }
+        guard let check, now - lastSampleAt >= check.minInterval else { return }
+        let faces = objects.compactMap { $0 as? AVMetadataFaceObject }.filter(\.hasRollAngle)
+        guard let roll = CallFaceHold.roll(ofLargest: faces.map { ($0.bounds, Double($0.rollAngle)) }) else { return }
+        lastSampleAt = now
+        let run = check.run
         let logs = now - lastLogAt >= Self.logInterval
         if logs { lastLogAt = now }
         let count = faces.count

@@ -266,7 +266,8 @@ struct CallScreen: View {
                 corner: cornerBinding, isTucked: $previewsTucked, sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,
                 bringForward: bringForward, zoom: center.backCamera?.zoom, onPinch: pinchChanged,
-                onCameraTap: cameraTapped(at:focused:), fade: { changeStage(PaeoniaMotion.stateChange, $0) })
+                onCameraTap: cameraTapped(at:focused:), showsHUD: showsHUD, touched: { hudTouches += 1 },
+                fade: { changeStage(PaeoniaMotion.stateChange, $0) })
             .opacity(stageOpacity)
             .gesture(swipeDown, including: swipeMask)
             // A fitted shared screen leaves the bars nothing to darken.

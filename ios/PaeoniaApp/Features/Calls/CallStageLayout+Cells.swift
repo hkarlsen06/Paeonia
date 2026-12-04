@@ -17,6 +17,14 @@ nonisolated extension CallStageLayout {
         var trade: ClosedRange<CGFloat>?
     }
 
+    /// Where the front-camera toggle button (`person.crop.square.fill` / slashed) sits on the local viewfinder.
+    struct FrontCameraButton: Equatable {
+        let center: CGPoint
+        let size: CGFloat
+        /// True when mounted inside a corner preview rather than a big viewfinder.
+        let isOnPreview: Bool
+    }
+
     /// Where a video sits as the person sees the screen, and how much of the screen it has.
     struct Region {
         let source: CallVideoSource
@@ -184,6 +192,79 @@ nonisolated extension CallStageLayout {
                 x: center.x - tile.size.width / 2, y: center.y - tile.size.height / 2,
                 width: tile.size.width, height: tile.size.height)
         })
+    }
+
+    /// Places the viewfinder's front-camera toggle (`person.crop.square.fill` / slashed) in a free corner of
+    /// the local back-camera tile, opposite the inset when big and inside the top-trailing corner when preview.
+    static func frontCameraButton(  // swiftlint:disable:this function_parameter_count
+        in regions: [Region], session: CallSession, sideways: Bool, insetCorner: CallPreviewCorner,
+        seen: Seen, chrome: CallOverlayChrome, stripsFill: Bool
+    ) -> FrontCameraButton? {
+        guard session.camera.isOn,
+              session.camera.mode.isBoth || session.camera.mode == .single(.back),
+              let region = regions.first(where: { $0.source == .local }),
+              ![CallBothCamerasBlock.unsupported, .sharingScreen, .sleepMode]
+                  .contains(where: { $0 == session.localCameras.plan.bothBlock })
+        else { return nil }
+        if region.role == .preview {
+            let size: CGFloat = 32, inset = PaeoniaSpacing.space8
+            let rect = CGRect(
+                x: region.rect.maxX - inset - size, y: region.rect.minY + inset, width: size, height: size)
+            return FrontCameraButton(
+                center: seen.onScreen(CGPoint(x: rect.midX, y: rect.midY)), size: size, isOnPreview: true)
+        }
+        let cells = session.arrangement(of: .local).cells(
+            in: region.rect, role: region.role, insetEdge: insetCorner.horizontal,
+            insetVertical: insetCorner.vertical, room: seen.room,
+            anchor: CallTileArrangement.InsetAnchor(
+                turnedTop: sideways ? seen.headerTop : nil, leadingAlignment: seen.buttonsAlignment,
+                fallen: seen.fallenInset),
+            stripsFill: stripsFill, anyShape: session.takesAnyShape
+        ) { session.layoutAspectRatio(of: $0, sideways: sideways) }
+        guard let mainFrame = cells.first(where: { !$0.isInset })?.frame else { return nil }
+        let size = CallCameraControls.buttonSize
+        let opposite: HorizontalEdge = insetCorner.horizontal == .leading ? .trailing : .leading
+        let corners = [
+            CallPreviewCorner(vertical: .top, horizontal: opposite),
+            CallPreviewCorner(vertical: .top, horizontal: insetCorner.horizontal),
+            CallPreviewCorner(vertical: .bottom, horizontal: opposite),
+            CallPreviewCorner(vertical: .bottom, horizontal: insetCorner.horizontal),
+        ]
+        let candidates = corners.map {
+            Self.viewfinderButtonRect(at: $0, on: mainFrame, size: size, sideways: sideways, seen: seen)
+        }
+        let blockers = chrome.pieces.map(\.rect) + (cells.first(where: \.isInset).map { [$0.frame] } ?? [])
+        let gap = CallOverlayChrome.buttonGap
+        let chosen = candidates.first { candidate in
+            let padded = candidate.insetBy(dx: -gap, dy: -gap)
+            return !blockers.contains { $0.intersects(padded) }
+        } ?? candidates[0]
+        return FrontCameraButton(
+            center: seen.onScreen(CGPoint(x: chosen.midX, y: chosen.midY)), size: size, isOnPreview: false)
+    }
+
+    private static func viewfinderButtonRect(
+        at corner: CallPreviewCorner, on main: CGRect, size: CGFloat, sideways: Bool, seen: Seen
+    ) -> CGRect {
+        if sideways {
+            let margin = PaeoniaSpacing.space16
+            let x = corner.horizontal == .leading
+                ? max(main.minX + margin, seen.room.minX) : min(main.maxX - margin, seen.room.maxX) - size
+            let y = corner.vertical == .top
+                ? max(main.minY + margin, seen.headerTop) : min(main.maxY - margin, seen.room.maxY) - size
+            return CGRect(x: x, y: y, width: size, height: size)
+        }
+        let side = min(main.width, main.height) * 0.25
+        let margin = min(PaeoniaSpacing.space24, side / 4)
+        let clear = main.intersection(seen.room)
+        let box = clear.width >= size + 2 * margin && clear.height >= size + 2 * margin ? clear : main
+        let x = corner.horizontal == .leading
+            ? main.minX + CallTileArrangement.controlsInset(overhang: max(0, seen.room.minX - main.minX))
+                + seen.buttonsAlignment
+            : main.maxX - CallTileArrangement.controlsInset(overhang: max(0, main.maxX - seen.room.maxX))
+                - seen.buttonsAlignment - size
+        let y = corner.vertical == .top ? box.minY + margin : box.maxY - margin - size
+        return CGRect(x: x, y: y, width: size, height: size)
     }
 
     /// A picture that shares the screen with another has corners concentric with the display. One that

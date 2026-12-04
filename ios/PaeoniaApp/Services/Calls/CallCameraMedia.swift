@@ -90,7 +90,8 @@ final class CallCameraMedia {
         partnerTracks[lane]?.remove(partnerFeeds[lane])
         transceivers[lane] = transceiver
         transceiver.sender.track = lanes[lane].planned == nil ? nil : tracks[lane]
-        CallCodecs.limitVideo(transceiver.sender, to: plan.limits)
+        let lens = lanes[lane].planned ?? .front
+        CallCodecs.limitVideo(transceiver.sender, to: plan.limits[lens])
         partnerTracks[lane] = transceiver.receiver.track as? LKRTCVideoTrack
         partnerTracks[lane]?.add(partnerFeeds[lane])
     }
@@ -116,15 +117,18 @@ final class CallCameraMedia {
                 CallSenders.change("the \(lane) camera lane's track") { transceiver.sender.track = track }
             }
         }
+        let maxFramesPerSecond = CallByLane<Int> { lane in
+            assigned[lane].map { plan.limits[$0].maxFramesPerSecond } ?? 30
+        }
         capture = CallCapturePlan(
             lanes: assigned, isSmall: plan.capturesSmall, holdsBoth: plan.holdsBoth,
-            maxFramesPerSecond: plan.limits.maxFramesPerSecond)
+            maxFramesPerSecond: maxFramesPerSecond)
         cameras.run(capture)
         let (senders, limits) = (transceivers, plan.limits)
         CallSenders.change("the camera lanes' limits") {
             for lane in CallCameraLane.allCases {
-                if let sender = senders[lane]?.sender {
-                    CallCodecs.limitVideo(sender, to: limits)
+                if let sender = senders[lane]?.sender, let lens = assigned[lane] {
+                    CallCodecs.limitVideo(sender, to: limits[lens])
                 }
             }
         }

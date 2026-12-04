@@ -152,13 +152,22 @@ struct CallMomentRecording {
                 from: shutter - CallMotion.before, through: shutter).map { (video, $0) }
         })
         soundBefore = CallSoundHistory.shared.piece(from: shutter - CallMotion.before, to: shutter)
+        for feed in feeds.values {
+            feed.history?.beginCapture()
+        }
     }
 
     /// Waits out the moment after the shutter, and the sound still on its way, and writes the
     /// clip. Photos shows a Live Photo's photo at the middle of its clip, so a moment cut short on
-    /// one side, such as by the call ending, is cut as short on the other. It reaches as far as the
-    /// frames of all the videos together do.
+    /// one side, such as by the call ending, is cut as short on the other. When pre-shutter buffering
+    /// was paused for heat (`CallFrameHistory.setRecordsBeforeShutter`), the clip keeps the frames
+    /// captured after the shutter instead.
     func finish() async -> PreparedVideo? {
+        defer {
+            for feed in feeds.values {
+                feed.history?.endCapture()
+            }
+        }
         try? await Task.sleep(for: .seconds(CallMotion.after + CallSoundHistory.latestArrival))
         let (start, end) = (shutter.nextUp, shutter + CallMotion.after)
         let sides = feeds.compactMap { video, feed in
@@ -167,15 +176,25 @@ struct CallMomentRecording {
         }
         let times = sides.flatMap { $0.1.frames.map(\.time) }
         guard let first = times.min(), let last = times.max() else { return nil }
-        let half = min(shutter - first, last - shutter)
-        guard half > 0 else { return nil }
+        let moment: ClosedRange<TimeInterval>
+        let soundStart: TimeInterval
+        if before.isEmpty {
+            guard last - first >= CallMotion.shortest else { return nil }
+            moment = first...last
+            soundStart = first
+        } else {
+            let half = min(shutter - first, last - shutter)
+            guard half > 0 else { return nil }
+            moment = (shutter - half)...(shutter + half)
+            soundStart = shutter - CallMotion.before
+        }
         // Taken whole, because the sound just before the shutter had not all arrived when it was
         // pressed. A call that ended meanwhile forgot it, and leaves the sound from before.
-        let sound = CallSoundHistory.shared.piece(from: shutter - CallMotion.before, to: end) ?? soundBefore
+        let sound = CallSoundHistory.shared.piece(from: soundStart, to: end) ?? soundBefore
         return await CallMotion.make(
             layout: layout,
             sides: Dictionary(uniqueKeysWithValues: sides),
-            moment: (shutter - half)...(shutter + half),
+            moment: moment,
             sound: sound,
             within: CallMotion.writingLimit
         )

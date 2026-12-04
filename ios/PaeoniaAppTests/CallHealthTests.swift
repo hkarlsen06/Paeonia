@@ -198,17 +198,21 @@ struct CallPowerStateTests {
     }
 
     @Test func heatFollowsTheThermalStateAndLowPowerMode() {
-        #expect(state(.fair).heat == .normal)
+        #expect(state(.nominal).heat == .normal)
+        #expect(state(.fair).heat == .fair)
         #expect(state(.fair, lowPower: true).heat == .warm)
         #expect(state(.serious).heat == .warm)
         #expect(state(.critical, lowPower: true).heat == .hot)
     }
 
     private func offer(
-        _ state: CallPowerState, isCameraOn: Bool = true, dismissed: Set<CallCameraOffSuggestion> = [],
+        _ state: CallPowerState, isCameraOn: Bool = true, isBothCamerasOn: Bool = false,
+        hasHeatAddingEffects: Bool = false, dismissed: Set<CallCameraOffSuggestion> = [],
         batteryWasFine: Bool = true
     ) -> CallCameraOffSuggestion? {
-        state.cameraOffSuggestion(isCameraOn: isCameraOn, dismissed: dismissed, batteryWasFine: batteryWasFine)
+        state.cameraOffSuggestion(
+            isCameraOn: isCameraOn, isBothCamerasOn: isBothCamerasOn, hasHeatAddingEffects: hasHeatAddingEffects,
+            dismissed: dismissed, batteryWasFine: batteryWasFine)
     }
 
     @Test func aHotPhoneOffersTheCameraOffFirst() {
@@ -218,6 +222,16 @@ struct CallPowerStateTests {
         #expect(offer(hotAndLow, dismissed: [.hot, .lowBattery]) == nil)
         #expect(offer(hotAndLow, isCameraOn: false) == nil)
         #expect(offer(state(.serious)) == nil)
+    }
+
+    @Test func aSeriousThermalStateRecommendsFrontOffForDualCamerasAndHintsAboutCameraEffects() {
+        #expect(offer(state(.serious), isBothCamerasOn: true) == .warmDualCamera)
+        #expect(offer(state(.serious), isBothCamerasOn: true, hasHeatAddingEffects: true) == .warmDualCamera)
+        #expect(
+            offer(state(.serious), isBothCamerasOn: true, hasHeatAddingEffects: true, dismissed: [.warmDualCamera])
+                == .cameraEffects)
+        #expect(offer(state(.serious), hasHeatAddingEffects: true) == .cameraEffects)
+        #expect(offer(state(.fair), isBothCamerasOn: true, hasHeatAddingEffects: true) == nil)
     }
 
     @Test func aLowBatteryCountsOnlyUnplugged() {

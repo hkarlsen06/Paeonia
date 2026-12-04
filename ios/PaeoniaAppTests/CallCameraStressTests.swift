@@ -105,18 +105,22 @@ struct CallCameraStressTests {
         }
     }
 
-    /// Heat leaves only the main camera chosen, so cooling turns no camera on and the next flip brings both.
+    /// Critical heat leaves only the main camera chosen, so cooling turns no camera on and toggling the front
+    /// camera back on brings both. Warm (`serious`) keeps both cameras running.
     @Test func thePhoneWarmsAndCools() {
         Self.sweep { rig, random in
             rig.turnOn()
             rig.wait(Self.pause(0...10, &random))
             rig.heat(.warm)
             rig.wait(10)
+            rig.expectBothSend()
+            rig.heat(.hot)
+            rig.wait(10)
             rig.expectMainAlone(.back)
             rig.heat(.normal)
             rig.wait(20)
             rig.expectMainAlone(.back)
-            rig.flip()
+            rig.toggleFrontCamera()
             rig.wait(20)
             rig.expectBothSend()
         }

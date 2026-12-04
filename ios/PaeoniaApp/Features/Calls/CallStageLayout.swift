@@ -74,6 +74,8 @@ nonisolated struct CallStageLayout {
     let backdrop: Backdrop?
     /// Where the previews sit together, on screen, or nil without any.
     let previews: CGRect?
+    /// Where the viewfinder's front-camera toggle sits, on screen, or nil when not applicable.
+    let frontCameraButton: FrontCameraButton?
 
     struct Backdrop: Equatable {
         let video: CallStageVideo
@@ -122,14 +124,17 @@ nonisolated struct CallStageLayout {
                 .offsetBy(dx: frame.minX, dy: frame.minY)
         }
         regions += zip(previews, rects).map { Region(source: $0, rect: $1, role: .preview) }
+        let resolvedInsetCorner = insetCorner ?? Self.insetCorner(stage, corner: corner, held: held)
+        let seenContext = Seen(
+            room: chrome.freeRoom(), screen: CGRect(origin: .zero, size: seen),
+            displayRadius: CallDisplayCorner.radius(of: frame.size), frameWidth: frame.width, held: held,
+            fallen: chrome.isFallen ? chrome : nil, onScreen: onScreen)
         videos = Self.place(
             regions, session: session, sideways: held.isSideways,
-            insetCorner: insetCorner ?? Self.insetCorner(stage, corner: corner, held: held),
-            seen: Seen(
-                room: chrome.freeRoom(), screen: CGRect(origin: .zero, size: seen),
-                displayRadius: CallDisplayCorner.radius(of: frame.size), frameWidth: frame.width, held: held,
-                fallen: chrome.isFallen ? chrome : nil, onScreen: onScreen),
-            stripsFill: stripsFill)
+            insetCorner: resolvedInsetCorner, seen: seenContext, stripsFill: stripsFill)
+        frontCameraButton = Self.frontCameraButton(
+            in: regions, session: session, sideways: held.isSideways,
+            insetCorner: resolvedInsetCorner, seen: seenContext, chrome: chrome, stripsFill: stripsFill)
     }
 
     /// The camera shown whole in a band of `seen` while it fills the screen alone, or nil.

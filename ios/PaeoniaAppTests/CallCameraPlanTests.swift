@@ -19,13 +19,13 @@ struct CallCameraPlanTests {
         #expect(!Self.plan(.single(.front)).capturesSmall, "a call starts large")
         let shownSmall = Self.plan(.single(.front)) { $0.shownByPartner = .small }
         #expect(shownSmall.capturesSmall)
-        #expect(shownSmall.limits == CallVideoLimits(heat: .normal, shown: .small))
+        #expect(shownSmall.limits == CallLensLimits(repeating: CallVideoLimits(heat: .normal, shown: .small)))
         let ownBig = Self.plan(.single(.front)) {
             $0.shownByPartner = .small
             $0.shownHere = .large
         }
         #expect(!ownBig.capturesSmall, "the person's own big picture stays sharp")
-        #expect(ownBig.limits == CallVideoLimits(heat: .normal, shown: .large))
+        #expect(ownBig.limits == CallLensLimits(repeating: CallVideoLimits(heat: .normal, shown: .large)))
         #expect(Self.plan(.single(.front)) {
             $0.shownHere = .large
             $0.isSleepModeOn = true
@@ -37,7 +37,8 @@ struct CallCameraPlanTests {
         }.capturesSmall, "a share ignores the person's own big picture")
         let partnerBigDuringShare = Self.plan(.single(.front)) { $0.isSharingScreen = true }
         #expect(!partnerBigDuringShare.capturesSmall, "the partner who makes the face their big video sees it sharp")
-        #expect(partnerBigDuringShare.limits == CallVideoLimits(heat: .normal, shown: .large))
+        #expect(
+            partnerBigDuringShare.limits == CallLensLimits(repeating: CallVideoLimits(heat: .normal, shown: .large)))
     }
 
     /// Restarting both cameras froze them for 1 to 4 s at each look at another app (CallStats, 2026-12-01).
@@ -49,19 +50,47 @@ struct CallCameraPlanTests {
         for lens in [CallCameraLens.front, .back] {
             #expect(small.crop(of: lens) == large.crop(of: lens))
         }
-        #expect(small.limits == CallVideoLimits(shown: .small), "a pair shown small sends what one camera would")
+        #expect(
+            small.limits == CallLensLimits(repeating: CallVideoLimits(shown: .small)),
+            "a pair shown small sends what one camera would")
     }
 
-    @Test func aShareOnlyPausesTheSecondCameraAndHeatOrSleepModeStopsIt() {
+    @Test func dualCamerasStartAsymmetricAndStepDownProgressivelyWithHeatAndPartnerCap() {
+        let normal = Self.plan(.both(main: .back))
+        #expect(normal.limits.back.maxFramesPerSecond == 30 && normal.limits.back.scaleDown == 1)
+        #expect(normal.limits.front.maxFramesPerSecond == 24 && normal.limits.front.scaleDown == 1)
+
+        let fairFirst = Self.plan(.both(main: .back)) { $0.heat = .fair; $0.fairStep = .first }
+        #expect(fairFirst.mode == .both(main: .back))
+        #expect(fairFirst.limits.front.scaleDown == 1.5 && fairFirst.limits.front.maxFramesPerSecond == 24)
+        #expect(fairFirst.limits.back.scaleDown == 1 && fairFirst.limits.back.maxFramesPerSecond == 30)
+
+        let fairSecond = Self.plan(.both(main: .back)) { $0.heat = .fair; $0.fairStep = .second }
+        #expect(fairSecond.limits.back.scaleDown == 1.5 && fairSecond.limits.back.maxFramesPerSecond == 24)
+
+        let warm = Self.plan(.both(main: .back)) { $0.heat = .warm }
+        #expect(warm.mode == .both(main: .back), "serious keeps dual cameras running while offering front off")
+        #expect(warm.limits.back.maxFramesPerSecond == 20 && warm.limits.front.maxFramesPerSecond == 15)
+
+        let loneFair = Self.plan(.single(.front)) { $0.heat = .fair }
+        #expect(loneFair.limits.front.scaleDown == 1.5 && loneFair.limits.front.maxFramesPerSecond == 24)
+
+        let partnerCapped = Self.plan(.single(.front)) { $0.partnerThermalCap = true }
+        #expect(partnerCapped.limits.front == .partnerThermalCap)
+    }
+
+    @Test func aShareOnlyPausesTheSecondCameraAndCriticalHeatLowPowerOrSleepModeStopsIt() {
         let sharing = Self.plan(.both(main: .back)) { $0.isSharingScreen = true }
         #expect(sharing.holdsBoth)
         #expect(!sharing.capturesSmall, "the main camera keeps the pair's format, so it does not restart")
-        #expect(!Self.plan(.both(main: .back)) { $0.heat = .warm }.holdsBoth)
+        #expect(Self.plan(.both(main: .back)) { $0.heat = .warm }.holdsBoth)
+        #expect(!Self.plan(.both(main: .back)) { $0.heat = .hot }.holdsBoth)
+        #expect(!Self.plan(.both(main: .back)) { $0.isLowPowerMode = true }.holdsBoth)
         #expect(!Self.plan(.both(main: .back)) { $0.isSleepModeOn = true }.holdsBoth)
         #expect(!Self.plan(.both(main: .back), isOn: false).holdsBoth)
         #expect(!Self.plan(.both(main: .back)) {
             $0.isSharingScreen = true
-            $0.heat = .warm
+            $0.heat = .hot
         }.holdsBoth)
         #expect(!Self.plan(.both(main: .back)) {
             $0.isSharingScreen = true
@@ -69,14 +98,15 @@ struct CallCameraPlanTests {
         }.holdsBoth)
     }
 
-    @Test func bothCamerasRunOnlyOnACoolPhoneThatCanWithNoShareAndNoSleepMode() {
+    @Test func bothCamerasRunUnlessUnsupportedCriticalLowPowerSharingOrSleepMode() {
         #expect(Self.plan(.both(main: .front)).mode == .both(main: .front))
         #expect(Self.plan(.both(main: .front)).bothBlock == nil)
+        #expect(Self.plan(.both(main: .front)) { $0.heat = .warm }.bothBlock == nil)
         let blocked: [(CallBothCamerasBlock, (inout CallCameraConditions) -> Void)] = [
             (.unsupported, { $0.canRunBoth = false }),
             (.sharingScreen, { $0.isSharingScreen = true }),
             (.sleepMode, { $0.isSleepModeOn = true }),
-            (.heat, { $0.heat = .warm }),
+            (.heat, { $0.isLowPowerMode = true }),
             (.heat, { $0.heat = .hot }),
         ]
         for (block, change) in blocked {
@@ -112,18 +142,18 @@ struct CallCameraPlanTests {
         #expect(CallCameraPolicy.plan(choice, conditions).mode == .both(main: .back))
     }
 
-    /// Nobody's camera turns on without their own tap, so heat's or Low Power Mode's end brings the front camera
-    /// back only with a flip (the developer, 2026-12-03).
+    /// Nobody's camera turns on without their own tap, so critical heat's or Low Power Mode's end brings the front
+    /// camera back only when the person asks for it (the developer, 2026-12-03).
     @Test func heatKeepsOnlyTheCameraThatRunsAndItsEndTurnsNoCameraOn() {
         var choice = CallCameraChoice(isOn: true, mode: .bothCameras)
         var conditions = Self.cool
-        conditions.heat = .warm
+        conditions.heat = .hot
         let narrowed = choice.narrow(for: CallCameraPolicy.plan(choice, conditions).bothBlock)
         #expect(narrowed)
         #expect(choice.mode == .single(.back))
         conditions.heat = .normal
         #expect(CallCameraPolicy.plan(choice, conditions).mode == .single(.back))
-        choice.flip(CallCameraPolicy.plan(choice, conditions).bothBlock)
+        choice.toggleFrontCamera(CallCameraPolicy.plan(choice, conditions).bothBlock)
         #expect(CallCameraPolicy.plan(choice, conditions).mode == .both(main: .back))
 
         var shared = CallCameraChoice(isOn: true, mode: .bothCameras)
@@ -148,7 +178,8 @@ struct CallCameraPlanTests {
     }
 
     @Test func theBlockIsReportedWhileOneCameraOrNoneRuns() {
-        #expect(Self.plan(.single(.front)) { $0.heat = .warm }.bothBlock == .heat)
+        #expect(Self.plan(.single(.front)) { $0.heat = .hot }.bothBlock == .heat)
+        #expect(Self.plan(.single(.front)) { $0.isLowPowerMode = true }.bothBlock == .heat)
         let off = Self.plan(.both(main: .back), isOn: false) { $0.canRunBoth = false }
         #expect(off.mode == nil)
         #expect(off.bothBlock == .unsupported)
@@ -161,7 +192,7 @@ struct CallCameraPlanTests {
         }
     }
 
-    @Test func theFlipGoesFromTheFrontCameraToBothAndFromBothBackToTheFrontCamera() {
+    @Test func theFlipGoesFromTheFrontCameraToBothAndFromBothOrBackAloneBackToTheFrontCamera() {
         var choice = CallCameraChoice(isOn: true)
         choice.flip(nil)
         #expect(choice.mode == .both(main: .back))
@@ -176,7 +207,20 @@ struct CallCameraPlanTests {
         #expect(choice.mode == .single(.front), "from both, whichever is main")
         var back = CallCameraChoice(isOn: true, mode: .single(.back))
         back.flip(nil)
-        #expect(back.mode == .both(main: .back), "the back camera alone, once both can run again, brings both")
+        #expect(back.mode == .single(.front), "from the back camera alone, flip returns to front")
+    }
+
+    @Test func togglingTheFrontCameraSwitchesBetweenBothAndBackAlone() {
+        var choice = CallCameraChoice(isOn: true, mode: .both(main: .back))
+        choice.toggleFrontCamera(nil)
+        #expect(choice.mode == .single(.back))
+        choice.toggleFrontCamera(.heat)
+        #expect(choice.mode == .single(.back), "blocked by critical heat or Low Power Mode")
+        choice.toggleFrontCamera(.pairFailed)
+        #expect(choice.mode == .both(main: .back), "retries after a past pair failure")
+        choice.swapMain()
+        choice.toggleFrontCamera(nil)
+        #expect(choice.mode == .single(.back), "turning off front while swapped leaves back running")
     }
 
     @Test func givingUpBothKeepsTheMainCameraAloneAndChangesNothingElse() {

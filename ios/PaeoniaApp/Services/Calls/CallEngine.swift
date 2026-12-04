@@ -269,6 +269,7 @@ final class CallEngine {
             isMuted: session?.isMuted ?? false,
             camera: session?.camera ?? CallCameraChoice(),
             heat: run.power?.state.heat ?? .normal,
+            isLowPowerMode: run.power?.state.isLowPowerMode ?? false,
             camerasShown: camerasShown
         )
         media.onConnectionChange = { [weak self, weak run] isConnected in
@@ -316,6 +317,7 @@ final class CallEngine {
     private func finish(_ run: CallRun, reason: CallEndReason, server: CallServerEnd?, goodbye: CallGoodbye?) {
         noteSleepEnd(of: run, reason: reason, server: server)
         run.stop()
+        applyThermalTuning(.normal)
         sendQualityReport(of: run, reason: reason)
         sounds.stopAll()
         CallAudio.stopEngine()

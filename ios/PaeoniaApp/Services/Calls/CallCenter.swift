@@ -20,9 +20,12 @@ protocol CallEngineActions: AnyObject {
     /// the call screen shows the system route picker instead.
     func toggleSpeaker()
     func setCameraOn(_ isOn: Bool)
-    /// The flip button: from the front camera to both cameras, and from both back to the front camera
+    /// The flip button: from the front camera to both cameras, and from both or back alone to the front camera
     /// (`CallCameraChoice.flip`). Both run only while `CallCameraPolicy` lets them.
     func flipCamera()
+    /// Turns the front camera off while showing the back camera, or back on alongside it
+    /// (`CallCameraChoice.toggleFrontCamera`).
+    func toggleFrontCamera()
     /// The shapes of this screen and of the strip it shows the partner's second picture in
     /// (`CallScreenShapes`), which the partner's cameras take. The call screen says them whenever its layout
     /// changes.
