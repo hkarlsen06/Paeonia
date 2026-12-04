@@ -12,9 +12,6 @@ final class CallVideoLayerView: UIView, CallWindowWatching {
     var isMirrored = false {
         didSet { setNeedsLayout() }
     }
-    var allowsMirroring = true {
-        didSet { if allowsMirroring != oldValue { setNeedsLayout() } }
-    }
     /// The feed that made it, which hands it the newest frame as it enters a window.
     weak var feed: CallVideoFeed?
 
@@ -62,7 +59,7 @@ final class CallVideoLayerView: UIView, CallWindowWatching {
         )
         displayLayer.position = CGPoint(x: bounds.midX, y: bounds.midY)
         var transform = CATransform3DMakeRotation(CGFloat(rotation.rawValue) * .pi / 180, 0, 0, 1)
-        if isMirrored && allowsMirroring {
+        if isMirrored {
             transform = CATransform3DConcat(transform, CATransform3DMakeScale(-1, 1, 1))
         }
         displayLayer.transform = transform

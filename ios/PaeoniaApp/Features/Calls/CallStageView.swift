@@ -131,8 +131,7 @@ struct CallStageView: View {
         let swapsPictures = isBig && cell.isInset
         // swiftlint:disable:next accessibility_trait_for_button
         return CallStageTile(
-            engine: engine, video: video, session: session, partnerName: partnerName, partnerPhoto: partnerPhoto,
-            mirrorsCamera: isBig || source != .local)
+            engine: engine, video: video, session: session, partnerName: partnerName, partnerPhoto: partnerPhoto)
             // The video view takes no touches, so the tile needs a shape of its own.
             .contentShape(.rect)
             .modifier(CallCameraFocus(
@@ -384,10 +383,9 @@ private struct CallStageTile: View {
     let session: CallSession
     let partnerName: String
     let partnerPhoto: UUID?
-    let mirrorsCamera: Bool
 
     var body: some View {
-        CallStageVideoView(engine: engine, video: video, mirrorsCamera: mirrorsCamera)
+        CallStageVideoView(engine: engine, video: video)
             .overlay {
                 switch video {
                 case let .partner(lane):

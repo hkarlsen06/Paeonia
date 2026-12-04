@@ -31,17 +31,12 @@ struct CallVideoView: UIViewRepresentable {
 struct CallStageVideoView: UIViewRepresentable {
     let engine: any CallEngineActions
     let video: CallStageVideo
-    var mirrorsCamera = true
 
     func makeUIView(context _: Context) -> UIView {
-        let view = CallVideoView.configured(engine.makeVideoView(video))
-        (view as? CallVideoLayerView)?.allowsMirroring = mirrorsCamera
-        return view
+        CallVideoView.configured(engine.makeVideoView(video))
     }
 
-    func updateUIView(_ view: UIView, context _: Context) {
-        (view as? CallVideoLayerView)?.allowsMirroring = mirrorsCamera
-    }
+    func updateUIView(_: UIView, context _: Context) {}
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView _: UIView, context _: Context) -> CGSize? {
         proposal.replacingUnspecifiedDimensions()

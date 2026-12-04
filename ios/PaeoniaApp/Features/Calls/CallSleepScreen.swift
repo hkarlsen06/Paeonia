@@ -239,7 +239,7 @@ struct CallSleepScreen: View {
     /// they sleep. It hides with them, because it would light the room.
     private var ownCamera: some View {
         let size = CallVideoSource.local.previewSize(in: session, sideways: false)
-        return CallStageVideoView(engine: engine, video: .local(session.shownLocalCameras.main), mirrorsCamera: false)
+        return CallStageVideoView(engine: engine, video: .local(session.shownLocalCameras.main))
             .frame(width: size.width, height: size.height)
             .overlay(alignment: .bottomTrailing) {
                 CallFlipButton(hint: session.flipHint) { engine.flipCamera() }

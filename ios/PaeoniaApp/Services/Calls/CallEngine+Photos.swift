@@ -16,9 +16,7 @@ extension CallEngine {
         case .ringing, .connecting, .ended: return
         }
         let feeds = Dictionary(uniqueKeysWithValues: layout.tiles.map { ($0.video, feed(of: $0.video)) })
-        let images = Dictionary(uniqueKeysWithValues: feeds.compactMap { video, feed in
-            feed.snapshot(mirrorsCamera: layout.mirrorsCamera(video)).map { (video, $0) }
-        })
+        let images = feeds.compactMapValues { $0.snapshot() }
         guard !images.isEmpty, let keep = center?.keepPhoto else {
             photoNoticeChanged(.failed, in: run)
             return
@@ -146,11 +144,7 @@ struct CallMomentRecording {
         self.shutter = shutter
         self.layout = layout
         self.feeds = feeds
-        before = Dictionary(uniqueKeysWithValues: feeds.compactMap { video, feed in
-            Self.side(
-                of: feed, mirrored: layout.mirrorsCamera(video),
-                from: shutter - CallMotion.before, through: shutter).map { (video, $0) }
-        })
+        before = feeds.compactMapValues { Self.side(of: $0, from: shutter - CallMotion.before, through: shutter) }
         soundBefore = CallSoundHistory.shared.piece(from: shutter - CallMotion.before, to: shutter)
         for feed in feeds.values {
             feed.history?.beginCapture()
@@ -171,8 +165,7 @@ struct CallMomentRecording {
         try? await Task.sleep(for: .seconds(CallMotion.after + CallSoundHistory.latestArrival))
         let (start, end) = (shutter.nextUp, shutter + CallMotion.after)
         let sides = feeds.compactMap { video, feed in
-            Self.joined(before[video], Self.side(
-                of: feed, mirrored: layout.mirrorsCamera(video), from: start, through: end)).map { (video, $0) }
+            Self.joined(before[video], Self.side(of: feed, from: start, through: end)).map { (video, $0) }
         }
         let times = sides.flatMap { $0.1.frames.map(\.time) }
         guard let first = times.min(), let last = times.max() else { return nil }
@@ -201,10 +194,10 @@ struct CallMomentRecording {
     }
 
     private static func side(
-        of feed: CallVideoFeed, mirrored: Bool, from start: TimeInterval, through end: TimeInterval
+        of feed: CallVideoFeed, from start: TimeInterval, through end: TimeInterval
     ) -> CallMotion.Side? {
         guard let frames = feed.history?.frames(from: start, through: end), !frames.isEmpty else { return nil }
-        return CallMotion.Side(frames: frames, isMirrored: feed.showsMirrored && mirrored)
+        return CallMotion.Side(frames: frames, isMirrored: feed.showsMirrored)
     }
 
     private static func joined(_ before: CallMotion.Side?, _ after: CallMotion.Side?) -> CallMotion.Side? {
