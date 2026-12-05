@@ -13,12 +13,6 @@ struct CallControls: View {
 
     @Environment(\.callTurn) private var turn
 
-    /// How far the outer buttons' circles sit in from the edges of the call buttons row.
-    /// Zero so Mute and End share the top bar's horizontal screen inset (`PaeoniaSpacing.screenHorizontalPadding`).
-    nonisolated static func circleInset(rowWidth _: CGFloat) -> CGFloat {
-        0
-    }
-
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             CallControlButton(

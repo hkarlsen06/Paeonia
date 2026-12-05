@@ -25,17 +25,8 @@ struct CallCameraControls: View {
     /// The gap between two controls of the row, as between other button pairs.
     nonisolated static let gap = PaeoniaSpacing.space8
 
-    /// How far the row's outer buttons sit in from the edges of a row `width` wide, which holds five of the call's
-    /// buttons: their edges are as far in as the call's outer circles' centers are, so the flashlight button is
-    /// centered on mute and the flip button on end.
-    nonisolated static func inset(rowWidth width: CGFloat) -> CGFloat {
-        CallControls.circleInset(rowWidth: width) + (CallControlButton.size - buttonSize) / 2
-    }
-
     private var backCamera: CallBackCamera? { center.backCamera }
     private var engine: any CallEngineActions { center.engine }
-
-    @State private var width: CGFloat = 0
 
     private var showsGroup: Bool { showsButtons || keepsGroup }
 
@@ -78,11 +69,9 @@ struct CallCameraControls: View {
                 Color.clear.frame(width: Self.buttonSize, height: Self.buttonSize)
             }
         }
-        .padding(.horizontal, Self.inset(rowWidth: width))
         .frame(maxWidth: .infinity, alignment: .leading)
         // The slider comes with the back camera's first frame, which can be while the controls hide.
         .animation(PaeoniaMotion.callOverlay, value: backCamera?.zoom != nil)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 }
 
@@ -92,19 +81,19 @@ nonisolated enum CallCameraControl: String, Hashable, Sendable, CaseIterable {
 }
 
 nonisolated extension CallCameraControls {
-    /// Where the row's controls sit in a row `width` wide whose ends are `inset` in, as `body` lays them out: the
-    /// flashlight button at the start, the flip button at the end, and the zoom slider between them, `gap` from each.
-    static func spots(width: CGFloat, inset: CGFloat, torch: Bool, zoom: Bool) -> [CallCameraControl: CGRect] {
+    /// Where the row's controls sit in a row `width` wide, flush with the call's horizontal screen inset:
+    /// flashlight at the start, flip at the end, and the zoom slider `gap` from each.
+    static func spots(width: CGFloat, torch: Bool, zoom: Bool) -> [CallCameraControl: CGRect] {
         let size = buttonSize
         var spots: [CallCameraControl: CGRect] = [
-            .flip: CGRect(x: width - inset - size, y: 0, width: size, height: size),
+            .flip: CGRect(x: width - size, y: 0, width: size, height: size),
         ]
         if torch {
-            spots[.flashlight] = CGRect(x: inset, y: 0, width: size, height: size)
+            spots[.flashlight] = CGRect(x: 0, y: 0, width: size, height: size)
         }
         if zoom {
-            let start = inset + size + gap
-            spots[.zoom] = CGRect(x: start, y: 0, width: max(0, width - inset - size - gap - start), height: size)
+            let start = size + gap
+            spots[.zoom] = CGRect(x: start, y: 0, width: max(0, width - size - gap - start), height: size)
         }
         return spots
     }

@@ -58,10 +58,9 @@ nonisolated extension CallTileArrangement {
     private static let insetRadiusShare: CGFloat = 0.2
 
     /// Where the inset sits besides its corner: on a phone on its side where the call's top bar starts
-    /// (`turnedTop`), and upright how far in the call's buttons start their row (`leadingAlignment`).
+    /// (`turnedTop`).
     struct InsetAnchor: Equatable, Sendable {
         var turnedTop: CGFloat?
-        var leadingAlignment: CGFloat = 0
         /// While the controls hide, the inset sits in its picture's corner instead.
         var fallen: Fallen?
     }
@@ -258,9 +257,8 @@ nonisolated extension CallTileArrangement {
         // In the column of the camera group's ends: leading where the flashlight button starts, trailing where the
         // flip button ends.
         let x = edge == .leading
-            ? main.minX + Self.controlsInset(overhang: max(0, room.minX - main.minX)) + anchor.leadingAlignment
-            : main.maxX - Self.controlsInset(overhang: max(0, main.maxX - room.maxX)) - anchor.leadingAlignment
-                - size.width
+            ? main.minX + Self.controlsInset(overhang: max(0, room.minX - main.minX))
+            : main.maxX - Self.controlsInset(overhang: max(0, main.maxX - room.maxX)) - size.width
         let y = top ? corner.minY + margin : corner.maxY - margin - size.height
         return Cell(
             video: video, frame: CGRect(x: x, y: y, width: size.width, height: size.height),

@@ -127,7 +127,7 @@ nonisolated struct CallStageLayout {
         let resolvedInsetCorner = insetCorner ?? Self.insetCorner(stage, corner: corner, held: held)
         let seenContext = Seen(
             room: chrome.freeRoom(), screen: CGRect(origin: .zero, size: seen),
-            displayRadius: CallDisplayCorner.radius(of: frame.size), frameWidth: frame.width, held: held,
+            displayRadius: CallDisplayCorner.radius(of: frame.size),
             fallen: chrome.isFallen ? chrome : nil, onScreen: onScreen)
         videos = Self.place(
             regions, session: session, sideways: held.isSideways,

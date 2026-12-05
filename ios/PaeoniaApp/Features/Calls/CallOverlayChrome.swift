@@ -362,8 +362,8 @@ nonisolated extension CallOverlayChrome {
             x: midX - width / 2, y: bottom - input.callButtons.height, width: width, height: input.callButtons.height)
         var stack = Stack(
             top: controls.minY,
-            endLine: controls.maxX - CallControlButton.size / 2,
-            muteLine: controls.minX + CallControlButton.size / 2,
+            endLine: controls.maxX - CallCameraControls.buttonSize / 2,
+            muteLine: controls.minX + CallCameraControls.buttonSize / 2,
             callButtons: controls,
             buttonsOrigin: CGPoint(
                 x: display.width - insets.trailing - CallHiddenCorners.edge - input.topButtons.width,
@@ -372,8 +372,7 @@ nonisolated extension CallOverlayChrome {
         stack.parts.append((.callButtons, controls))
         if let row = input.cameraRow {
             let y = controls.minY - clearance - CallCameraControls.buttonSize
-            let spots = CallCameraControls.spots(
-                width: width, inset: CallCameraControls.inset(rowWidth: width), torch: row.torch, zoom: row.zoom)
+            let spots = CallCameraControls.spots(width: width, torch: row.torch, zoom: row.zoom)
             for control in CallCameraControl.allCases {
                 if let spot = spots[control] {
                     stack.parts.append((.camera(control), spot.offsetBy(dx: controls.minX, dy: y)))

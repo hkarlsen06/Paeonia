@@ -88,15 +88,6 @@ nonisolated extension CallStageLayout {
         return CallPreviewCorner(vertical: .top, horizontal: edge)
     }
 
-    /// How far in the person's camera group starts (`CallCameraControls.inset`), so on an upright
-    /// phone the inset in a picture leads where the flashlight button does. A phone on its
-    /// side lines its controls up with the chevron instead, so it has none.
-    static func buttonsAlignment(frameWidth: CGFloat, turn: CallTurn) -> CGFloat {
-        guard !turn.isSideways else { return 0 }
-        let row = min(frameWidth - 2 * PaeoniaSpacing.screenHorizontalPadding, PaeoniaSpacing.focusedContentWidth)
-        return CallCameraControls.inset(rowWidth: row)
-    }
-
     /// The screen as the person sees it: the room the overlay's pieces leave (`CallOverlayChrome.freeRoom`), and
     /// how a point of it lands on the screen.
     struct Seen {
@@ -104,8 +95,6 @@ nonisolated extension CallStageLayout {
         /// Where the call's top bar ends along the edge that is the top to the person, which the turned inset
         /// stays clear of.
         let headerTop: CGFloat
-        /// How far in the call's buttons start their row (`CallStageLayout.buttonsAlignment`).
-        let buttonsAlignment: CGFloat
         let onScreen: (CGPoint) -> CGPoint
         /// The screen as the person sees it, and the radius of its corners.
         let screen: CGRect
@@ -114,9 +103,8 @@ nonisolated extension CallStageLayout {
         /// the corners, concentric with the display.
         let fallen: CallOverlayChrome?
 
-        /// `held` is how the phone is held.
         init(
-            room: CGRect, screen: CGRect, displayRadius: CGFloat, frameWidth: CGFloat, held: CallTurn,
+            room: CGRect, screen: CGRect, displayRadius: CGFloat,
             fallen: CallOverlayChrome? = nil, onScreen: @escaping (CGPoint) -> CGPoint
         ) {
             self.fallen = fallen
@@ -124,7 +112,6 @@ nonisolated extension CallStageLayout {
             self.screen = screen
             self.displayRadius = displayRadius
             headerTop = room.minY
-            buttonsAlignment = CallStageLayout.buttonsAlignment(frameWidth: frameWidth, turn: held)
             self.onScreen = onScreen
         }
 
@@ -154,8 +141,7 @@ nonisolated extension CallStageLayout {
                 in: region.rect, role: region.role, insetEdge: insetCorner.horizontal,
                 insetVertical: insetCorner.vertical, room: seen.room,
                 anchor: CallTileArrangement.InsetAnchor(
-                    turnedTop: sideways ? seen.headerTop : nil, leadingAlignment: seen.buttonsAlignment,
-                    fallen: seen.fallenInset),
+                    turnedTop: sideways ? seen.headerTop : nil, fallen: seen.fallenInset),
                 stripsFill: stripsFill, anyShape: session.takesAnyShape
             ) { session.layoutAspectRatio(of: $0, sideways: sideways) }
             let isFallenPreview = seen.fallen != nil && region.role == .preview && !arrangement.isSplit
@@ -219,8 +205,7 @@ nonisolated extension CallStageLayout {
             in: region.rect, role: region.role, insetEdge: insetCorner.horizontal,
             insetVertical: insetCorner.vertical, room: seen.room,
             anchor: CallTileArrangement.InsetAnchor(
-                turnedTop: sideways ? seen.headerTop : nil, leadingAlignment: seen.buttonsAlignment,
-                fallen: seen.fallenInset),
+                turnedTop: sideways ? seen.headerTop : nil, fallen: seen.fallenInset),
             stripsFill: stripsFill, anyShape: session.takesAnyShape
         ) { session.layoutAspectRatio(of: $0, sideways: sideways) }
         guard let mainFrame = cells.first(where: { !$0.isInset })?.frame else { return nil }
@@ -276,9 +261,7 @@ nonisolated extension CallStageLayout {
         let box = clear.width >= size + 2 * margin && clear.height >= size + 2 * margin ? clear : main
         let x = corner.horizontal == .leading
             ? main.minX + CallTileArrangement.controlsInset(overhang: max(0, seen.room.minX - main.minX))
-                + seen.buttonsAlignment
-            : main.maxX - CallTileArrangement.controlsInset(overhang: max(0, main.maxX - seen.room.maxX))
-                - seen.buttonsAlignment - size
+            : main.maxX - CallTileArrangement.controlsInset(overhang: max(0, main.maxX - seen.room.maxX)) - size
         let y = corner.vertical == .top ? box.minY + margin : box.maxY - margin - size
         return CGRect(x: x, y: y, width: size, height: size)
     }
