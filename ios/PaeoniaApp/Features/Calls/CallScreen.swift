@@ -22,8 +22,8 @@ import SwiftUI
 /// display, with the partner's camera still in the corner (`CallSharedScreenMode`). Over any video, the
 /// person's own camera has a row above the call's buttons, with the flip button at its end and, with the back camera on,
 /// the flashlight and a zoom slider (`CallCameraControls`). A
-/// pinch on the person's own camera zooms too. A double-tap on the video flips the person's camera
-/// (`CallDoubleTap`). A phone held on its side turns the
+/// pinch on the person's own camera zooms too. A double-tap on the video flips the person's camera, so a tap that
+/// shows or hides the controls waits for a second one (`CallDoubleTap`). A phone held on its side turns the
 /// videos and the symbols the way it is held, while the screen stays upright (`CallTurn`), and the top bar moves to the
 /// edge that is the top to the person (`CallTurnedHUD`). Each photo of the call flashes the screen white and taps the
 /// phone, like a camera's shutter. In sleep mode the dark sleep screen covers all of it while the call is under
@@ -93,6 +93,9 @@ struct CallScreen: View {
     @State private var isPinching = false
     /// A tap's toggle of the controls, waiting out a double-tap's second tap.
     @State private var pendingToggle: Task<Void, Never>?
+    /// When a double-tap last flipped the camera. Its second tap also reaches the camera's own single tap, in either
+    /// order, and must not toggle the controls after the flip.
+    @State private var lastFlip: ContinuousClock.Instant?
     @State private var isTogetherShown = false
     @State private var isMoreOpen = false
     /// Measured here, because the stage ignores the safe area and reads none of its own.
@@ -782,6 +785,7 @@ extension CallScreen {
         pendingToggle?.cancel()
         pendingToggle = nil
         guard canDoubleTapFlip else { return }
+        lastFlip = .now
         center.engine.flipCamera()
     }
 
@@ -791,6 +795,7 @@ extension CallScreen {
     /// on the screen there is nothing else to show, so the controls stay.
     private func cameraTapped(focused: Bool) {
         let toggles = !focused && !stage.isAlone(.local)
+            && lastFlip.map { .now - $0 >= CallDoubleTap.interval } ?? true
         pendingToggle?.cancel()
         pendingToggle = nil
         guard toggles else { return }
