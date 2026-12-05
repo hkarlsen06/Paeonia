@@ -166,10 +166,11 @@ nonisolated struct CallCameraPlan: Equatable, Sendable {
     var partnerSendsBoth: Bool
     /// The strip the partner's screen has for this phone's second picture.
     var partnerStrip = CallStripShape.fallback
-    /// The person wants both cameras and only a share stops one for now, so it pauses and comes back
-    /// at once, and the other keeps the pair's format. A paused camera's sensor keeps running, so under
-    /// critical heat, Low Power Mode or sleep mode, which last, and once the person turns it off, it stops,
-    /// even during a share.
+    /// A camera the plan stops for now pauses, so it comes back at once and the other keeps the pair's format: while
+    /// the person wants both cameras and only a share stops one, and while they turned the front camera off on the
+    /// back camera's viewfinder, where the paused front camera still reads their face for the hold. A paused camera's
+    /// sensor keeps running, so under critical heat, Low Power Mode or sleep mode, which last, and once the person
+    /// turns their camera off, it stops, even during a share.
     var holdsBoth = false
 
     static let off = CallCameraPlan(

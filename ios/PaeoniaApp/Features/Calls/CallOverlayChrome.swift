@@ -231,7 +231,7 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
         }
     }
 
-    /// Shown, the rotate-screen button sits on the end button's line above the camera row, or on mute's line clear
+    /// Shown, the rotate-screen button sits on `endLine` above the camera row, or on `muteLine` clear
     /// of a shared screen. Hidden, the buttons take the first of these places whose every button is `buttonGap` clear
     /// of the photo button and the camera group: up from the display's bottom trailing corner as the phone is held,
     /// concentric with it; up from a row above the flip button when the group lies under that corner; leading from
@@ -342,7 +342,8 @@ nonisolated extension CallOverlayChrome {
         var parts: [(part: Part, rect: CGRect)] = []
         /// The top of the camera row, or of the call's buttons without one.
         var top: CGFloat = 0
-        /// The center lines of the end and mute buttons.
+        /// The center lines of a button flush with the end button's outer edge and of one flush with mute's, the
+        /// call's side inset (`CallHiddenCorners.edge`), so what centers on them shares the call's buttons' edges.
         var endLine: CGFloat = 0
         var muteLine: CGFloat = 0
         var callButtons = CGRect.zero
@@ -389,8 +390,8 @@ nonisolated extension CallOverlayChrome {
     }
 
     /// The title block and the top buttons. Upright they sit in the screen's top corners. Turned, the bar runs along
-    /// the edge that is the top to the person, on the center line of the end button turned left or mute turned
-    /// right, from what is on that line at one end to what is at the other.
+    /// the edge that is the top to the person, on `endLine` turned left or `muteLine` turned right, from what is on
+    /// that line at one end to what is at the other.
     private mutating func topBar(_ input: Input, stack: Stack, shown: [Piece], base: EdgeInsets) -> [Piece] {
         let insets = input.safeArea
         guard input.turnedBar else {
