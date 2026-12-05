@@ -131,7 +131,7 @@ The person can add the partner to Contacts so calls show the partner's photo and
 
 - "Ask to talk" rings nobody. Answers are Now, In 10 min and Tonight. A reminder is a time-sensitive alert with a Call button, not a VoIP ring, because a VoIP push must report a call that a person's phone starts. Now under an ask and Call under a reminder ask neither the busy nor the night question, because the two already agreed to talk then (the developer, 2026-12-03). An ask from the night question waits to alert the partner until their morning. Its row shows in their chat at once, but asks for no answer and makes the chat wait only from then, and the asker's row says when the alert goes (the developer, 2026-12-03).
 - Planned calls get their own table, because countdowns are date-only.
-- Busy comes by hand or from a Focus filter. The Focus filter runs with little time and maybe no network, so it saves to the App Group first, and the newest phone time wins on the server. A Focus changes nothing while a busy set by hand lasts, so a Focus that ends never clears "Until I turn it off" (the developer, 2026-12-03).
+- Busy comes by hand (1 hour, 4 hours or until 07:00) or from a Focus filter (capped at 12 hours as a safety net), and clears automatically when a live call with the partner connects so a forgotten busy badge never stays up forever (the developer, 2026-12-05). The Focus filter runs with little time and maybe no network, so it saves to the App Group first, and the newest phone time wins on the server. A Focus changes nothing while a busy set by hand lasts.
 
 ## Testing
 

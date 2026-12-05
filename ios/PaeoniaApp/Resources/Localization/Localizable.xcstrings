@@ -5419,6 +5419,24 @@
         }
       }
     },
+    "calls.busy.forFourHours" : {
+      "comment" : "How long to show as busy.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For 4 hours"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I 4 timer"
+          }
+        }
+      }
+    },
     "calls.busy.showBusy" : {
       "comment" : "Long-press menu on the call button that shows the person as busy to their partner.",
       "extractionState" : "manual",
@@ -5505,24 +5523,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ er opptatt til %2$@. Vil du ringe likevel?"
-          }
-        }
-      }
-    },
-    "calls.busy.untilTurnedOff" : {
-      "comment" : "How long to show as busy: until the person turns it off.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Until I turn it off"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Til jeg slår det av"
           }
         }
       }

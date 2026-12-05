@@ -118,7 +118,8 @@ final class CallCameraMedia {
             }
         }
         let maxFramesPerSecond = CallByLane<Int> { lane in
-            assigned[lane].map { plan.limits[$0].maxFramesPerSecond } ?? 30
+            // A paused front lane kept alive for face tracking drops to 10 fps until resumed.
+            assigned[lane].map { plan.limits[$0].maxFramesPerSecond } ?? 10
         }
         capture = CallCapturePlan(
             lanes: assigned, isSmall: plan.capturesSmall, holdsBoth: plan.holdsBoth,

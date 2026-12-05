@@ -19,23 +19,24 @@ nonisolated struct TalkStatus: Decodable, Equatable, Sendable {
     }
 }
 
-/// How long the person shows as busy when they set it by hand.
+/// How long the person shows as busy when they set it by hand. Every choice ends on its own
+/// so a forgotten busy badge never stays up forever.
 nonisolated enum BusyChoice: CaseIterable, Sendable {
     case anHour
+    case fourHours
     case untilMorning
-    case untilTurnedOff
 
-    /// When it ends, on the person's own clock. Nil for until turned off.
+    /// When it ends, on the person's own clock.
     func end(after now: Date, calendar: Calendar) -> Date? {
         switch self {
         case .anHour:
             now.addingTimeInterval(3_600)
+        case .fourHours:
+            now.addingTimeInterval(4 * 3_600)
         case .untilMorning:
             calendar.nextDate(
                 after: now, matching: DateComponents(hour: CallNightCheck.endHour, minute: 0, second: 0),
                 matchingPolicy: .nextTime)
-        case .untilTurnedOff:
-            nil
         }
     }
 }

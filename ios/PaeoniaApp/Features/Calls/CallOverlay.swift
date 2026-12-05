@@ -273,6 +273,13 @@ private struct CallOverlayHost: ViewModifier {
                 guard isSharing else { return }
                 withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { model.stageOrder.showPartnerScreen() }
             }
+            // Talking on a live call with the partner clears any forgotten busy status automatically.
+            .onChange(of: center.session?.phase.isUnderWay == true) { _, isUnderWay in
+                guard isUnderWay, let partnerStatus,
+                      partnerStatus.reading?.ownTalkStatus.isBusy(at: .now) == true
+                else { return }
+                Task { await partnerStatus.setBusy(nil) }
+            }
             .onChange(of: chatContext.isAvailable, initial: true) { _, available in model.canOpenChat = available }
             .onChange(of: turnOverride, initial: true) { _, turn in model.turnOverride = turn }
     }

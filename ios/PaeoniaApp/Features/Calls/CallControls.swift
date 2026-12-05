@@ -13,34 +13,42 @@ struct CallControls: View {
 
     @Environment(\.callTurn) private var turn
 
-    /// How far the outer buttons' circles sit in from the edges of a row `width` wide, which holds five
-    /// buttons. A row above lines its edges up with theirs.
-    nonisolated static func circleInset(rowWidth width: CGFloat) -> CGFloat {
-        max(0, (width / 5 - CallControlButton.size) / 2)
+    /// How far the outer buttons' circles sit in from the edges of the call buttons row.
+    /// Zero so Mute and End share the top bar's horizontal screen inset (`PaeoniaSpacing.screenHorizontalPadding`).
+    nonisolated static func circleInset(rowWidth _: CGFloat) -> CGFloat {
+        0
     }
 
     var body: some View {
-        // Each button takes an equal share, so five fit on the smallest phone.
         HStack(alignment: .top, spacing: 0) {
             CallControlButton(
                 systemImage: session.isMuted ? "mic.slash.fill" : "mic.fill",
-                title: .callsControlMute, isOn: session.isMuted, identifier: "calls.mute"
+                title: .callsControlMute, isOn: session.isMuted, identifier: "calls.mute", fillsWidth: false
             ) { engine.setMuted(!session.isMuted) }
+
+            Spacer(minLength: 0)
 
             speaker
 
+            Spacer(minLength: 0)
+
             CallControlButton(
                 systemImage: session.camera.isOn ? "video.fill" : "video.slash.fill",
-                title: .callsControlCamera, isOn: session.camera.isOn, identifier: "calls.camera"
+                title: .callsControlCamera, isOn: session.camera.isOn, identifier: "calls.camera", fillsWidth: false
             ) { engine.setCameraOn(!session.camera.isOn) }
+
+            Spacer(minLength: 0)
 
             CallControlButton(
                 systemImage: "bubble.left.fill", title: .callsControlMessage, identifier: "calls.openChat",
-                action: { openChat?() })
+                fillsWidth: false, action: { openChat?() })
                 .disabled(openChat == nil)
 
+            Spacer(minLength: 0)
+
             CallControlButton(
-                systemImage: "phone.down.fill", title: .callsControlEnd, fill: .paeoniaError, identifier: "calls.end"
+                systemImage: "phone.down.fill", title: .callsControlEnd, fill: .paeoniaError, identifier: "calls.end",
+                fillsWidth: false
             ) { engine.end() }
         }
     }
@@ -67,15 +75,15 @@ struct CallControls: View {
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .lineLimit(1)
-                    .frame(maxWidth: CallControlButton.size + PaeoniaSpacing.space12)
+                    .frame(width: CallControlButton.size)
                     .opacity(turn.isSideways ? 0 : 1)
                     .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity)
+            .frame(width: CallControlButton.size)
         } else {
             CallControlButton(
                 systemImage: "speaker.wave.2.fill", title: .callsControlSpeaker,
-                isOn: session.audioRoute == .speaker, identifier: "calls.speaker"
+                isOn: session.audioRoute == .speaker, identifier: "calls.speaker", fillsWidth: false
             ) { engine.toggleSpeaker() }
         }
     }
@@ -245,11 +253,13 @@ struct CallControlButton: View {
     var isBusy = false
     let identifier: String
     var morphPart: CallMorphPart?
+    var fillsWidth = true
     let action: () -> Void
 
     init(
         systemImage: String, title: LocalizedStringResource, isOn: Bool? = nil, fill: Color? = nil,
-        isBusy: Bool = false, identifier: String, morphPart: CallMorphPart? = nil, action: @escaping () -> Void
+        isBusy: Bool = false, identifier: String, morphPart: CallMorphPart? = nil, fillsWidth: Bool = true,
+        action: @escaping () -> Void
     ) {
         self.systemImage = systemImage
         self.title = title
@@ -258,6 +268,7 @@ struct CallControlButton: View {
         self.isBusy = isBusy
         self.identifier = identifier
         self.morphPart = morphPart
+        self.fillsWidth = fillsWidth
         self.action = action
     }
 
@@ -292,7 +303,8 @@ struct CallControlButton: View {
                     .minimumScaleFactor(0.8)
                     .opacity(turn.isSideways ? 0 : 1)
             }
-            .frame(maxWidth: .infinity)
+            .frame(width: fillsWidth ? nil : Self.size)
+            .frame(maxWidth: fillsWidth ? .infinity : nil)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

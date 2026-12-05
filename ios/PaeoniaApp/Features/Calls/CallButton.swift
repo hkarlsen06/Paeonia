@@ -80,7 +80,7 @@ struct CallButton: View {
         Divider()
     }
 
-    /// "Show me as busy" for an hour, until 07:00 or until turned off, or, under "You show as busy
+    /// "Show me as busy" for an hour, for 4 hours or until 07:00, or, under "You show as busy
     /// until 15:00", "Show me as free". The circle shows the state the person is in now, filled while
     /// busy, not the state a tap leads to.
     @ViewBuilder
@@ -114,8 +114,8 @@ struct CallButton: View {
     private static func title(of choice: BusyChoice) -> LocalizedStringResource {
         switch choice {
         case .anHour: .callsBusyForAnHour
+        case .fourHours: .callsBusyForFourHours
         case .untilMorning: .callsBusyUntilMorning
-        case .untilTurnedOff: .callsBusyUntilTurnedOff
         }
     }
 

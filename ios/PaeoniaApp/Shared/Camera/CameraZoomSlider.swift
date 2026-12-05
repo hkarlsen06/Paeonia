@@ -15,6 +15,8 @@ struct CameraZoomSlider: View {
 
     /// Counts the stops reached, so each one plays the haptic.
     @State private var stopsReached = 0
+    @Environment(\.callTurn) private var turn
+    @Environment(\.layoutDirection) private var layoutDirection
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
@@ -42,6 +44,9 @@ struct CameraZoomSlider: View {
         }
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, height == nil ? PaeoniaSpacing.space8 : 0)
+        // With the charging port on the left (`.right`), portrait-right becomes the bottom of the slider,
+        // so flipping to right-to-left keeps 1× and minimum zoom at the bottom and slides up to zoom in.
+        .environment(\.layoutDirection, turn == .right ? .rightToLeft : layoutDirection)
         .frame(height: height)
         .paeoniaGlassEffect(.regular, in: Capsule())
         .sensoryFeedback(.impact(weight: .light), trigger: stopsReached)

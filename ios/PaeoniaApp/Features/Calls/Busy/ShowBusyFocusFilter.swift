@@ -32,10 +32,18 @@ struct ShowBusyFocusFilter: SetFocusFilterIntent {
         DisplayRepresentation(title: Self.title)
     }
 
+    /// Cap a Focus-driven busy state at 12 hours so a missed Focus-off callback never leaves the
+    /// person stuck showing as busy forever.
+    private static let focusMaxDuration: TimeInterval = 12 * 3_600
+
     /// Saves the change for the signed-in account before it sends it, so it is never sent for
     /// someone who signs in later. Signed out, it saves nothing.
     func perform() async throws -> some IntentResult {
-        let change = TalkStatusChange(busy: showsBusy == true, until: nil, source: .focus, setAt: .now)
+        let now = Date.now
+        let isBusy = showsBusy == true
+        let change = TalkStatusChange(
+            busy: isBusy, until: isBusy ? now.addingTimeInterval(Self.focusMaxDuration) : nil,
+            source: .focus, setAt: now)
         guard let accountID = await PaeoniaClerk.loadedAccountID(timeout: .seconds(5)) else { return .result() }
         let outbox = TalkStatusOutbox.appGroup
         outbox.save(change, for: accountID)

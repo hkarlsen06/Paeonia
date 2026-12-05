@@ -396,6 +396,9 @@ def check_hidden(path, f, check, turned, turn_button=False, big=False):
     for k in smalls:
         for other in KEPT:
             if other in f and other != k:
+                if {k, other} == {"calls.video.local", "calls.frontCamera"} and holds(
+                        f["calls.video.local"], f["calls.frontCamera"]):
+                    continue  # The viewfinder's front-camera toggle stays inside the local preview by design.
                 w, h = overlap(f[k], f[other])
                 check(not (w > 1.0 and h > 1.0), f"{k} keeps clear of {other}")
 

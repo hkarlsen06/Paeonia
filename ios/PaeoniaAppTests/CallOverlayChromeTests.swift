@@ -109,7 +109,9 @@ struct CallOverlayChromeTests {
             let chrome = Self.chrome(phone, turn: turn, fallen: fallen)
             let buttons = turn.onScreen(
                 try #require(Self.chrome(phone, turn: turn, fallen: false).rect(.callButtons)), in: phone)
-            let (mute, end) = (buttons.minX + buttons.width / 10, buttons.maxX - buttons.width / 10)
+            let (mute, end) = (
+                buttons.minX + CallControlButton.size / 2,
+                buttons.maxX - CallControlButton.size / 2)
             let (torch, zoom, flip) = (
                 turn.onScreen(try #require(chrome.rect(.camera(.flashlight))), in: phone),
                 turn.onScreen(try #require(chrome.rect(.camera(.zoom))), in: phone),

@@ -210,7 +210,8 @@ nonisolated enum CallCameraPolicy {
             nil
         }
         let mode = choice.isOn ? (block == nil ? choice.mode : .single(choice.mode.main)) : nil
-        let holdsBoth = choice.isOn && choice.mode.isBoth && conditions.canRunBoth && !conditions.hasPairFailed
+        let holdsBoth = choice.isOn && (choice.mode.isBoth || choice.mode == .single(.back))
+            && conditions.canRunBoth && !conditions.hasPairFailed
             && !conditions.isSleepModeOn && !conditions.isLowPowerMode && conditions.heat != .hot
         let capturesSmall = conditions.isSleepModeOn || (!holdsBoth && shown(conditions) == .small)
         var cameraLimits = limits(of: mode, conditions)

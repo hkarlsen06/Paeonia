@@ -361,7 +361,9 @@ nonisolated extension CallOverlayChrome {
         let controls = CGRect(
             x: midX - width / 2, y: bottom - input.callButtons.height, width: width, height: input.callButtons.height)
         var stack = Stack(
-            top: controls.minY, endLine: controls.maxX - width / 10, muteLine: controls.minX + width / 10,
+            top: controls.minY,
+            endLine: controls.maxX - CallControlButton.size / 2,
+            muteLine: controls.minX + CallControlButton.size / 2,
             callButtons: controls,
             buttonsOrigin: CGPoint(
                 x: display.width - insets.trailing - CallHiddenCorners.edge - input.topButtons.width,
