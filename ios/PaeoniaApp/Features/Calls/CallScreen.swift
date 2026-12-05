@@ -172,7 +172,7 @@ struct CallScreen: View {
         return CallOverlayChrome(.init(
             display: displaySize, safeArea: safeArea, turn: turn, turnedBar: isTurnedHUD,
             fallen: !makesRoomForControls, title: measured.title, topButtons: isUnderWay ? measured.topButtons : .zero,
-            callButtons: isEnded ? .zero : measured.callButtons,
+            callButtons: isEnded ? 0 : measured.callButtons,
             cameraRow: hasCameraRow && !isEnded
                 ? .init(torch: center.backCamera?.isTorchOn != nil, zoom: center.backCamera?.zoom != nil) : nil,
             micWaiting: session.isWaitingForMicrophone && !isEnded ? measured.micWaiting : nil,
@@ -191,7 +191,7 @@ struct CallScreen: View {
     private struct Measured: Equatable {
         var title = CGSize.zero
         var topButtons = CGSize.zero
-        var callButtons = CGSize.zero
+        var callButtons: CGFloat = 0
         var micWaiting = CGSize.zero
         var pill = CGSize.zero
         var notices: [CGSize] = []
@@ -418,10 +418,10 @@ struct CallScreen: View {
                 Spacer(minLength: identityClearance(from: .bottom, chrome: chrome))
             }
             bottom(chrome)
-                .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
+                .frame(width: chrome.sides.columnWidth)
         }
         // The top bar spans the screen, so on an iPad it lines up with the previews in its corners.
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.horizontal, CallSides.inset)
         .padding(.bottom, Self.bottomPadding)
     }
 
@@ -520,7 +520,7 @@ struct CallScreen: View {
                     }
                     controls
                         .simultaneousGesture(TapGesture().onEnded { hudTouches += 1 })
-                        .onGeometryChange(for: CGSize.self) { $0.size } action: { measured.callButtons = $0 }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured.callButtons = $0 }
                         .callHUD(isShown: showsHUD)
                 }
             }
@@ -670,7 +670,7 @@ extension CallScreen {
     private func notices(_ chrome: CallOverlayChrome) -> some View {
         // The display measures zero before its first layout.
         let width = max(
-            min(turn.asSeen(displaySize).width - 2 * CallHiddenCorners.edge, PaeoniaSpacing.focusedContentWidth), 0)
+            min(turn.asSeen(displaySize).width - 2 * CallSides.inset, PaeoniaSpacing.focusedContentWidth), 0)
         let rects = chrome.pieces.filter { if case .notice = $0.part { true } else { false } }.map(\.rect)
         let block = rects.first.map { first in rects.reduce(first) { $0.union($1) } }
             ?? CGRect(x: turn.asSeen(displaySize).width / 2, y: turn.asSeen(displaySize).height, width: 0, height: 0)

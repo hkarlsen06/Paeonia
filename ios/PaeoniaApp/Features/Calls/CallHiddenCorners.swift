@@ -4,14 +4,12 @@ import SwiftUI
 /// the top trailing corner, concentric with the display, and the camera group down to the screen's bottom edge
 /// (`CallOverlayChrome`).
 nonisolated enum CallHiddenCorners {
-    /// How far in from the display's edges what stays sits, which is also how far above the home indicator.
-    static let edge = PaeoniaSpacing.screenHorizontalPadding
     static let button = PaeoniaSpacing.compactButtonHeight
 
     /// How far in from the top and trailing edges the photo button's circle sits, so it is concentric with the
-    /// display's corner (never nearer than `edge`).
+    /// display's corner (never nearer than `CallSides.inset`).
     static func captureInset(displayRadius: CGFloat) -> CGFloat {
-        max(edge, displayRadius - button / 2)
+        max(CallSides.inset, displayRadius - button / 2)
     }
 
     /// Where the pill centers along the bottom edge of a screen `width` wide as seen, given how far in from its ends

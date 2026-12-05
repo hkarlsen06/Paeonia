@@ -75,8 +75,8 @@ nonisolated extension CallTileArrangement {
     }
 
     /// How far in from a picture's edge the controls in it sit, and the inset on its leading side: how far
-    /// the picture reaches past the room the overlay leaves, and at least a margin. One value, so they share a column,
-    /// which on a phone is the call's buttons' edges.
+    /// the picture reaches past the room the overlay leaves, which starts at `CallSides.screen`, and at least a margin.
+    /// One value, so they share a column.
     static func controlsInset(overhang: CGFloat) -> CGFloat {
         max(overhang, PaeoniaSpacing.space8)
     }
@@ -255,8 +255,7 @@ nonisolated extension CallTileArrangement {
         // Clear of what covers the picture's edge, while enough of it is clear to hold the inset.
         let clear = main.intersection(room)
         let corner = clear.width >= size.width + 2 * margin && clear.height >= size.height + 2 * margin ? clear : main
-        // On a phone in the column of the camera group's ends: leading where the flashlight button starts, trailing
-        // where the flip button ends.
+        // On the room's sides, which a picture across the screen reaches past to `CallSides.screen`.
         let x = edge == .leading
             ? main.minX + Self.controlsInset(overhang: max(0, room.minX - main.minX))
             : main.maxX - Self.controlsInset(overhang: max(0, main.maxX - room.maxX)) - size.width
@@ -274,7 +273,7 @@ nonisolated extension CallTileArrangement {
     ) -> Cell {
         let fallen = place.fallen
         let top = place.corner.vertical == .top
-        let edgeIn = CallHiddenCorners.edge
+        let edgeIn = CallSides.inset
         let clear = main.insetBy(dx: edgeIn, dy: edgeIn).intersection(fallen.screen.insetBy(dx: edgeIn, dy: edgeIn))
         let corner = clear.isNull || clear.isEmpty ? main : clear
         let leads = place.corner.horizontal == .leading

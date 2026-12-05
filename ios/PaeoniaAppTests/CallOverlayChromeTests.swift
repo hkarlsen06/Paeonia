@@ -21,7 +21,7 @@ struct CallOverlayChromeTests {
             display: phone, safeArea: EdgeInsets(top: 59, leading: 0, bottom: 34, trailing: 0), turn: turn,
             turnedBar: turn.isSideways, fallen: fallen, title: CGSize(width: 140, height: 44),
             topButtons: CGSize(width: 96, height: 44),
-            callButtons: CGSize(width: min(phone.width - 42, 430), height: 82),
+            callButtons: 82,
             cameraRow: .init(torch: back, zoom: back), photo: true, keepsCameraGroup: back, turnButton: true,
             sharedScreenTurnButton: true, pill: pill.map { CGSize(width: $0, height: 28) },
             notices: notice.map { [CGSize(width: $0, height: 38)] } ?? [], seam: seam,
@@ -100,14 +100,14 @@ struct CallOverlayChromeTests {
     }
 
     /// The call's buttons, the camera row and the upright top bar share one rail, the screen's side inset
-    /// (`CallHiddenCorners.edge`): mute and the flashlight button start on it, and the end button, the flip button
+    /// (`CallSides.inset`): mute and the flashlight button start on it, and the end button, the flip button
     /// and ••• end on it, with the slider 8 pt from each, upright and turned, shown and hidden (the developer,
     /// 2026-12-05). Hidden, the row has fallen straight down to the bottom edge without leaving the rail, and where
     /// the photo button would meet it, it stays in flip's column 8 pt above flip.
     @Test(arguments: turns)
     func theControlsShareOneRail(turn: CallTurn) throws {
         let phone = CGSize(width: 402, height: 874)
-        let rail = (leading: CallHiddenCorners.edge, trailing: phone.width - CallHiddenCorners.edge)
+        let rail = (leading: CallSides.inset, trailing: phone.width - CallSides.inset)
         // The column of a button flush with the rail's trailing side, as flip is.
         let column = rail.trailing - CallCameraControls.buttonSize / 2
         for fallen in [false, true] {
@@ -125,7 +125,7 @@ struct CallOverlayChromeTests {
             #expect(abs(flip.maxX - rail.trailing) < 0.01, "\(layout) flip ends at \(flip.maxX)")
             #expect(abs(zoom.minX - torch.maxX - 8) < 0.01 && abs(flip.minX - zoom.maxX - 8) < 0.01, "\(layout)")
             if fallen {
-                #expect(abs(flip.maxY - (phone.height - CallHiddenCorners.edge)) < 0.01, "\(layout)")
+                #expect(abs(flip.maxY - (phone.height - CallSides.inset)) < 0.01, "\(layout)")
             }
             if fallen, turn == .left {
                 let photo = turn.onScreen(try #require(chrome.rect(.photo)), in: phone)
@@ -144,6 +144,22 @@ struct CallOverlayChromeTests {
                 }
             }
         }
+    }
+
+    /// On an iPad the call's buttons and the camera row fill a centered column `PaeoniaSpacing.focusedContentWidth`
+    /// wide, so five buttons don't spread across the screen, while ••• keeps the screen's side inset.
+    @Test func anIPadCentersTheButtonsColumn() throws {
+        let pad = CGSize(width: 1_024, height: 1_366)
+        let chrome = Self.chrome(pad, turn: .none, fallen: false)
+        let width = PaeoniaSpacing.focusedContentWidth
+        let column = ((pad.width - width) / 2)...((pad.width + width) / 2)
+        let buttons = try #require(chrome.rect(.callButtons))
+        let torch = try #require(chrome.rect(.camera(.flashlight)))
+        let flip = try #require(chrome.rect(.camera(.flip)))
+        let top = try #require(chrome.rect(.topButtons))
+        #expect(abs(buttons.minX - column.lowerBound) < 0.01 && abs(buttons.maxX - column.upperBound) < 0.01)
+        #expect(abs(torch.minX - column.lowerBound) < 0.01 && abs(flip.maxX - column.upperBound) < 0.01)
+        #expect(abs(top.maxX - (pad.width - CallSides.inset)) < 0.01)
     }
 
     /// The shared screen's turn button takes the next place in the rotate button's column.

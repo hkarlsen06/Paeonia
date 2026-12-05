@@ -3,8 +3,7 @@ import SwiftUI
 /// The row of the person's own camera, above the call's buttons: while the back camera sends, the flashlight button
 /// starting where the mute button does, a zoom slider filling the room between, `PaeoniaSpacing.space8` from each as
 /// other button pairs are, and the flip button ending where the end button does, in every camera state, so it is never
-/// anywhere else. The row's ends are the call's one side inset (`CallHiddenCorners.edge`), which the top bar, the
-/// inset picture and the front-camera button share (the developer, 2026-12-05).
+/// anywhere else. The row fills `CallSides.column`.
 /// While the back camera sends and is big, the three are one group that stays while the controls hide and falls
 /// straight down to the screen's bottom edge, on a phone turned too, so it is always by the charging port and never
 /// leaves the call's buttons' edges (`CallOverlayChrome`), because the flashlight and flip belong with the zoom (the

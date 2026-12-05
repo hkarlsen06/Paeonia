@@ -75,7 +75,7 @@ struct CallStageLayoutTests {
             let chrome = CallOverlayChrome(.init(
                 display: Self.phone.size, safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0),
                 turn: .left, turnedBar: true, fallen: fallen, title: CGSize(width: 120, height: 44),
-                topButtons: CGSize(width: 96, height: 44), callButtons: CGSize(width: 360, height: 82),
+                topButtons: CGSize(width: 96, height: 44), callButtons: 82,
                 cameraRow: .init(torch: true, zoom: true), photo: true, keepsCameraGroup: true))
             let layout = CallStageLayout(
                 stage: CallStage(main: .partner, second: .local, previews: []), session: session, in: Self.phone,
@@ -105,7 +105,7 @@ struct CallStageLayoutTests {
         let seen = turn.asSeen(phone.size)
         let chrome = CallOverlayChrome(.init(
             display: phone.size, safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0), turn: turn,
-            turnedBar: true, fallen: true, callButtons: CGSize(width: 360, height: 82),
+            turnedBar: true, fallen: true, callButtons: 82,
             cameraRow: .init(torch: true, zoom: true), photo: true, keepsCameraGroup: true,
             pill: CGSize(width: 120, height: 28),
             seam: CallStageLayout.seam(stage, session: session, seen: seen, held: turn)))
@@ -130,7 +130,7 @@ struct CallStageLayoutTests {
         let away = try Self.turnedHiddenPair(insetCorner: CallPreviewCorner(vertical: .bottom, horizontal: .leading))
         let over = try Self.turnedHiddenPair(insetCorner: CallPreviewCorner(vertical: .bottom, horizontal: .trailing))
 
-        #expect(abs(away.main.maxY - away.inset.maxY - CallHiddenCorners.edge) < 0.5)
+        #expect(abs(away.main.maxY - away.inset.maxY - CallSides.inset) < 0.5)
         #expect(abs(over.inset.maxY - (over.pill.minY - CallOverlayChrome.clearance)) < 0.5)
     }
 
@@ -287,6 +287,6 @@ private extension CallOverlayChrome {
         CallOverlayChrome(.init(
             display: screen, safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0),
             title: CGSize(width: 120, height: 44), topButtons: CGSize(width: 96, height: 44),
-            callButtons: CGSize(width: 360, height: 82), cameraRow: .init()))
+            callButtons: 82, cameraRow: .init()))
     }
 }

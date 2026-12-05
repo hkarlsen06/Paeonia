@@ -72,6 +72,8 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
     let base: EdgeInsets
     /// The safe area, as seen.
     let safe: CGRect
+    /// The lines the controls share, as drawn.
+    let sides: CallSides
     private(set) var pieces: [Piece] = []
     /// Where the turned top bar runs, which it keeps while the controls hide.
     private(set) var turnedBar: CGRect?
@@ -100,14 +102,16 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
                 x: insets.leading, y: insets.top, width: display.width - insets.leading - insets.trailing,
                 height: display.height - insets.top - insets.bottom),
             in: display)
-        let edge = CallHiddenCorners.edge
+        let sides = CallSides(display: display, safeArea: insets)
+        self.sides = sides
         let shownBase = turn.asSeen(EdgeInsets(
-            top: insets.top + PaeoniaSpacing.space8, leading: insets.leading + edge,
-            bottom: insets.bottom + CallScreen.bottomPadding, trailing: insets.trailing + edge))
+            top: insets.top + PaeoniaSpacing.space8, leading: sides.screen.lowerBound,
+            bottom: insets.bottom + CallScreen.bottomPadding, trailing: display.width - sides.screen.upperBound))
+        let edge = CallSides.inset
         base = input.fallen ? EdgeInsets(top: edge, leading: edge, bottom: edge, trailing: edge) : shownBase
 
         // The shown layout, which while fallen is only where the moving views start.
-        let stack = Self.stack(input)
+        let stack = Self.stack(input, sides: sides)
         let housing = CallSensorHousing.rect(display: display, safeTop: insets.top).map {
             Piece(part: .sensorHousing, rect: turn.asSeen($0, in: display), edge: turn.asSeen(Edge.top))
         }
@@ -292,7 +296,7 @@ nonisolated struct CallOverlayChrome: Equatable, Sendable {
 
     /// `count` shown rotate buttons, on the screen as it is: up `line` from the camera row, `buttonGap` apart.
     private static func shownTurnButtons(_ count: Int, line: CGFloat, stack: Stack) -> [CGRect] {
-        guard stack.callButtons.width > 0 else { return [] }
+        guard stack.callButtons.height > 0 else { return [] }
         return (0..<count).map { index in
             let top = stack.top - stack.turnGap - button - (buttonGap + button) * CGFloat(index)
             return CGRect(x: line - button / 2, y: top, width: button, height: button)
@@ -311,8 +315,8 @@ nonisolated extension CallOverlayChrome {
     /// screen, as the phone is held: the edge by the charging port, which a phone on its side sees as a side edge. Its
     /// controls keep the call's buttons' lines.
     private mutating func placeCameraGroup(_ row: CameraRow?, stack: Stack) {
-        guard row != nil, stack.callButtons.width > 0 else { return }
-        let y = display.height - CallHiddenCorners.edge - Self.button
+        guard row != nil, stack.callButtons.height > 0 else { return }
+        let y = display.height - CallSides.inset - Self.button
         for control in CallCameraControl.allCases {
             guard let home = homes[.camera(control)] else { continue }
             let drawn = turn.onScreen(home, in: display)
@@ -343,7 +347,7 @@ nonisolated extension CallOverlayChrome {
         /// The top of the camera row, or of the call's buttons without one.
         var top: CGFloat = 0
         /// The center lines of a button flush with the end button's outer edge and of one flush with mute's, the
-        /// call's side inset (`CallHiddenCorners.edge`), so what centers on them shares the call's buttons' edges.
+        /// ends of `CallSides.column`.
         var endLine: CGFloat = 0
         var muteLine: CGFloat = 0
         var callButtons = CGRect.zero
@@ -354,26 +358,23 @@ nonisolated extension CallOverlayChrome {
         var buttonsOrigin = CGPoint.zero
     }
 
-    private static func stack(_ input: Input) -> Stack {
-        let (display, insets) = (input.display, input.safeArea)
-        let width = input.callButtons.width
-        let midX = insets.leading + (display.width - insets.leading - insets.trailing) / 2
-        let bottom = display.height - insets.bottom - CallScreen.bottomPadding
+    private static func stack(_ input: Input, sides: CallSides) -> Stack {
+        let bottom = input.display.height - input.safeArea.bottom - CallScreen.bottomPadding
         let controls = CGRect(
-            x: midX - width / 2, y: bottom - input.callButtons.height, width: width, height: input.callButtons.height)
+            x: sides.column.lowerBound, y: bottom - input.callButtons, width: sides.columnWidth,
+            height: input.callButtons)
         var stack = Stack(
             top: controls.minY,
-            endLine: controls.maxX - CallCameraControls.buttonSize / 2,
-            muteLine: controls.minX + CallCameraControls.buttonSize / 2,
+            endLine: sides.column.upperBound - CallCameraControls.buttonSize / 2,
+            muteLine: sides.column.lowerBound + CallCameraControls.buttonSize / 2,
             callButtons: controls,
             buttonsOrigin: CGPoint(
-                x: display.width - insets.trailing - CallHiddenCorners.edge - input.topButtons.width,
-                y: insets.top + PaeoniaSpacing.space8))
-        guard width > 0 else { return stack }
+                x: sides.screen.upperBound - input.topButtons.width, y: input.safeArea.top + PaeoniaSpacing.space8))
+        guard input.callButtons > 0 else { return stack }
         stack.parts.append((.callButtons, controls))
         if let row = input.cameraRow {
             let y = controls.minY - clearance - CallCameraControls.buttonSize
-            let spots = CallCameraControls.spots(width: width, torch: row.torch, zoom: row.zoom)
+            let spots = CallCameraControls.spots(width: sides.columnWidth, torch: row.torch, zoom: row.zoom)
             for control in CallCameraControl.allCases {
                 if let spot = spots[control] {
                     stack.parts.append((.camera(control), spot.offsetBy(dx: controls.minX, dy: y)))
@@ -384,7 +385,8 @@ nonisolated extension CallOverlayChrome {
         }
         if let mic = input.micWaiting {
             stack.parts.append((.micWaiting, CGRect(
-                x: midX - mic.width / 2, y: stack.top - clearance - mic.height, width: mic.width, height: mic.height)))
+                x: controls.midX - mic.width / 2, y: stack.top - clearance - mic.height, width: mic.width,
+                height: mic.height)))
         }
         return stack
     }
@@ -396,7 +398,7 @@ nonisolated extension CallOverlayChrome {
         let insets = input.safeArea
         guard input.turnedBar else {
             let top = insets.top + PaeoniaSpacing.space8
-            let title = CGRect(origin: CGPoint(x: insets.leading + CallHiddenCorners.edge, y: top), size: input.title)
+            let title = CGRect(origin: CGPoint(x: sides.screen.lowerBound, y: top), size: input.title)
             let buttons = CGRect(origin: stack.buttonsOrigin, size: input.topButtons)
             // Drawn upright on a turned phone, it lies along the screen's top edge, not the person's.
             let edge = turn.asSeen(Edge.top)
@@ -440,8 +442,9 @@ nonisolated extension CallOverlayChrome {
         /// The chevron with the name, and the photo and ••• buttons, as the top bar draws them.
         var title = CGSize.zero
         var topButtons = CGSize.zero
-        /// The call's row of buttons at the bottom of the screen.
-        var callButtons = CGSize.zero
+        /// How tall the call's row of buttons at the bottom of the screen is, which fills `CallSides.column`, and
+        /// zero without one.
+        var callButtons: CGFloat = 0
         /// The person's camera row over the call's buttons, and which of its controls show.
         var cameraRow: CameraRow?
         var micWaiting: CGSize?
