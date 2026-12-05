@@ -11,7 +11,8 @@ import SwiftUI
 /// they tuck away there (`CallBubblePlacement.tuck`), and the call screen's tab brings them back. A drag throws
 /// the inset of this person's two cameras to any corner of their main picture. Each video keeps its one view
 /// through every swap, so a paused partner's last frame stays on screen. A pinch on the picture of their back
-/// camera zooms it. A tap on their own camera while it is the big video focuses it there (`CallFocusRing`).
+/// camera zooms it. A tap on their own camera while it is the big video focuses it there (`CallFocusRing`), and a
+/// double-tap on any camera's big picture flips their camera.
 struct CallStageView: View {
     let engine: any CallEngineActions
     let session: CallSession
@@ -36,9 +37,9 @@ struct CallStageView: View {
     let zoom: CameraZoom?
     /// A pinch on the picture of the person's back camera started (true) or ended (false).
     let onPinch: (Bool) -> Void
-    /// A tap on the person's own camera while it is the big video, saying whether the camera focused there.
+    /// A tap on a camera's big picture, saying whether the person's own camera focused there.
     let onCameraTap: (Bool) -> Void
-    /// A double-tap on the person's own big camera, which flips it.
+    /// A double-tap on a camera's big picture, which flips the person's camera.
     let onCameraDoubleTap: () -> Void
     /// A tap on the viewfinder's front-camera toggle resets the controls' wait to hide.
     var touched: () -> Void = {}
@@ -133,11 +134,12 @@ struct CallStageView: View {
             engine: engine, video: video, session: session, partnerName: partnerName, partnerPhoto: partnerPhoto)
             // The video view takes no touches, so the tile needs a shape of its own.
             .contentShape(.rect)
-            .modifier(CallCameraFocus(
-                engine: engine, isOn: isBig && source == .local && isPrimary, size: cell.size,
+            // A camera's big picture takes its own taps, so a double-tap flips without the call screen's tap
+            // stealing a tap on a preview. The big shared screen leaves its taps to the call screen.
+            .modifier(CallBigCameraTaps(
+                engine: engine, isOn: isBig && !cell.isInset && source != .partnerScreen && session.camera.isOn,
+                focuses: isBig && source == .local && isPrimary, size: cell.size,
                 onTap: onCameraTap, onDoubleTap: onCameraDoubleTap))
-            // The big video leaves its taps to the call screen, which hides and shows the controls.
-            // The person's own camera focuses first (`CallCameraFocus`).
             .gesture(TapGesture().onEnded { bringForward(source) }, including: swaps)
             .gesture(TapGesture().onEnded { swap() }, including: swapsPictures ? .all : .subviews)
             .gesture(drag(previews), including: swaps)
@@ -275,11 +277,12 @@ struct CallStageView: View {
     }
 }
 
-/// Focuses the person's own camera where a tap lands while `isOn`, and shows the ring there for a
-/// second.
-private struct CallCameraFocus: ViewModifier {
+/// Takes the taps on a camera's big picture while `isOn`, where a double-tap flips the person's camera. While
+/// `focuses`, a tap also focuses the person's own camera where it lands and shows the ring there for a second.
+private struct CallBigCameraTaps: ViewModifier {
     let engine: any CallEngineActions
     let isOn: Bool
+    let focuses: Bool
     /// The tile's size, which the tap's point is in.
     let size: CGSize
     let onTap: (Bool) -> Void
@@ -312,7 +315,7 @@ private struct CallCameraFocus: ViewModifier {
     }
 
     private func tapped(at point: CGPoint) {
-        let focused = engine.focusCamera(at: point, in: size)
+        let focused = focuses && engine.focusCamera(at: point, in: size)
         if focused {
             spot = Spot(point: point)
         }
@@ -355,7 +358,7 @@ private struct CallStageTileAccessibility: ViewModifier {
 }
 
 /// Shows where a tap focused the person's own camera, as the Camera app does. It settles in from
-/// a little larger, and `CallCameraFocus` fades it out after a second.
+/// a little larger, and `CallBigCameraTaps` fades it out after a second.
 private struct CallFocusRing: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isSettled = false
