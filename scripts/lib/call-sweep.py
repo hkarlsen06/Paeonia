@@ -61,6 +61,7 @@ class Device:
         self.udid = udid
         self.container = None
         self.scale = None
+        self.runner = True
 
     def run(self, *args, check=True):
         result = subprocess.run(self.ad + list(args), capture_output=True, text=True)
@@ -116,10 +117,19 @@ class Device:
 
     def screenshot(self, path, shown):
         """At one pixel a point, through the XCTest runner, which takes half the time of the default capture but
-        only at the screen's own density, so the first one measures it."""
+        only at the screen's own density, so the first one measures it. A simulator whose runner can't hand its
+        file back (2026-12-05) takes the default capture, which is a pixel a point already."""
+        if not self.runner:
+            self.run("screenshot", path)
+            return
         runner = ["--capture-backend=runner"]
         if self.scale is None:
-            self.run("screenshot", path, *runner)
+            try:
+                self.run("screenshot", path, *runner)
+            except RuntimeError:
+                self.runner = False
+                self.run("screenshot", path)
+                return
             with open(path, "rb") as f:
                 pixels = int.from_bytes(f.read(24)[16:20], "big")
             points = max(n["rect"]["x"] + n["rect"]["width"] for n in shown if "rect" in n)
@@ -407,18 +417,22 @@ def main():
     started = time.time()
     device.launch(cases[0])
     shots = {}
-    for i, case in enumerate(cases, 1):
-        before = len(failures)
-        try:
-            for state, png in sweep_case(device, case, out, args.settle, fail_for).items():
-                shots[(case, state)] = png
-        except RuntimeError as error:
-            failures.append(f"{case}: {error}")
-        print(f"[{i}/{len(cases)}] {case}: {'ok' if len(failures) == before else f'{len(failures) - before} failed'}",
-              file=sys.stderr)
+    # Written as each case ends, so a sweep still running already says what failed.
+    with open(os.path.join(out, "failures.txt"), "w") as log:
+        for i, case in enumerate(cases, 1):
+            before = len(failures)
+            try:
+                for state, png in sweep_case(device, case, out, args.settle, fail_for).items():
+                    shots[(case, state)] = png
+            except RuntimeError as error:
+                # The app may have quit, which would fail every case after this one, so the next starts it again.
+                failures.append(f"{case}: {error} (the sweep opened the app again)")
+                device.launch(cases[min(i, len(cases) - 1)])
+            log.writelines(line + "\n" for line in failures[before:])
+            log.flush()
+            print(f"[{i}/{len(cases)}] {case}: "
+                  + ("ok" if len(failures) == before else "; ".join(failures[before:])), file=sys.stderr)
     contact_sheets(shots, out)
-    with open(os.path.join(out, "failures.txt"), "w") as f:
-        f.write("\n".join(failures) + ("\n" if failures else ""))
     print(f"{len(cases)} cases in {time.time() - started:.0f} s, {len(failures)} failures. Output: {out}")
     for line in failures:
         print(line)
