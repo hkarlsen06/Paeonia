@@ -99,40 +99,48 @@ struct CallOverlayChromeTests {
         }
     }
 
-    /// The flashlight button is on mute's center line, the flip button on end's, and the slider 8 pt from each, upright
-    /// and turned, shown and hidden. Hidden, the row has fallen straight down to the bottom edge without leaving
-    /// those lines, and where the photo button would meet it, it stays on end's line 8 pt above flip.
+    /// The call's buttons, the camera row and the upright top bar share one rail, the screen's side inset
+    /// (`CallHiddenCorners.edge`): mute and the flashlight button start on it, and the end button, the flip button
+    /// and ••• end on it, with the slider 8 pt from each, upright and turned, shown and hidden (the developer,
+    /// 2026-12-05). Hidden, the row has fallen straight down to the bottom edge without leaving the rail, and where
+    /// the photo button would meet it, it stays in flip's column 8 pt above flip.
     @Test(arguments: turns)
-    func theCameraRowKeepsTheCallButtonsLines(turn: CallTurn) throws {
+    func theControlsShareOneRail(turn: CallTurn) throws {
         let phone = CGSize(width: 402, height: 874)
+        let rail = (leading: CallHiddenCorners.edge, trailing: phone.width - CallHiddenCorners.edge)
+        // The column of a button flush with the rail's trailing side, as flip is.
+        let column = rail.trailing - CallCameraControls.buttonSize / 2
         for fallen in [false, true] {
             let chrome = Self.chrome(phone, turn: turn, fallen: fallen)
             let buttons = turn.onScreen(
                 try #require(Self.chrome(phone, turn: turn, fallen: false).rect(.callButtons)), in: phone)
-            let (mute, end) = (
-                buttons.minX + CallCameraControls.buttonSize / 2,
-                buttons.maxX - CallCameraControls.buttonSize / 2)
             let (torch, zoom, flip) = (
                 turn.onScreen(try #require(chrome.rect(.camera(.flashlight))), in: phone),
                 turn.onScreen(try #require(chrome.rect(.camera(.zoom))), in: phone),
                 turn.onScreen(try #require(chrome.rect(.camera(.flip))), in: phone))
             let layout = "\(turn) fallen \(fallen)"
-            #expect(abs(torch.midX - mute) < 0.01, "\(layout) flashlight \(torch.midX) mute \(mute)")
-            #expect(abs(flip.midX - end) < 0.01, "\(layout) flip \(flip.midX) end \(end)")
+            #expect(abs(buttons.minX - rail.leading) < 0.01 && abs(buttons.maxX - rail.trailing) < 0.01,
+                    "\(layout) call buttons \(buttons.minX)...\(buttons.maxX)")
+            #expect(abs(torch.minX - rail.leading) < 0.01, "\(layout) flashlight starts at \(torch.minX)")
+            #expect(abs(flip.maxX - rail.trailing) < 0.01, "\(layout) flip ends at \(flip.maxX)")
             #expect(abs(zoom.minX - torch.maxX - 8) < 0.01 && abs(flip.minX - zoom.maxX - 8) < 0.01, "\(layout)")
             if fallen {
                 #expect(abs(flip.maxY - (phone.height - CallHiddenCorners.edge)) < 0.01, "\(layout)")
             }
             if fallen, turn == .left {
                 let photo = turn.onScreen(try #require(chrome.rect(.photo)), in: phone)
-                #expect(abs(photo.midX - end) < 0.01 && abs(flip.minY - photo.maxY - 8) < 0.01, "\(layout)")
+                #expect(abs(photo.midX - column) < 0.01 && abs(flip.minY - photo.maxY - 8) < 0.01, "\(layout)")
+            }
+            if !fallen, turn == .none {
+                let top = try #require(chrome.rect(.topButtons))
+                #expect(abs(top.maxX - rail.trailing) < 0.01, "••• ends at \(top.maxX)")
             }
             if !fallen, turn == .left {
-                // The photo button, More, the rotate buttons and flip form one column on end's line, 8 pt apart.
-                let column = try [CallOverlayChrome.Part.topButtons, .sharedScreenTurnButton, .turnButton,
-                                  .camera(.flip)].map { turn.onScreen(try #require(chrome.rect($0)), in: phone) }
-                for (above, below) in zip(column, column.dropFirst()) {
-                    #expect(abs(above.midX - end) < 0.01 && abs(below.minY - above.maxY - 8) < 0.01, "\(layout)")
+                // The photo button, More, the rotate buttons and flip form one column on the rail, 8 pt apart.
+                let stacked = try [CallOverlayChrome.Part.topButtons, .sharedScreenTurnButton, .turnButton,
+                                   .camera(.flip)].map { turn.onScreen(try #require(chrome.rect($0)), in: phone) }
+                for (above, below) in zip(stacked, stacked.dropFirst()) {
+                    #expect(abs(above.midX - column) < 0.01 && abs(below.minY - above.maxY - 8) < 0.01, "\(layout)")
                 }
             }
         }
