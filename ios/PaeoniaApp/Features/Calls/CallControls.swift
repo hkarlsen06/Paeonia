@@ -69,6 +69,7 @@ struct CallControls: View {
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .frame(width: CallControlButton.size)
                     .opacity(turn.isSideways ? 0 : 1)
                     .accessibilityHidden(true)
