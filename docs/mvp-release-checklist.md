@@ -27,7 +27,7 @@ Paeonia is ready for MVP when:
 
 `ios/app-store/README.md` has the upload workflow.
 
-- [ ] After approval, run `bun ios/Scripts/revoke-review-codes.mjs`. Version 1.0.0 (build 20261205.36) went to review on 2026-12-05 with both subscriptions, their group, the streak restore and the retention message. App Review information has "Sign-in required" off: reviewers sign in with their own account and a code from the notes.
+- [ ] After approval, run `bun ios/Scripts/revoke-review-codes.mjs`. Version 1.0.0 (build 20261205.257) went to review on 2026-12-05 with both subscriptions, their group, the streak restore and the retention message. App Review information has "Sign-in required" off: reviewers sign in with their own account and a code from the notes.
 - [ ] Mac (Apple silicon) and Apple Vision Pro availability is off. Calls cannot ring in an iPhone app on a Mac, and a Mac with a VoIP token would take each ring and fail ([calling decisions](calling-plan.md#not-built)).
 - [ ] paeonia.no points to the App Store just before pressing Release. The home page still says "Launching soon", its buttons link to a launch email, and its first FAQ answer says Paeonia launches soon (`hero`, `contact`, `faq.description` and the first of `faq.items` in `marketing/src/lib/i18n/dictionaries/marketing.*.ts`). The listing's marketing URL opens that page, which is why 1.0.0 is on Manual Release: an automatic release would send people to a waitlist. Switch the buttons to `https://apps.apple.com/us/app/paeonia/id6779833892`, rewrite that FAQ answer, deploy the site, then release.
 
