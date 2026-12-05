@@ -208,8 +208,10 @@ nonisolated extension CallStageLayout {
         else { return nil }
         if region.role == .preview {
             let size: CGFloat = 32, inset = PaeoniaSpacing.space8
-            let rect = CGRect(
-                x: region.rect.maxX - inset - size, y: region.rect.minY + inset, width: size, height: size)
+            let isFallenPill = seen.fallen != nil
+                && seen.concentricRadius(of: region.rect, small: CallVideoSource.previewRadius) > size
+            let x = isFallenPill ? region.rect.midX - size / 2 : region.rect.maxX - inset - size
+            let rect = CGRect(x: x, y: region.rect.minY + inset, width: size, height: size)
             return FrontCameraButton(
                 center: seen.onScreen(CGPoint(x: rect.midX, y: rect.midY)), size: size, isOnPreview: true)
         }

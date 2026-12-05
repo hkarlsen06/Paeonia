@@ -22,8 +22,8 @@ import SwiftUI
 /// display, with the partner's camera still in the corner (`CallSharedScreenMode`). Over any video, the
 /// person's own camera has a row above the call's buttons, with the flip button at its end and, with the back camera on,
 /// the flashlight and a zoom slider (`CallCameraControls`). A
-/// pinch on the person's own camera zooms too. A double-tap on the person's own camera while it fills the screen flips
-/// it (`CallDoubleTap`). A phone held on its side turns the
+/// pinch on the person's own camera zooms too. A double-tap on the video flips the person's camera
+/// (`CallDoubleTap`). A phone held on its side turns the
 /// videos and the symbols the way it is held, while the screen stays upright (`CallTurn`), and the top bar moves to the
 /// edge that is the top to the person (`CallTurnedHUD`). Each photo of the call flashes the screen white and taps the
 /// phone, like a camera's shutter. In sleep mode the dark sleep screen covers all of it while the call is under
@@ -91,7 +91,6 @@ struct CallScreen: View {
     /// Two fingers pinch the person's own camera. The swipe down can't see the second finger, so it
     /// is off meanwhile.
     @State private var isPinching = false
-    @State private var doubleTap = CallDoubleTap()
     /// A tap's toggle of the controls, waiting out a double-tap's second tap.
     @State private var pendingToggle: Task<Void, Never>?
     @State private var isTogetherShown = false
@@ -266,7 +265,7 @@ struct CallScreen: View {
                 corner: cornerBinding, isTucked: $previewsTucked, sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,
                 bringForward: bringForward, zoom: center.backCamera?.zoom, onPinch: pinchChanged,
-                onCameraTap: cameraTapped(at:focused:), showsHUD: showsHUD, touched: { hudTouches += 1 },
+                onCameraTap: cameraTapped(focused:), onCameraDoubleTap: doubleTapped, touched: { hudTouches += 1 },
                 fade: { changeStage(PaeoniaMotion.stateChange, $0) })
             .opacity(stageOpacity)
             .gesture(swipeDown, including: swipeMask)
@@ -300,7 +299,12 @@ struct CallScreen: View {
         .contentShape(.rect)
         // Hides with the controls, as in full-screen video, so the photo button's corner is clear.
         .statusBarHidden(!makesRoomForControls)
-        .gesture(TapGesture().onEnded { screenTapped() })
+        .gesture(
+            TapGesture(count: 2).onEnded { doubleTapped() }
+                .exclusively(before: TapGesture().onEnded { screenTapped() }),
+            isEnabled: canDoubleTapFlip
+        )
+        .gesture(TapGesture().onEnded { screenTapped() }, isEnabled: !canDoubleTapFlip)
         .callSleepScreen(
             session: session, engine: center.engine, partnerName: participants.partnerName,
             partnerTimeZone: center.partnerTimeZone, minimize: shrink)
@@ -761,26 +765,34 @@ extension CallScreen {
 // MARK: - Double-tap
 
 extension CallScreen {
-    /// A tap off the person's own big camera shows or hides the controls at once. Only a double-tap on that camera
-    /// flips it, so two quick taps on the partner never turn the back camera on (the developer, 2026-12-03).
+    private var canDoubleTapFlip: Bool {
+        session.camera.isOn && !isPartnerScreenMain
+    }
+
+    /// A tap off the person's own big camera shows or hides the controls. While the person's camera is on
+    /// (outside a big shared screen), `TapGesture(count: 2).exclusively(before:)` routes double-taps to
+    /// `doubleTapped()` so only single taps reach here.
     private func screenTapped() {
         pendingToggle?.cancel()
         pendingToggle = nil
         toggleHUD()
     }
 
+    private func doubleTapped() {
+        pendingToggle?.cancel()
+        pendingToggle = nil
+        guard canDoubleTapFlip else { return }
+        center.engine.flipCamera()
+    }
+
     /// A tap on the person's own big camera focuses it there at once, and the controls stay. One the camera can't
     /// focus, such as the front camera's, shows or hides the controls while something else shares the screen, once
     /// a second tap can no longer come, so a double-tap that flips leaves them as they were. With the camera alone
     /// on the screen there is nothing else to show, so the controls stay.
-    private func cameraTapped(at location: CGPoint, focused: Bool) {
+    private func cameraTapped(focused: Bool) {
         let toggles = !focused && !stage.isAlone(.local)
         pendingToggle?.cancel()
         pendingToggle = nil
-        if doubleTap.isSecondTap(at: location) {
-            center.engine.flipCamera()
-            return
-        }
         guard toggles else { return }
         pendingToggle = Task {
             try? await Task.sleep(for: CallDoubleTap.interval)

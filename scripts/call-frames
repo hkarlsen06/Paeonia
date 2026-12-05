@@ -79,7 +79,7 @@ PICTURES = ("calls.video.local", "calls.video.partner", "calls.video.partner.oth
 
 # What stays on screen while the controls are hidden.
 KEPT = ("calls.takePhoto", "calls.zoom", "calls.flashlight", "calls.flip", "presence.pill", "calls.turnWithPhone",
-        "calls.turnSharedScreen", "calls.previewTab", "calls.video.local.other") + NOTICES
+        "calls.turnSharedScreen", "calls.previewTab", "calls.video.local.other", "calls.frontCamera") + NOTICES
 
 CLEARANCE = 16.0
 # The circle of a call button (CallControlButton.size), centered in the button's column.

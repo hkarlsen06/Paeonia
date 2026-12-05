@@ -36,11 +36,10 @@ struct CallStageView: View {
     let zoom: CameraZoom?
     /// A pinch on the picture of the person's back camera started (true) or ended (false).
     let onPinch: (Bool) -> Void
-    /// A tap on the person's own camera while it is the big video, where it landed on the video, and
-    /// whether the camera focused there. One that didn't is a tap anywhere else (`CallScreen`).
-    let onCameraTap: (CGPoint, Bool) -> Void
-    /// Whether the call screen's controls are shown, which also controls the viewfinder's front-camera toggle.
-    var showsHUD = true
+    /// A tap on the person's own camera while it is the big video, saying whether the camera focused there.
+    let onCameraTap: (Bool) -> Void
+    /// A double-tap on the person's own big camera, which flips it.
+    let onCameraDoubleTap: () -> Void
     /// A tap on the viewfinder's front-camera toggle resets the controls' wait to hide.
     var touched: () -> Void = {}
 
@@ -94,7 +93,7 @@ struct CallStageView: View {
 
     @ViewBuilder
     private func frontCameraToggle(in layout: CallStageLayout, isOverScreen: Bool) -> some View {
-        if showsHUD, let button = layout.frontCameraButton {
+        if let button = layout.frontCameraButton {
             let isHidden = button.isOnPreview && (isTucked || (isOverScreen && sharedScreen.hides(.local)))
             let offset = button.isOnPreview ? dragOffset : .zero
             let isFrontOn = session.camera.mode.isBoth && session.localCameras.plan.bothBlock == nil
@@ -135,7 +134,8 @@ struct CallStageView: View {
             // The video view takes no touches, so the tile needs a shape of its own.
             .contentShape(.rect)
             .modifier(CallCameraFocus(
-                engine: engine, isOn: isBig && source == .local && isPrimary, size: cell.size, onTap: onCameraTap))
+                engine: engine, isOn: isBig && source == .local && isPrimary, size: cell.size,
+                onTap: onCameraTap, onDoubleTap: onCameraDoubleTap))
             // The big video leaves its taps to the call screen, which hides and shows the controls.
             // The person's own camera focuses first (`CallCameraFocus`).
             .gesture(TapGesture().onEnded { bringForward(source) }, including: swaps)
@@ -282,7 +282,8 @@ private struct CallCameraFocus: ViewModifier {
     let isOn: Bool
     /// The tile's size, which the tap's point is in.
     let size: CGSize
-    let onTap: (CGPoint, Bool) -> Void
+    let onTap: (Bool) -> Void
+    let onDoubleTap: () -> Void
 
     /// Each tap makes a new spot, so a tap on the same place shows the ring again.
     private struct Spot {
@@ -303,6 +304,7 @@ private struct CallCameraFocus: ViewModifier {
                 }
             }
             .gesture(SpatialTapGesture().onEnded { tapped(at: $0.location) }, including: isOn ? .all : .subviews)
+            .simultaneousGesture(TapGesture(count: 2).onEnded { onDoubleTap() }, including: isOn ? .all : .subviews)
             .task(id: spot?.id) {
                 guard spot != nil, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
                 withAnimation(PaeoniaMotion.stateChange) { spot = nil }
@@ -314,7 +316,7 @@ private struct CallCameraFocus: ViewModifier {
         if focused {
             spot = Spot(point: point)
         }
-        onTap(point, focused)
+        onTap(focused)
     }
 }
 
@@ -584,12 +586,14 @@ private struct CallFrontCameraButton: View {
             Image(systemName: isOn ? "person.crop.square.fill" : "person.crop.square.slash.fill")
                 .font(glyphFont)
                 .contentTransition(.symbolEffect(.replace))
+                .accessibilityHidden(true)
         } else {
             let strokeWidth: CGFloat = size < CallCameraControls.buttonSize ? 1.6 : 2.1
             let slashInset: CGFloat = size < CallCameraControls.buttonSize ? 5.5 : 9.5
             ZStack {
                 Image(systemName: "person.crop.square.fill")
                     .font(glyphFont)
+                    .accessibilityHidden(true)
                 SlashLine(inset: slashInset)
                     .stroke(.black, style: StrokeStyle(lineWidth: strokeWidth * 2.5, lineCap: .round))
                     .blendMode(.destinationOut)

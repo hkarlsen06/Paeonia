@@ -17,8 +17,8 @@ struct CallScreenStage: View {
     let bringForward: (CallVideoSource) -> Void
     let zoom: CameraZoom?
     let onPinch: (Bool) -> Void
-    let onCameraTap: (CGPoint, Bool) -> Void
-    var showsHUD = true
+    let onCameraTap: (Bool) -> Void
+    let onCameraDoubleTap: () -> Void
     var touched: () -> Void = {}
     /// Runs a change of the stage with a fade out and in, as `CallScreen` does under Reduce Motion.
     let fade: (@escaping () -> Void) -> Void
@@ -43,7 +43,7 @@ struct CallScreenStage: View {
                 frame: CGRect(origin: .zero, size: proxy.size), chrome: chrome, turn: turn, corner: $corner,
                 isTucked: $isTucked, sharedScreen: sharedScreen,
                 toggleSharedScreen: toggleSharedScreen, bringForward: bringForward, zoom: zoom, onPinch: onPinch,
-                onCameraTap: onCameraTap, showsHUD: showsHUD, touched: touched)
+                onCameraTap: onCameraTap, onCameraDoubleTap: onCameraDoubleTap, touched: touched)
             // The whole display as the person sees it is what two pictures share, next to the main picture of
             // whichever phone sends both, and the whole display is what the partner's lone camera fills. Only
             // shapes that hold are sent: on a phone sending both on its side, passing layouts sent 0.82, 0.65 and
