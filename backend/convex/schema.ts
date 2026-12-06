@@ -2087,6 +2087,7 @@ export default defineSchema({
     .index("by_uuid", ["id"])
     // A token works on one APNs host only, so the token alone finds its device.
     .index("by_push_token_hash_disabled_at", ["push_token_hash", "disabled_at"])
+    .index("by_voip_push_token_disabled_at", ["voip_push_token", "disabled_at"])
     .index("by_user_id_disabled_at", ["user_id", "disabled_at"])
     .index("by_disabled_at", ["disabled_at"]),
 

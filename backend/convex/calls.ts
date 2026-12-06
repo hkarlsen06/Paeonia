@@ -731,22 +731,26 @@ export const prepare_call_ring = internalQuery({
       .query("user_devices")
       .withIndex("by_user_id_disabled_at", (q) => q.eq("user_id", call.callee_user_id).eq("disabled_at", undefined))
       .collect();
-    return devices.flatMap((device) =>
-      device.voip_push_token === undefined
-        ? []
-        : [
-            {
-              device_id: device.id,
-              voip_push_token: device.voip_push_token,
-              apns_environment: device.apns_environment,
-              call_id: call.id,
-              caller_user_id: call.caller_user_id,
-              caller_name: callerName,
-              ring_expires_at: call.ring_expires_at,
-              is_video: call.is_video,
-            },
-          ],
-    );
+    // Rows from before `register_user_device` kept each PushKit token on one row can still share one.
+    // A second ring for the same call can make iOS close the app before it rings, so each token
+    // rings once, from the row seen last.
+    const byToken = new Map<string, Doc<"user_devices">>();
+    for (const device of devices) {
+      const token = device.voip_push_token;
+      if (token === undefined) continue;
+      const kept = byToken.get(token);
+      if (!kept || kept.last_seen_at < device.last_seen_at) byToken.set(token, device);
+    }
+    return [...byToken].map(([token, device]) => ({
+      device_id: device.id,
+      voip_push_token: token,
+      apns_environment: device.apns_environment,
+      call_id: call.id,
+      caller_user_id: call.caller_user_id,
+      caller_name: callerName,
+      ring_expires_at: call.ring_expires_at,
+      is_video: call.is_video,
+    }));
   },
 });
 

@@ -197,6 +197,21 @@ export const register_user_device = mutation({
       await refreshStreakAfterDeviceTimeZoneChange(ctx, other.user_id, { ...other, disabled_at: now }, other);
     }
 
+    // A reinstall gets a new push token but keeps the PushKit token, and two rows with one PushKit
+    // token ring the phone twice, which iOS can answer by closing the app before it rings. The old
+    // row keeps its push token, so its other pushes go on until APNs calls it dead.
+    if (voipToken !== undefined) {
+      const sharing = await ctx.db
+        .query("user_devices")
+        .withIndex("by_voip_push_token_disabled_at", (q) => q.eq("voip_push_token", voipToken).eq("disabled_at", undefined))
+        .collect();
+      for (const other of sharing) {
+        if (other.id === own?.id) continue;
+        await assertNoPendingAccountDeletion(ctx, other.user_id);
+        await ctx.db.patch(other._id, withTouch(other, { voip_push_token: undefined }));
+      }
+    }
+
     if (!own) {
       await consumeRateLimit(ctx, "pushDeviceRegister", userId);
       const id = newUuid();
