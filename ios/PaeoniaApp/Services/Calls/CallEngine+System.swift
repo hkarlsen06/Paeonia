@@ -28,6 +28,8 @@ extension CallEngine: CallSystemDelegate {
     }
 
     func audioActivated(_ audioSession: AVAudioSession) {
+        // Runs on `CallAudio.queue` ahead of the activation, so the engine starts in the call's category.
+        CallAudio.ensureCallCategory()
         CallAudio.didActivate(audioSession)
         CallAudio.logState("activated")
         if let run, !run.isFinished {

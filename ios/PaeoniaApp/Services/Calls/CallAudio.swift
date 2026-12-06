@@ -3,7 +3,8 @@ import OSLog
 @preconcurrency import LiveKitWebRTC
 
 /// The call's side of the audio session and WebRTC's audio engine. The session's category and
-/// mode are set once, before the system reports the call, as Apple asks of call apps. During the
+/// mode are set before the system reports the call, as Apple asks of call apps, and again at
+/// activation when another app's call kept them from holding (`ensureCallCategory`). During the
 /// call the app changes only the speaker option, when the person taps Speaker or holds a call on
 /// the speaker to their ear. The mode is `.default`: in `voiceChat` iOS plays every sound that
 /// skips voice processing far quieter, and the ringback was barely audible. The engine turns on voice
@@ -54,15 +55,33 @@ enum CallAudio {
         applyCallCategory(usesSpeaker: true)
     }
 
+    /// Sets the call's category again when the system activates the call's audio, if it did not
+    /// hold. iOS refuses it with `!pri` while another app's call owns the audio: a call started
+    /// during FaceTime stayed `.ambient`, with no microphone and the partner unheard, until a
+    /// Speaker tap set the category 90 seconds later (2026-12-06). Once activated, the call owns
+    /// the session.
+    static func ensureCallCategory() {
+        let usesSpeaker = usesSpeaker && !isOnEarpieceForEar
+        queue.async {
+            guard AVAudioSession.sharedInstance().category != .playAndRecord else { return }
+            log.notice("the call's category did not hold before activation, setting it again")
+            applyCallCategory(usesSpeaker: usesSpeaker)
+        }
+    }
+
     /// iOS mutes haptics while the microphone records unless the session allows them, and
     /// `CallHaptics` plays during the call.
     nonisolated private static func applyCallCategory(usesSpeaker: Bool) {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(
-            .playAndRecord,
-            mode: .default,
-            options: usesSpeaker ? options.union(.defaultToSpeaker) : options
-        )
+        do {
+            try session.setCategory(
+                .playAndRecord,
+                mode: .default,
+                options: usesSpeaker ? options.union(.defaultToSpeaker) : options
+            )
+        } catch {
+            log.error("the call's category was refused: \(String(describing: error), privacy: .public)")
+        }
         try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
     }
 
