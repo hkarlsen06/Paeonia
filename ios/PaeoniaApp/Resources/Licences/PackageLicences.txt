@@ -1,4 +1,4 @@
-clerk-ios 1.7.2
+clerk-ios 1.8.0
 https://github.com/clerk/clerk-ios
 
 MIT License
@@ -253,7 +253,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-maplibre-gl-native-distribution 7.0.0
+maplibre-gl-native-distribution 7.1.0
 https://github.com/maplibre/maplibre-gl-native-distribution
 
 BSD 2-Clause License
@@ -312,7 +312,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-PhoneNumberKit 5.0.14
+PhoneNumberKit 5.0.16
 https://github.com/PhoneNumberKit/PhoneNumberKit
 
 The MIT License (MIT)
@@ -338,7 +338,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-posthog-ios 3.98.0
+posthog-ios 4.2.9
 https://github.com/PostHog/posthog-ios
 
 MIT License
@@ -415,7 +415,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-webrtc-xcframework 150.7871.6
+webrtc-xcframework 150.7871.10
 https://github.com/livekit/webrtc-xcframework
 
 MIT License

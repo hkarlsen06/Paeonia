@@ -71,7 +71,12 @@ extension LiveAuthGateway {
 
     @MainActor
     static func signOutOfClerk() async throws {
-        try await Clerk.shared.auth.signOut()
+        do {
+            try await Clerk.shared.auth.signOut()
+        } catch where Clerk.shared.session == nil {
+            // Clerk could not reach its server, so it forgot this phone's sign-in
+            // instead, and the old session expires there unused.
+        }
     }
 
     @MainActor

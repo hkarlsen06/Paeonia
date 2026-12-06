@@ -1184,7 +1184,7 @@
 			repositoryURL = "https://github.com/clerk/clerk-ios";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 1.7.1;
+				minimumVersion = 1.8.0;
 			};
 		};
 		2A2D07032FE3000000A7BE1A /* XCRemoteSwiftPackageReference "convex-swift" */ = {
@@ -1200,7 +1200,7 @@
 			repositoryURL = "https://github.com/PostHog/posthog-ios";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 3.93.6;
+				minimumVersion = 4.2.9;
 			};
 		};
 		2A2D09022FE5000000A7BE1A /* XCRemoteSwiftPackageReference "maplibre-gl-native-distribution" */ = {
@@ -1208,7 +1208,7 @@
 			repositoryURL = "https://github.com/maplibre/maplibre-gl-native-distribution";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 7.0.0;
+				minimumVersion = 7.1.0;
 			};
 		};
 		2A2D0A022FE6000000A7BE1A /* XCRemoteSwiftPackageReference "webrtc-xcframework" */ = {
@@ -1216,7 +1216,7 @@
 			repositoryURL = "https://github.com/livekit/webrtc-xcframework";
 			requirement = {
 				kind = exactVersion;
-				version = 150.7871.06;
+				version = 150.7871.10;
 			};
 		};
 		2A2D0B022FE7000000A7BE1A /* XCRemoteSwiftPackageReference "Libraries" */ = {
