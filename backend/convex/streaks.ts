@@ -9,7 +9,7 @@ import { getByUuid } from "./lib/db";
 import { optionalTimestampArg } from "./lib/ids";
 import { enqueueNotificationForUser } from "./lib/notifications";
 import {
-  EVENING_REMINDER_LEAD_HOURS,
+  EVENING_REMINDER_WINDOW_HOURS,
   eveningReminderAt,
   firstActivityOfDay,
   lastHourReminderAllowed,
@@ -20,6 +20,7 @@ import {
   getCoupleStreakParticipationForUser,
   isStoredBreak,
   readCoupleStreak,
+  scheduleEveningReminder,
   streakReminderDay,
 } from "./lib/streaks";
 import { addHours, nowIso } from "./lib/time";
@@ -127,7 +128,7 @@ export const enqueue_due_streak_reminders = internalMutation({
         q.gt("next_activity_deadline_at", now).lte("next_activity_deadline_at", addHours(now, 1)),
       )
       .paginate({ numItems: STREAK_PAGE_SIZE, cursor: args.cursor ?? null });
-    const queued = await remindPage(ctx, page.page, now, "last_hour");
+    const queued = await remindPage(ctx, page.page, now);
     if (!page.isDone) {
       await recordChainPage(
         ctx,
@@ -147,25 +148,28 @@ export const enqueue_due_streak_reminders = internalMutation({
  * last day before the deadline (see `eveningReminderAt`), for partners who have
  * not contributed today. A separate job from the break scan, so a slow run here
  * never holds up breaks or the last-hour reminder. Returns how many this page queued.
+ *
+ * It reads only the streaks whose `evening_reminder_at` came, which each write of the row and
+ * each zone change keep in step (`lib/streaks.ts`). Each streak is handled in a transaction of
+ * its own, which moves the time on to the other partner's evening or clears it.
  */
 export const enqueue_evening_streak_reminders = internalMutation({
   args: cronArgs,
   handler: async (ctx, args): Promise<number> => {
     const now = optionalTimestampArg(args.p_now) ?? nowIso();
     if (!args.cursor && (await chainIsRunning(ctx, "evening_streak_reminders"))) return 0;
-    // The evening reminder is at most a day before the latest time it can be, two hours before the
-    // deadline. One more hour covers a day that is 25 hours long when the clocks go back.
-    // ponytail: this walks about half of all live streaks each run, one page at a time. Store each partner's reminder time on the row to read only the due ones.
     const page = await ctx.db
       .query("streak_states")
-      .withIndex("by_next_activity_deadline_at", (q) =>
-        q.gt("next_activity_deadline_at", addHours(now, EVENING_REMINDER_LEAD_HOURS)).lte(
-          "next_activity_deadline_at",
-          addHours(now, EVENING_REMINDER_LEAD_HOURS + 25),
-        ),
-      )
+      .withIndex("by_evening_reminder_at", (q) => q.gte("evening_reminder_at", "").lte("evening_reminder_at", now))
       .paginate({ numItems: STREAK_PAGE_SIZE, cursor: args.cursor ?? null });
-    const queued = await remindPage(ctx, page.page, now, "evening");
+    let queued = 0;
+    for (const state of page.page) {
+      const stateId = state._id;
+      queued +=
+        (await runCronItem("evening_streak_reminders", state.couple_id, () =>
+          ctx.runMutation(internal.streaks.remind_streak_partners, { state_id: stateId, p_now: now, reminder: "evening" }),
+        )) ?? 0;
+    }
     if (!page.isDone) {
       await recordChainPage(
         ctx,
@@ -183,19 +187,18 @@ export const enqueue_evening_streak_reminders = internalMutation({
 type StreakReminder = "last_hour" | "evening";
 
 /**
- * Runs `remind_streak_partners` for each streak of a page with a partner whose reminder time it is.
- * That check only reads, so most streaks of a page cost no transaction of their own. Returns how
- * many notifications the page queued.
+ * Runs `remind_streak_partners` for each streak of a last-hour page with a partner who may get the
+ * reminder now. That check only reads, so most streaks of a page cost no transaction of their own.
+ * Returns how many notifications the page queued.
  */
-async function remindPage(ctx: MutationCtx, states: Doc<"streak_states">[], now: string, reminder: StreakReminder) {
-  const job = reminder === "evening" ? "evening_streak_reminders" : "streak_reminders";
+async function remindPage(ctx: MutationCtx, states: Doc<"streak_states">[], now: string) {
   let queued = 0;
   for (const state of states) {
     const stateId = state._id;
-    if (!(await runCronItem(job, state.couple_id, () => partnerDue(ctx, state, now, reminder)))) continue;
+    if (!(await runCronItem("streak_reminders", state.couple_id, () => partnerDue(ctx, state, now)))) continue;
     queued +=
-      (await runCronItem(job, state.couple_id, () =>
-        ctx.runMutation(internal.streaks.remind_streak_partners, { state_id: stateId, p_now: now, reminder }),
+      (await runCronItem("streak_reminders", state.couple_id, () =>
+        ctx.runMutation(internal.streaks.remind_streak_partners, { state_id: stateId, p_now: now, reminder: "last_hour" }),
       )) ?? 0;
   }
   return queued;
@@ -206,31 +209,36 @@ async function reminderDue(ctx: MutationCtx, reminder: StreakReminder, userId: s
   const timeZone = await resolveMemberStreakTimeZone(ctx, userId);
   if (reminder === "last_hour") return lastHourReminderAllowed(now, timeZone);
   const eveningAt = eveningReminderAt(deadline, timeZone);
-  return eveningAt <= now && now < addHours(eveningAt, 1);
+  return eveningAt <= now && now < addHours(eveningAt, EVENING_REMINDER_WINDOW_HOURS);
 }
 
-/** True when an active member of the streak's couple is due for the reminder. Reads only. */
-async function partnerDue(ctx: MutationCtx, state: Doc<"streak_states">, now: string, reminder: StreakReminder) {
+/** True when an active member of the streak's couple may get the last-hour reminder. Reads only. */
+async function partnerDue(ctx: MutationCtx, state: Doc<"streak_states">, now: string) {
   const deadline = state.next_activity_deadline_at;
   if (state.restorable_count !== 0 || deadline === undefined) return false;
   for (const member of await ctx.db
     .query("couple_members")
     .withIndex("by_couple_id_status", (q) => q.eq("couple_id", state.couple_id).eq("status", "active"))
     .collect()) {
-    if (await reminderDue(ctx, reminder, member.user_id, deadline, now)) return true;
+    if (await reminderDue(ctx, "last_hour", member.user_id, deadline, now)) return true;
   }
   return false;
 }
 
-/** One streak of a reminder page, in its own transaction. Returns how many notifications it queued. */
+/**
+ * One streak of a reminder page, in its own transaction. Returns how many notifications it queued.
+ * An evening run moves the streak's evening reminder on to the next partner's evening, if any.
+ */
 export const remind_streak_partners = internalMutation({
   args: { state_id: v.id("streak_states"), p_now: v.string(), reminder: v.union(v.literal("last_hour"), v.literal("evening")) },
   handler: async (ctx, args): Promise<number> => {
     const state = await ctx.db.get(args.state_id);
     if (!state) return 0;
-    return await remindPartners(ctx, state, args.p_now, args.reminder, (userId, deadline) =>
+    const queued = await remindPartners(ctx, state, args.p_now, args.reminder, (userId, deadline) =>
       reminderDue(ctx, args.reminder, userId, deadline, args.p_now),
     );
+    if (args.reminder === "evening") await scheduleEveningReminder(ctx, state.couple_id, args.p_now, true);
+    return queued;
   },
 });
 

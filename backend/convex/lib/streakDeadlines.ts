@@ -20,7 +20,7 @@ export const FREEZE_COOLDOWN_DAYS = 30;
 /** Local hour of the evening streak reminder, in the partner's own zone. */
 const EVENING_REMINDER_HOUR = 19;
 /** The evening reminder comes at least this long before the deadline, ahead of the last-hour reminder. */
-export const EVENING_REMINDER_LEAD_HOURS = 2;
+const EVENING_REMINDER_LEAD_HOURS = 2;
 /**
  * No last-hour reminder before this local hour. When partners live in different zones, the deadline can
  * fall in one partner's night; that partner already had the evening reminder the day before.

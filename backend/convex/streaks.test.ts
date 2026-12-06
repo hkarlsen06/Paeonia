@@ -4,7 +4,14 @@ import { currentQuestionFor, seedCatalog, textQuestions } from "./daily.setup";
 import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import { newUuid } from "./lib/ids";
 import { applyStreakRestore, detectStreakBreak } from "./lib/streaks";
-import { addDevice, createCouple, createSignedInUser, newTest, type TestUser } from "./test.setup";
+import {
+  addDevice,
+  createCouple,
+  createSignedInUser,
+  documentsReadByCronRun,
+  newTest,
+  type TestUser,
+} from "./test.setup";
 
 const CLIENT_ID = newUuid();
 let sequence = 0;
@@ -552,6 +559,60 @@ describe("enqueue_due_streak_reminders", () => {
 
     // Both partners had the evening reminder, so the last hour stays quiet.
     expect(await t.mutation(internal.streaks.enqueue_due_streak_reminders, { p_now: "2026-10-11T21:30:00Z" })).toBe(0);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("the evening run reads only the streaks with a partner whose evening it is", async () => {
+    const readsWith = async (others: number) => {
+      vi.setSystemTime(new Date("2026-10-10T10:00:00.000Z"));
+      const { t, a, b } = await streakCouple();
+      await addDevice(t, a.userId);
+      await addDevice(t, b.userId);
+      await answerAll(t, a);
+      await answerAll(t, b);
+      // Their deadline is a few hours after the Oslo couple's, so the old scan read them too.
+      for (let index = 0; index < others; index += 1) {
+        const other = await createCouple(t, { timeZones: ["America/New_York", "America/New_York"] });
+        await other.first.as.mutation(api.daily.start_daily_challenge_snapshot, op());
+        await answerAll(t, other.first);
+        await answerAll(t, other.second);
+      }
+      vi.setSystemTime(new Date("2026-10-11T17:00:00.000Z"));
+      const reads = await documentsReadByCronRun(t, internal.streaks.enqueue_evening_streak_reminders, {
+        p_now: "2026-10-11T17:00:00Z",
+      });
+      const reminders = await t.run((ctx) => ctx.db.query("notification_outbox").collect());
+      expect(reminders.filter((row) => row.kind === "streak_reminder")).toHaveLength(2);
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      return reads;
+    };
+    expect(await readsWith(30)).toBe(await readsWith(0));
+  });
+
+  test("a partner who flies east gets the evening reminder at 19:00 on the new clock", async () => {
+    const { t, a, b } = await streakCouple();
+    await addDevice(t, a.userId);
+    await answerAll(t, a);
+    await answerAll(t, b);
+    await t.run(async (ctx) => {
+      for (const row of await ctx.db.query("notification_outbox").collect()) await ctx.db.delete(row._id);
+    });
+    await b.as.mutation(api.identity.register_user_device, {
+      p_platform: "ios",
+      p_push_token: "ab".padEnd(64, "0"),
+      p_apns_environment: "sandbox",
+      p_time_zone_id: "Asia/Tokyo",
+      p_voip_push_token: null,
+    });
+    const evening = (now: string) => t.mutation(internal.streaks.enqueue_evening_streak_reminders, { p_now: now });
+    const recipients = async () =>
+      (await t.run((ctx) => ctx.db.query("notification_outbox").collect())).map((row) => row.recipient_user_id);
+
+    // The deadline stays Oslo midnight, 2026-10-11T22:00Z. 19:00 in Tokyo that day is 10:00Z.
+    expect(await evening("2026-10-11T10:00:00Z")).toBe(1);
+    expect(await recipients()).toEqual([b.userId]);
+    expect(await evening("2026-10-11T17:00:00Z")).toBe(1);
+    expect(await recipients()).toEqual([b.userId, a.userId]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
