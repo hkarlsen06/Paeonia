@@ -114,6 +114,11 @@ struct CallBothCamerasTakeoverTests {
             claim()
         }
 
+        mutating func toggleFrontCamera() {
+            choice.toggleFrontCamera(plan.bothBlock)
+            claim()
+        }
+
         mutating func hear(_ turn: Int?) {
             if turns.partnerTakesOver(turn, isCaller: isCaller, canRun: plan.bothBlock != .unsupported) {
                 choice.giveUpBoth()
@@ -193,15 +198,17 @@ struct CallBothCamerasTakeoverTests {
         #expect(call.senders == 1)
     }
 
-    @Test func aTakenOverPhoneThatFlipsToBothAgainTakesItBack() {
+    /// The taken-over phone keeps its back camera alone, so the front-camera button is its one tap back to both.
+    @Test func aTakenOverPhoneThatTurnsItsFrontCameraBackOnTakesItBack() {
         var call = Call()
         call.caller.flip()
         call.deliver()
         call.called.flip()
         call.deliver()
         call.deliver()
+        #expect(call.caller.choice.mode == .single(.back))
 
-        call.caller.flip()
+        call.caller.toggleFrontCamera()
         call.deliver()
         call.deliver()
         #expect(call.caller.sendsBoth)
