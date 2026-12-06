@@ -15,6 +15,7 @@ struct HomeMapDistanceLine: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var rotation: Double?
+    @State private var alignment = PartnerCompassAlignment()
 
     var body: some View {
         // VoiceOver hears how old the partner's place is, which changes with the clock.
@@ -25,6 +26,7 @@ struct HomeMapDistanceLine: View {
                 }
         }
         .onChange(of: direction, initial: true) { _, direction in
+            if alignment.linesUp(direction: direction) { PaeoniaHaptics.compassFoundPartner() }
             let previous = rotation
             var transaction = Transaction()
             // The first reliable reading appears in place, without turning from an invented north.

@@ -315,6 +315,11 @@ enum PaeoniaHaptics {
         impact(.rigid, intensity: 0.6)
     }
 
+    /// Home's arrow lined up with the partner: one crisp tap, like a dial clicking into place.
+    static func compassFoundPartner() {
+        impact(.rigid, intensity: 0.8)
+    }
+
     /// The flashlight button in the story camera and in video calls: a firm click when the
     /// light goes on and a softer one when it goes off, like a wall switch.
     static func flashlightSwitched(on isOn: Bool) {
