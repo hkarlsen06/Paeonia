@@ -7,7 +7,7 @@ import { v } from "convex/values";
 import { connect, type ClientHttp2Session } from "node:http2";
 import { internal } from "./_generated/api";
 import { internalAction, type ActionCtx } from "./_generated/server";
-import type { PushOutcome } from "./pushQueue";
+import type { ClaimedPush, QueuedPush, SendOutcome } from "./pushQueue";
 import {
   apnsHeaders,
   apnsHost,
@@ -47,7 +47,7 @@ function sharedProviderTokens(config: ApnsConfig): ApnsTransport["providerToken"
   return providerTokens.token;
 }
 
-/** One HTTP/2 session per host for one send. */
+/** One HTTP/2 session per host, shared by every request of one drain or of one call's rings. */
 function createTransport(config: ApnsConfig): ApnsTransport & { close(): void } {
   const sessions = new Map<ApnsEnvironment, ClientHttp2Session>();
 
@@ -106,73 +106,148 @@ function createTransport(config: ApnsConfig): ApnsTransport & { close(): void } 
   };
 }
 
+/** How long one drain keeps taking batches. Then it ends and the next run goes on at once, well inside an action's time limit. */
+const DRAIN_RUN_MS = 4 * 60_000;
+/** Requests in flight at once. APNs allows far more streams on one connection. */
+const MAX_IN_FLIGHT = 100;
+
 /**
- * Sends one outbox row. Each call is one pushWorkpool work item. A network error or any APNs
- * failure other than a refused token throws, so the pool retries it with backoff, and `push_finished`
- * fails the row once the retries run out. A refused token is not retried: `push_finished` fails the
- * row and retires the device, at once for a dead token and after a few in a row for one APNs
- * refuses for another reason.
- *
- * Each send opens its own HTTP/2 session. A Convex action cannot keep a session open between runs,
- * and at this app's volume one TLS handshake per push is fine. The provider token is shared.
+ * Sends every due push. It takes the due rows in batches (`pushQueue:claim_pushes`), sends a batch
+ * over one HTTP/2 session per APNs host with many requests in flight, and records the batch in one
+ * mutation (`pushQueue:record_pushes`). It keeps going until nothing is due, then schedules its
+ * next run (`lib/pushDrain.ts`). A lone push goes out at once, with one connection of its own.
  */
-export const send_push = internalAction({
-  args: { kind: v.union(v.literal("app"), v.literal("widget"), v.literal("liveactivity")), outbox_id: v.string() },
-  handler: async (ctx, { kind, outbox_id }): Promise<PushOutcome | null> => {
+export const drain_pushes = internalAction({
+  args: {},
+  handler: async (ctx) => {
     const config = readApnsConfig(process.env);
     if (config.missing.length > 0) {
-      // Local backends have no APNs keys. The row stays unsent, and nothing retries it.
+      // Local backends have no APNs keys. The rows stay unsent, and nothing retries them.
       console.error("push delivery is not configured", { missing: config.missing });
       return null;
     }
-
-    let request: ApnsSendRequest;
-    let deviceId: string;
-    let queuedEnvironment: ApnsEnvironment;
-    if (kind === "app") {
-      const notification = await ctx.runMutation(internal.pushQueue.prepare_notification, { outbox_id });
-      if (!notification) return null;
-      request = buildAppRequest(notification, config.bundleId);
-      deviceId = notification.target_device_id;
-      queuedEnvironment = notification.apns_environment;
-    } else if (kind === "liveactivity") {
-      const push = await ctx.runMutation(internal.pushQueue.prepare_live_activity_push, { outbox_id });
-      if (!push) return null;
-      request = buildLiveActivityRequest(push, config.bundleId);
-      deviceId = push.target_token_id;
-      queuedEnvironment = push.apns_environment;
-    } else {
-      const push = await ctx.runMutation(internal.pushQueue.prepare_widget_push, { outbox_id });
-      if (!push) return null;
-      request = buildWidgetRequest(push, config.bundleId);
-      deviceId = push.target_widget_device_id;
-      queuedEnvironment = push.apns_environment;
-    }
-
     const transport = createTransport(config);
-    let result: ApnsSendResult;
+    const stopAt = Date.now() + DRAIN_RUN_MS;
     try {
-      result = await sendWithEnvironmentFallback(request, transport);
+      while (Date.now() < stopAt) {
+        const due = await ctx.runQuery(internal.pushQueue.due_pushes, {});
+        if (due.length === 0) break;
+        const { claimed, unclaimed } = await claim(ctx, due);
+        const sent = await inParallel(claimed, MAX_IN_FLIGHT, (push) => send(push, transport, config.bundleId));
+        await record(ctx, [...sent, ...unclaimed]);
+      }
     } finally {
       transport.close();
     }
-
-    if (!result.ok && !result.invalidToken && !result.deviceRejected) {
-      throw new Error(result.error ?? "delivery failed");
-    }
-    // APNs answered for good. `push_finished` records this in one mutation, and nothing here
-    // throws after the send, so the pool never retries a push that already went out.
-    return {
-      device_id: deviceId,
-      provider_message_id: result.providerMessageId,
-      error: result.ok ? undefined : (result.error ?? "delivery failed"),
-      invalid_token: Boolean(result.invalidToken),
-      device_rejected: Boolean(result.deviceRejected),
-      confirmed_environment:
-        result.ok && result.environment && result.environment !== queuedEnvironment ? result.environment : undefined,
-    };
+    await ctx.runMutation(internal.pushQueue.drain_finished, {});
+    return null;
   },
 });
+
+/**
+ * Claims a batch in one mutation. When that fails, such as on a conflict with a busy writer, each
+ * row gets its own, so one row that cannot be claimed holds up no other.
+ */
+async function claim(ctx: ActionCtx, due: QueuedPush[]): Promise<{ claimed: ClaimedPush[]; unclaimed: SendOutcome[] }> {
+  try {
+    return { claimed: await ctx.runMutation(internal.pushQueue.claim_pushes, { pushes: due }), unclaimed: [] };
+  } catch (error) {
+    console.error("push batch claim failed", { error: String(error) });
+  }
+  const claimed: ClaimedPush[] = [];
+  const unclaimed: SendOutcome[] = [];
+  for (const push of due) {
+    try {
+      claimed.push(...(await ctx.runMutation(internal.pushQueue.claim_pushes, { pushes: [push] })));
+    } catch (error) {
+      unclaimed.push({ ...push, status: "unclaimed", error: String(error) });
+    }
+  }
+  return { claimed, unclaimed };
+}
+
+/** Records a batch in one mutation, or each row on its own when that fails, so a push that went out is not sent again. */
+async function record(ctx: ActionCtx, outcomes: SendOutcome[]): Promise<void> {
+  if (outcomes.length === 0) return;
+  try {
+    await ctx.runMutation(internal.pushQueue.record_pushes, { outcomes });
+    return;
+  } catch (error) {
+    console.error("push batch record failed", { error: String(error) });
+  }
+  for (const outcome of outcomes) {
+    try {
+      await ctx.runMutation(internal.pushQueue.record_pushes, { outcomes: [outcome] });
+    } catch (error) {
+      // The row keeps its lease, and a drain takes it again once the lease ends.
+      console.error("push record failed", { error: String(error) });
+    }
+  }
+}
+
+/** Runs `run` on every item, at most `limit` at once, and keeps the order. */
+async function inParallel<T, R>(items: T[], limit: number, run: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await run(items[index]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+/** The APNs request of a claimed row, the device it goes to, and the host the row was queued for. */
+function apnsRequest(claimed: ClaimedPush, bundleId: string) {
+  switch (claimed.kind) {
+    case "app":
+      return {
+        request: buildAppRequest(claimed.push, bundleId),
+        deviceId: claimed.push.target_device_id,
+        queuedEnvironment: claimed.push.apns_environment,
+      };
+    case "widget":
+      return {
+        request: buildWidgetRequest(claimed.push, bundleId),
+        deviceId: claimed.push.target_widget_device_id,
+        queuedEnvironment: claimed.push.apns_environment,
+      };
+    case "liveactivity":
+      return {
+        request: buildLiveActivityRequest(claimed.push, bundleId),
+        deviceId: claimed.push.target_token_id,
+        queuedEnvironment: claimed.push.apns_environment,
+      };
+  }
+}
+
+/** Sends one claimed row and says what APNs answered. A network error is a failed send, which is tried again. */
+async function send(claimed: ClaimedPush, transport: ApnsTransport, bundleId: string): Promise<SendOutcome> {
+  const { request, deviceId, queuedEnvironment } = apnsRequest(claimed, bundleId);
+  const row = { kind: claimed.kind, outbox_id: claimed.push.outbox_id };
+  let result: ApnsSendResult;
+  try {
+    result = await sendWithEnvironmentFallback(request, transport);
+  } catch (error) {
+    return { ...row, status: "failed", error: error instanceof Error ? error.message : String(error) };
+  }
+  if (result.ok) {
+    return {
+      ...row,
+      status: "sent",
+      device_id: deviceId,
+      provider_message_id: result.providerMessageId,
+      confirmed_environment: result.environment && result.environment !== queuedEnvironment ? result.environment : undefined,
+    };
+  }
+  const error = result.error ?? "delivery failed";
+  if (result.invalidToken || result.deviceRejected) {
+    return { ...row, status: "refused", device_id: deviceId, error, token: result.invalidToken ? "dead" : "rejected" };
+  }
+  return { ...row, status: "failed", error };
+}
 
 /** Tells the call how many phones APNs accepted a ring for. A problem here never breaks the send. */
 async function reportRingSent(ctx: ActionCtx, callId: string, reached: number): Promise<void> {

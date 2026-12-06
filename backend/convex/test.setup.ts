@@ -27,7 +27,6 @@ export function newTest({
 }: { enforceLimits?: boolean | { documentsRead?: number; databaseQueries?: number } } = {}) {
   const t = convexTest({ schema, modules, transactionLimits: enforceLimits });
   // Names match convex.config.ts.
-  workpool.register(t, "pushWorkpool");
   workpool.register(t, "backgroundWorkpool");
   workpool.register(t, "analyticsWorkpool");
   workpool.register(t, "dataExportWorkpool");

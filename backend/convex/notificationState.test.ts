@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
+import { api } from "./_generated/api";
 import { newUuid } from "./lib/ids";
 import { insertNotificationOutbox } from "./lib/notifications";
 import { failure, op } from "./media.testing";
 import { addDevice, createCouple, createSignedInUser, newTest } from "./test.setup";
+import { prepareNotification } from "./pushQueue";
 
 const NOW = "2026-10-10T12:00:00.000Z";
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(NOW)); });
@@ -24,7 +25,7 @@ async function setup() {
     }));
     return (await t.run(ctx => ctx.db.query("notification_outbox").order("desc").first()))!.id;
   };
-  const prepare = (id: string) => t.mutation(internal.pushQueue.prepare_notification, { outbox_id: id });
+  const prepare = (id: string) => t.run((ctx) => prepareNotification(ctx, id));
   return { t, couple, device, obsolete, queue, prepare };
 }
 

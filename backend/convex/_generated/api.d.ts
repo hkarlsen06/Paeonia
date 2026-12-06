@@ -132,6 +132,7 @@ import type * as lib_presence from "../lib/presence.js";
 import type * as lib_privateTopics from "../lib/privateTopics.js";
 import type * as lib_problemReports from "../lib/problemReports.js";
 import type * as lib_profiles from "../lib/profiles.js";
+import type * as lib_pushDrain from "../lib/pushDrain.js";
 import type * as lib_pushStatus from "../lib/pushStatus.js";
 import type * as lib_questionTime from "../lib/questionTime.js";
 import type * as lib_questionTimeStatus from "../lib/questionTimeStatus.js";
@@ -347,6 +348,7 @@ declare const fullApi: ApiFromModules<{
   "lib/privateTopics": typeof lib_privateTopics;
   "lib/problemReports": typeof lib_problemReports;
   "lib/profiles": typeof lib_profiles;
+  "lib/pushDrain": typeof lib_pushDrain;
   "lib/pushStatus": typeof lib_pushStatus;
   "lib/questionTime": typeof lib_questionTime;
   "lib/questionTimeStatus": typeof lib_questionTimeStatus;
@@ -459,7 +461,6 @@ export declare const internal: FilterApi<
 >;
 
 export declare const components: {
-  pushWorkpool: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"pushWorkpool">;
   backgroundWorkpool: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"backgroundWorkpool">;
   analyticsWorkpool: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"analyticsWorkpool">;
   dataExportWorkpool: import("@convex-dev/workpool/_generated/component.js").ComponentApi<"dataExportWorkpool">;

@@ -22,8 +22,9 @@ crons.interval("check-game-activities", { seconds: 30 }, internal.liveActivities
 // call whose scheduled timeout was lost. See calls.ts.
 crons.interval("sweep-calls", { seconds: 15 }, internal.calls.sweep_calls, {});
 
-// pg_cron 'paeonia-push-notification-drain' has no entry: each outbox row is a pushWorkpool
-// work item that runs at its scheduled_for and retries itself. See lib/notifications.ts.
+// pg_cron 'paeonia-push-notification-drain'. Queuing a push schedules the drain itself
+// (lib/pushDrain.ts), so this only starts one again after a drain died. See push.ts.
+crons.interval("revive-push-drain", { minutes: 1 }, internal.pushQueue.revive_push_drain, {});
 
 // Report snapshot copies have no cron. Each copy is a backgroundWorkpool job that retries
 // itself. See lib/reportTargets.ts.

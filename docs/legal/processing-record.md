@@ -69,5 +69,5 @@ Tables that hold no personal data are the question catalog (`questions`, `questi
 | 10 | `analytics_deletions`. The answer is on `profiles`. The statistics are at PostHog. |
 | 11 | `content_reports`, `content_report_targets`, `report_snapshots`, `report_snapshot_assets`, `moderation_actions`, `pair_safety_warning_flags`, `relationship_blocks`, `admin_audit_log` |
 | 12 | `privacy_requests`, `privacy_request_events`, `account_deletion_jobs`, `data_exports`, `data_export_parts`, `data_export_chunks` |
-| 13 | `client_operations`, and the job records of the `pushWorkpool` and `backgroundWorkpool` components and the rate limiter component |
+| 13 | `client_operations`, and the job records of the `backgroundWorkpool` component and the rate limiter component |
 | 16 | `problem_reports`, `problem_report_screenshots`, and the screenshot files in `media_assets` |

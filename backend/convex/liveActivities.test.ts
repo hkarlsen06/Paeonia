@@ -4,10 +4,10 @@ import type { ApnsSendRequest, ApnsSendResult } from "./lib/apns";
 import type { GameKind } from "./lib/games";
 import { newUuid } from "./lib/ids";
 import { failure, op } from "./media.testing";
-import { deliverDueLiveActivityPushes, deliverDuePushes } from "./push.testing";
+import { deliverDuePushes, drainDuePushes } from "./push.testing";
 import { addDevice, createCouple, createSignedInUser, newTest, type TestConvex, type TestUser } from "./test.setup";
 
-// Stands in for APNs. `push:send_push` imports `sendWithEnvironmentFallback` from lib/apns.
+// Stands in for APNs. `push:drain_pushes` imports `sendWithEnvironmentFallback` from lib/apns.
 const send = vi.hoisted(() => vi.fn<(request: ApnsSendRequest) => Promise<ApnsSendResult>>());
 vi.mock("./lib/apns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./lib/apns")>()),
@@ -102,11 +102,13 @@ async function keepPlaying(t: TestConvex, players: [TestUser, GameKind][], ms: n
   });
 }
 
-/** Sends the due pushes through `push:send_push` and returns the `aps` of each APNs request it made. */
+/** Sends the due pushes through `push:drain_pushes` and returns the `aps` of each Live Activity request it made. */
 async function deliveredAps(t: TestConvex) {
   send.mockClear();
-  await deliverDueLiveActivityPushes(t);
-  return send.mock.calls.map(([request]) => ({ request, aps: JSON.parse(request.body).aps as Record<string, unknown> }));
+  await drainDuePushes(t);
+  return send.mock.calls
+    .filter(([request]) => request.pushType === "liveactivity")
+    .map(([request]) => ({ request, aps: JSON.parse(request.body).aps as Record<string, unknown> }));
 }
 
 /** The couple's Four in a Row game, made by `starter`, who moves first. */

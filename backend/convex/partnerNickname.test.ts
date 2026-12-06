@@ -5,6 +5,7 @@ import { newUuid } from "./lib/ids";
 import { enqueueNotificationForUser, enqueueWidgetUpdateAlert, notificationAlertTitle } from "./lib/notifications";
 import { PARTNER_NICKNAME_MAX_LENGTH, nameForViewer } from "./lib/partnerNames";
 import { addDevice, createCouple, createSignedInUser, newTest, relationshipStateOf, type TestUser } from "./test.setup";
+import { prepareNotification } from "./pushQueue";
 
 const NOW = "2026-10-10T12:00:00.000Z";
 
@@ -162,7 +163,7 @@ describe("what the viewer is called", () => {
     const sent = async () =>
       await Promise.all(
         rows.map(async (row) => {
-          const prepared = await t.mutation(internal.pushQueue.prepare_notification, { outbox_id: row.id });
+          const prepared = await t.run((ctx) => prepareNotification(ctx, row.id));
           const aps = buildAppApsPayload(prepared!);
           return { kind: row.kind, title: prepared!.title, sender_name: aps.sender_name };
         }),

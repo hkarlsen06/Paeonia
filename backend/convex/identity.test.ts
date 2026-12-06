@@ -383,7 +383,7 @@ describe("devices", () => {
     const deviceId = await user.as.mutation(api.identity.register_user_device, args);
     await t.run(async (ctx) => {
       const original = (await ctx.db.query("user_devices").first())!;
-      // A push went through on the sandbox host (`push_finished`), and a stray copy of the row exists.
+      // A push went through on the sandbox host (`record_pushes`), and a stray copy of the row exists.
       await ctx.db.patch(original._id, { apns_environment: "sandbox" });
       const { _id, _creationTime, ...fields } = original;
       await ctx.db.insert("user_devices", { ...fields, id: newUuid(), updated_at: "2000-01-01T00:00:00.000Z" });

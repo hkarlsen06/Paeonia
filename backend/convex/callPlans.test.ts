@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // Planned calls: who may change them, what each partner reads, and the reminders.
-import { api, internal } from "./_generated/api";
+import { api } from "./_generated/api";
 import { newUuid } from "./lib/ids";
 import { failure } from "./media.testing";
 import { addDevice, createCouple, createSignedInUser, newTest, setLocationSharing, type TestConvex, type TestUser } from "./test.setup";
+import { prepareNotification } from "./pushQueue";
 
 // Friday 2026-11-20 12:00 in UTC.
 const START = Date.parse("2026-11-20T12:00:00.000Z");
@@ -34,7 +35,7 @@ async function runUntil(t: TestConvex, iso: string) {
 const reminders = (t: TestConvex) =>
   t.run(async (ctx) => (await ctx.db.query("notification_outbox").collect()).filter((row) => row.kind === "call_plan_reminder"));
 /** Asks the push queue whether a queued reminder still goes out, as it does just before it sends. */
-const prepare = (t: TestConvex, row: { id: string }) => t.mutation(internal.pushQueue.prepare_notification, { outbox_id: row.id });
+const prepare = (t: TestConvex, row: { id: string }) => t.run((ctx) => prepareNotification(ctx, row.id));
 
 async function setup() {
   const t = newTest();

@@ -350,7 +350,7 @@ export function buildWidgetRequest(notification: PreparedWidgetPush, bundleId: s
   };
 }
 
-/** One ActivityKit push, read when it is due (`prepare_live_activity_push` in pushQueue.ts). */
+/** One ActivityKit push, read when it is due (`prepareLiveActivityPush` in pushQueue.ts). */
 export type PreparedLiveActivityPush = {
   outbox_id: string;
   target_token_id: string;
@@ -513,7 +513,7 @@ export function apnsHost(environment: ApnsEnvironment): string {
 /**
  * APNs reasons that are about the token alone: a token of another app. A wrong bundle id in the
  * server's settings gives the same answer for every phone, so a device retires only after several
- * of these in a row (`push_finished`), and an outage or a key problem, which give other reasons,
+ * of these in a row (`record_pushes`), and an outage or a key problem, which give other reasons,
  * never counts.
  */
 const DEVICE_REJECTIONS = new Set(["DeviceTokenNotForTopic"]);
@@ -530,7 +530,7 @@ export function environmentOrder(preferred: ApnsEnvironment): ApnsEnvironment[] 
  * host while the other could not be asked (its provider token failed) is a server
  * problem, so the token stays and the send retries. A token APNs refuses for
  * itself alone (`DEVICE_REJECTIONS`) is not retried either. Any other failure
- * is not an environment mismatch, so pushWorkpool retries it later.
+ * is not an environment mismatch, so the push drain retries it later.
  */
 export async function sendWithEnvironmentFallback(
   request: ApnsSendRequest,

@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { api, internal, components } from "./_generated/api";
+import { api, components } from "./_generated/api";
 import {
   addDevice,
   newTest,
@@ -9,6 +9,7 @@ import {
 import { op, failure } from "./media.testing";
 import { chatTypingRoom, removePresenceRooms } from "./lib/presence";
 import { seedQuestion, answeredRound } from "./dailyChat.setup";
+import { prepareNotification } from "./pushQueue";
 afterEach(() => vi.useRealTimers());
 const start = () => {
   vi.useFakeTimers();
@@ -64,9 +65,7 @@ test.each(["game_turn_ready", "game_result"])(
         (e) => e.kind === "connect_four",
       )?.partner_present,
     ).toBe(true);
-    const prepared = await t.mutation(internal.pushQueue.prepare_notification, {
-      outbox_id: row.id,
-    });
+    const prepared = await t.run((ctx) => prepareNotification(ctx, row.id));
     expect(prepared).toBeNull();
   },
   60_000,

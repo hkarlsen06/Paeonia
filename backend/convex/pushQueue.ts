@@ -1,10 +1,10 @@
-import { vOnCompleteArgs } from "@convex-dev/workpool";
-import { v } from "convex/values";
+import { v, type Infer } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { internalMutation } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import {
   isQuietNight,
   notificationStaleAt,
+  readApnsConfig,
   type PreparedLiveActivityPush,
   type PreparedNotification,
   type PreparedWidgetPush,
@@ -18,7 +18,7 @@ import { activitySaysYourTurn, GAME_PUSH_HOLD_MS } from "./lib/liveActivities";
 import { liveActivityAlert, notificationAlertTitle, notificationLocaleLanguage, subscriptionTrialReminderBody } from "./lib/notificationCopy";
 import { notificationStillWanted } from "./lib/notificationState";
 import { uuidArg } from "./lib/ids";
-import { GAME_KINDS } from "./lib/validators";
+import { apnsEnvironment, GAME_KINDS } from "./lib/validators";
 import {
   notificationPayloadIsSafe,
   preferenceAllows,
@@ -31,23 +31,31 @@ import { nameAndSourceForViewer } from "./lib/partnerNames";
 import { refreshStreakAfterDeviceTimeZoneChange } from "./lib/streaks";
 import { addMs, isValidTimeZone, nowIso } from "./lib/time";
 import { pushStatus } from "./lib/pushStatus";
+import { PUSH_KINDS, PUSH_OUTBOX, reviveDrain, scheduleNextDrain, type PushKind } from "./lib/pushDrain";
 import { isBusyNow } from "./lib/talkStatus";
 
-// The database side of one APNs send. Each outbox row is one pushWorkpool work item
-// (`enqueuePush` in lib/notifications.ts). `push:send_push` asks `prepare_*` whether the row
-// should still go out, sends it, and records the result here.
+// The database side of the APNs sends. `push:drain_pushes` takes the due rows of the three outbox
+// tables in batches: `due_pushes` finds them, `claim_pushes` checks each one at send time and hands
+// back what to send, and `record_pushes` stores what APNs said. `lib/pushDrain.ts` decides when a
+// drain runs.
 
 const TARGET_INELIGIBLE = "notification target is no longer eligible";
 const OUT_OF_DATE = "notification is out of date";
 
-const deviceKind = v.union(v.literal("app"), v.literal("widget"), v.literal("liveactivity"));
-type DeviceKind = "app" | "widget" | "liveactivity";
-const OUTBOX = {
-  app: "notification_outbox",
-  widget: "widget_push_outbox",
-  liveactivity: "live_activity_push_outbox",
-} as const;
-type OutboxTable = (typeof OUTBOX)[DeviceKind];
+const pushKind = v.union(v.literal("app"), v.literal("widget"), v.literal("liveactivity"));
+type OutboxTable = (typeof PUSH_OUTBOX)[PushKind];
+
+/** Due rows the drain takes per table and batch. One claim mutation checks all of them. */
+const DRAIN_BATCH = 50;
+/** Sends per row before it fails. Each failed send waits twice as long as the last before the next: 10, 20, 40 and 80 seconds. */
+const MAX_SEND_ATTEMPTS = 5;
+const FIRST_RETRY_MS = 10_000;
+/**
+ * How long a claimed row waits for its outcome before a drain takes it again. Longer than an
+ * action may run, so a drain takes only rows whose drain died. Such a row goes out twice only
+ * when its drain died between the send and the record.
+ */
+const CLAIM_LEASE_MS = 15 * 60_000;
 
 /** `substring(btrim(text) for max)` that turns an empty result into undefined. */
 function cleanText(value: string | null | undefined, max: number): string | undefined {
@@ -70,7 +78,7 @@ async function drop(
   row: Doc<OutboxTable>,
   error: string,
 ): Promise<null> {
-  await ctx.db.patch(row._id, { failed_at: nowIso(), last_error: error });
+  await ctx.db.patch(row._id, { failed_at: nowIso(), last_error: error, next_attempt_at: undefined });
   return null;
 }
 
@@ -231,138 +239,129 @@ async function freshBody(
  * Returns what the send needs, or null. An alert sent at night, and a daily lane update, go out at
  * once but quietly (`deliverQuietly`).
  */
-export const prepare_notification = internalMutation({
-  args: { outbox_id: v.string() },
-  handler: async (ctx, args): Promise<PreparedNotification | null> => {
-    const row = await pendingRow(ctx, "notification_outbox", args.outbox_id);
-    if (!row) return null;
-    const device = await getByUuid(ctx, "user_devices", row.target_device_id);
-    // A deleted device cascaded its outbox rows in Postgres, so a missing one is ineligible too.
-    if (!device || device.disabled_at !== undefined) return await drop(ctx, row, TARGET_INELIGIBLE);
-    const preference = await ctx.db
-      .query("notification_preferences")
-      .withIndex("by_user_id", (q) => q.eq("user_id", device.user_id))
-      .unique();
-    let sendable = row;
-    // A partner's daily answer push waits in a lane and picks its kind and copy now
-    // (lib/dailyPartnerPush.ts). The row keeps what went out.
-    if (isDailyPartnerPushKind(row.kind)) {
-      const resolved = await resolveDailyPartnerPush(ctx, row, device.user_id, device.locale, (kind) =>
-        kindAllowed({ ...row, kind }, preference),
-      );
-      if (!resolved.push) return await drop(ctx, row, resolved.reason === "ineligible" ? TARGET_INELIGIBLE : OUT_OF_DATE);
-      await ctx.db.patch(row._id, resolved.push);
-      sendable = { ...row, ...resolved.push };
-    }
-    // The payload goes to APNs whole, and the daily lane rewrites it after the insert checked it.
-    if (!notificationPayloadIsSafe(sendable.kind, sendable.payload)) return await drop(ctx, row, UNSAFE_PAYLOAD_ERROR);
-    if (!kindAllowed(sendable, preference)) return await drop(ctx, row, TARGET_INELIGIBLE);
-    const now = nowIso();
-    const still = await notificationStillWanted(ctx, sendable, device.user_id, now);
-    if (!still.wanted) return await drop(ctx, row, still.reason === "ineligible" ? TARGET_INELIGIBLE : OUT_OF_DATE);
-    // The activity rang for this move. The push asks again until the activity is gone, and goes out if the turn still waits then.
-    if (await heldByGameActivity(ctx, sendable, device.user_id)) {
-      await rescheduleNotification(ctx, row, addMs(now, GAME_PUSH_HOLD_MS));
-      return null;
-    }
-    // A reminder held while the partners are together asks again a day later, at the same time of day.
-    if (await waitsWhileTogether(ctx, sendable.kind, sendable.payload ?? {}, now, "held")) {
-      await rescheduleNotification(ctx, row, addMs(now, 86_400_000));
-      return null;
-    }
-    const staleAt = notificationStaleAt(sendable.payload);
-    if (staleAt !== null && Date.parse(staleAt) <= Date.now()) return await drop(ctx, row, OUT_OF_DATE);
-    return {
-      outbox_id: row.id,
-      target_device_id: row.target_device_id,
-      push_token: device.push_token,
-      apns_environment: row.apns_environment,
-      apns_push_type: row.apns_push_type,
-      apns_collapse_id: row.apns_collapse_id ?? null,
-      title: await freshTitle(ctx, sendable, device),
-      body: await freshBody(ctx, sendable, device),
-      payload: sendable.payload,
-      deliver_quietly: await deliverQuietly(ctx, sendable, device),
-      badge: await sendBadge(ctx, sendable, device.user_id),
-      lock_screen_detail_level: preference?.lock_screen_detail_level ?? "private",
-    };
-  },
-});
+export async function prepareNotification(ctx: WriterCtx, outboxId: string): Promise<PreparedNotification | null> {
+  const row = await pendingRow(ctx, "notification_outbox", outboxId);
+  if (!row) return null;
+  const device = await getByUuid(ctx, "user_devices", row.target_device_id);
+  // A deleted device cascaded its outbox rows in Postgres, so a missing one is ineligible too.
+  if (!device || device.disabled_at !== undefined) return await drop(ctx, row, TARGET_INELIGIBLE);
+  const preference = await ctx.db
+    .query("notification_preferences")
+    .withIndex("by_user_id", (q) => q.eq("user_id", device.user_id))
+    .unique();
+  let sendable = row;
+  // A partner's daily answer push waits in a lane and picks its kind and copy now
+  // (lib/dailyPartnerPush.ts). The row keeps what went out.
+  if (isDailyPartnerPushKind(row.kind)) {
+    const resolved = await resolveDailyPartnerPush(ctx, row, device.user_id, device.locale, (kind) =>
+      kindAllowed({ ...row, kind }, preference),
+    );
+    if (!resolved.push) return await drop(ctx, row, resolved.reason === "ineligible" ? TARGET_INELIGIBLE : OUT_OF_DATE);
+    await ctx.db.patch(row._id, resolved.push);
+    sendable = { ...row, ...resolved.push };
+  }
+  // The payload goes to APNs whole, and the daily lane rewrites it after the insert checked it.
+  if (!notificationPayloadIsSafe(sendable.kind, sendable.payload)) return await drop(ctx, row, UNSAFE_PAYLOAD_ERROR);
+  if (!kindAllowed(sendable, preference)) return await drop(ctx, row, TARGET_INELIGIBLE);
+  const now = nowIso();
+  const still = await notificationStillWanted(ctx, sendable, device.user_id, now);
+  if (!still.wanted) return await drop(ctx, row, still.reason === "ineligible" ? TARGET_INELIGIBLE : OUT_OF_DATE);
+  // The activity rang for this move. The push asks again until the activity is gone, and goes out if the turn still waits then.
+  if (await heldByGameActivity(ctx, sendable, device.user_id)) {
+    await rescheduleNotification(ctx, row, addMs(now, GAME_PUSH_HOLD_MS));
+    return null;
+  }
+  // A reminder held while the partners are together asks again a day later, at the same time of day.
+  if (await waitsWhileTogether(ctx, sendable.kind, sendable.payload ?? {}, now, "held")) {
+    await rescheduleNotification(ctx, row, addMs(now, 86_400_000));
+    return null;
+  }
+  const staleAt = notificationStaleAt(sendable.payload);
+  if (staleAt !== null && Date.parse(staleAt) <= Date.now()) return await drop(ctx, row, OUT_OF_DATE);
+  return {
+    outbox_id: row.id,
+    target_device_id: row.target_device_id,
+    push_token: device.push_token,
+    apns_environment: row.apns_environment,
+    apns_push_type: row.apns_push_type,
+    apns_collapse_id: row.apns_collapse_id ?? null,
+    title: await freshTitle(ctx, sendable, device),
+    body: await freshBody(ctx, sendable, device),
+    payload: sendable.payload,
+    deliver_quietly: await deliverQuietly(ctx, sendable, device),
+    badge: await sendBadge(ctx, sendable, device.user_id),
+    lock_screen_detail_level: preference?.lock_screen_detail_level ?? "private",
+  };
+}
 
-/** Like `prepare_notification` for a WidgetKit push. Only the widget device is checked. */
-export const prepare_widget_push = internalMutation({
-  args: { outbox_id: v.string() },
-  handler: async (ctx, args): Promise<PreparedWidgetPush | null> => {
-    const row = await pendingRow(ctx, "widget_push_outbox", args.outbox_id);
-    if (!row) return null;
-    const device = await getByUuid(ctx, "widget_push_devices", row.target_widget_device_id);
-    if (!device || device.disabled_at !== undefined) return await drop(ctx, row, TARGET_INELIGIBLE);
-    return {
-      outbox_id: row.id,
-      target_widget_device_id: device.id,
-      widget_push_token: device.widget_push_token,
-      apns_environment: row.apns_environment,
-      apns_collapse_id: row.apns_collapse_id ?? null,
-      payload: row.payload,
-    };
-  },
-});
+/** Like `prepareNotification` for a WidgetKit push. Only the widget device is checked. */
+export async function prepareWidgetPush(ctx: WriterCtx, outboxId: string): Promise<PreparedWidgetPush | null> {
+  const row = await pendingRow(ctx, "widget_push_outbox", outboxId);
+  if (!row) return null;
+  const device = await getByUuid(ctx, "widget_push_devices", row.target_widget_device_id);
+  if (!device || device.disabled_at !== undefined) return await drop(ctx, row, TARGET_INELIGIBLE);
+  return {
+    outbox_id: row.id,
+    target_widget_device_id: device.id,
+    widget_push_token: device.widget_push_token,
+    apns_environment: row.apns_environment,
+    apns_collapse_id: row.apns_collapse_id ?? null,
+    payload: row.payload,
+  };
+}
 
 /**
- * Like `prepare_notification` for an ActivityKit push. A start or an update goes out only while its
+ * Like `prepareNotification` for an ActivityKit push. A start or an update goes out only while its
  * activity still runs, and carries the game the partner is in now and whose turn it is. A start also
  * needs the viewer to still have the couple and game pushes. A start and an alert carry the name the
  * viewer calls the partner. An end needs only its token, and names the game of its outbox row with no turn.
  */
-export const prepare_live_activity_push = internalMutation({
-  args: { outbox_id: v.string() },
-  handler: async (ctx, args): Promise<PreparedLiveActivityPush | null> => {
-    const row = await pendingRow(ctx, "live_activity_push_outbox", args.outbox_id);
-    if (!row) return null;
-    const token = await getByUuid(ctx, "live_activity_tokens", row.target_token_id);
-    if (!token) return await drop(ctx, row, TARGET_INELIGIBLE);
-    let shown: Pick<PreparedLiveActivityPush, "game_kind" | "turn"> = { game_kind: row.game_kind, turn: "none" };
-    let start: PreparedLiveActivityPush["start"] = null;
-    let alert: PreparedLiveActivityPush["alert"] = null;
-    if (row.event !== "end") {
-      const activity = await getByUuid(ctx, "game_live_activities", row.activity_id);
-      if (!activity) return await drop(ctx, row, OUT_OF_DATE);
-      shown = { game_kind: activity.game_kind, turn: activity.turn };
-      if (row.event === "start") {
-        const preference = await ctx.db
-          .query("notification_preferences")
-          .withIndex("by_user_id", (q) => q.eq("user_id", token.user_id))
-          .unique();
-        if (!(preference?.games_enabled ?? false) || !(await canAccessCoupleContent(ctx, token.user_id, activity.couple_id))) {
-          return await drop(ctx, row, TARGET_INELIGIBLE);
-        }
-      }
-      const alerts = row.delivery === "alert" || row.delivery === "ring";
-      if (row.event === "start" || alerts) {
-        const partnerName = await shortPartnerName(ctx, token.user_id, activity.partner_user_id);
-        if (row.event === "start") start = { partner_name: partnerName ?? "" };
-        if (alerts) {
-          const words = liveActivityAlert(activity.game_kind, activity.turn, partnerName, notificationLocaleLanguage(token.locale));
-          // A ring takes the place of the turn push, so it keeps that push's night rule.
-          alert = { ...words, sound: row.delivery === "ring" && !(await isNightFor(ctx, token.user_id)) };
-        }
+export async function prepareLiveActivityPush(ctx: WriterCtx, outboxId: string): Promise<PreparedLiveActivityPush | null> {
+  const row = await pendingRow(ctx, "live_activity_push_outbox", outboxId);
+  if (!row) return null;
+  const token = await getByUuid(ctx, "live_activity_tokens", row.target_token_id);
+  if (!token) return await drop(ctx, row, TARGET_INELIGIBLE);
+  let shown: Pick<PreparedLiveActivityPush, "game_kind" | "turn"> = { game_kind: row.game_kind, turn: "none" };
+  let start: PreparedLiveActivityPush["start"] = null;
+  let alert: PreparedLiveActivityPush["alert"] = null;
+  if (row.event !== "end") {
+    const activity = await getByUuid(ctx, "game_live_activities", row.activity_id);
+    if (!activity) return await drop(ctx, row, OUT_OF_DATE);
+    shown = { game_kind: activity.game_kind, turn: activity.turn };
+    if (row.event === "start") {
+      const preference = await ctx.db
+        .query("notification_preferences")
+        .withIndex("by_user_id", (q) => q.eq("user_id", token.user_id))
+        .unique();
+      if (!(preference?.games_enabled ?? false) || !(await canAccessCoupleContent(ctx, token.user_id, activity.couple_id))) {
+        return await drop(ctx, row, TARGET_INELIGIBLE);
       }
     }
-    return {
-      outbox_id: row.id,
-      target_token_id: token.id,
-      token: token.token,
-      apns_environment: token.apns_environment,
-      activity_id: row.activity_id,
-      event: row.event,
-      quiet: row.delivery === "quiet",
-      alert,
-      ...shown,
-      queued_at: row.created_at,
-      start,
-    };
-  },
-});
+    const alerts = row.delivery === "alert" || row.delivery === "ring";
+    if (row.event === "start" || alerts) {
+      const partnerName = await shortPartnerName(ctx, token.user_id, activity.partner_user_id);
+      if (row.event === "start") start = { partner_name: partnerName ?? "" };
+      if (alerts) {
+        const words = liveActivityAlert(activity.game_kind, activity.turn, partnerName, notificationLocaleLanguage(token.locale));
+        // A ring takes the place of the turn push, so it keeps that push's night rule.
+        alert = { ...words, sound: row.delivery === "ring" && !(await isNightFor(ctx, token.user_id)) };
+      }
+    }
+  }
+  return {
+    outbox_id: row.id,
+    target_token_id: token.id,
+    token: token.token,
+    apns_environment: token.apns_environment,
+    activity_id: row.activity_id,
+    event: row.event,
+    quiet: row.delivery === "quiet",
+    alert,
+    ...shown,
+    queued_at: row.created_at,
+    start,
+  };
+}
 
 /** What the viewer calls the partner, as short as the Dynamic Island needs: a nickname whole, an account name's first word. */
 async function shortPartnerName(ctx: WriterCtx, viewerUserId: string, partnerUserId: string): Promise<string | null> {
@@ -371,62 +370,210 @@ async function shortPartnerName(ctx: WriterCtx, viewerUserId: string, partnerUse
   return name.trim().split(/\s+/)[0] || null;
 }
 
-async function recordResult(
-  ctx: WriterCtx,
-  kind: DeviceKind,
-  outboxId: string,
-  result: { provider_message_id?: string; error?: string },
-): Promise<void> {
-  const row = await pendingRow(ctx, OUTBOX[kind], outboxId);
+/** What the drain sends: one due row, checked at send time. */
+export type ClaimedPush =
+  | { kind: "app"; push: PreparedNotification }
+  | { kind: "widget"; push: PreparedWidgetPush }
+  | { kind: "liveactivity"; push: PreparedLiveActivityPush };
+
+const queuedPush = v.object({ kind: pushKind, outbox_id: v.string() });
+export type QueuedPush = Infer<typeof queuedPush>;
+
+/** Due rows, oldest first, up to `DRAIN_BATCH` of each table. A row is due from its `next_attempt_at`. */
+export const due_pushes = internalQuery({
+  args: {},
+  handler: async (ctx): Promise<QueuedPush[]> => {
+    const now = nowIso();
+    const due: QueuedPush[] = [];
+    for (const kind of PUSH_KINDS) {
+      const rows = await ctx.db
+        .query(PUSH_OUTBOX[kind])
+        .withIndex("by_next_attempt_at", (q) => q.gte("next_attempt_at", "").lte("next_attempt_at", now))
+        .take(DRAIN_BATCH);
+      for (const row of rows) due.push({ kind, outbox_id: row.id });
+    }
+    return due;
+  },
+});
+
+/** Runs the send-time check of a claimed row. */
+async function prepare(ctx: WriterCtx, push: QueuedPush): Promise<ClaimedPush | null> {
+  switch (push.kind) {
+    case "app": {
+      const prepared = await prepareNotification(ctx, push.outbox_id);
+      return prepared && { kind: "app", push: prepared };
+    }
+    case "widget": {
+      const prepared = await prepareWidgetPush(ctx, push.outbox_id);
+      return prepared && { kind: "widget", push: prepared };
+    }
+    case "liveactivity": {
+      const prepared = await prepareLiveActivityPush(ctx, push.outbox_id);
+      return prepared && { kind: "liveactivity", push: prepared };
+    }
+  }
+}
+
+/**
+ * Takes each row that is still due, counts a send attempt, and runs its send-time check. A row
+ * that passes is returned and leased for `CLAIM_LEASE_MS`, so no other drain sends it. A row
+ * whose drain died without an outcome comes back after the lease, and fails once it had all its
+ * attempts. A check that throws counts as a failed send.
+ */
+export const claim_pushes = internalMutation({
+  args: { pushes: v.array(queuedPush) },
+  handler: async (ctx, { pushes }): Promise<ClaimedPush[]> => {
+    const now = nowIso();
+    const claimed: ClaimedPush[] = [];
+    for (const push of pushes) {
+      const row = await getByUuid(ctx, PUSH_OUTBOX[push.kind], uuidArg(push.outbox_id));
+      if (row?.next_attempt_at === undefined || row.next_attempt_at > now) continue;
+      if (pushStatus(row) !== "pending") {
+        await ctx.db.patch(row._id, { next_attempt_at: undefined });
+        continue;
+      }
+      const attempts = row.send_attempts ?? 0;
+      if (attempts >= MAX_SEND_ATTEMPTS) {
+        await failRow(ctx, push, row.last_error ?? "delivery was interrupted");
+        continue;
+      }
+      await ctx.db.patch(row._id, { send_attempts: attempts + 1, next_attempt_at: addMs(now, CLAIM_LEASE_MS) });
+      try {
+        const prepared = await prepare(ctx, push);
+        if (prepared) claimed.push(prepared);
+      } catch (error) {
+        await retryOrFail(ctx, push, errorText(error));
+      }
+    }
+    return claimed;
+  },
+});
+
+const sendOutcome = v.union(
+  v.object({
+    kind: pushKind,
+    outbox_id: v.string(),
+    status: v.literal("sent"),
+    device_id: v.string(),
+    provider_message_id: v.optional(v.string()),
+    /** The host APNs accepted, when it differs from the one the row was queued for. */
+    confirmed_environment: v.optional(apnsEnvironment),
+  }),
+  v.object({
+    kind: pushKind,
+    outbox_id: v.string(),
+    status: v.literal("refused"),
+    device_id: v.string(),
+    error: v.string(),
+    /** `dead`: the token is gone. `rejected`: APNs refused the token for itself alone (`sendWithEnvironmentFallback`). */
+    token: v.union(v.literal("dead"), v.literal("rejected")),
+  }),
+  /** The send failed some other way, and is tried again. */
+  v.object({ kind: pushKind, outbox_id: v.string(), status: v.literal("failed"), error: v.string() }),
+  /** `claim_pushes` itself failed for this row, so the attempt is counted here. */
+  v.object({ kind: pushKind, outbox_id: v.string(), status: v.literal("unclaimed"), error: v.string() }),
+);
+export type SendOutcome = Infer<typeof sendOutcome>;
+
+/**
+ * Records what APNs said for a batch of claimed rows, in one mutation. A refused token is not
+ * tried again: the row fails and the device retires, at once for a dead token and after a few
+ * refusals in a row otherwise. Any other failure is tried again later until the attempts run out.
+ */
+export const record_pushes = internalMutation({
+  args: { outcomes: v.array(sendOutcome) },
+  handler: async (ctx, { outcomes }) => {
+    for (const outcome of outcomes) await recordOutcome(ctx, outcome);
+    return null;
+  },
+});
+
+async function recordOutcome(ctx: WriterCtx, outcome: SendOutcome): Promise<void> {
+  switch (outcome.status) {
+    case "unclaimed": {
+      const row = await pendingRow(ctx, PUSH_OUTBOX[outcome.kind], outcome.outbox_id);
+      if (row) await ctx.db.patch(row._id, { send_attempts: (row.send_attempts ?? 0) + 1 });
+      await retryOrFail(ctx, outcome, outcome.error);
+      return;
+    }
+    case "failed":
+      await retryOrFail(ctx, outcome, outcome.error);
+      return;
+    case "sent":
+    case "refused":
+      break;
+  }
+  // What APNs said about the device holds even when the row is gone.
+  if (outcome.kind === "liveactivity") {
+    await finishLiveActivityPush(ctx, outcome);
+  } else {
+    if (outcome.status === "sent" && outcome.confirmed_environment) {
+      await persistDeviceEnvironment(ctx, outcome.kind, outcome.device_id, outcome.confirmed_environment);
+    }
+    if (outcome.status === "refused" && outcome.token === "dead") await disableDevice(ctx, outcome.kind, outcome.device_id);
+    else await countDeviceRejection(ctx, outcome.kind, outcome.device_id, outcome.status === "refused");
+  }
+  const row = await pendingRow(ctx, PUSH_OUTBOX[outcome.kind], outcome.outbox_id);
   if (!row) return;
   const now = nowIso();
   await ctx.db.patch(
     row._id,
-    result.error === undefined
-      ? { sent_at: now, provider_message_id: cleanText(result.provider_message_id, Infinity), last_error: undefined }
-      : { failed_at: now, last_error: cleanText(result.error, 2000) ?? "delivery failed" },
+    outcome.status === "sent"
+      ? {
+          sent_at: now,
+          provider_message_id: cleanText(outcome.provider_message_id, Infinity),
+          last_error: undefined,
+          next_attempt_at: undefined,
+        }
+      : { failed_at: now, last_error: cleanError(outcome.error), next_attempt_at: undefined },
   );
 }
 
-/** What `push:send_push` returns once APNs answered for good. `push_finished` records it. */
-export type PushOutcome = {
-  device_id: string;
-  provider_message_id?: string;
-  error?: string;
-  invalid_token: boolean;
-  /** APNs refused the token for itself alone (`sendWithEnvironmentFallback`). */
-  device_rejected?: boolean;
-  /** The host APNs accepted, when it differs from the one the row was queued for. */
-  confirmed_environment?: "sandbox" | "production";
-};
+/** Tries the row again after its backoff, or fails it when it had all its attempts. */
+async function retryOrFail(ctx: WriterCtx, push: QueuedPush, error: string): Promise<void> {
+  const row = await pendingRow(ctx, PUSH_OUTBOX[push.kind], push.outbox_id);
+  if (!row) return;
+  const attempts = row.send_attempts ?? 0;
+  if (attempts >= MAX_SEND_ATTEMPTS) {
+    await failRow(ctx, push, error);
+    return;
+  }
+  const backoff = FIRST_RETRY_MS * 2 ** Math.max(0, attempts - 1);
+  await ctx.db.patch(row._id, { next_attempt_at: addMs(nowIso(), backoff), last_error: cleanError(error) });
+}
+
+async function failRow(ctx: WriterCtx, push: QueuedPush, error: string): Promise<void> {
+  if (push.kind === "liveactivity") await releaseEndedActivityToken(ctx, push.outbox_id);
+  const row = await pendingRow(ctx, PUSH_OUTBOX[push.kind], push.outbox_id);
+  if (row) await ctx.db.patch(row._id, { failed_at: nowIso(), last_error: cleanError(error), next_attempt_at: undefined });
+}
+
+function cleanError(error: string): string {
+  return cleanText(error, 2000) ?? "delivery failed";
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** The drain ends: the next run goes at the earliest pending push. */
+export const drain_finished = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    await scheduleNextDrain(ctx);
+    return null;
+  },
+});
 
 /**
- * pushWorkpool `onComplete` for every send. A send that APNs answered records its outcome here,
- * in one mutation, so a failed write cannot leave the row pending after the push went out. A send
- * that used up its retries, or was canceled, fails the row. A `null` result means nothing was sent.
+ * Watchdog cron. Starts a drain for pushes that wait while no run is due or running, which
+ * happens only after a drain died. A backend without APNs keys sends nothing, so it starts none.
  */
-export const push_finished = internalMutation({
-  args: vOnCompleteArgs(v.object({ kind: deviceKind, outbox_id: v.string() })),
-  handler: async (ctx, { context, result }) => {
-    if (result.kind !== "success") {
-      if (context.kind === "liveactivity") await releaseEndedActivityToken(ctx, context.outbox_id);
-      await recordResult(ctx, context.kind, context.outbox_id, {
-        error: result.kind === "failed" ? result.error : "delivery was canceled",
-      });
-      return null;
-    }
-    const outcome = result.returnValue as PushOutcome | null;
-    if (!outcome) return null;
-    if (context.kind === "liveactivity") {
-      await finishLiveActivityPush(ctx, context.outbox_id, outcome);
-      return null;
-    }
-    if (outcome.confirmed_environment) {
-      await persistDeviceEnvironment(ctx, context.kind, outcome.device_id, outcome.confirmed_environment);
-    }
-    if (outcome.invalid_token) await disableDevice(ctx, context.kind, outcome.device_id);
-    else await countDeviceRejection(ctx, context.kind, outcome.device_id, outcome.device_rejected === true);
-    await recordResult(ctx, context.kind, context.outbox_id, outcome);
+export const revive_push_drain = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    if (readApnsConfig(process.env).missing.length > 0) return null;
+    await reviveDrain(ctx);
     return null;
   },
 });
@@ -435,15 +582,17 @@ export const push_finished = internalMutation({
  * Records an ActivityKit send. A dead token is deleted, since iOS hands out a new one. The token
  * of an activity that got its end is deleted too, because nothing goes to that activity again.
  */
-async function finishLiveActivityPush(ctx: WriterCtx, outboxId: string, outcome: PushOutcome): Promise<void> {
+async function finishLiveActivityPush(
+  ctx: WriterCtx,
+  outcome: Extract<SendOutcome, { status: "sent" | "refused" }>,
+): Promise<void> {
   const token = await getByUuid(ctx, "live_activity_tokens", outcome.device_id);
-  if (token && outcome.invalid_token) {
+  if (token && outcome.status === "refused" && outcome.token === "dead") {
     await ctx.db.delete(token._id);
-  } else if (token && outcome.confirmed_environment) {
+  } else if (token && outcome.status === "sent" && outcome.confirmed_environment) {
     await ctx.db.patch(token._id, { apns_environment: outcome.confirmed_environment, updated_at: nowIso() });
   }
-  await releaseEndedActivityToken(ctx, outboxId);
-  await recordResult(ctx, "liveactivity", outboxId, outcome);
+  await releaseEndedActivityToken(ctx, outcome.outbox_id);
 }
 
 /** Deletes the activity token an end push went to, whether the end arrived or not. */

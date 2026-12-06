@@ -4,10 +4,11 @@ import type { ApnsSendRequest, ApnsSendResult } from "./lib/apns";
 import { newUuid } from "./lib/ids";
 import { insertNotificationOutbox, insertWidgetPushOutbox } from "./lib/notifications";
 import { rateLimiter } from "./lib/rateLimits";
-import { finishPush } from "./push.testing";
+import { recordPush } from "./push.testing";
 import { addDevice, createCouple, createSignedInUser, newTest, rateLimitValue, transactionClock, type TestConvex } from "./test.setup";
+import { prepareNotification, prepareWidgetPush } from "./pushQueue";
 
-// Stands in for APNs. `push:send_push` imports `sendWithEnvironmentFallback` from lib/apns.
+// Stands in for APNs. `push:drain_pushes` imports `sendWithEnvironmentFallback` from lib/apns.
 const send = vi.hoisted(() => vi.fn<(request: ApnsSendRequest) => Promise<ApnsSendResult>>());
 vi.mock("./lib/apns", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./lib/apns")>()),
@@ -73,10 +74,12 @@ async function queue(
 
 const outboxRows = (t: TestConvex) => t.run((ctx) => ctx.db.query("notification_outbox").collect());
 const rowByDedupe = async (t: TestConvex, key: string) => (await outboxRows(t)).find((row) => row.dedupe_key === key)!;
-const prepare = async (t: TestConvex, key: string) =>
-  await t.mutation(internal.pushQueue.prepare_notification, { outbox_id: (await rowByDedupe(t, key)).id });
+const prepare = async (t: TestConvex, key: string) => {
+  const { id } = await rowByDedupe(t, key);
+  return await t.run((ctx) => prepareNotification(ctx, id));
+};
 
-describe("prepare_notification", () => {
+describe("prepareNotification", () => {
   test("returns the copy, payload, and device token of a pending row", async () => {
     const { t, user, device } = await setup();
     await queue(t, user, device, { dedupe: "a" });
@@ -96,10 +99,7 @@ describe("prepare_notification", () => {
       lock_screen_detail_level: "private",
     });
     // A sent row is not sent again.
-    await finishPush(t, { kind: "app", outbox_id: (await rowByDedupe(t, "a")).id }, {
-      kind: "success",
-      returnValue: { device_id: device.id, invalid_token: false },
-    });
+    await recordPush(t, { kind: "app", outbox_id: (await rowByDedupe(t, "a")).id, status: "sent", device_id: device.id });
     expect(await prepare(t, "a")).toBeNull();
   });
 
@@ -240,32 +240,35 @@ describe("prepare_notification", () => {
   });
 });
 
-describe("push_finished", () => {
+describe("record_pushes", () => {
   async function queued() {
     const { t, user, device } = await setup();
     await queue(t, user, device, { dedupe: "a" });
     return { t, device, outboxId: (await rowByDedupe(t, "a")).id };
   }
   const row = async (t: TestConvex) => (await outboxRows(t))[0];
-  const fail = (t: TestConvex, outboxId: string, error: string) =>
-    finishPush(t, { kind: "app", outbox_id: outboxId }, { kind: "failed", error });
+  const refuse = (t: TestConvex, deviceId: string, outboxId: string, error: string) =>
+    recordPush(t, { kind: "app", outbox_id: outboxId, status: "refused", device_id: deviceId, token: "rejected", error });
 
   test("success records the provider id, and a later result cannot undo it", async () => {
     const { t, device, outboxId } = await queued();
-    await finishPush(t, { kind: "app", outbox_id: outboxId.toUpperCase() }, {
-      kind: "success",
-      returnValue: { device_id: device.id, provider_message_id: "  apns-id-1 ", invalid_token: false },
+    await recordPush(t, {
+      kind: "app",
+      outbox_id: outboxId.toUpperCase(),
+      status: "sent",
+      device_id: device.id,
+      provider_message_id: "  apns-id-1 ",
     });
     const timestamp = await transactionClock(t);
     expect(await row(t)).toMatchObject({ sent_at: timestamp(NOW), provider_message_id: "apns-id-1" });
-    await fail(t, outboxId, "late");
+    await refuse(t, device.id, outboxId, "late");
     expect((await row(t)).failed_at).toBeUndefined();
     expect((await row(t)).last_error).toBeUndefined();
   });
 
-  test("a failure fails the row and truncates a long error", async () => {
-    const { t, outboxId } = await queued();
-    await fail(t, outboxId, "x".repeat(3000));
+  test("a refusal fails the row and truncates a long error", async () => {
+    const { t, device, outboxId } = await queued();
+    await refuse(t, device.id, outboxId, "x".repeat(3000));
     const result = await row(t);
     const timestamp = await transactionClock(t);
     expect(result.failed_at).toBe(timestamp(NOW));
@@ -273,8 +276,8 @@ describe("push_finished", () => {
   });
 
   test("a blank error still says the delivery failed", async () => {
-    const { t, outboxId } = await queued();
-    await fail(t, outboxId, "  ");
+    const { t, device, outboxId } = await queued();
+    await refuse(t, device.id, outboxId, "  ");
     const timestamp = await transactionClock(t);
     expect(await row(t)).toMatchObject({ failed_at: timestamp(NOW), last_error: "delivery failed" });
   });
@@ -315,13 +318,13 @@ async function queueWidgetPush(t: TestConvex, userId: string, device: { id: stri
 
 const widgetRows = (t: TestConvex) => t.run((ctx) => ctx.db.query("widget_push_outbox").collect());
 
-describe("prepare_widget_push", () => {
+describe("prepareWidgetPush", () => {
   test("returns the widget token, and fails the row once the widget device is disabled", async () => {
     const { t, user } = await setup();
     const device = await addWidgetDevice(t, user.userId);
     await queueWidgetPush(t, user.userId, device);
     const outboxId = (await widgetRows(t))[0].id;
-    expect(await t.mutation(internal.pushQueue.prepare_widget_push, { outbox_id: outboxId })).toEqual({
+    expect(await t.run((ctx) => prepareWidgetPush(ctx, outboxId))).toEqual({
       outbox_id: outboxId,
       target_widget_device_id: device.id,
       widget_push_token: "widget-token-1",
@@ -331,30 +334,30 @@ describe("prepare_widget_push", () => {
     });
 
     await t.run((ctx) => ctx.db.patch(device._id, { disabled_at: EARLIER }));
-    expect(await t.mutation(internal.pushQueue.prepare_widget_push, { outbox_id: outboxId })).toBeNull();
+    expect(await t.run((ctx) => prepareWidgetPush(ctx, outboxId))).toBeNull();
     const timestamp = await transactionClock(t);
     expect((await widgetRows(t))[0]).toMatchObject({ failed_at: timestamp(NOW), last_error: "notification target is no longer eligible" });
   });
 });
 
 describe("devices", () => {
-  test("push_finished remembers the host APNs confirmed, and retires a dead token's device once", async () => {
+  test("record_pushes remembers the host APNs confirmed, and retires a dead token's device once", async () => {
     const { t, device } = await setup();
-    const finished = (outcome: { confirmed_environment?: "production"; invalid_token: boolean }) =>
-      finishPush(t, { kind: "app", outbox_id: newUuid() }, { kind: "success", returnValue: { device_id: device.id, ...outcome } });
-    await finished({ confirmed_environment: "production", invalid_token: false });
+    const push = { kind: "app" as const, device_id: device.id };
+    await recordPush(t, { ...push, outbox_id: newUuid(), status: "sent", confirmed_environment: "production" });
     const row = () => t.run((ctx) => ctx.db.query("user_devices").first());
     expect(await row()).toMatchObject({ apns_environment: "production", revision: 2 });
-    await finished({ invalid_token: true });
+    const dead = () => recordPush(t, { ...push, outbox_id: newUuid(), status: "refused", token: "dead", error: "Unregistered" });
+    await dead();
     const timestamp = await transactionClock(t);
     expect(await row()).toMatchObject({ disabled_at: timestamp(NOW), revision: 3 });
     vi.setSystemTime(new Date("2026-10-10T13:00:00.000Z"));
-    await finished({ invalid_token: true });
+    await dead();
     expect(await row()).toMatchObject({ disabled_at: timestamp(NOW), revision: 3 });
   });
 });
 
-describe("send_push through pushWorkpool", () => {
+describe("drain_pushes", () => {
   const deviceRow = async (t: TestConvex, id: string) =>
     (await t.run((ctx) => ctx.db.query("user_devices").collect())).find((row) => row.id === id)!;
 

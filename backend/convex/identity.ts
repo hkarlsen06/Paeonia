@@ -241,7 +241,7 @@ export const register_user_device = mutation({
       return id;
     }
 
-    // The stored host stays: `push_finished` moves it to the host APNs accepted the token on, which
+    // The stored host stays: `record_pushes` moves it to the host APNs accepted the token on, which
     // can differ from the one the build reports.
     await ctx.db.patch(
       own._id,
@@ -383,7 +383,7 @@ export const set_notification_preference = mutation({
 /**
  * Chooses what the lock screen shows when iOS hides previews. "private" shows only a line such as
  * "New message". "descriptive" also shows who it is from and what they did, never what they wrote.
- * The choice applies to the user's next alert (`prepare_notification` reads it at send time).
+ * The choice applies to the user's next alert (`prepareNotification` reads it at send time).
  */
 export const set_lock_screen_detail_level = mutation({
   args: { p_level: literals("private", "descriptive") },

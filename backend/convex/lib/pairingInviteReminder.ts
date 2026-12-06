@@ -11,7 +11,7 @@ export const PAIRING_INVITE_REMINDER_AFTER_MS = 2 * 86_400_000;
  * must be pending and unexpired. A newer invite revokes it (`insertInvite` in `pairing.ts`). The
  * inviter must be in no couple, since they may have joined through their partner's code instead,
  * and must still have the subscription their partner would join through. The reminder cron asks
- * this before it queues the push, and `prepare_notification` asks again before the send.
+ * this before it queues the push, and `prepareNotification` asks again before the send.
  */
 export async function pairingInviteStillWaiting(
   ctx: ReaderCtx,

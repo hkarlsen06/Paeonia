@@ -1,5 +1,3 @@
-import { Workpool } from "@convex-dev/workpool";
-import { components, internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { listActiveMembers } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
@@ -12,6 +10,7 @@ import { nameForViewer } from "./partnerNames";
 import { notificationAlertBody, notificationAlertTitle, notificationLocaleLanguage } from "./notificationCopy";
 import { addMs, nowIso } from "./time";
 import { pushStatus } from "./pushStatus";
+import { wakePushDrain } from "./pushDrain";
 import { pausedTogetherAt } from "./together";
 import { rateLimiter } from "./rateLimits";
 
@@ -128,10 +127,10 @@ export async function waitsWhileTogether(
   );
 }
 
-/** Sends the pending `row` at `at` instead of when it was due. */
+/** Sends the pending `row` at `at` instead of when it was due, with all its send attempts left. */
 export async function rescheduleNotification(ctx: WriterCtx, row: Doc<"notification_outbox">, at: string): Promise<void> {
-  await ctx.db.patch(row._id, { scheduled_for: at });
-  await enqueuePush(ctx, "app", row.id, at);
+  await ctx.db.patch(row._id, { scheduled_for: at, next_attempt_at: at, send_attempts: undefined });
+  await wakePushDrain(ctx, at);
 }
 
 const isPayloadValue = (value: unknown) =>
@@ -155,35 +154,6 @@ export function assertNotificationPayloadSafe(kind: string, payload: unknown): v
   if (!notificationPayloadIsSafe(kind, payload)) {
     fail("23514", UNSAFE_PAYLOAD_ERROR);
   }
-}
-
-/**
- * Runs `push:send_push`, one work item per outbox row. At most ten sends run at once, which is
- * far more than this app needs and caps a burst. A failed send retries after about 10, 20, 40,
- * and 80 seconds, then `push_finished` fails the row.
- */
-const pushWorkpool = new Workpool(components.pushWorkpool, {
-  maxParallelism: 10,
-  retryActionsByDefault: true,
-  defaultRetryBehavior: { maxAttempts: 5, initialBackoffMs: 10_000, base: 2 },
-});
-
-/**
- * Queues the send of one outbox row at its `scheduled_for`. Replaces the
- * `invoke_push_notification_drain` triggers and the 30 second drain cron.
- */
-export async function enqueuePush(
-  ctx: WriterCtx,
-  kind: "app" | "widget" | "liveactivity",
-  outboxId: string,
-  scheduledFor: string,
-): Promise<void> {
-  const context = { kind, outbox_id: outboxId };
-  await pushWorkpool.enqueueAction(ctx, internal.push.send_push, context, {
-    runAt: Date.parse(scheduledFor),
-    onComplete: internal.pushQueue.push_finished,
-    context,
-  });
 }
 
 function trimmedLength(value: string): number {
@@ -263,12 +233,13 @@ export async function insertNotificationOutbox(
     apns_push_type: pushType,
     apns_collapse_id: row.apns_collapse_id ?? undefined,
     scheduled_for: scheduledFor,
+    next_attempt_at: scheduledFor,
     created_at: now,
     title: row.title ?? undefined,
     body: row.body ?? undefined,
     ...(quiet ? { quiet: true as const } : {}),
   });
-  await enqueuePush(ctx, "app", id, scheduledFor);
+  await wakePushDrain(ctx, scheduledFor);
   return true;
 }
 
@@ -508,9 +479,10 @@ export async function insertWidgetPushOutbox(
     dedupe_key: row.dedupe_key ?? undefined,
     apns_collapse_id: row.apns_collapse_id ?? undefined,
     scheduled_for: scheduledFor,
+    next_attempt_at: scheduledFor,
     created_at: now,
   });
-  await enqueuePush(ctx, "widget", id, scheduledFor);
+  await wakePushDrain(ctx, scheduledFor);
   return true;
 }
 

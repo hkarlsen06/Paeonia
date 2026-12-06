@@ -13,6 +13,7 @@ import {
   type TestCouple,
   type TestUser,
 } from "./test.setup";
+import { prepareNotification } from "./pushQueue";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -115,7 +116,7 @@ describe("enqueue_date_reminders", () => {
     expect(forPartner.title).toBe("Babe has a birthday today");
 
     await a.as.mutation(api.partnerNickname.set_partner_nickname, { p_nickname: "Honey" });
-    const prepared = await t.mutation(internal.pushQueue.prepare_notification, { outbox_id: forPartner.id });
+    const prepared = await t.run((ctx) => prepareNotification(ctx, forPartner.id));
     expect(prepared!.title).toBe("Honey has a birthday today");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });

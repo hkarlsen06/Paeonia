@@ -223,7 +223,7 @@ export async function requestAccountDeletion(
     .withIndex("by_user_id_disabled_at", (q) => q.eq("user_id", userId))
     .collect();
   // The ends the relationship end queued above still go to the user's other phones, so their
-  // activity tokens stay. `push_finished` deletes each token once its end went or failed.
+  // activity tokens stay. `record_pushes` deletes each token once its end went or failed.
   const pendingEndTokenIds = new Set(
     (
       await ctx.db
@@ -348,7 +348,7 @@ export async function requestAccountDeletion(
 }
 
 // Every push leaves a row, so an account that has been used for a while has thousands, more
-// than one mutation may delete. The deletion removes the user's devices, which makes `send_push`
+// than one mutation may delete. The deletion removes the user's devices, which makes the push drain
 // drop any row still due, and this job deletes the rows in pages after the deletion commits.
 const PUSH_HISTORY_TABLES = ["notification_outbox", "widget_push_outbox", "live_activity_push_outbox"] as const;
 type PushHistoryTable = (typeof PUSH_HISTORY_TABLES)[number];

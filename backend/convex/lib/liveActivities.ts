@@ -5,8 +5,8 @@ import { hasActiveCall } from "./calls";
 import type { ReaderCtx, WriterCtx } from "./db";
 import type { GameKind } from "./games";
 import { newUuid } from "./ids";
-import { enqueuePush } from "./notifications";
 import { isGamePresent, openGameKinds } from "./presence";
+import { wakePushDrain } from "./pushDrain";
 import { addMs, nowIso } from "./time";
 import type { liveActivityDelivery } from "./validators";
 
@@ -309,7 +309,7 @@ export const GAME_PUSH_HOLD_MS = 60_000;
 /**
  * Whether a phone of the viewer shows an activity that says "Your turn" in `kind`. That activity
  * rang for the move, so the game's turn and result pushes wait until it is gone
- * (`prepare_notification` in pushQueue.ts). An activity no phone registered a token for may show
+ * (`prepareNotification` in pushQueue.ts). An activity no phone registered a token for may show
  * nowhere, so it holds nothing back.
  */
 export async function activitySaysYourTurn(ctx: ReaderCtx, viewerUserId: string, kind: GameKind): Promise<boolean> {
@@ -395,9 +395,10 @@ export async function queueLiveActivityPush(ctx: WriterCtx, token: Doc<"live_act
     game_kind: push.game_kind,
     delivery: push.delivery,
     scheduled_for: now,
+    next_attempt_at: now,
     created_at: now,
   });
-  await enqueuePush(ctx, "liveactivity", id, now);
+  await wakePushDrain(ctx, now);
 }
 
 /**

@@ -4,7 +4,7 @@ import { isVisibleAnswer } from "./dailyQuestions";
 
 /**
  * True when the user has a visible answer on a question of the couple day running at `now`. A day nobody has opened yet does not exist, so nothing is started.
- * The reminder cron asks this before queueing, and `prepare_notification` asks it again before
+ * The reminder cron asks this before queueing, and `prepareNotification` asks it again before
  * every send attempt, so a retry after the user answered never goes out.
  */
 export async function hasStartedToday(ctx: ReaderCtx, coupleId: string, userId: string, now: string): Promise<boolean> {

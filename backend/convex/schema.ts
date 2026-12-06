@@ -305,6 +305,10 @@ export default defineSchema({
     provider_message_id: optString,
     last_error: optString,
     scheduled_for: ts,
+    // When the push drain may take the row next (pushQueue.ts). Set while the row is pending.
+    next_attempt_at: optTs,
+    // Sends the drain started for this row since it was last scheduled.
+    send_attempts: v.optional(v.number()),
     sent_at: optTs,
     failed_at: optTs,
     created_at: ts,
@@ -316,7 +320,8 @@ export default defineSchema({
     .index("by_uuid", ["id"])
     .index("by_dedupe_key", ["dedupe_key"])
     .index("by_recipient_user_id_created_at", ["recipient_user_id", "created_at"])
-    .index("by_created_at", ["created_at"]),
+    .index("by_created_at", ["created_at"])
+    .index("by_next_attempt_at", ["next_attempt_at"]),
 
   // FK: pair_id -> relationship_pairs restrict; source_report_id -> content_reports cascade
   pair_safety_warning_flags: defineTable({
@@ -562,6 +567,10 @@ export default defineSchema({
     provider_message_id: optString,
     last_error: optString,
     scheduled_for: ts,
+    // When the push drain may take the row next (pushQueue.ts). Set while the row is pending.
+    next_attempt_at: optTs,
+    // Sends the drain started for this row since it was last scheduled.
+    send_attempts: v.optional(v.number()),
     sent_at: optTs,
     failed_at: optTs,
     created_at: ts,
@@ -569,7 +578,14 @@ export default defineSchema({
     .index("by_uuid", ["id"])
     .index("by_target_widget_device_id_dedupe_key", ["target_widget_device_id", "dedupe_key"])
     .index("by_recipient_user_id", ["recipient_user_id"])
-    .index("by_created_at", ["created_at"]),
+    .index("by_created_at", ["created_at"])
+    .index("by_next_attempt_at", ["next_attempt_at"]),
+
+  // The scheduled run of `push:drain_pushes`, while one is due or running. At most one row.
+  push_drain: defineTable({
+    run_at: v.number(),
+    job_id: v.id("_scheduled_functions"),
+  }),
 
   // ---- public schema ----
 
@@ -2091,7 +2107,7 @@ export default defineSchema({
     created_at: ts,
     updated_at: ts,
     disabled_at: optTs,
-    // Pushes in a row that APNs refused for this token alone (`push_finished`). The third retires it.
+    // Pushes in a row that APNs refused for this token alone (`record_pushes`). The third retires it.
     push_failures: v.optional(v.number()),
   })
     .index("by_uuid", ["id"])
@@ -2398,13 +2414,18 @@ export default defineSchema({
     provider_message_id: optString,
     last_error: optString,
     scheduled_for: ts,
+    // When the push drain may take the row next (pushQueue.ts). Set while the row is pending.
+    next_attempt_at: optTs,
+    // Sends the drain started for this row since it was last scheduled.
+    send_attempts: v.optional(v.number()),
     sent_at: optTs,
     failed_at: optTs,
     created_at: ts,
   })
     .index("by_uuid", ["id"])
     .index("by_recipient_user_id", ["recipient_user_id"])
-    .index("by_created_at", ["created_at"]),
+    .index("by_created_at", ["created_at"])
+    .index("by_next_attempt_at", ["next_attempt_at"]),
 
   // What a person put aside with "Not now" on the Games tab: the keys of the waits of one game kind
   // when they tapped it (`GameWait` in lib/games.ts). A wait whose key is here neither counts toward
@@ -2740,7 +2761,7 @@ export default defineSchema({
     created_at: ts,
     updated_at: ts,
     disabled_at: optTs,
-    // Pushes in a row that APNs refused for this token alone (`push_finished`). The third retires it.
+    // Pushes in a row that APNs refused for this token alone (`record_pushes`). The third retires it.
     push_failures: v.optional(v.number()),
   })
     .index("by_uuid", ["id"])

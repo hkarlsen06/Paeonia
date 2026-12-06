@@ -432,7 +432,7 @@ export function notificationAlertBody(
           return nb ? "Send en melding eller tegning for å holde rekken." : "Send a message or drawing to keep your streak.";
       }
     case "subscription_trial_reminder":
-      // The queued copy. `prepare_notification` writes it again at the send (`freshBody` in pushQueue.ts).
+      // The queued copy. `prepareNotification` writes it again at the send (`freshBody` in pushQueue.ts).
       return subscriptionTrialReminderBody(payload, locale, false);
     case "subscription_payment_failed":
       return nb

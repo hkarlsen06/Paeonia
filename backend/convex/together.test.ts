@@ -9,6 +9,7 @@ import { applyCoupleActivity, applyStreakRestore, refreshStreakAfterProfileTimeZ
 import { endCouple } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
 import { addDevice, createCouple, newTest, setTimeZone, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
+import { prepareNotification } from "./pushQueue";
 
 // Together days through the public functions: visits, location updates, the streak read, the
 // streak crons and the push queue. The couple lives in UTC, so a couple day is a UTC date.
@@ -448,7 +449,7 @@ describe("reminders while together", () => {
         p_now: new Date().toISOString(),
       }),
     ).toEqual([row.id]);
-    expect(await t.mutation(internal.pushQueue.prepare_notification, { outbox_id: row.id })).toBeNull();
+    expect(await t.run((ctx) => prepareNotification(ctx, row.id))).toBeNull();
   });
 });
 
