@@ -7,9 +7,9 @@ import Observation
 nonisolated struct ConvexLiveTransport: LiveQueryTransport {
     let connection: LiveConvexConnection
 
-    func updates(path: String, args: [String: String]) -> AsyncThrowingStream<Data, any Error> {
+    func updates(path: String, args: [String: String]) -> AsyncThrowingStream<LiveTransportEvent, any Error> {
         AsyncThrowingStream(bufferingPolicy: .bufferingNewest(16)) { continuation in
-            let handle = SubscriptionHandle()
+            let subscription = Subscription(continuation: continuation)
             let task = Task { @MainActor in
                 guard let client = await connection.authenticatedClient() else {
                     if Task.isCancelled {
@@ -25,18 +25,31 @@ nonisolated struct ConvexLiveTransport: LiveQueryTransport {
                     return
                 }
 
-                handle.set(Self.attach(client: client, path: path, args: args, to: continuation))
-                for await state in Observations({ connection.connectionState }) {
-                    guard !Task.isCancelled else { return }
-                    if state != .connected {
-                        continuation.finish(throwing: LiveQueryError.unavailable)
-                        return
-                    }
-                }
+                subscription.set(Self.attach(client: client, path: path, args: args, to: subscription))
+                await reportDrops(to: subscription)
             }
             continuation.onTermination = { _ in
                 task.cancel()
-                handle.cancel()
+                subscription.cancel()
+            }
+        }
+    }
+
+    /// ConvexMobile sends every open subscription to the server again when the
+    /// socket reconnects. Ending the subscription on a drop would run its query
+    /// twice and make the screen wait for the retry backoff. Consumers still hear
+    /// of the drop, so they can clear presence. Returns when the task is cancelled.
+    @MainActor
+    private func reportDrops(to subscription: Subscription) async {
+        var isConnected = false
+        for await state in Observations({ connection.connectionState }) {
+            guard !Task.isCancelled else { return }
+            let wasConnected = isConnected
+            isConnected = state == .connected
+            if wasConnected, !isConnected {
+                subscription.interrupt()
+            } else if !wasConnected, isConnected {
+                subscription.redeliverAfterInterruption()
             }
         }
     }
@@ -47,7 +60,7 @@ nonisolated struct ConvexLiveTransport: LiveQueryTransport {
         client: ConvexClient,
         path: String,
         args: [String: String],
-        to continuation: AsyncThrowingStream<Data, any Error>.Continuation
+        to subscription: Subscription
     ) -> AnyCancellable {
         let encoded = args.mapValues { PreEncodedArgument(json: $0) as ConvexEncodable? }
         return client
@@ -59,26 +72,65 @@ nonisolated struct ConvexLiveTransport: LiveQueryTransport {
                 receiveCompletion: { completion in
                     switch completion {
                     case .finished:
-                        continuation.finish()
+                        subscription.continuation.finish()
                     case let .failure(error):
-                        continuation.finish(throwing: ConvexLiveErrorMapping.map(error))
+                        subscription.continuation.finish(throwing: ConvexLiveErrorMapping.map(error))
                     }
                 },
                 receiveValue: { json in
                     do {
-                        continuation.yield(try json.normalizedData())
+                        subscription.deliver(try json.normalizedData())
                     } catch {
-                        continuation.finish(throwing: LiveQueryError.decoding(String(describing: error)))
+                        subscription.continuation.finish(
+                            throwing: LiveQueryError.decoding(String(describing: error))
+                        )
                     }
                 }
             )
     }
 
-    /// Holds the Combine subscription so termination can cancel it from any thread.
-    private nonisolated final class SubscriptionHandle: @unchecked Sendable {
+    /// Holds the Combine subscription so termination can cancel it from any
+    /// thread, and the latest result so it can be delivered again after a drop.
+    private nonisolated final class Subscription: @unchecked Sendable {
+        let continuation: AsyncThrowingStream<LiveTransportEvent, any Error>.Continuation
         private let lock = NSLock()
         private var cancellable: AnyCancellable?
         private var isCancelled = false
+        private var latest: Data?
+        private var isInterrupted = false
+
+        init(continuation: AsyncThrowingStream<LiveTransportEvent, any Error>.Continuation) {
+            self.continuation = continuation
+        }
+
+        /// Yields under the lock, so a fresh result and a redelivered one reach
+        /// the consumer in the order they were read.
+        func deliver(_ data: Data) {
+            lock.withLock {
+                latest = data
+                continuation.yield(.value(data))
+            }
+        }
+
+        func interrupt() {
+            lock.withLock {
+                isInterrupted = true
+                continuation.yield(.interrupted)
+            }
+        }
+
+        /// The first result after a reconnect can equal the one before the drop,
+        /// and `removeDuplicates` holds it back. Consumers that cleared state on
+        /// the drop get the latest result again instead.
+        func redeliverAfterInterruption() {
+            lock.withLock {
+                guard isInterrupted else { return }
+                isInterrupted = false
+                if let latest {
+                    continuation.yield(.value(latest))
+                }
+            }
+        }
 
         func set(_ newValue: AnyCancellable) {
             lock.withLock {

@@ -28,11 +28,11 @@ func visibilityRowJSON(
 
 /// A transport the test pushes values into, like the server pushing a query update.
 final class PushTransport: LiveQueryTransport, @unchecked Sendable {
-    private let open = LockedBox<AsyncThrowingStream<Data, any Error>.Continuation?>(nil)
+    private let open = LockedBox<AsyncThrowingStream<LiveTransportEvent, any Error>.Continuation?>(nil)
     let openedPaths = LockedBox<[String]>([])
     let openedArgs = LockedBox<[[String: String]]>([])
 
-    func updates(path: String, args: [String: String]) -> AsyncThrowingStream<Data, any Error> {
+    func updates(path: String, args: [String: String]) -> AsyncThrowingStream<LiveTransportEvent, any Error> {
         openedPaths.mutate { $0.append(path) }
         openedArgs.mutate { $0.append(args) }
         return AsyncThrowingStream { continuation in
@@ -42,7 +42,7 @@ final class PushTransport: LiveQueryTransport, @unchecked Sendable {
 
     func push(_ json: String) async {
         _ = await waitUntil { open.value != nil }
-        open.value?.yield(Data(json.utf8))
+        open.value?.yield(.value(Data(json.utf8)))
     }
 }
 

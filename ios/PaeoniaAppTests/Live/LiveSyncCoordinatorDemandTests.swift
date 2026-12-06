@@ -24,7 +24,7 @@ struct LiveSyncCoordinatorDemandTests {
     }
 
     private struct NeverTransport: LiveQueryTransport {
-        func updates(path _: String, args _: [String: String]) -> AsyncThrowingStream<Data, any Error> {
+        func updates(path _: String, args _: [String: String]) -> AsyncThrowingStream<LiveTransportEvent, any Error> {
             AsyncThrowingStream { _ in }
         }
     }

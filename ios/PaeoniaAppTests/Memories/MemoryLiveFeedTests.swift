@@ -58,7 +58,7 @@ private final class MemoryPushTransport: LiveQueryTransport, @unchecked Sendable
     struct Subscription {
         let path: String
         let args: [String: String]
-        let continuation: AsyncThrowingStream<Data, any Error>.Continuation
+        let continuation: AsyncThrowingStream<LiveTransportEvent, any Error>.Continuation
     }
 
     struct SubscriptionNeverOpened: Error {
@@ -86,7 +86,7 @@ private final class MemoryPushTransport: LiveQueryTransport, @unchecked Sendable
         try await subscription(index).path
     }
 
-    func updates(path: String, args: [String: String]) -> AsyncThrowingStream<Data, any Error> {
+    func updates(path: String, args: [String: String]) -> AsyncThrowingStream<LiveTransportEvent, any Error> {
         AsyncThrowingStream { continuation in
             subscriptions.mutate { $0.append(Subscription(path: path, args: args, continuation: continuation)) }
         }
@@ -94,7 +94,7 @@ private final class MemoryPushTransport: LiveQueryTransport, @unchecked Sendable
 
     func send(_ rows: [MemoryRemoteRow], toSubscription index: Int) async throws {
         let data = try PaeoniaConvexClient.encoder.encode(rows)
-        try await subscription(index).continuation.yield(data)
+        try await subscription(index).continuation.yield(.value(data))
     }
 }
 

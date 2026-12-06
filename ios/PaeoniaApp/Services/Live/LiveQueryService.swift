@@ -7,8 +7,8 @@ nonisolated enum LiveResult<Value: Sendable>: Sendable {
     /// The query ran and returned a new result. The first value is the current
     /// result, and later values arrive whenever the data changes on the server.
     case value(Value)
-    /// The subscription dropped or one update could not be read. The service
-    /// has already scheduled a new subscription (or kept the old one), so
+    /// The socket dropped, the subscription failed, or one update could not be
+    /// read. The service keeps the subscription or schedules a new one, so
     /// consumers log or surface this and keep iterating.
     case failure(any Error)
 }
@@ -16,6 +16,9 @@ nonisolated enum LiveResult<Value: Sendable>: Sendable {
 nonisolated enum LiveQueryError: Error, Equatable, Sendable {
     /// No live client exists: the build has no Convex URL or Clerk key.
     case unavailable
+    /// The socket dropped. The subscription stays open, and the latest result
+    /// arrives again once the socket is back.
+    case interrupted
     /// The socket layer failed (not a function error).
     case transport(String)
     /// The subscription ended without an error.
@@ -30,6 +33,7 @@ nonisolated enum LiveQueryError: Error, Equatable, Sendable {
     var logDescription: String {
         switch self {
         case .unavailable: "unavailable"
+        case .interrupted: "interrupted"
         case let .transport(message): "transport: \(message)"
         case .ended: "ended"
         case .decoding: "decoding"
@@ -38,13 +42,21 @@ nonisolated enum LiveQueryError: Error, Equatable, Sendable {
     }
 }
 
+/// What one raw subscription delivers.
+nonisolated enum LiveTransportEvent: Sendable, Equatable {
+    /// A result as normalized JSON text (see `LiveJSON`).
+    case value(Data)
+    /// The socket dropped. The subscription stays registered and resumes by
+    /// itself when the socket reconnects.
+    case interrupted
+}
+
 /// Opens one raw subscription. The production implementation wraps ConvexMobile.
 /// Tests substitute a scripted transport.
 nonisolated protocol LiveQueryTransport: Sendable {
-    /// Streams every result as normalized JSON text (see `LiveJSON`).
     /// `args` holds each argument already encoded as a JSON fragment. The stream
     /// throws when the subscription fails and stops delivering when cancelled.
-    func updates(path: String, args: [String: String]) -> AsyncThrowingStream<Data, any Error>
+    func updates(path: String, args: [String: String]) -> AsyncThrowingStream<LiveTransportEvent, any Error>
 }
 
 /// Delay between resubscribe attempts: doubles from `base` up to `cap`.
@@ -100,6 +112,9 @@ nonisolated final class LiveQueryService: Sendable {
     /// Subscribes to the query `path` (for example `"location:get_partner_location_visibility"`).
     ///
     /// - The stream yields `.value` for every result, starting with the current one.
+    /// - A dropped socket yields `.failure(LiveQueryError.interrupted)` and keeps
+    ///   the subscription, with no backoff. ConvexMobile sends it to the server
+    ///   again on reconnect.
     /// - A failure yields `.failure`, waits with capped exponential backoff
     ///   (1 s doubling to 30 s, scaled by a random 0.5 to 1, reset by the next
     ///   value), and subscribes again. Function errors surface as
@@ -144,26 +159,7 @@ nonisolated final class LiveQueryService: Sendable {
     ) async {
         var attempt = 0
         while !Task.isCancelled {
-            var failure: any Error = LiveQueryError.ended
-            do {
-                for try await data in transport.updates(path: path, args: args) {
-                    if attempt > 0 {
-                        Self.logger.notice(
-                            "\(path, privacy: .public) recovered after \(attempt, privacy: .public) failures"
-                        )
-                    }
-                    attempt = 0
-                    do {
-                        continuation.yield(.value(try PaeoniaConvexClient.decoder.decode(Value.self, from: data)))
-                    } catch {
-                        Self.logger.error("\(path, privacy: .public) decoding")
-                        continuation.yield(.failure(LiveQueryError.decoding(String(describing: error))))
-                    }
-                }
-            } catch {
-                failure = error
-            }
-
+            let failure = await forward(path: path, args: args, to: continuation, attempt: &attempt)
             guard !Task.isCancelled else {
                 return
             }
@@ -181,6 +177,46 @@ nonisolated final class LiveQueryService: Sendable {
             }
             attempt += 1
         }
+    }
+
+    /// Forwards one subscription until it ends, and returns why it ended. A
+    /// value resets `attempt`.
+    private func forward<Value: Decodable & Sendable>(
+        path: String,
+        args: [String: String],
+        to continuation: AsyncStream<LiveResult<Value>>.Continuation,
+        attempt: inout Int
+    ) async -> any Error {
+        do {
+            for try await event in transport.updates(path: path, args: args) {
+                switch event {
+                case .interrupted:
+                    continuation.yield(.failure(LiveQueryError.interrupted))
+                case let .value(data):
+                    if attempt > 0 {
+                        Self.logRecovery(path: path, failures: attempt)
+                    }
+                    attempt = 0
+                    continuation.yield(Self.result(decoding: data, path: path))
+                }
+            }
+            return LiveQueryError.ended
+        } catch {
+            return error
+        }
+    }
+
+    private static func result<Value: Decodable & Sendable>(decoding data: Data, path: String) -> LiveResult<Value> {
+        do {
+            return .value(try PaeoniaConvexClient.decoder.decode(Value.self, from: data))
+        } catch {
+            logger.error("\(path, privacy: .public) decoding")
+            return .failure(LiveQueryError.decoding(String(describing: error)))
+        }
+    }
+
+    private static func logRecovery(path: String, failures: Int) {
+        logger.notice("\(path, privacy: .public) recovered after \(failures, privacy: .public) failures")
     }
 
     private static func logFailure(_ error: any Error, path: String, attempt: Int, delay: Duration) {

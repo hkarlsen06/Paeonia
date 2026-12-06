@@ -8,12 +8,15 @@ import UIKit
 /// Opens one stream per subscription and lets a test push a result into the latest
 /// stream for a path, like the server pushing a query update.
 final class DailyPushTransport: LiveQueryTransport, @unchecked Sendable {
-    private typealias Stream = (path: String, continuation: AsyncThrowingStream<Data, any Error>.Continuation)
+    private typealias Stream = (
+        path: String,
+        continuation: AsyncThrowingStream<LiveTransportEvent, any Error>.Continuation
+    )
     private let streams = LockedBox<[Stream]>([])
     let openedPaths = LockedBox<[String]>([])
     let openedArgs = LockedBox<[[String: String]]>([])
 
-    func updates(path: String, args: [String: String]) -> AsyncThrowingStream<Data, any Error> {
+    func updates(path: String, args: [String: String]) -> AsyncThrowingStream<LiveTransportEvent, any Error> {
         openedPaths.mutate { $0.append(path) }
         openedArgs.mutate { $0.append(args) }
         return AsyncThrowingStream { continuation in
@@ -24,7 +27,7 @@ final class DailyPushTransport: LiveQueryTransport, @unchecked Sendable {
     func push(_ rows: [DailyChallengeRemoteSnapshotRow], to path: String) async throws {
         let data = try PaeoniaConvexClient.encoder.encode(rows)
         _ = await waitUntil { streams.value.contains { $0.path == path } }
-        streams.value.last { $0.path == path }?.continuation.yield(data)
+        streams.value.last { $0.path == path }?.continuation.yield(.value(data))
     }
 }
 

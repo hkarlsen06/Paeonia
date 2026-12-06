@@ -6,13 +6,13 @@ import Testing
 final class RecordingLiveTransport: LiveQueryTransport, @unchecked Sendable {
     let paths = LockedBox<[String]>([])
     let args = LockedBox<[[String: String]]>([])
-    private let continuations = LockedBox<[AsyncThrowingStream<Data, any Error>.Continuation]>([])
+    private let continuations = LockedBox<[AsyncThrowingStream<LiveTransportEvent, any Error>.Continuation]>([])
 
     var subscriptionCount: Int {
         paths.value.count
     }
 
-    func updates(path: String, args: [String: String]) -> AsyncThrowingStream<Data, any Error> {
+    func updates(path: String, args: [String: String]) -> AsyncThrowingStream<LiveTransportEvent, any Error> {
         paths.mutate { $0.append(path) }
         self.args.mutate { $0.append(args) }
         return AsyncThrowingStream { continuation in
@@ -23,7 +23,7 @@ final class RecordingLiveTransport: LiveQueryTransport, @unchecked Sendable {
     /// Sends to the newest subscription, like the server pushes to the live one.
     func send(_ value: some Encodable) throws {
         let data = try PaeoniaConvexClient.encoder.encode(value)
-        continuations.value.last?.yield(data)
+        continuations.value.last?.yield(.value(data))
     }
 }
 

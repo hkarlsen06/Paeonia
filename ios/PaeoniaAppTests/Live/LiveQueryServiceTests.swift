@@ -18,7 +18,7 @@ struct LiveQueryServiceTests {
 
     private static let rowJSON = #"{"display_name":"Alex","streak":5,"updated_at":"2026-05-01T10:00:00.123Z"}"#
 
-    /// Plays one script per `updates` call. A script emits values and either
+    /// Plays one script per `updates` call. A script emits events and either
     /// fails or stays open until the consumer cancels.
     private final class ScriptedTransport: LiveQueryTransport, @unchecked Sendable {
         enum Ending {
@@ -28,8 +28,17 @@ struct LiveQueryServiceTests {
         }
 
         struct Script {
-            var values: [String]
+            var events: [LiveTransportEvent]
             var ending: Ending
+
+            init(values: [String], ending: Ending) {
+                self.init(events: values.map { .value(Data($0.utf8)) }, ending: ending)
+            }
+
+            init(events: [LiveTransportEvent], ending: Ending) {
+                self.events = events
+                self.ending = ending
+            }
         }
 
         private let scripts: LockedBox<[Script]>
@@ -41,7 +50,7 @@ struct LiveQueryServiceTests {
             self.scripts = LockedBox(scripts)
         }
 
-        func updates(path: String, args: [String: String]) -> AsyncThrowingStream<Data, any Error> {
+        func updates(path: String, args: [String: String]) -> AsyncThrowingStream<LiveTransportEvent, any Error> {
             openedPaths.mutate { $0.append(path) }
             openedArgs.mutate { $0.append(args) }
             var script: Script?
@@ -55,8 +64,8 @@ struct LiveQueryServiceTests {
                 guard let script else {
                     return
                 }
-                for value in script.values {
-                    continuation.yield(Data(value.utf8))
+                for event in script.events {
+                    continuation.yield(event)
                 }
                 switch script.ending {
                 case let .fail(error):
@@ -160,6 +169,34 @@ struct LiveQueryServiceTests {
         }
 
         #expect(events == ["value 1", "ended", "value 2"])
+    }
+
+    @Test func aDroppedSocketReportsAFailureAndKeepsTheSubscriptionWithoutBackoff() async {
+        let transport = ScriptedTransport([
+            .init(events: [.value(Data("1".utf8)), .interrupted, .value(Data("2".utf8))], ending: .stayOpen),
+            // Read only by a resubscribe, so this test fails instead of hanging.
+            .init(values: ["2"], ending: .stayOpen),
+        ])
+        let delays = LockedBox<[Duration]>([])
+        var iterator = Self.makeService(transport, delays: delays)
+            .subscribe("a:b", as: Int.self)
+            .makeAsyncIterator()
+
+        var events: [String] = []
+        while events.count < 3, let item = await iterator.next() {
+            switch item {
+            case let .value(number):
+                events.append("value \(number)")
+            case let .failure(error):
+                events.append(error as? LiveQueryError == .interrupted ? "interrupted" : "other")
+            }
+        }
+
+        #expect(events == ["value 1", "interrupted", "value 2"])
+        // ConvexMobile sends the open subscription again on reconnect. Opening
+        // another one would run the query twice, and a backoff would delay the screen.
+        #expect(transport.openedPaths.value.count == 1)
+        #expect(delays.value.isEmpty)
     }
 
     @Test func aResultThatDoesNotDecodeIsReportedAndTheSubscriptionContinues() async {

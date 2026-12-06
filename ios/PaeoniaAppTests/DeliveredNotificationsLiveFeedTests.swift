@@ -15,14 +15,14 @@ struct DeliveredNotificationsLiveFeedTests {
         let obsolete: [String]
         var failure: URLError?
 
-        func updates(path: String, args: [String: String]) -> AsyncThrowingStream<Data, any Error> {
+        func updates(path: String, args: [String: String]) -> AsyncThrowingStream<LiveTransportEvent, any Error> {
             AsyncThrowingStream { continuation in
                 if let failure {
                     continuation.finish(throwing: failure)
                     return
                 }
                 if let data = try? JSONEncoder().encode(obsolete) {
-                    continuation.yield(data)
+                    continuation.yield(.value(data))
                 }
             }
         }

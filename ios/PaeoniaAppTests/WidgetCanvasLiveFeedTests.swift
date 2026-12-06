@@ -157,9 +157,9 @@ private final class FeedTransport: LiveQueryTransport, @unchecked Sendable {
     let paths = LockedBox<[String]>([])
     let args = LockedBox<[[String: String]]>([])
     let lastRevision = LockedBox<String?>(nil)
-    private let continuation = LockedBox<AsyncThrowingStream<Data, any Error>.Continuation?>(nil)
+    private let continuation = LockedBox<AsyncThrowingStream<LiveTransportEvent, any Error>.Continuation?>(nil)
 
-    func updates(path: String, args: [String: String]) -> AsyncThrowingStream<Data, any Error> {
+    func updates(path: String, args: [String: String]) -> AsyncThrowingStream<LiveTransportEvent, any Error> {
         paths.mutate { $0.append(path) }
         self.args.mutate { $0.append(args) }
         return AsyncThrowingStream { continuation in
@@ -168,7 +168,7 @@ private final class FeedTransport: LiveQueryTransport, @unchecked Sendable {
     }
 
     func send(_ json: String) {
-        continuation.value?.yield(Data(json.utf8))
+        continuation.value?.yield(.value(Data(json.utf8)))
     }
 }
 
