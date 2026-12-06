@@ -896,6 +896,34 @@ describe("ringing", () => {
     expect((await failure(user.as.mutation(api.identity.register_user_device, { ...args, p_voip_push_token: "short" }))).message).toBe("invalid voip push token");
   });
 
+  test("a reinstall's new push token takes the PushKit token from the old row, which stays on for other pushes", async () => {
+    const t = newTest();
+    const user = await createSignedInUser(t, {});
+    const voip = "cd".padEnd(64, "a");
+    const args = { p_platform: "ios", p_apns_environment: "production", p_voip_push_token: voip };
+    const oldId = await user.as.mutation(api.identity.register_user_device, { ...args, p_push_token: "ab".padEnd(64, "0") });
+    const newId = await user.as.mutation(api.identity.register_user_device, { ...args, p_push_token: "ef".padEnd(64, "0") });
+    const devices = await t.run((ctx) => ctx.db.query("user_devices").collect());
+    expect(devices.map(({ id, voip_push_token, disabled_at }) => ({ id, voip_push_token, disabled_at }))).toEqual([
+      { id: oldId, voip_push_token: undefined, disabled_at: undefined },
+      { id: newId, voip_push_token: voip, disabled_at: undefined },
+    ]);
+  });
+
+  test("phones that share a PushKit token get one ring, from the row seen last", async () => {
+    const { t, couple } = await setup();
+    const older = await addDevice(t, couple.second.userId, { lastSeenAt: "2026-01-01T00:00:00.000Z" });
+    const newer = await addDevice(t, couple.second.userId);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(older._id, { voip_push_token: "voip-token" });
+      await ctx.db.patch(newer._id, { voip_push_token: "voip-token" });
+    });
+    const callId = await call(couple);
+    expect(await t.query(internal.calls.prepare_call_ring, { call_id: callId })).toMatchObject([
+      { device_id: newer.id, voip_push_token: "voip-token" },
+    ]);
+  });
+
   test("a ring goes to each active phone of the callee with a PushKit token, while the call rings", async () => {
     const { t, couple } = await setup();
     const phone = await addDevice(t, couple.second.userId);
