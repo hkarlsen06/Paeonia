@@ -23,6 +23,7 @@ import {
   type RoomClose,
 } from "./room.ts";
 import { limiterKey, MAP_PREFIX, proxyMap } from "./map.ts";
+import { STATUS_PATH, statusResponse } from "./status.ts";
 import { roomName, roomNames, signedBeforeRevocation, TICKET_TTL_MS, verifyRevocation, verifyTicket } from "./ticket.ts";
 
 /**
@@ -51,12 +52,15 @@ import { roomName, roomNames, signedBeforeRevocation, TICKET_TTL_MS, verifyRevoc
  * so neither partner can keep a live connection to the other. A revocation that names a channel
  * reaches that room only, as when a partner turns "Show when I'm here" on or off.
  *
- * The Worker also answers `/map/...`, the proxy for the Us tab's map (`map.ts`).
+ * The Worker also answers `/map/...`, the proxy for the Us tab's map (`map.ts`), and `/status`, the
+ * minimum build and maintenance notice the app obeys while the backend is down (`status.ts`).
  */
 interface Env {
   ROOMS: DurableObjectNamespace<CanvasRoom>;
   RELAY_TICKET_SECRET: string;
   MAP_LIMITER: RateLimit;
+  /** JSON text set with `scripts/app-status`. A secret, so a deploy does not reset it. */
+  APP_STATUS?: string;
 }
 
 export default {
@@ -71,6 +75,7 @@ export default {
         allow: async () => (await env.MAP_LIMITER.limit({ key: limiterKey(request.headers.get("CF-Connecting-IP")) })).success,
       });
     }
+    if (url.pathname === STATUS_PATH) return statusResponse(request, env.APP_STATUS);
     if (url.pathname === "/revoke") {
       if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
       const token = request.headers.get("Authorization")?.match(/^Bearer (.+)$/)?.[1] ?? "";
