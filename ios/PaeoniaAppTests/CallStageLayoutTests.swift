@@ -86,6 +86,31 @@ struct CallStageLayoutTests {
         #expect(sides[0] == sides[1])
     }
 
+    /// Hidden on a phone turned left, the rotate-screen button takes the place beside the photo button, so the
+    /// front-camera button keeps a button's gap from it instead of landing on it.
+    @Test func theFrontCameraButtonKeepsClearOfTheHiddenRotateButton() throws {
+        var session = CallSession(id: UUID(), direction: .outgoing, phase: .active(since: .now))
+        session.partnerCameras = .oneCamera(.on)
+        session.camera = CallCameraChoice(isOn: true, mode: .both(main: .front))
+        session.localCameras.sending = CallCameraSending(states: CallByLane(repeating: .on), main: .first)
+        let chrome = CallOverlayChrome(.init(
+            display: Self.phone.size, safeArea: EdgeInsets(top: 62, leading: 0, bottom: 34, trailing: 0),
+            turn: .left, turnedBar: true, fallen: true, title: CGSize(width: 120, height: 44),
+            topButtons: CGSize(width: 96, height: 44), callButtons: 82, cameraRow: .init(torch: true, zoom: true),
+            photo: true, keepsCameraGroup: true, turnButton: true))
+        let layout = CallStageLayout(
+            stage: CallStage(main: .partner, second: .local, previews: []), session: session, in: Self.phone,
+            chrome: chrome, corner: .initial, turn: .left, sharedScreen: .fitted)
+
+        let button = try #require(layout.frontCameraButton)
+        let drawn = CGRect(
+            x: button.center.x - button.size / 2, y: button.center.y - button.size / 2, width: button.size,
+            height: button.size)
+        let turnButton = chrome.turn.onScreen(try #require(chrome.rect(.turnButton)), in: Self.phone.size)
+        #expect(CallOverlayChrome.distance(drawn, turnButton) >= CallOverlayChrome.buttonGap - 0.01,
+                "front camera \(drawn), rotate \(turnButton)")
+    }
+
     /// Frames as the person sees them on a turned phone.
     private struct SeenPair {
         let main: CGRect
