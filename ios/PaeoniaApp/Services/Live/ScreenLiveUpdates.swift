@@ -14,9 +14,14 @@ nonisolated enum ScreenLiveUpdates {
         as row: Row.Type,
         map: @escaping @Sendable (Row) -> Value
     ) -> AsyncStream<Value> {
-        AsyncStream(bufferingPolicy: .bufferingNewest(16)) { continuation in
+        // Encoded here because `ConvexEncodable` values can't cross to the main actor.
+        guard let encoded = try? args.mapValues({ try $0?.convexEncode() ?? "null" }) else {
+            return AsyncStream { $0.finish() }
+        }
+        return AsyncStream(bufferingPolicy: .bufferingNewest(16)) { continuation in
             let task = Task { @MainActor in
                 let live = LiveQueryService(transport: ConvexLiveTransport(connection: .shared))
+                let args = encoded.mapValues { ConvexLiveTransport.PreEncodedArgument(json: $0) as ConvexEncodable? }
                 for await result in live.subscribe(path, args: args, as: row) {
                     if case let .value(value) = result {
                         continuation.yield(map(value))

@@ -100,7 +100,7 @@ nonisolated struct ConvexLiveTransport: LiveQueryTransport {
     }
 
     /// An argument that is already JSON text.
-    private struct PreEncodedArgument: ConvexEncodable {
+    struct PreEncodedArgument: ConvexEncodable, Sendable {
         let json: String
 
         func convexEncode() throws -> String {
