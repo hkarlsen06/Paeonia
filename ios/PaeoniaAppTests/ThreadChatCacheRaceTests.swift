@@ -142,6 +142,36 @@ struct ThreadChatCacheRaceTests {
         #expect(cached.map(\.body) == ["Earlier", "Just now"])
     }
 
+    @Test func aSlowRefreshDoesNotUndoAReactionThatArrivedLiveWhileItWasLoading() async throws {
+        let fixture = ChatTestFixture()
+        let service = fixture.makeService()
+        let gateway = fixture.gateway
+        let message = fixture.partnerMessage(body: "Hi")
+        var reacted = message
+        reacted.reactions = [EmojiReaction(userID: fixture.partnerUserID, emoji: "❤️")]
+        await gateway.setRemote(summaries: [fixture.summary], messages: [message])
+        await gateway.holdLoads()
+        let owner = fixture.ownerUserID
+        let subjectID = fixture.question.questionID
+        let threadID = fixture.threadID
+
+        let refresh = Task {
+            try await service.refreshMessages(ownerUserID: owner, subjectID: subjectID, threadID: threadID)
+        }
+        #expect(await waitUntil { await gateway.loadCallCount == 1 })
+
+        // The partner reacts while the request is still out, and the live feed saves it.
+        let updates = service.liveMessageUpdates(ownerUserID: owner, subjectID: subjectID, threadID: threadID)
+        var iterator = updates.makeAsyncIterator()
+        await gateway.liveSource.push([reacted])
+        await iterator.next()
+        await gateway.releaseLoads()
+        _ = try await refresh.value
+
+        let cached = await fixture.cache.messages(ownerUserID: owner, subjectID: subjectID)
+        #expect(cached.map(\.reactions) == [reacted.reactions])
+    }
+
     @Test func refreshesThatFinishAfterAPurgeAreNotWrittenBack() async throws {
         let fixture = ChatTestFixture()
         let service = fixture.makeService()
