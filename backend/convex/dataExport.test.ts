@@ -23,9 +23,10 @@ afterEach(() => {
 
 // Builds run on a workpool whose worker keeps a two minute watch timer. `vi.runAllTimers` fires it
 // on every step and moves the clock hours over one build, past the hour a download link lasts, so
-// the clock moves ten seconds a step instead.
+// the clock moves a minute a step instead. Shorter steps let convex-test run the pool's loop before its
+// scheduled time, and its wake-up then cancels the loop it runs in, which Convex 1.50 and later reject.
 const run = (t: TestConvex, maxIterations?: number) =>
-  t.finishAllScheduledFunctions(() => vi.advanceTimersByTime(10_000), maxIterations);
+  t.finishAllScheduledFunctions(() => vi.advanceTimersByTime(60_000), maxIterations);
 const pathOf = (url: string) => {
   const parsed = new URL(url);
   return `${parsed.pathname}${parsed.search}`;

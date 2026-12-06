@@ -11,15 +11,15 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@convex-dev/presence": "^0.4.0",
-    "@convex-dev/workpool": "^0.4.16",
-    "convex": "^1.50.0"
+    "@convex-dev/presence": "^0.4.1",
+    "@convex-dev/workpool": "^0.5.1",
+    "convex": "^1.51.1"
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
-    "@types/node": "^26.6.6",
-    "convex-test": "^0.0.71",
+    "@types/node": "^26.6.11",
+    "convex-test": "^0.0.76",
     "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }
