@@ -59,21 +59,11 @@ extension ThreadChatViewModel {
             on: target,
             saved: savedReactions[item] ?? [],
             userID: ownerUserID
-        ) { [service, coupleID, subject, threadID] next in
-            try await service.setReaction(
-                ownerUserID: ownerUserID,
-                coupleID: coupleID,
-                subjectID: subject.id,
-                threadID: threadID,
-                item: item,
-                emoji: next
-            )
+        ) { [service] next in
+            try await service.setReaction(on: item, emoji: next)
         }
-        if let failure {
-            notice = .reactionFailed(failure)
-        } else {
-            await readStore(ownerUserID: ownerUserID)
-        }
+        // The saved reaction arrives with the live feeds, which settle the pending one.
+        if let failure { notice = .reactionFailed(failure) }
     }
 
     /// Forgets the unconfirmed reactions the saved copy now shows.

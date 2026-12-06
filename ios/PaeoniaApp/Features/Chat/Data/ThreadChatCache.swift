@@ -50,26 +50,30 @@ protocol ThreadChatCaching: Actor {
     ) -> ThreadChatMessage?
     func clearAll()
     /// Counts purges. A writer that suspends between reading and saving reads this
-    /// first, then saves with `saveMessages(_:ownerUserID:subjectID:unlessPurgedSince:)`.
+    /// first, then saves with `saveLiveMessages(_:ownerUserID:subjectID:unlessPurgedSince:)`.
     func purgeGeneration() -> Int
-    /// Like `saveMessages`, but writes nothing when `clearAll()` ran after `generation`
+    /// The live feed's write of the newest page. It wins over every one-shot read of the
+    /// chat that started before it. Writes nothing when `clearAll()` ran after `generation`
     /// was read. Returns whether it wrote.
     @discardableResult
-    func saveMessages(
+    func saveLiveMessages(
         _ messages: [ThreadChatMessage],
         ownerUserID: UUID,
         subjectID: UUID,
         unlessPurgedSince generation: Int
     ) -> Bool
-    /// Like `saveMessages(_:ownerUserID:subjectID:unlessPurgedSince:)`, for a one-shot
-    /// read that can be older than the cache. Confirmed cached messages that the read
-    /// lacks and that are newer than its newest message stay.
+    /// Takes a ticket for a one-shot read of a chat's messages or rounds that is about to start.
+    func beginFetch() -> Int
+    /// Saves a one-shot read of the newest page, unless a live write, a purge, or a read
+    /// that started later was saved for this chat after `ticket` was taken. Confirmed cached
+    /// messages that the read lacks and that are newer than its newest message stay.
+    /// Returns whether it wrote.
     @discardableResult
-    func mergeMessages(
+    func mergeFetchedMessages(
         _ messages: [ThreadChatMessage],
         ownerUserID: UUID,
         subjectID: UUID,
-        unlessPurgedSince generation: Int
+        ticket: Int
     ) -> Bool
     /// Like `saveSummaries`, but writes nothing when `clearAll()` ran after `generation`
     /// was read. Returns whether it wrote.
@@ -91,14 +95,24 @@ protocol ThreadChatCaching: Actor {
     ) -> Bool
     /// The question's rounds as the server last sent them, so the page opens offline.
     func rounds(ownerUserID: UUID, subjectID: UUID) -> DailyQuestionChatRoundsRow?
-    /// Keeps the question's rounds, unless `clearAll()` ran after `generation` was read.
-    /// Returns whether it wrote.
+    /// The live feed's write of the question's rounds. It wins over every one-shot read of
+    /// them that started before it. Writes nothing when `clearAll()` ran after `generation`
+    /// was read. Returns whether it wrote.
     @discardableResult
-    func saveRounds(
+    func saveLiveRounds(
         _ rounds: DailyQuestionChatRoundsRow,
         ownerUserID: UUID,
         subjectID: UUID,
         unlessPurgedSince generation: Int
+    ) -> Bool
+    /// Saves a one-shot read of the question's rounds, under the same rule as
+    /// `mergeFetchedMessages`. Returns whether it wrote.
+    @discardableResult
+    func saveFetchedRounds(
+        _ rounds: DailyQuestionChatRoundsRow,
+        ownerUserID: UUID,
+        subjectID: UUID,
+        ticket: Int
     ) -> Bool
     /// When this user last saw each thread, keyed by thread id. Only kept on this phone.
     func readMarks(ownerUserID: UUID) -> [UUID: ThreadChatMessageCursor]
@@ -159,11 +173,18 @@ extension ThreadChatCaching {
     { false }
     func rounds(ownerUserID _: UUID, subjectID _: UUID) -> DailyQuestionChatRoundsRow? { nil }
     @discardableResult
-    func saveRounds(
+    func saveLiveRounds(
         _: DailyQuestionChatRoundsRow,
         ownerUserID _: UUID,
         subjectID _: UUID,
         unlessPurgedSince _: Int
+    ) -> Bool { false }
+    @discardableResult
+    func saveFetchedRounds(
+        _: DailyQuestionChatRoundsRow,
+        ownerUserID _: UUID,
+        subjectID _: UUID,
+        ticket _: Int
     ) -> Bool { false }
     func readMarks(ownerUserID _: UUID) -> [UUID: ThreadChatMessageCursor] { [:] }
     @discardableResult
@@ -181,6 +202,7 @@ actor FileThreadChatCache: ThreadChatCaching {
 
     private let files: ThreadChatCacheFiles
     private var generation = 0
+    var fetchOrder = ThreadChatFetchOrder()
     private var cores: [UUID: ThreadChatCoreDocument] = [:]
     /// Per user, the subject files read so far, keyed by subject id.
     private var subjectDocuments: [UUID: [String: ThreadChatSubjectDocument]] = [:]
@@ -308,35 +330,6 @@ actor FileThreadChatCache: ThreadChatCaching {
     }
 
     @discardableResult
-    func saveMessages(
-        _ messages: [ThreadChatMessage],
-        ownerUserID: UUID,
-        subjectID: UUID,
-        unlessPurgedSince generation: Int
-    ) -> Bool {
-        guard generation == self.generation else { return false }
-        saveMessages(messages, ownerUserID: ownerUserID, subjectID: subjectID)
-        return true
-    }
-
-    @discardableResult
-    func mergeMessages(
-        _ messages: [ThreadChatMessage],
-        ownerUserID: UUID,
-        subjectID: UUID,
-        unlessPurgedSince generation: Int
-    ) -> Bool {
-        guard generation == self.generation else { return false }
-        let cached = self.messages(ownerUserID: ownerUserID, subjectID: subjectID)
-        saveMessages(
-            ThreadChatMessage.keepingNewerCached(messages, cached: cached),
-            ownerUserID: ownerUserID,
-            subjectID: subjectID
-        )
-        return true
-    }
-
-    @discardableResult
     func saveSummaries(
         _ summaries: [ThreadChatSummary],
         ownerUserID: UUID,
@@ -349,18 +342,6 @@ actor FileThreadChatCache: ThreadChatCaching {
 
     func rounds(ownerUserID: UUID, subjectID: UUID) -> DailyQuestionChatRoundsRow? {
         subjectDocument(ownerUserID, subjectID.uuidString).rounds
-    }
-
-    @discardableResult
-    func saveRounds(
-        _ rounds: DailyQuestionChatRoundsRow,
-        ownerUserID: UUID,
-        subjectID: UUID,
-        unlessPurgedSince generation: Int
-    ) -> Bool {
-        guard generation == self.generation else { return false }
-        updateSubject(ownerUserID, subjectID.uuidString) { $0.rounds = rounds }
-        return true
     }
 
     func readMarks(ownerUserID: UUID) -> [UUID: ThreadChatMessageCursor] {
@@ -395,6 +376,7 @@ actor FileThreadChatCache: ThreadChatCaching {
 
     func clearAll() {
         generation += 1
+        fetchOrder.purge()
         cores = [:]
         subjectDocuments = [:]
         files.removeAll()

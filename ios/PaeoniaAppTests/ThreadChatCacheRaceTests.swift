@@ -64,7 +64,7 @@ struct ThreadChatCacheRaceTests {
 
         let started = await cache.purgeGeneration()
         await cache.clearAll()
-        let wrote = await cache.saveMessages(
+        let wrote = await cache.saveLiveMessages(
             [message],
             ownerUserID: fixture.ownerUserID,
             subjectID: fixture.question.questionID,
@@ -74,7 +74,7 @@ struct ThreadChatCacheRaceTests {
         #expect(!wrote)
         #expect(!FileManager.default.fileExists(atPath: directory.path))
         let current = await cache.purgeGeneration()
-        #expect(await cache.saveMessages(
+        #expect(await cache.saveLiveMessages(
             [message],
             ownerUserID: fixture.ownerUserID,
             subjectID: fixture.question.questionID,

@@ -92,17 +92,10 @@ protocol ThreadChatServicing: ThreadChatViewOnceServicing {
     /// The partner took a message back and this phone heard it in a silent push. The cached
     /// chat shows the message as deleted, with no text, and its files leave this phone.
     func applyRemoteDeletion(ownerUserID: UUID, messageID: UUID) async
-    /// Sets the user's emoji reaction to a message or an answer, or takes it back with nil,
-    /// then reads the messages or the question's days again so this phone has it.
-    /// `threadID` is the chat's thread, which a message always has.
-    func setReaction( // swiftlint:disable:this function_parameter_count
-        ownerUserID: UUID,
-        coupleID: UUID,
-        subjectID: UUID,
-        threadID: UUID?,
-        item: ThreadChatItemID,
-        emoji: String?
-    ) async throws
+    /// Sets the user's emoji reaction to a message or an answer, or takes it back with nil.
+    /// The chat's live feeds bring the change to this phone, so a caller without them reads
+    /// the chat again.
+    func setReaction(on item: ThreadChatItemID, emoji: String?) async throws
     /// Tells the partner's phone this person is typing in the chat, or has stopped.
     func setTyping(coupleID: UUID, subject: ThreadChatSubject, isTyping: Bool) async
     /// Tells the partner's phone this person has the chat on screen, or has left it.
@@ -166,15 +159,7 @@ extension ThreadChatServicing {
         throw ThreadChatServiceError.unavailable
     }
 
-    // swiftlint:disable:next function_parameter_count
-    func setReaction(
-        ownerUserID _: UUID,
-        coupleID _: UUID,
-        subjectID _: UUID,
-        threadID _: UUID?,
-        item _: ThreadChatItemID,
-        emoji _: String?
-    ) throws {
+    func setReaction(on _: ThreadChatItemID, emoji _: String?) throws {
         throw ThreadChatServiceError.unavailable
     }
 
@@ -286,6 +271,7 @@ actor ThreadChatService: ThreadChatServicing {
         threadID: UUID
     ) async throws -> (page: ThreadChatMessagePage, purgeGeneration: Int) {
         let generation = await cache.purgeGeneration()
+        let ticket = await cache.beginFetch()
         let page = try await gateway.loadMessages(threadID: threadID, subjectID: subjectID, before: nil)
         let cached = await cache.messages(ownerUserID: ownerUserID, subjectID: subjectID)
         let pending = await loadPendingMessages(ownerUserID: ownerUserID, coupleID: nil, subjectID: subjectID)
@@ -294,13 +280,11 @@ actor ThreadChatService: ThreadChatServicing {
             cached: cached,
             ownerUserID: ownerUserID
         )
-        // Live results can land while the request is in flight. The cache merge keeps
-        // the ones this read is too old to contain.
-        await cache.mergeMessages(
+        await cache.mergeFetchedMessages(
             ThreadChatMessage.keepingOlderCached(page, remote: remote, cached: cached),
             ownerUserID: ownerUserID,
             subjectID: subjectID,
-            unlessPurgedSince: generation
+            ticket: ticket
         )
         return (page, generation)
     }
@@ -336,9 +320,9 @@ actor ThreadChatService: ThreadChatServicing {
         coupleID: UUID,
         questionID: UUID
     ) async throws -> DailyQuestionChatRoundsRow? {
-        let generation = await cache.purgeGeneration()
+        let ticket = await cache.beginFetch()
         let rounds = try await gateway.loadRounds(coupleID: coupleID, questionID: questionID)
-        await cache.saveRounds(rounds, ownerUserID: ownerUserID, subjectID: questionID, unlessPurgedSince: generation)
+        await cache.saveFetchedRounds(rounds, ownerUserID: ownerUserID, subjectID: questionID, ticket: ticket)
         return rounds
     }
 
@@ -351,7 +335,7 @@ actor ThreadChatService: ThreadChatServicing {
                 let generation = await cache.purgeGeneration()
                 for await rounds in results {
                     guard !Task.isCancelled else { break }
-                    guard await cache.saveRounds(
+                    guard await cache.saveLiveRounds(
                         rounds,
                         ownerUserID: ownerUserID,
                         subjectID: questionID,
@@ -409,7 +393,7 @@ actor ThreadChatService: ThreadChatServicing {
         // waits for this writer. Stop here, and let the cache refuse the save if a
         // purge ran since the subscription started.
         guard !Task.isCancelled else { return false }
-        return await cache.saveMessages(
+        return await cache.saveLiveMessages(
             ThreadChatMessage.keepingOlderCached(page, remote: remote, cached: cached),
             ownerUserID: ownerUserID,
             subjectID: subjectID,
@@ -439,26 +423,9 @@ actor ThreadChatService: ThreadChatServicing {
     }
 
     // A reaction is not queued either. A failure puts the earlier reaction back on screen
-    // and says so, and the live query brings the change to both phones.
-    // swiftlint:disable:next function_parameter_count
-    func setReaction(
-        ownerUserID: UUID,
-        coupleID: UUID,
-        subjectID: UUID,
-        threadID: UUID?,
-        item: ThreadChatItemID,
-        emoji: String?
-    ) async throws {
+    // and says so, and the live queries bring the change to both phones.
+    func setReaction(on item: ThreadChatItemID, emoji: String?) async throws {
         try await gateway.setReaction(on: item, emoji: emoji)
-        switch item {
-        case .message:
-            guard let threadID else { return }
-            _ = try? await refreshNewestMessages(ownerUserID: ownerUserID, subjectID: subjectID, threadID: threadID)
-        case .answer:
-            _ = try? await refreshRounds(ownerUserID: ownerUserID, coupleID: coupleID, questionID: subjectID)
-        case .gameResult:
-            throw ThreadChatServiceError.unavailable
-        }
     }
 
     // Typing and read receipts are live hints, so a failed call is dropped rather than

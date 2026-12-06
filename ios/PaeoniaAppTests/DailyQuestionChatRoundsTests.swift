@@ -208,6 +208,30 @@ struct DailyChatRoundsDecodingTests {
         #expect(rounds.allSatisfy { $0.questionID == questionID && $0.hasSharedRound && $0.prompt == "Prompt" })
     }
 
+    @Test func aRoundsReadThatStartedBeforeALiveResultDoesNotReplaceIt() async throws {
+        let cache = InMemoryThreadChatCache()
+        let user = UUID()
+        let coupleID = UUID()
+        let questionID = UUID()
+        let day = ChatRoundDay(instance: UUID(), date: "2026-03-03", startsAt: "2026-03-03T00:00:00.000Z")
+        let read = try decodedChatRounds(threadID: nil, rounds: [day], coupleID: coupleID, questionID: questionID)
+        let live = try decodedChatRounds(threadID: UUID(), rounds: [day], coupleID: coupleID, questionID: questionID)
+
+        let ticket = await cache.beginFetch()
+        let generation = await cache.purgeGeneration()
+        #expect(await cache.saveLiveRounds(
+            live, ownerUserID: user, subjectID: questionID, unlessPurgedSince: generation
+        ))
+        let saved = await cache.saveFetchedRounds(read, ownerUserID: user, subjectID: questionID, ticket: ticket)
+
+        #expect(!saved)
+        #expect(await cache.rounds(ownerUserID: user, subjectID: questionID) == live)
+        // A read that starts after the live result is newer, so it is kept.
+        let later = await cache.beginFetch()
+        #expect(await cache.saveFetchedRounds(read, ownerUserID: user, subjectID: questionID, ticket: later))
+        #expect(await cache.rounds(ownerUserID: user, subjectID: questionID) == read)
+    }
+
     @Test func theRowSurvivesTheChatCache() async throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("ChatRounds-\(UUID().uuidString)", isDirectory: true)
@@ -222,7 +246,9 @@ struct DailyChatRoundsDecodingTests {
         )
 
         let generation = await cache.purgeGeneration()
-        #expect(await cache.saveRounds(row, ownerUserID: user, subjectID: questionID, unlessPurgedSince: generation))
+        #expect(await cache.saveLiveRounds(
+            row, ownerUserID: user, subjectID: questionID, unlessPurgedSince: generation
+        ))
         let reopened = FileThreadChatCache(directoryURL: directory)
         #expect(await reopened.rounds(ownerUserID: user, subjectID: questionID) == row)
         #expect(await reopened.rounds(ownerUserID: UUID(), subjectID: questionID) == nil)
@@ -230,7 +256,7 @@ struct DailyChatRoundsDecodingTests {
         // A purge that ran after the read stops the save, and clears what was kept.
         await cache.clearAll()
         #expect(await cache.rounds(ownerUserID: user, subjectID: questionID) == nil)
-        let saved = await cache.saveRounds(
+        let saved = await cache.saveLiveRounds(
             row, ownerUserID: user, subjectID: questionID, unlessPurgedSince: generation
         )
         #expect(!saved)

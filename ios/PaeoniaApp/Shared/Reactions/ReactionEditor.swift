@@ -55,8 +55,7 @@ final class ReactionEditor {
         }
     }
 
-    /// Like `toggle`, with the caller sending the change. The question chat reads its messages
-    /// again when the server has taken it.
+    /// Like `toggle`, with the caller sending the change, as the question chat does.
     func toggle(
         _ emoji: String,
         on target: ReactionTarget,

@@ -9,6 +9,7 @@
         private var storedGames: [UUID: [UUID: GameConversationResult]] = [:]
         private var storedTimelines: [UUID: [UUID: GameChatTimeline]] = [:]
         private var generation = 0
+        private var fetchOrder = ThreadChatFetchOrder()
         private var storedReadMarks: [UUID: [UUID: ThreadChatMessageCursor]] = [:]
         private var seenAnswers: [UUID: Set<UUID>] = [:]
 
@@ -98,17 +99,6 @@
 
         func rounds(ownerUserID: UUID, subjectID: UUID) -> DailyQuestionChatRoundsRow? {
             storedRounds[ownerUserID]?[subjectID]
-        }
-
-        func saveRounds(
-            _ rounds: DailyQuestionChatRoundsRow,
-            ownerUserID: UUID,
-            subjectID: UUID,
-            unlessPurgedSince generation: Int
-        ) -> Bool {
-            guard generation == self.generation else { return false }
-            storedRounds[ownerUserID, default: [:]][subjectID] = rounds
-            return true
         }
 
         @discardableResult
@@ -233,6 +223,7 @@
             storedReadMarks = [:]
             seenAnswers = [:]
             generation += 1
+            fetchOrder.purge()
             storedSummaries = [:]
             storedSummaryCursors = [:]
             storedMessages = [:]
@@ -243,33 +234,6 @@
 
         func purgeGeneration() -> Int {
             generation
-        }
-
-        func saveMessages(
-            _ messages: [ThreadChatMessage],
-            ownerUserID: UUID,
-            subjectID: UUID,
-            unlessPurgedSince generation: Int
-        ) -> Bool {
-            guard generation == self.generation else { return false }
-            saveMessages(messages, ownerUserID: ownerUserID, subjectID: subjectID)
-            return true
-        }
-
-        func mergeMessages(
-            _ messages: [ThreadChatMessage],
-            ownerUserID: UUID,
-            subjectID: UUID,
-            unlessPurgedSince generation: Int
-        ) -> Bool {
-            guard generation == self.generation else { return false }
-            let cached = self.messages(ownerUserID: ownerUserID, subjectID: subjectID)
-            saveMessages(
-                ThreadChatMessage.keepingNewerCached(messages, cached: cached),
-                ownerUserID: ownerUserID,
-                subjectID: subjectID
-            )
-            return true
         }
 
         func saveSummaries(
@@ -284,6 +248,63 @@
     }
 
     extension InMemoryThreadChatCache {
+        func saveLiveMessages(
+            _ messages: [ThreadChatMessage],
+            ownerUserID: UUID,
+            subjectID: UUID,
+            unlessPurgedSince generation: Int
+        ) -> Bool {
+            guard generation == self.generation else { return false }
+            fetchOrder.overrideFetches(of: .messages(ownerUserID: ownerUserID, subjectID: subjectID))
+            saveMessages(messages, ownerUserID: ownerUserID, subjectID: subjectID)
+            return true
+        }
+
+        func beginFetch() -> Int {
+            fetchOrder.ticket()
+        }
+
+        func mergeFetchedMessages(
+            _ messages: [ThreadChatMessage],
+            ownerUserID: UUID,
+            subjectID: UUID,
+            ticket: Int
+        ) -> Bool {
+            guard fetchOrder.acceptFetch(ticket, of: .messages(ownerUserID: ownerUserID, subjectID: subjectID))
+            else { return false }
+            let cached = self.messages(ownerUserID: ownerUserID, subjectID: subjectID)
+            saveMessages(
+                ThreadChatMessage.keepingNewerCached(messages, cached: cached),
+                ownerUserID: ownerUserID,
+                subjectID: subjectID
+            )
+            return true
+        }
+
+        func saveLiveRounds(
+            _ rounds: DailyQuestionChatRoundsRow,
+            ownerUserID: UUID,
+            subjectID: UUID,
+            unlessPurgedSince generation: Int
+        ) -> Bool {
+            guard generation == self.generation else { return false }
+            fetchOrder.overrideFetches(of: .rounds(ownerUserID: ownerUserID, subjectID: subjectID))
+            storedRounds[ownerUserID, default: [:]][subjectID] = rounds
+            return true
+        }
+
+        func saveFetchedRounds(
+            _ rounds: DailyQuestionChatRoundsRow,
+            ownerUserID: UUID,
+            subjectID: UUID,
+            ticket: Int
+        ) -> Bool {
+            guard fetchOrder.acceptFetch(ticket, of: .rounds(ownerUserID: ownerUserID, subjectID: subjectID))
+            else { return false }
+            storedRounds[ownerUserID, default: [:]][subjectID] = rounds
+            return true
+        }
+
         @discardableResult
         func updateMessage(
             ownerUserID: UUID,

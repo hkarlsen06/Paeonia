@@ -246,11 +246,10 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
         }
     }
 
-    /// One-shot reads of a thread can be older than live results that landed while
-    /// the request was in flight. The cache holds those newer messages, so a save of
-    /// the read keeps every confirmed cached message that the read lacks and that
-    /// is newer than the read's newest message. Older ones stay dropped, so a message
-    /// the server removed disappears.
+    /// A one-shot read of a thread can be older than a send's confirmation that landed
+    /// while the request was in flight, so a save of the read keeps every confirmed cached
+    /// message that the read lacks and that is newer than the read's newest message. Older
+    /// ones stay dropped, so a message the server removed disappears.
     static func keepingNewerCached(
         _ snapshot: [ThreadChatMessage],
         cached: [ThreadChatMessage]

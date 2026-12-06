@@ -106,11 +106,11 @@ struct SendChatMessageReactionIntent: AppIntent {
         }
         guard try await coupleToActFor() == couple else { throw SiriFailure(.siriAccessSignedOut) }
         try await SiriChats.write {
-            try await ThreadChatServiceFactory.makeDefault().setReaction(
-                ownerUserID: couple.ownerUserID,
-                coupleID: couple.coupleID, subjectID: current.subjectID, threadID: threadID,
-                item: .message(current.id), emoji: emoji)
+            try await ThreadChatServiceFactory.makeDefault().setReaction(on: .message(current.id), emoji: emoji)
         }
+        // Siri has no live feed to bring the reaction, so it reads the chat again.
+        _ = try? await ThreadChatServiceFactory.makeDefault().refreshMessages(
+            ownerUserID: couple.ownerUserID, subjectID: current.subjectID, threadID: threadID)
         guard
             let updated = await SiriChats.snapshot(for: couple).messages.first(where: {
                 $0.id == current.id
