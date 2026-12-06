@@ -122,6 +122,7 @@ private struct CallOverlayHost: ViewModifier {
             .onDockedKeyboardChange { model.keyboardIsUp = $0 }
             .onChange(of: model.callCover, initial: true) { _, cover in model.presence.callCover = cover }
             .onChange(of: model.layer, initial: true) { _, layer in window.show(layer) }
+            .onChange(of: scenePhase) { _, phase in refreshGameTurns(onReturnTo: phase) }
             .onAppear {
                 model.followCalls()
                 starter.overlay = model
@@ -172,6 +173,15 @@ private struct CallOverlayHost: ViewModifier {
                 }
             }
             .onDisappear { center.returnedFromPictureInPicture = nil }
+    }
+
+    /// The call screen says whose turn it is from the games feeds, which run outside the Games tab
+    /// only after a game push in the foreground. A move made while the app was in the background
+    /// pushed while no feed listened.
+    private func refreshGameTurns(onReturnTo phase: ScenePhase) {
+        if phase == .active, model.callLayer != nil {
+            LiveFeedDemand.shared.touch([.gameTurns])
+        }
     }
 
     /// Who sends from the call's screens, once the app knows the person and the couple.
