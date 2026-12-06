@@ -21,6 +21,7 @@ Paeonia is ready for MVP when:
 ## Just before launch
 
 - [ ] Make synced question versions immutable again: remove the three `ponytail:` steps in `backend/convex/catalog.ts`, then add to step 4 of `.agents/skills/paeonia-questions/SKILL.md` that a changed wording or answer kind needs a new `versions/vNNN/` and retires the old version.
+- [ ] Rewrite the first line of `AGENTS.md`. Once 1.0.0 is out, a backend change must keep working with every build still in use, because a breaking one breaks phones nobody can update for them. `user_devices.app_version` shows which builds are still in use, and `scripts/app-status minimum-build` retires one.
 - [ ] `scripts/local-backend` stops copying the hosted data. Seed local backends with the test couple only, so real couples' content never lands on a development machine.
 
 ## App Store Connect
