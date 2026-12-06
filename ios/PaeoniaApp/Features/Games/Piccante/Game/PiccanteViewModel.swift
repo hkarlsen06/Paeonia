@@ -145,13 +145,20 @@ final class PiccanteViewModel {
     }
     func refresh() async {
         guard let userID else { return }
+        let cache = dependencies.piccanteCache
         do {
+            let ensures = state?.game == nil
+            let ticket = await cache.beginFetch()
             let loaded =
-                state?.game == nil
+                ensures
                 ? try await dependencies.piccanteGateway.ensurePiccante()
                 : try await dependencies.piccanteGateway.loadPiccante()
             guard self.userID == userID, loaded.coupleID == participants.coupleID else { return }
-            await dependencies.piccanteCache.saveState(loaded, ownerUserID: userID)
+            if ensures {
+                await cache.saveState(loaded, ownerUserID: userID)
+            } else {
+                await cache.saveFetchedState(loaded, ownerUserID: userID, ticket: ticket)
+            }
             failure = nil
             await reload()
         } catch { failure = PaeoniaFailure(error) }

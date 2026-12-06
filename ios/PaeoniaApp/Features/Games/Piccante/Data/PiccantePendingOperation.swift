@@ -40,9 +40,7 @@ struct PiccantePendingOperationHandler: PendingSyncOperationHandling {
                     })
                 else { throw error }
             }
-            if let state = try? await gateway.loadPiccante() {
-                await cache.saveState(state, ownerUserID: operation.ownerUserID)
-            }
+            _ = try? await cache.fetchState(from: gateway, ownerUserID: operation.ownerUserID)
             await cache.refuse(move, ownerUserID: operation.ownerUserID)
             LocalStoreChanges.post(.games, ownerUserID: operation.ownerUserID)
             return .terminalFailure(error.description)
@@ -53,6 +51,7 @@ struct PiccantePendingOperationHandler: PendingSyncOperationHandling {
         -> PendingSyncOperationSendResult
     {
         await readStateAfterAcceptedMove(operation) {
+            let ticket = await cache.beginFetch()
             var state = try await gateway.loadPiccante()
             if let current = state.game, current.gameNumber > move.gameNumber {
                 let seen = PiccanteMove(
@@ -61,7 +60,7 @@ struct PiccantePendingOperationHandler: PendingSyncOperationHandling {
                 let seenOperation = await MainActor.run { SyncClientOperationFactory.shared.makeOperation() }
                 state = try await gateway.sendPiccante(seen, operation: seenOperation)
             }
-            await cache.saveState(state, ownerUserID: operation.ownerUserID)
+            await cache.saveFetchedState(state, ownerUserID: operation.ownerUserID, ticket: ticket)
             LocalStoreChanges.post(.games, ownerUserID: operation.ownerUserID)
         }
     }

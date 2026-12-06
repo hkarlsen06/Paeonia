@@ -30,8 +30,10 @@ final class PiccanteHubModel: GameHubModel {
         playStyle = await dependencies.cache.document(ownerUserID: userID).overview?.settings?.playStyle ?? .against
     }
     func refresh() async {
-        guard let userID, let loaded = try? await dependencies.piccanteGateway.loadPiccante() else { return }
-        await dependencies.piccanteCache.saveState(loaded, ownerUserID: userID)
+        guard let userID,
+            (try? await dependencies.piccanteCache.fetchState(from: dependencies.piccanteGateway, ownerUserID: userID))
+                != nil
+        else { return }
         await reload()
     }
     func card(_ context: GameHubCardContext, open: @escaping (GamesDestination) -> Void) -> AnyView? {
