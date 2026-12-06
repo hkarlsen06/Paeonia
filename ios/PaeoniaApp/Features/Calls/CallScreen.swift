@@ -316,7 +316,7 @@ struct CallScreen: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: center.backCamera != nil)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: followUp?.isVideoOpen)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: shownTurnChoice)
-        .task(id: session.id) { center.engine.refreshCallContext() }
+        .task(id: session.id) { await center.engine.followCallContext() }
         .task(id: HUDTimer(
             canToggle: canToggleHUD, hidesWhenIdle: hidesHUDWhenIdle, isHidden: isHUDHidden, touches: hudTouches
         )) {

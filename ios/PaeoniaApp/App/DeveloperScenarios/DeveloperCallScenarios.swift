@@ -652,7 +652,8 @@
         }
       }
     }
-    func refreshCallContext() {}
+    // swiftlint:disable:next async_without_await
+    func followCallContext() async {}
     func holdEnded() {}
 
     func dismissEnded() {

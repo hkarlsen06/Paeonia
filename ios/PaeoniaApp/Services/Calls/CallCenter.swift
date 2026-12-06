@@ -74,9 +74,9 @@ protocol CallEngineActions: AnyObject {
     func setBackCameraTorch(_ isOn: Bool)
     /// The partner's time zone for the night check, or nil when it is not known.
     func partnerTimeZone() async -> TimeZone?
-    /// Reads the partner and their time zone again in the background, so a call can start and
-    /// ring without waiting for them.
-    func refreshCallContext()
+    /// Keeps the partner and their time zone current for as long as a call screen shows them.
+    /// Returns when the calling task is cancelled.
+    func followCallContext() async
     /// Clears an ended call's screen now, as when the person swipes the no-answer screen down.
     func dismissEnded()
     /// Hangs up the call this person could rejoin (`CallCenter.callToRejoin`) without rejoining it, so the

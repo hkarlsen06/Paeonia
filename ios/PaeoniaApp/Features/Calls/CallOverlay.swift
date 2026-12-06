@@ -145,7 +145,7 @@ private struct CallOverlayHost: ViewModifier {
                 starter.cancelRequest()
                 model.stopFollowingCalls()
             }
-            .task { center.engine.refreshCallContext() }
+            .task { await center.engine.followCallContext() }
     }
 
     /// Picture in Picture shows where the partner is and what they do there. Its button back to the

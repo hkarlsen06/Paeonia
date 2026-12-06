@@ -209,6 +209,17 @@ extension CallEngine: CallEngineActions {
         return center?.partnerTimeZone
     }
 
+    /// Reads the context now, so a screen shows what is known at once, then follows the server
+    /// until the screen's task is cancelled. The partner's zone goes away when they stop sharing.
+    func followCallContext() async {
+        refreshCallContext()
+        for await zoneID in backend.partnerTimeZoneUpdates() {
+            center?.partnerTimeZone = zoneID.flatMap(TimeZone.init(identifier:))
+        }
+    }
+
+    /// Reads the partner and their time zone again in the background, so a call can start and
+    /// ring without waiting for them.
     func refreshCallContext() {
         Task { _ = await CallPartner.current() }
         guard partnerTimeZoneRefresh == nil else { return }

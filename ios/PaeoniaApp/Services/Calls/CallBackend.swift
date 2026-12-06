@@ -251,6 +251,12 @@ nonisolated struct CallBackend: Sendable {
         return context.partnerTimeZoneID
     }
 
+    /// The partner's time zone now and whenever it, or whether they share it, changes. Nil
+    /// hides it, as when they stop sharing their location.
+    nonisolated func partnerTimeZoneUpdates() -> AsyncStream<String?> {
+        ScreenLiveUpdates.values("calls:get_call_context", as: CallContext.self) { $0.partnerTimeZoneID }
+    }
+
     func liveTicket(callID: UUID) async throws -> WidgetLiveTicket? {
         try await client().mutation(
             "calls:create_call_live_ticket",

@@ -68,7 +68,7 @@ struct CallReadyScreen: View {
         }
         .offset(y: dragOffset)
         .gesture(swipeDown)
-        .task { center.engine.refreshCallContext() }
+        .task { await center.engine.followCallContext() }
         .accessibilityAction(.escape) { close() }
     }
 
