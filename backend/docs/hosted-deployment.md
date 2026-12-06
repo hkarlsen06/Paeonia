@@ -78,6 +78,8 @@ The firewall (`/etc/one-s-guard.nft`) lets only Cloudflare reach ports 80 and 44
 - `https://convex.paeonia.no`: the dashboard, tailnet only.
 - `wss://relay.paeonia.no/canvas` and `https://relay.paeonia.no/map`: the drawing relay and the map proxy, one Cloudflare Worker (`relay/`).
 
+The relay also decides whether the app opens, because it runs apart from one-s. `scripts/app-status` sets two switches in the Worker secret `APP_STATUS`, which the app reads from `https://relay.paeonia.no/status`. `minimum-build <build>` makes older builds show the update screen. `maintenance --en "<text>" --nb "<text>"` shows your text instead of the app, and wins over the update screen. `none`, `off` and `clear` remove the minimum build, the maintenance screen, or both. `show` prints what is live. A deploy leaves the secret alone.
+
 ### PostHog
 
 Usage statistics are in EU project 309819, and `posthog-cli` on this Mac is signed in to it. Run HogQL with `posthog-cli --host https://eu.posthog.com api call execute-sql '{"query":"...","context":"..."}'`. `project-settings-update` and `cdp-functions-partial-update` need `--confirm`, and project updates need `"id":"309819"`. The iOS SDK obeys the project's server switches: it skips the crash handler unless `autocapture_exceptions_opt_in` is on.

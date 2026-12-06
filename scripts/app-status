@@ -1,0 +1,107 @@
+#!/usr/bin/env node
+// Sets what the app obeys even while the backend is down: a minimum build and a maintenance
+// screen. The relay Worker serves both at https://relay.paeonia.no/status from its APP_STATUS secret.
+//
+//   scripts/app-status show                                   print the live status
+//   scripts/app-status minimum-build <build>                  older builds must update, e.g. 20261206.1934
+//   scripts/app-status minimum-build none                     remove the minimum build
+//   scripts/app-status maintenance --en "<text>" --nb "<text>"  show the maintenance screen
+//   scripts/app-status maintenance off                        remove the maintenance screen
+//   scripts/app-status clear                                  open the app: no minimum build, no maintenance
+//
+// A setting reads the live status, changes its own part, checks the result with the Worker's own
+// parser (relay/src/status.ts), writes it with `wrangler secret put`, and waits until /status
+// shows it. The maintenance screen wins over the update screen.
+import { spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { parseStatus } from "../relay/src/status.ts";
+
+const URL_ = "https://relay.paeonia.no/status";
+const TIMEOUT_MS = 60_000;
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+function fail(message) {
+  console.error(`app-status: ${message}`);
+  process.exit(1);
+}
+
+async function liveStatus() {
+  let response;
+  try {
+    response = await fetch(URL_, { cache: "no-store" });
+  } catch (error) {
+    fail(`could not reach ${URL_} (${error.cause?.code ?? error.message}).`);
+  }
+  if (!response.ok) {
+    fail(`${URL_} answered ${response.status}${response.status === 404 ? ", so the relay Worker with /status is not deployed yet" : ""}.`);
+  }
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    fail(`${URL_} did not answer with JSON.`);
+  }
+  return parseStatus(JSON.stringify(body));
+}
+
+// The parser's key order, so a status merged in another order still compares equal.
+function canonical({ minimum_build, maintenance }) {
+  return JSON.stringify({ minimum_build, maintenance: maintenance && { en: maintenance.en, nb: maintenance.nb } });
+}
+
+async function write(next) {
+  const text = JSON.stringify(parseStatus(JSON.stringify(next)));
+  if (text !== canonical(next)) {
+    fail(`that status is not valid: ${JSON.stringify(next)}`);
+  }
+  console.log(text);
+  const put = spawnSync(join(root, "scripts/wrangler"), ["secret", "put", "APP_STATUS"], {
+    cwd: join(root, "relay"),
+    input: text,
+    stdio: ["pipe", "inherit", "inherit"],
+  });
+  if (put.status !== 0) fail("wrangler could not write the secret, so the live status is unchanged.");
+  const deadline = Date.now() + TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(URL_, { cache: "no-store" });
+      if (response.ok && JSON.stringify(parseStatus(JSON.stringify(await response.json()))) === text) {
+        console.log("live.");
+        return;
+      }
+    } catch {
+      // Keep polling until the deadline.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  fail(`the secret is written, but ${URL_} did not show it within ${TIMEOUT_MS / 1000} s. Run scripts/app-status show to check.`);
+}
+
+const [command, ...rest] = process.argv.slice(2);
+
+if (command === "show" && rest.length === 0) {
+  console.log(JSON.stringify(await liveStatus()));
+} else if (command === "clear" && rest.length === 0) {
+  await write({});
+} else if (command === "minimum-build" && rest.length === 1) {
+  const build = rest[0];
+  if (build !== "none" && !/^\d+(\.\d+)*$/.test(build)) fail(`"${build}" is not a build. Use dot-separated numbers such as 20261206.1934, or none.`);
+  const { minimum_build: _, ...others } = await liveStatus();
+  await write(build === "none" ? others : { ...others, minimum_build: build });
+} else if (command === "maintenance" && rest.length === 1 && rest[0] === "off") {
+  const { maintenance: _, ...others } = await liveStatus();
+  await write(others);
+} else if (command === "maintenance" && rest[0]?.startsWith("--")) {
+  let values;
+  try {
+    ({ values } = parseArgs({ args: rest, options: { en: { type: "string" }, nb: { type: "string" } }, strict: true }));
+  } catch (error) {
+    fail(error.message);
+  }
+  if (!values.en?.trim() || !values.nb?.trim()) fail("maintenance needs both --en and --nb, each with text.");
+  await write({ ...(await liveStatus()), maintenance: { en: values.en, nb: values.nb } });
+} else {
+  fail("see the top of scripts/app-status for the commands.");
+}
