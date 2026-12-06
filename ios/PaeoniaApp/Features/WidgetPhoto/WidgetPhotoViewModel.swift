@@ -72,10 +72,14 @@ final class WidgetPhotoViewModel {
     func refresh() async {
         guard let gateway else { return }
         do {
+            let ticket = await cache.beginFetch()
             let fresh = try await gateway.photos()
-            photos = fresh
             loadFailure = nil
-            if let ownerUserID { await cache.save(fresh, ownerUserID: ownerUserID) }
+            if let ownerUserID, await !cache.saveFetched(fresh, ownerUserID: ownerUserID, ticket: ticket) {
+                await readCache()
+            } else {
+                photos = fresh
+            }
         } catch {
             if photos == nil, !error.isCancellation { loadFailure = PaeoniaFailure(error) }
         }

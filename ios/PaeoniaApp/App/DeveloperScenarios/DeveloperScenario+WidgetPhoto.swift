@@ -142,6 +142,11 @@
 
     func photos(ownerUserID: UUID) -> RemoteWidgetPhotos? { stored[ownerUserID] }
     func save(_ photos: RemoteWidgetPhotos, ownerUserID: UUID) { stored[ownerUserID] = photos }
+    func beginFetch() -> Int { 0 }
+    func saveFetched(_ photos: RemoteWidgetPhotos, ownerUserID: UUID, ticket _: Int) -> Bool {
+      stored[ownerUserID] = photos
+      return true
+    }
     func clearAll() { stored = [:] }
   }
 #endif
