@@ -19,12 +19,25 @@ actor LiveAccessGateway: AccessGateway {
     func loadAccessSnapshot() async throws -> RemoteAccessSnapshot {
         let rows: FirstRow<RemoteAccessSnapshot> = try await client.query("access:get_access_snapshot")
 
-        return rows.row ?? RemoteAccessSnapshot(
-            userEntitlement: nil,
-            coupleEntitlement: nil,
-            relationshipState: nil
-        )
+        return rows.row ?? Self.emptySnapshot
     }
+
+    /// The server's snapshot now and whenever it changes, until the consuming
+    /// task is cancelled.
+    nonisolated static func snapshotUpdates() -> AsyncStream<RemoteAccessSnapshot> {
+        ScreenLiveUpdates.values(
+            "access:get_access_snapshot",
+            as: [RemoteAccessSnapshot].self
+        ) { rows in
+            rows.first ?? emptySnapshot
+        }
+    }
+
+    private nonisolated static let emptySnapshot = RemoteAccessSnapshot(
+        userEntitlement: nil,
+        coupleEntitlement: nil,
+        relationshipState: nil
+    )
 
     func markRelationshipEndedNoticeSeen(coupleID: UUID) async throws {
         // The backend keys the update on the signed-in user, so an anonymous

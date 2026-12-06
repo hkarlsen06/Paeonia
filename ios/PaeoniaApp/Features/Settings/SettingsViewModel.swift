@@ -43,6 +43,7 @@ final class SettingsViewModel {
     private let operationProvider: any SyncClientOperationProviding
     private let storeKitService: any PaeoniaStoreKitServicing
     private let loadAccessSnapshot: (@Sendable () async throws -> RemoteAccessSnapshot)?
+    private let accessSnapshotUpdates: (@Sendable () -> AsyncStream<RemoteAccessSnapshot>)?
 
     /// What the switches show. Starts at the server defaults (all on) so nothing
     /// flickers off while the real values load.
@@ -71,6 +72,9 @@ final class SettingsViewModel {
     /// Goes up whenever newer server values arrive: a live update or a save the
     /// server accepted. A one-shot read that started earlier is then ignored.
     private var serverValuesRevision = 0
+    /// Goes up when a live snapshot lands, so a one-shot read that started
+    /// earlier does not overwrite it.
+    private var subscriptionRevision = 0
 
     init(
         preferences: (any NotificationPreferencesProviding)? = NotificationPreferencesServiceFactory.makeDefault(),
@@ -79,7 +83,8 @@ final class SettingsViewModel {
         operationProvider: (any SyncClientOperationProviding)? = nil,
         userID: String? = nil,
         storeKitService: (any PaeoniaStoreKitServicing)? = nil,
-        loadAccessSnapshot: (@Sendable () async throws -> RemoteAccessSnapshot)? = nil
+        loadAccessSnapshot: (@Sendable () async throws -> RemoteAccessSnapshot)? = nil,
+        accessSnapshotUpdates: (@Sendable () -> AsyncStream<RemoteAccessSnapshot>)? = nil
     ) {
         self.preferences = preferences
         self.authorization = authorization
@@ -90,6 +95,14 @@ final class SettingsViewModel {
             ?? (try? LiveAccessGateway(client: PaeoniaConvexClientProvider.shared.client())).map { gateway in
                 { try await gateway.loadAccessSnapshot() }
             }
+        // Injected snapshots are fixtures, so only a live read gets a live feed.
+        if let accessSnapshotUpdates {
+            self.accessSnapshotUpdates = accessSnapshotUpdates
+        } else if loadAccessSnapshot == nil {
+            self.accessSnapshotUpdates = { LiveAccessGateway.snapshotUpdates() }
+        } else {
+            self.accessSnapshotUpdates = nil
+        }
         if let userID {
             self.storeKitService.configure(userID: userID)
         }
@@ -333,9 +346,13 @@ extension SettingsViewModel {
             subscriptionDetailsState = .failed(.other)
             return
         }
+        let revision = subscriptionRevision
         do {
             let snapshot = try await loadAccessSnapshot()
             let hasFreeTrial = await storeKitService.hasActiveFreeTrial()
+            guard revision == subscriptionRevision else {
+                return
+            }
             subscriptionDetailsState = .loaded(
                 SubscriptionDetails(snapshot: snapshot, hasAppStoreFreeTrial: hasFreeTrial)
             )
@@ -344,6 +361,26 @@ extension SettingsViewModel {
                 return
             }
             subscriptionDetailsState = .failed(PaeoniaFailure(error))
+        }
+    }
+
+    /// Follows the server's record while the screen is open, so a partner's plan
+    /// change shows without a reload. Each value re-reads this phone's free trial,
+    /// like the one-shot read does. Runs until the screen's task is cancelled.
+    func observeSubscriptionDetails() async {
+        guard let accessSnapshotUpdates else {
+            return
+        }
+        for await snapshot in accessSnapshotUpdates() {
+            subscriptionRevision += 1
+            let revision = subscriptionRevision
+            let hasFreeTrial = await storeKitService.hasActiveFreeTrial()
+            guard revision == subscriptionRevision else {
+                continue
+            }
+            subscriptionDetailsState = .loaded(
+                SubscriptionDetails(snapshot: snapshot, hasAppStoreFreeTrial: hasFreeTrial)
+            )
         }
     }
 }

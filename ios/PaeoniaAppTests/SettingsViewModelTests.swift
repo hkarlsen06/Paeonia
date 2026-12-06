@@ -118,6 +118,34 @@ struct SettingsViewModelTests {
 
         #expect(viewModel.isEnabled(.messages) == false)
     }
+
+    @Test func subscriptionDetailsFollowLiveSnapshots() async {
+        let (updates, continuation) = AsyncStream.makeStream(of: RemoteAccessSnapshot.self)
+        let viewModel = SettingsViewModel(
+            preferences: SettingsFakeNotificationPreferences(),
+            authorization: SettingsFakePushAuthorization(),
+            storeKitService: DeveloperScenarioStoreKitService(),
+            loadAccessSnapshot: { DeveloperScenarioFixture.subscriptionSnapshot },
+            accessSnapshotUpdates: { updates }
+        )
+        let observing = Task { await viewModel.observeSubscriptionDetails() }
+
+        continuation.yield(DeveloperScenarioFixture.subscriptionSnapshot)
+        await waitUntil { viewModel.subscriptionDetailsState == .loaded(Self.activeDetails) }
+        #expect(viewModel.subscriptionDetailsState == .loaded(Self.activeDetails))
+
+        // The partner cancels, so the same open screen shows no subscription.
+        continuation.yield(RemoteAccessSnapshot(userEntitlement: nil, coupleEntitlement: nil, relationshipState: nil))
+        await waitUntil { viewModel.subscriptionDetailsState != .loaded(Self.activeDetails) }
+        guard case let .loaded(details) = viewModel.subscriptionDetailsState else {
+            Issue.record("Expected loaded details")
+            return
+        }
+        #expect(details.status == .none)
+        observing.cancel()
+    }
+
+    private static let activeDetails = SubscriptionDetails(snapshot: DeveloperScenarioFixture.subscriptionSnapshot)
 }
 
 @MainActor

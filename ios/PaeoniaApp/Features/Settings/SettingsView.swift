@@ -191,6 +191,11 @@ struct SettingsView: View {
             }
             await viewModel.loadSubscriptionDetails()
         }
+        // This view stays alive under the screens pushed on it, so a partner's plan
+        // change reaches the Subscription row and the Subscription screen.
+        .task {
+            await viewModel.observeSubscriptionDetails()
+        }
         // The notices come from screens pushed on top of this one, but this view
         // owns the view model and stays alive underneath them, so the banner keeps
         // working from here.
