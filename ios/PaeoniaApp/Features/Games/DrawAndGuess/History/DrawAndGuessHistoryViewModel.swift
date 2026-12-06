@@ -218,17 +218,34 @@ final class DrawAndGuessHistoryViewModel {
                 limit: pageSize
             )
             guard !Task.isCancelled, currentUserID == userID else { return }
-            var fresh = listing(filter)
-            fresh.refresh(with: page, pageSize: pageSize)
-            listings[filter] = fresh
-            if filter == .all {
-                await dependencies.cache.saveHistoryFirstPage(page, ownerUserID: userID)
-            }
+            await apply(firstPage: page, filter: filter, userID: userID)
         } catch {
             guard !error.isCancellation, currentUserID == userID else { return }
             // A failed read keeps the list that is on screen. Only a screen with
             // nothing to show says the read failed.
             listings[filter, default: DrawAndGuessHistoryListing()].failure = PaeoniaFailure(error)
+        }
+    }
+
+    private func apply(firstPage page: RemoteDrawAndGuessHistoryPage, filter: Filter, userID: UUID) async {
+        var fresh = listing(filter)
+        fresh.refresh(with: page, pageSize: pageSize)
+        listings[filter] = fresh
+        if filter == .all {
+            await dependencies.cache.saveHistoryFirstPage(page, ownerUserID: userID)
+        }
+    }
+
+    /// Keeps the selected filter's first page current while the screen is open, so a
+    /// round the partner just finished appears. Older pages stay as they were
+    /// fetched. Runs until the screen's task is cancelled.
+    func observe() async {
+        guard let userID = currentUserID else { return }
+        let filter = filter
+        let updates = dependencies.gateway.liveDrawAndGuessHistory(starredOnly: filter == .starred, limit: pageSize)
+        for await page in updates {
+            guard !Task.isCancelled, currentUserID == userID else { return }
+            await apply(firstPage: page, filter: filter, userID: userID)
         }
     }
 

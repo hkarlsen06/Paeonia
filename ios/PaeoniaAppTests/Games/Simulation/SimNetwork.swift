@@ -302,6 +302,10 @@ final class SimGateway: DrawAndGuessGateway, @unchecked Sendable {
     func loadDrawAndGuessRecords() throws -> RemoteDrawAndGuessRecords {
         throw URLError(.notConnectedToInternet)
     }
+
+    func liveDrawAndGuessHistory(starredOnly _: Bool, limit _: Int) -> AsyncStream<RemoteDrawAndGuessHistoryPage> {
+        AsyncStream { $0.finish() }
+    }
 }
 
 /// Drawing uploads and downloads through the phone's network.

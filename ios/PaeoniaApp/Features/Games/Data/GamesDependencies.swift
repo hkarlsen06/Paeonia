@@ -204,6 +204,10 @@ nonisolated extension UnavailableGamesGateway: DrawAndGuessGateway {
     func loadDrawAndGuessRecords() async throws -> RemoteDrawAndGuessRecords {
         throw Unavailable()
     }
+
+    func liveDrawAndGuessHistory(starredOnly _: Bool, limit _: Int) -> AsyncStream<RemoteDrawAndGuessHistoryPage> {
+        AsyncStream { $0.finish() }
+    }
 }
 
 nonisolated struct UnavailableGameDrawingTransfer: GameDrawingTransferring {

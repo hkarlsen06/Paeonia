@@ -42,6 +42,7 @@ final class ScriptedGamesGateway: DrawAndGuessGateway, @unchecked Sendable {
         var historyRequests: [HistoryRequest] = []
         var recordsToLoad: RemoteDrawAndGuessRecords?
         var starredRoundIDs: Set<UUID> = []
+        var liveHistory: AsyncStream<RemoteDrawAndGuessHistoryPage>.Continuation?
     }
 
     private let lock = NSLock()
@@ -261,6 +262,17 @@ final class ScriptedGamesGateway: DrawAndGuessGateway, @unchecked Sendable {
     func loadDrawAndGuessHistoryRound(roundID: UUID) throws -> RemoteDrawAndGuessHistoryRound? {
         try begin("historyRound")
         return read(\.historyRounds).first { $0.id == roundID }
+    }
+
+    /// The live first page. A test pushes pages with `emitLiveHistory`.
+    func liveDrawAndGuessHistory(starredOnly _: Bool, limit _: Int) -> AsyncStream<RemoteDrawAndGuessHistoryPage> {
+        let (stream, continuation) = AsyncStream.makeStream(of: RemoteDrawAndGuessHistoryPage.self)
+        write { $0.liveHistory = continuation }
+        return stream
+    }
+
+    func emitLiveHistory(_ page: RemoteDrawAndGuessHistoryPage) {
+        read(\.liveHistory)?.yield(page)
     }
 
     func loadDrawAndGuessRecords() throws -> RemoteDrawAndGuessRecords {

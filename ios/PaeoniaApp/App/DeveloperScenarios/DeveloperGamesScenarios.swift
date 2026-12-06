@@ -446,5 +446,9 @@
     func loadDrawAndGuessRecords() throws -> RemoteDrawAndGuessRecords {
       historyIsEmpty ? DeveloperGamesFixture.emptyRecords : DeveloperGamesFixture.records
     }
+
+    func liveDrawAndGuessHistory(starredOnly _: Bool, limit _: Int) -> AsyncStream<RemoteDrawAndGuessHistoryPage> {
+      AsyncStream { $0.finish() }
+    }
   }
 #endif

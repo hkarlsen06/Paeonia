@@ -42,6 +42,7 @@ struct DrawAndGuessHistoryScreen: View {
         .preferredColorScheme(.dark)
         // Runs again when the filter changes, and when the screen comes back from a drawing.
         .task(id: viewModel.filter) { await viewModel.refresh() }
+        .task(id: viewModel.filter) { await viewModel.observe() }
         .accessibilityIdentifier("draw.history")
     }
 

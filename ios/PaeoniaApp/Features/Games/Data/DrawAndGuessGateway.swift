@@ -46,6 +46,9 @@ nonisolated protocol DrawAndGuessGateway: GamesGateway {
     /// couple has no such finished round.
     func loadDrawAndGuessHistoryRound(roundID: UUID) async throws -> RemoteDrawAndGuessHistoryRound?
     func loadDrawAndGuessRecords() async throws -> RemoteDrawAndGuessRecords
+    /// The first page of `loadDrawAndGuessHistory`, now and whenever it changes,
+    /// until the consuming task is cancelled.
+    func liveDrawAndGuessHistory(starredOnly: Bool, limit: Int) -> AsyncStream<RemoteDrawAndGuessHistoryPage>
 }
 
 nonisolated extension LiveGamesGateway: DrawAndGuessGateway {
@@ -135,6 +138,14 @@ nonisolated extension LiveGamesGateway: DrawAndGuessGateway {
 
     func loadDrawAndGuessRecords() async throws -> RemoteDrawAndGuessRecords {
         try await client.query("drawAndGuess:get_draw_and_guess_records")
+    }
+
+    func liveDrawAndGuessHistory(starredOnly: Bool, limit: Int) -> AsyncStream<RemoteDrawAndGuessHistoryPage> {
+        ScreenLiveUpdates.values(
+            "drawAndGuess:get_draw_and_guess_history",
+            args: ["p_starred_only": starredOnly, "p_limit": Double(limit)],
+            as: RemoteDrawAndGuessHistoryPage.self
+        ) { $0 }
     }
 }
 

@@ -159,6 +159,10 @@ final class CorpseSimGateway: DrawAndGuessGateway, ExquisiteCorpseGateway, @unch
 
     func loadDrawAndGuessRecords() async throws -> RemoteDrawAndGuessRecords { throw Unused() }
 
+    func liveDrawAndGuessHistory(starredOnly _: Bool, limit _: Int) -> AsyncStream<RemoteDrawAndGuessHistoryPage> {
+        AsyncStream { $0.finish() }
+    }
+
     // swiftlint:enable async_without_await
 
     struct Unused: Error {}

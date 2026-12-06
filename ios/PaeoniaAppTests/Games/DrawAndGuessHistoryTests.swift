@@ -119,6 +119,23 @@ struct DrawAndGuessHistoryTests {
         #expect(listing.rounds.map(\.roundNumber) == [12, 11, 10, 9, 8, 7])
     }
 
+    @Test func aRoundThePartnerJustFinishedJoinsTheOpenList() async {
+        let history = makeHistory(pageSize: 5, rounds: rounds.filter { $0.roundNumber < 12 })
+        await history.refresh()
+        #expect(history.visibleRounds.map(\.roundNumber) == [11, 10, 9, 8, 7])
+
+        let observing = Task { await history.observe() }
+        let page = DeveloperGamesFixture.historyPage(starredOnly: false, before: nil, limit: 5)
+        // The stream opens when the task starts, so push until the screen has it.
+        for _ in 0..<200 where history.visibleRounds.first?.roundNumber != 12 {
+            environment.gateway.emitLiveHistory(page)
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        observing.cancel()
+
+        #expect(history.visibleRounds.map(\.roundNumber) == [12, 11, 10, 9, 8])
+    }
+
     // MARK: Filters and stars
 
     @Test func theStarredFilterShowsOnlyMyStars() async {
