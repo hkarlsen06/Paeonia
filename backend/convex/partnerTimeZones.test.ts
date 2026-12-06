@@ -16,6 +16,7 @@ const MAY_READ_TIME_ZONE: Record<string, string> = {
   "./talk.ts": "the person's own clock for a plan they make",
   "./questionTime.ts": "when the person's own question time is due",
   "./dateReminders.ts": "the person's own reminder day",
+  "./lib/reminderTimes.ts": "when the person's own daily reminders are next due",
   "./recap.ts": "the person's own recap week",
   "./streaks.ts": "streak deadlines that nobody sees",
   "./lib/together.ts": "which days count as together, never the zone itself",

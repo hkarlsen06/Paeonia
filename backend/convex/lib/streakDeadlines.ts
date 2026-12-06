@@ -42,6 +42,36 @@ export function eveningReminderAt(deadline: string, timeZone: string): string {
   return new Date(zonedLocalToUtcMs(addDaysToDate(date, -1), timeZone, EVENING_REMINDER_HOUR)).toISOString();
 }
 
+/** A late run still sends the evening reminder up to this long after `eveningReminderAt`. */
+export const EVENING_REMINDER_WINDOW_HOURS = 1;
+
+/**
+ * When the streak's next evening reminder is due: the earliest active partner's
+ * `eveningReminderAt` for its deadline whose window is not over at `now`, or the first one after
+ * `now` once a run has handled `now`. Undefined for a broken streak, a streak without a deadline,
+ * and once every partner's evening before the deadline has passed.
+ */
+export async function nextEveningReminderAt(
+  ctx: ReaderCtx,
+  state: Pick<Doc<"streak_states">, "couple_id" | "next_activity_deadline_at" | "restorable_count">,
+  now: string,
+  handled = false,
+): Promise<string | undefined> {
+  const deadline = state.next_activity_deadline_at;
+  if (state.restorable_count !== 0 || deadline === undefined) return undefined;
+  const members = await ctx.db
+    .query("couple_members")
+    .withIndex("by_couple_id_status", (q) => q.eq("couple_id", state.couple_id).eq("status", "active"))
+    .collect();
+  let next: string | undefined;
+  for (const member of members) {
+    const at = eveningReminderAt(deadline, await resolveMemberStreakTimeZone(ctx, member.user_id));
+    const over = handled ? at : addHours(at, EVENING_REMINDER_WINDOW_HOURS);
+    if (over > now && (next === undefined || at < next)) next = at;
+  }
+  return next;
+}
+
 /** True when the last-hour streak reminder may reach someone in `timeZone` at `now`. */
 export function lastHourReminderAllowed(now: string, timeZone: string): boolean {
   return new Date(localWallClockMs(Date.parse(now), timeZone)).getUTCHours() >= LAST_HOUR_REMINDER_EARLIEST_HOUR;

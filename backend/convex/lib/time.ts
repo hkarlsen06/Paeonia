@@ -154,6 +154,19 @@ export function localTimeWindow(
   return startMs <= nowMs && nowMs < startMs + windowMinutes * 60_000 ? { localDate } : null;
 }
 
+/**
+ * When the next `localTimeWindow` starts that a run at `nowMs` or later can still see: today's
+ * start while its window is not over at `nowMs`, else tomorrow's. With `windowMinutes` 0 it is the
+ * first start after `nowMs`. Each start follows `zonedLocalToUtcMs`, so it keeps the local time
+ * across a clock change.
+ */
+export function nextLocalTimeWindowStart(nowMs: number, timeZone: string, minutes: number, windowMinutes: number): number {
+  const start = (localDate: string) => zonedLocalToUtcMs(localDate, timeZone, Math.floor(minutes / 60), minutes % 60);
+  const today = localDateOf(nowMs, timeZone);
+  const todays = start(today);
+  return todays + windowMinutes * 60_000 > nowMs ? todays : start(addDaysToDate(today, 1));
+}
+
 /** UTC instant of local midnight at the start of `localDate` in the zone. */
 export function startOfLocalDay(localDate: string, timeZone: string): string {
   return new Date(zonedLocalToUtcMs(localDate, timeZone)).toISOString();

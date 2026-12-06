@@ -18,6 +18,7 @@ import { newUuid, optionalUuidArg, uuidArg } from "./lib/ids";
 import { stopGameActivities } from "./lib/liveActivities";
 import { sha256Hex } from "./lib/crypto";
 import { isValidQuestionTimeMinutes } from "./lib/questionTime";
+import { scheduleDailyReminders } from "./lib/reminderTimes";
 import { lettersEnabled } from "./lib/letters";
 import { literals } from "./lib/validators";
 import { findProfile, profileRow, profileSummaryRow, updateProfile } from "./lib/profiles";
@@ -373,6 +374,7 @@ export const set_notification_preference = mutation({
     const row = await findNotificationPreferences(ctx, userId);
     if (!row) return fail("P0002", "notification preferences were not found");
     await ctx.db.patch(row._id, withTouch(row, { [column]: args.p_enabled }));
+    if (column === "date_reminders_enabled") await scheduleDailyReminders(ctx, userId, nowIso());
     if (column === "games_enabled" && !args.p_enabled) await stopGameActivities(ctx, userId);
     return notificationPreferencesRow((await findNotificationPreferences(ctx, userId))!);
   },
@@ -414,6 +416,7 @@ export const set_question_time_reminder = mutation({
       row._id,
       withTouch(row, { question_time_enabled: args.p_enabled, question_time_minutes: args.p_minutes }),
     );
+    await scheduleDailyReminders(ctx, userId, nowIso());
     return notificationPreferencesRow((await findNotificationPreferences(ctx, userId))!);
   },
 });

@@ -17,6 +17,7 @@ import { findActiveReviewAccessCode, redeemReviewAccess, REVIEW_DEMO_FIRST_DAY_G
 import { userHasDirectEntitlement } from "./lib/entitlements";
 import { createRelationshipSyncEvent } from "./lib/syncEvents";
 import { consumeRateLimit, rateLimiter } from "./lib/rateLimits";
+import { scheduleDailyReminders } from "./lib/reminderTimes";
 import { addDaysToInstant, nowIso } from "./lib/time";
 import { signMediaUrl } from "./lib/mediaLinks";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
@@ -391,6 +392,7 @@ async function pairAsNewCouple(
     });
   }
   await markInviteAccepted(ctx, invite, joinerUserId, coupleId);
+  for (const memberId of [invite.created_by_user_id, joinerUserId]) await scheduleDailyReminders(ctx, memberId, now);
   await materializeFirstDayDrafts(ctx, { coupleId, creatorUserId: invite.created_by_user_id, partnerUserId: joinerUserId });
   for (const memberId of [invite.created_by_user_id, joinerUserId]) {
     await createRelationshipSyncEvent(ctx, {

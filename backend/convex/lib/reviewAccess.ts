@@ -14,6 +14,7 @@ import { deleteCoupleRecords } from "./relationshipRecords";
 import { updateProfile } from "./profiles";
 import { createRelationshipSyncEvent } from "./syncEvents";
 import { deleteStorekitTransaction } from "./storekit";
+import { scheduleDailyReminders } from "./reminderTimes";
 import { addDaysToDate, addDaysToInstant, nowIso } from "./time";
 
 const DEMO_START_DAYS_AGO = 180;
@@ -191,6 +192,7 @@ export async function redeemReviewAccess(
     joined_at: now,
     updated_at: now,
   });
+  for (const memberId of [partnerId, reviewerUserId]) await scheduleDailyReminders(ctx, memberId, now);
 
   // A partner pin in central Oslo so the map has something to show.
   await assertNoPendingAccountDeletion(ctx, partnerId);

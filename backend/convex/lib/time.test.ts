@@ -5,6 +5,7 @@ import {
   isValidTimeZone,
   localDateOf,
   localMidnightAfter,
+  nextLocalTimeWindowStart,
   startOfLocalDay,
   zonedLocalToUtcMs,
 } from "./time";
@@ -52,6 +53,21 @@ describe("Europe/Oslo daylight saving", () => {
     expect(new Date(zonedLocalToUtcMs("2026-03-29", "Europe/Oslo", 2, 30)).toISOString()).toBe(
       "2026-03-29T01:30:00.000Z",
     );
+  });
+
+  test("the next reminder window keeps its local time across the clock change", () => {
+    const next = (now: string, minutes: number, windowMinutes: number) =>
+      new Date(nextLocalTimeWindowStart(Date.parse(now), "Europe/Oslo", minutes, windowMinutes)).toISOString();
+    // 20:00 CEST is 18:00Z. Inside its window it is still today's, unless the window is already handled.
+    expect(next("2026-10-24T17:00:00.000Z", 20 * 60, 15)).toBe("2026-10-24T18:00:00.000Z");
+    expect(next("2026-10-24T18:10:00.000Z", 20 * 60, 15)).toBe("2026-10-24T18:00:00.000Z");
+    expect(next("2026-10-24T18:15:00.000Z", 20 * 60, 15)).toBe("2026-10-25T19:00:00.000Z");
+    // Handled at 18:00Z, the next one is 20:00 CET after the 25-hour day.
+    expect(next("2026-10-24T18:00:00.000Z", 20 * 60, 0)).toBe("2026-10-25T19:00:00.000Z");
+    // Spring forward: after 20:00 CET (19:00Z) comes 20:00 CEST (18:00Z), 23 hours later.
+    expect(next("2026-03-28T19:00:00.000Z", 20 * 60, 0)).toBe("2026-03-29T18:00:00.000Z");
+    // 02:30 is skipped on 2026-03-29, so that day's window starts at 03:30 CEST.
+    expect(next("2026-03-28T12:00:00.000Z", 2 * 60 + 30, 15)).toBe("2026-03-29T01:30:00.000Z");
   });
 
   test("an ambiguous fall-back time resolves to standard time", () => {

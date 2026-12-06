@@ -3,6 +3,8 @@ import { findCurrentCouple, findRelationshipPairId, hasRelationshipBlock } from 
 import { getByUuid, type ReaderCtx, type WriterCtx, withUpdatedAt } from "./db";
 import { nameForViewer } from "./partnerNames";
 import { createRelationshipSyncEvent } from "./syncEvents";
+import { scheduleDailyReminders } from "./reminderTimes";
+import { scheduleEveningReminder } from "./streaks";
 import { nowIso } from "./time";
 
 /**
@@ -140,7 +142,9 @@ export async function reopenCouple(ctx: WriterCtx, couple: Doc<"couples">, initi
       member_status: "active",
       local_purge_scope: { relationship: "refresh", relationship_content: "refresh", entitlement: "refresh" },
     });
+    await scheduleDailyReminders(ctx, member.user_id, now);
   }
+  await scheduleEveningReminder(ctx, couple.id, now);
 }
 
 /** This person's pending invites that someone asked through, newest request first. */

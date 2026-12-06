@@ -1513,8 +1513,14 @@ export default defineSchema({
     question_time_minutes: v.number(),
     // Letter pushes. Missing reads as on, so rows from before letters existed need no rewrite.
     letters_enabled: v.optional(v.boolean()),
+    // When the question time and date reminder windows next start, so their crons read only the
+    // people who are due. Unset while the reminder is off or the person has no couple. See lib/reminderTimes.ts.
+    question_time_due_at: optTs,
+    date_reminders_due_at: optTs,
   })
-    .index("by_user_id", ["user_id"]),
+    .index("by_user_id", ["user_id"])
+    .index("by_question_time_due_at", ["question_time_due_at"])
+    .index("by_date_reminders_due_at", ["date_reminders_due_at"]),
 
   // FK: couple_id -> couples cascade
   pairing_invites: defineTable({
@@ -1855,9 +1861,13 @@ export default defineSchema({
     last_restore_transaction_id: optString,
     // The deadline the couple's last free freeze covered. A new freeze is ready FREEZE_COOLDOWN_DAYS later.
     freeze_used_at: optTs,
+    // When the next partner's evening reminder for this deadline is due (`nextEveningReminderAt`),
+    // so the evening cron reads only those streaks. Every write of the row keeps it in step.
+    evening_reminder_at: optTs,
   })
     .index("by_couple_id", ["couple_id"])
-    .index("by_next_activity_deadline_at", ["next_activity_deadline_at"]),
+    .index("by_next_activity_deadline_at", ["next_activity_deadline_at"])
+    .index("by_evening_reminder_at", ["evening_reminder_at"]),
 
   // apple_product_id is unique.
   subscription_products: defineTable({

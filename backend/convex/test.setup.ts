@@ -8,6 +8,8 @@ import { api, internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import { ensureCurrentUser } from "./lib/auth";
+import { scheduleDailyReminders } from "./lib/reminderTimes";
+import { refreshStreakAfterDeviceTimeZoneChange, refreshStreakAfterProfileTimeZoneChange } from "./lib/streaks";
 import { newUuid } from "./lib/ids";
 import { LIMITS, rateLimiter, type RateLimitName } from "./lib/rateLimits";
 import { nowIso } from "./lib/time";
@@ -82,6 +84,7 @@ export async function setTimeZone(t: TestConvex, userId: string, timeZone: strin
       .unique();
     if (!profile) throw new Error("profile missing");
     await ctx.db.patch(profile._id, { time_zone_id: timeZone, time_zone_updated_at: nowIso() });
+    await refreshStreakAfterProfileTimeZoneChange(ctx, userId, profile.time_zone_id, timeZone);
   });
 }
 
@@ -108,7 +111,9 @@ export async function addDevice(
       created_at: now,
       updated_at: now,
     });
-    return (await ctx.db.get(id))!;
+    const device = (await ctx.db.get(id))!;
+    await refreshStreakAfterDeviceTimeZoneChange(ctx, userId, device);
+    return device;
   });
 }
 
@@ -178,6 +183,7 @@ export async function createCouple(
         updated_at: now,
       });
     }
+    for (const user of [first, second]) await scheduleDailyReminders(ctx, user.userId, now);
   });
   if (options.entitled !== false) {
     await grantLifetime(t, first.userId);

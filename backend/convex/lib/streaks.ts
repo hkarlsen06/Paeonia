@@ -1,3 +1,4 @@
+import type { WithoutSystemFields } from "convex/server";
 import type { Doc } from "../_generated/dataModel";
 import { getCurrentEntitledCoupleId, listActiveMembers } from "./access";
 import { findCoupleDayAt, getOrCreateCoupleDayAt } from "./coupleDays";
@@ -22,8 +23,10 @@ import {
   frozenDeadlineAt,
   getCoupleDayStreakQualifiedAt,
   MIN_PROTECTED_STREAK,
+  nextEveningReminderAt,
   resolveNextActivityDeadlineAt,
 } from "./streakDeadlines";
+import { scheduleDailyReminders } from "./reminderTimes";
 import { addDaysToDate, nowIso, zonedLocalToUtcMs } from "./time";
 import {
   dayEnd,
@@ -60,6 +63,41 @@ async function getStreakState(ctx: ReaderCtx, coupleId: string): Promise<Doc<"st
     .query("streak_states")
     .withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId))
     .unique();
+}
+
+type StreakFields = Omit<WithoutSystemFields<Doc<"streak_states">>, "couple_id" | "updated_at" | "evening_reminder_at">;
+
+/**
+ * Every write of a streak row goes through `insertStreak` or `patchStreak`, so the row's
+ * `evening_reminder_at` follows the deadline it is about.
+ */
+async function insertStreak(ctx: WriterCtx, coupleId: string, fields: StreakFields): Promise<void> {
+  const row = { couple_id: coupleId, ...fields };
+  await ctx.db.insert("streak_states", {
+    ...withUpdatedAt(row),
+    evening_reminder_at: await nextEveningReminderAt(ctx, row, nowIso()),
+  });
+}
+
+async function patchStreak(ctx: WriterCtx, state: Doc<"streak_states">, change: Partial<StreakFields>): Promise<void> {
+  const next = { ...state, ...change };
+  const reminderMoved =
+    next.next_activity_deadline_at !== state.next_activity_deadline_at || next.restorable_count !== state.restorable_count;
+  await ctx.db.patch(
+    state._id,
+    withUpdatedAt(reminderMoved ? { ...change, evening_reminder_at: await nextEveningReminderAt(ctx, next, nowIso()) } : change),
+  );
+}
+
+/**
+ * Stores when the couple's next evening streak reminder is due, for a change the row does not
+ * show: a partner's zone moved, or a run handled the reminders due at `now` (`handled`).
+ */
+export async function scheduleEveningReminder(ctx: WriterCtx, coupleId: string, now = nowIso(), handled = false): Promise<void> {
+  const state = await getStreakState(ctx, coupleId);
+  if (!state) return;
+  const at = await nextEveningReminderAt(ctx, state, now, handled);
+  if (at !== state.evening_reminder_at) await ctx.db.patch(state._id, { evening_reminder_at: at });
 }
 
 /**
@@ -320,14 +358,12 @@ export async function applyCoupleActivity(
   );
 
   if (!existing) {
-    await ctx.db.insert("streak_states", {
-      couple_id: coupleId,
+    await insertStreak(ctx, coupleId, {
       current_count: 1,
       longest_count: 1,
       last_qualified_date: coupleDay.local_date,
       last_qualified_couple_day_id: coupleDay.id,
       next_activity_deadline_at: resolvedDeadline,
-      updated_at: nowIso(),
       restorable_count: 0,
     });
     return eventId;
@@ -348,7 +384,7 @@ export async function applyCoupleActivity(
       : (existing.next_activity_deadline_at ?? null);
 
   if (coupleDay.id === existing.last_qualified_couple_day_id) {
-    await ctx.db.patch(existing._id, withUpdatedAt({ next_activity_deadline_at: resolvedDeadline }));
+    await patchStreak(ctx, existing, { next_activity_deadline_at: resolvedDeadline });
     return eventId;
   }
 
@@ -360,10 +396,10 @@ export async function applyCoupleActivity(
   // After a move west, the rest of a date is a couple day of its own (`coupleDayAt`). The streak
   // counts dates, so that day takes over as the last one without adding to the count.
   if (coupleDay.local_date === existing.last_qualified_date) {
-    await ctx.db.patch(existing._id, withUpdatedAt({
+    await patchStreak(ctx, existing, {
       last_qualified_couple_day_id: coupleDay.id,
       next_activity_deadline_at: resolvedDeadline,
-    }));
+    });
     return eventId;
   }
 
@@ -425,19 +461,16 @@ export async function applyCoupleActivity(
     }
   }
 
-  await ctx.db.patch(
-    existing._id,
-    withUpdatedAt({
-      current_count: nextCurrentCount,
-      longest_count: Math.max(existing.longest_count, nextCurrentCount),
-      last_qualified_date: coupleDay.local_date,
-      last_qualified_couple_day_id: coupleDay.id,
-      next_activity_deadline_at: resolvedDeadline,
-      ...nextOffer,
-      saved_on: savedOn,
-      freeze_used_at: freezeUsedAt,
-    }),
-  );
+  await patchStreak(ctx, existing, {
+    current_count: nextCurrentCount,
+    longest_count: Math.max(existing.longest_count, nextCurrentCount),
+    last_qualified_date: coupleDay.local_date,
+    last_qualified_couple_day_id: coupleDay.id,
+    next_activity_deadline_at: resolvedDeadline,
+    ...nextOffer,
+    saved_on: savedOn,
+    freeze_used_at: freezeUsedAt,
+  });
   return eventId;
 }
 
@@ -536,7 +569,7 @@ async function refreshLiveDeadline(ctx: WriterCtx, coupleId: string) {
   const days = await togetherDaysAfter(ctx, coupleId, state?.last_qualified_date);
   const live = await liveStreakDeadline(ctx, coupleId, state, days);
   if (state && live.deadline !== null && state.next_activity_deadline_at !== live.deadline) {
-    await ctx.db.patch(state._id, withUpdatedAt({ next_activity_deadline_at: live.deadline }));
+    await patchStreak(ctx, state, { next_activity_deadline_at: live.deadline });
     return { state: { ...state, next_activity_deadline_at: live.deadline }, live };
   }
   return { state, live };
@@ -559,7 +592,7 @@ export async function streakReminderDay(
   if (days === null) return { moved: false, day };
   const live = await liveStreakDeadline(ctx, state.couple_id, state, days);
   if (live.deadline !== null && live.deadline !== state.next_activity_deadline_at) {
-    await ctx.db.patch(state._id, withUpdatedAt({ next_activity_deadline_at: live.deadline }));
+    await patchStreak(ctx, state, { next_activity_deadline_at: live.deadline });
     return { moved: true, day };
   }
   const index = live.frozen ? 1 : 0;
@@ -620,7 +653,7 @@ export async function detectStreakBreak(ctx: WriterCtx, coupleId: string): Promi
   const { state, live } = await refreshLiveDeadline(ctx, coupleId);
   const change = await streakBreakChange(ctx, coupleId, state, live.deadline, nowIso(), live.rests);
   if (state && change) {
-    await ctx.db.patch(state._id, withUpdatedAt(change));
+    await patchStreak(ctx, state, change);
     // A freeze keeps the count. A break shows 0 on both Lock Screens, and no one acted to cause it.
     if (change.current_count === 0 || change.restorable_count !== undefined) {
       for (const member of await listActiveMembers(ctx, coupleId)) {
@@ -832,9 +865,7 @@ export async function refreshStreakAfterDeviceTimeZoneChange(
   ) {
     return;
   }
-  for (const coupleId of await activeCoupleIdsForUser(ctx, userId)) {
-    await detectStreakBreak(ctx, coupleId);
-  }
+  await refreshAfterTimeZoneChange(ctx, userId);
 }
 
 /**
@@ -850,9 +881,19 @@ export async function refreshStreakAfterProfileTimeZoneChange(
   if ((beforeTimeZoneId ?? null) === (afterTimeZoneId ?? null)) {
     return;
   }
+  await refreshAfterTimeZoneChange(ctx, userId);
+}
+
+/**
+ * The member's zone (`resolveMemberStreakTimeZone`) may have moved. It sets their streak
+ * deadlines, their evening streak reminders and their daily reminders.
+ */
+async function refreshAfterTimeZoneChange(ctx: WriterCtx, userId: string): Promise<void> {
   for (const coupleId of await activeCoupleIdsForUser(ctx, userId)) {
     await detectStreakBreak(ctx, coupleId);
+    await scheduleEveningReminder(ctx, coupleId);
   }
+  await scheduleDailyReminders(ctx, userId, nowIso());
 }
 
 export type StreakRestoreResult =
@@ -930,17 +971,14 @@ export async function applyStreakRestore(
     };
   }
 
-  await ctx.db.patch(
-    state._id,
-    withUpdatedAt({
-      current_count: resolvedCount,
-      longest_count: Math.max(state.longest_count, resolvedCount),
-      ...resolvedDay,
-      ...NO_OFFER,
-      restored_at: now,
-      last_restore_transaction_id: args.transaction_id,
-    }),
-  );
+  await patchStreak(ctx, state, {
+    current_count: resolvedCount,
+    longest_count: Math.max(state.longest_count, resolvedCount),
+    ...resolvedDay,
+    ...NO_OFFER,
+    restored_at: now,
+    last_restore_transaction_id: args.transaction_id,
+  });
   await ctx.db.insert("streak_restorations", {
     id: newUuid(),
     couple_id: args.couple_id,
