@@ -210,15 +210,14 @@ nonisolated extension CallStageLayout {
         ) { session.layoutAspectRatio(of: $0, sideways: sideways) }
         guard let mainFrame = cells.first(where: { !$0.isInset })?.frame else { return nil }
         let size = CallCameraControls.buttonSize
-        let insetFrame = cells.first(where: \.isInset)?.frame
+        let gap = CallOverlayChrome.buttonGap
+        let blockers = chrome.pieces.map(\.rect) + [cells.first(where: \.isInset)?.frame].compactMap(\.self)
         if sideways, let topAnchor = chrome.rect(.topButtons) ?? chrome.rect(.photo) {
             let besideTop = CGRect(
-                x: topAnchor.minX - CallOverlayChrome.buttonGap - size, y: topAnchor.minY,
-                width: size, height: size)
-            let topBlockers = [chrome.rect(.title), insetFrame].compactMap(\.self)
-            let gap = CallOverlayChrome.buttonGap
+                x: topAnchor.minX - gap - size, y: topAnchor.minY, width: size, height: size)
+            let padded = besideTop.insetBy(dx: -gap, dy: -gap)
             if besideTop.minX >= seen.screen.minX,
-               !topBlockers.contains(where: { $0.intersects(besideTop.insetBy(dx: -gap, dy: -gap)) }) {
+               !blockers.contains(where: { !topAnchor.contains($0) && $0.intersects(padded) }) {
                 return FrontCameraButton(
                     center: seen.onScreen(CGPoint(x: besideTop.midX, y: besideTop.midY)),
                     size: size, isOnPreview: false)
@@ -234,8 +233,6 @@ nonisolated extension CallStageLayout {
         let candidates = corners.map {
             Self.viewfinderButtonRect(at: $0, on: mainFrame, size: size, sideways: sideways, seen: seen)
         }
-        let blockers = chrome.pieces.map(\.rect) + (insetFrame.map { [$0] } ?? [])
-        let gap = CallOverlayChrome.buttonGap
         let chosen = candidates.first { candidate in
             let padded = candidate.insetBy(dx: -gap, dy: -gap)
             return !blockers.contains { $0.intersects(padded) }
