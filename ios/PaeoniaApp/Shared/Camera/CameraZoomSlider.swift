@@ -18,6 +18,10 @@ struct CameraZoomSlider: View {
     @Environment(\.callTurn) private var turn
     @Environment(\.layoutDirection) private var layoutDirection
 
+    /// With the charging port on the left (`.right`), portrait-right is the slider's bottom, so right-to-left keeps
+    /// 1× and the least zoom at the bottom and slides up to zoom in.
+    private var direction: LayoutDirection { turn == .right ? .rightToLeft : layoutDirection }
+
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
             Button { changeZoom(to: 1) } label: {
@@ -41,12 +45,14 @@ struct CameraZoomSlider: View {
             .accessibilityValue(Text(verbatim: CameraZoom.label(zoom.factor)))
             .accessibilityAction(named: Text(.cameraZoomReset)) { changeZoom(to: 1) }
             .accessibilityIdentifier(identifier)
+            // Mirrored whole, because a right-to-left `Slider` put its knob at the right end and drew its fill
+            // from the left one, so the two never met.
+            .environment(\.layoutDirection, .leftToRight)
+            .scaleEffect(x: direction == .rightToLeft ? -1 : 1)
         }
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, height == nil ? PaeoniaSpacing.space8 : 0)
-        // With the charging port on the left (`.right`), portrait-right becomes the bottom of the slider,
-        // so flipping to right-to-left keeps 1× and minimum zoom at the bottom and slides up to zoom in.
-        .environment(\.layoutDirection, turn == .right ? .rightToLeft : layoutDirection)
+        .environment(\.layoutDirection, direction)
         .frame(height: height)
         .paeoniaGlassEffect(.regular, in: Capsule())
         .sensoryFeedback(.impact(weight: .light), trigger: stopsReached)
