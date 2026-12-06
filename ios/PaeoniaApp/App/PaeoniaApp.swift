@@ -9,6 +9,8 @@ struct PaeoniaApp: App {
     @State private var deepLink: PaeoniaDeepLink?
     @State private var pendingJoinInvite = UserDefaultsPairingJoinInviteStore.shared.loadInvite()
     @State private var notificationRouter = PaeoniaNotificationRouter.shared
+    @State private var gateMonitor = AppGateMonitor.shared
+    @Environment(\.scenePhase) private var scenePhase
     /// Built once, in `init` or at the first unlock after a restart. `RootView`'s initializer runs
     /// on every update of this body, so defaults built there would be made and thrown away each time.
     @State private var root: LaunchedRoot?
@@ -35,12 +37,13 @@ struct PaeoniaApp: App {
 
     var body: some Scene {
         WindowGroup {
-            appContent
+            gatedContent
             .modifier(PaeoniaSymbolMotionPreferences())
             .modifier(PaeoniaPetalShowerHost())
             .modifier(PaeoniaScreenWaveHost())
             .modifier(PaeoniaContrastPreference())
             .environment(CallCenter.shared)
+            .onChange(of: scenePhase, initial: true) { _, phase in watchGate(in: phase) }
             // A call back from the Phone app's Recents, or a call asked of Siri, reaches
             // `PaeoniaSceneDelegate`, because a scene delegate takes user activities from SwiftUI.
             .onOpenURL { url in
@@ -89,6 +92,26 @@ struct PaeoniaApp: App {
         #else
         true
         #endif
+    }
+
+    /// Instead of the app, not over it: a sheet or cover presented from the root would sit above an
+    /// overlay. `root` stays alive, so the app comes back as it was.
+    @ViewBuilder
+    private var gatedContent: some View {
+        if gateMonitor.gate == .open {
+            appContent
+        } else {
+            AppGateScreen(gate: gateMonitor.gate)
+        }
+    }
+
+    private func watchGate(in phase: ScenePhase) {
+        guard !Self.isHostingUnitTests, Self.opensProductionRoot else { return }
+        if phase == .active {
+            gateMonitor.start()
+        } else {
+            gateMonitor.stop()
+        }
     }
 
     @ViewBuilder

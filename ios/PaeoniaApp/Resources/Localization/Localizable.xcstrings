@@ -2072,6 +2072,78 @@
         }
       }
     },
+    "appGate.maintenance.title" : {
+      "comment" : "Title of the full-screen notice shown while the operator has paused the app. The message under it is written by the operator.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back soon"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tilbake snart"
+          }
+        }
+      }
+    },
+    "appGate.update.button" : {
+      "comment" : "Button on the update notice. Opens Paeonia's App Store page.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oppdater"
+          }
+        }
+      }
+    },
+    "appGate.update.message" : {
+      "comment" : "Message under the update title. Tells the person to get the newest version from the App Store.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This version of Paeonia doesn't work anymore. Get the latest one from the App Store to keep going."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Denne versjonen av Paeonia fungerer ikke lenger. Hent den nyeste i App Store for å fortsette."
+          }
+        }
+      }
+    },
+    "appGate.update.title" : {
+      "comment" : "Title of the full-screen notice shown when this version of the app is too old to work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Update Paeonia"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oppdater Paeonia"
+          }
+        }
+      }
+    },
     "appLock.biometry.faceId" : {
       "comment" : "Apple's name for face unlock. Keep as Face ID.",
       "extractionState" : "manual",
