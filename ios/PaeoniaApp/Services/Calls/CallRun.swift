@@ -9,6 +9,9 @@ final class CallRun {
     var isStillWanted: @MainActor () -> Bool = { true }
     /// The id the system call UI knows. It stays put if the server's call id changes.
     let conversationID: UUID
+    /// Reports this incoming call to the system. A push for the same call waits for it
+    /// (`CallEngine.reportIncoming`).
+    var systemReport: Task<Void, Never>?
     var media: CallMediaSession?
     /// Starts `media` while it fetches the network servers. Nil once `media` exists or the start failed.
     var mediaStart: Task<Void, Never>?

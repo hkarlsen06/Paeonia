@@ -154,10 +154,17 @@ extension CallEngine {
 
     // MARK: Incoming
 
+    /// Each push and how it rang, at `.notice` so a phone keeps the lines:
+    /// `log show --predicate 'subsystem == "no.paeonia.app" AND category == "CallRing"'`.
+    nonisolated static let ringLog = Logger(subsystem: "no.paeonia.app", category: "CallRing")
+
     /// PushKit checks that the call was reported when `completion` runs, not when its delegate
     /// method returns, so `completion` comes only after the report. `docs/calling-plan.md`
-    /// ("Mistakes other teams made") says how that was checked.
+    /// ("Ringing and connecting") says how that was checked.
     func receivePush(_ ring: IncomingRing?, mustReport: Bool, completion: @escaping @Sendable () -> Void) {
+        let callID = ring?.callID.uuidString ?? "none"
+        Self.ringLog.notice(
+            "push: call=\(callID, privacy: .public), call push=\(ring != nil), must report=\(mustReport)")
         Task {
             if let ring {
                 await reportIncoming(ring, mustReport: mustReport)
@@ -165,6 +172,7 @@ extension CallEngine {
                 // Not a call push, but iOS stops VoIP pushes to an app that reports no call.
                 await reportEndedCall(UUID(), handle: CallPartner.handle(name: CallPartner.neutralName))
             }
+            Self.ringLog.notice("push handled: call=\(callID, privacy: .public)")
             completion()
         }
     }
@@ -234,10 +242,17 @@ extension CallEngine {
     /// call reported only at the answer let a starting iPadOS call UI find it answered and cover
     /// the app (`docs/calling-plan.md`). A call that already rings is not reported again, because
     /// the system knows it, but the push's name still renames it, since the live query can ring
-    /// before the push and has no name of its own. A call that already ended, or that arrives
+    /// before the push and has no name of its own. Such a push returns only once the first report
+    /// lands: PushKit closes the app when a push completes before the system has its call, which
+    /// a second push for one call to a closed app did. A call that already ended, or that arrives
     /// during another call, is reported and ended at once when iOS requires a report.
     func reportIncoming(_ ring: IncomingRing, mustReport: Bool) async {
+        let callID = ring.callID.uuidString
         if let run, !run.isFinished, run.callID == ring.callID || run.conversationID == ring.callID {
+            let report = run.systemReport
+            Self.ringLog.notice(
+                "already rings: call=\(callID, privacy: .public), waits for its report=\(report != nil)")
+            await report?.value
             if ring.callerName != nil, run.machine.phase == .ringing {
                 system.reportRenamed(run.conversationID, to: CallPartner.handle(for: ring))
             }
@@ -246,6 +261,7 @@ extension CallEngine {
         guard isIdle, !reportedCallIDs.contains(ring.callID), !finishedCallIDs.contains(ring.callID),
               ring.ringExpiresAt > .now
         else {
+            logNotRung(ring, mustReport: mustReport)
             if mustReport {
                 await reportEndedCall(ring.callID, handle: CallPartner.handle(for: ring), isVideo: ring.isVideo)
             }
@@ -258,22 +274,40 @@ extension CallEngine {
             deviceID: deviceID,
             ringDeadline: ring.ringExpiresAt + Self.ringGrace
         )
+        let ringsInApp = UIApplication.shared.applicationState == .active
         let run = begin(
             CallRun(machine: machine, conversationID: ring.callID),
             effects: effects,
             isVideo: ring.isVideo,
-            ringsInApp: UIApplication.shared.applicationState == .active
+            ringsInApp: ringsInApp
         )
-        await reportToSystem(run, from: handle, isVideo: ring.isVideo)
+        Self.ringLog.notice(
+            "rings: call=\(callID, privacy: .public), must report=\(mustReport), in app=\(ringsInApp)")
+        let report = Task { await reportToSystem(run, from: handle, isVideo: ring.isVideo) }
+        run.systemReport = report
+        await report.value
+    }
+
+    private func logNotRung(_ ring: IncomingRing, mustReport: Bool) {
+        let (idle, seen, ended) = (isIdle, reportedCallIDs.contains(ring.callID), finishedCallIDs.contains(ring.callID))
+        Self.ringLog.notice(
+            """
+            not rung: call=\(ring.callID.uuidString, privacy: .public), idle=\(idle), seen=\(seen), \
+            ended=\(ended), expired=\(ring.ringExpiresAt <= .now), must report=\(mustReport)
+            """)
     }
 
     private func reportToSystem(_ run: CallRun, from handle: Handle, isVideo: Bool) async {
         do {
             try await system.reportIncoming(run.conversationID, from: handle, isVideo: isVideo)
+            Self.ringLog.notice("the system rings: call=\(run.callID.uuidString, privacy: .public)")
             let (backend, callID, deviceID) = (backend, run.callID, deviceID)
             Task { await backend.ringReached(callID: callID, deviceID: deviceID) }
         } catch {
             // The system did not ring, such as under a Focus that silences calls.
+            let (callID, reason) = (run.callID.uuidString, String(describing: error))
+            Self.ringLog.error(
+                "the system refused to ring: call=\(callID, privacy: .public), error=\(reason, privacy: .public)")
             send(.ended(.missed), to: run)
         }
     }
