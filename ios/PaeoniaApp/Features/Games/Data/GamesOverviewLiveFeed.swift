@@ -12,6 +12,13 @@ nonisolated struct GamesOverviewLiveFeed: LiveFeed {
         self.cache = cache
     }
 
+    /// The Games tab and its game screens read it. A game push refreshes the games put aside
+    /// with "Not now" together with the turns. Out of Games, only the partner's game presence
+    /// matters, and only while the app's own presence does not say where the partner is.
+    var activation: LiveFeedActivation {
+        .whileNeeded([.gamesTab, .gameTurns, .partnerPlaceUnknown])
+    }
+
     func run(session: SyncSession, live: LiveQueryService) async {
         guard session.activeCoupleID != nil else {
             return

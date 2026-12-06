@@ -24,7 +24,7 @@ import {
 } from "./lib/games";
 import { recordGameHeartbeat, recordGameLeave } from "./lib/liveActivities";
 import { signLiveTicket } from "./lib/liveTicket";
-import { gameRoom, openGameKinds, setPresent } from "./lib/presence";
+import { gameRoom, gameRoomUsers, setPresent } from "./lib/presence";
 import { addMs, nowIso } from "./lib/time";
 import { GAME_KINDS, gameKind, gameLanguage, gamePlayStyle } from "./lib/validators";
 
@@ -142,13 +142,14 @@ export const get_games_overview = query({
       .withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId))
       .collect();
 
-    const myOpen = await openGameKinds(ctx, coupleId, userId);
-    const partnerOpen = partnerId === null ? new Set<string>() : await openGameKinds(ctx, coupleId, partnerId);
+    // Each game's own room, so a partner who starts typing in a chat does not rerun all of this.
+    const open = await gameRoomUsers(ctx, coupleId);
     const presence = [];
     for (const kind of GAME_KINDS) {
       const invite = invites.find((row) => row.kind === kind && row.sender_user_id === userId);
-      const myPresent = myOpen.has(kind);
-      const partnerPresent = partnerOpen.has(kind);
+      const here = open.get(kind) ?? [];
+      const myPresent = here.includes(userId);
+      const partnerPresent = partnerId !== null && here.includes(partnerId);
       const play = plays.find((row) => row.kind === kind);
       if (!myPresent && !partnerPresent && !invite && !play) continue;
       presence.push({

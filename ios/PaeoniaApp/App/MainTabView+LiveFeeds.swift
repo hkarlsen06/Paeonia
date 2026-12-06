@@ -14,9 +14,9 @@ extension MainTab {
 }
 
 extension View {
-    /// Tells `LiveFeedDemand` which tab is on screen and which games the partner
-    /// plays, and touches the game turns whenever the app comes to the front. The
-    /// live feeds that serve other tabs stop after a short linger.
+    /// Tells `LiveFeedDemand` which tab is on screen, which games the partner
+    /// plays, and whether the app knows where the partner is. The live feeds that
+    /// serve other tabs stop after a short linger.
     func liveFeedDemand(
         visibleTab: MainTab, partnerGames: [GameKind], retainedGames: Set<GameKind> = []
     ) -> some View {
@@ -31,7 +31,9 @@ private struct LiveFeedDemandModifier: ViewModifier {
     let partnerGames: [GameKind]
     let retainedGames: Set<GameKind>
 
-    @Environment(\.scenePhase) private var scenePhase
+    private var partnerPlaceKnown: Bool {
+        PartnerPlace.shared.sighting != .unknown
+    }
 
     func body(content: Content) -> some View {
         content
@@ -41,19 +43,17 @@ private struct LiveFeedDemandModifier: ViewModifier {
             .onChange(of: visibleTab) { publish() }
             .onChange(of: partnerGames) { publish() }
             .onChange(of: retainedGames) { publish() }
-            // The Home game card reads cached turns. A launch or a return to
-            // the front refreshes them without keeping nine subscriptions open.
-            .onChange(of: scenePhase, initial: true) { _, phase in
-                if phase == .active {
-                    LiveFeedDemand.shared.touch([.gameTurns])
-                }
-            }
+            .onChange(of: partnerPlaceKnown) { publish() }
     }
 
     private func publish() {
         LiveFeedDemand.shared.hold(
             Set([visibleTab.liveFeedTopic]).union(retainedGames.map(LiveFeedTopic.partnerInGame)), for: .visibleTab
         )
-        LiveFeedDemand.shared.hold(Set(partnerGames.map(LiveFeedTopic.partnerInGame)), for: .partnerGames)
+        var partnerTopics = Set(partnerGames.map(LiveFeedTopic.partnerInGame))
+        if !partnerPlaceKnown {
+            partnerTopics.insert(.partnerPlaceUnknown)
+        }
+        LiveFeedDemand.shared.hold(partnerTopics, for: .partnerPlace)
     }
 }

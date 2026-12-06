@@ -13,8 +13,12 @@ nonisolated enum LiveFeedTopic: Hashable, Sendable {
     /// The partner has this game open. The Home card follows the game while the
     /// partner plays it.
     case partnerInGame(GameKind)
-    /// A moment when every game's turn state should be current: the app opens or
-    /// returns to the front, or a game push arrives. It is touched, not held.
+    /// The app's presence does not say where the partner is, because either
+    /// partner hides it or it has not arrived yet. The games overview's game
+    /// presence then says which game the partner is in (`PartnerPlace`).
+    case partnerPlaceUnknown
+    /// A game push arrived while the app is open, so every game's turn state
+    /// should be current. It is touched, not held.
     case gameTurns
 }
 

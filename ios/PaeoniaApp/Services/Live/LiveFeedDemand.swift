@@ -5,17 +5,18 @@ import Foundation
 /// them. It exists so a view never reaches into the coordinator.
 ///
 /// Two kinds of demand:
-/// - Held: a source (the visible tab, the games the partner plays) holds a set of
+/// - Held: a source (the visible tab, where the partner is) holds a set of
 ///   topics until it publishes another set. A feed runs while any source wants it.
-/// - Touched: a moment (the app came to the front, a game push arrived) starts
-///   the feeds of a topic for the coordinator's linger time, then lets them go.
+/// - Touched: a moment (a game push arrived) starts the feeds of a topic for the
+///   coordinator's linger time, then lets them go.
 final class LiveFeedDemand {
     static let shared = LiveFeedDemand()
 
     /// Who holds topics. A source replaces its own topics and leaves the others alone.
     nonisolated enum Source: Hashable {
         case visibleTab
-        case partnerGames
+        /// The games the partner plays, or that the app does not know where they are.
+        case partnerPlace
     }
 
     nonisolated enum Event: Sendable {

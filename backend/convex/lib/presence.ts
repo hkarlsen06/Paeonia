@@ -190,6 +190,17 @@ export async function isGamePresent(ctx: ReaderCtx, coupleId: string, kind: Game
   return (await onlineUserIds(ctx, gameRoom(coupleId, kind))).includes(userId);
 }
 
+/**
+ * Who has each game open in the couple, from each game's own room. A query that calls it reruns
+ * when a game screen opens or closes, and not when either partner joins or leaves another room,
+ * such as a chat's typing room, as it would with `openGameKinds`.
+ */
+export async function gameRoomUsers(ctx: ReaderCtx, coupleId: string): Promise<Map<GameKind, string[]>> {
+  const users = new Map<GameKind, string[]>();
+  for (const kind of GAME_KINDS) users.set(kind, await onlineUserIds(ctx, gameRoom(coupleId, kind)));
+  return users;
+}
+
 /** The game kinds a user has open in a couple's rooms. One read for all kinds, where `onlineUserIds` reads one room. */
 export async function openGameKinds(ctx: ReaderCtx, coupleId: string, userId: string): Promise<Set<string>> {
   const prefix = gameRoomPrefix(coupleId);
