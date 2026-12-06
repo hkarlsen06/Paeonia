@@ -145,6 +145,7 @@ import type * as lib_relationshipEnd from "../lib/relationshipEnd.js";
 import type * as lib_relationshipRecords from "../lib/relationshipRecords.js";
 import type * as lib_relationshipRestore from "../lib/relationshipRestore.js";
 import type * as lib_relationshipState from "../lib/relationshipState.js";
+import type * as lib_reminderTimes from "../lib/reminderTimes.js";
 import type * as lib_reportTargets from "../lib/reportTargets.js";
 import type * as lib_reports from "../lib/reports.js";
 import type * as lib_reviewAccess from "../lib/reviewAccess.js";
@@ -361,6 +362,7 @@ declare const fullApi: ApiFromModules<{
   "lib/relationshipRecords": typeof lib_relationshipRecords;
   "lib/relationshipRestore": typeof lib_relationshipRestore;
   "lib/relationshipState": typeof lib_relationshipState;
+  "lib/reminderTimes": typeof lib_reminderTimes;
   "lib/reportTargets": typeof lib_reportTargets;
   "lib/reports": typeof lib_reports;
   "lib/reviewAccess": typeof lib_reviewAccess;
