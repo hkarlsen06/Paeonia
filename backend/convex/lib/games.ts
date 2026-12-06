@@ -90,7 +90,12 @@ export async function requirePartnerId(ctx: ReaderCtx, coupleId: string, userId:
  * names this wait and changes when the wait does, so a wait the person put aside with "Not now"
  * (`game_hidden_waits`) comes back on its own when the partner moves or a new result or invite arrives.
  */
-export type GameWait = { kind: GameKind; key: string };
+export type GameWait = {
+  kind: GameKind;
+  key: string;
+  /** When the wait ends by itself: an invite's does. Missing for a wait that lasts until someone acts. */
+  until?: string;
+};
 
 /**
  * The partner's invites that still wait for `userId`: sent within `INVITE_INTERVAL_MS`, the time its
@@ -104,7 +109,11 @@ export async function openGameInvitesFor(ctx: ReaderCtx, coupleId: string, userI
     .collect();
   return invites
     .filter((invite) => invite.sender_user_id !== userId && invite.answered_at === undefined && invite.sent_at > since)
-    .map((invite) => ({ kind: invite.kind, key: `invite:${invite._id}:${invite.sent_at}` }));
+    .map((invite) => ({
+      kind: invite.kind,
+      key: `invite:${invite._id}:${invite.sent_at}`,
+      until: addMs(invite.sent_at, INVITE_INTERVAL_MS),
+    }));
 }
 
 /** `userId` opened the game, which answers the partner's invite to it. Writes once per invite. */

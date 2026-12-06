@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { seedCatalog, textQuestions } from "./daily.setup";
 import { newUuid } from "./lib/ids";
 import { op, photo, setMediaEnv, uploadAsset } from "./media.testing";
@@ -53,7 +53,7 @@ describe("get_badges", () => {
   test("is zero for someone without a couple", async () => {
     const t = newTest();
     const user = await createSignedInUser(t, {});
-    expect(await user.as.query(api.badges.get_badges, {})).toEqual({ questions: 0, games: 0, us: 0, more: 0, icon: 0 });
+    expect(await user.as.query(api.badges.get_badges, {})).toEqual({ questions: 0, games: 0, us: 0, more: 0, icon: 0, next_change_in_ms: null });
   });
 
   test.each([
@@ -130,6 +130,7 @@ describe("get_badges", () => {
       us: 0,
       more: 0,
       icon: 1,
+      next_change_in_ms: null,
     });
     expect(await couple.second.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 0, icon: 0 });
     await couple.first.as.mutation(api.chatPresence.mark_thread_read, { p_thread_id: threadId, p_message_id: messageId });
@@ -214,6 +215,7 @@ describe("get_badges", () => {
       us: 0,
       more: 0,
       icon: 1,
+      next_change_in_ms: null,
     });
     await couple.first.as.mutation(api.chatPresence.mark_thread_read, {
       p_thread_id: row.thread_id,
@@ -242,6 +244,88 @@ describe("get_badges", () => {
       p_enabled: false,
     });
     expect(await couple.second.as.query(api.badges.get_badges, {})).toMatchObject({ us: 1, icon: 0 });
+  });
+});
+
+describe("get_badges over time", () => {
+  // convex-test moves each transaction's clock a millisecond past the last one, so the edges are
+  // checked a second either side, and the waits to the nearest second.
+  const about = (ms: number) => expect.closeTo(ms, -3);
+
+  /** The counts now, a second before the time they say they next change, and a second after. */
+  async function aroundNextChange(user: TestCouple["first"]) {
+    const now = await user.as.query(api.badges.get_badges, { p_refresh_key: "now" });
+    expect(now.next_change_in_ms).not.toBeNull();
+    const at = Date.now() + now.next_change_in_ms!;
+    vi.setSystemTime(new Date(at - 1000));
+    const before = await user.as.query(api.badges.get_badges, { p_refresh_key: "before" });
+    vi.setSystemTime(new Date(at + 1000));
+    const after = await user.as.query(api.badges.get_badges, { p_refresh_key: "after" });
+    return { now, before, after };
+  }
+
+  test("an unseen story counts until it leaves the Us tab a day later", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    await postStory(t, couple);
+    const { now, before, after } = await aroundNextChange(couple.second);
+    expect(now).toMatchObject({ us: 1, next_change_in_ms: about(24 * 60 * 60 * 1000) });
+    expect(before).toMatchObject({ us: 1 });
+    expect(after).toMatchObject({ us: 0, next_change_in_ms: null });
+  });
+
+  test("a partner's game invite counts for 15 minutes", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    await couple.first.as.mutation(api.games.send_game_invite, { p_kind: "mind_meld" });
+    const { now, before, after } = await aroundNextChange(couple.second);
+    expect(now).toMatchObject({ games: 1, next_change_in_ms: about(15 * 60 * 1000) });
+    expect(before).toMatchObject({ games: 1 });
+    expect(after).toMatchObject({ games: 0, next_change_in_ms: null });
+  });
+
+  test("an unseen answer counts until the couple day ends", async () => {
+    const t = newTest();
+    await seedCatalog(t, textQuestions(3));
+    const couple = await createCouple(t);
+    const [snapshot] = await couple.first.as.mutation(api.daily.start_daily_challenge_snapshot, op());
+    await couple.second.as.mutation(api.daily.submit_daily_answer, {
+      ...op(), p_instance_id: snapshot.questions[0].instance_id, p_payload: { text: "An answer" },
+    });
+    const { now, before, after } = await aroundNextChange(couple.first);
+    expect(now).toMatchObject({ questions: 1 });
+    expect(before).toMatchObject({ questions: 1 });
+    expect(after).toMatchObject({ questions: 0, next_change_in_ms: null });
+  });
+
+  test("everything stops counting when access ends", async () => {
+    const t = newTest();
+    const couple = await createCouple(t, { entitled: false });
+    await t.mutation(internal.entitlementGrants.create_entitlement_grant, {
+      p_user_id: couple.first.userId,
+      p_grant_kind: "test",
+      p_reason: "test",
+      p_granted_by: "badges.test.ts",
+      p_expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    });
+    await commentOnMemory(couple);
+    const { now, before, after } = await aroundNextChange(couple.first);
+    expect(now).toMatchObject({ questions: 1, next_change_in_ms: about(60 * 60 * 1000) });
+    expect(before).toMatchObject({ questions: 1 });
+    expect(after).toEqual({ questions: 0, games: 0, us: 0, more: 0, icon: 0, next_change_in_ms: null });
+  });
+
+  test("the earliest change wins, and nothing that waits on a write alone sets one", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    await commentOnMemory(couple);
+    expect(await couple.first.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 1, next_change_in_ms: null });
+    await postStory(t, couple);
+    vi.setSystemTime(new Date(Date.now() + 60 * 60 * 1000));
+    await couple.first.as.mutation(api.games.send_game_invite, { p_kind: "mind_meld" });
+    expect(await couple.second.as.query(api.badges.get_badges, {})).toMatchObject({
+      us: 1, games: 1, next_change_in_ms: about(15 * 60 * 1000),
+    });
   });
 });
 

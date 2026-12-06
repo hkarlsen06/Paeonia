@@ -32,7 +32,8 @@ async function startCouple(): Promise<Setup> {
   return { t, couple, a: couple.first, b: couple.second };
 }
 
-const waiting = (s: Setup, user: TestUser) => s.t.run((ctx) => gamesWaitingFor(ctx, s.couple.coupleId, user.userId));
+const waiting = (s: Setup, user: TestUser) =>
+  s.t.run(async (ctx) => (await gamesWaitingFor(ctx, s.couple.coupleId, user.userId)).length);
 
 async function counts(s: Setup): Promise<[number, number]> {
   return [await waiting(s, s.a), await waiting(s, s.b)];

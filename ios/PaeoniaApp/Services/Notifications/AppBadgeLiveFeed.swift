@@ -18,32 +18,49 @@ nonisolated struct AppBadgeLiveFeed: LiveFeed {
 
         var lastIcon: Int?
         while !Task.isCancelled {
-            let previousIcon = lastIcon
-            // A fresh key also refreshes clock-based eligibility, such as a day ending.
-            lastIcon = await withTaskGroup(of: Int?.self) { group in
-                group.addTask { await follow(live: live, previousIcon: previousIcon) }
-                group.addTask {
-                    try? await Task.sleep(for: .seconds(60))
-                    return nil
-                }
-                let first = (await group.next()).flatMap { $0 }
-                group.cancelAll()
-                let remaining = (await group.next()).flatMap { $0 }
-                return first ?? remaining ?? previousIcon
-            }
+            lastIcon = await follow(live: live, previousIcon: lastIcon)
         }
     }
 
+    private enum Event: Sendable {
+        case result(LiveResult<ServerBadges>)
+        /// The counts can have changed with the clock since the last value.
+        case clockPassed
+    }
+
+    /// Follows one subscription until the server says its counts can change with the clock, such
+    /// as a story leaving the Us tab. A query reruns only when a row it read changes, so a new
+    /// subscription with a new key is what counts again then.
     private func follow(live: LiveQueryService, previousIcon: Int?) async -> Int? {
         var lastIcon = previousIcon
         let results = live.subscribe(
-            "badges:get_badges", args: ["p_refresh_key": UUID().uuidString], as: AppBadgeCounts.self
+            "badges:get_badges", args: ["p_refresh_key": UUID().uuidString], as: ServerBadges.self
         )
-        for await result in results {
-            guard !Task.isCancelled else { break }
-            guard case let .value(counts) = result else { continue }
-            await AppBadges.shared.update(counts)
-            let icon = max(0, counts.icon)
+        let (events, continuation) = AsyncStream.makeStream(of: Event.self)
+        let forwarding = Task {
+            for await result in results {
+                continuation.yield(.result(result))
+            }
+            continuation.finish()
+        }
+        var clock: Task<Void, Never>?
+        defer {
+            forwarding.cancel()
+            clock?.cancel()
+        }
+        for await event in events {
+            guard !Task.isCancelled, case let .result(result) = event else { break }
+            guard case let .value(badges) = result else { continue }
+            // Each value counts from the server's clock when it ran, so it replaces the last wait.
+            clock?.cancel()
+            clock = badges.nextChange.map { wait in
+                Task {
+                    guard (try? await Task.sleep(for: wait)) != nil else { return }
+                    continuation.yield(.clockPassed)
+                }
+            }
+            await AppBadges.shared.update(badges.counts)
+            let icon = max(0, badges.counts.icon)
             guard icon != lastIcon else { continue }
             await Self.setBadge(icon)
             if lastIcon != nil {
@@ -62,5 +79,23 @@ nonisolated struct AppBadgeLiveFeed: LiveFeed {
 
     static func setBadge(_ count: Int) async {
         try? await UNUserNotificationCenter.current().setBadgeCount(count)
+    }
+}
+
+/// One result of `badges:get_badges`: the counts, and how long until the clock alone can change
+/// them. Nil when only a write can.
+private nonisolated struct ServerBadges: Decodable, Sendable {
+    let counts: AppBadgeCounts
+    let nextChange: Duration?
+
+    private enum CodingKeys: String, CodingKey {
+        case nextChangeInMs = "next_change_in_ms"
+    }
+
+    init(from decoder: any Decoder) throws {
+        counts = try AppBadgeCounts(from: decoder)
+        nextChange = try decoder.container(keyedBy: CodingKeys.self)
+            .decodeIfPresent(Double.self, forKey: .nextChangeInMs)
+            .map { .milliseconds($0) }
     }
 }

@@ -48,16 +48,22 @@ export async function isActiveCoupleMember(
 
 /** True when any active member of the couple has a direct entitlement. */
 export async function coupleHasEntitledMember(ctx: ReaderCtx, coupleId: string): Promise<boolean> {
+  return (await firstEntitledMember(ctx, coupleId)) !== null;
+}
+
+/** The entitlement of the first active member of the couple who has one, or null. */
+async function firstEntitledMember(ctx: ReaderCtx, coupleId: string): Promise<ResolvedEntitlement | null> {
   const members = await ctx.db
     .query("couple_members")
     .withIndex("by_couple_id_status", (q) => q.eq("couple_id", coupleId).eq("status", "active"))
     .collect();
   for (const member of members) {
-    if ((await resolveUserEntitlement(ctx, member.user_id)).is_entitled) {
-      return true;
+    const entitlement = await resolveUserEntitlement(ctx, member.user_id);
+    if (entitlement.is_entitled) {
+      return entitlement;
     }
   }
-  return false;
+  return null;
 }
 
 /** Port of `internal.is_active_entitled_couple_member`. */
@@ -139,6 +145,17 @@ export async function getEntitledCoupleIdForUser(
   ctx: ReaderCtx,
   userId: string,
 ): Promise<string | null> {
+  return (await findEntitledCouple(ctx, userId))?.coupleId ?? null;
+}
+
+/**
+ * The couple `getEntitledCoupleIdForUser` picks, and `accessUntil`: the clock alone cannot end its
+ * access before then. Null `accessUntil` means the entitlement that gives access never ends.
+ */
+export async function findEntitledCouple(
+  ctx: ReaderCtx,
+  userId: string,
+): Promise<{ coupleId: string; accessUntil: string | null } | null> {
   const memberships = await ctx.db
     .query("couple_members")
     .withIndex("by_user_id_status_couple_id", (q) => q.eq("user_id", userId).eq("status", "active"))
@@ -152,8 +169,9 @@ export async function getEntitledCoupleIdForUser(
   }
   couples.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
   for (const couple of couples) {
-    if (await coupleHasEntitledMember(ctx, couple.id)) {
-      return couple.id;
+    const entitlement = await firstEntitledMember(ctx, couple.id);
+    if (entitlement) {
+      return { coupleId: couple.id, accessUntil: entitlement.current_period_end };
     }
   }
   return null;

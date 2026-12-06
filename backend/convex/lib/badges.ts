@@ -1,5 +1,5 @@
 import type { Doc } from "../_generated/dataModel";
-import { getEntitledCoupleIdForUser } from "./access";
+import { findEntitledCouple } from "./access";
 import { findCoupleDayAt } from "./coupleDays";
 import { instancesOfDay, isLive, visibleAnswersOf } from "./dailyQuestions";
 import type { ReaderCtx, WriterCtx } from "./db";
@@ -20,6 +20,11 @@ import { pushStatus } from "./pushStatus";
 // The app's tab badges show the same counts split by tab, so the icon never shows a number that no
 // tab explains. The tabs ignore the Notifications switches, since those turn off pushes and not
 // what the app shows.
+//
+// A query reruns when a row it read changes, never when time passes. Four counts also change with
+// the clock: access ends, the couple day ends, a story leaves the Us tab after a day, and an invite
+// stops waiting after 15 minutes. `changes_at` says when the first of these can happen, so the app
+// asks again then and not before.
 
 /** How long a story stays on the Us tab, so how long an unseen one counts. */
 const STORY_BADGE_MS = 24 * 60 * 60 * 1000;
@@ -40,22 +45,27 @@ export type BadgeCounts = {
   more: number;
   /** The tabs' items of the kinds whose alerts are on in Notifications. */
   icon: number;
+  /** The first time the clock alone can change these counts, or null when only a write can. */
+  changes_at: string | null;
 };
 
-const NO_BADGES: BadgeCounts = { questions: 0, games: 0, us: 0, more: 0, icon: 0 };
+const NO_BADGES: BadgeCounts = { questions: 0, games: 0, us: 0, more: 0, icon: 0, changes_at: null };
 
 /** What waits for `userId`. All zero without an entitled couple. */
 export async function badgeCountsForUser(ctx: ReaderCtx, userId: string, now: string = nowIso()): Promise<BadgeCounts> {
-  const coupleId = await getEntitledCoupleIdForUser(ctx, userId);
-  if (coupleId === null) return NO_BADGES;
+  const couple = await findEntitledCouple(ctx, userId);
+  if (couple === null) return NO_BADGES;
+  const { coupleId } = couple;
   const chats = await unreadChats(ctx, coupleId, userId);
-  const answers = await answersWaiting(ctx, coupleId, userId, now);
+  const { waiting: answers, endsAt: answersEndAt } = await answersWaiting(ctx, coupleId, userId, now);
   for (const questionId of await topicsWaitingQuestionIds(ctx, coupleId, userId)) {
     answers.add(`question:${questionId}`);
   }
-  const stories = await unseenStories(ctx, coupleId, userId, now);
+  const storyEnds = await unseenStoryEnds(ctx, coupleId, userId, now);
+  const stories = storyEnds.length;
   const letters = await unopenedLetters(ctx, coupleId, userId);
-  const games = await gamesWaitingFor(ctx, coupleId, userId);
+  const gameWaits = await gamesWaitingFor(ctx, coupleId, userId);
+  const games = gameWaits.length;
   const replies = await unreadProblemReportReplies(ctx, userId);
   const preference = await ctx.db
     .query("notification_preferences")
@@ -81,7 +91,12 @@ export async function badgeCountsForUser(ctx: ReaderCtx, userId: string, now: st
     us: stories + letters,
     more: replies,
     icon,
+    changes_at: earliest([couple.accessUntil, answersEndAt, ...storyEnds, ...gameWaits.map((wait) => wait.until)]),
   };
+}
+
+function earliest(times: (string | null | undefined)[]): string | null {
+  return times.filter((time) => typeof time === "string").sort()[0] ?? null;
 }
 
 /** The number on the app icon for `userId`. Zero without an entitled couple. */
@@ -120,12 +135,17 @@ async function unreadChats(ctx: ReaderCtx, coupleId: string, userId: string): Pr
 /**
  * Today's questions the partner answered and this person has not opened since: one to answer to
  * see theirs, or one whose reveal is ready. Only the couple day running now, so an old question
- * never keeps the badge up.
+ * never keeps the badge up. `endsAt` is when that day ends, while anything waits.
  */
-async function answersWaiting(ctx: ReaderCtx, coupleId: string, userId: string, now: string): Promise<Set<string>> {
+async function answersWaiting(
+  ctx: ReaderCtx,
+  coupleId: string,
+  userId: string,
+  now: string,
+): Promise<{ waiting: Set<string>; endsAt: string | null }> {
   const waiting = new Set<string>();
   const day = await findCoupleDayAt(ctx, coupleId, now);
-  if (!day) return waiting;
+  if (!day) return { waiting, endsAt: null };
   for (const instance of await instancesOfDay(ctx, day.id)) {
     if (!isLive(instance)) continue;
     const answers = await visibleAnswersOf(ctx, instance.id);
@@ -136,20 +156,20 @@ async function answersWaiting(ctx: ReaderCtx, coupleId: string, userId: string, 
       .unique();
     if (!seen) waiting.add(`question:${instance.question_id}`);
   }
-  return waiting;
+  return { waiting, endsAt: waiting.size > 0 ? day.ends_at : null };
 }
 
-/** The partner's stories still on the Us tab that this person has not opened. */
-async function unseenStories(ctx: ReaderCtx, coupleId: string, userId: string, now: string): Promise<number> {
+/** When each of the partner's stories still on the Us tab that this person has not opened leaves it. */
+async function unseenStoryEnds(ctx: ReaderCtx, coupleId: string, userId: string, now: string): Promise<string[]> {
   const stories = await ctx.db
     .query("stories")
     .withIndex("by_couple_id_created_at", (q) =>
       q.eq("couple_id", coupleId).gt("created_at", addMs(now, -STORY_BADGE_MS)),
     )
     .collect();
-  return stories.filter(
-    (story) => story.author_user_id !== userId && story.deleted_at === undefined && story.seen_at === undefined,
-  ).length;
+  return stories
+    .filter((story) => story.author_user_id !== userId && story.deleted_at === undefined && story.seen_at === undefined)
+    .map((story) => addMs(story.created_at, STORY_BADGE_MS));
 }
 
 /** Letters delivered to this person that they have not opened, up to `MAX_WAITING_LETTERS`. */

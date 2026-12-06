@@ -158,15 +158,15 @@ async function seenWaitKeys(ctx: ReaderCtx, coupleId: string, userId: string): P
 }
 
 /**
- * How many games wait for `userId` in the couple, for the app icon badge and the Games tab badge.
- * A wait the person hid with "Not now" or already saw on the Games tab does not count. The caller
+ * The waits for `userId` in the couple that the app icon badge and the Games tab badge count. A
+ * wait the person hid with "Not now" or already saw on the Games tab does not count. The caller
  * checks couple access.
  */
-export async function gamesWaitingFor(ctx: ReaderCtx, coupleId: string, userId: string): Promise<number> {
+export async function gamesWaitingFor(ctx: ReaderCtx, coupleId: string, userId: string): Promise<GameWait[]> {
   const hidden = await hiddenWaitKeys(ctx, coupleId, userId);
   const seen = await seenWaitKeys(ctx, coupleId, userId);
   return (await gameWaits(ctx, coupleId, userId))
-    .filter((wait) => !hidden.get(wait.kind)?.has(wait.key) && !seen.has(seenKey(wait))).length;
+    .filter((wait) => !hidden.get(wait.kind)?.has(wait.key) && !seen.has(seenKey(wait)));
 }
 
 /**
