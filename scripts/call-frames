@@ -37,10 +37,12 @@ they send both, sits in that corner as seen: of the screen for a preview, of the
 --hidden: the app's own marker (calls.hud, which a scenario pin adds) says the controls are hidden. agent-device
 lists the controls that fade out too, so only what stays is tested, as the person sees the screen (--turned
 is the phone held with its top to the left, --turned right the other way): the photo button within 3 pt of the display corner's concentric
-inset from the top and trailing edges, the turn button only with --turn-button, the flip button and the flashlight only beside the back camera's
+inset from the top and trailing edges, or 8 pt above flip in its column where the camera group meets that corner, as
+turned left, the turn button only with --turn-button, the flip button and the flashlight only beside the back camera's
 zoom slider, which is 21 pt from the bottom edge and centers on the gap between two pictures side by side or else
 in the middle, the pill centered above it or, without it, in the middle, a preview 21 pt from its side edge, the inset
-21 pt in its picture or 16 pt above what stays under it, and none of these, the notices among them, overlapping.
+21 pt in its picture or 16 pt above what stays under it, and none of these, the notices among them, overlapping. The
+previews move as one column, so the column's middle decides whether they are in a top corner or a bottom one.
 
 Always, shown or hidden: the previews' column rests 16 pt from the nearest piece whose span comes within 16 pt of its
 own, else at the edge's inset (CallOverlayChrome.rest). Nothing lies over the partner's shared screen, which centers on
@@ -320,9 +322,22 @@ def check_hidden(path, f, check, turned, turn_button=False, big=False):
         top = photo["y"] + photo["height"] / 2
         trailing = sw - (photo["x"] + photo["width"] / 2)
         want = inset + BUTTON / 2
-        check(abs(top - want) <= TOLERANCE and abs(trailing - want) <= TOLERANCE,
-              f"photo button's center is {top:.1f} pt from the top and {trailing:.1f} from the trailing edge, "
-              f"the display corner's {want:.1f}")
+        corner = {"x": sw - inset - BUTTON, "y": inset, "width": BUTTON, "height": BUTTON}
+        group = [seen[k] for k in ("calls.flashlight", "calls.zoom", "calls.flip") if k in seen]
+        flip = f.get("calls.flip")
+        if flip and any(gap(r, corner) < BUTTON_GAP for r in group):
+            # Where the group meets that corner, as turned left, the photo button stays in flip's column, 8 pt above
+            # it on the screen as drawn.
+            above = flip["y"] - BUTTON_GAP - BUTTON
+            check(abs(f["calls.takePhoto"]["x"] - flip["x"]) <= TOLERANCE
+                  and abs(f["calls.takePhoto"]["y"] - above) <= TOLERANCE,
+                  f"photo button is at {f['calls.takePhoto']['x']:.1f}, {f['calls.takePhoto']['y']:.1f} on the screen, "
+                  f"where the camera group meets the display corner, wanted 8 pt above flip at "
+                  f"{flip['x']:.1f}, {above:.1f}")
+        else:
+            check(abs(top - want) <= TOLERANCE and abs(trailing - want) <= TOLERANCE,
+                  f"photo button's center is {top:.1f} pt from the top and {trailing:.1f} from the trailing edge, "
+                  f"the display corner's {want:.1f}")
     zoom, pill = seen.get("calls.zoom"), seen.get("presence.pill")
     floor = sh - EDGE
 
@@ -364,9 +379,13 @@ def check_hidden(path, f, check, turned, turn_button=False, big=False):
     if turn_button:
         check_hidden_turn_button(path, f, seen, photo, check, turned, big)
     island = housing(path, turned)
+    # The previews move together, so their column, not each preview, is in a top corner or a bottom one.
+    previews = [r for r in small_pictures(seen, sw, sh).values() if container(r)["width"] == sw]
+    column = union(previews) if previews else None
     for k in smalls + (["calls.video.local.other"] if "calls.video.local.other" in seen else []):
         r, c = seen[k], container(seen[k])
         in_screen = c["width"] == sw
+        lead = column if in_screen and column else r
         side = min(r["x"] - c["x"], c["x"] + c["width"] - (r["x"] + r["width"]))
         wanted = EDGE if in_screen or k.endswith("other") else 16.0
         # A preview or an inset beside the camera housing rests 16 pt past it instead of on the side, so it is 16 pt
@@ -375,7 +394,7 @@ def check_hidden(path, f, check, turned, turn_button=False, big=False):
         # A picture that is itself inset from the display has its corner nearer than 21 pt.
         check(beside or -1 <= side <= max(wanted, EDGE) + TOLERANCE,
               f"{k} is {side:.1f} pt from its picture's side, wanted {wanted:.0f}")
-        if r["y"] + r["height"] / 2 > c["y"] + c["height"] / 2:
+        if lead["y"] + lead["height"] / 2 > c["y"] + c["height"] / 2:
             if in_screen:
                 continue  # check_rest
             # The inset rises over what stays under it on the bottom edge, and otherwise sits 16 pt in its picture and
@@ -385,7 +404,7 @@ def check_hidden(path, f, check, turned, turn_button=False, big=False):
             check(abs(r["y"] + r["height"] - stop) <= 1.0,
                   f"{k} ends at {r['y'] + r['height']:.1f}, 16 pt above what is under it at {stop:.1f}")
         else:
-            drop = r["y"] - c["y"]
+            drop = lead["y"] - c["y"]
             check(big or drop <= inset + BUTTON + 8 + 30, f"{k} starts {drop:.1f} pt from its picture's top, in its corner")
     # The tree lists the controls that fade out too, so only what stays is tested.
     shown = [k for k in KEPT if k in f]
@@ -862,6 +881,8 @@ FIXTURES = {
     "bug3-share-notice-over-preview.json": (["--hidden"], "calls.video.local keeps clear of calls.notices"),
     "bug4-turn-button-on-stream.json": (["--controls", "--turn-button"], "nothing lies over the shared screen"),
     "bug5-turn-buttons-under-island.json": (["--hidden", "--turn-button"], "from the camera housing"),
+    "bug6-photo-on-flip-turned-left.json": (["--hidden", "--turned", "left"], "wanted 8 pt above flip"),
+    "bug7-preview-column-mid-screen.json": (["--hidden", "--turn-button"], "pt from its picture's top, in its corner"),
 }
 
 
