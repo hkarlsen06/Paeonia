@@ -2,6 +2,7 @@
 // Shared test helpers. The two dots in the file name keep Convex from bundling this file.
 import presence from "@convex-dev/presence/test";
 import workpool from "@convex-dev/workpool/test";
+import { getFunctionName, type FunctionReference } from "convex/server";
 import { convexTest } from "convex-test";
 import { onTestFinished, vi } from "vitest";
 import { api, internal } from "./_generated/api";
@@ -207,6 +208,38 @@ export async function revokeInvite(t: TestConvex, inviteId: string): Promise<voi
     const invite = await ctx.db.query("pairing_invites").withIndex("by_uuid", (q) => q.eq("id", inviteId)).unique();
     await ctx.db.patch(invite!._id, { status: "revoked", revoked_at: nowIso() });
   });
+}
+
+type CronPageArgs = { p_now?: string | null; cursor?: string | null };
+
+/**
+ * Runs one start of a cron job that pages through its work, and every page it schedules, and
+ * returns how many documents the pages read together. Each page is its own transaction, as on the
+ * server, and the count includes the mutations a page runs for each of its items.
+ */
+export async function documentsReadByCronRun(
+  t: TestConvex,
+  job: FunctionReference<"mutation", "internal", CronPageArgs, number>,
+  args: CronPageArgs,
+): Promise<number> {
+  const name = getFunctionName(job);
+  let reads = 0;
+  for (let page: CronPageArgs | null = args; page !== null; ) {
+    const pageArgs: CronPageArgs = page;
+    reads += await t.run(async (ctx) => {
+      await ctx.runMutation(job, pageArgs);
+      return (await ctx.meta.getTransactionMetrics()).documentsRead.used;
+    });
+    page = await t.run(async (ctx) => {
+      const next = (await ctx.db.system.query("_scheduled_functions").collect()).find(
+        (scheduled) => scheduled.name === name && scheduled.state.kind === "pending",
+      );
+      if (!next) return null;
+      await ctx.scheduler.cancel(next._id);
+      return next.args[0] as CronPageArgs;
+    });
+  }
+  return reads;
 }
 
 /** Convex pins Date inside a transaction and may advance it beyond a frozen wall clock. */

@@ -9,6 +9,7 @@ import {
   addDevice,
   createCouple,
   createSignedInUser,
+  documentsReadByCronRun,
   grantLifetime,
   newTest,
   type TestConvex,
@@ -202,6 +203,23 @@ describe("enqueue_question_time_reminders", () => {
     expect(await outbox(t)).toHaveLength(0);
   });
 
+  test("moves with a phone that flies east after the time was chosen", async () => {
+    const t = newTest();
+    await seedCatalog(t, textQuestions(12));
+    const { first: a } = await createCouple(t, { timeZones: ["America/New_York", "America/New_York"] });
+    await enable(a);
+    // 20:00 in Oslo comes six hours before 20:00 in New York.
+    await a.as.mutation(api.identity.register_user_device, {
+      p_platform: "ios",
+      p_push_token: "ab".padEnd(64, "0"),
+      p_apns_environment: "sandbox",
+      p_time_zone_id: "Europe/Oslo",
+      p_voip_push_token: null,
+    });
+    expect(await run(t, "2026-10-10T18:00:00Z")).toBe(1);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("follows the phone's time zone, not the partner's", async () => {
     const { t, a } = await questionCouple();
     await addDevice(t, a.userId, { timeZone: "America/New_York", lastSeenAt: "2026-10-10T12:00:00.000Z" });
@@ -270,7 +288,7 @@ describe("enqueue_question_time_reminders", () => {
     expect(await outbox(t)).toHaveLength(0);
   });
 
-  test("pages over couple members only, so accounts without a couple never fill a page", async () => {
+  test("accounts without a couple are never due, so they never fill a page", async () => {
     const { t, a } = await questionCouple();
     // A full page of accounts that left at the paywall with question time on.
     for (let index = 0; index < 50; index += 1) {
@@ -281,6 +299,26 @@ describe("enqueue_question_time_reminders", () => {
     // The couple's two members fit one page, so the run scheduled no second one.
     expect(await t.run((ctx) => ctx.db.query("job_chains").collect())).toHaveLength(0);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
+  test("a run reads only the people whose time came, however many chose another time", async () => {
+    const readsWith = async (others: number) => {
+      vi.setSystemTime(new Date("2026-10-10T10:00:00.000Z"));
+      const { t, a } = await questionCouple();
+      await enable(a);
+      for (let index = 0; index < others; index += 1) {
+        const other = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+        await enable(other.first, 21 * 60);
+        await enable(other.second, 21 * 60);
+      }
+      const reads = await documentsReadByCronRun(t, internal.questionTime.enqueue_question_time_reminders, {
+        p_now: "2026-10-10T18:00:00Z",
+      });
+      expect(await outbox(t)).toHaveLength(1);
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      return reads;
+    };
+    expect(await readsWith(30)).toBe(await readsWith(0));
   });
 
   test("expires at the end of the user's local day and is dropped after it", async () => {

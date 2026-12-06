@@ -4,7 +4,15 @@ import { buildAppRequest } from "./lib/apns";
 import { newUuid } from "./lib/ids";
 import type { CountdownRepeat } from "./lib/validators";
 import { deliverDuePushes } from "./push.testing";
-import { addDevice, createCouple, newTest, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
+import {
+  addDevice,
+  createCouple,
+  documentsReadByCronRun,
+  newTest,
+  type TestConvex,
+  type TestCouple,
+  type TestUser,
+} from "./test.setup";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -159,8 +167,8 @@ describe("enqueue_date_reminders", () => {
     // 2026-03-28 is CET (UTC+1).
     expect(await run(t, "2026-03-28T07:00:00Z")).toBe(0);
     expect(await run(t, "2026-03-28T08:00:00Z")).toBe(2);
-    // 2026-03-29 is CEST (UTC+2) all day, so 08:00Z is already 10:00.
-    expect(await run(t, "2026-03-29T08:00:00Z")).toBe(0);
+    // 2026-03-29 is CEST (UTC+2) all day, so 09:00 is 07:00Z, an hour earlier than the day before.
+    expect(await run(t, "2026-03-29T06:55:00Z")).toBe(0);
     expect(await run(t, "2026-03-29T07:00:00Z")).toBe(2);
     // 2026-10-25 is CET again after 01:00Z.
     expect(await run(t, "2026-10-25T07:00:00Z")).toBe(0);
@@ -289,6 +297,26 @@ describe("enqueue_date_reminders", () => {
     expect(recipients).toContain(next.first.userId);
     expect(recipients).not.toContain(broken.first.userId);
     errors.mockRestore();
+  });
+
+  test("a run reads only the people whose morning it is, however many couples there are", async () => {
+    const readsWith = async (others: number) => {
+      vi.setSystemTime(new Date("2026-10-21T06:00:00Z"));
+      const { t, couple } = await osloCouple();
+      await addCountdown(t, couple, "2026-10-21");
+      for (let index = 0; index < others; index += 1) {
+        const other = await createCouple(t, { timeZones: ["America/New_York", "America/New_York"] });
+        await addCountdown(t, other, "2026-10-21");
+      }
+      vi.setSystemTime(new Date("2026-10-21T07:00:00Z"));
+      const reads = await documentsReadByCronRun(t, internal.dateReminders.enqueue_date_reminders, {
+        p_now: "2026-10-21T07:00:00Z",
+      });
+      expect(await outbox(t)).toHaveLength(2);
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      return reads;
+    };
+    expect(await readsWith(30)).toBe(await readsWith(0));
   });
 
   test("goes out at once in the morning, loud, and expires at the end of the local day", async () => {

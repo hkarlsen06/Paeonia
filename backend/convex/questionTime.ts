@@ -7,11 +7,12 @@ import { chainIsRunning, recordChainPage, runCronItem } from "./lib/cronRuns";
 import { optionalTimestampArg } from "./lib/ids";
 import { enqueueNotificationForUser } from "./lib/notifications";
 import { questionTimeDue } from "./lib/questionTime";
+import { scheduleDailyReminders } from "./lib/reminderTimes";
 import { resolveMemberStreakTimeZone } from "./lib/streakDeadlines";
 import { hasStartedToday } from "./lib/questionTimeStatus";
 import { nowIso } from "./lib/time";
 
-const MEMBER_PAGE_SIZE = 50;
+const PAGE_SIZE = 50;
 
 /**
  * Queues the opt-in "question time" reminder for each user whose chosen time came in the last
@@ -20,38 +21,26 @@ const MEMBER_PAGE_SIZE = 50;
  * push device. One reminder per device per local date. It writes no activity event, so it never
  * touches a streak. Returns how many notifications this page queued.
  *
- * Only a member of a couple can be reminded, so the run pages over active couple members and
- * reads each one's preference, and an account without a couple costs nothing. The index sorts
- * members by user, so a user with two active rows comes twice in a row and `after_user_id` carries
- * the last one across pages: each user is looked at once per run.
- *
- * A member costs two reads to scan and one or two more when question time is on, and a user whose
- * time came about 15 database calls, so one mutation handles a page of members and schedules the
- * next page as its own mutation. A user whose time came is reminded in a transaction of their own
- * (`remind_user_of_question_time`), so one that fails is logged and skipped, and a cron start
- * skips while the last run still pages.
+ * It reads only the users whose `question_time_due_at` came (`lib/reminderTimes.ts`), so a run
+ * costs the people who are due, not everyone who has the reminder on. Each one is reminded in a
+ * transaction of their own (`remind_user_of_question_time`), which also moves their time on to the
+ * next window, so one that fails is logged and tried again by the next run. A full page schedules
+ * the next one, and a cron start skips while the last run still pages.
  */
 export const enqueue_question_time_reminders = internalMutation({
   args: {
     p_now: v.optional(v.union(v.null(), v.string())),
     cursor: v.optional(v.union(v.null(), v.string())),
-    after_user_id: v.optional(v.string()),
   },
   handler: async (ctx, args): Promise<number> => {
     const now = optionalTimestampArg(args.p_now) ?? nowIso();
     if (!args.cursor && (await chainIsRunning(ctx, "question_time_reminders"))) return 0;
     const page = await ctx.db
-      .query("couple_members")
-      .withIndex("by_status_user_id", (q) => q.eq("status", "active"))
-      .paginate({ numItems: MEMBER_PAGE_SIZE, cursor: args.cursor ?? null });
-    let lastUserId = args.after_user_id;
+      .query("notification_preferences")
+      .withIndex("by_question_time_due_at", (q) => q.gte("question_time_due_at", "").lte("question_time_due_at", now))
+      .paginate({ numItems: PAGE_SIZE, cursor: args.cursor ?? null });
     let queued = 0;
     for (const { user_id: userId } of page.page) {
-      if (userId === lastUserId) continue;
-      lastUserId = userId;
-      // Only reads, so a failure here needs no transaction of its own.
-      const due = await runCronItem("question_time_reminders", userId, () => dueFor(ctx, userId, now));
-      if (!due) continue;
       queued +=
         (await runCronItem("question_time_reminders", userId, () =>
           ctx.runMutation(internal.questionTime.remind_user_of_question_time, { user_id: userId, p_now: now }),
@@ -64,7 +53,6 @@ export const enqueue_question_time_reminders = internalMutation({
         await ctx.scheduler.runAfter(0, internal.questionTime.enqueue_question_time_reminders, {
           p_now: now,
           cursor: page.continueCursor,
-          after_user_id: lastUserId,
         }),
       );
     }
@@ -72,28 +60,24 @@ export const enqueue_question_time_reminders = internalMutation({
   },
 });
 
-/** Whether `userId` has question time on and its time came, without the couple checks `remindUser` adds. */
-async function dueFor(ctx: MutationCtx, userId: string, now: string) {
-  const preference = await preferenceOf(ctx, userId);
-  return preference?.question_time_enabled === true ? await dueAt(ctx, preference, now) : null;
-}
-
-async function dueAt(ctx: MutationCtx, preference: Doc<"notification_preferences">, now: string) {
-  return questionTimeDue(Date.parse(now), await resolveMemberStreakTimeZone(ctx, preference.user_id), preference.question_time_minutes);
-}
-
-/** One user of `enqueue_question_time_reminders`, in its own transaction. Returns how many notifications it queued. */
+/**
+ * One user of `enqueue_question_time_reminders`, in its own transaction. Returns how many
+ * notifications it queued, and moves the user's question time on to its next window.
+ */
 export const remind_user_of_question_time = internalMutation({
   args: { user_id: v.string(), p_now: v.string() },
   handler: async (ctx, args): Promise<number> => {
     const preference = await preferenceOf(ctx, args.user_id);
-    return preference?.question_time_enabled === true ? await remindUser(ctx, preference, args.p_now) : 0;
+    const queued = preference?.question_time_enabled === true ? await remindUser(ctx, preference, args.p_now) : 0;
+    await scheduleDailyReminders(ctx, args.user_id, args.p_now, "question_time_due_at");
+    return queued;
   },
 });
 
 async function remindUser(ctx: MutationCtx, preference: Doc<"notification_preferences">, now: string): Promise<number> {
   const userId = preference.user_id;
-  const due = await dueAt(ctx, preference, now);
+  const timeZone = await resolveMemberStreakTimeZone(ctx, userId);
+  const due = questionTimeDue(Date.parse(now), timeZone, preference.question_time_minutes);
   if (due === null) return 0;
   const coupleId = await getEntitledCoupleIdForUser(ctx, userId);
   if (coupleId === null || (await hasStartedToday(ctx, coupleId, userId, now))) return 0;
