@@ -40,7 +40,7 @@ struct HomeMapLibreView: UIViewRepresentable {
         let framedBox: CGRect
     }
 
-    static let styleURL = URL(string: "https://relay.paeonia.no/map/styles/dark")!
+    static let styleURL = PaeoniaRelay.baseURL.appending(path: "map/styles/dark")
     /// About 10 km across a phone screen: the city, not its streets.
     private static let nearZoom: Double = 11
     /// How far apart the two avatars' centers sit when the couple is apart, in points. Close
