@@ -62,18 +62,30 @@ nonisolated enum PaywallAudience: Equatable, Sendable {
         }
     }
 
-    var message: LocalizedStringResource {
+    /// The line under the headline. The drawing paywall has none, so the drawing
+    /// gets the room.
+    var message: LocalizedStringResource? {
         switch self {
         case .unpaired:
             .paywallSubtitle
         case .unpairedWithDrawing:
-            .paywallDrawingReadyMessage
+            nil
         case .paired(_, .partnerCovered):
             .paywallPairedMessage(partnerNameForCopy)
         case .paired(_, .subscriptionEnded):
             .paywallPairedSubscriptionEndedMessage(partnerNameForCopy)
         case .paired(_, .paymentFailed):
             .paywallPairedPaymentFailedMessage(partnerNameForCopy)
+        }
+    }
+
+    /// Someone who just drew sees `.oneSubscription` in place of the drawings row.
+    var features: [PaywallFeature] {
+        switch self {
+        case .unpairedWithDrawing:
+            [.oneSubscription, .questions, .memories, .milestones]
+        case .unpaired, .paired:
+            [.drawings, .questions, .memories, .milestones]
         }
     }
 

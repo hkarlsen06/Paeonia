@@ -41015,24 +41015,6 @@
         }
       }
     },
-    "paywall.drawingReady.message" : {
-      "comment" : "Paywall message under 'Your drawing is ready'.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Subscribe to send it. One subscription covers both of you."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Abonner for å sende den. Ett abonnement dekker dere begge."
-          }
-        }
-      }
-    },
     "paywall.error.noPurchases" : {
       "comment" : "Error message when restore finds no purchases.",
       "extractionState" : "manual",
@@ -41173,6 +41155,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kunne ikke gjenopprette kjøp. Prøv igjen."
+          }
+        }
+      }
+    },
+    "paywall.feature.oneSubscription" : {
+      "comment" : "Feature row on the paywall shown after the first drawing. Says one subscription covers both partners.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One subscription covers you both"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ett abonnement dekker begge"
           }
         }
       }

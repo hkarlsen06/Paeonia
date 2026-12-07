@@ -13,7 +13,7 @@ struct PaywallHeader: View {
     let hidesMark: Bool
     let isEntranceReady: Bool
 
-    private static let drawingSides: ClosedRange<CGFloat> = 56...96
+    private static let drawingSides: ClosedRange<CGFloat> = 56...160
 
     private var markWidth: CGFloat {
         drawing == .none ? 72 : 56
@@ -78,9 +78,11 @@ struct PaywallHeader: View {
                 .foregroundStyle(.paeoniaTextPrimary)
                 .accessibilityAddTraits(.isHeader)
 
-            Text(audience.message)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
+            if let message = audience.message {
+                Text(message)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextSecondary)
+            }
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)

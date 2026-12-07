@@ -24,7 +24,7 @@ struct PaywallContentView: View {
                 isEntranceReady: isEntranceReady
             )
 
-            PaywallFeatureList()
+            PaywallFeatureList(features: audience.features)
                 .screenEntrance(order: 2, isReady: isEntranceReady)
 
             // Someone whose payment Apple is still retrying fixes it in the App
@@ -75,18 +75,13 @@ struct PaywallContentView: View {
 /// What a subscription opens, one line per feature. The same features the welcome
 /// screen describes, kept short here so the plans stay in view.
 private struct PaywallFeatureList: View {
-    private let features: [(systemImage: String, title: LocalizedStringResource)] = [
-        ("scribble.variable", .welcomeFeatureDrawingTitle),
-        ("bubble.left.and.bubble.right.fill", .welcomeFeatureQuestionsTitle),
-        ("photo.on.rectangle.angled", .welcomeFeatureMemoriesTitle),
-        ("calendar.badge.clock", .welcomeFeatureMilestonesTitle),
-    ]
+    let features: [PaywallFeature]
 
     @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 32
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            ForEach(features, id: \.systemImage) { feature in
+            ForEach(features, id: \.self) { feature in
                 HStack(spacing: PaeoniaSpacing.space12) {
                     Image(systemName: feature.systemImage)
                         .font(.subheadline.weight(.semibold))
