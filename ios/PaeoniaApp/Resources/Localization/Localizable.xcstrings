@@ -59147,19 +59147,19 @@
       }
     },
     "welcome.feature.questions.title" : {
-      "comment" : "Welcome screen feature title for the daily questions",
+      "comment" : "Paywall feature row for the daily question",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Daily questions"
+            "value" : "One daily question"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Daglige spørsmål"
+            "value" : "Ett daglig spørsmål"
           }
         }
       }
