@@ -244,6 +244,7 @@
 
   struct DeveloperPaywallScenarioView: View {
     let scenario: DeveloperScenario
+    var arrival: PaywallArrivalPlayer?
 
     private var hasTrial: Bool { scenario == .paywallTrial || scenario == .paywallDrawing }
     private var audience: PaywallAudience {
@@ -274,23 +275,31 @@
           usageToggle: UsageSharingToggle(shares: $sharesUsage),
           privacyRequests: privacyRequests
         )
+      } else if let arrival {
+        offer.paywallArrivalStage(arrival)
       } else {
-        PaeoniaScreenFrame {
-          PaywallView(
-            session: DeveloperScenarioFixture.completeSession,
-            audience: audience,
-            onPurchaseConfirmed: {},
-            joinCodeSubmission: PairingCodeSubmission(accept: { _ in }),
-            onSignOut: {},
-            onUnpaired: {},
-            onDeleteAccount: {},
-            viewModel: viewModel,
-            presentationOverride: presentationOverride,
-            locationSharingGateway: DeveloperScenarioLocationSharingGateway(),
-            privateTopicsGateway: DeveloperScenarioPrivateTopicsGateway(),
-            privacySafetyService: DeveloperScenarioPrivacySafetyService()
-          )
-        }
+        offer
+      }
+    }
+
+    private var offer: some View {
+      PaeoniaScreenFrame {
+        PaywallView(
+          session: DeveloperScenarioFixture.completeSession,
+          audience: audience,
+          arrival: arrival?.cue ?? .none,
+          loadFirstDrawing: { UIImage(resource: .placeholderSketch) },
+          onPurchaseConfirmed: {},
+          joinCodeSubmission: PairingCodeSubmission(accept: { _ in }),
+          onSignOut: {},
+          onUnpaired: {},
+          onDeleteAccount: {},
+          viewModel: viewModel,
+          presentationOverride: presentationOverride,
+          locationSharingGateway: DeveloperScenarioLocationSharingGateway(),
+          privateTopicsGateway: DeveloperScenarioPrivateTopicsGateway(),
+          privacySafetyService: DeveloperScenarioPrivacySafetyService()
+        )
       }
     }
 

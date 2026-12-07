@@ -90,6 +90,7 @@ if [[ $scenario != menu ]] && ! grep -rqF "\"$scenario\"" "$scenarios_dir"; then
     echo "Did you mean: $kebab" >&2
   else
     echo "Scenario ids are the first string of each scenario in ios/PaeoniaApp/App/DeveloperScenarios/." >&2
+    echo "An id built at run time is not found: write each id out as a string." >&2
   fi
   exit 64
 fi

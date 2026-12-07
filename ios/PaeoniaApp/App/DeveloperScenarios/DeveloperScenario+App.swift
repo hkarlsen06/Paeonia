@@ -45,7 +45,7 @@
       notificationPrimer, locationPrimer, contactPrimer, youTab, settings, settingsPartnerPays,
       settingsNotificationsDenied, privacySafety, reportAndLeave, licences,
       deepLinkDailyToday, deepLinkDailyReveal, deepLinkWidget, deepLinkStreak, deepLinkSubscription,
-    ]
+    ] + paywallArrival
 
     // MARK: Launch and authentication
 
