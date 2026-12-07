@@ -60,8 +60,9 @@ final class PaeoniaAppUITests: XCTestCase {
         skipTheWidgetAndAnswerTheFirstQuestion(app)
 
         let purchaseButton = app.buttons["paywall.primaryAction"]
-        XCTAssertTrue(purchaseButton.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Your drawing is ready"].exists)
+        // The paywall arrival plays for about four seconds before the offer shows.
+        XCTAssertTrue(purchaseButton.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Your drawing is ready"].waitForExistence(timeout: 2))
         purchaseButton.tap()
 
         XCTAssertTrue(app.buttons["pairing.share"].waitForExistence(timeout: 5))
@@ -106,7 +107,8 @@ final class PaeoniaAppUITests: XCTestCase {
 
         skipTheWidgetAndAnswerTheFirstQuestion(app)
 
-        XCTAssertTrue(app.buttons["paywall.primaryAction"].waitForExistence(timeout: 5))
+        // The paywall arrival plays for about four seconds before the offer shows.
+        XCTAssertTrue(app.buttons["paywall.primaryAction"].waitForExistence(timeout: 10))
     }
 
     /// "I already have an account", then the address and the 6-digit code.

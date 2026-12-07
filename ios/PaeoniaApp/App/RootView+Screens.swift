@@ -37,6 +37,7 @@ extension RootView {
                             .transition(routeTransition)
                     }
                 }
+                .paywallArrivalStage(paywallArrival)
                 .transition(routeTransition)
             } else {
                 unframedContent
@@ -46,6 +47,9 @@ extension RootView {
         .animation(PaeoniaMotion.meaningfulMoment, value: viewModel.state)
         // Saving or forgetting a partner's code swaps screens without a state change.
         .animation(PaeoniaMotion.meaningfulMoment, value: framedScreen)
+        .onChange(of: paywallArrivalInput, initial: true) { _, input in
+            paywallArrival.observe(input)
+        }
         .modifier(AppLockRootModifier(isActive: allowsSystemIntegrations, bannerCenter: bannerCenter))
         .sheet(isPresented: $viewModel.isShowingDataExport) {
             DataExportScreen()
@@ -70,7 +74,7 @@ extension RootView {
         isLaunchExperienceActive ? .identity : .opacity
     }
 
-    private var framedScreen: RootFramedScreen? {
+    var framedScreen: RootFramedScreen? {
         // The partner joined while the inviter was answering. The invite screen stays
         // until the answers close, so they aren't cut off.
         if viewModel.state == .paired, inviterTaskIsOpen {

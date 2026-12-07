@@ -54,6 +54,8 @@ extension RootView {
             session: viewModel.currentSession,
             audience: paywallAudience,
             isCheckingAccess: viewModel.route.isResolvingAccess,
+            arrival: paywallArrival.cue,
+            loadFirstDrawing: { await viewModel.welcomeFlow.firstDrawingImage() },
             onPurchaseConfirmed: subscriptionChanged,
             joinCodeSubmission: joinCodeSubmission,
             onSignOut: signOut,

@@ -29,6 +29,7 @@ struct RootView: View {
     /// The widget and the first question between profile setup and the paywall, for
     /// someone who signed in to start a couple.
     @State var inviterSetup = InviterSetupModel()
+    @State var paywallArrival = PaywallArrivalPlayer()
     @State var hasFinishedPostLaunchWork = false
     /// The running foreground pass. A second activation while it runs is
     /// skipped instead of starting an overlapping pass.
@@ -49,6 +50,7 @@ struct RootView: View {
     @Binding var deepLink: PaeoniaDeepLink?
     @Binding var pendingJoinInvite: PendingJoinInvite?
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) var voiceOverEnabled
     @Environment(\.openURL) var openURL
     @Environment(\.scenePhase) var scenePhase
     let appleSignInProvider: any AppleSignInProviding
@@ -257,26 +259,6 @@ struct RootView: View {
         )
     }
 
-    var widgetDrawingPresented: Binding<Bool> {
-        Binding(
-            get: {
-                viewModel.presentedDestination == .widgetDrawing
-            },
-            set: { isPresented in
-                if !isPresented {
-                    viewModel.dismissPresentedDestination()
-                }
-            }
-        )
-    }
-
-    var mainTabSelection: Binding<MainTab> {
-        Binding(
-            get: { viewModel.selectedMainTab },
-            set: { viewModel.selectMainTab($0) }
-        )
-    }
-
     private var rootContent: some View {
         ZStack {
             routedRootContent
@@ -312,6 +294,28 @@ struct RootView: View {
             .presentationDragIndicator(.hidden)
             .interactiveDismissDisabled()
         }
+    }
+}
+
+extension RootView {
+    var widgetDrawingPresented: Binding<Bool> {
+        Binding(
+            get: {
+                viewModel.presentedDestination == .widgetDrawing
+            },
+            set: { isPresented in
+                if !isPresented {
+                    viewModel.dismissPresentedDestination()
+                }
+            }
+        )
+    }
+
+    var mainTabSelection: Binding<MainTab> {
+        Binding(
+            get: { viewModel.selectedMainTab },
+            set: { viewModel.selectMainTab($0) }
+        )
     }
 }
 
