@@ -26,6 +26,9 @@ else
   BUILD_NUMBER="$(TZ=Europe/Oslo date +%Y%m%d.%H%M)"
 fi
 GIT_COMMIT="$(git -C "$REPOSITORY_ROOT" rev-parse --short HEAD 2>/dev/null || true)"
+if [ -n "$GIT_COMMIT" ] && [ -n "$(git -C "$REPOSITORY_ROOT" status --porcelain 2>/dev/null)" ]; then
+  GIT_COMMIT="$GIT_COMMIT-dirty"
+fi
 TEMP_PATH="$(mktemp "${TMPDIR:-/tmp}/Paeonia-BuildNumber.XXXXXX")"
 
 cleanup() {
