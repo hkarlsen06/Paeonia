@@ -211,6 +211,9 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
     /// The share ended, so the sound still waiting goes too.
     func stop() {
         lock.withLock {
+            // Every call's end comes here. Without an engine, `leaveCallEngine` already
+            // stopped the player, and AVFAudio throws on a player outside an engine.
+            guard engine != nil else { return }
             player.stop()
             player.removeTap(onBus: 0)
             queuedFrames.store(0, ordering: .relaxed)
