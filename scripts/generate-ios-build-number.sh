@@ -15,15 +15,17 @@ if [ "${1:-}" = "--bump" ]; then
   STABLE=0
 fi
 
-if [ "$STABLE" = "1" ] && [ -s "$OUTPUT_PATH" ]; then
-  exit 0
+EXISTING_BUILD_NUMBER=""
+if [ -f "$OUTPUT_PATH" ]; then
+  EXISTING_BUILD_NUMBER="$(sed -n 's/^CURRENT_PROJECT_VERSION = //p' "$OUTPUT_PATH")"
 fi
 
 if [ "$STABLE" = "1" ]; then
-  BUILD_NUMBER="1"
+  BUILD_NUMBER="${EXISTING_BUILD_NUMBER:-1}"
 else
   BUILD_NUMBER="$(TZ=Europe/Oslo date +%Y%m%d.%H%M)"
 fi
+GIT_COMMIT="$(git -C "$REPOSITORY_ROOT" rev-parse --short HEAD 2>/dev/null || true)"
 TEMP_PATH="$(mktemp "${TMPDIR:-/tmp}/Paeonia-BuildNumber.XXXXXX")"
 
 cleanup() {
@@ -31,10 +33,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-printf 'CURRENT_PROJECT_VERSION = %s\n' "$BUILD_NUMBER" > "$TEMP_PATH"
+printf 'CURRENT_PROJECT_VERSION = %s\nPAEONIA_GIT_COMMIT = %s\n' "$BUILD_NUMBER" "$GIT_COMMIT" > "$TEMP_PATH"
 
 if [ ! -f "$OUTPUT_PATH" ] || ! cmp -s "$TEMP_PATH" "$OUTPUT_PATH"; then
   mv "$TEMP_PATH" "$OUTPUT_PATH"
 fi
 
-echo "Generated CURRENT_PROJECT_VERSION=$BUILD_NUMBER"
+echo "Generated CURRENT_PROJECT_VERSION=$BUILD_NUMBER PAEONIA_GIT_COMMIT=$GIT_COMMIT"

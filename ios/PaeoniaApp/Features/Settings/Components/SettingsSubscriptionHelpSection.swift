@@ -57,6 +57,11 @@ struct SettingsSubscriptionHelpSection: View {
                         .font(PaeoniaTypography.caption)
                         .foregroundStyle(.paeoniaTextTertiary)
                 }
+                if let gitCommit {
+                    Text(verbatim: gitCommit)
+                        .font(PaeoniaTypography.caption)
+                        .foregroundStyle(.paeoniaTextTertiary)
+                }
             }
             .frame(maxWidth: .infinity)
             .padding(.top, PaeoniaSpacing.space16)
@@ -68,6 +73,11 @@ struct SettingsSubscriptionHelpSection: View {
             return nil
         }
         return Text(details.status.title)
+    }
+
+    private var gitCommit: String? {
+        let commit = Bundle.main.infoDictionary?["PaeoniaGitCommit"] as? String
+        return commit?.isEmpty == false ? commit : nil
     }
 
     private var versionLine: Text? {
