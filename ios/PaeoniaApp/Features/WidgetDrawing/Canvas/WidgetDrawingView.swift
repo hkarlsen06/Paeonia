@@ -98,7 +98,7 @@ struct WidgetDrawingView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space8)
         .padding(.bottom, PaeoniaSpacing.space16)
         // A canvas wider than this makes strokes look thin once they shrink onto the widget.
@@ -106,7 +106,7 @@ struct WidgetDrawingView: View {
         .paeoniaReadableWidth(sideColumnWidth == nil ? PaeoniaSpacing.readableContentWidth : .infinity)
         // The same rule as the games' drawing screens, so every canvas moves beside its tools at one window size.
         .onGeometryChange(for: CGFloat?.self) { proxy in
-            GameMetrics.isWide(proxy.size) ? GameMetrics.sideColumnWidth(in: proxy.size) : nil
+            GameMetrics.isWide(proxy.size) ? GameMetrics.sideColumnWidth(in: proxy) : nil
         } action: { sideColumnWidth = $0 }
         .background(.paeoniaBackgroundSecondary)
         .paeoniaFittingNavigationTitle(title.map { Text($0) } ?? Text(verbatim: ""))

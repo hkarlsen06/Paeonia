@@ -87,7 +87,7 @@ struct StreakRestoreView: View {
 
                 actions(hasEnded: hasEnded)
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space32)
             .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
             .frame(maxWidth: .infinity, minHeight: visibleHeight)

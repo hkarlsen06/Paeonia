@@ -48,7 +48,7 @@ struct StreakMilestoneView: View {
                 .buttonStyle(PaeoniaPrimaryButtonStyle())
                 .opacity(showDetails ? 1 : 0)
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space32)
             .paeoniaReadableWidth()
         }

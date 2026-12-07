@@ -252,7 +252,7 @@ struct StoryViewfinder: View {
                 onStopRecording: model.stopRecording
             )
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.bottom, PaeoniaSpacing.space24)
     }
 

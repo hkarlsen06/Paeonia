@@ -19,7 +19,7 @@ struct TopicRoundPicker: View {
                         .fixedSize(horizontal: false, vertical: true)
                     content
                 }
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.vertical, PaeoniaSpacing.space16)
                 .paeoniaReadableWidth()
             }

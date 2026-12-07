@@ -16,7 +16,8 @@ private func previewCard(
             partnerName: "Oda",
             prefersPartnerAnswersWhenComplete: prefersPartnerAnswersWhenComplete
         )
-        .padding(PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.vertical, PaeoniaSpacing.space20)
+        .contentMargins(for: .container, edges: .horizontal)
     }
     .background(.paeoniaBackgroundPrimary)
     .preferredColorScheme(.dark)

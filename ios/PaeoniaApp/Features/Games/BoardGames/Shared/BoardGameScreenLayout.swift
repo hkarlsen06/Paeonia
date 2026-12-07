@@ -59,7 +59,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
             // A board that bleeds keeps the one column on a wide screen too, so it spans
             // the whole width instead of a box beside the rows.
             if !boardBleeds, GameMetrics.isWide(proxy.size) {
-                wide(size: proxy.size)
+                wide(proxy)
             } else if dynamicTypeSize.isAccessibilitySize {
                 scrolling
             } else if boardBleeds {
@@ -146,13 +146,13 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
             }
             .frame(maxHeight: .infinity)
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space8)
         .ignoresSafeArea(.keyboard, edges: .bottom)
         // Outside the bottom bar, which hides while the keyboard is up.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             stakeRow
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space8)
                 .paeoniaReadableWidth()
                 // The board can be under it while the keyboard is up for the bet. A fixed
@@ -177,15 +177,18 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
         ScrollView {
             VStack(spacing: PaeoniaSpacing.space16) {
                 header
+                    .contentMargins(for: .container, edges: .horizontal)
                 boardSlot
                     .aspectRatio(boardBleeds ? 1 : nil, contentMode: .fit)
-                statusRow
-                colorRow
-                stakeRow
+                Group {
+                    statusRow
+                    colorRow
+                    stakeRow
+                }
+                .contentMargins(for: .container, edges: .horizontal)
             }
             .animation(PaeoniaMotion.stateChange, value: content.stake)
             .animation(PaeoniaMotion.stateChange, value: content.colorChoice != nil)
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
             .padding(.top, PaeoniaSpacing.space8)
             .padding(.bottom, PaeoniaSpacing.space16)
             .paeoniaReadableWidth()
@@ -196,14 +199,14 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
     }
 
     /// The board in the narrow layouts. A board that bleeds takes the whole width of
-    /// the screen, past the padding, and all the height the other rows leave.
+    /// the screen, past the side margins, and all the height the other rows leave.
     private var boardSlot: some View {
         board
             .frame(
                 maxWidth: boardBleeds ? .infinity : BoardGameMetrics.maxBoard,
                 maxHeight: boardBleeds ? .infinity : nil
             )
-            .padding(.horizontal, boardBleeds ? -PaeoniaSpacing.screenHorizontalPadding : 0)
+            .contentMargins(for: .container, edges: boardBleeds ? [] : .horizontal)
             // A board that bleeds glides to its new space on its own. At accessibility
             // sizes the column scrolls, and the board stays put.
             .modifier(BoardGameGlide(isEnabled: !boardBleeds && !reduceMotion && !dynamicTypeSize.isAccessibilitySize))
@@ -221,7 +224,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
                 // The banner comes down to what shows, not to the room held for it.
                 .paeoniaBannerBottomEdge(isActive: boardBleeds)
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space8)
         .paeoniaReadableWidth()
         // Clear over a fixed column, so a board gliding up out of the result panel's
@@ -244,8 +247,9 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
 
     // MARK: Wide
 
-    private func wide(size: CGSize) -> some View {
-        let side = GameMetrics.squareSide(in: size)
+    private func wide(_ proxy: GeometryProxy) -> some View {
+        let size = proxy.size
+        let side = GameMetrics.squareSide(in: proxy)
         // A tall bottom, such as a result panel on a landscape phone, would leave
         // the rows above it no room. It then scrolls with them.
         let scrollsBottom = wideBottomHeight > size.height * 0.55
@@ -277,9 +281,9 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
                     wideBottom
                 }
             }
-            .frame(width: GameMetrics.sideColumnWidth(in: size), height: columnHeight)
+            .frame(width: GameMetrics.sideColumnWidth(in: proxy), height: columnHeight)
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }
@@ -301,7 +305,7 @@ extension BoardGameScreenLayout {
                 .paeoniaReadableWidth()
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space8)
         .ignoresSafeArea(.keyboard, edges: .bottom)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -314,7 +318,7 @@ extension BoardGameScreenLayout {
                 }
                 .paeoniaBannerBottomEdge(isActive: content.colorChoice != nil || content.stake != .hidden)
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space8)
             .paeoniaReadableWidth()
             .animation(PaeoniaMotion.stateChange, value: content.stake)
@@ -343,11 +347,11 @@ extension BoardGameScreenLayout {
             statusRow
                 .paeoniaReadableWidth()
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space8)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             heldBottomRoom
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.vertical, PaeoniaSpacing.space8)
         }
         .hidden()

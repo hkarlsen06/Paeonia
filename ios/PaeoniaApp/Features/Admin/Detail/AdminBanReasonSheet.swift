@@ -74,7 +74,7 @@ struct AdminBanReasonSheet: View {
                 )
             }
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.screenTopSpacing)
         .padding(.bottom, PaeoniaSpacing.space24)
     }
@@ -96,7 +96,7 @@ struct AdminBanReasonSheet: View {
         }
         .buttonStyle(PaeoniaPrimaryButtonStyle())
         .disabled(!AdminUserDetailViewModel.isValidReason(reason) || isWorking)
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space12)
         .background(.paeoniaBackgroundPrimary)
     }

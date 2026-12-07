@@ -11,9 +11,6 @@ nonisolated enum PaeoniaSpacing {
     static let space32: CGFloat = 32
     static let space40: CGFloat = 40
 
-    /// How far the iPhone's floating tab bar sits in from each side, so cards are as wide
-    /// as the bar and line up with it when they scroll under it.
-    static let screenHorizontalPadding: CGFloat = 21
     static let screenTopSpacing: CGFloat = 24
     static let sectionSpacing: CGFloat = 24
     static let cardContentPadding: CGFloat = 16
@@ -28,9 +25,10 @@ nonisolated enum PaeoniaSpacing {
     /// value to nudge both labels together.
     static let tileCaptionBottomInset: CGFloat = 10
 
-    /// Widest a screen's content column grows, padding included. On iPhone the
-    /// screen is narrower, so this only matters on iPad, where a phone layout
-    /// stretched edge to edge reads badly.
+    /// Widest a screen's content column grows. On iPhone the screen is narrower,
+    /// so this only matters on iPad, where a phone layout stretched edge to edge
+    /// reads badly. A centered column sits clear of the system's side margins, so
+    /// `.contentMargins(for: .container)` inside it adds nothing.
     static let readableContentWidth: CGFloat = 680
     /// Narrower column for the welcome, sign-in, onboarding, paywall, and pairing
     /// screens, where a short stack of copy and buttons should stay phone-sized.
@@ -40,7 +38,7 @@ nonisolated enum PaeoniaSpacing {
     /// iPads keep the single column, and so does every iPhone, an unfolded
     /// iPhone Duo (951 points) included.
     static let wideLayoutMinWidth: CGFloat = 1_100
-    /// Widest the content grows in the wide iPad layout, padding included.
+    /// Widest the content grows in the wide iPad layout.
     static let wideContentWidth: CGFloat = 1_240
 }
 
@@ -79,6 +77,14 @@ extension View {
         } action: { newValue in
             isWide.wrappedValue = newValue
         }
+    }
+}
+
+nonisolated extension GeometryProxy {
+    /// The width between the system's side margins (`.contentMargins(for: .container)`).
+    var widthInsideMargins: CGFloat {
+        let margins = contentMargins(for: .container, edges: .horizontal)
+        return size.width - margins.leading - margins.trailing
     }
 }
 

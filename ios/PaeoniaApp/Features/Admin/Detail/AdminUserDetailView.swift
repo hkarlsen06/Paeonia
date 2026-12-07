@@ -93,7 +93,8 @@ struct AdminUserDetailView: View {
                 }
                 .buttonStyle(PaeoniaSecondaryButtonStyle())
             }
-            .padding(PaeoniaSpacing.screenHorizontalPadding)
+            .padding(.vertical, PaeoniaSpacing.space20)
+            .contentMargins(for: .container, edges: .horizontal)
         } else if !viewModel.hasLoaded {
             ProgressView()
         } else if viewModel.user == nil {

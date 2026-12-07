@@ -16,7 +16,7 @@ extension HomeMapLayout {
                 }
             }
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         // Leave room below the pill for the bar's glass.
         .padding(.bottom, PaeoniaSpacing.space12)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topBarHeight = $0 }

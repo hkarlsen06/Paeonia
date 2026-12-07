@@ -391,7 +391,7 @@ private struct MindMeldRevealStagePreview: View {
             bloomStart: nil,
             seed: "preview"
         )
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.paeoniaBackgroundSecondary)
         .preferredColorScheme(.dark)
@@ -447,7 +447,7 @@ private struct MindMeldRevealStagePreview: View {
             Text(verbatim: merged ? "Reset" : "Meld")
         }
     }
-    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+    .contentMargins(for: .container, edges: .horizontal)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(.paeoniaBackgroundSecondary)
     .preferredColorScheme(.dark)

@@ -20,7 +20,7 @@ struct ExquisiteCorpseHistoryScreen: View {
             }
             // The spinner, a failure, the empty state and the list crossfade.
             .animation(PaeoniaMotion.stateChange, value: viewModel.phase)
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space16)
             .padding(.bottom, PaeoniaSpacing.space32)
             .paeoniaReadableWidth(PaeoniaSpacing.wideContentWidth)

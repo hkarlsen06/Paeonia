@@ -57,7 +57,8 @@
           DailyPromptEnvelope(width: 300, opening: .letterOut)
             .padding(.top, 220)
         }
-        .padding(PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.vertical, PaeoniaSpacing.space20)
+        .contentMargins(for: .container, edges: .horizontal)
         .frame(maxWidth: .infinity)
       }
       .background(.paeoniaBackgroundPrimary)
@@ -74,7 +75,8 @@
       ScrollView {
         DailyPromptCard(state: state, partnerName: "Robin")
           .environment(\.dailyPromptIsInline, true)
-          .padding(PaeoniaSpacing.screenHorizontalPadding)
+          .padding(.vertical, PaeoniaSpacing.space20)
+          .contentMargins(for: .container, edges: .horizontal)
       }
       .background(.paeoniaBackgroundPrimary)
       .preferredColorScheme(.dark)
@@ -121,7 +123,8 @@
             robinAnswered = false
           }
         }
-        .padding(PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.vertical, PaeoniaSpacing.space20)
+        .contentMargins(for: .container, edges: .horizontal)
       }
       .background(.paeoniaBackgroundPrimary)
       .preferredColorScheme(.dark)

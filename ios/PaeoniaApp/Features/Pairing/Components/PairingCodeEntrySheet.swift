@@ -85,7 +85,7 @@ struct PairingCodeEntrySheet: View {
 
                         submitButton
                     }
-                    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                    .contentMargins(for: .container, edges: .horizontal)
                     .padding(.top, PaeoniaSpacing.space32)
                     .padding(.bottom, PaeoniaSpacing.space16)
                     .frame(maxWidth: .infinity, minHeight: proxy.size.height)

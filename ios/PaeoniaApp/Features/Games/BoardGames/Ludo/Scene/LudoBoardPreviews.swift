@@ -49,7 +49,8 @@ private struct LudoPlayablePreview: View {
             }
             .buttonStyle(.bordered)
         }
-        .padding(PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.vertical, PaeoniaSpacing.space20)
+        .contentMargins(for: .container, edges: .horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.paeoniaBackgroundSecondary)
     }
@@ -143,7 +144,8 @@ private struct LudoStaticPreview: View {
             onRoll: { _ in },
             onChoose: { _ in }
         )
-        .padding(PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.vertical, PaeoniaSpacing.space20)
+        .contentMargins(for: .container, edges: .horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.paeoniaBackgroundSecondary)
     }

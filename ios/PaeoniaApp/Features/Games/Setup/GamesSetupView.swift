@@ -12,7 +12,7 @@ struct GamesSetupView: View {
                 GamesCallTip()
                 GameSettingsOptions(playStyle: $viewModel.draftPlayStyle, language: $viewModel.draftLanguage)
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.screenTopSpacing)
             .padding(.bottom, PaeoniaSpacing.space24)
             .paeoniaReadableWidth()
@@ -28,7 +28,7 @@ struct GamesSetupView: View {
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: viewModel.isSavingSettings))
             .accessibilityIdentifier("games.setup.continue")
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space12)
             .paeoniaReadableWidth()
             .background(.paeoniaBackgroundPrimary)
@@ -112,7 +112,7 @@ struct GamesPartnerPickedView: View {
 
                 GamesCallTip()
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.screenTopSpacing)
             .paeoniaReadableWidth()
         }
@@ -136,7 +136,7 @@ struct GamesPartnerPickedView: View {
                 }
                 .buttonStyle(PaeoniaSecondaryButtonStyle())
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space12)
             .paeoniaReadableWidth()
             .background(.paeoniaBackgroundPrimary)
@@ -190,7 +190,7 @@ struct GamesSettingsSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                     GameMarkSettingsRow(viewModel: viewModel)
                 }
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space16)
                 .padding(.bottom, PaeoniaSpacing.space24)
                 .paeoniaReadableWidth()

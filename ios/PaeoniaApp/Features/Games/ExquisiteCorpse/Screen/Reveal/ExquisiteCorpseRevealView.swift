@@ -64,9 +64,9 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
         GeometryReader { proxy in
             Group {
                 if isWide {
-                    wide(proxy.size)
+                    wide(proxy)
                 } else {
-                    narrow(proxy.size)
+                    narrow(proxy)
                 }
             }
             .overlay(alignment: .bottomTrailing) {
@@ -128,9 +128,9 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
     /// stage. The whole figure sits above them, and a playing part sits in the
     /// middle of the screen. At accessibility sizes the text makes the stage taller
     /// than the screen.
-    private func narrow(_ size: CGSize) -> some View {
-        let padding = PaeoniaSpacing.screenHorizontalPadding
-        let width = min(size.width, PaeoniaSpacing.readableContentWidth) - padding * 2
+    private func narrow(_ proxy: GeometryProxy) -> some View {
+        let size = proxy.size
+        let width = min(proxy.widthInsideMargins, PaeoniaSpacing.readableContentWidth)
         let spacing = PaeoniaSpacing.space16
         let screenHeight = isNaming ? max(size.height, heightWithoutKeyboard) : size.height
         let viewport = screenHeight - PaeoniaSpacing.space8 - PaeoniaSpacing.space16
@@ -147,7 +147,7 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
                     .modifier(RevealEntrance(isShown: timeline.showsTitle, reduceMotion: reduceMotion))
             }
-            .padding(.horizontal, padding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space8)
             .padding(.bottom, PaeoniaSpacing.space16)
             .paeoniaReadableWidth()
@@ -158,11 +158,11 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
     }
 
     /// The unfolding stays centered until the whole creature moves beside its credits.
-    private func wide(_ size: CGSize) -> some View {
-        let padding = PaeoniaSpacing.screenHorizontalPadding
-        let column = GameMetrics.sideColumnWidth(in: size)
+    private func wide(_ proxy: GeometryProxy) -> some View {
+        let size = proxy.size
+        let column = GameMetrics.sideColumnWidth(in: proxy)
         let width = min(GameMetrics.maxSquare,
-                        max(Self.minWideStage, size.width - column - PaeoniaSpacing.space32 - padding * 2))
+                        max(Self.minWideStage, proxy.widthInsideMargins - column - PaeoniaSpacing.space32))
         let height = size.height - PaeoniaSpacing.space16
         let screenHeight = isNaming ? max(size.height, heightWithoutKeyboard) : size.height
         let stageHeight = screenHeight - PaeoniaSpacing.space16
@@ -180,7 +180,7 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
             .scrollBounceBehavior(.basedOnSize)
             .frame(width: column, height: height)
         }
-        .padding(.horizontal, padding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -239,7 +239,7 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
 
     private var bottomBar: some View {
         buttons
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space8)
             .paeoniaReadableWidth()
             .background(.paeoniaBackgroundSecondary)

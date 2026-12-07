@@ -18,7 +18,8 @@
                     hub.card(
                         GameHubCardContext(partnerName: "Robin", partnerIsHere: false, isOnHub: true, hide: nil),
                         open: { _ in })
-                        .padding(PaeoniaSpacing.screenHorizontalPadding)
+                        .padding(.vertical, PaeoniaSpacing.space20)
+                        .contentMargins(for: .container, edges: .horizontal)
                 }
                 .paeoniaScreenBackground()
                 .navigationTitle(Text(.piccanteTitle))

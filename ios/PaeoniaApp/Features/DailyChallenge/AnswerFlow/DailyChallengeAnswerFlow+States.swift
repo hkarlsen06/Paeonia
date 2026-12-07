@@ -93,6 +93,7 @@ extension DailyChallengeAnswerFlow {
             }
             .buttonStyle(PaeoniaQuietButtonStyle())
         }
-        .padding(PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.vertical, PaeoniaSpacing.space20)
+        .contentMargins(for: .container, edges: .horizontal)
     }
 }

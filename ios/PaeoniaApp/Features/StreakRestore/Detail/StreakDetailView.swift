@@ -84,7 +84,7 @@ struct StreakDetailView: View {
                 .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight)
                 .modifier(StreakDetailReveal(shown: shouldShowDetails))
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space24)
             .paeoniaReadableWidth()
         }

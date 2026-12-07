@@ -63,7 +63,7 @@ struct CallReadyScreen: View {
                 controls
                     .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.bottom, PaeoniaSpacing.space24)
         }
         .offset(y: dragOffset)

@@ -76,7 +76,7 @@ private struct BoardGameResultPreview: View {
 
     var body: some View {
         BoardGameResultPanel(content: content, partner: BoardGamePreviewData.partner, onPrimary: {})
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .frame(maxHeight: .infinity, alignment: .bottom)
         .background(.paeoniaBackgroundSecondary)
         .preferredColorScheme(.dark)

@@ -53,7 +53,7 @@ struct PrivacyCorrectionRequestView: View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
             detailsField
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.screenTopSpacing)
         .padding(.bottom, PaeoniaSpacing.space24)
     }
@@ -94,7 +94,7 @@ struct PrivacyCorrectionRequestView: View {
         .buttonStyle(PaeoniaPrimaryButtonStyle())
         .disabled(!viewModel.canSubmitCorrection(details: viewModel.correctionDraft))
         .accessibilityIdentifier("privacy.correction.submit")
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space12)
         .background(.paeoniaBackgroundPrimary)
     }

@@ -20,7 +20,7 @@ struct GameFocusedLayout<Content: View, Bottom: View>: View {
         GeometryReader { proxy in
             ScrollView {
                 content
-                    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                    .contentMargins(for: .container, edges: .horizontal)
                     .padding(.vertical, PaeoniaSpacing.space16)
                     .frame(minHeight: fillsHeight ? max(0, proxy.size.height - barHeight) : 0, alignment: .top)
                     .paeoniaReadableWidth(contentWidth)
@@ -35,7 +35,7 @@ struct GameFocusedLayout<Content: View, Bottom: View>: View {
         VStack(spacing: PaeoniaSpacing.space12) {
             bottom
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space8)
         .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         .background(.paeoniaBackgroundSecondary)

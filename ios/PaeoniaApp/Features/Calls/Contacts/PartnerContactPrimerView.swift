@@ -21,7 +21,7 @@ struct PartnerContactPrimerView: View {
                     actions
                 }
                 .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.vertical, PaeoniaSpacing.space24)
                 .frame(minHeight: proxy.size.height)
             }

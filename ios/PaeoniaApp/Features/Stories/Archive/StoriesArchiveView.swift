@@ -39,7 +39,7 @@ struct StoriesArchiveView: View {
                 message: .storiesArchiveEmptyMessage(people.partnerName),
                 systemImage: "circle.dashed"
             )
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
@@ -55,7 +55,7 @@ struct StoriesArchiveView: View {
                         }
                     }
                 }
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.vertical, PaeoniaSpacing.space16)
                 .paeoniaReadableWidth()
             }

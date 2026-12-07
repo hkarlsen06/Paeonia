@@ -73,7 +73,8 @@ struct StoryDescriptionSheet: View {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
                     PhotoDescriptionField(text: $text, alwaysVisible: true)
                 }
-                .padding(PaeoniaSpacing.screenHorizontalPadding)
+                .padding(.vertical, PaeoniaSpacing.space20)
+                .contentMargins(for: .container, edges: .horizontal)
             }
             .paeoniaScreenBackground()
             .navigationTitle(Text(.storiesEditorDescription))

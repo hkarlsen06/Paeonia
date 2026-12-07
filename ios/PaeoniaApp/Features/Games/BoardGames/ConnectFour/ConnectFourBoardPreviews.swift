@@ -31,7 +31,8 @@ private struct ConnectFourPlayablePreview: View {
             }
             .buttonStyle(.bordered)
         }
-        .padding(PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.vertical, PaeoniaSpacing.space20)
+        .contentMargins(for: .container, edges: .horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.paeoniaBackgroundSecondary)
         .task(id: board.discCount) { await continueGame() }
@@ -73,7 +74,8 @@ private struct ConnectFourFinishedPreview: View {
             bloomSeed: "preview",
             onPlay: { _ in }
         )
-        .padding(PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.vertical, PaeoniaSpacing.space20)
+        .contentMargins(for: .container, edges: .horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.paeoniaBackgroundSecondary)
     }

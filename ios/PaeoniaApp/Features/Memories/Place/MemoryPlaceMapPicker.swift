@@ -85,7 +85,7 @@ struct MemoryPlaceMapPicker: View {
         .padding(PaeoniaSpacing.space16)
         .background(.paeoniaBackgroundElevated)
         .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous))
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.bottom, PaeoniaSpacing.space8)
     }
 }

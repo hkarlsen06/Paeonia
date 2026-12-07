@@ -91,7 +91,7 @@ struct FirstDayQuestionsFlow: View {
 
                 DailyAnswerTextField(text: composerText, isFocused: $isComposerFocused)
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space8)
             .padding(.bottom, PaeoniaSpacing.space16)
             .paeoniaReadableWidth()
@@ -126,7 +126,7 @@ struct FirstDayQuestionsFlow: View {
         }
         .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: model.isSaving))
         .disabled(!model.canContinue)
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space12)
         .padding(.bottom, PaeoniaSpacing.space8)
         .paeoniaReadableWidth()
@@ -204,14 +204,14 @@ private struct FirstDayQuestionsFinish: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         .paeoniaBottomBar(spacing: 0) {
             Button(action: onDone) {
                 Text(.dailyChallengeFlowDoneButton)
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle())
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space12)
             .padding(.bottom, PaeoniaSpacing.space16)
             .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)

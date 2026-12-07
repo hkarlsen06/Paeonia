@@ -20,7 +20,7 @@ struct DataExportScreen: View {
                 PaeoniaCard(padding: 0, surface: .raised) {
                     DataExportSection(viewModel: viewModel, showsTitle: false)
                 }
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.screenTopSpacing)
                 .padding(.bottom, PaeoniaSpacing.space24)
                 .paeoniaReadableWidth(alignment: .leading)

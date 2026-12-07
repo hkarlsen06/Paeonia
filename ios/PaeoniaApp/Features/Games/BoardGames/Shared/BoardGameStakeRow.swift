@@ -226,7 +226,7 @@ struct BoardGameStakeRow: View {
         )
         BoardGameStakeRow(state: .hidden, draft: $draft, partnerName: "Robin")
     }
-    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+    .contentMargins(for: .container, edges: .horizontal)
     .frame(maxHeight: .infinity)
     .background(.paeoniaBackgroundSecondary)
     .preferredColorScheme(.dark)

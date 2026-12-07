@@ -55,7 +55,7 @@ struct DrawAndGuessHistoryDetailHost: View {
                     }
                     .buttonStyle(PaeoniaSecondaryButtonStyle())
                 }
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
             }
         }
@@ -109,7 +109,7 @@ struct DrawAndGuessHistoryDetailScreen: View {
                 replayRow
                 details
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space16)
             .paeoniaReadableWidth()
         }

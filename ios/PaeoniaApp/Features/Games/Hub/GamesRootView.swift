@@ -96,7 +96,8 @@ struct GamesRootView: View {
                     .buttonStyle(PaeoniaSecondaryButtonStyle())
                     .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
                 }
-                .padding(PaeoniaSpacing.screenHorizontalPadding)
+                .padding(.vertical, PaeoniaSpacing.space20)
+                .contentMargins(for: .container, edges: .horizontal)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)

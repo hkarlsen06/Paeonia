@@ -185,7 +185,7 @@ private struct TopicNextQuestionActions: ViewModifier {
                         Text(.topicsFlowNextQuestion)
                     }
                     .buttonStyle(PaeoniaPrimaryButtonStyle())
-                    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                    .contentMargins(for: .container, edges: .horizontal)
                     .padding(.bottom, PaeoniaSpacing.space8)
                     .paeoniaReadableWidth()
                     .paeoniaBannerBottomEdge()

@@ -48,7 +48,8 @@ extension ThreadChatView {
             message: message,
             systemImage: "bubble.left.and.bubble.right"
         )
-        .padding(PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.vertical, PaeoniaSpacing.space20)
+        .contentMargins(for: .container, edges: .horizontal)
         .accessibilityIdentifier(identifier)
     }
 }

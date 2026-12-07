@@ -103,7 +103,7 @@ struct CountdownEditorView: View {
                 .disabled(isWorking)
             }
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space16)
         .padding(.bottom, PaeoniaSpacing.space40)
     }

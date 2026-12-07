@@ -12,7 +12,8 @@ struct AppGateScreen: View {
         ZStack {
             Color.paeoniaBackgroundPrimary.ignoresSafeArea()
             content
-                .padding(PaeoniaSpacing.screenHorizontalPadding)
+                .padding(.vertical, PaeoniaSpacing.space20)
+                .contentMargins(for: .container, edges: .horizontal)
         }
         .accessibilityIdentifier("appGate.screen")
     }

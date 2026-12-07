@@ -87,7 +87,8 @@ private struct DotsAndBoxesInteractivePreview: View {
             .buttonStyle(.bordered)
             .tint(.paeoniaAccentPrimary)
         }
-        .padding(PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.vertical, PaeoniaSpacing.space20)
+        .contentMargins(for: .container, edges: .horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.paeoniaBackgroundSecondary)
         .preferredColorScheme(.dark)
@@ -132,7 +133,8 @@ private struct DotsAndBoxesFinishedPreview: View {
             partnerName: "Anna",
             onPlay: { _ in }
         )
-        .padding(PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.vertical, PaeoniaSpacing.space20)
+        .contentMargins(for: .container, edges: .horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.paeoniaBackgroundSecondary)
         .preferredColorScheme(.dark)

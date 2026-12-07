@@ -34,7 +34,7 @@ struct MindMeldHistoryDetailScreen: View {
                     .accessibilityIdentifier("mindMeld.history.detail.header")
                 MindMeldTrailView(pairs: pairs, style: .detail)
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space24)
             .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         }

@@ -14,7 +14,7 @@ struct BoardGameHistoryScreen<Board: BoardGameRules>: View {
                 .animation(PaeoniaMotion.stateChange, value: viewModel.isLoading)
                 .animation(PaeoniaMotion.stateChange, value: viewModel.loadFailure)
                 .animation(PaeoniaMotion.stateChange, value: viewModel.games.isEmpty)
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space16)
                 .padding(.bottom, PaeoniaSpacing.space32)
                 .paeoniaReadableWidth()

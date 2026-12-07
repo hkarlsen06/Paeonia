@@ -285,7 +285,8 @@ private extension View {
         MilestoneCountdownCard(startedOn: "2026-01-08")
         Color.clear
     }
-    .padding(PaeoniaSpacing.screenHorizontalPadding)
+    .padding(.vertical, PaeoniaSpacing.space20)
+    .contentMargins(for: .container, edges: .horizontal)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .background(.paeoniaBackgroundPrimary)
     .preferredColorScheme(.dark)

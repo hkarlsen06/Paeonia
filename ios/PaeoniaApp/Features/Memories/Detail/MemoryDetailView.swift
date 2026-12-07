@@ -106,7 +106,11 @@ struct MemoryDetailView: View {
                     if hasMedia {
                         photoGallery(
                             for: record,
-                            in: MemoryDetailViewport(size: proxy.size, topInset: proxy.safeAreaInsets.top)
+                            in: MemoryDetailViewport(
+                                size: proxy.size,
+                                topInset: proxy.safeAreaInsets.top,
+                                margins: proxy.contentMargins(for: .container, edges: .horizontal)
+                            )
                         )
                     }
                     details(for: record)
@@ -143,7 +147,7 @@ struct MemoryDetailView: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: MemoryDetailShown(record.snapshot))
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: visit(for: record)?.dateRangeText())
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space16)
         .padding(.bottom, PaeoniaSpacing.space32)
         .paeoniaReadableWidth()

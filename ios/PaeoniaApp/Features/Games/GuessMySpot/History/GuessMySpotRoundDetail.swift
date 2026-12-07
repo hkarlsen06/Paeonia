@@ -38,7 +38,8 @@ struct GuessMySpotRoundDetail: View {
                     deleteButton
                 }
             }
-            .padding(PaeoniaSpacing.screenHorizontalPadding)
+            .padding(.vertical, PaeoniaSpacing.space20)
+            .contentMargins(for: .container, edges: .horizontal)
             .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         }
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)

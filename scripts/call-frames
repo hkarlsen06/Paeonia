@@ -275,7 +275,7 @@ DISPLAY_RADII = {(402, 874): 62, (440, 956): 62, (393, 852): 55, (430, 932): 55,
 # The safe area at the top of an upright phone, by its short and long side in points.
 SAFE_TOP = {(402, 874): 62, (440, 956): 62, (393, 852): 59, (430, 932): 59}
 SAFE_BOTTOM = 34
-EDGE = 21.0  # PaeoniaSpacing.screenHorizontalPadding, how far in the previews, the pill and the slider sit
+EDGE = 21.0  # CallSides.inset, how far in the previews, the pill and the slider sit
 BUTTON = 44.0
 ROW_GAP = 16.0
 # The gap between two neighboring buttons of the overlay (CallOverlayChrome.buttonGap).

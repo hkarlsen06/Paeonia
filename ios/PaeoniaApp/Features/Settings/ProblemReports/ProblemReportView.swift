@@ -21,7 +21,7 @@ struct ProblemReportView: View {
                     newReplyIDs: viewModel.newReplyIDs
                 )
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.screenTopSpacing)
             .padding(.bottom, PaeoniaSpacing.space24)
         }
@@ -120,7 +120,7 @@ struct ProblemReportView: View {
         .buttonStyle(PaeoniaPrimaryButtonStyle())
         .disabled(!viewModel.canSend)
         .accessibilityIdentifier("problemReport.send")
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space12)
         .background(.paeoniaBackgroundPrimary)
     }

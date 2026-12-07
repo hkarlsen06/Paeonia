@@ -132,7 +132,7 @@ struct BoardGameColorPicker: View {
             onPick: { _ in }
         )
     }
-    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+    .contentMargins(for: .container, edges: .horizontal)
     .frame(maxHeight: .infinity)
     .background(.paeoniaBackgroundSecondary)
     .preferredColorScheme(.dark)

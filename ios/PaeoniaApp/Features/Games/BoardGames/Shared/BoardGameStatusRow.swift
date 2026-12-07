@@ -178,7 +178,7 @@ struct BoardGameAwayLine: View {
         )
         BoardGameAwayLine(partnerName: "Robin")
     }
-    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+    .contentMargins(for: .container, edges: .horizontal)
     .frame(maxHeight: .infinity)
     .background(.paeoniaBackgroundSecondary)
     .preferredColorScheme(.dark)
@@ -194,7 +194,7 @@ struct BoardGameAwayLine: View {
         Button { count += 1 } label: { Text(verbatim: "Extra turn") }
         Button { turn = turn == .yourTurn ? .partnerTurn : .yourTurn } label: { Text(verbatim: "Hand over") }
     }
-    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+    .contentMargins(for: .container, edges: .horizontal)
     .frame(maxHeight: .infinity)
     .background(.paeoniaBackgroundSecondary)
     .preferredColorScheme(.dark)

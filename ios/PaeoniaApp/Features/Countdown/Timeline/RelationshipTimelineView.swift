@@ -153,7 +153,7 @@ struct RelationshipTimelineView: View {
         // the day count keep their own timing.
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: eventIDs)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.screenTopSpacing)
         .padding(.bottom, PaeoniaSpacing.space40)
     }

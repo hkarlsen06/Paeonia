@@ -20,7 +20,7 @@ struct PaeoniaShareSheet: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 actions
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space16)
             .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
             .frame(maxWidth: .infinity)

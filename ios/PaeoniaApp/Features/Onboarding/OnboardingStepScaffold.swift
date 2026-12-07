@@ -220,7 +220,7 @@ private struct OnboardingStepColumn: ViewModifier {
         case .standalone:
             content
                 .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
         }
     }
 }

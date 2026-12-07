@@ -157,6 +157,8 @@ struct HomeMapCouple {
 /// of the screen.
 struct HomeMapScreen {
     let width: CGFloat
+    /// The system's side margin, where the cards start.
+    let sideMargin: CGFloat
     let topInset: CGFloat
     let additionalHeaderHeight: CGFloat
     /// Where the safe area ends, at the top of the tab bar.
@@ -169,6 +171,7 @@ struct HomeMapScreen {
 
     init(geo: GeometryProxy, additionalHeaderHeight: CGFloat, cardsColumnEnd: CGFloat?) {
         width = geo.size.width
+        sideMargin = geo.contentMargins(for: .container, edges: .leading).leading
         topInset = geo.safeAreaInsets.top
         self.additionalHeaderHeight = additionalHeaderHeight
         visibleBottom = topInset + geo.size.height
@@ -243,7 +246,7 @@ struct HomeMapMetrics {
         let open = screen.openMap(cardsTop: framedBottom + PaeoniaSpacing.space16)
         let half = avatarSize / 2
         // An avatar's edge never comes closer to the open map's sides than the cards do.
-        let sideMargin = PaeoniaSpacing.screenHorizontalPadding
+        let sideMargin = screen.sideMargin
         let halfWidth = max(half, markerMeasurements.halfWidth)
         let top = open.minY + PaeoniaSpacing.space8 + max(half, markerMeasurements.above)
         let bottom = open.maxY - PaeoniaSpacing.space16 - max(half, markerMeasurements.below)

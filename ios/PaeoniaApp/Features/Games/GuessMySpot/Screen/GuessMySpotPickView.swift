@@ -30,7 +30,7 @@ struct GuessMySpotPickView: View {
                         .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                         .accessibilityIdentifier("guessMySpot.draft.retry")
                 }
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
             }
             picker
         }
@@ -67,7 +67,7 @@ struct GuessMySpotPickView: View {
                 .foregroundStyle(.paeoniaTextSecondary)
         }
         .multilineTextAlignment(.center)
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space8)
     }
 

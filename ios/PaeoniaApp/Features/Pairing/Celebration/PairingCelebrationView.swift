@@ -249,7 +249,7 @@ struct PairingCelebrationView: View {
             .accessibilityHidden(!isVisible)
             // Phone-sized on an iPad, like the pairing screens before it. The host only
             // pads the celebration, because its animation spans the whole screen.
-            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth - 2 * PaeoniaSpacing.screenHorizontalPadding)
+            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -266,7 +266,7 @@ struct PairingCelebrationView: View {
         partnerDisplayName: "Oda Larsen",
         playsIntro: true
     )
-    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+    .contentMargins(for: .container, edges: .horizontal)
     .padding(.top, PaeoniaSpacing.screenTopSpacing)
     .padding(.bottom, PaeoniaSpacing.space16)
     .background(.paeoniaBackgroundPrimary)
@@ -279,7 +279,7 @@ struct PairingCelebrationView: View {
         partnerDisplayName: "Oda Larsen",
         playsIntro: false
     )
-    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+    .contentMargins(for: .container, edges: .horizontal)
     .padding(.top, PaeoniaSpacing.screenTopSpacing)
     .padding(.bottom, PaeoniaSpacing.space16)
     .background(.paeoniaBackgroundPrimary)

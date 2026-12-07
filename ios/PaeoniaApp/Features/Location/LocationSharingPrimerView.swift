@@ -20,7 +20,7 @@ struct LocationSharingPrimerView: View {
                 }
                 // Phone-sized on an iPad, like the onboarding steps.
                 .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.vertical, PaeoniaSpacing.space24)
                 .frame(minHeight: proxy.size.height)
             }

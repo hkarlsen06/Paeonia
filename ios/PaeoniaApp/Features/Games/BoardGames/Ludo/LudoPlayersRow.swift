@@ -193,7 +193,7 @@ private extension View {
             )
         }
     }
-    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+    .contentMargins(for: .container, edges: .horizontal)
     .frame(maxHeight: .infinity)
     .background(.paeoniaBackgroundSecondary)
     .preferredColorScheme(.dark)
@@ -207,7 +207,7 @@ private extension View {
         partnerName: BoardGamePreviewData.partner.name,
         partnerIsHere: true
     )
-    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+    .contentMargins(for: .container, edges: .horizontal)
     .frame(maxHeight: .infinity)
     .background(.paeoniaBackgroundSecondary)
     .environment(\.dynamicTypeSize, .accessibility3)

@@ -258,7 +258,7 @@ private struct ProfilePhotoActionLabel: View {
 #Preview {
     ScrollView {
         ProfileHeaderEditorView(editor: ProfileEditorViewModel(), onSave: { _, _ in true })
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.screenTopSpacing)
     }
     .background(.paeoniaBackgroundPrimary)

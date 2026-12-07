@@ -14,7 +14,7 @@ struct CallRejoinLayer: View {
             Spacer(minLength: 0)
         }
         .padding(.top, PaeoniaSpacing.space8)
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
     }
 }
 

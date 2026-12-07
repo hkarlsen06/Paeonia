@@ -60,7 +60,7 @@ struct StoryChainHistoryDetailHost: View {
                 .buttonStyle(PaeoniaSecondaryButtonStyle())
                 .accessibilityIdentifier("storyChain.history.retry")
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         }
     }

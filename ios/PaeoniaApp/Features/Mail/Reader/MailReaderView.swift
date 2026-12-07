@@ -36,7 +36,7 @@ struct MailReaderView: View {
             if let letter = mail.letter(id: letterID) {
                 ScrollView {
                     content(letter)
-                        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                        .contentMargins(for: .container, edges: .horizontal)
                         .paeoniaReadableWidth(PaeoniaSpacing.readableContentWidth)
                 }
                 .scrollDisabled(showsEnvelope(letter))
@@ -55,7 +55,8 @@ struct MailReaderView: View {
                     .buttonStyle(PaeoniaPrimaryButtonStyle())
                     .accessibilityIdentifier("mail.reader.back")
                 }
-                .padding(PaeoniaSpacing.screenHorizontalPadding)
+                .padding(.vertical, PaeoniaSpacing.space20)
+                .contentMargins(for: .container, edges: .horizontal)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

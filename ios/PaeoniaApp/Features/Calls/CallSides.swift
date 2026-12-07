@@ -7,7 +7,7 @@ import SwiftUI
 /// so five buttons never spread across a wide screen. While the controls hide, what stays sits `inset` in from the
 /// display's edges too (`CallHiddenCorners`).
 nonisolated struct CallSides: Equatable, Sendable {
-    static let inset = PaeoniaSpacing.screenHorizontalPadding
+    static let inset: CGFloat = 21
 
     let screen: ClosedRange<CGFloat>
     let column: ClosedRange<CGFloat>

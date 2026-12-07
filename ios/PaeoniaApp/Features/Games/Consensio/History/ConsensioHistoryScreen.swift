@@ -19,7 +19,7 @@ struct ConsensioHistoryScreen: View {
             .animation(PaeoniaMotion.stateChange, value: viewModel.isLoading)
             .animation(PaeoniaMotion.stateChange, value: viewModel.loadFailure)
             .animation(PaeoniaMotion.stateChange, value: viewModel.rounds.isEmpty)
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space16)
             .padding(.bottom, PaeoniaSpacing.space32)
             .paeoniaReadableWidth()
@@ -340,7 +340,7 @@ struct ConsensioHistoryDetailScreen: View {
                 )))
                 verdict
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space32)
             .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         }

@@ -23,7 +23,7 @@ struct PaeoniaScreenFrame<Content: View>: View {
                         .transition(.opacity)
                 }
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
             .padding(.bottom, PaeoniaSpacing.space16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

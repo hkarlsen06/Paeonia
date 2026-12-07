@@ -35,7 +35,7 @@ struct GuessMySpotRecordsCard: View {
             .regular.tint(Color.paeoniaBackgroundSecondary.opacity(0.7)),
             in: RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
         )
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space8)
         .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         .accessibilityElement(children: .combine)

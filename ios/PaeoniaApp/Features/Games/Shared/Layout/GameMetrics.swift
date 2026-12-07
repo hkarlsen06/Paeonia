@@ -19,21 +19,21 @@ nonisolated enum GameMetrics {
     }
 
     /// Leaves most of a smaller window for the board or canvas.
-    static func sideColumnWidth(in size: CGSize) -> CGFloat {
-        let available = size.width - PaeoniaSpacing.screenHorizontalPadding * 2 - PaeoniaSpacing.space32
+    static func sideColumnWidth(in proxy: GeometryProxy) -> CGFloat {
+        let available = proxy.widthInsideMargins - PaeoniaSpacing.space32
         return min(420, max(320, available * 0.4))
     }
 
     /// - Parameter heightRatio: The square content's height divided by its side.
     ///   It is 1 for a plain square. A square with a strip above it is taller than wide.
-    static func squareSide(in size: CGSize, heightRatio: CGFloat = 1) -> CGFloat {
-        let padding = PaeoniaSpacing.screenHorizontalPadding * 2
+    static func squareSide(in proxy: GeometryProxy, heightRatio: CGFloat = 1) -> CGFloat {
+        let size = proxy.size
         if isWide(size) {
-            let beside = size.width - sideColumnWidth(in: size) - PaeoniaSpacing.space32 - padding
+            let beside = proxy.widthInsideMargins - sideColumnWidth(in: proxy) - PaeoniaSpacing.space32
             return max(200, min(maxSquare, beside, (size.height - PaeoniaSpacing.space24 * 2) / heightRatio))
         }
         let byHeight = max(220, (size.height - reservedHeight) / heightRatio)
-        return max(minSquare, min(maxSquare, size.width - padding, byHeight))
+        return max(minSquare, min(maxSquare, proxy.widthInsideMargins, byHeight))
     }
 
     /// The side that makes the rows and the square fill the height exactly.
@@ -44,14 +44,14 @@ nonisolated enum GameMetrics {
     ///   - heightRatio: The square content's height divided by its side. The slack
     ///     is the height of the square content, so a side grows by the slack divided by the ratio.
     static func fittedSide(
-        in size: CGSize,
+        in proxy: GeometryProxy,
         measuredSide: CGFloat,
         contentHeight: CGFloat,
         bottomHeight: CGFloat,
         heightRatio: CGFloat = 1
     ) -> CGFloat {
-        let slack = size.height - bottomHeight - contentHeight - scrollPadding
-        let widthLimit = min(maxSquare, size.width - PaeoniaSpacing.screenHorizontalPadding * 2)
+        let slack = proxy.size.height - bottomHeight - contentHeight - scrollPadding
+        let widthLimit = min(maxSquare, proxy.widthInsideMargins)
         // Whole points, so a measurement that lands a hair off does not move the square again.
         return max(minSquare, min(widthLimit, (measuredSide + slack / heightRatio).rounded(.down)))
     }

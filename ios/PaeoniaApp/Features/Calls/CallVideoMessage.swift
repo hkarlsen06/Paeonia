@@ -206,7 +206,7 @@ struct CallVideoMessageRecorder: View {
                 }
                 controls
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space24)
         }
         // A tap or a swipe here never reaches the call screen under it.

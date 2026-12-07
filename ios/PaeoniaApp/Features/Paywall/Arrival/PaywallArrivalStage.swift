@@ -32,6 +32,7 @@ private struct PaywallArrivalOverlay: View {
                 let geometry = PaywallArrivalGeometry(
                     size: window.size,
                     safeArea: safeArea.safeAreaInsets,
+                    margins: safeArea.contentMargins(for: .container, edges: .horizontal),
                     headerSlot: headerSlot.map { window[$0] }
                 )
                 TimelineView(.animation(paused: run?.clock.isRunning != true)) { timeline in

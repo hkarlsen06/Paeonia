@@ -375,7 +375,7 @@ extension RootView {
             }
         )
         .analyticsScreen("pairing_celebration")
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.screenTopSpacing)
         .padding(.bottom, PaeoniaSpacing.space16)
         // Same column as the onboarding and pairing screens just before it.

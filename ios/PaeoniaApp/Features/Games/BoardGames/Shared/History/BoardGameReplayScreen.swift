@@ -51,7 +51,7 @@ struct BoardGameReplayHost<Board: BoardGameRules>: View {
                     .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
                     .accessibilityIdentifier("boardGames.replay.retry")
                 }
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
@@ -108,7 +108,7 @@ struct BoardGameReplayScreen<Board: BoardGameRules>: View {
             }
             controls
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space16)
         .paeoniaReadableWidth()
         .frame(maxWidth: .infinity, maxHeight: .infinity)

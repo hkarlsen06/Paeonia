@@ -151,7 +151,8 @@ struct LockedPartnerQuestionRows: View {
         lockedRowsPreview(questions: questions, moreCount: 3)
         lockedRowsPreview(questions: questions, moreCount: 0)
     }
-    .padding(PaeoniaSpacing.screenHorizontalPadding)
+    .padding(.vertical, PaeoniaSpacing.space20)
+    .contentMargins(for: .container, edges: .horizontal)
     .background(.paeoniaBackgroundPrimary)
     .preferredColorScheme(.dark)
 }

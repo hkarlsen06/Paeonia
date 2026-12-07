@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Places the ring pill where `CallOverlayModel.ringAnchor` says: grown out of the partner's avatar,
 /// with the photo where the avatar's was, or at the top of the screen under the status bar and the
-/// Dynamic Island. Either way it keeps the screen's side padding, as wide as the tab bar. At the
+/// Dynamic Island. Either way it keeps the system's side margins, as the screen's content does. At the
 /// avatar its end lines up with the avatar's far edge, so it keeps the avatar's gap to the tab bar.
 struct CallRingLayer: View {
     let model: CallOverlayModel
@@ -16,14 +16,17 @@ struct CallRingLayer: View {
                 Spacer(minLength: 0)
             }
             .padding(.top, PaeoniaSpacing.space8)
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
         case let .avatar(spot):
             GeometryReader { proxy in
                 let placement = model.placement(in: proxy)
                 let rowY = placement.center(of: spot, bubble: PresenceAvatar.outerSize).y
                 let opensDownward = placement.growsDownward(fromY: rowY, rowHeight: CallRingPill.height)
                 pill(photoEdge: spot.edge, opensDownward: opensDownward)
-                    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding - CallBubblePlacement.margin)
+                    .padding(
+                        .horizontal,
+                        proxy.contentMargins(for: .container, edges: .leading).leading - CallBubblePlacement.margin
+                    )
                     .placed(at: spot, rowHeight: PresenceAvatar.outerSize.height, in: placement)
             }
         }

@@ -90,7 +90,7 @@
           partnerDisplayName: "Robin",
           playsIntro: scenario == .pairingCelebration
         )
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.paeoniaBackgroundPrimary)
       default:

@@ -63,7 +63,7 @@ struct ReportAndLeaveView: View {
                 .disabled(!viewModel.canSubmit)
             }
             .disabled(viewModel.isFormLocked)
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.screenTopSpacing)
             .padding(.bottom, PaeoniaSpacing.space40)
             .paeoniaReadableWidth(alignment: .leading)

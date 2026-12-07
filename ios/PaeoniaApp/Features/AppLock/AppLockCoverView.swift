@@ -60,7 +60,7 @@ struct AppLockCoverView: View {
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: model.isAuthenticating))
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.bottom, PaeoniaSpacing.space24)
     }
 }

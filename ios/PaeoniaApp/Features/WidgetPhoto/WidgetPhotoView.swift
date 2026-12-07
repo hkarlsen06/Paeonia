@@ -43,7 +43,7 @@ struct WidgetPhotoView: View {
                         mineSection
                         theirsSection
                     }
-                    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                    .contentMargins(for: .container, edges: .horizontal)
                     .padding(.vertical, PaeoniaSpacing.space24)
                     .frame(maxWidth: 560)
                     .frame(maxWidth: .infinity)

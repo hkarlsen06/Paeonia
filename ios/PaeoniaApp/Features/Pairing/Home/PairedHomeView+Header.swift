@@ -39,9 +39,8 @@ extension PairedHomeView {
             .glassEffect(.regular.interactive(), in: Capsule())
         }
         .frame(height: Self.headerBarHeight)
-        // The cards' screen padding is wider than a navigation bar's edge inset, so the mark and
-        // the buttons sit where the other tabs' bars put their items.
-        .navigationBarEdgeInset(alreadyPadded: PaeoniaSpacing.screenHorizontalPadding)
+        // The system margin is where the other tabs' navigation bars put their items.
+        .contentMargins(for: .container, edges: .horizontal)
         // In an iPad window the close and resize controls sit in the top leading corner,
         // where the mark would be. The row starts after them, as a navigation bar's items do.
         .containerCornerOffset(.leading, sizeToFit: true)

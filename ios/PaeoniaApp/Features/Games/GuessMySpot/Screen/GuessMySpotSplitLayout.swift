@@ -24,7 +24,7 @@ struct GuessMySpotSplitLayout<Header: View, Photo: View, MapPane: View, Footer: 
                         footer
                         bottom
                     }
-                    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                    .contentMargins(for: .container, edges: .horizontal)
                     .padding(.vertical, PaeoniaSpacing.space12)
                     .paeoniaReadableWidth()
                 }
@@ -60,7 +60,7 @@ struct GuessMySpotSplitLayout<Header: View, Photo: View, MapPane: View, Footer: 
             footer
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space8)
         .padding(.bottom, PaeoniaSpacing.space4)
         .onGeometryChange(for: Bool.self) { proxy in
@@ -70,7 +70,7 @@ struct GuessMySpotSplitLayout<Header: View, Photo: View, MapPane: View, Footer: 
             VStack(spacing: PaeoniaSpacing.space12) {
                 bottom
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space8)
             .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
             .background(.paeoniaBackgroundSecondary)

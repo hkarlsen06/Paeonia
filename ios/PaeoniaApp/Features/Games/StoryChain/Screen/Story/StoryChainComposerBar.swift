@@ -11,7 +11,7 @@ struct StoryChainComposerBar: View {
         controls
             .padding(.vertical, PaeoniaSpacing.space8)
             .paeoniaReadableWidth(StoryChainPageStyle.measure)
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .background(.paeoniaBackgroundSecondary)
     }
 

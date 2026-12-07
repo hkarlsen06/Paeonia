@@ -98,7 +98,7 @@ struct UsageSharingQuestionView: View {
     Color.paeoniaBackgroundPrimary
         .sheet(isPresented: .constant(true)) {
             UsageSharingQuestionView { _ in }
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .background(.paeoniaBackgroundPrimary)
         }
         .preferredColorScheme(.dark)

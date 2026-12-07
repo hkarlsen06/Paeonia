@@ -15,7 +15,7 @@ struct StoryChainActionBar: View {
         }
         .padding(.vertical, hasContent ? PaeoniaSpacing.space8 : 0)
         .paeoniaReadableWidth(StoryChainPageStyle.measure)
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .background(hasContent ? Color.paeoniaBackgroundSecondary : Color.clear)
         .animation(reduceMotion ? PaeoniaMotion.stateChange : PaeoniaMotion.cardReveal, value: viewModel.bottomPhase)
         .animation(reduceMotion ? PaeoniaMotion.stateChange : PaeoniaMotion.cardReveal, value: reveal.actionsShown)

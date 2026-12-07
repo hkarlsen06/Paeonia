@@ -31,7 +31,7 @@ struct StoryChainDareSheet: View {
                 }
                 ownWordSection
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space32)
             .padding(.bottom, PaeoniaSpacing.space16)
             .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)

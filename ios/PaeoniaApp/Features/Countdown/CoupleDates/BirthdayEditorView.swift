@@ -73,7 +73,7 @@ struct BirthdayEditorView: View {
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space16)
         .background(.paeoniaSurfacePrimary)
     }

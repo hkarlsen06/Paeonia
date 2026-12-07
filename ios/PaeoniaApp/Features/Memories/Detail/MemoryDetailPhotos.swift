@@ -6,6 +6,8 @@ import UIKit
 struct MemoryDetailViewport {
     let size: CGSize
     let topInset: CGFloat
+    /// The system's side margins.
+    let margins: EdgeInsets
 
     /// 9:16 across the width, the shape of a phone's camera and of a call, short enough that the
     /// title under the photos shows too. Whole points, so the photo's bottom edge is on a pixel and
@@ -18,9 +20,9 @@ struct MemoryDetailViewport {
     var badgeInsets: EdgeInsets {
         EdgeInsets(
             top: topInset + PaeoniaSpacing.space8,
-            leading: PaeoniaSpacing.screenHorizontalPadding,
+            leading: margins.leading,
             bottom: MemoryPhotoFade.height,
-            trailing: PaeoniaSpacing.screenHorizontalPadding
+            trailing: margins.trailing
         )
     }
 }

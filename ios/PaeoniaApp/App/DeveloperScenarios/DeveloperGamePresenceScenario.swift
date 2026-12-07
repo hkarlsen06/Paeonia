@@ -40,7 +40,8 @@ private struct DeveloperGamePresenceScenario: View {
                         .frame(maxWidth: .infinity)
                         .id(portraitGeneration)
                 }
-                .padding(PaeoniaSpacing.screenHorizontalPadding)
+                .padding(.vertical, PaeoniaSpacing.space20)
+                .contentMargins(for: .container, edges: .horizontal)
             }
             .navigationTitle(Text(verbatim: "Presence checks"))
             .navigationBarTitleDisplayMode(.inline)

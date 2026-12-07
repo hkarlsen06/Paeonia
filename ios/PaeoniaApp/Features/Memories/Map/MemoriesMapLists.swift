@@ -133,7 +133,7 @@ struct MemoriesUnplacedSheet: View {
         NavigationStack {
             ScrollView {
                 MemoriesUnplacedList(viewModel: viewModel, records: Array(records.prefix(limit.count)))
-                    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                    .contentMargins(for: .container, edges: .horizontal)
             }
             .onScrollNearEnd { limit.showMore(of: records.count) }
             .closesOnSwipeRight { dismiss() }
@@ -170,7 +170,7 @@ struct MemoriesMapClusterSheet: View {
                 VStack(spacing: PaeoniaSpacing.space8) {
                     ForEach(entries, content: row)
                 }
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.bottom, PaeoniaSpacing.space16)
             }
             .scrollBounceBehavior(.basedOnSize)

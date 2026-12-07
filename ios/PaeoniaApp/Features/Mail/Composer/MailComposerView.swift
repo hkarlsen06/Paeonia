@@ -39,7 +39,7 @@ struct MailComposerView: View {
                     content
                         .disabled(composer.isSending)
                 }
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.vertical, PaeoniaSpacing.screenTopSpacing)
                 .paeoniaReadableWidth(PaeoniaSpacing.readableContentWidth)
             }
@@ -177,7 +177,7 @@ struct MailComposerView: View {
             .accessibilityIdentifier("mail.composer.back")
             forward
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space12)
         .background(Color.paeoniaBackgroundPrimary)
     }

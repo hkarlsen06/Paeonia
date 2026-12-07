@@ -15,7 +15,8 @@ extension View {
 
 private struct PaeoniaGroupedListModifier: ViewModifier {
     let showsTabBackdrop: Bool
-    @State private var width: CGFloat = 0
+    /// Nil until the list lays out, which leaves the system's own margins.
+    @State private var horizontalMargin: CGFloat?
 
     func body(content: Content) -> some View {
         content
@@ -31,15 +32,10 @@ private struct PaeoniaGroupedListModifier: ViewModifier {
             }
             .contentMargins(.horizontal, horizontalMargin, for: .scrollContent)
             .onGeometryChange(for: CGFloat.self) { proxy in
-                proxy.size.width
-            } action: { newWidth in
-                width = newWidth
+                let systemMargin = proxy.contentMargins(for: .container, edges: .leading).leading
+                return max(systemMargin, (proxy.size.width - PaeoniaSpacing.readableContentWidth) / 2)
+            } action: { margin in
+                horizontalMargin = margin
             }
-    }
-
-    /// The readable width includes the screen padding on both sides.
-    private var horizontalMargin: CGFloat {
-        let columnWidth = PaeoniaSpacing.readableContentWidth - 2 * PaeoniaSpacing.screenHorizontalPadding
-        return max(PaeoniaSpacing.screenHorizontalPadding, (width - columnWidth) / 2)
     }
 }

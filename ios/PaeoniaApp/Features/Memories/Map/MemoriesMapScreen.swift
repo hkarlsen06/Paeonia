@@ -203,7 +203,7 @@ struct MemoriesMapScreen: View {
                             .transition(.paeoniaPop)
                     }
                 }
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
 
                 if selectedID != nil {
                     MemoriesMapCarousel(

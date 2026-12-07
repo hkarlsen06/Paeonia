@@ -40,7 +40,7 @@ struct BoardGameOfflineLine: View {
         BoardGameOfflineLine(isFailing: false, onRetry: {})
         BoardGameOfflineLine(isFailing: true, onRetry: {})
     }
-    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+    .contentMargins(for: .container, edges: .horizontal)
     .frame(maxHeight: .infinity)
     .background(.paeoniaBackgroundSecondary)
     .preferredColorScheme(.dark)

@@ -188,7 +188,7 @@ struct SearchScreen: View {
                     .buttonStyle(PaeoniaSecondaryButtonStyle())
                     .accessibilityIdentifier("search.retryStarred")
                 }
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
             }
         case .searching where viewModel.results.isEmpty:
             ProgressView()
@@ -198,14 +198,14 @@ struct SearchScreen: View {
                 PaeoniaLoadFailureView(failure: problem, offlineMessage: .searchOfflineMessage) {
                     retryButton
                 }
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
             } else {
                 PaeoniaEmptyStateView(
                     title: .searchEmptyTitle,
                     message: .searchEmptyMessage,
                     systemImage: "magnifyingglass"
                 )
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
             }
         default:
             EmptyView()

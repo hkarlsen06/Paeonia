@@ -47,7 +47,8 @@ struct AvatarDecorationPicker: View {
                     }
                 }
             }
-            .padding(PaeoniaSpacing.screenHorizontalPadding)
+            .padding(.vertical, PaeoniaSpacing.space20)
+            .contentMargins(for: .container, edges: .horizontal)
             .paeoniaReadableWidth()
         }
         .sensoryFeedback(.selection, trigger: selection)
@@ -77,7 +78,8 @@ struct AvatarDecorationPicker: View {
             .buttonStyle(PaeoniaPrimaryButtonStyle())
             .disabled(model.isSaving || selection == model.decorations.own)
             .accessibilityIdentifier("avatarDecoration.save")
-            .padding(PaeoniaSpacing.screenHorizontalPadding)
+            .padding(.vertical, PaeoniaSpacing.space20)
+            .contentMargins(for: .container, edges: .horizontal)
             // Pushed on the You tab, Save sits above the tab bar, and the choices
             // would show between the two.
             .background {

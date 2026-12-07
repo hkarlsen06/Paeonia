@@ -97,7 +97,7 @@
               : .onboardingFirstDayGiftButton("Robin"),
             onDismiss: dismissCelebration
           )
-          .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+          .contentMargins(for: .container, edges: .horizontal)
           .padding(.top, PaeoniaSpacing.screenTopSpacing)
           .padding(.bottom, PaeoniaSpacing.space16)
           .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
@@ -148,7 +148,8 @@
         }
         .buttonStyle(PaeoniaSecondaryButtonStyle())
       }
-      .padding(PaeoniaSpacing.screenHorizontalPadding)
+      .padding(.vertical, PaeoniaSpacing.space20)
+      .contentMargins(for: .container, edges: .horizontal)
     }
   }
 

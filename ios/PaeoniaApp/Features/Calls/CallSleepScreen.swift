@@ -231,7 +231,7 @@ struct CallSleepScreen: View {
                     controlsBottom = $0
                 }
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.bottom, PaeoniaSpacing.space24)
     }
 

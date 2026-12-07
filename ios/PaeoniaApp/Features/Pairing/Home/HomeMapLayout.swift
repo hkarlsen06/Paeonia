@@ -511,14 +511,14 @@ extension HomeMapLayout {
                     dismissedNotice = notice.id
                 }
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space24)
             .transition(.opacity)
 
             Rectangle()
                 .fill(Color.paeoniaTextPrimary.opacity(0.12))
                 .frame(height: 1)
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space24)
                 .accessibilityHidden(true)
         }

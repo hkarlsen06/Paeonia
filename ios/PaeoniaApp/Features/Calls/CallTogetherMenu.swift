@@ -192,7 +192,7 @@ private struct CallTogetherMenu: View {
             }
         }
         .paeoniaReadableWidth()
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.bottom, PaeoniaSpacing.space16)
     }
 

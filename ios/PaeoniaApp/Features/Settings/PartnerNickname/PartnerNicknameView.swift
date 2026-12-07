@@ -131,7 +131,7 @@ struct PartnerNicknameView: View {
         }
         .buttonStyle(PaeoniaPrimaryButtonStyle())
         .disabled(!editor.canSave)
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space12)
         .background(.paeoniaBackgroundPrimary)
         .accessibilityIdentifier("settings.partnerNickname.save")

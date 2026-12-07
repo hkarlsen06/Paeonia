@@ -74,7 +74,7 @@ struct GameTutorialSheet: View {
                 Text(isLastPage ? .gamesTutorialPlay : .gamesTutorialNext)
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle())
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
             .accessibilityIdentifier("games.tutorial.next")
         }
@@ -118,7 +118,7 @@ struct GameTutorialSheet: View {
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         // Room for the page dots, which sit about 27 points above the bottom
         // of the pages, plus a clear gap between them and the text.
         .padding(.bottom, PaeoniaSpacing.space40 + PaeoniaSpacing.space16)

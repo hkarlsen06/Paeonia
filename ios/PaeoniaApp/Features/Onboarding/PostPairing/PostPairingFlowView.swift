@@ -39,7 +39,7 @@ struct PostPairingFlowView: View {
                 if let progress {
                     OnboardingProgressBar(fraction: progress)
                         .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-                        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                        .contentMargins(for: .container, edges: .horizontal)
                         .padding(.top, PaeoniaSpacing.space8)
                         .transition(.opacity)
                 }

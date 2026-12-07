@@ -94,7 +94,7 @@ struct DailyAnswerFlowHeader: View {
                 skipButton.layoutPriority(1)
             }
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isSkipping)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: showsPartnerBadge)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: canSkip)

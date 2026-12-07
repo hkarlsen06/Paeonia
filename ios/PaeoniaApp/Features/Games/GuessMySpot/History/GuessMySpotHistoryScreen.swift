@@ -71,7 +71,8 @@ struct GuessMySpotHistoryScreen: View {
                 }
                 .buttonStyle(PaeoniaSecondaryButtonStyle())
             }
-            .padding(PaeoniaSpacing.screenHorizontalPadding)
+            .padding(.vertical, PaeoniaSpacing.space20)
+            .contentMargins(for: .container, edges: .horizontal)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             PaeoniaEmptyStateView(
@@ -79,7 +80,8 @@ struct GuessMySpotHistoryScreen: View {
                 message: .guessMySpotHistoryEmptyMessage,
                 systemImage: "map"
             )
-            .padding(PaeoniaSpacing.screenHorizontalPadding)
+            .padding(.vertical, PaeoniaSpacing.space20)
+            .contentMargins(for: .container, edges: .horizontal)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

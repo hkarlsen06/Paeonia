@@ -68,7 +68,7 @@ struct DailyChallengeAnswerStep: View {
                 regularContent
             }
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space16)
         .padding(.bottom, PaeoniaSpacing.space12)
         .onAppear { isKeyboardPresented = isFocused.wrappedValue }

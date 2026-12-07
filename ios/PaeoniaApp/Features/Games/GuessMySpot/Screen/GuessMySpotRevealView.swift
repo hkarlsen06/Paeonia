@@ -98,7 +98,7 @@ struct GuessMySpotRevealView: View {
                 card
                 actions
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space8)
             .padding(.bottom, PaeoniaMapAttribution.height)
             .frame(maxWidth: Self.cardColumn)
@@ -168,7 +168,7 @@ struct GuessMySpotRevealView: View {
     static let topRoom: CGFloat = 110
     /// The settled map's room at the top for the camera buttons.
     static let buttonsRoom: CGFloat = 60
-    /// The card's column on a wide screen, its side padding included.
+    /// The card's column on a wide screen.
     static let cardColumn: CGFloat = PaeoniaSpacing.focusedContentWidth
 
     // MARK: Timeline

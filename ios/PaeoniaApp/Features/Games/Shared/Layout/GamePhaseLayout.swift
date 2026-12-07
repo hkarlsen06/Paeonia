@@ -50,18 +50,18 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
     var body: some View {
         GeometryReader { proxy in
             if GameMetrics.isWide(proxy.size) {
-                wide(size: proxy.size)
+                wide(proxy)
             } else {
-                narrow(size: proxy.size)
+                narrow(proxy)
             }
         }
     }
 
-    private func narrowSide(in size: CGSize) -> CGFloat {
-        var side = GameMetrics.squareSide(in: size, heightRatio: squareHeightRatio)
+    private func narrowSide(in proxy: GeometryProxy) -> CGFloat {
+        var side = GameMetrics.squareSide(in: proxy, heightRatio: squareHeightRatio)
         if let measuredContent, let measuredBottom {
             side = GameMetrics.fittedSide(
-                in: size,
+                in: proxy,
                 measuredSide: measuredContent.side,
                 contentHeight: measuredContent.height,
                 bottomHeight: measuredBottom,
@@ -113,8 +113,8 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
         }
     }
 
-    private func narrow(size: CGSize) -> some View {
-        let side = narrowSide(in: size)
+    private func narrow(_ proxy: GeometryProxy) -> some View {
+        let side = narrowSide(in: proxy)
         return ScrollView {
             VStack(spacing: PaeoniaSpacing.space12) {
                 header
@@ -128,7 +128,7 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
                 contentHeight = height
                 take(contentHeight: height, side: side)
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space8)
             .padding(.bottom, PaeoniaSpacing.space16)
             .paeoniaReadableWidth()
@@ -161,9 +161,9 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
         }
     }
 
-    private func wide(size: CGSize) -> some View {
-        let side = GameMetrics.squareSide(in: size, heightRatio: squareHeightRatio)
-        let height = size.height
+    private func wide(_ proxy: GeometryProxy) -> some View {
+        let side = GameMetrics.squareSide(in: proxy, heightRatio: squareHeightRatio)
+        let height = proxy.size.height
         // A tall cluster, such as four rows of tiles on a landscape phone, would
         // leave the rows above it no room. It then scrolls with them.
         let scrollsBottom = wideBottomHeight > height * 0.55
@@ -191,10 +191,10 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
                     measuredWideBottom
                 }
             }
-            .frame(width: GameMetrics.sideColumnWidth(in: size), height: columnHeight)
+            .frame(width: GameMetrics.sideColumnWidth(in: proxy), height: columnHeight)
             .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: columnHeight)
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
@@ -206,7 +206,7 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
 
     private var pinnedBottom: some View {
         pinnedBottomContent
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space8)
             .padding(.bottom, PaeoniaSpacing.space8)
             .paeoniaReadableWidth()

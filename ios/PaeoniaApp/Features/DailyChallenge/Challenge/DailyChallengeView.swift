@@ -75,7 +75,7 @@ struct DailyChallengeScreen: View {
                 }
                 // Sections and rows fade in and out, and the rest glides to its new place.
                 .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: sectionLayout)
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space16)
                 // The same gap above the tab bar as between the sections.
                 .padding(.bottom, PaeoniaSpacing.sectionSpacing)

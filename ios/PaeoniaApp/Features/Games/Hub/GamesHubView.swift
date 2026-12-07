@@ -29,7 +29,7 @@ struct GamesHubView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 sections
-                    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                    .contentMargins(for: .container, edges: .horizontal)
                     .padding(.top, PaeoniaSpacing.space16)
                     .padding(.bottom, PaeoniaSpacing.space32)
                     .paeoniaReadableWidth(

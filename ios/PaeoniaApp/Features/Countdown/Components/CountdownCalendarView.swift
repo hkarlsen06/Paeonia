@@ -119,7 +119,8 @@ struct CountdownCalendarView: View {
         CountdownCalendarView(face: .today, burstID: 1)
         CountdownCalendarView(face: .empty)
     }
-    .padding(PaeoniaSpacing.screenHorizontalPadding)
+    .padding(.vertical, PaeoniaSpacing.space20)
+    .contentMargins(for: .container, edges: .horizontal)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(.paeoniaBackgroundPrimary)
 }

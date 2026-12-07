@@ -158,7 +158,8 @@ private func matchPreview(_ match: PartnerChoiceMatch, celebrates: Bool) -> some
         participants: .init(partnerDisplayName: "Oda"),
         celebration: celebrates ? DailyChatRevealMoments() : nil
     )
-    .padding(PaeoniaSpacing.screenHorizontalPadding)
+    .padding(.vertical, PaeoniaSpacing.space20)
+    .contentMargins(for: .container, edges: .horizontal)
     .frame(maxHeight: .infinity)
     .background(.paeoniaBackgroundPrimary)
     .preferredColorScheme(.dark)

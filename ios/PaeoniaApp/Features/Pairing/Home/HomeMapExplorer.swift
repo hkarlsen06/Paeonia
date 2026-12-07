@@ -332,7 +332,7 @@ struct HomeMapShowBothButton: View {
             if showsControls { mapMenu }
         }
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: explorer.isExploring)
-        .padding(.trailing, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .trailing)
         .frame(maxWidth: .infinity, alignment: .trailing)
         .offset(y: mapBottom - PaeoniaSpacing.compactButtonHeight - PaeoniaSpacing.space8)
     }

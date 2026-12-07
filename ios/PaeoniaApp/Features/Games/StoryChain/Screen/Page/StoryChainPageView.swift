@@ -56,7 +56,7 @@ struct StoryChainPageView<LineInfo: View, Trailing: View>: View {
             trailing()
         }
         .paeoniaReadableWidth(StoryChainPageStyle.measure)
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
     }
 
     // MARK: Header

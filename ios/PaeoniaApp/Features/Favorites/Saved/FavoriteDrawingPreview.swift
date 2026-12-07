@@ -20,7 +20,7 @@ struct FavoriteDrawingPreview: View {
                 picture
                 caption
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
             .closesOnSwipeRight { dismiss() }

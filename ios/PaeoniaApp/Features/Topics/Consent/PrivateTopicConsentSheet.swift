@@ -46,7 +46,7 @@ struct PrivateTopicConsentSheet: View {
                 actions
             }
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space24)
             .frame(minHeight: minHeight)
             .paeoniaReadableWidth()

@@ -16,7 +16,7 @@ struct TopicsShelfView: View {
                 // The spinner and the shelf or its failure cross-fade.
                 .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.hasLoadedOverview)
                 .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.overviewFailure != nil)
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.vertical, PaeoniaSpacing.space16)
                 .paeoniaReadableWidth()
         }

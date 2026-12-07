@@ -151,7 +151,7 @@ struct WidgetDrawingHistoryView: View {
                 loadMoreFailedRow
             }
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space20)
     }
 
@@ -189,7 +189,7 @@ struct WidgetDrawingHistoryView: View {
             title: .widgetHistoryEmptyTitle,
             systemImage: "photo.on.rectangle.angled"
         )
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
     }
 
     private func failedState(_ failure: PaeoniaFailure) -> some View {
@@ -211,7 +211,7 @@ struct WidgetDrawingHistoryView: View {
                 }
             }
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
     }
 }
 

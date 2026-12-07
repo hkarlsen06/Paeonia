@@ -28,7 +28,7 @@ struct WelcomeView: View {
                         content
                         choices
                             .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-                            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                            .contentMargins(for: .container, edges: .horizontal)
                             .padding(.bottom, PaeoniaSpacing.space16)
                     }
                 }
@@ -65,7 +65,7 @@ struct WelcomeView: View {
             choices
                 .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
                 .frame(maxWidth: .infinity)
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space12)
                 .padding(.bottom, PaeoniaSpacing.space8)
                 // Content scrolling under the buttons fades out instead of being cut off
@@ -111,7 +111,7 @@ struct WelcomeView: View {
         }
         .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.screenTopSpacing)
         .padding(.bottom, PaeoniaSpacing.space24)
     }

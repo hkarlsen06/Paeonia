@@ -85,11 +85,12 @@ extension PiccanteScreen {
             }
         }
         .coordinateSpace(.named(Self.column))
-        .frame(minHeight: max(0, minimumHeight - PaeoniaSpacing.screenHorizontalPadding * 2))
+        .frame(minHeight: max(0, minimumHeight - PaeoniaSpacing.space20 * 2))
         // The inner animation wins when both change, so the game arriving is a plain crossfade.
         .animation(PaeoniaMotion.stateChange, value: loadStage)
         .animation(reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.meaningfulMoment, value: phaseIdentity)
-        .padding(PaeoniaSpacing.screenHorizontalPadding)
+        .padding(.vertical, PaeoniaSpacing.space20)
+        .contentMargins(for: .container, edges: .horizontal)
         .paeoniaReadableWidth()
     }
 
@@ -145,7 +146,7 @@ extension PiccanteScreen {
     /// The box gives up the room the note and the buttons under it need, so the result fits on one screen.
     private var resultBoxSide: CGFloat? {
         guard fitsResult else { return nil }
-        let column = visibleHeight - PaeoniaSpacing.screenHorizontalPadding * 2
+        let column = visibleHeight - PaeoniaSpacing.space20 * 2
         let room = column - boxTop - PaeoniaSpacing.space16 - controlsHeight
         return max(Self.smallestResultBox, room)
     }

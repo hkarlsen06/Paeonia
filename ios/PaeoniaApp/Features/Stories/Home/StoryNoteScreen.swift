@@ -246,7 +246,7 @@ struct StoryNoteScreen: View {
             .padding(.bottom, PaeoniaSpacing.space8)
             .paeoniaBannerBottomEdge()
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .opacity(isOpen ? 1 : 0)
     }
 

@@ -55,7 +55,7 @@ struct ExquisiteCorpseHistoryDetailHost: View {
                     }
                     .buttonStyle(PaeoniaSecondaryButtonStyle())
                 }
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
             }
         }
@@ -111,12 +111,12 @@ struct ExquisiteCorpseHistoryDetailScreen: View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(spacing: PaeoniaSpacing.space16) {
-                    figure(side: side(in: proxy.size))
+                    figure(side: side(in: proxy))
                     replayRow
                     details
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
                 }
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.vertical, PaeoniaSpacing.space16)
                 .paeoniaReadableWidth()
             }
@@ -143,12 +143,12 @@ struct ExquisiteCorpseHistoryDetailScreen: View {
     /// The side of one part: as wide as the space allows, and no taller than a
     /// quarter of the height left under the text, so the whole creature is in view.
     /// A tall text block (large text sizes) makes the screen scroll instead.
-    private func side(in size: CGSize) -> CGFloat {
-        let width = size.width - PaeoniaSpacing.screenHorizontalPadding * 2
+    private func side(in proxy: GeometryProxy) -> CGFloat {
+        let width = proxy.widthInsideMargins
         // Two gaps between the three rows, the padding above and below, the replay
         // button and the figure's margin.
         let chrome = PaeoniaSpacing.space16 * 4 + Self.replayRowHeight + ExquisiteCorpseRevealCamera.margin * 2
-        let fitting = (size.height - textHeight - chrome) / CGFloat(ExquisiteCorpsePartKind.allCases.count)
+        let fitting = (proxy.size.height - textHeight - chrome) / CGFloat(ExquisiteCorpsePartKind.allCases.count)
         return max(Self.minSide, min(Self.maxSide, width, fitting))
     }
 

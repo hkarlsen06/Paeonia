@@ -81,7 +81,7 @@ struct BoardMarkEditorView: View {
 
                 BoardMarkPreviews(color: color, style: previewStyle)
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space8)
             .padding(.bottom, PaeoniaSpacing.space24)
             .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
@@ -197,7 +197,7 @@ struct BoardMarkEditorView: View {
                 .accessibilityIdentifier("boardGames.mark.useInitial")
             }
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space12)
         .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         .background(.paeoniaBackgroundSecondary)

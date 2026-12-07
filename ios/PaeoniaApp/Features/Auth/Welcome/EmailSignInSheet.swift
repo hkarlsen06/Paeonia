@@ -60,7 +60,7 @@ struct EmailSignInSheet: View {
                             codeStep(sentTo: sentTo)
                         }
                     }
-                    .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                    .contentMargins(for: .container, edges: .horizontal)
                     .padding(.top, PaeoniaSpacing.space32 + PaeoniaSpacing.space40)
                     .padding(.bottom, PaeoniaSpacing.space16)
                     .frame(maxWidth: .infinity)

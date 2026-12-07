@@ -346,7 +346,8 @@ private func previewCard(_ state: CoupleMapState, hearts: HeartsViewModel? = nil
         state: state,
         hearts: hearts
     )
-    .padding(PaeoniaSpacing.screenHorizontalPadding)
+    .padding(.vertical, PaeoniaSpacing.space20)
+    .contentMargins(for: .container, edges: .horizontal)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .background(.paeoniaBackgroundPrimary)
     .preferredColorScheme(.dark)

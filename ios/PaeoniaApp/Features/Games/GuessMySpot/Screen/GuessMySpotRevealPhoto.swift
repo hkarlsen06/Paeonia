@@ -13,18 +13,17 @@ struct GuessMySpotRevealPhoto: View {
         GeometryReader { proxy in
             let size = proxy.size
             let slides = isAway && !reduceMotion
-            let padding = PaeoniaSpacing.screenHorizontalPadding
             let share = GuessMySpotPhotoPane.splitShare
             GuessMySpotPhotoPane(image: image)
                 .frame(
-                    width: isWide ? max(0, (size.width - 2 * padding - PaeoniaSpacing.space12) * share) : nil,
+                    width: isWide ? max(0, (proxy.widthInsideMargins - PaeoniaSpacing.space12) * share) : nil,
                     height: max(0, isWide
                         ? size.height - PaeoniaSpacing.space8 - PaeoniaSpacing.space12
                         : size.height * share - PaeoniaSpacing.space12)
                 )
                 .background(.paeoniaSurfacePrimary)
                 .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
-                .padding(.horizontal, padding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space8)
                 .offset(
                     x: slides && isWide ? -size.width / 2 - 40 : 0,

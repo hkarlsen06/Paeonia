@@ -31,7 +31,7 @@ struct RecapView: View {
                         ScrollView {
                             content(for: page)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                                .contentMargins(for: .container, edges: .horizontal)
                                 .padding(.vertical, PaeoniaSpacing.space24)
                                 .frame(minHeight: proxy.size.height - Self.pageIndicatorClearance)
                         }

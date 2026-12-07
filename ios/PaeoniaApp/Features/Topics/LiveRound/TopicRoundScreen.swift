@@ -71,7 +71,7 @@ struct TopicRoundScreen: View {
             GeometryReader { proxy in
                 ScrollView {
                     stack(question)
-                        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                        .contentMargins(for: .container, edges: .horizontal)
                         .padding(.vertical, PaeoniaSpacing.space16)
                         .frame(minHeight: proxy.size.height, alignment: .top)
                         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.phase)
@@ -174,7 +174,7 @@ struct TopicRoundScreen: View {
                 .accessibilityIdentifier("topics.round.next")
             }
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space12)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.phase)
     }
@@ -231,7 +231,7 @@ private struct TopicRoundHeader: View {
             .accessibilityLabel(Text(.commonClose))
             .accessibilityIdentifier("topics.round.close")
         }
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space8)
         .animation(PaeoniaMotion.stateChange, value: model.showsMatchCount)
     }

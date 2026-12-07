@@ -166,7 +166,7 @@ struct MemoriesScreen: View {
     private var timeline: some View {
         ScrollView {
             storiesRow
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space16)
                 .paeoniaReadableWidth(
                     isWideLayout ? PaeoniaSpacing.wideContentWidth : PaeoniaSpacing.readableContentWidth
@@ -175,7 +175,7 @@ struct MemoriesScreen: View {
             // A newly saved memory glides into place (and a deleted one closes up)
             // rather than reflowing the feed in a single frame.
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: memoryIDs)
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             // The month headers carry their own top padding, and the wide grid has none.
             .padding(.top, isWideLayout ? PaeoniaSpacing.space16 : 0)
             .padding(.bottom, PaeoniaSpacing.space32)
@@ -243,7 +243,7 @@ struct MemoriesScreen: View {
     private var emptyState: some View {
         ScrollView {
             storiesRow
-                .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space16)
                 .paeoniaReadableWidth()
             PaeoniaEmptyStateView(
@@ -260,7 +260,7 @@ struct MemoriesScreen: View {
                 .frame(maxWidth: 280)
                 .padding(.top, PaeoniaSpacing.space8)
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .frame(maxWidth: .infinity)
             .containerRelativeFrame(.vertical, alignment: .center)
         }

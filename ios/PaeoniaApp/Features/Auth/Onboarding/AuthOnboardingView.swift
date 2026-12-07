@@ -364,7 +364,7 @@ private struct ProfilePhotoCropDraft: Identifiable {
             onSignOut: {},
             onDeleteAccount: {}
         )
-        .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+        .contentMargins(for: .container, edges: .horizontal)
         .background(.paeoniaBackgroundPrimary)
     }
     .environment(PaeoniaBannerCenter())

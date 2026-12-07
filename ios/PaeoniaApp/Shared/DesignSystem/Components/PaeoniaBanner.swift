@@ -119,7 +119,7 @@ private struct PaeoniaBannerModifier: ViewModifier {
                             .id(banner.id)
                             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                             .frame(maxWidth: 560)
-                            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+                            .contentMargins(for: .container, edges: .horizontal)
                             .padding(.bottom, PaeoniaSpacing.space8
                                 + max(0, contentBottom - (bottomEdge ?? contentBottom)))
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)

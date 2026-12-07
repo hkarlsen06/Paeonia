@@ -92,7 +92,7 @@ struct TopicScreen: View {
                 section(.topicsSectionTogether, sections.together, opensFlow: false)
                 skippedSection(sections.skipped)
             }
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space8)
             .padding(.bottom, PaeoniaSpacing.sectionSpacing)
             .paeoniaReadableWidth(alignment: .leading)
@@ -232,7 +232,7 @@ struct TopicScreen: View {
                 Text(.topicsAnswerNext)
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle())
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.bottom, PaeoniaSpacing.space8)
             .paeoniaReadableWidth()
             .accessibilityIdentifier("topics.answerNext")

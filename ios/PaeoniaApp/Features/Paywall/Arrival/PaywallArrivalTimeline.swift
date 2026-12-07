@@ -29,6 +29,8 @@ nonisolated enum PaywallArrivalEvent: Equatable, Sendable {
 nonisolated struct PaywallArrivalGeometry: Equatable, Sendable {
     var size: CGSize
     var safeArea: EdgeInsets
+    /// The system's side margins, which the paywall's column sits inside.
+    var margins: EdgeInsets
     /// Nil until the paywall header lays out.
     var headerSlot: CGRect?
 }
@@ -347,7 +349,8 @@ private nonisolated struct ArrivalStage {
 
     init(_ geometry: PaywallArrivalGeometry) {
         let size = geometry.size
-        let column = min(size.width - 2 * PaeoniaSpacing.screenHorizontalPadding, PaeoniaSpacing.focusedContentWidth)
+        let margins = geometry.margins.leading + geometry.margins.trailing
+        let column = min(size.width - margins, PaeoniaSpacing.focusedContentWidth)
         let width = min(max(column, 0) * PaywallArrivalScore.markWidthOfColumn, PaywallArrivalScore.markMaxWidth)
         scale = width / PaeoniaMarkPaths.bounds.width
         dock = CGPoint(x: size.width / 2, y: size.height * PaywallArrivalScore.dockHeight)

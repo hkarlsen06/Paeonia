@@ -71,7 +71,7 @@ private struct PackageLicenceView: View {
                     .accessibilityIdentifier("licences.text")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, PaeoniaSpacing.screenHorizontalPadding)
+            .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.screenTopSpacing)
             .padding(.bottom, PaeoniaSpacing.space40)
             .paeoniaReadableWidth(alignment: .leading)
