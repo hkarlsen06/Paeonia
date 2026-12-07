@@ -27,12 +27,53 @@ enum PaeoniaHapticPattern {
         }
     }
 
+    static func play(cues: [PaeoniaHapticCue]) -> PaeoniaHapticPlayback? {
+        var events: [CHHapticEvent] = []
+        var curves: [CHHapticParameterCurve] = []
+        for cue in cues {
+            switch cue {
+            case let .tap(time, intensity, sharpness):
+                events.append(.tap(at: time, intensity: intensity, sharpness: sharpness))
+            case let .rise(span, peak, sharpness):
+                let duration = span.upperBound - span.lowerBound
+                events.append(.buzz(at: span.lowerBound, duration: duration, intensity: peak, sharpness: sharpness))
+                // The intensity control scales every event in the pattern and keeps its last
+                // value, so the curve ends at 1 and the taps after the rise play at full strength.
+                curves.append(
+                    CHHapticParameterCurve(
+                        parameterID: .hapticIntensityControl,
+                        controlPoints: [
+                            .init(relativeTime: 0, value: 0),
+                            .init(relativeTime: duration, value: 1),
+                        ],
+                        relativeTime: span.lowerBound
+                    )
+                )
+            }
+        }
+        return play(events, curves: curves).map(PaeoniaHapticPlayback.init)
+    }
+
     private static func makeEngine() throws -> CHHapticEngine {
         let engine = try CHHapticEngine()
         engine.playsHapticsOnly = true
         engine.isAutoShutdownEnabled = true
         self.engine = engine
         return engine
+    }
+}
+
+final class PaeoniaHapticPlayback {
+    private var player: (any CHHapticPatternPlayer)?
+
+    init(_ player: any CHHapticPatternPlayer) {
+        self.player = player
+    }
+
+    /// Safe to call again, and after the pattern has ended.
+    func stop() {
+        try? player?.stop(atTime: CHHapticTimeImmediate)
+        player = nil
     }
 }
 

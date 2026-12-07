@@ -144,6 +144,10 @@ enum PaeoniaHaptics {
         }
     }
 
+    static func paywallArrival(_ cues: [PaeoniaHapticCue]) -> PaeoniaHapticPlayback? {
+        PaeoniaHapticPattern.play(cues: cues)
+    }
+
     /// Onboarding found the Paeonia widget on the Home Screen after the person
     /// went to add it.
     static func widgetAdded() {
