@@ -77,19 +77,23 @@ private nonisolated extension PaywallArrivalTimeline {
     static func placement(of side: PaeoniaMarkPaths.Half, at time: TimeInterval, on stage: ArrivalStage)
         -> HalfPlacement {
         let score = Score.half(side)
+        let apart = score.apart
         let docked = HalfGeometry.of(side).docked
-        let turn = score.turn(time) * .pi / 180
-        let reach = score.radius(time) * stage.scale
+        let approach = score.approach(time)
+        let turn = apart.turn * (1 - approach) * .pi / 180
+        let reach = (apart.radius + (1 - apart.radius) * approach) * stage.scale
         let float = score.float(time)
         let cycle = 2 * .pi * (time / Score.floatPeriod + score.floatPhase)
+        let rotation = apart.rotation * (1 - approach) + score.unfurlRotation * (1 - score.unfurl(time))
+            + float * Score.floatTilt * sin(cycle * 0.77)
         return HalfPlacement(
             side: side,
             center: CGPoint(
                 x: stage.dock.x + (docked.dx * cos(turn) - docked.dy * sin(turn)) * reach,
                 y: stage.dock.y + (docked.dx * sin(turn) + docked.dy * cos(turn)) * reach
                     - float * Score.floatHeight * sin(cycle)),
-            rotation: (score.rotation(time) + float * Score.floatTilt * sin(cycle * 0.77)) * .pi / 180,
-            scale: stage.scale * score.scale(time))
+            rotation: rotation * .pi / 180,
+            scale: stage.scale * (apart.scale + (1 - apart.scale) * approach))
     }
 
     static func pose(of side: PaeoniaMarkPaths.Half, at time: TimeInterval, on stage: ArrivalStage)
@@ -157,7 +161,7 @@ private nonisolated extension PaywallArrivalTimeline {
 private nonisolated extension PaywallArrivalTimeline {
     static func docked(at time: TimeInterval, on stage: ArrivalStage) -> PaeoniaMarkAssembledPose {
         PaeoniaMarkAssembledPose(
-            center: CGPoint(x: stage.dock.x - Score.recoil(time) * stage.scale, y: stage.dock.y),
+            center: stage.dock,
             scale: stage.scale * Score.breath(time),
             inward: Score.inward(time))
     }
@@ -292,7 +296,7 @@ private nonisolated extension PaywallArrivalTimeline {
 
     static func burstPetal(_ index: Int, at time: TimeInterval, on stage: ArrivalStage) -> PaywallArrivalFrame.Petal? {
         let roll = { (draw: Double) in dice(index, draw + 10) }
-        let age = time - PaywallArrivalBeat.dock.start - roll(1) * 0.05
+        let age = time - PaywallArrivalBeat.dock.start - roll(1) * Score.burstSpread
         guard age >= 0, age < Score.burstLifetime else { return nil }
         let angle = (Double(index) + roll(2) * 0.6 - 0.3) / Double(Score.burstCount) * 2 * .pi
         let halfWidth = PaeoniaMarkPaths.bounds.width / 2 * stage.scale
