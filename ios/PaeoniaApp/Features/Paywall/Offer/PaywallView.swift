@@ -1,6 +1,7 @@
 import Foundation
 import StoreKit
 import SwiftUI
+import UIKit
 
 /// The subscription offer, shown in the root's screen frame between profile setup
 /// and pairing. It shows right away; only the prices wait for the App Store, as
@@ -10,6 +11,8 @@ struct PaywallView: View {
     private let presentationOverride: PaywallPresentationOverride?
     /// The root is checking access after a purchase.
     private let isCheckingAccess: Bool
+    private let arrival: PaywallArrivalCue
+    private let loadFirstDrawing: @MainActor () async -> UIImage?
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     /// Missing in developer scenarios, which then hide the usage switch.
     @Environment(UsageSharingModel.self) private var usageSharing: UsageSharingModel?
@@ -46,11 +49,14 @@ struct PaywallView: View {
     /// The offer drops in once the prices are in, so they don't swap in halfway
     /// through the drop. A slow App Store only holds it for a moment.
     @State private var isEntranceReady = false
+    @State private var firstDrawing = ImageLoad<PaywallAudience>.loading
 
     init(
         session: AuthSession?,
         audience: PaywallAudience,
         isCheckingAccess: Bool = false,
+        arrival: PaywallArrivalCue = .none,
+        loadFirstDrawing: @escaping @MainActor () async -> UIImage? = { nil },
         onPurchaseConfirmed: @escaping () -> Void,
         joinCodeSubmission: PairingCodeSubmission,
         onSignOut: @escaping () -> Void,
@@ -72,6 +78,8 @@ struct PaywallView: View {
         _privacyRequests = State(initialValue: PrivacySafetyViewModel(service: privacySafetyService))
         self.presentationOverride = presentationOverride
         self.isCheckingAccess = isCheckingAccess
+        self.arrival = arrival
+        self.loadFirstDrawing = loadFirstDrawing
         self.audience = audience
         self.onPurchaseConfirmed = onPurchaseConfirmed
         self.joinCodeSubmission = joinCodeSubmission
@@ -99,6 +107,14 @@ struct PaywallView: View {
         .task {
             try? await Task.sleep(for: .milliseconds(600))
             isEntranceReady = true
+        }
+        .task(id: audience == .unpairedWithDrawing) {
+            guard audience == .unpairedWithDrawing else { return }
+            let image = await loadFirstDrawing()
+            guard !Task.isCancelled else { return }
+            withAnimation(PaeoniaMotion.stateChange) {
+                firstDrawing = ImageLoad(image, for: audience)
+            }
         }
         .onChange(of: selectedPresentation.isLoading, initial: true) { _, isLoading in
             if !isLoading || audience.asksToUpdatePayment {
@@ -149,15 +165,22 @@ private extension PaywallView {
     func offer(scrollsActions: Bool) -> some View {
         ScrollView {
             VStack(spacing: 0) {
-                PaywallContentView(
-                    audience: audience,
-                    plans: plans,
-                    isLoadingPlans: selectedPresentation.isLoading,
-                    trialReminder: selectedPresentation.trialReminder(startingAt: .now, calendar: .current),
-                    isEntranceReady: isEntranceReady,
-                    billingPeriod: $viewModel.billingPeriod
-                )
-                .padding(.vertical, PaeoniaSpacing.space24)
+                FirstScreenOffer(height: scrollsActions || visibleHeight == 0 ? nil : visibleHeight) {
+                    VStack(spacing: 0) {
+                        offerMargin
+                        PaywallContentView(
+                            audience: audience,
+                            drawing: headerDrawing,
+                            hidesHeaderMark: arrival.hidesHeaderMark,
+                            plans: plans,
+                            isLoadingPlans: selectedPresentation.isLoading,
+                            trialReminder: selectedPresentation.trialReminder(startingAt: .now, calendar: .current),
+                            isEntranceReady: isEntranceReady && arrival.releasesEntrance,
+                            billingPeriod: $viewModel.billingPeriod
+                        )
+                        offerMargin
+                    }
+                }
                 // The offer fills the first screen, so restore, legal links and
                 // account actions only show once someone scrolls to them.
                 .paeoniaOpticallyCentered(in: scrollsActions ? 0 : visibleHeight)
@@ -168,6 +191,7 @@ private extension PaywallView {
 
                 footerActions
                     .padding(.top, PaeoniaSpacing.space16)
+                    .paywallArrivalHold(arrival != .none)
             }
             .padding(.bottom, PaeoniaSpacing.space16)
         }
@@ -187,10 +211,25 @@ private extension PaywallView {
         }
     }
 
+    var offerMargin: some View {
+        Color.clear.frame(
+            minHeight: PaeoniaSpacing.space12, idealHeight: PaeoniaSpacing.space24, maxHeight: PaeoniaSpacing.space24
+        )
+    }
+
     var measuredBottomBar: some View {
         bottomBar
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomBarHeight = $0 }
+            .paywallArrivalHold(!arrival.releasesEntrance)
+    }
+
+    var headerDrawing: PaywallHeader.Drawing {
+        guard audience == .unpairedWithDrawing else { return .none }
+        if let image = firstDrawing.image(for: audience) {
+            return .loaded(image)
+        }
+        return firstDrawing.hasFailed(for: audience) ? .none : .loading
     }
 
     /// Trial copy waits until the App Store has said whether this account can
@@ -362,5 +401,34 @@ private extension PaywallView {
 
         bannerCenter.show(error.bannerContent)
         viewModel.clearError()
+    }
+}
+
+/// Offers its content the first screen's height, because a scroll view offers none, and takes
+/// the height the content then needs, so an offer taller than the screen scrolls.
+private struct FirstScreenOffer: Layout {
+    let height: CGFloat?
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: height)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+}
+
+private extension View {
+    /// Laid out, so nothing moves when it shows. `accessibilityHidden` and a clear opacity left
+    /// a held button reachable to UI tests when tried, and `hidden()` did not.
+    func paywallArrivalHold(_ isHeld: Bool) -> some View {
+        ZStack {
+            if isHeld {
+                hidden()
+            } else {
+                transition(.opacity)
+            }
+        }
+        .animation(PaeoniaMotion.stateChange, value: isHeld)
     }
 }

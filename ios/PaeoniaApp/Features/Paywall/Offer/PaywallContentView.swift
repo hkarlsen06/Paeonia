@@ -5,6 +5,8 @@ import SwiftUI
 /// `isEntranceReady` says the prices are in or have taken too long.
 struct PaywallContentView: View {
     let audience: PaywallAudience
+    let drawing: PaywallHeader.Drawing
+    let hidesHeaderMark: Bool
     let plans: [PaywallPlanOption]
     let isLoadingPlans: Bool
     let trialReminder: PaywallTrialReminder?
@@ -15,8 +17,12 @@ struct PaywallContentView: View {
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space24) {
-            header
-                .screenEntrance(order: 1, isReady: isEntranceReady)
+            PaywallHeader(
+                audience: audience,
+                drawing: drawing,
+                hidesMark: hidesHeaderMark,
+                isEntranceReady: isEntranceReady
+            )
 
             PaywallFeatureList()
                 .screenEntrance(order: 2, isReady: isEntranceReady)
@@ -40,22 +46,6 @@ struct PaywallContentView: View {
         }
         // Prices that come in after the drop grow the cards instead of jumping.
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isLoadingPlans)
-    }
-
-    private var header: some View {
-        VStack(spacing: PaeoniaSpacing.space8) {
-            Text(audience.headline)
-                .font(PaeoniaTypography.title)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .accessibilityAddTraits(.isHeader)
-
-            Text(audience.message)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-        }
-        .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity)
     }
 
     private func trialReminderLine(_ reminder: PaywallTrialReminder) -> some View {

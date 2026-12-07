@@ -41177,6 +41177,24 @@
         }
       }
     },
+    "paywall.header.drawing" : {
+      "comment" : "VoiceOver label for the person's own first drawing, shown small at the top of the paywall above 'Your drawing is ready'.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your first drawing"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Din første tegning"
+          }
+        }
+      }
+    },
     "paywall.headline" : {
       "comment" : "Headline at the top of the subscription offer for someone who is not paired yet. 'Space' is the private shared place the couple gets in the app, as in 'Start our space'.",
       "extractionState" : "manual",
