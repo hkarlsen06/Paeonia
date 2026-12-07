@@ -158,6 +158,11 @@ final class PaywallArrivalPlayer {
         case nil:
             if transition.next != state {
                 state = transition.next
+                if transition.next == .armed {
+                    // One serial queue loads every sound, so loading now keeps the arrival's
+                    // file from queueing behind the rest when its first frame plays.
+                    GameSoundPlayer.shared.prepare()
+                }
             }
         case .start:
             state = transition.next
@@ -185,7 +190,9 @@ final class PaywallArrivalPlayer {
     private func play(_ run: PaywallArrivalRun) {
         guard case let .running(start) = run.clock else { return }
         script?.cancel()
-        GameSoundPlayer.shared.prepare()
+        // Not from the task below, which waits for the main actor while the paywall lays out.
+        haptics = PaeoniaHaptics.paywallArrival(PaywallArrivalScore.haptics)
+        GameSound.arrival.play(in: .app)
         script = Task { [weak self] in
             for (time, event) in PaywallArrivalEvent.schedule {
                 let wait = start.addingTimeInterval(time).timeIntervalSinceNow
@@ -200,10 +207,6 @@ final class PaywallArrivalPlayer {
 
     private func perform(_ event: PaywallArrivalEvent, of run: PaywallArrivalRun) {
         switch event {
-        case .haptics:
-            haptics = PaeoniaHaptics.paywallArrival(PaywallArrivalScore.haptics)
-        case .contact:
-            PaywallArrivalScore.contactSound.play(in: .app, level: PaywallArrivalScore.contactSoundLevel)
         case .handOff:
             state = .handingOff(run)
         case .land:
@@ -217,7 +220,7 @@ final class PaywallArrivalPlayer {
         script = nil
         if reason.stopsEffects {
             haptics?.stop()
-            PaywallArrivalScore.contactSound.stop()
+            GameSound.arrival.stop()
         }
         haptics = nil
         if reason.fadesOverlay {

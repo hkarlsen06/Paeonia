@@ -12,15 +12,11 @@ nonisolated enum PaywallArrivalPhase: Equatable, Sendable {
 }
 
 nonisolated enum PaywallArrivalEvent: Equatable, Sendable {
-    case haptics
-    case contact
     case handOff
     case land
 
     static var schedule: [(time: TimeInterval, event: PaywallArrivalEvent)] {
         [
-            (0, .haptics),
-            (PaywallArrivalBeat.dock.start, .contact),
             (PaywallArrivalScore.paywallEnters, .handOff),
             (PaywallArrivalScore.end, .land),
         ]

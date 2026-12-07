@@ -220,7 +220,7 @@ nonisolated enum PaywallArrivalScore {
     static let petalSink: CGFloat = 50
     static let petalSeed: UInt64 = 0x5EED_2A11
 
-    // MARK: Haptics and sound
+    // MARK: Haptics
 
     static var haptics: [PaeoniaHapticCue] {
         let contact = start(of: .dock)
@@ -233,10 +233,6 @@ nonisolated enum PaywallArrivalScore {
             .tap(at: handOffLanded, intensity: 0.3, sharpness: 0.4),
         ]
     }
-
-    /// Not picked by ear yet. `docs/game-audio.md` says how.
-    static let contactSound = GameSound.heartbeat
-    static let contactSoundLevel = GameSoundLevel.subtle
 }
 
 // MARK: - Beats
