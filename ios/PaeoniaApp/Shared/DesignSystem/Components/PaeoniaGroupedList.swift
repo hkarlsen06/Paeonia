@@ -16,7 +16,7 @@ extension View {
 private struct PaeoniaGroupedListModifier: ViewModifier {
     let showsTabBackdrop: Bool
     /// Nil until the list lays out, which leaves the system's own margins.
-    @State private var horizontalMargin: CGFloat?
+    @State private var margins: EdgeInsets?
 
     func body(content: Content) -> some View {
         content
@@ -30,12 +30,21 @@ private struct PaeoniaGroupedListModifier: ViewModifier {
                     Color.paeoniaBackgroundPrimary.ignoresSafeArea()
                 }
             }
-            .contentMargins(.horizontal, horizontalMargin, for: .scrollContent)
-            .onGeometryChange(for: CGFloat.self) { proxy in
-                let systemMargin = proxy.contentMargins(for: .container, edges: .leading).leading
-                return max(systemMargin, (proxy.size.width - PaeoniaSpacing.readableContentWidth) / 2)
-            } action: { margin in
-                horizontalMargin = margin
+            .contentMargins(.leading, margins?.leading, for: .scrollContent)
+            .contentMargins(.trailing, margins?.trailing, for: .scrollContent)
+            .onGeometryChange(for: EdgeInsets.self) { proxy in
+                // The scroll content's margins count from the list's edges under the safe area, such
+                // as a tab bar down the side, so the column is centred in what the safe area leaves.
+                let system = proxy.contentMargins(for: .container, edges: .horizontal)
+                let centring = (proxy.size.width - PaeoniaSpacing.readableContentWidth) / 2
+                return EdgeInsets(
+                    top: 0,
+                    leading: proxy.safeAreaInsets.leading + max(system.leading, centring),
+                    bottom: 0,
+                    trailing: proxy.safeAreaInsets.trailing + max(system.trailing, centring)
+                )
+            } action: { newMargins in
+                margins = newMargins
             }
     }
 }

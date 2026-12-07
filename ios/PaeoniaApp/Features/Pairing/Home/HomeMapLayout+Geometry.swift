@@ -159,6 +159,9 @@ struct HomeMapScreen {
     let width: CGFloat
     /// The system's side margin, where the cards start.
     let sideMargin: CGFloat
+    /// The safe area's sides, such as a tab bar down the side, which the map runs under.
+    let leadingInset: CGFloat
+    let trailingInset: CGFloat
     let topInset: CGFloat
     let additionalHeaderHeight: CGFloat
     /// Where the safe area ends, at the top of the tab bar.
@@ -172,6 +175,8 @@ struct HomeMapScreen {
     init(geo: GeometryProxy, additionalHeaderHeight: CGFloat, cardsColumnEnd: CGFloat?) {
         width = geo.size.width
         sideMargin = geo.contentMargins(for: .container, edges: .leading).leading
+        leadingInset = geo.safeAreaInsets.leading
+        trailingInset = geo.safeAreaInsets.trailing
         topInset = geo.safeAreaInsets.top
         self.additionalHeaderHeight = additionalHeaderHeight
         visibleBottom = topInset + geo.size.height
@@ -202,14 +207,22 @@ struct HomeMapScreen {
     var shortestBand: CGFloat { topInset + additionalHeaderHeight + 212 + HomeMapMetrics.fadeHeight }
     /// The map view's own height: the tallest the band can be.
     var mapHeight: CGFloat { visibleBottom + HomeMapMetrics.fadeHeight }
+    /// The screen's width, under the safe area's sides too.
+    var fullWidth: CGFloat { leadingInset + width + trailingInset }
     /// How far the map view reaches past the screen's sides and top. While a zoom cover is
     /// up, iOS shrinks the scroll view that holds the cover's source card to about 91%, so
     /// without this the map's edges would show inside the screen. The scroll view hides it
-    /// at rest. The map's own points start this far up and to the left of the page's.
+    /// at rest. The map's own points start this far up and to the leading side of the page's,
+    /// which starts after the safe area's leading side.
     var mapBleed: CGSize {
-        CGSize(width: (width * 0.06).rounded(), height: ((visibleBottom + bottomInset) * 0.06).rounded())
+        CGSize(width: screenBleed + leadingInset, height: ((visibleBottom + bottomInset) * 0.06).rounded())
     }
-    var mapViewSize: CGSize { CGSize(width: width + 2 * mapBleed.width, height: mapHeight + mapBleed.height) }
+    /// How far the map view reaches past the page's trailing side.
+    var mapTrailingBleed: CGFloat { screenBleed + trailingInset }
+    private var screenBleed: CGFloat { (fullWidth * 0.06).rounded() }
+    var mapViewSize: CGSize {
+        CGSize(width: mapBleed.width + width + mapTrailingBleed, height: mapHeight + mapBleed.height)
+    }
     /// Takes a point in the map view's points to the page's.
     var pageOffset: CGSize { CGSize(width: -mapBleed.width, height: -mapBleed.height) }
 }

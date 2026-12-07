@@ -352,7 +352,8 @@ extension HomeMapLayout {
             .frame(width: screen.mapViewSize.width, height: screen.mapViewSize.height)
             .overlay(alignment: .top) { tabLight(screen) }
             .mask(alignment: .top) { mapMask(couple, metrics) }
-            .padding(.horizontal, -screen.mapBleed.width)
+            .padding(.leading, -screen.mapBleed.width)
+            .padding(.trailing, -screen.mapTrailingBleed)
             .padding(.top, -screen.mapBleed.height)
             .opacity(mapOpacity(couple))
 

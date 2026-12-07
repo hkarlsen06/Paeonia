@@ -45,12 +45,16 @@ extension HomeMapLayout {
     func tabLight(_ screen: HomeMapScreen) -> some View {
         let bleed = screen.mapBleed
         let height = (screen.visibleBottom + screen.bottomInset) * PaeoniaTabLight.reach
-        let frame = CGSize(width: screen.mapViewSize.width, height: height * screen.mapViewSize.width / screen.width)
+        let scale = screen.mapViewSize.width / screen.fullWidth
+        let frame = CGSize(width: screen.mapViewSize.width, height: height * scale)
+        let leadingEdge = bleed.width - screen.leadingInset
         return PaeoniaTabLight(
             strength: 0.35,
-            leadingCorner: UnitPoint(x: bleed.width / frame.width, y: bleed.height / frame.height),
-            trailingCorner: UnitPoint(x: (bleed.width + screen.width) / frame.width, y: bleed.height / frame.height),
-            radiusFraction: screen.width / frame.width
+            leadingCorner: UnitPoint(x: leadingEdge / frame.width, y: bleed.height / frame.height),
+            trailingCorner: UnitPoint(
+                x: (leadingEdge + screen.fullWidth) / frame.width, y: bleed.height / frame.height
+            ),
+            radiusFraction: screen.fullWidth / frame.width
         )
         .frame(width: frame.width, height: frame.height)
         .visualEffect { content, proxy in
