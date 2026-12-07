@@ -1,4 +1,5 @@
-// Renders single notes from macOS's GS SoundFont to mono WAV files, for `wave-sound.py`.
+// Renders single notes from macOS's GS SoundFont to mono WAV files, for `wave-sound.py` and
+// `arrival-sound.py`.
 //
 //     swift ios/Scripts/wave-sound-stems.swift NOTES.json OUTPUT_DIRECTORY
 //

@@ -36,7 +36,8 @@
         {"name": "PiccanteHide", "recorded": true},
         {"name": "PiccanteSameOne", "recorded": true},
         {"name": "Heartbeat", "recorded": true, "n": 3},
-        {"name": "Wave", "recorded": true}
+        {"name": "Wave", "recorded": true},
+        {"name": "Arrival", "recorded": true}
       ]
     },
     "call": {

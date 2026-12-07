@@ -60,6 +60,9 @@ nonisolated enum GameSound: String, CaseIterable, Sendable {
     /// A screen wave: a drawing or a story sent off. `PaeoniaScreenWaveHost` plays it with the wave,
     /// and its release is `PaeoniaScreenWaveHost.soundRelease` seconds in.
     case wave = "Wave"
+    /// The paywall arrival's score. `ios/Scripts/arrival-sound.py` places its notes on
+    /// `PaywallArrivalScore`'s beats.
+    case arrival = "Arrival"
 
     /// Uses the shared level for this sound. Intensity is for animation and bounce envelopes.
     /// `variation` picks a variant by index, holding the last one past the end. Nil picks one

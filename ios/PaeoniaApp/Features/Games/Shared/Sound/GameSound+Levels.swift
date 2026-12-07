@@ -19,7 +19,7 @@ nonisolated extension GameSound {
              .fold, .flip, .slide, .page, .piccanteSniff, .piccanteHide, .wave:
             .interaction
         case .send, .nudge, .uplift, .chime, .win, .bonus, .soft, .wrong, .stamp,
-             .ludoCapture, .ludoHome, .piccanteBite, .piccanteBurn, .piccanteSameOne:
+             .ludoCapture, .ludoHome, .piccanteBite, .piccanteBurn, .piccanteSameOne, .arrival:
             .event
         }
     }
