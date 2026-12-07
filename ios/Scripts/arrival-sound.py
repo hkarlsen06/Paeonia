@@ -30,9 +30,9 @@ ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / "ios/PaeoniaApp/Resources/GameSounds/GameSoundArrival1.caf"
 SCORE = ROOT / "ios/PaeoniaApp/Features/Paywall/Arrival/PaywallArrivalScore.swift"
 SR = 44100
-LENGTH = 5.2
+LENGTH = 6.3
 FRAMES = int(LENGTH * SR)
-TAIL = 0.5
+TAIL = 0.6
 # The background layer, about 9 dB under the front one, as in `wave-sound.py`.
 BACKGROUND = 0.35
 
@@ -63,21 +63,18 @@ def read_score():
     for beat in beats:
         starts[beat] = start
         start += float(found(rf"case \.{beat}: ([\d.]+)", durations, f"the length of .{beat}")[1])
-    notice = float(found(r"static let notice: TimeInterval = ([\d.]+)", text, "notice")[1])
+    def constant(name):
+        return float(found(rf"static let {name}: TimeInterval = ([\d.]+)", text, name)[1])
+
     landed = found(r"static let handOffLanded = time\(\.(\w+), ([\d.]+)\)", text, "handOffLanded")
-    impact = found(r"case \.impact: bezier\(([\d., ]+)\)", text, "the impact curve")[1]
-    radius = found(r"static let left = Half\(\s*radius: ArrivalTrack\((.*?)\),\s*turn:", text, "the near half's radius")[1]
-    keys = re.findall(r"\.at\(\.(\w+), ([\d.]+), [\d.]+, \.\w+\)", radius)
-    if len(keys) < 2 or keys[-1][0] != "dock":
-        sys.exit(f"{SCORE.name}: the near half's radius no longer ends at the dock. Update arrival-sound.py's parser.")
-    # The key before the dock is where the near half sets off.
-    launch = starts[keys[-2][0]] + float(keys[-2][1])
-    return starts, notice, starts[landed[1]] + float(landed[2]), launch, [float(v) for v in impact.split(",")]
+    closing = found(r"case \.closing: bezier\(([\d., ]+)\)", text, "the closing curve")[1]
+    return (starts, constant("nearSetsOff"), constant("farAnswers"), starts[landed[1]] + float(landed[2]),
+            [float(v) for v in closing.split(",")])
 
 
-START, NOTICE, LANDED, LAUNCH, IMPACT = read_score()
+START, NEAR_SETS_OFF, FAR_ANSWERS, LANDED, CLOSING = read_score()
+LAUNCH = START["otherHalf"] + NEAR_SETS_OFF
 CONTACT = START["dock"]
-GAP = CONTACT - 0.05
 
 
 def at(beat, offset=0.0):
@@ -85,11 +82,11 @@ def at(beat, offset=0.0):
 
 
 def run_times():
-    """Where the near half's remaining distance to the dock crosses equal shares, on its impact curve.
+    """Where the near half's remaining distance to the dock crosses equal shares, on its closing curve.
 
     The contact is the last share, so the run's notes all land before it.
     """
-    x1, y1, x2, y2 = IMPACT
+    x1, y1, x2, y2 = CLOSING
     s = np.linspace(0, 1, 100_001)
     x = 3 * (1 - s) ** 2 * s * x1 + 3 * (1 - s) * s ** 2 * x2 + s ** 3
     y = 3 * (1 - s) ** 2 * s * y1 + 3 * (1 - s) * s ** 2 * y2 + s ** 3
@@ -140,19 +137,19 @@ def front(stem):
     mix = np.zeros(FRAMES)
     swell(mix, stem, [(72, 0, 0.155), (77, 0, 0.133)], at("oneHalf") - 0.02)
 
-    for offset, pitch, gain in [(0, 65, 0.707), (0.08, 72, 0.424), (0.22, 77, 0.354)]:
+    for offset, pitch, gain in [(0, 65, 0.707), (0.10, 72, 0.424), (0.22, 77, 0.32)]:
         place(mix, lowpass(decay(stem("piano", pitch), 1.1), 3000), at("oneHalf", offset), gain)
     place(mix, decay(stem("celesta", 89), 0.7), at("oneHalf", 0.22), 0.14)
 
-    place(mix, lowpass(decay(stem("piano", 72), 0.9), 2800), at("otherHalf", NOTICE), 0.222)
+    place(mix, lowpass(decay(stem("piano", 72), 0.9), 2800), at("otherHalf", NEAR_SETS_OFF), 0.222)
 
-    for time, pitch, bright, gain in zip(run_times()[-4:], RUN[-4:], [2600, 3400, 4400, 6000], [0.1, 0.21, 0.24, 0.27]):
+    for time, pitch, bright, gain in zip(run_times()[-4:], RUN[-4:], [2600, 3400, 4400, 6000], [0.1, 0.2, 0.18, 0.17]):
         place(mix, lowpass(decay(stem("celesta", pitch), 0.6), bright), time, gain)
-    swell(mix, stem, [(p, at("comingTogether"), g) for p, g in [(65, 0.111), (69, 0.089), (72, 0.08)]], GAP)
+    swell(mix, stem, [(p, at("comingTogether"), g) for p, g in [(65, 0.111), (69, 0.089), (72, 0.08)]], CONTACT - 0.05)
 
-    for i, (pitch, gain) in enumerate([(60, 0.35), (65, 0.6), (69, 0.5), (72, 0.45), (77, 0.4), (81, 0.25)]):
-        place(mix, lowpass(decay(stem("piano", pitch), 1.1), 3200), CONTACT + i * 0.012, gain)
-    for offset, pitch, gain in [(0, 89, 0.4), (0.08, 93, 0.22), (0.16, 96, 0.15)]:
+    for i, (pitch, gain) in enumerate([(60, 0.42), (65, 0.71), (69, 0.6), (72, 0.54), (77, 0.48), (81, 0.3)]):
+        place(mix, lowpass(decay(stem("piano", pitch), 1.1), 3200), CONTACT + i * 0.025, gain)
+    for offset, pitch, gain in [(0, 89, 0.4), (0.13, 93, 0.22), (0.26, 96, 0.15)]:
         place(mix, decay(stem("celesta", pitch), 0.7), CONTACT + offset, gain)
 
     place(mix, decay(stem("celesta", 84), 0.6), at("handOff"), 0.16)
@@ -166,8 +163,8 @@ def far(stem):
     distant = np.zeros(FRAMES)
     place(distant, lowpass(decay(stem("celesta", 81), 0.8), 2000), at("otherHalf", 0.02), 0.2)
     glow = np.zeros(FRAMES)
-    for pitch, gain in [(81, 0.19), (84, 0.15)]:
-        place(glow, lowpass(decay(stem("celesta", pitch), 0.8), 3500), at("otherHalf", NOTICE + 0.22), gain)
+    for pitch, gain in [(81, 0.2), (84, 0.16)]:
+        place(glow, lowpass(decay(stem("celesta", pitch), 0.8), 3500), at("otherHalf", FAR_ANSWERS), gain)
     return reverb(distant, 1.8, 3500, 0.8) + reverb(glow, 1.6, 4500, 0.5)
 
 
@@ -180,16 +177,9 @@ def background(stem):
         envelope = np.where(t < CONTACT - start, (t / (CONTACT - start)) ** 2, np.exp(-(t - CONTACT + start) / 0.9))
         place(mix, lowpass(pad * envelope, 2500), start, gain)
     # The harp grows brighter as it climbs, so its gains fall to keep the run a steady rise on a speaker.
-    for time, pitch, gain in zip(run_times(), RUN, [0.75, 0.85, 0.9, 0.75, 0.7, 0.3, 0.42, 0.38, 0.32]):
+    for time, pitch, gain in zip(run_times(), RUN, [0.75, 0.85, 0.9, 0.75, 0.7, 0.3, 0.42, 0.34, 0.27]):
         place(mix, decay(stem("harp", pitch), 0.9), time, gain)
     return lowpass(reverb(mix, 1.8, 5000, 0.5), 3500)
-
-
-def gap(t):
-    """Everything falls away from GAP until the contact, so the hit lands on a beat of near silence."""
-    fall = np.clip((t - GAP) / 0.015, 0, 1)
-    rise = np.clip((t - CONTACT + 0.003) / 0.003, 0, 1)
-    return 1 - 0.88 * (fall - rise) ** 2 * (3 - 2 * (fall - rise))
 
 
 def main():
@@ -213,7 +203,7 @@ def main():
         mix = highpass(mix, 320, 3)
         t = seconds(FRAMES)
         # The backwards notes begin mid-ring, so the file would open on a step.
-        mix *= gap(t) * np.clip(t / 0.02, 0, 1) * np.clip((LENGTH - t) / TAIL, 0, 1) ** 2
+        mix *= np.clip(t / 0.02, 0, 1) * np.clip((LENGTH - t) / TAIL, 0, 1) ** 2
         mix *= 0.5 / np.max(np.abs(mix))
         wav = directory / "arrival.wav"
         soundfile.write(wav, mix, SR, subtype="PCM_16")
