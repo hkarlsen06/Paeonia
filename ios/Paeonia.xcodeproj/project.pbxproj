@@ -547,7 +547,7 @@
 				"# Archives send their dSYMs to PostHog, so crash reports show function names and lines.",
 				"# Plain builds skip this phase. The dSYM input makes Xcode run it after dsymutil. Without it,",
 				"# an incremental archive can start the script first, and the script times out waiting for the dSYM.",
-				"# It needs posthog-cli, signed in once with `posthog-cli login` on the Mac that archives.",
+				"# It needs hog, PostHog's CLI, logged in once with `hog auth login` on the Mac that archives.",
 				"# A target whose code did not change keeps its dSYM UUID, but its dSYM bytes differ between",
 				"# archives, and PostHog refuses them as content_hash_mismatch. The copy already uploaded",
 				"# describes the same binary, so skip it instead of failing the archive.",

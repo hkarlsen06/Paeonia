@@ -82,7 +82,7 @@ The relay also decides whether the app opens, because it runs apart from one-s. 
 
 ### PostHog
 
-Usage statistics are in EU project 309819, and `posthog-cli` on this Mac is signed in to it. Run HogQL with `posthog-cli --host https://eu.posthog.com api call execute-sql '{"query":"...","context":"..."}'`. `project-settings-update` and `cdp-functions-partial-update` need `--confirm`, and project updates need `"id":"309819"`. The iOS SDK obeys the project's server switches: it skips the crash handler unless `autocapture_exceptions_opt_in` is on.
+Usage statistics are in EU project 309819, and `hog` on this Mac is logged in to it. Run HogQL with `hog query run "..."`. With `hog api call`, `project-settings-update` and `cdp-functions-partial-update` need `--confirm`, and project updates need `"id":"309819"`. The iOS SDK obeys the project's server switches: it skips the crash handler unless `autocapture_exceptions_opt_in` is on.
 
 ## Environment variables
 
