@@ -166,12 +166,6 @@ nonisolated enum PaywallArrivalScore {
     static let floatPeriod: TimeInterval = 1.3
     static let halfGlowRadius: CGFloat = 0.45
 
-    static let lightPetalLag: TimeInterval = 0.05
-    static let sidePetalLag: TimeInterval = 0.09
-    static let followThrough = ArrivalTrack(1, .at(.dock, -0.16, 1, .hold), .at(.dock, 0, 0, .standard))
-    static let lightPetalTrailCap: CGFloat = 2.5
-    static let sidePetalTrailCap: CGFloat = 6
-
     static let echoOffsets: [TimeInterval] = [0.016, 0.032, 0.048, 0.064]
     static let echoOpacity: [Double] = [0.22, 0.14, 0.08, 0.04]
     static let echoSpread: CGFloat = 10

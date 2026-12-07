@@ -101,9 +101,6 @@ private nonisolated extension PaywallArrivalTimeline {
         let score = Score.half(side)
         let geometry = HalfGeometry.of(side)
         let now = placement(of: side, at: time, on: stage)
-        let lag = Score.followThrough(time)
-        let lightThen = placement(of: side, at: time - lag * Score.lightPetalLag, on: stage)
-        let sideThen = placement(of: side, at: time - lag * Score.sidePetalLag, on: stage)
         return PaeoniaMarkHalfPose(
             center: now.center,
             scale: now.scale,
@@ -111,23 +108,18 @@ private nonisolated extension PaywallArrivalTimeline {
             blur: score.blur(time) * stage.scale,
             opacity: score.opacity(time),
             pieces: PaeoniaMarkPieces(
-                sidePetal: piece(
-                    score.sidePetal, at: time, along: geometry.outward,
-                    plus: now.slide(of: geometry.sidePetal, toward: sideThen, cap: Score.sidePetalTrailCap)),
-                darkFold: piece(score.darkFold, at: time, along: .zero, plus: .zero),
-                lightPetal: piece(
-                    score.lightPetal, at: time, along: geometry.fold,
-                    plus: now.slide(of: geometry.lightPetal, toward: lightThen, cap: Score.lightPetalTrailCap))))
+                sidePetal: piece(score.sidePetal, at: time, along: geometry.outward),
+                darkFold: piece(score.darkFold, at: time, along: .zero),
+                lightPetal: piece(score.lightPetal, at: time, along: geometry.fold)))
     }
 
-    static func piece(
-        _ piece: Score.Piece, at time: TimeInterval, along direction: CGVector, plus trail: CGVector
-    ) -> PaeoniaMarkPieces.Piece {
+    static func piece(_ piece: Score.Piece, at time: TimeInterval, along direction: CGVector)
+        -> PaeoniaMarkPieces.Piece {
         let slide = piece.slide(time)
         return PaeoniaMarkPieces.Piece(
             opacity: piece.opacity(time),
             scale: piece.scale(time),
-            slide: CGVector(dx: direction.dx * slide + trail.dx, dy: direction.dy * slide + trail.dy))
+            slide: CGVector(dx: direction.dx * slide, dy: direction.dy * slide))
     }
 
     static func echoes(at time: TimeInterval, on stage: ArrivalStage) -> [PaeoniaMarkPose] {
@@ -378,22 +370,12 @@ private nonisolated struct HalfPlacement {
             .scaledBy(x: scale, y: scale)
             .translatedBy(x: -anchor.x, y: -anchor.y)
     }
-
-    func slide(of anchor: CGPoint, toward earlier: HalfPlacement, cap: CGFloat) -> CGVector {
-        let there = anchor.applying(earlier.transform).applying(transform.inverted())
-        let offset = CGVector(dx: there.x - anchor.x, dy: there.y - anchor.y)
-        let length = hypot(offset.dx, offset.dy)
-        guard length > 0.0001 else { return .zero }
-        let eased = cap * tanh(length / cap) / length
-        return CGVector(dx: offset.dx * eased, dy: offset.dy * eased)
-    }
 }
 
 private nonisolated struct HalfGeometry {
     let anchor: CGPoint
     let sidePetal: CGPoint
     let darkFold: CGPoint
-    let lightPetal: CGPoint
     let docked: CGVector
     let outward: CGVector
     let fold: CGVector
@@ -416,7 +398,6 @@ private nonisolated struct HalfGeometry {
         anchor = PaeoniaMarkPaths.anchor(of: side)
         sidePetal = center(of: .sidePetal)
         darkFold = center(of: .darkFold)
-        lightPetal = center(of: .lightPetal)
         docked = CGVector(dx: anchor.x - mark.midX, dy: anchor.y - mark.midY)
         outward = unit(sidePetal.x - anchor.x, sidePetal.y - anchor.y)
         let turned: CGFloat = side == .left ? 1 : -1
