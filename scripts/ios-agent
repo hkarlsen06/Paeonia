@@ -730,6 +730,11 @@ def run(command, queues, nice, arrived):
     report("running", str(int(time.time())))
     environment = dict(os.environ)
     environment.pop("IOS_AGENT_STATUS_FILE", None)
+    environment.pop("CLONED_SOURCE_PACKAGES_DIR_PATH", None)
+    # Xcode tells build phases nothing about where packages live, and the PostHog phase runs a
+    # script from inside one.
+    if "-clonedSourcePackagesDirPath" in command:
+        environment["CLONED_SOURCE_PACKAGES_DIR_PATH"] = command[command.index("-clonedSourcePackagesDirPath") + 1]
     environment["IOS_AGENT_HELD"] = os.pathsep.join(
         [environment.get("IOS_AGENT_HELD", "")] + [str(queue.ticket.path) for queue in queues]).strip(os.pathsep)
     return supervise(command, queues, environment)

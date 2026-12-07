@@ -74,6 +74,15 @@ class PolicyTests(unittest.TestCase):
                 off = agent.build_arguments(["-project", str(project), "build"])
                 self.assertNotIn("-clonedSourcePackagesDirPath", off)
 
+    def test_build_phases_learn_where_packages_were_cloned(self):
+        with mock.patch.object(agent, "supervise", return_value=0) as supervise, \
+                mock.patch.object(agent, "report"), mock.patch.object(agent, "log"):
+            agent.run(["xcodebuild", "archive", "-jobs", "6", "-clonedSourcePackagesDirPath", "/shared/abc"], [], 0, time.time())
+            self.assertEqual(supervise.call_args.args[2]["CLONED_SOURCE_PACKAGES_DIR_PATH"], "/shared/abc")
+            with mock.patch.dict(os.environ, {"CLONED_SOURCE_PACKAGES_DIR_PATH": "/outer/build"}):
+                agent.run(["xcodebuild", "archive", "-jobs", "6"], [], 0, time.time())
+            self.assertNotIn("CLONED_SOURCE_PACKAGES_DIR_PATH", supervise.call_args.args[2])
+
     def test_pool_is_two_simulators_unless_set_otherwise(self):
         with mock.patch.dict(os.environ):
             os.environ.pop("IOS_AGENT_SIMULATORS", None)

@@ -551,7 +551,8 @@
 				"# A target whose code did not change keeps its dSYM UUID, but its dSYM bytes differ between",
 				"# archives, and PostHog refuses them as content_hash_mismatch. The copy already uploaded",
 				"# describes the same binary, so skip it instead of failing the archive.",
-				"POSTHOG_SKIP_ON_CONFLICT=1 \"${BUILD_DIR%/Build/*}/SourcePackages/checkouts/posthog-ios/build-tools/upload-symbols.sh\"",
+				"# Command-line builds through ios-agent clone packages outside DerivedData and say where.",
+				"POSTHOG_SKIP_ON_CONFLICT=1 \"${CLONED_SOURCE_PACKAGES_DIR_PATH:-${BUILD_DIR%/Build/*}/SourcePackages}/checkouts/posthog-ios/build-tools/upload-symbols.sh\"",
 				"",
 			);
 			showEnvVarsInLog = 0;
