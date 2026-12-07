@@ -65,6 +65,7 @@ struct SettingsSubscriptionHelpSection: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.top, PaeoniaSpacing.space16)
+            .padding(.bottom, PaeoniaSpacing.space32)
         }
     }
 
