@@ -12,6 +12,7 @@ const tracked = (...globs) =>
 const GAME_KINDS_FILE = "backend/convex/lib/validators.ts";
 const RELAY_TICKET_FILE = "relay/src/ticket.ts";
 const SWIFT_GAME_KIND_FILE = "ios/PaeoniaApp/Features/Games/Models/GameKind.swift";
+const SWIFT_MARK_FILE = "ios/PaeoniaApp/Shared/DesignSystem/Components/PaeoniaMarkPaths.swift";
 const SWIFT_TRIAL_FILE = "ios/PaeoniaApp/Services/Subscription/PaeoniaSubscriptionModels.swift";
 const BACKEND_TRIAL_FILE = "backend/convex/storekit.ts";
 const FIRST_DAY_FILE = "backend/convex/lib/firstDay.ts";
@@ -23,6 +24,7 @@ const APP_STRINGS_FILE = "ios/PaeoniaApp/Resources/Localization/Localizable.xcst
 const SIRI_AI_GATE_FILE = "ios/SiriAI.xcconfig";
 const appSwift = tracked("ios/PaeoniaApp/*.swift");
 const iosSwift = tracked("ios/*.swift");
+const MARK_RECOLOURED_SVGS = /\/(base-darkened|composite-preview|light-float)\.svg$/;
 const systemQuestionFiles = tracked("backend/questions/system/*/question.md", "backend/questions/system/*/versions/*/version.md");
 const userVisible = [
   ...tracked("*.xcstrings", "ios/app-store/metadata", "marketing/src", "marketing/static"),
@@ -64,7 +66,7 @@ const read = (path) => {
 };
 load([
   GAME_KINDS_FILE, RELAY_TICKET_FILE, SWIFT_GAME_KIND_FILE, SWIFT_TRIAL_FILE, BACKEND_TRIAL_FILE,
-  FIRST_DAY_FILE, TERMS_VERSION_FILE, TERMS_TEXT_FILE, PACKAGE_PINS_FILE, PACKAGE_LICENCES_FILE, ...systemQuestionFiles, ...userVisible, ...iosSwift,
+  FIRST_DAY_FILE, TERMS_VERSION_FILE, TERMS_TEXT_FILE, SWIFT_MARK_FILE, PACKAGE_PINS_FILE, PACKAGE_LICENCES_FILE, ...systemQuestionFiles, ...userVisible, ...iosSwift,
 ]);
 
 const failures = [];
@@ -157,6 +159,70 @@ if (!swiftTrialDays || !backendTrialDays) {
   fail(
     `PaeoniaFreeTrial.reminderDaysBeforeEnd is ${swiftTrialDays} but TRIAL_REMINDER_DAYS_BEFORE_END in backend/convex/storekit.ts is ${backendTrialDays}.`,
   );
+}
+
+const MARK_ROLES = ["sidePetal", "darkFold", "lightPetal"];
+const markSwift = read(SWIFT_MARK_FILE);
+const roleByFill = Object.fromEntries(
+  [...markSwift.matchAll(/case \.(sidePetal|darkFold|lightPetal): 0x([0-9A-Fa-f_]{6,8})/g)].map(([, role, hex]) => [
+    `#${hex.replaceAll("_", "").toLowerCase()}`,
+    role,
+  ]),
+);
+const swiftHalves = [
+  ...markSwift.matchAll(
+    /static let (left|right) = HalfSource\(\s*sidePetal: "([^"]+)",\s*darkFold: "([^"]+)",\s*lightPetal: "([^"]+)"\s*\)/g,
+  ),
+].map(([, half, sidePetal, darkFold, lightPetal]) => ({ half, sidePetal, darkFold, lightPetal }));
+
+if (Object.keys(roleByFill).length !== 3 || swiftHalves.map((h) => h.half).join() !== "left,right") {
+  fail(
+    `${SWIFT_MARK_FILE}: could not read the three role fills and the left and right HalfSource literals. ` +
+      "Keep `case .role: 0x…` on one line and `static let left = HalfSource(sidePetal: …, darkFold: …, lightPetal: …)` in that order.",
+  );
+} else {
+  const markStarts = swiftHalves.flatMap((half) => MARK_ROLES.map((role) => `d="${half[role].match(/^M[^a-zA-Z]+/)[0]}`));
+  const markSvgs = tracked("*.svg").filter((path) => !MARK_RECOLOURED_SVGS.test(path));
+  load(markSvgs);
+  for (const path of markSvgs.filter((candidate) => markStarts.some((start) => read(candidate).includes(start)))) {
+    const svg = read(path);
+    const fills = Object.fromEntries(
+      [...svg.matchAll(/\.(\w+)\s*\{\s*fill:\s*(#[0-9a-fA-F]{6})/g)].map(([, cls, hex]) => [cls, hex.toLowerCase()]),
+    );
+    const paths = [...svg.matchAll(/<path class="(\w+)" d="([^"]+)"/g)].map(([, cls, d]) => ({
+      role: roleByFill[fills[cls]],
+      d,
+    }));
+    if (paths.length !== 6) {
+      fail(`${path} has ${paths.length} mark paths, not 6. PaeoniaMarkPaths.swift draws six: two halves of three.`);
+      continue;
+    }
+    for (const { d } of paths) {
+      if (/[^Mlc Z0-9.,\-\s]/.test(d)) {
+        fail(
+          `${path} uses a path command other than M, l, c and Z. PaeoniaMarkPaths.parse reads only those: ` +
+            "re-export the SVG with relative curves, or teach parse the command and this check together.",
+        );
+      }
+    }
+    swiftHalves.forEach((half, index) => {
+      MARK_ROLES.forEach((role, at) => {
+        const piece = paths[index * 3 + at];
+        if (piece.role !== role) {
+          fail(
+            `${path}: the ${half.half} half's piece ${at + 1} is filled as ${piece.role ?? "an unknown colour"}, ` +
+              `but PaeoniaMarkPaths.swift paints ${role} there. Match the fills in PaeoniaMarkPaths.Role.fillHex to the SVG.`,
+          );
+        } else if (piece.d !== half[role]) {
+          fail(
+            `${path}: the ${half.half} ${role} path differs from PaeoniaMarkPaths.swift. The paywall header and its arrival ` +
+              "draw the mark from the Swift copy, so paste the SVG's d attribute into PaeoniaMarkPaths.swift verbatim " +
+              "(or, if the SVG is wrong, fix the SVG).",
+          );
+        }
+      });
+    });
+  }
 }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
