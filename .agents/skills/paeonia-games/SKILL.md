@@ -76,12 +76,6 @@ Word lists, topics, openings, dare words and ideas follow these rules. Each game
 
 - Shape composition and authored descriptions do not make freehand drawing recognizable to blind players. The gate is in `docs/accessibility-report.md`.
 
-## Before launch
-
-- A native speaker reads the Consensio topics, the Odd Creatures ideas, the Mind Meld "Surprise me" words, and the Story Chain Norwegian openings and dare words. Story Chain words worth a second look: "pulk", "akebrett", "geitost", "rømmegrøt", "agurk", "troll", "saks".
-- A trademark check on the name Consensio.
-- The Odd Creatures hub strip (`GameHubExquisiteCorpseStrip`) still shows three panels. It needs a four-panel picture with legs, made with `paeonia-illustrations`.
-
 ## Sounds
 
 Before adding or changing any sound, read `docs/game-audio.md`.
