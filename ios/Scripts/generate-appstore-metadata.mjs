@@ -288,16 +288,19 @@ async function translateMetadata(sourceMetadata, norwegianMetadata, targetLocale
   const limitRules = fields
     .filter((field) => ["subtitle", "promotional_text", "keywords"].includes(field))
     .map((field) => `${field} (${FIELD_LIMITS[field]})`);
-  const limitText = limitRules.length > 0 ? `\n4. Respect character limits: ${limitRules.join(", ")}` : "";
+  const rules = [
+    "Preserve line breaks and bullet formatting",
+    "Keep keywords comma-separated without spaces after commas",
+    "Use natural, simple language for ordinary people",
+    ...(limitRules.length > 0 ? [`Respect character limits: ${limitRules.join(", ")}`] : []),
+    "Do not add claims that are not present in the source"
+  ];
 
-  const instructions = 'You are a professional App Store metadata translator for a private couples app called "Paeonia". Return only valid JSON.';
+  const instructions = 'You are a professional App Store metadata translator for a private couples app called "Paeonia".';
   const prompt = `Translate the following App Store metadata to ${languageName}.
 
-CRITICAL RULES:
-1. Preserve line breaks and bullet formatting
-2. Keep keywords comma-separated without spaces after commas
-3. Use natural, simple language for ordinary people${limitText}
-5. Do not add claims that are not present in the source
+Rules:
+${rules.map((rule, index) => `${index + 1}. ${rule}`).join("\n")}
 
 Source metadata (English):
 ${JSON.stringify(sourceFields, null, 2)}

@@ -60,8 +60,8 @@ Agents wrote these decisions, and the developer has not reviewed them. Treat eac
 
 - Draw & Guess is the worked example for every seam.
 - Reuse `ios/PaeoniaApp/Features/Games/Shared/` instead of copying code.
-- A game owns its iOS folder, tests, backend module, tables and design doc. Shared files take small additions at the registry points. Do not change Draw & Guess except to move reused code into `ios/PaeoniaApp/Features/Games/Shared/` with its behavior unchanged. Ask the developer before a real change to a shared seam.
-- Conflicts at the registry points and in `Localizable.xcstrings` are two lists growing. Keep both sides and merge the String Catalog by key. For anything more, stop and ask.
+- A game owns its iOS folder, tests, backend module, tables and design doc. Shared files take small additions at the registry points. Do not change Draw & Guess except to move reused code into `ios/PaeoniaApp/Features/Games/Shared/` with its behavior unchanged. Ask the developer before a change to a shared seam alters how an existing game behaves.
+- Conflicts at the registry points and in `Localizable.xcstrings` are two lists growing. Keep both sides and merge the String Catalog by key. Ask before resolving a conflict by changing another agent's hunk.
 
 ## Game content
 
