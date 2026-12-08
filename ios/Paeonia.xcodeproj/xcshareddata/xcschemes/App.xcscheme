@@ -92,6 +92,13 @@
             ReferencedContainer = "container:Paeonia.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
+      <EnvironmentVariables>
+         <EnvironmentVariable
+            key = "PAEONIA_IOS_SOURCE_ROOT"
+            value = "$(SRCROOT)"
+            isEnabled = "YES">
+         </EnvironmentVariable>
+      </EnvironmentVariables>
       <MetalAPIValidationSettings
          isEnabled = "No">
       </MetalAPIValidationSettings>

@@ -43,15 +43,17 @@ nonisolated final class PaeoniaLocalStore: Sendable {
         )
     }
 
+    static let models: [any PersistentModel.Type] = [
+        LocalSyncState.self,
+        LocalPendingSyncOperation.self,
+        LocalAccessSyncSnapshot.self,
+        LocalLocationVisibilitySnapshot.self,
+        LocalOwnLocationSnapshot.self,
+        LocalMemoryRecord.self
+    ]
+
     private static func schema() -> Schema {
-        Schema([
-            LocalSyncState.self,
-            LocalPendingSyncOperation.self,
-            LocalAccessSyncSnapshot.self,
-            LocalLocationVisibilitySnapshot.self,
-            LocalOwnLocationSnapshot.self,
-            LocalMemoryRecord.self
-        ])
+        Schema(models)
     }
 
     private static func createStoreDirectory(for storeURL: URL) throws {
