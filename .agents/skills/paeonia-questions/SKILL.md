@@ -42,7 +42,7 @@ Name a mode in the prompt only when its kind is allowed: "Send a photo" needs `p
 
 ## 4. Edit an existing question
 
-Until launch, edit the active version's files in place and sync, so the fix reaches questions already handed out. A wording fix gets no new version folder. Use a new key when the intent changes, so old answers no longer count as history for the new prompt.
+A synced version never changes: an answer keeps the words it was written for. A changed wording or answer kind needs a new `versions/vNNN/` folder, which retires the old version when it goes active. Daily questions already handed out keep their version. Use a new key when the intent changes, so old answers no longer count as history for the new prompt.
 
 To stop a question from being picked, set its version's `status: retired`. Keep the files of any question that has answers.
 

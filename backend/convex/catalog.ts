@@ -62,6 +62,7 @@ type TopicPayload = Infer<typeof topicPayload>;
 type VersionPayload = Infer<typeof versionPayload>;
 
 const LOCALES = ["en", "nb"] as const;
+const NEW_VERSION_HINT = "create a new version instead of editing an existing one";
 
 function versionLabel(question: QuestionPayload, version: VersionPayload): string {
   return `${question.collection}/${question.key}/v${String(version.number).padStart(3, "0")}`;
@@ -223,15 +224,6 @@ function eitherOrContractError(version: VersionPayload): string | null {
   return null;
 }
 
-function sameLocalization(row: Doc<"question_version_localizations">, local: VersionPayload["localizations"]["en"]): boolean {
-  return (
-    row.prompt === local.prompt &&
-    row.short_prompt === local.short_prompt &&
-    (row.option_a ?? null) === (local.option_a ?? null) &&
-    (row.option_b ?? null) === (local.option_b ?? null)
-  );
-}
-
 // ---- compare (dry run) ----
 
 async function compareCatalog(
@@ -316,20 +308,22 @@ async function compareCatalog(
       if (remote.status !== version.status) {
         changes.push(`status update for ${label}`);
       }
-      // ponytail: before launch, a synced version's wording and answer kinds are edited in place.
-      // At launch they become immutable again, so an answer keeps the words it was written for
-      // (docs/mvp-release-checklist.md).
       const remoteKinds = (await answerKindsOf(ctx, remote.id)).map((row) => row.answer_kind).sort();
       const kinds = [...version.answer_kinds].sort();
       if (remoteKinds.length !== kinds.length || remoteKinds.some((kind, index) => kind !== kinds[index])) {
-        changes.push(`answer kinds update for ${label}`);
+        errors.push(`${label} answer_kinds differ; ${NEW_VERSION_HINT}`);
       }
       for (const locale of LOCALES) {
         const remoteLocalization = await localizationOf(ctx, remote.id, locale);
         if (!remoteLocalization) {
           changes.push(`missing locale ${locale} for ${label}`);
-        } else if (!sameLocalization(remoteLocalization, version.localizations[locale])) {
-          changes.push(`wording update for ${label}/${locale}`);
+        } else if (
+          remoteLocalization.prompt !== version.localizations[locale].prompt ||
+          remoteLocalization.short_prompt !== version.localizations[locale].short_prompt ||
+          (remoteLocalization.option_a ?? null) !== (version.localizations[locale].option_a ?? null) ||
+          (remoteLocalization.option_b ?? null) !== (version.localizations[locale].option_b ?? null)
+        ) {
+          errors.push(`${label}/${locale} differs; ${NEW_VERSION_HINT}`);
         }
       }
     }
@@ -431,13 +425,9 @@ async function applyQuestion(ctx: WriterCtx, question: QuestionPayload): Promise
       row = (await getByUuid(ctx, "question_versions", id))!;
     }
 
-    // ponytail: before launch, a changed wording or answer kind rewrites the synced version in place.
-    // Make versions immutable again at launch (docs/mvp-release-checklist.md).
     for (const locale of LOCALES) {
-      const local = version.localizations[locale];
-      const { prompt, short_prompt, option_a, option_b } = local;
-      const existing = await localizationOf(ctx, row.id, locale);
-      if (!existing) {
+      if (!(await localizationOf(ctx, row.id, locale))) {
+        const { prompt, short_prompt, option_a, option_b } = version.localizations[locale];
         assertLocalization(prompt, short_prompt);
         const now = nowIso();
         await ctx.db.insert("question_version_localizations", {
@@ -450,19 +440,9 @@ async function applyQuestion(ctx: WriterCtx, question: QuestionPayload): Promise
           created_at: now,
           updated_at: now,
         });
-      } else if (!sameLocalization(existing, local)) {
-        assertLocalization(prompt, short_prompt);
-        await ctx.db.patch(
-          existing._id,
-          withUpdatedAt({ prompt, short_prompt, option_a: option_a ?? undefined, option_b: option_b ?? undefined }),
-        );
       }
     }
-    const existingKinds = new Set<string>();
-    for (const item of await answerKindsOf(ctx, row.id)) {
-      if (version.answer_kinds.includes(item.answer_kind)) existingKinds.add(item.answer_kind);
-      else await ctx.db.delete(item._id);
-    }
+    const existingKinds = new Set((await answerKindsOf(ctx, row.id)).map((item) => item.answer_kind));
     for (const kind of version.answer_kinds) {
       if (!existingKinds.has(kind)) {
         await ctx.db.insert("question_answer_kinds", {
@@ -487,21 +467,6 @@ async function applyQuestion(ctx: WriterCtx, question: QuestionPayload): Promise
       // open do not run again.
       if (row.status !== "active" || row.retired_at !== undefined) {
         await ctx.db.patch(row._id, { status: "active", retired_at: undefined });
-      }
-      // ponytail: before launch, every daily question shows the newest wording, so a fixed typo
-      // reaches questions already handed out. Stop once real answers exist: an answer should keep
-      // the version it was written for (docs/mvp-release-checklist.md).
-      for (const old of await ctx.db
-        .query("question_versions")
-        .withIndex("by_question_id_status", (q) => q.eq("question_id", target.id))
-        .collect()) {
-        if (old.id === row.id) continue;
-        for (const instance of await ctx.db
-          .query("daily_question_instances")
-          .withIndex("by_question_version_id", (q) => q.eq("question_version_id", old.id))
-          .collect()) {
-          await ctx.db.patch(instance._id, { question_version_id: row.id });
-        }
       }
     } else if (version.status === "retired") {
       if (row.status !== "retired" || row.retired_at === undefined) {
@@ -579,7 +544,8 @@ async function applyTopic(ctx: WriterCtx, topic: TopicPayload): Promise<Doc<"que
 
 /**
  * Compares the parsed catalog with the deployment and, with `apply`, writes the
- * differences. Any entry in `errors` blocks the whole call, and nothing is written.
+ * differences. An existing version's localizations and answer kinds never change:
+ * a mismatch comes back in `errors`, any error blocks the whole call, and nothing is written.
  */
 export const sync_catalog = internalMutation({
   args: { questions: v.array(questionPayload), topics: v.optional(v.array(topicPayload)), apply: v.boolean() },
