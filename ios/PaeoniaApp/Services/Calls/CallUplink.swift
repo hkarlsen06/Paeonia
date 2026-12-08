@@ -6,7 +6,7 @@ import Foundation
 /// resent, and it crowds out the voice. In a call on cellular the partner heard almost none of the caller's voice
 /// for 100 s. So the videos pause then, and a trial brings them back, because the estimate grows only with what
 /// the phone sends and WebRTC does not probe the network while nothing sends. `scripts/call-media-probe
-/// --weak-uplink` checks it on a 100 kbps upload.
+/// --weak-uplink` checks it on a 40 kbps upload.
 nonisolated struct CallUplink: Equatable, Sendable {
     nonisolated enum Phase: Equatable, Sendable {
         case open

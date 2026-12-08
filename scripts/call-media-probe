@@ -7,7 +7,8 @@
 #
 #   scripts/call-media-probe             checks the app's codec choices
 #   scripts/call-media-probe --defaults  shows WebRTC's own choices, where each tuned check fails
-#   scripts/call-media-probe --weak-uplink  only holds the caller's upload to 100 kbps a while (dummynet, sudo -n)
+#   scripts/call-media-probe --weak-uplink        only holds the caller's upload to 40 kbps a while (dummynet, sudo -n)
+#   scripts/call-media-probe --weak-uplink-voice  the same link with voice alone
 #
 # It needs the macOS slice of the LiveKitWebRTC package that some Xcode build of Paeonia has
 # downloaded at the version Package.resolved pins.

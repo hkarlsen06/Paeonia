@@ -4,7 +4,8 @@
 // Run it through scripts/call-media-probe, which finds the pinned LiveKitWebRTC build.
 // `--defaults` skips CallCodecs to show WebRTC's own choices. The checks of CallCodecs
 // choices then have to fail, which shows the probe tells the two apart (see `Check.Kind`).
-// `--weak-uplink` runs only a call whose caller's upload dummynet holds to 100 kbps for a while.
+// `--weak-uplink` runs only a call whose caller's upload dummynet holds to 40 kbps for a while, and
+// `--weak-uplink-voice` the same link with voice alone.
 
 import CoreMedia
 import CoreVideo
@@ -25,8 +26,9 @@ enum CallMediaProbe {
         let microphone = FakeMicrophone()
         let encoders = CallVideoEncoderFactory()
         let factory = makeFactory(tuned: tuned, encoders: encoders, microphone: microphone)
-        if CommandLine.arguments.contains("--weak-uplink") {
-            exit(report(await weakUplink(factory: factory, tuned: tuned), tuned: tuned) ? 0 : 1)
+        for (flag, voiceOnly) in [("--weak-uplink", false), ("--weak-uplink-voice", true)]
+        where CommandLine.arguments.contains(flag) {
+            exit(report(await weakUplink(factory: factory, tuned: tuned, voiceOnly: voiceOnly), tuned: tuned) ? 0 : 1)
         }
         let caller = Peer(name: "caller", factory: factory, tuned: tuned)
         let partner = Peer(name: "partner", factory: factory, tuned: tuned)
@@ -126,7 +128,8 @@ enum CallMediaProbe {
         _ caller: Peer,
         _ partner: Peer,
         factory: LKRTCPeerConnectionFactory?,
-        callerCamera: Bool = true
+        callerCamera: Bool = true,
+        partnerCamera: Bool = true
     ) async {
         let configure: (LKRTCRtpTransceiver) -> Void = { transceiver in
             factory.map { CallCodecs.configure(transceiver, factory: $0) }
@@ -143,7 +146,7 @@ enum CallMediaProbe {
         do {
             try await caller.connection.setLocalDescription(dtx(caller.connection.offer(for: noConstraints)))
             try await partner.connection.setRemoteDescription(caller.gatheredDescription())
-            attachTracks(to: partner, configure)
+            attachTracks(to: partner, camera: partnerCamera, configure)
             try await partner.connection.setLocalDescription(dtx(partner.connection.answer(for: noConstraints)))
             try await caller.connection.setRemoteDescription(partner.gatheredDescription())
         } catch {
@@ -321,7 +324,7 @@ extension CallMediaProbe {
     }
 
     /// The answering phone's tracks, on the transceivers the offer made.
-    static func attachTracks(to partner: Peer, _ configure: (LKRTCRtpTransceiver) -> Void) {
+    static func attachTracks(to partner: Peer, camera: Bool = true, _ configure: (LKRTCRtpTransceiver) -> Void) {
         guard let sections = CallVideoSections(partner.connection.transceivers) else {
             fail("the partner's offer does not have the table's video sections")
         }
@@ -330,7 +333,7 @@ extension CallMediaProbe {
             configure(transceiver)
         }
         partner.connection.transceivers.first { $0.mediaType == .audio }?.sender.track = partner.audioTrack
-        sections.transceivers[.camera(.first)]?.sender.track = partner.videoTrack
+        sections.transceivers[.camera(.first)]?.sender.track = camera ? partner.videoTrack : nil
     }
 
     /// The call's SDP and `CallVideoSections` agree on one audio section, then three video ones in
@@ -767,12 +770,13 @@ extension CallMediaProbe {
 /// WebRTC's estimate and the encoders' targets fell with it, yet each camera lane kept sending 1.5 to
 /// 2.4 Mbps, nearly all of it resent, and the partner heard almost none of the caller's voice.
 /// `--weak-uplink` runs only this call: dummynet holds the caller's upload to `weakUplink` for a
-/// while, then lets it go.
+/// while, then lets it go. `--weak-uplink-voice` runs it with no video, and without the recovery.
 extension CallMediaProbe {
-    static let weakUplink = 100_000
-    /// 15 KB takes about 1.2 s to leave at `weakUplink`. Network Link Conditioner on an iPhone held
-    /// to 100 kbps queued that deep: the round trip stayed at 1.0 to 1.5 s.
-    static let weakUplinkQueue = "15Kbytes"
+    /// Matches call 9cb9912e (2026-12-08): an iPhone held by Network Link Conditioner to "100 kbps up"
+    /// carried 30 to 45 kbps of the call, and its round trip stayed at 1.0 to 2.3 s.
+    static let weakUplink = 40_000
+    /// 10 KB takes 2 s to leave at `weakUplink`, a round trip near that phone's.
+    static let weakUplinkQueue = "10Kbytes"
     static let weakUplinkTick = 2.0
     /// What the checks leave out of the held phase's start, while WebRTC finds the new rate.
     static let weakUplinkSettle = 10.0
@@ -781,6 +785,11 @@ extension CallMediaProbe {
 
     enum UplinkPhase: String, CaseIterable {
         case before, shaped, recovery
+
+        /// A call with no video has nothing to bring back after the hold.
+        static func phases(voiceOnly: Bool) -> [UplinkPhase] {
+            voiceOnly ? [.before, .shaped] : allCases
+        }
 
         var seconds: Double {
             switch self {
@@ -794,6 +803,7 @@ extension CallMediaProbe {
     /// What the weak-upload call recorded, and which ports dummynet held.
     struct UplinkRun {
         var intervals: [UplinkInterval] = []
+        var voiceOnly = false
         var held: Set<Int> = []
         var path: Int?
         /// The paths the caller moved to that the pipe did not hold, nil for one that was not UDP.
@@ -801,8 +811,8 @@ extension CallMediaProbe {
         var pipe = ""
     }
 
-    static func weakUplink(factory: LKRTCPeerConnectionFactory, tuned: Bool) async -> [Check] {
-        say("Starting a call whose caller sends both cameras and whose partner sends one: "
+    static func weakUplink(factory: LKRTCPeerConnectionFactory, tuned: Bool, voiceOnly: Bool) async -> [Check] {
+        say((voiceOnly ? "Starting a voice-only call: " : "Starting a call whose caller sends both cameras and whose partner sends one: ")
             + "\(Int(UplinkPhase.before.seconds)) s as it is, then \(Int(UplinkPhase.shaped.seconds)) s with the "
             + "caller's upload held to \(weakUplink / 1_000) kbps, then \(Int(UplinkPhase.recovery.seconds)) s after.")
         let caller = Peer(name: "weak-caller", factory: factory, tuned: tuned)
@@ -815,20 +825,23 @@ extension CallMediaProbe {
             caller.connection.close()
             partner.connection.close()
         }
-        await connect(caller, partner, factory: tuned ? factory : nil)
+        await connect(
+            caller, partner, factory: tuned ? factory : nil, callerCamera: !voiceOnly, partnerCamera: !voiceOnly)
         let senders: CallByLane<LKRTCRtpSender> = CallByLane { caller.sender(of: .camera($0)) }
-        senders.second.track = secondTrack
-        limitCameras(senders, to: bothCameras, tuned: tuned)
-        if tuned { CallCodecs.limitVideo(partner.videoSender, to: CallVideoLimits(heat: .normal, shown: .large)) }
-        secondCamera.start()
+        if !voiceOnly {
+            senders.second.track = secondTrack
+            limitCameras(senders, to: bothCameras, tuned: tuned)
+            if tuned { CallCodecs.limitVideo(partner.videoSender, to: CallVideoLimits(heat: .normal, shown: .large)) }
+            secondCamera.start()
+        }
 
-        var run = UplinkRun()
+        var run = UplinkRun(voiceOnly: voiceOnly)
         // Fed the caller's samples every 2 s, as in the app.
         var uplink = CallUplink()
         let read = { (await CallStatsSample.read(caller.connection), await CallStatsSample.read(partner.connection)) }
         var last = await read()
         var tick = ContinuousClock.now
-        for phase in UplinkPhase.allCases {
+        for phase in UplinkPhase.phases(voiceOnly: voiceOnly) {
             await enter(phase, caller, &run)
             for step in 1...Int(phase.seconds / weakUplinkTick) {
                 tick += .seconds(weakUplinkTick)
@@ -839,7 +852,7 @@ extension CallMediaProbe {
                 say(interval.line("\(phase) \(Int(interval.at)) s"))
                 run.intervals.append(interval)
                 last = now
-                if tuned { follow(&uplink, now.0, senders, at: "\(phase) \(Int(interval.at)) s") }
+                if tuned, !voiceOnly { follow(&uplink, now.0, senders, at: "\(phase) \(Int(interval.at)) s") }
                 if phase == .shaped { await followPath(caller, &run) }
             }
         }
@@ -909,8 +922,18 @@ extension CallMediaProbe {
             + "included, into the \(weakUplink / 1_000) kbps pipe; "
             + String(format: "%.1fx the pipe from %.0f s in", UplinkInterval.meanSent(settled) / pipeRate,
                      weakUplinkSettle))
+        say(Self.summary(settled))
         let holding = "with its upload held to \(weakUplink / 1_000) kbps"
         let afterHold = intervals.filter { $0.phase == .recovery && $0.at <= weakUplinkReturn }
+        let returns = Check(
+            "once the hold lifts, the caller's video reaches the partner again: over "
+                + "\(Int(CallUplink.floorBitsPerSecond / 1_000)) kbps of it, and of new video sent, in some "
+                + "\(Int(weakUplinkTick)) s within \(Int(weakUplinkReturn)) s",
+            .always,
+            holds: afterHold.contains {
+                $0.partnerVideo > CallUplink.floorBitsPerSecond && $0.newVideo > CallUplink.floorBitsPerSecond
+            }
+        )
         return [
             Check("the caller's path stays on UDP ports the pipe holds", .always, holds: run.escapes.isEmpty),
             Check(
@@ -925,16 +948,21 @@ extension CallMediaProbe {
                 .always,
                 holds: !settled.isEmpty && UplinkInterval.meanSent(settled) < 2 * pipeRate
             ),
-            Check(
-                "once the hold lifts, the caller's video reaches the partner again: over "
-                    + "\(Int(CallUplink.floorBitsPerSecond / 1_000)) kbps of it, and of new video sent, in some "
-                    + "\(Int(weakUplinkTick)) s within \(Int(weakUplinkReturn)) s",
-                .always,
-                holds: afterHold.contains {
-                    $0.partnerVideo > CallUplink.floorBitsPerSecond && $0.newVideo > CallUplink.floorBitsPerSecond
-                }
-            ),
-        ]
+        ] + (run.voiceOnly ? [] : [returns])
+    }
+
+    /// One line of the held phase's figures from `weakUplinkSettle` in, for comparing runs.
+    static func summary(_ settled: [UplinkInterval]) -> String {
+        func median(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
+        let made = settled.compactMap(\.concealed)
+        guard !settled.isEmpty, !made.isEmpty else { return "SUMMARY no settled intervals" }
+        let resent = settled.map { $0.lanes.first.resent + $0.lanes.second.resent }
+        return String(
+            format: "SUMMARY n=%d audio_kbps=%.1f audio_pps=%.1f resent_video_kbps=%.1f partner_audio_kbps=%.1f "
+                + "made_up_median=%.0f%% made_up_worst=%.0f%% rtt_ms=%.0f",
+            settled.count, median(settled.map(\.audio)) / 1_000, median(settled.map(\.audioPackets)),
+            median(resent) / 1_000, median(settled.map(\.partnerAudio)) / 1_000, median(made) * 100,
+            (made.max() ?? 0) * 100, (median(settled.compactMap(\.roundTrip)) * 1_000))
     }
 
     /// The local UDP port of the path the connection uses, nil before it picks one or when the path is
@@ -970,6 +998,7 @@ struct UplinkInterval {
     var seconds: Double
     /// The caller's.
     var audio: Double
+    var audioPackets: Double
     var lanes: CallByLane<Lane>
     var estimate: Double?
     var roundTrip: Double?
@@ -1022,6 +1051,7 @@ struct UplinkInterval {
             at: 0,
             seconds: intervals.reduce(0) { $0 + $1.seconds },
             audio: median(intervals.map(\.audio)) ?? 0,
+            audioPackets: median(intervals.map(\.audioPackets)) ?? 0,
             lanes: CallByLane(lane),
             estimate: median(intervals.map(\.estimate)),
             roundTrip: median(intervals.map(\.roundTrip)),
@@ -1060,6 +1090,7 @@ extension UplinkInterval {
             at: at,
             seconds: seconds,
             audio: rate(to.audio.bytesSent - from.audio.bytesSent, over: seconds),
+            audioPackets: Double(to.audio.packetsSent - from.audio.packetsSent) / seconds,
             lanes: CallByLane { lane in
                 let (earlier, later) = (from.video[.camera(lane)], to.video[.camera(lane)])
                 return Lane(
@@ -1512,6 +1543,13 @@ final class Peer {
 
     var screenSender: LKRTCRtpSender {
         sender(of: .screen)
+    }
+
+    var audioSender: LKRTCRtpSender {
+        guard let transceiver = connection.transceivers.first(where: { $0.mediaType == .audio }) else {
+            CallMediaProbe.fail("\(name) has no audio section")
+        }
+        return transceiver.sender
     }
 
     func sender(of role: CallVideoRole) -> LKRTCRtpSender {
