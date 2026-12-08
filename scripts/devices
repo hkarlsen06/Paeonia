@@ -95,22 +95,48 @@ take_lock() {
   "$ROOT/scripts/lock" acquire "device-$1" 2> >(grep -v "is held by this worktree" >&2) >/dev/null
 }
 
-# agent-device's daemon keeps the working directory of the command that started
-# it. Once that worktree is removed, it can no longer start xcodebuild and every
-# command fails with "xcodebuild not found in PATH". Stop such a daemon, so the
-# next command starts a new one here. The sessions it held are opened again.
-stop_orphaned_daemon() {
-  local pid cwd
+# agent-device looks for devices with both devicectl and `xctrace list devices`,
+# and the first devicectl command on a phone after xctrace's list hangs until its
+# 15 s timeout, so every command failed with "not ready for automation". Every
+# phone here is a CoreDevice phone that devicectl lists, so agent-device gets an
+# xcrun that answers xctrace's list with no devices and runs everything else.
+XCRUN_SHIM_DIR="$STATE_ROOT/bin"
+
+write_xcrun_shim() {
+  mkdir -p "$XCRUN_SHIM_DIR"
+  cat >"$XCRUN_SHIM_DIR/xcrun.new" <<'SHIM'
+#!/bin/sh
+# Written by scripts/devices, which says why.
+if [ "$#" -eq 3 ] && [ "$1 $2 $3" = "xctrace list devices" ]; then
+  exit 0
+fi
+PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$(dirname "$0")" | paste -sd: -)"
+exec xcrun "$@"
+SHIM
+  chmod +x "$XCRUN_SHIM_DIR/xcrun.new"
+  mv "$XCRUN_SHIM_DIR/xcrun.new" "$XCRUN_SHIM_DIR/xcrun"
+}
+
+# Stops a running agent-device daemon that the next command can't use, so that
+# command starts a new one here. The sessions it held are opened again.
+stop_stale_daemon() {
+  local pid cwd reason=""
   # No daemon.json while no daemon has started, and no live process once it exited.
   pid="$(sed -n 's/^ *"pid": *\([0-9][0-9]*\).*/\1/p' "$STATE_ROOT/agent-device/daemon.json" 2>/dev/null || true)"
-  [[ -n "$pid" ]] || return 0
+  [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null || return 0
+  # The daemon keeps the working directory of the command that started it. Once
+  # that worktree is removed, it can no longer start xcodebuild.
   cwd="$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' || true)"
   if [[ -n "$cwd" && ! -d "$cwd" ]]; then
-    # Its device runners (xcodebuild under ios-agent) would outlive it and keep
-    # each phone's test queue, so every later command waits behind them.
-    kill "$pid" $(descendants "$pid") 2>/dev/null || true
-    echo "devices: restarted agent-device, whose folder $cwd was removed" >&2
+    reason="whose folder $cwd was removed"
+  elif ! ps eww -o command= -p "$pid" | tr ' ' '\n' | grep -q "^PATH=$XCRUN_SHIM_DIR:"; then
+    reason="which started without the xcrun that skips xctrace's device list"
   fi
+  [[ -n "$reason" ]] || return 0
+  # Its device runners (xcodebuild under ios-agent) would outlive it and keep
+  # each phone's test queue, so every later command waits behind them.
+  kill "$pid" $(descendants "$pid") 2>/dev/null || true
+  echo "devices: restarted agent-device, $reason" >&2
 }
 
 descendants() {
@@ -130,8 +156,10 @@ agent_device() {
     exit 1
   fi
   mkdir -p "$STATE_ROOT/agent-device"
-  stop_orphaned_daemon
-  AGENT_DEVICE_IOS_TEAM_ID=48ZSLD4RMP \
+  write_xcrun_shim
+  stop_stale_daemon
+  PATH="$XCRUN_SHIM_DIR:$PATH" \
+    AGENT_DEVICE_IOS_TEAM_ID=48ZSLD4RMP \
     AGENT_DEVICE_IOS_BUNDLE_ID=no.hkarlsen.agentdevice.runner \
     AGENT_DEVICE_STATE_DIR="$STATE_ROOT/agent-device" \
     node "$bin" "$@"
