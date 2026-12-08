@@ -31,6 +31,12 @@ final class CallCameraMedia {
     var planned: CallByLane<CallCameraLens?> {
         lanes.map(\.planned)
     }
+    /// A weak upload paused the cameras' sending (`CallUplink`), so they count as paused, as for an interruption.
+    var isPausedByUplink = false {
+        didSet {
+            if isPausedByUplink != oldValue { update() }
+        }
+    }
 
     private let tracks: CallByLane<LKRTCVideoTrack>
     private let hardware: any CallCaptureHardware
@@ -42,7 +48,7 @@ final class CallCameraMedia {
     private var lanes = CallByLane(repeating: CallOwnLane())
     private var plan = CallCameraPlan.off
     private var capture = CallCapturePlan.off
-    private var isInterrupted = false
+    private(set) var isInterrupted = false
     private var isBackCameraSending = false
     /// The pair's own try after its newest failure (`retryPair`).
     private var retry: CallCaptureTimer?
@@ -231,7 +237,8 @@ final class CallCameraMedia {
             onBackCamera?(nil)
         }
         isBackCameraSending = isBackSending
-        let sending = CallCameraSending(lanes: lanes, main: plan.mode?.main, isPaused: isInterrupted)
+        let sending = CallCameraSending(
+            lanes: lanes, main: plan.mode?.main, isPaused: isInterrupted || isPausedByUplink)
         let lenses = lanes.map(\.sending)
         var staged = CallLocalCameras(plan: plan, sending: sending, lenses: lenses, planned: planned).staged
         staged.anyShape = hardware.frontTakesAnyShape ? planned.firstLane { $0 == .front } : nil

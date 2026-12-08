@@ -105,6 +105,15 @@
       DeveloperCallFixture.bothCameras(&$0)
       $0.weakConnection = .partners
     }
+    static let callWeakUpload = screen(
+      "call-weak-upload", "Call · your video paused on a weak connection",
+      "A small line above the buttons says your connection is weak, so your video is paused",
+      phase: DeveloperCallFixture.active
+    ) {
+      DeveloperCallFixture.bothCameras(&$0)
+      $0.weakConnection = .mine
+      $0.pausesVideoForWeakUpload = true
+    }
     static let callCameraOffBattery = screen(
       "call-camera-off-battery", "Call · low battery",
       "The call offers to turn your camera off to save the battery", phase: DeveloperCallFixture.active

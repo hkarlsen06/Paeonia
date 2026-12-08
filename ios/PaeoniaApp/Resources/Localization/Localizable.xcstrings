@@ -10315,6 +10315,24 @@
         }
       }
     },
+    "calls.weakConnection.videoPaused" : {
+      "comment" : "Small line on the call while this person's own internet connection is too weak to send video, so their camera or shared screen stops sending until it gets better. Their partner sees the camera paused.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your connection is weak, so your video is paused"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forbindelsen din er svak, så videoen din er satt på pause"
+          }
+        }
+      }
+    },
     "calls.yourCamera" : {
       "comment" : "VoiceOver label of the small tile on the call screen that shows the person's own camera.",
       "extractionState" : "manual",
@@ -10334,7 +10352,7 @@
       }
     },
     "calls.yourCameraPaused" : {
-      "comment" : "Over the person's own camera picture on a call while iOS has paused their camera, such as while the phone is too hot. The partner sees it paused too.",
+      "comment" : "Over the person's own camera picture on a call while their camera is paused, such as while the phone is too hot or their connection is too weak to send video. The partner sees it paused too.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

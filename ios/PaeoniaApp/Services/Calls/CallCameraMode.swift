@@ -1,14 +1,5 @@
 import Foundation
 
-nonisolated enum CallCameraLens: Hashable, Sendable {
-    case front
-    case back
-
-    var other: Self {
-        self == .front ? .back : .front
-    }
-}
-
 /// Which cameras run while the camera is on. The main camera is the person's big picture and the
 /// one the partner's stage shows first.
 nonisolated enum CallCameraMode: Equatable, Sendable {

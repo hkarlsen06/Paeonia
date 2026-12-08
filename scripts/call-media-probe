@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Checks how calls compress their media: runs ios/Scripts/call-media-probe.swift, a call
 # between two WebRTC connections in one Mac process, against the app's real CallCodecs.swift,
-# CallStatsLog.swift, CallStatsSample+Line.swift, CallVideoRole.swift, CallTurns.swift and
-# CallVoiceLevel.swift and the pinned LiveKitWebRTC build.
+# CallStatsLog.swift, CallStatsSample+Line.swift, CallVideoRole.swift, CallTurns.swift, CallCameraLens.swift,
+# CallVoiceLevel.swift and CallUplink.swift and the pinned LiveKitWebRTC build.
 # Takes about a minute and a half.
 #
 #   scripts/call-media-probe             checks the app's codec choices
 #   scripts/call-media-probe --defaults  shows WebRTC's own choices, where each tuned check fails
+#   scripts/call-media-probe --weak-uplink  only holds the caller's upload to 100 kbps a while (dummynet, sudo -n)
 #
 # It needs the macOS slice of the LiveKitWebRTC package that some Xcode build of Paeonia has
 # downloaded at the version Package.resolved pins.
@@ -46,7 +47,18 @@ if [ -z "$FRAMEWORKS" ]; then
 fi
 
 BUILD_DIR="$(mktemp -d "${TMPDIR:-/tmp}/call-media-probe.XXXXXX")"
-trap 'rm -rf "$BUILD_DIR"' EXIT
+# --weak-uplink's pf token stays in this file while the probe holds the port, so a probe that dies
+# still leaves pf as it found it.
+export CALL_MEDIA_PROBE_PF_TOKEN="$BUILD_DIR/pf-token"
+release_pf() {
+  if [ -f "$CALL_MEDIA_PROBE_PF_TOKEN" ]; then
+    sudo -n pfctl -a com.apple/paeonia-probe -F all >/dev/null 2>&1 || true
+    sudo -n dnctl pipe delete 4711 >/dev/null 2>&1 || true
+    sudo -n pfctl -X "$(cat "$CALL_MEDIA_PROBE_PF_TOKEN")" >/dev/null 2>&1 || true
+  fi
+  rm -rf "$BUILD_DIR"
+}
+trap release_pf EXIT
 
 CALLS="$ROOT_DIR/ios/PaeoniaApp/Services/Calls"
 # The same language settings as the app target (see scripts/swift-typecheck).
@@ -58,6 +70,6 @@ xcrun swiftc -O \
   -enable-upcoming-feature MemberImportVisibility \
   -F "$FRAMEWORKS" -Xlinker -rpath -Xlinker "$FRAMEWORKS" \
   -o "$BUILD_DIR/call-media-probe" \
-  "$ROOT_DIR/ios/Scripts/call-media-probe.swift" "$CALLS/CallCodecs.swift" "$CALLS/CallStatsLog.swift" "$CALLS/CallStatsSample+Line.swift" "$CALLS/CallVoiceLevel.swift" "$CALLS/CallQualityMeasures.swift" "$CALLS/CallEncoderTrouble.swift" "$CALLS/CallQualityReport.swift" "$CALLS/CallFrameGate.swift" "$CALLS/CallH265Encoder.swift" "$CALLS/CallVideoRole.swift" "$CALLS/CallTurns.swift"
+  "$ROOT_DIR/ios/Scripts/call-media-probe.swift" "$CALLS/CallCodecs.swift" "$CALLS/CallStatsLog.swift" "$CALLS/CallStatsSample+Line.swift" "$CALLS/CallVoiceLevel.swift" "$CALLS/CallQualityMeasures.swift" "$CALLS/CallEncoderTrouble.swift" "$CALLS/CallQualityReport.swift" "$CALLS/CallFrameGate.swift" "$CALLS/CallH265Encoder.swift" "$CALLS/CallVideoRole.swift" "$CALLS/CallTurns.swift" "$CALLS/CallCameraLens.swift" "$CALLS/CallUplink.swift"
 
 "$BUILD_DIR/call-media-probe" "$@"

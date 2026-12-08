@@ -4,6 +4,15 @@ import Foundation
 /// How a call compresses its audio and video. `scripts/call-media-probe` checks each choice
 /// on two connections in one Mac process.
 nonisolated enum CallCodecs {
+    /// WebRTC's field trials, set before the factory starts (`LKRTCPeerConnectionFactory.configureFieldTrials`).
+    ///
+    /// `WebRTC-Pacer-DrainQueue/Disabled/`: by default the pacer raises its rate without a ceiling to empty
+    /// its queue within 2 s. On a starved upload it blasts the backlog, most of it is lost, the partner asks
+    /// for it again, and the resends refill the queue. On a 100 kbps upload in `call-media-probe
+    /// --weak-uplink` the caller sent 4.8 times what the network carried and the partner's phone made up 52%
+    /// of the caller's voice. Without the drain it sent 1.1 times and made up 13%.
+    static let fieldTrials = "WebRTC-Pacer-DrainQueue/Disabled/"
+
     /// Prefers RED-wrapped Opus for audio and sets the video's limits. Call it for each
     /// transceiver before the offer or answer that first carries it.
     static func configure(_ transceiver: LKRTCRtpTransceiver, factory: LKRTCPeerConnectionFactory) {
@@ -32,6 +41,16 @@ nonisolated enum CallCodecs {
             encoding.maxBitrateBps = NSNumber(value: limits.maxBitsPerSecond)
             encoding.scaleResolutionDownBy = NSNumber(value: limits.scaleDown)
             encoding.maxFramerate = NSNumber(value: limits.maxFramesPerSecond)
+        }
+        sender.parameters = parameters
+    }
+
+    /// Lets a video sender send or stops it without a new offer (`CallUplink`). Every other write to the
+    /// parameters starts from what the sender has, so it keeps this.
+    static func setVideoActive(_ sender: LKRTCRtpSender, _ isActive: Bool) {
+        let parameters = sender.parameters
+        for encoding in parameters.encodings {
+            encoding.isActive = isActive
         }
         sender.parameters = parameters
     }

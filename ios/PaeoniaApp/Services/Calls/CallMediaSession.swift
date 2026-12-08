@@ -72,6 +72,8 @@ final class CallMediaSession {
     var onScreenShare: ((CallScreenShare, CallShareNotice?) -> Void)?
     /// Whose end of the call is weak, or nil while both are fine (`CallConnectionHealth`).
     var onWeakConnection: ((CallWeakSide?) -> Void)?
+    /// Whether this phone's upload is too weak for its video, which pauses (`CallUplink`).
+    var onWeakUpload: ((Bool) -> Void)?
     /// Each `CallStatsLog` sample while the phones are connected.
     var onStatsSample: ((CallStatsSample) -> Void)?
     /// Each moment of the call's first sound, once, with when the stats showed it.
@@ -82,11 +84,11 @@ final class CallMediaSession {
     private let role: Role
     private let relay: CallRelay
     private let servers: CallIceServers
-    fileprivate private(set) var peerConnection: LKRTCPeerConnection
+    private(set) var peerConnection: LKRTCPeerConnection
     private let observer: PeerConnectionObserver
     private let audioTrack: LKRTCAudioTrack
-    private let cameras: CallCameraMedia
-    private let screen: CallScreenMedia
+    let cameras: CallCameraMedia
+    let screen: CallScreenMedia
     private let statsLog = CallStatsLog()
     /// The connection's tracks are on its transceivers.
     private var isAttached = false
@@ -100,7 +102,7 @@ final class CallMediaSession {
     }
     private var choice: CallCameraChoice
     /// What the cameras do under the conditions (`applyVideo`).
-    private var cameraPlan = CallCameraPlan.off
+    private(set) var cameraPlan = CallCameraPlan.off
     private var isMuted: Bool
     private var isConnected = false
     private var heat: CallHeat
@@ -129,6 +131,7 @@ final class CallMediaSession {
     /// WebRTC's newest estimate of what this phone may send, from the stats.
     private var availableBitsPerSecond: Double?
     private var health = CallConnectionHealth()
+    var uplink = CallUplink()
     /// Which phone's screen share runs when both start one, and which phone's both cameras.
     private var shareTurns = CallTurns()
     /// How this phone lies from the screen it shares (`CallScreenCapture.onSideways`), none while it shares none.
@@ -700,6 +703,7 @@ extension CallMediaSession {
                 self?.availableBitsPerSecond = sample.availableOutgoingBitsPerSecond
                 self?.onStatsSample?(sample)
                 self?.checkSendingHealth(sample)
+                self?.checkUplink(sample)
             }
             onConnectionChange?(true)
         case .disconnected, .failed:
@@ -712,6 +716,7 @@ extension CallMediaSession {
             }
             health = CallConnectionHealth()
             onWeakConnection?(nil)
+            resetUplink()
             onConnectionChange?(false)
         default:
             break
@@ -853,8 +858,10 @@ extension CallMediaSession {
             plan: cameraPlan, sending: cameras.sending, lenses: cameras.lenses, planned: cameras.planned))
     }
 
-    /// A video that starts sending would otherwise start from WebRTC's estimate after voice alone.
+    /// A video that starts sending would otherwise start from WebRTC's estimate after voice alone. A weak upload
+    /// gets no lift, because WebRTC would send the lifted rate into a network that carries a fraction of it.
     private func startVideoEstimate(limits: CallVideoLimits) {
+        guard !uplink.isWeak else { return }
         let (connection, available) = (peerConnection, availableBitsPerSecond)
         CallSenders.change("the video estimate") {
             CallCodecs.startVideoEstimate(connection, available: available, limits: limits)

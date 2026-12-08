@@ -31,7 +31,8 @@ struct CallNotices: View {
         if case .ended = session.phase { return false }
         return session.shareNotice != nil || session.photoNotice != nil
             || cameraOffSuggestion(in: session) != nil || session.cameraNotice != nil
-            || session.weakConnection != nil || session.sleepNotice != nil || callout != nil || together != nil
+            || session.weakConnection != nil || session.pausesVideoForWeakUpload || session.sleepNotice != nil
+            || callout != nil || together != nil
     }
 
     /// The offer only makes sense while the camera is on.
@@ -63,11 +64,7 @@ struct CallNotices: View {
                         .callNoticeFrame()
                         .transition(Self.arrival)
                 }
-                if let side = session.weakConnection {
-                    CallWeakConnectionLine(side: side)
-                        .callNoticeFrame()
-                        .transition(Self.arrival)
-                }
+                weakConnectionNotice
                 if let notice = session.sleepNotice {
                     CallNoticeLine(
                         text: notice.text(partnerName: partnerName), symbol: "moon.fill",
@@ -83,6 +80,19 @@ struct CallNotices: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("calls.notices")
+        }
+    }
+
+    @ViewBuilder
+    private var weakConnectionNotice: some View {
+        if session.pausesVideoForWeakUpload {
+            CallWeakUploadLine()
+                .callNoticeFrame()
+                .transition(Self.arrival)
+        } else if let side = session.weakConnection {
+            CallWeakConnectionLine(side: side)
+                .callNoticeFrame()
+                .transition(Self.arrival)
         }
     }
 
@@ -236,6 +246,15 @@ private struct CallWeakConnectionLine: View {
         CallNoticeLine(
             text: side == .mine ? .callsWeakConnectionMine : .callsWeakConnectionPartner,
             symbol: "wifi.exclamationmark", identifier: "calls.weakConnection")
+    }
+}
+
+/// In place of the weak connection's line while this phone's upload is too weak for video, so the person knows
+/// why the partner sees their camera paused (`CallUplink`).
+private struct CallWeakUploadLine: View {
+    var body: some View {
+        CallNoticeLine(
+            text: .callsWeakConnectionVideoPaused, symbol: "wifi.exclamationmark", identifier: "calls.weakUpload")
     }
 }
 

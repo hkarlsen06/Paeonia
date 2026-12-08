@@ -16,6 +16,11 @@ extension CallEngine {
             }
             center.session?.weakConnection = side
         }
+        media.onWeakUpload = { [weak self, weak run] isWeak in
+            guard let self, let run, run === self.run, let center, center.session?.pausesVideoForWeakUpload != isWeak
+            else { return }
+            center.session?.pausesVideoForWeakUpload = isWeak
+        }
     }
 
     func partnerVideoStallChanged(_ isStalled: Bool, on lane: CallCameraLane) {
