@@ -29,12 +29,7 @@ The You tab's Settings, Sounds has two switches, kept on the phone (`SoundGroup`
 
 ## Checks
 
-After changing a sound file, run from the repository root:
-
-```sh
-python3 ios/Scripts/normalize-game-sounds.py --write
-python3 ios/Scripts/normalize-game-sounds.py --check
-```
+After changing a sound file, run `python3 ios/Scripts/normalize-game-sounds.py --write` from the repository root. The pre-commit hook and CI run `--check`.
 
 ## Making the sounds
 

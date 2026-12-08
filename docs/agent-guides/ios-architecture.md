@@ -2,7 +2,7 @@
 
 Organize by product feature, as `ios/PaeoniaApp/Features/` does. App-wide `Shared/` holds only components, extensions and design-system code that several features use. Inside a large feature, name subfolders for what they own, such as `AnswerFlow/`, `History/` or `Audio/`, next to `Models/`, `Data/` and `Components/`. Do not create `PrimaryFlow/`, `SecondaryFlow/`, `PureLogic/` or a feature-local `Shared/`.
 
-Use SwiftUI for all UI. If UIKit looks necessary, stop and report why SwiftUI is not enough, which UIKit API you would use, and the tradeoff.
+Write UI in SwiftUI. Wrap a UIKit view only for what SwiftUI lacks, as the PencilKit canvas, MapLibre and camera previews do, and name the missing SwiftUI API in your reply.
 
 ## One enum per lifecycle
 

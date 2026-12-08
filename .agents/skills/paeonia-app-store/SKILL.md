@@ -7,7 +7,7 @@ description: App Store listing and screenshots. Use before changing the App Stor
 
 Read `ios/app-store/README.md` before uploading anything to App Store Connect.
 
-- Before you change the App Store description, subtitle, keywords, promotional text, screenshot captions or other marketing copy, start two research agents in parallel: a teardown of competing couples apps' listings, and ASO evidence and case studies with measured results. Judge their reports, then write the copy from what they found.
+- Base the App Store description, subtitle, keywords, promotional text, screenshot captions and other marketing copy on evidence: how competing couples apps' listings read, and App Store search optimization (ASO) case studies with measured results. Research both before you write. A new description or caption set repays splitting that research across parallel agents. A one-word keyword change does not.
 - Screenshots are real captures from the app, never mockups. The test users have profile photos. Where two avatars sit side by side, the first account (Hjalmar, looking right) sits left of the second (Elena, looking left), so they face each other. The app puts the signed-in user first, so capture signed in as Hjalmar.
 - Seed screenshot content through the app's own Convex mutations as each account, in English for the English set. Website screenshots live in `marketing/static/screens/` as 780 px WebP.
 - App Store screenshots come from `scripts/capture-app-store-screenshots.py` and `scripts/render-3d-screenshots.mjs`.

@@ -15,7 +15,7 @@ Libraries.dev (`https://github.com/Jakubantalik/Libraries.dev`) is one Swift pac
 
 ## Adding a product
 
-1. Read the port's README and source. Note any side or content it takes that could hold a UIKit-backed view, any model file it loads, and how it starts and ends.
+1. Note any side or content the port takes that could hold a UIKit-backed view, any model file it loads, and how it starts and ends.
 2. Link the product to the PaeoniaApp target only, the way `project.pbxproj` links `DistortionWavesKit`.
 
 ## Updating the pin

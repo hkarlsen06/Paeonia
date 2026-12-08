@@ -18,7 +18,7 @@ Build and test only through `scripts/xcode-build-agent.sh` and `scripts/xcode-te
 
 ## Run it
 
-- Helpers run `scripts/app-typecheck`, `scripts/swift-typecheck`, `swiftlint --quiet` and the backend tests, then commit. Only the main agent (or its named verifier) builds, tests and drives simulators.
+- Builds, tests and simulators share one queue with every agent on this Mac, so only the main agent (or its named verifier) uses them. A helper runs the fast checks that cover its change before it commits: `scripts/app-typecheck` or `scripts/swift-typecheck` for Swift, `swiftlint --quiet`, and the backend tests for backend code.
 - Before you queue a build or a test run, run `scripts/app-typecheck`. It catches a compile error in about 15 seconds, outside the queue. Use `--all` after a signature change. Settle a compiler warning or error in a small file with `scripts/swift-typecheck`.
 - Run the iOS tests that cover your change.
 - Run a wrapper in the foreground with a 600000 ms timeout. Do not write `sleep` loops to poll one.
