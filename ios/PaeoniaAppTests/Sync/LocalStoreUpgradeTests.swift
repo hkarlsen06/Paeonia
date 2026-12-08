@@ -33,7 +33,9 @@ struct LocalStoreUpgradeTests {
                 Issue.record("""
                 Schema \(fixture.name) no longer opens: \(error). \
                 A required property without a default, a changed type, or a rename without \
-                @Attribute(originalName:) stops the store opening, and the app stops at launch.
+                @Attribute(originalName:) stops the store opening. The app then deletes it and \
+                starts an empty one, so people lose what is on their phone and has not synced yet, \
+                and the app syncs everything again.
                 """)
                 continue
             }

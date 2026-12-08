@@ -9,8 +9,9 @@ import Synchronization
 ///
 /// What leaves the phone: which screens open, the names of the server functions
 /// the app calls (never what is sent to them), which calls failed and the error's
-/// code, the app version and device details, and crash stack traces. There are
-/// no screen recordings.
+/// code, when the phone's local store would not open and had to be replaced and the
+/// error's code, the app version and device details, and crash stack traces. There
+/// are no screen recordings.
 ///
 /// Nothing runs until a paired person has said yes to "Help us improve
 /// Paeonia?" (`UsageSharingModel`). Saying no later stops it on this phone at
@@ -80,6 +81,10 @@ enum PaeoniaAnalytics {
         "widget:register_widget_push_device",
     ]
 
+    /// The local store opens before anyone can have said yes and before PostHog starts,
+    /// so a failure waits here until sharing starts, and is dropped if it never does.
+    nonisolated private static let replacedLocalStore = Mutex<LocalStoreOpenFailure?>(nil)
+
     /// Set when sharing stops while PostHog holds data. The next launch deletes
     /// PostHog's files before anything starts.
     private static let deletesLocalDataKey = "analytics.deletesLocalDataOnLaunch"
@@ -137,6 +142,12 @@ enum PaeoniaAnalytics {
         apply()
     }
 
+    /// The local store would not open, so the app deleted it and started an empty one.
+    /// Safe from any thread.
+    nonisolated static func reportReplacedLocalStore(_ error: any Error) {
+        replacedLocalStore.withLock { $0 = LocalStoreOpenFailure(error) }
+    }
+
     static func screen(_ name: String) {
         guard isActive else {
             return
@@ -181,6 +192,7 @@ enum PaeoniaAnalytics {
                 start(projectKey: key)
             }
             identify(userID)
+            sendReplacedLocalStore()
         }
         AnalyticsUploadGate.isOpen.withLock { $0 = true }
     }
@@ -230,6 +242,13 @@ enum PaeoniaAnalytics {
         config.urlSessionConfiguration = session
 
         PostHogSDK.shared.setup(config)
+    }
+
+    nonisolated private static func sendReplacedLocalStore() {
+        guard let failure = replacedLocalStore.withLock({ $0.take() }) else {
+            return
+        }
+        PostHogSDK.shared.captureException(failure, properties: failure.properties)
     }
 
     nonisolated private static func identify(_ userID: String) {
