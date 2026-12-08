@@ -1,4 +1,4 @@
-- Paeonia hasn't launched. Make breaking changes freely, update every caller in the same change, and write no backward-compatibility code: no support for old builds, aliases, dual reads or writes, migrations or backfills. Docs that say "production" or "release" mean the future App Store launch.
+- Paeonia 1.0 (build 20261207.2259) is in App Review and will ship. Changes must keep working with the builds that released and TestFlight left on people's phones, and with what those builds saved and call: the local store (`LocalStoreUpgradeTests` checks it) and the backend endpoints and payloads. Docs that say "production" or "release" mean the future App Store launch.
 - Other agents work in this repo at the same time. Work in your thread's T3 worktree (a thread on the project root moves with `t3_worktree_handoff` before its first edit), and touch only your own files and hunks.
 - I name screens the way users see them (Us, Chats, Games, You). `docs/implementation-map.md` maps them to code names.
 - Project setup started from Tidex (`~/repo/Tidex`) and need not stay in sync with it. Ask me before changing how anything deploys.
