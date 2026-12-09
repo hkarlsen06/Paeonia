@@ -39,7 +39,8 @@ struct DailyChallengeAnswerFlow: View {
 
     var phase: Phase {
         if heldQuestion != nil || currentQuestion != nil { return .answering }
-        if viewModel.isStarting || viewModel.isLoading { return .loading }
+        // Like Home's card, it doesn't say there is no question before the first load settles.
+        if viewModel.isStarting || viewModel.isLoading || !viewModel.hasResolvedTodayState { return .loading }
         return .unavailable
     }
 

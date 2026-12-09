@@ -1,18 +1,16 @@
 import SwiftUI
 
 extension DailyChallengeAnswerFlow {
-    @ViewBuilder
     var phaseContent: some View {
-        switch phase {
-        case .loading:
-            ProgressView()
-                .controlSize(.large)
-                .tint(.paeoniaAccentPrimary)
-        case .unavailable:
-            unavailableState
-        case .answering:
-            answeringState
+        Group {
+            if phase == .unavailable {
+                unavailableState
+            } else {
+                answeringState
+            }
         }
+        // A question that arrives after the flow gave up on it fades in as well.
+        .animation(PaeoniaMotion.stateChange, value: phase == .unavailable)
     }
 
     private var answeringState: some View {
@@ -26,28 +24,41 @@ extension DailyChallengeAnswerFlow {
                 isSkipping: isShufflingCurrent,
                 onSkip: { Task { await skipCurrent() } }
             )
+            // Close and Skip can both be missing, as while the first day's question loads.
+            // The row keeps its height, so the question doesn't move when Skip arrives.
+            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
 
-            // The two questions overlap while one leaves and the next arrives.
             ZStack {
                 if let question = shownQuestion {
-                    DailyChallengeAnswerStep(
-                        question: question,
-                        viewModel: viewModel,
-                        isFocused: $isComposerFocused,
-                        visualHold: committedAnswerHold,
-                        isSubmitting: isSubmittingCurrent || committedAnswerHold != nil,
-                        isSubmitDisabled: isPrimaryDisabled,
-                        onSubmit: { Task { await submitCurrent() } }
-                    )
-                    .id(question.id)
-                    .allowsHitTesting(committedAnswerHold == nil)
-                    .transition(questionSwap)
+                    // The two questions overlap while one leaves and the next arrives.
+                    ZStack {
+                        answerStep(for: question)
+                            .id(question.id)
+                            .allowsHitTesting(committedAnswerHold == nil)
+                            .transition(questionSwap)
+                    }
+                    .transition(.dailyAnswerStepReveal(reduceMotion: reduceMotion))
+                } else {
+                    DailyAnswerStepSkeleton()
+                        .transition(.dailyAnswerStepReveal(reduceMotion: reduceMotion))
                 }
             }
         }
         .padding(.top, PaeoniaSpacing.space8)
         // A skipped question drifts up and away as the new one rises into its place.
         .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: shownQuestion?.id)
+    }
+
+    private func answerStep(for question: DailyChallengeQuestion) -> some View {
+        DailyChallengeAnswerStep(
+            question: question,
+            viewModel: viewModel,
+            isFocused: $isComposerFocused,
+            visualHold: committedAnswerHold,
+            isSubmitting: isSubmittingCurrent || committedAnswerHold != nil,
+            isSubmitDisabled: isPrimaryDisabled,
+            onSubmit: { Task { await submitCurrent() } }
+        )
     }
 
     private var headerClose: (() -> Void)? {

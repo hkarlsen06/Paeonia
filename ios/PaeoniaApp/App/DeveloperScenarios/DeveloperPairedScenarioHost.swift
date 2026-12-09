@@ -97,7 +97,8 @@
 
     /// Scenarios that show the answer flow on its own, for today's question.
     private static func opensAnswerFlow(_ scenario: DeveloperScenario) -> Bool {
-      scenario == .questionAnswerFlow || scenario == .questionPartnerAnswersMeanwhile
+      scenario == .questionAnswerFlow || scenario == .questionAnswerFlowLoading
+        || scenario == .questionPartnerAnswersMeanwhile
         || scenario == .questionPartnerWriting || scenario == .questionPartnerSkips
     }
 
@@ -110,7 +111,9 @@
         ? DeveloperOfflineDailyOperationStore()
         : InMemoryPendingSyncOperationRepository()
       let service = DeveloperDailyChallengeService(
-        mode: .mode(for: scenario), pendingOperationStore: pendingOperationStore)
+        mode: .mode(for: scenario), pendingOperationStore: pendingOperationStore,
+        initialLoadDelay: scenario == .questionAnswerFlowLoading ? .seconds(3) : .zero
+      )
       return DailyChallengeViewModel(
         service: service,
         operationProvider: operationProvider,
@@ -379,7 +382,7 @@
     fileprivate static func initialTab(for scenario: DeveloperScenario) -> MainTab {
       switch scenario {
       case .questions, .questionsPartial, .questionsRevealed, .questionsEmpty,
-        .questionsLoading, .questionsError, .questionsHistory, .questionAnswerFlow,
+        .questionsLoading, .questionsError, .questionsHistory, .questionAnswerFlow, .questionAnswerFlowLoading,
         .questionPartnerAnswersMeanwhile, .questionPartnerWriting, .questionPartnerSkips:
         .questions
       case .memoriesEmpty, .memoriesPopulated, .memoriesCards, .memoriesMapTab:

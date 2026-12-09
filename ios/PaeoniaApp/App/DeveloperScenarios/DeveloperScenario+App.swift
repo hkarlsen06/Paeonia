@@ -28,8 +28,8 @@
       paywallLoading, paywallPrivacy,
       pairedHome, pairedHomeTodayOpens, homeUnreadChats, questions, chatsAttention, chatsAttentionAnswered,
       questionsPartial, questionsRevealed, questionsEmpty, questionsLoading,
-      questionsError, questionsHistory, questionsOfflineQueued, questionAnswerFlow, questionPartnerAnswersMeanwhile,
-      questionPartnerWriting, questionPartnerSkips,
+      questionsError, questionsHistory, questionsOfflineQueued, questionAnswerFlow, questionAnswerFlowLoading,
+      questionPartnerAnswersMeanwhile, questionPartnerWriting, questionPartnerSkips,
       streakHealthy, streakOneDay, streakAtRisk, streakFrozen, streakSaveHome, streakSaveDay, streakSaved, streakBroken,
       streakRestoreExpired, streakRestored,
       memoriesEmpty, memoriesPopulated, memoriesCards, memoryEditor, memoryDetail, memoryCelebration, memoryLivePhoto,
@@ -289,6 +289,10 @@
     )
     static let questionAnswerFlow = pairedApp(
       "question-answer-flow", "Questions · answer flow", "Full-screen answer composer opened directly", .questions
+    )
+    static let questionAnswerFlowLoading = pairedApp(
+      "question-answer-flow-loading", "Questions · answer flow loading",
+      "Today's question takes three seconds to arrive, so the flow shows its skeleton first", .questions
     )
     static let questionPartnerAnswersMeanwhile = pairedApp(
       "question-partner-answers-meanwhile", "Questions · partner answers meanwhile",
