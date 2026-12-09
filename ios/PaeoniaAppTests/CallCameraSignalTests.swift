@@ -154,4 +154,14 @@ struct CallCameraSignalTests {
         let missing = Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"renegotiate"}"#.utf8)
         #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: missing) }
     }
+
+    @Test func theUploadMessageSaysWhetherTheSendersUploadIsWeak() throws {
+        let callID = UUID()
+        for isWeak in [true, false] {
+            let wire = Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"upload","weak":\#(isWeak)}"#.utf8)
+            let signal = CallSignal(callID: callID, devicesVersion: 2, message: .upload(isWeak: isWeak))
+            #expect(try JSONDecoder().decode(CallSignal.self, from: wire) == signal)
+            #expect(try JSONDecoder().decode(CallSignal.self, from: JSONEncoder().encode(signal)) == signal)
+        }
+    }
 }

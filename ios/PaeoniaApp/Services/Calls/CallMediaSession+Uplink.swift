@@ -8,7 +8,7 @@ extension CallMediaSession {
     /// A camera iOS interrupted sends nothing, so it is no video to judge the upload by.
     func checkUplink(_ sample: CallStatsSample) {
         let sendsVideo = (cameraPlan.mode != nil && !cameras.isInterrupted) || screen.isSharing
-        if uplink.add(sample, sendsVideo: sendsVideo, main: mainVideo) {
+        if uplink.add(sample, sendsVideo: sendsVideo, main: mainVideo, partnerUploadIsWeak: partnerUploadIsWeak) {
             let estimate = sample.availableOutgoingBitsPerSecond.map { "\(Int($0 / 1_000)) kbps" } ?? "none"
             let roundTrip = sample.roundTripSeconds.map { "\(Int($0 * 1_000)) ms" } ?? "none"
             CallStatsLog.note("""

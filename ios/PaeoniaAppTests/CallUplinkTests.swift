@@ -10,6 +10,7 @@ struct CallUplinkTests {
         var sent = CallByRole(repeating: 0)
         var resent = CallByRole(repeating: 0)
         var sendsVideo = true
+        var partnerUploadIsWeak = false
         /// What each video that may send sends in a sample: 40 kbps.
         var bytesPerSample = 10_000
         /// What of it each video resends.
@@ -35,7 +36,8 @@ struct CallUplinkTests {
                 sample.video[role].sent.bytesSent = sent[role]
                 sample.video[role].bytesResent = resent[role]
             }
-            _ = uplink.add(sample, sendsVideo: sendsVideo, main: .camera(.first))
+            _ = uplink.add(
+                sample, sendsVideo: sendsVideo, main: .camera(.first), partnerUploadIsWeak: partnerUploadIsWeak)
         }
 
         mutating func add(estimate: Double?, roundTrip: Double? = nil, times: Int) {
@@ -207,5 +209,42 @@ struct CallUplinkTests {
         feed.add(estimate: 40_000)
         #expect(feed.plan == Self.paused)
         #expect(feed.uplink.pausesVideo)
+    }
+
+    /// The partner's weak upload holds its feedback, so WebRTC leaves this phone's estimate out on a free upload.
+    @Test func aMissingEstimateWhileThePartnersUploadIsWeakKeepsTheVideo() {
+        var feed = Feed(partnerUploadIsWeak: true)
+        feed.add(estimate: 2_000_000)
+        feed.add(estimate: nil, roundTrip: 2, times: 4)
+        #expect(feed.plan == .full)
+        feed.add(estimate: 40_000, roundTrip: 2, times: CallUplink.pauseAfterSamples)
+        #expect(feed.plan == Self.paused, "an estimate that says the upload is weak still pauses it")
+    }
+
+    /// What the partner's phone lets each of its cameras send, from what this phone says of its upload.
+    private static func partnerLimits(hearing uplink: CallUplink) -> CallLensLimits {
+        var conditions = CallCameraConditions(
+            canRunBoth: true, isSharingScreen: false, isSleepModeOn: false, heat: .normal, shownByPartner: .large,
+            shownHere: .large, partnerSendsBoth: false)
+        conditions.uploadLimit = CallVideoLimits.forUploads(trial: nil, partnerUploadIsWeak: uplink.isWeak)
+        return CallCameraPolicy.plan(CallCameraChoice(isOn: true, mode: .both(main: .back)), conditions).limits
+    }
+
+    @Test func thePartnerSendsLessVideoWhileThisUploadIsWeakAndAllOfItOnceItIsNot() {
+        let full = Self.partnerLimits(hearing: CallUplink())
+        let cap = CallVideoLimits.partnerWeakUpload.maxBitsPerSecond
+        func isCapped(_ limits: CallLensLimits) -> Bool {
+            [limits.front, limits.back].allSatisfy { $0.maxBitsPerSecond <= cap }
+        }
+        #expect(!isCapped(full))
+        var feed = Feed()
+        feed.weaken()
+        #expect(isCapped(Self.partnerLimits(hearing: feed.uplink)))
+        feed.add(estimate: 40_000, times: 5)
+        #expect(feed.plan == Self.mainOnly)
+        #expect(isCapped(Self.partnerLimits(hearing: feed.uplink)), "a trial's upload is still weak")
+        feed.add(estimate: 400_000, times: CallUplink.trialSamples)
+        #expect(feed.plan == .full)
+        #expect(Self.partnerLimits(hearing: feed.uplink) == full)
     }
 }

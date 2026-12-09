@@ -5,9 +5,10 @@
 // `--defaults` skips CallCodecs to show WebRTC's own choices. The checks of CallCodecs
 // choices then have to fail, which shows the probe tells the two apart (see `Check.Kind`).
 // `--weak-uplink` runs only a call whose caller's upload dummynet holds to 40 kbps for a while, with
-// the app's CallUplink and send plan on both phones. `--weak-uplink-voice` holds the same link with
-// voice alone, `--weak-answerer` holds the answerer's upload instead, and `--free-uplink` and
-// `--free-uplink-voice` hold it only to 1 Mbps, where neither phone may pause or lean.
+// the app's CallUplink, send plan and video caps on both phones, and `--weak-uplink-long` holds it 120 s.
+// `--weak-uplink-voice` holds the same link with voice alone, `--weak-answerer` holds the answerer's upload
+// instead, and `--free-uplink` and `--free-uplink-voice` hold it only to 1 Mbps, where neither phone may pause
+// or lean.
 
 import CoreMedia
 import CoreVideo
@@ -795,6 +796,12 @@ extension CallMediaProbe {
         var weakAnswerer = false
         var bitsPerSecond = weakUplink
         var queue = weakUplinkQueue
+        /// Long enough for the other phone's video estimate to grow back to full while the held phone's is paused.
+        var holdSeconds = 40.0
+
+        func seconds(_ phase: UplinkPhase) -> Double {
+            phase == .shaped ? holdSeconds : phase.seconds
+        }
 
         /// An upload that carries the call, on which neither phone may lean or pause.
         var isFree: Bool {
@@ -804,6 +811,7 @@ extension CallMediaProbe {
 
     static let uplinkCalls = [
         UplinkCall(flag: "--weak-uplink"),
+        UplinkCall(flag: "--weak-uplink-long", holdSeconds: 120),
         UplinkCall(flag: "--weak-uplink-voice", voiceOnly: true),
         UplinkCall(flag: "--weak-answerer", weakAnswerer: true),
         UplinkCall(flag: "--free-uplink", bitsPerSecond: 1_000_000, queue: "50Kbytes"),
@@ -830,6 +838,10 @@ extension CallMediaProbe {
         var uplink = CallUplink()
         var plan = CallSendPlan.full
         var leftFull = false
+        /// What the other phone last said of its upload (`CallSignal.Message.upload`).
+        var partnerUploadIsWeak = false
+        /// The cap on its main video for either phone's weak upload, as last set.
+        var uploadLimit: CallVideoLimits?
     }
 
     /// Both phones as the call runs, fed their samples every 2 s, as in the app.
@@ -856,6 +868,10 @@ extension CallMediaProbe {
             let before = weak.uplink.phase
             let weakChanged = CallMediaProbe.follow(&weak, samples.weak, sendsVideo: sendsVideo, at: label)
             let strongChanged = CallMediaProbe.follow(&strong, samples.strong, sendsVideo: sendsVideo, at: label)
+            // Each phone hears what the other says of its upload before its next sample, as over the relay.
+            (weak.partnerUploadIsWeak, strong.partnerUploadIsWeak) = (strong.uplink.isWeak, weak.uplink.isWeak)
+            CallMediaProbe.limit(&weak, at: label)
+            CallMediaProbe.limit(&strong, at: label)
             switch (before, weak.uplink.phase) {
             case (.trying, .trying): break
             case (.trying, _): change = (elapsed, .trial)
@@ -888,8 +904,8 @@ extension CallMediaProbe {
         let held = call.weakAnswerer ? "answering phone's" : "caller's"
         say((call.voiceOnly ? "Starting a voice-only call: " : "Starting a call whose held phone sends both cameras "
                 + "and whose other phone sends one: ")
-            + "\(Int(UplinkPhase.before.seconds)) s as it is, then \(Int(UplinkPhase.shaped.seconds)) s with the "
-            + "\(held) upload held to \(call.bitsPerSecond / 1_000) kbps, then \(Int(UplinkPhase.recovery.seconds)) "
+            + "\(Int(call.seconds(.before))) s as it is, then \(Int(call.seconds(.shaped))) s with the "
+            + "\(held) upload held to \(call.bitsPerSecond / 1_000) kbps, then \(Int(call.seconds(.recovery))) "
             + "s after.")
         let caller = Peer(name: "caller", factory: factory, tuned: tuned)
         let partner = Peer(name: "answerer", factory: factory, tuned: tuned)
@@ -921,7 +937,7 @@ extension CallMediaProbe {
         var elapsed = 0.0
         for phase in UplinkPhase.allCases {
             await enter(phase, weak, call, &run)
-            for step in 1...Int(phase.seconds / weakUplinkTick) {
+            for step in 1...Int(call.seconds(phase) / weakUplinkTick) {
                 tick += .seconds(weakUplinkTick)
                 try? await Task.sleep(until: tick, clock: .continuous)
                 elapsed += weakUplinkTick
@@ -946,7 +962,8 @@ extension CallMediaProbe {
     static func follow(
         _ side: inout UplinkSide, _ sample: CallStatsSample, sendsVideo: Bool, at label: String
     ) -> Bool {
-        if side.uplink.add(sample, sendsVideo: sendsVideo, main: .camera(.first)) {
+        let heard = side.partnerUploadIsWeak
+        if side.uplink.add(sample, sendsVideo: sendsVideo, main: .camera(.first), partnerUploadIsWeak: heard) {
             say("\(label): the \(side.peer.name)'s upload \(side.uplink.phase)")
         }
         let plan = side.uplink.plan(main: .camera(.first))
@@ -957,13 +974,22 @@ extension CallMediaProbe {
             CallCodecs.setDirections(sections, plan)
         }
         CallCodecs.capAudio(side.peer.audioSender, isLean: plan.isAudioLean)
-        if let limits = side.mainLimits {
-            CallCodecs.limitVideo(side.peer.videoSender, to: plan.videoLimit.map(limits.capped) ?? limits)
-        }
         let videos = CallVideoRole.allCases.filter { plan.sends[$0] }.map(\.reportKey)
         say("\(label): the \(side.peer.name) sends \(videos.isEmpty ? "no video" : videos.joined(separator: ", ")) "
             + "and \(plan.isAudioLean ? "lean" : "full") audio")
         return true
+    }
+
+    /// Caps the phone's main video for a trial of its upload or the other phone's weak upload, as
+    /// `CallMediaSession.applyVideo` does.
+    static func limit(_ side: inout UplinkSide, at label: String) {
+        guard let limits = side.mainLimits else { return }
+        let cap = CallVideoLimits.forUploads(trial: side.plan.videoLimit, partnerUploadIsWeak: side.partnerUploadIsWeak)
+        guard cap != side.uploadLimit else { return }
+        side.uploadLimit = cap
+        CallCodecs.limitVideo(side.peer.videoSender, to: cap.map(limits.capped) ?? limits)
+        say("\(label): the \(side.peer.name)'s main video sends at most "
+            + "\((cap.map(limits.capped) ?? limits).maxBitsPerSecond / 1_000) kbps")
     }
 
     /// An offer that keeps the network path, as the caller sends for a new plan.
@@ -1032,6 +1058,10 @@ extension CallMediaProbe {
         /// When after the hold the held phone sends everything again, and when its video also reaches the partner.
         let fullAgain: Double?
         let videoBack: Double?
+        /// What the other phone sent the held one in the median 2 s while the held phone's upload was weak, and when
+        /// after the hold it sent over twice the cap again.
+        let partnerSentWhileWeak: Double?
+        let partnerSendsAgain: Double?
 
         init(_ intervals: [UplinkInterval]) {
             let shaped = intervals.filter { $0.phase == .shaped }
@@ -1050,6 +1080,10 @@ extension CallMediaProbe {
             fullAgain = afterHold.first { $0.weakPhase == .open }?.at
             videoBack = afterHold.first { $0.weakPhase == .open && $0.partnerVideo > CallUplink.floorBitsPerSecond
                 && $0.newVideo > CallUplink.floorBitsPerSecond }?.at
+            partnerSentWhileWeak = UplinkInterval.median(settled.filter { $0.weakPhase != .open })?.partnerSent
+            partnerSendsAgain = afterHold.first {
+                $0.partnerSent > 2 * Double(CallVideoLimits.partnerWeakUpload.maxBitsPerSecond)
+            }?.at
         }
 
         /// The share of the voice made up in each interval of `window`, or outside every window.
@@ -1062,7 +1096,9 @@ extension CallMediaProbe {
             return "SUMMARY calm \(spread(madeUp(in: nil))); pausing \(spread(madeUp(in: .pausing))); trials "
                 + "\(spread(madeUp(in: .trial))); audio \(Int(UplinkInterval.median(settled)?.audio ?? 0) / 1_000) "
                 + "kbps; resent while paused max \(Int((resentWhilePaused.max() ?? 0) / 1_000)) kbps; full again "
-                + "\(seconds(fullAgain)) and video back \(seconds(videoBack)) after the hold; offers \(offers); "
+                + "\(seconds(fullAgain)) and video back \(seconds(videoBack)) after the hold; the other phone sends "
+                + "\(Int((partnerSentWhileWeak ?? 0) / 1_000)) kbps while weak, over twice the cap again "
+                + "\(seconds(partnerSendsAgain)) after the hold; offers \(offers); "
                 + "audio packets \(Int(packetBefore)) bytes before, \(Int(packetLean)) lean, "
                 + "\(Int(packetAtEnd)) at the end"
         }
@@ -1130,7 +1166,18 @@ extension CallMediaProbe {
             ]
         }
         let trials = outcome.madeUp(in: .trial).sorted()
+        let cap = Double(CallVideoLimits.partnerWeakUpload.maxBitsPerSecond)
         return checks + [
+            // The held phone's feedback on the other phone's video shares its upload with its voice. The encoder
+            // overshoots its cap: the other phone sent a median of 337 kbps under the 300 kbps cap in one run.
+            Check(
+                "\(holding), the other phone sends the held one under 1.25 times its \(Int(cap / 1_000)) kbps cap in "
+                    + "the median \(Int(weakUplinkTick)) s from \(Int(weakUplinkSettle)) s in, and over twice the cap "
+                    + "again within \(Int(weakUplinkReturn)) s once the hold lifts",
+                .always,
+                holds: (outcome.partnerSentWhileWeak ?? .infinity) < 1.25 * cap
+                    && (outcome.partnerSendsAgain ?? .infinity) <= weakUplinkReturn
+            ),
             // A trial sends video into the full queue, so the partner's phone makes up some of the voice for the
             // trial and the `trialDrain` after it. Under half leaves most words, and the trials measured 11 to 38%.
             Check(
@@ -1201,6 +1248,8 @@ struct UplinkInterval {
     /// The share of the held phone's voice the other phone made up to hide what did not arrive.
     var concealed: Double?
     var partnerVideo: Double
+    /// What the other phone sends the held one, which it caps while the held phone's upload is weak.
+    var partnerSent: Double
     var partnerRoundTrip: Double?
     var partnerEstimate: Double?
     /// The held phone's `CallUplink` through the interval.
@@ -1236,7 +1285,8 @@ struct UplinkInterval {
         let made = concealed.map { "\(Int(($0 * 100).rounded()))%" } ?? "-"
         return "\(label): held phone \(weakPhase)\(window.map { " (\($0))" } ?? "") sends audio \(kbps(audio)), "
             + "\(lanes.joined(separator: ", ")), estimate \(kbps(estimate)), rtt \(milliseconds(roundTrip)); "
-            + "other phone gets audio \(kbps(partnerAudio)) with \(made) made up, video \(kbps(partnerVideo)), rtt "
+            + "other phone gets audio \(kbps(partnerAudio)) with \(made) made up, video \(kbps(partnerVideo)), sends "
+            + "video \(kbps(partnerSent)), rtt "
             + "\(milliseconds(partnerRoundTrip)), estimate \(kbps(partnerEstimate)) (kbps)"
     }
 
@@ -1266,6 +1316,7 @@ struct UplinkInterval {
             partnerAudio: median(intervals.map(\.partnerAudio)) ?? 0,
             concealed: median(intervals.map(\.concealed)),
             partnerVideo: median(intervals.map(\.partnerVideo)) ?? 0,
+            partnerSent: median(intervals.map(\.partnerSent)) ?? 0,
             partnerRoundTrip: median(intervals.map(\.partnerRoundTrip)),
             partnerEstimate: median(intervals.map(\.partnerEstimate))
         )
@@ -1317,6 +1368,9 @@ extension UplinkInterval {
             concealed: heard.samples > 0 ? Double(heard.concealed) / Double(heard.samples) : nil,
             partnerVideo: rate(strong.1.videoReceived.bytesReceived - strong.0.videoReceived.bytesReceived,
                                over: partnerSeconds),
+            partnerSent: rate(CallVideoRole.allCases.reduce(0) {
+                $0 + strong.1.video[$1].sent.bytesSent - strong.0.video[$1].sent.bytesSent
+            }, over: partnerSeconds),
             partnerRoundTrip: strong.1.roundTripSeconds,
             partnerEstimate: strong.1.availableOutgoingBitsPerSecond
         )

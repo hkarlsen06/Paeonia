@@ -318,6 +318,18 @@ nonisolated struct CallVideoLimits: Equatable, Sendable {
     /// here 281 to 736 kbps.
     static let uplinkTrial = CallVideoLimits(300_000, 1, 60)
 
+    /// What each video sends while the partner's upload is weak (`CallSignal.Message.upload`), because the partner's
+    /// feedback on it shares that upload with their voice. At 600 kbps the probe's free phone still made up 15% of the
+    /// weak phone's voice in one 2 s late in one of three 120 s holds.
+    static let partnerWeakUpload = CallVideoLimits(300_000, 1, 60)
+
+    /// The most every video sends for a weak upload, this phone's in a trial (`CallSendPlan.videoLimit`) or the
+    /// partner's, or nil while neither is weak.
+    static func forUploads(trial: CallVideoLimits?, partnerUploadIsWeak: Bool) -> CallVideoLimits? {
+        guard partnerUploadIsWeak else { return trial }
+        return trial?.capped(by: .partnerWeakUpload) ?? .partnerWeakUpload
+    }
+
     /// What the partner asks this phone to stay under while their phone is warm or hot, cutting their
     /// decode and radio load without restarting cameras.
     static let partnerThermalCap = CallVideoLimits(1_500_000, 1.5, 24)

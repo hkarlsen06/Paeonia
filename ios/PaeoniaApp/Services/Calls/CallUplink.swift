@@ -77,9 +77,12 @@ nonisolated struct CallUplink: Sendable {
     }
 
     /// Adds this phone's newest sample. `sendsVideo` says whether a camera or the screen has video to send, because
-    /// with sound alone the estimate tells nothing of video. `main` is the video a trial sends. Returns true when
-    /// `phase` or `sendsVideo` changed.
-    mutating func add(_ sample: CallStatsSample, sendsVideo: Bool, main: CallVideoRole) -> Bool {
+    /// with sound alone the estimate tells nothing of video. `main` is the video a trial sends. `partnerUploadIsWeak`
+    /// is what the partner's phone last said of its upload (`CallSignal.Message.upload`). Returns true when `phase`
+    /// or `sendsVideo` changed.
+    mutating func add(
+        _ sample: CallStatsSample, sendsVideo: Bool, main: CallVideoRole, partnerUploadIsWeak: Bool
+    ) -> Bool {
         let before = (phase, self.sendsVideo)
         defer { last = sample }
         if sendsVideo != self.sendsVideo {
@@ -88,14 +91,14 @@ nonisolated struct CallUplink: Sendable {
             enter(phase == .open ? .open : .paused, at: sample.seconds)
         }
         if sendsVideo {
-            stepVideo(sample, main: main)
+            stepVideo(sample, main: main, partnerUploadIsWeak: partnerUploadIsWeak)
         } else {
             stepVoice(sample)
         }
         return (phase, self.sendsVideo) != before
     }
 
-    private mutating func stepVideo(_ sample: CallStatsSample, main: CallVideoRole) {
+    private mutating func stepVideo(_ sample: CallStatsSample, main: CallVideoRole, partnerUploadIsWeak: Bool) {
         let last = last
         let grew = { (role: CallVideoRole) in
             sample.video[role].sent.bytesSent > (last?.video[role].sent.bytesSent ?? .max)
@@ -107,12 +110,14 @@ nonisolated struct CallUplink: Sendable {
             // queue would take over 2 s to send, and for a while after the sections change, as after a trial. So the
             // new video that got out counts too. A present but low estimate counts only while a video that sent is
             // held back by it, because a video that sends little, such as in sleep mode, a still shared screen or a
-            // camera iOS interrupted, keeps the estimate low on any network.
+            // camera iOS interrupted, keeps the estimate low on any network. The partner's weak upload holds its
+            // feedback in its queue, which WebRTC takes for this phone's: on the probe a free upload's estimate went
+            // missing for 4 s as the partner's upload was held, and its video paused for 16 s.
             let isShort = !gotOut(CallVideoRole.allCases, sample) && estimate.map { estimate in
                 estimate < Self.floorBitsPerSecond && CallVideoRole.allCases.contains { role in
                     grew(role) && sample.video[role].qualityLimitation == "bandwidth"
                 }
-            } ?? true
+            } ?? !partnerUploadIsWeak
             streak = isShort ? streak + 1 : 0
             if streak >= Self.pauseAfterSamples { enter(.paused, at: sample.seconds) }
         case .paused:

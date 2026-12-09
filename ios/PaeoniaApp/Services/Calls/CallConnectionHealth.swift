@@ -28,14 +28,18 @@ nonisolated struct CallConnectionHealth {
     private var badStreak = 0
     private var goodStreak = 0
 
-    /// Adds this phone's newest sample. Returns true when `isMineWeak` changed.
-    mutating func add(_ sample: CallStatsSample) -> Bool {
+    /// Adds this phone's newest sample. Returns true when `isMineWeak` changed. While the partner's upload is weak
+    /// (`CallSignal.Message.upload`) its reports wait in its queue, so the round trip measures that upload, not what
+    /// this phone sends.
+    mutating func add(_ sample: CallStatsSample, partnerUploadIsWeak: Bool) -> Bool {
         recent.append(sample)
         if recent.count > Self.lossWindow + 1 {
             recent.removeFirst()
         }
         guard recent.count > 1 else { return false }
-        switch grade(sample, since: recent[0], previous: recent[recent.count - 2]) {
+        switch grade(
+            sample, since: recent[0], previous: recent[recent.count - 2], countsRoundTrip: !partnerUploadIsWeak
+        ) {
         case .bad:
             badStreak += 1
             goodStreak = 0
@@ -68,12 +72,14 @@ nonisolated struct CallConnectionHealth {
         case unclear
     }
 
-    private func grade(_ sample: CallStatsSample, since earliest: CallStatsSample, previous: CallStatsSample) -> Grade {
+    private func grade(
+        _ sample: CallStatsSample, since earliest: CallStatsSample, previous: CallStatsSample, countsRoundTrip: Bool
+    ) -> Grade {
         // The partner's receiver reports count every video stream's losses.
         let sent = Self.packetsSent(sample) - Self.packetsSent(earliest)
         let lost = max(sample.packetsLostAtPartner - earliest.packetsLostAtPartner, 0)
         let loss = sent >= Self.minPacketsForLoss ? Double(lost) / Double(sent) : nil
-        let roundTrip = sample.roundTripSeconds
+        let roundTrip = countsRoundTrip ? sample.roundTripSeconds : nil
         // WebRTC lowers the video for the network estimate on most calls. It means a weak
         // connection only when the estimate leaves the video next to nothing.
         let videoRoom = Self.isVideoShortOfBits(sample, previous: previous)

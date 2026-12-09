@@ -132,7 +132,16 @@ final class CallMediaSession {
     /// WebRTC's newest estimate of what this phone may send, from the stats.
     private var availableBitsPerSecond: Double?
     private var health = CallConnectionHealth()
-    var uplink = CallUplink()
+    /// Each change of whether it is weak goes to the partner's phone.
+    var uplink = CallUplink() {
+        didSet {
+            if uplink.isWeak != oldValue.isWeak {
+                send(.upload(isWeak: uplink.isWeak))
+            }
+        }
+    }
+    /// The partner's phone says its upload is weak (`CallSignal.Message.upload`).
+    var partnerUploadIsWeak = false
     /// What this phone sends, from `uplink`.
     var sendPlan = CallSendPlan.full
     /// The caller keeps whether the partner's phone asked for lean audio (`CallSignal.Message.renegotiate`).
@@ -395,6 +404,7 @@ final class CallMediaSession {
         send(.shown(camerasShown.partner))
         send(.thermalCap(sendsThermalCap))
         send(.muted(isMuted))
+        send(.upload(isWeak: uplink.isWeak))
         // The relay may have lost the ask while the partner's phone was away.
         if role == .answerer, sendPlan != .full {
             askForOffer()
@@ -468,6 +478,11 @@ final class CallMediaSession {
             guard partnerThermalCap != isCapped else { return }
             partnerThermalCap = isCapped
             applyVideo()
+        case let .upload(isWeak) where !isHeld:
+            guard partnerUploadIsWeak != isWeak else { return }
+            CallStatsLog.note("the partner's phone says its upload is \(isWeak ? "weak" : "fine")")
+            partnerUploadIsWeak = isWeak
+            applyVideo()
         case let .muted(isMuted) where !isHeld:
             onPartnerMuted?(isMuted)
         case .restart where role == .offerer:
@@ -483,7 +498,7 @@ final class CallMediaSession {
             partnerWantsLeanAudio = leanAudio
             queueOffer(.update)
         case .offer, .answer, .restart, .hold, .framing, .bothCameras, .capture, .heart, .together,
-             .sleep, .rest, .shown, .thermalCap, .muted, .renegotiate:
+             .sleep, .rest, .shown, .thermalCap, .muted, .renegotiate, .upload:
             break
         }
     }
@@ -797,7 +812,7 @@ extension CallMediaSession {
             canRunBoth: cameras.pairTries.isSupported, hasPairFailed: cameras.pairTries.hasFailed,
             isSharingScreen: screen.isSharing, isSleepModeOn: sleep.isOn,
             heat: heat, isLowPowerMode: isLowPowerMode, fairStep: fairStep, partnerThermalCap: partnerThermalCap,
-            uplinkLimit: sendPlan.videoLimit, shownByPartner: camerasShownByPartner, shownHere: shownHere.size,
+            uploadLimit: uploadLimit, shownByPartner: camerasShownByPartner, shownHere: shownHere.size,
             partnerSendsBoth: partnerSendsBoth, partnerStrip: partnerShapes.strip))
         if (plan.mode?.lenses.count ?? 0) > (cameraPlan.mode?.lenses.count ?? 0) {
             startVideoEstimate(limits: plan.mainLimits)
@@ -821,7 +836,8 @@ extension CallMediaSession {
             back \(back.maxBitsPerSecond / 1_000) kbps/\(back.maxFramesPerSecond) fps/\(back.scaleDown)x, \
             front \(front.maxBitsPerSecond / 1_000) kbps/\(front.maxFramesPerSecond) fps/\(front.scaleDown)x, \
             \(plan.capturesSmall ? "small" : "full") capture, heat \(heat)\(isLowPowerMode ? " (LPM)" : "")\
-            \(partnerThermalCap ? ", partner capped" : ""), shown \(camerasShownByPartner) on the partner's phone \
+            \(partnerThermalCap ? ", partner capped" : "")\(partnerUploadIsWeak ? ", partner's upload weak" : ""), \
+            shown \(camerasShownByPartner) on the partner's phone \
             and \(shownHere.size) here\(plan.partnerSendsBoth ? ", the partner sends both" : "")\
             , strip \(plan.partnerStrip), screen \(partnerShapes.screen.map { "\($0)" } ?? "unheard")
             """)
@@ -934,12 +950,16 @@ extension CallMediaSession {
         }
     }
 
+    private var uploadLimit: CallVideoLimits? {
+        CallVideoLimits.forUploads(trial: sendPlan.videoLimit, partnerUploadIsWeak: partnerUploadIsWeak)
+    }
+
     private var screenLimits: CallVideoLimits {
-        sendPlan.videoLimit.map { .screen(heat: heat).capped(by: $0) } ?? .screen(heat: heat)
+        uploadLimit.map { .screen(heat: heat).capped(by: $0) } ?? .screen(heat: heat)
     }
 
     private func checkSendingHealth(_ sample: CallStatsSample) {
-        guard health.add(sample) else { return }
+        guard health.add(sample, partnerUploadIsWeak: partnerUploadIsWeak) else { return }
         CallStatsLog.note("this phone's sending reaches the partner \(health.isMineWeak ? "badly" : "well")")
         send(.connection(isWeak: health.isMineWeak))
         onWeakConnection?(health.weakSide)

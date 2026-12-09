@@ -15,6 +15,7 @@ struct CallConnectionHealthTests {
         var videoSent = CallByRole(repeating: 0)
         /// The lane the camera sends on.
         var cameraLane = CallCameraLane.first
+        var partnerUploadIsWeak = false
 
         /// Adds one sample where `lossShare` of the new packets never reached the partner.
         /// Returns whether the verdict changed.
@@ -50,7 +51,7 @@ struct CallConnectionHealthTests {
                 sample.video[.screen].qualityLimitation = "bandwidth"
                 sample.availableOutgoingBitsPerSecond = screenAvailable
             }
-            return health.add(sample)
+            return health.add(sample, partnerUploadIsWeak: partnerUploadIsWeak)
         }
     }
 
@@ -96,6 +97,15 @@ struct CallConnectionHealthTests {
         var feed = Feed()
         for _ in 0..<4 { feed.add(roundTrip: 0.6) }
         #expect(feed.health.isMineWeak)
+    }
+
+    /// The partner's reports wait in the queue on their weak upload, which is theirs to hear about.
+    @Test func aSlowRoundTripWhileThePartnersUploadIsWeakIsNotThisPhones() {
+        var feed = Feed(partnerUploadIsWeak: true)
+        for _ in 0..<6 { feed.add(roundTrip: 2) }
+        #expect(!feed.health.isMineWeak)
+        for _ in 0..<4 { feed.add(lossShare: 0.3, roundTrip: 2) }
+        #expect(feed.health.isMineWeak, "loss still counts")
     }
 
     @Test func lossAmongAFewSilentPacketsIsIgnored() {

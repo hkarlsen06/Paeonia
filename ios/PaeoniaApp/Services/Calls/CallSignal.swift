@@ -65,6 +65,9 @@ nonisolated struct CallSignal: Equatable, Sendable {
         /// From the answering phone: what it sends changed (`CallSendPlan`), so the caller should offer again on the
         /// same network path, without RED while `leanAudio`. Sent as `"type": "renegotiate", "lean_audio": true`.
         case renegotiate(leanAudio: Bool)
+        /// Whether the sender's upload is weak (`CallUplink.isWeak`), so this phone sends it less video
+        /// (`CallVideoLimits.partnerWeakUpload`). Sent as `"type": "upload", "weak": true`.
+        case upload(isWeak: Bool)
     }
 
     let callID: UUID
@@ -185,6 +188,7 @@ nonisolated extension CallSignal: Codable {
         case "thermal_cap": message = try .thermalCap(container.decode(Bool.self, forKey: .isOn))
         case "restart": message = .restart
         case "renegotiate": message = try .renegotiate(leanAudio: container.decode(Bool.self, forKey: .leanAudio))
+        case "upload": message = try .upload(isWeak: container.decode(Bool.self, forKey: .isWeak))
         default:
             guard let capture = CallCapture(rawValue: type) else {
                 throw DecodingError.dataCorruptedError(
@@ -257,6 +261,9 @@ nonisolated extension CallSignal: Codable {
         case let .renegotiate(leanAudio):
             try container.encode("renegotiate", forKey: .type)
             try container.encode(leanAudio, forKey: .leanAudio)
+        case let .upload(isWeak):
+            try container.encode("upload", forKey: .type)
+            try container.encode(isWeak, forKey: .isWeak)
         }
     }
 }

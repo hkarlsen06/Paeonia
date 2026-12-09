@@ -126,8 +126,9 @@ nonisolated struct CallCameraConditions: Equatable, Sendable {
     var fairStep = CallFairStep.first
     /// The partner's phone is warm or hot and asked this phone to cap its outbound video.
     var partnerThermalCap = false
-    /// A trial of this phone's weak upload caps what its video sends (`CallSendPlan.videoLimit`).
-    var uplinkLimit: CallVideoLimits?
+    /// A weak upload caps what every video sends, this phone's in a trial or the partner's
+    /// (`CallVideoLimits.forUploads`).
+    var uploadLimit: CallVideoLimits?
     /// How big the partner's phone shows this phone's cameras, as it says (`CallSignal.Message.shown`),
     /// once a change to small has lasted (`CallMediaSession.followShownByPartner`).
     var shownByPartner: CallShownSize
@@ -212,8 +213,8 @@ nonisolated enum CallCameraPolicy {
         if conditions.partnerThermalCap, !capturesSmall, !conditions.isSleepModeOn {
             cameraLimits = cameraLimits.capped(by: .partnerThermalCap)
         }
-        if let uplinkLimit = conditions.uplinkLimit {
-            cameraLimits = cameraLimits.capped(by: uplinkLimit)
+        if let uploadLimit = conditions.uploadLimit {
+            cameraLimits = cameraLimits.capped(by: uploadLimit)
         }
         return CallCameraPlan(
             mode: mode,
