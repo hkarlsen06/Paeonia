@@ -85,10 +85,10 @@ nonisolated struct CallUplink: Sendable {
     private var passedAt: Double?
     /// The previous sample, which each one's rates are measured from.
     private var last: CallStatsSample?
-    /// The sample the newest trial began at, which its loss is measured from.
+    /// The sample before the newest trial's main video first sent, which its loss is measured from.
     private var trialFrom: CallStatsSample?
-    /// The video paused for the loss the partner's reports counted while its upload was weak, not for this phone's
-    /// own upload, until a trial passes.
+    /// The video paused while the partner's upload was weak, so not for this phone's own upload as far as it can tell,
+    /// until a trial passes or one this phone's own estimate judged fails.
     private(set) var isForPartner = false
 
     /// The upload has not yet proved it carries everything again, so the call does not lift the estimate.
@@ -144,9 +144,6 @@ nonisolated struct CallUplink: Sendable {
         } else {
             stepVoice(sample)
         }
-        if phase == .trying, before.0 != .trying {
-            trialFrom = sample
-        }
         return (phase, self.sendsVideo) != before
     }
 
@@ -174,9 +171,10 @@ nonisolated struct CallUplink: Sendable {
                 }
             } ?? !partnerUploadIsWeak
             let isLostAtPartner = partnerUploadIsWeak
-                && (lossAtPartner(sample, since: last) ?? 0) >= Self.partnerLossShare
+                && (lossAtPartner(sentFrom: last, to: sample, lostBy: sample) ?? 0) >= Self.partnerLossShare
             streak = isOwnShort || isLostAtPartner ? streak + 1 : 0
-            if streak >= Self.pauseAfterSamples { pause(at: sample.seconds, forPartner: !isOwnShort) }
+            // While the partner's upload is weak, no pause can tell whose network is at fault.
+            if streak >= Self.pauseAfterSamples { pause(at: sample.seconds, forPartner: partnerUploadIsWeak) }
         case .paused:
             stepPausedVideo(sample)
         // A sample in which the main video sent nothing, such as while its camera starts, the new offer travels or a
@@ -186,10 +184,14 @@ nonisolated struct CallUplink: Sendable {
         case .trying:
             sawQueue = sawQueue || isQueued(sample)
             guard grew(main) else { return }
+            if streak == 0 { trialFrom = last }
             streak += 1
             guard streak >= Self.trialSamples else { return }
-            // While the partner's upload is weak, the trial's loss judges it whatever the estimate reads.
-            let loss = partnerUploadIsWeak ? lossAtPartner(sample, since: trialFrom) : nil
+            // While the partner's upload is weak, the trial's loss judges it whatever the estimate reads. Its reports
+            // lag what it sends, so what was sent counts up to the previous sample. Once the partner's upload is fine,
+            // a trial judged by this phone's own estimate that fails says its own upload is weak.
+            isForPartner = isForPartner && partnerUploadIsWeak
+            let loss = partnerUploadIsWeak ? lossAtPartner(sentFrom: trialFrom, to: last, lostBy: sample) : nil
             if let loss, loss >= Self.partnerLossShare {
                 fail(at: sample.seconds)
             } else if (estimate ?? 0) >= Self.floorBitsPerSecond || gotOut([main], sample)
@@ -269,15 +271,17 @@ nonisolated struct CallUplink: Sendable {
         return newBitsPerSecond >= Self.floorBitsPerSecond && resent * 10 < sent
     }
 
-    /// The share of the packets this phone sent since `earlier` that the partner's reports count as lost, nil when it
-    /// sent too few to tell or a section's counters started again. The reports lag what it sends by up to their
-    /// interval.
-    private func lossAtPartner(_ sample: CallStatsSample, since earlier: CallStatsSample?) -> Double? {
-        guard let last = earlier else { return nil }
+    /// The share of the packets this phone sent from `from` to `to` that the partner's reports, by `sample`, count as
+    /// lost, nil when it sent too few to tell or a section's counters started again. The reports lag what it sends by
+    /// up to their interval.
+    private func lossAtPartner(
+        sentFrom from: CallStatsSample?, to: CallStatsSample?, lostBy sample: CallStatsSample
+    ) -> Double? {
+        guard let from, let to else { return nil }
         let packets = { (sample: CallStatsSample) in
             CallVideoRole.allCases.reduce(sample.audio.packetsSent) { $0 + sample.video[$1].sent.packetsSent }
         }
-        let (sent, lost) = (packets(sample) - packets(last), sample.packetsLostAtPartner - last.packetsLostAtPartner)
+        let (sent, lost) = (packets(to) - packets(from), sample.packetsLostAtPartner - from.packetsLostAtPartner)
         guard sent >= Self.minPacketsForLoss, lost >= 0 else { return nil }
         return Double(lost) / Double(sent)
     }

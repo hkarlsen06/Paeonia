@@ -858,6 +858,8 @@ extension CallMediaProbe {
         /// The held phone's newest change of plan that the checks judge apart, by the call's clock.
         var change: (at: Double, window: UplinkWindow)?
         var offers = 0
+        /// The other phone said its upload is weak at some point.
+        var strongSaidWeak = false
 
         func window(at elapsed: Double) -> UplinkWindow? {
             if weak.uplink.phase == .trying { return .trial }
@@ -876,6 +878,7 @@ extension CallMediaProbe {
             // Each phone hears what the other says of its upload before its next sample, as over the relay.
             (weak.partnerUploadIsWeak, strong.partnerUploadIsWeak) =
                 (strong.uplink.isUploadWeak, weak.uplink.isUploadWeak)
+            strongSaidWeak = strongSaidWeak || strong.uplink.isUploadWeak
             CallMediaProbe.limit(&weak, at: label)
             CallMediaProbe.limit(&strong, at: label)
             switch (before, weak.uplink.phase) {
@@ -904,6 +907,7 @@ extension CallMediaProbe {
         var pipe = ""
         var offers = 0
         var leftFull = (weak: false, strong: false)
+        var strongSaidWeak = false
     }
 
     static func weakUplink(_ call: UplinkCall, factory: LKRTCPeerConnectionFactory, tuned: Bool) async -> [Check] {
@@ -960,7 +964,8 @@ extension CallMediaProbe {
                 if phase == .shaped { await followPath(weak, &run) }
             }
         }
-        (run.offers, run.leftFull) = (phones.offers, (phones.weak.leftFull, phones.strong.leftFull))
+        (run.offers, run.leftFull, run.strongSaidWeak) =
+            (phones.offers, (phones.weak.leftFull, phones.strong.leftFull), phones.strongSaidWeak)
         return weakUplinkChecks(run)
     }
 
@@ -1149,6 +1154,9 @@ extension CallMediaProbe {
                 .always,
                 holds: !heard.isEmpty && heard.allSatisfy { $0 < 0.2 }
             ))
+            checks.append(Check(
+                "the other phone, whose upload is free, never says its upload is weak", .always,
+                holds: !run.strongSaidWeak))
         } else {
             checks.append(Check(
                 "the phone whose upload is free never pauses its video or leans its voice", .always,

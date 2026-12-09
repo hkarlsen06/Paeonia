@@ -20,6 +20,9 @@ struct CallUplinkTests {
         var lossShare = 0.0
         var packets = CallByRole(repeating: 0)
         var lost = 0
+        /// The voice's packets in a sample, none of which the partner loses.
+        var audioPacketsPerSample = 0
+        var audioPackets = 0
 
         var plan: CallSendPlan {
             uplink.plan(main: .camera(.first))
@@ -44,6 +47,8 @@ struct CallUplinkTests {
                 sample.video[role].sent.packetsSent = packets[role]
                 sample.video[role].bytesResent = resent[role]
             }
+            audioPackets += audioPacketsPerSample
+            sample.audio.packetsSent = audioPackets
             sample.packetsLostAtPartner = lost
             _ = uplink.add(
                 sample, sendsVideo: sendsVideo, main: .camera(.first), partnerUploadIsWeak: partnerUploadIsWeak)
@@ -188,6 +193,32 @@ struct CallUplinkTests {
         feed.add(estimate: nil, times: CallUplink.pauseAfterSamples)
         #expect(feed.plan == Self.paused)
         #expect(feed.uplink.pausesVideo && !feed.uplink.isUploadWeak && feed.uplink.isForPartner)
+    }
+
+    /// A still shared screen sends nothing, and the voice meanwhile none of the trial's loss.
+    @Test func aTrialsLossCountsFromItsMainVideosFirstSample() {
+        var feed = Feed(partnerUploadIsWeak: true, lossShare: 0.2, audioPacketsPerSample: 50)
+        feed.add(estimate: 2_000_000)
+        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples + 5)
+        #expect(feed.plan == Self.mainOnly)
+        (feed.bytesPerSample, feed.packetsPerSample) = (0, 0)
+        feed.add(estimate: nil, times: 20)
+        (feed.bytesPerSample, feed.packetsPerSample) = (10_000, 50)
+        feed.add(estimate: nil, times: CallUplink.trialSamples)
+        #expect(feed.plan == Self.paused)
+    }
+
+    @Test func aPauseForThePartnersLossBecomesThisPhonesOwnOnceThePartnerRecovers() {
+        var feed = Feed(partnerUploadIsWeak: true, lossShare: 0.2)
+        feed.add(estimate: 2_000_000)
+        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples + 5 + CallUplink.trialSamples)
+        #expect(feed.plan == Self.paused)
+        #expect(feed.uplink.isForPartner, "a trial failed on the partner's loss")
+        feed.partnerUploadIsWeak = false
+        feed.lossShare = 0
+        feed.add(estimate: nil, times: 10 + CallUplink.trialSamples)
+        #expect(feed.plan == Self.paused)
+        #expect(!feed.uplink.isForPartner && feed.uplink.isUploadWeak)
     }
 
     @Test func lossCountsOnlyWhileThePartnersUploadIsWeak() {
@@ -377,7 +408,7 @@ struct CallUplinkTests {
         var conditions = CallCameraConditions(
             canRunBoth: true, isSharingScreen: false, isSleepModeOn: false, heat: .normal, shownByPartner: .large,
             shownHere: .large, partnerSendsBoth: false)
-        conditions.uploadLimit = CallVideoLimits.forUploads(trial: nil, partnerUploadIsWeak: uplink.isWeak)
+        conditions.uploadLimit = CallVideoLimits.forUploads(trial: nil, partnerUploadIsWeak: uplink.isUploadWeak)
         return CallCameraPolicy.plan(CallCameraChoice(isOn: true, mode: .both(main: .back)), conditions).limits
     }
 
