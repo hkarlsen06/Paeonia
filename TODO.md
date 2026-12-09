@@ -16,6 +16,7 @@ The hosted backend runs the pinned stable `precompiled-2026-11-21-cf39368` relea
 
 Known gaps and recurring duties from the GDPR review on 2026-11-21.
 
+- [ ] `scripts/local-backend` stops copying the hosted data, which now holds App Review and TestFlight accounts. Seed local backends with the test couple only, so other people's content never lands on a development machine.
 - [ ] Move support@ and contact@paeonia.no off iCloud Mail, which has no processing agreement, and update the policy in the same change. Options: Cloudflare Email Routing with an Email Worker that stores mail in Paeonia's backend (replying needs Workers Paid), or Zoho Mail's free plan on zoho.eu, whose agreement may not cover the free plan.
 - [ ] Delete support mail 12 months after a conversation ended, as the policy promises. A privacy request's mail stays as long as that request's record.
 - [ ] Register Paeonia as an enkeltpersonforetak, then switch `docs/privacy/breach-routine.md` to Datatilsynet's Altinn form.

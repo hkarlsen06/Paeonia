@@ -10,15 +10,15 @@ Live games still go through `relay.paeonia.no`, whose rooms are keyed by couple.
 
 ## Hosted deployment
 
-There is no production yet. The hosted deployment at `api.paeonia.no` holds the developer's test data. Deploying `main` to it and editing its data for testing are pre-approved, so deploy after tests pass and say so in your summary. Schema changes do not need migrations or backfills. If old test rows block a deploy or no longer fit, delete or edit them.
+`api.paeonia.no` is the only hosted deployment. It serves the 1.0 build in App Review and every TestFlight build still on a phone, and holds their accounts next to the developer's test couple. Deploying `main` to it is pre-approved, so deploy after tests pass and say so in your summary. A deploy keeps every build in use working (`AGENTS.md`): keep old functions and payload shapes until `scripts/app-status minimum-build` retires the builds that call them, and check `user_devices.app_version` for which builds are still in use. Hosted rows change only through the app's own functions. An operator mutation, an import or any other hand edit on it needs the developer's go-ahead, and tests that write data run on `scripts/local-backend`.
 
 Deploy with `scripts/deploy-backend`. When `backend/.env.local` exists, add `CONVEX_DEPLOYMENT=` (empty) to any other hosted command, because the CLI refuses it next to `CONVEX_SELF_HOSTED_URL`. A failed deploy regenerates `convex/_generated/api.d.ts`. Commit it before you retry, because the script refuses a dirty `backend/`.
 
 Run operator functions with `npx convex run <module>:<function> '<json args>'` and the two hosted variables. Add `--identity '{"subject":"<clerk user id>"}'` to run a public function as a user.
 
-**Hand-editing rows.** Export the table with `npx convex data <table> --format jsonLines` and keep that file. Announce the import with `ssh one-s sudo -n /srv/backup/expect-snapshot paeonia <why>`, or the server emails a security alert. Load the edited file with `npx convex import --table <table> --replace -y <file>.jsonl`. `--replace` swaps the whole table, so the file must hold every row. `_system/frontend/patchDocumentsFields` fails on this deployment. After you delete or roll back game rows, set a new `PAEONIA_DATA_EPOCH`, or phones keep their newer copy of the old games.
+**Hand-editing rows.** Export the table with `npx convex data <table> --format jsonLines` and keep that file. Announce the import with `ssh one-s sudo -n /srv/backup/expect-snapshot paeonia <why>`, or the server emails a security alert. Load the edited file with `npx convex import --table <table> --replace -y <file>.jsonl`. `--replace` swaps the whole table, so the file must hold every row, and a write made after the export is lost. An internal mutation changes only the rows it names, so prefer one. `_system/frontend/patchDocumentsFields` fails on this deployment. After you delete or roll back game rows, set a new `PAEONIA_DATA_EPOCH`, or phones keep their newer copy of the old games.
 
-**A new required field.** A deploy that adds a field without `v.optional` fails while old rows lack it, and the old schema rejects rows that already carry it. Diff `schema.ts` to find every such table. For each: announce, `npx convex export` to `~/paeonia-backups/`, fill the field in the table's `documents.jsonl` without `_id` and `_creationTime`, empty the table with `--replace` from an empty file, deploy, then load the edited rows with `--replace`. Announce again when a step starts more than 30 minutes after the last.
+**A new field.** Add it with `v.optional`, because rows written before the deploy lack it. To make it required, first deploy code that writes it on every insert, then fill the old rows with an internal mutation that works in pages to stay under Convex's per-mutation limits, and tighten the schema in a later deploy. Before you deploy an older schema without the field, remove its values, or the deploy fails.
 
 ### The server
 
@@ -78,7 +78,7 @@ The firewall (`/etc/one-s-guard.nft`) lets only Cloudflare reach ports 80 and 44
 - `https://convex.paeonia.no`: the dashboard, tailnet only.
 - `wss://relay.paeonia.no/canvas` and `https://relay.paeonia.no/map`: the drawing relay and the map proxy, one Cloudflare Worker (`relay/`).
 
-The relay also decides whether the app opens, because it runs apart from one-s. `scripts/app-status` sets a minimum build and a maintenance screen in the Worker secret `APP_STATUS`, which a deploy leaves alone. Before you raise the minimum build, check which builds are still in use in `user_devices.app_version`.
+The relay also decides whether the app opens, because it runs apart from one-s. `scripts/app-status` sets a minimum build and a maintenance screen in the Worker secret `APP_STATUS`, which a deploy leaves alone.
 
 ### PostHog
 

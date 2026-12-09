@@ -19,7 +19,6 @@ Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scri
 
 ## Before launch
 
-- [ ] `scripts/local-backend` stops copying the hosted data. Seed local backends with the test couple only, so real couples' content never lands on a development machine.
 - [ ] Measure mixed traffic from several couples with realistic histories and devices on `one-s`, to set a capacity budget and find the next bottleneck.
 
 ## App Store Connect
