@@ -813,6 +813,7 @@ extension CallMediaProbe {
         UplinkCall(flag: "--weak-uplink"),
         UplinkCall(flag: "--weak-uplink-long", holdSeconds: 120),
         UplinkCall(flag: "--weak-uplink-voice", voiceOnly: true),
+        UplinkCall(flag: "--middling-uplink", bitsPerSecond: 100_000),
         UplinkCall(flag: "--weak-answerer", weakAnswerer: true),
         UplinkCall(flag: "--free-uplink", bitsPerSecond: 1_000_000, queue: "50Kbytes"),
         UplinkCall(flag: "--free-uplink-voice", voiceOnly: true, bitsPerSecond: 1_000_000, queue: "50Kbytes"),

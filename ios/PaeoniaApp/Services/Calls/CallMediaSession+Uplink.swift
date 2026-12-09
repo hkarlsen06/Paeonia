@@ -18,6 +18,33 @@ extension CallMediaSession {
         }
         // The main video can change during a trial, such as when a share ends.
         applyUplink()
+        resendLostNegotiation()
+    }
+
+    /// Sends again an offer or an ask for one that went unanswered, as when the relay lost it while either phone's
+    /// socket reconnected. Without it the caller waits for the answer for the rest of the call, and a trial whose
+    /// offer was lost never sends.
+    private func resendLostNegotiation() {
+        guard isConnected else { return }
+        switch role {
+        case .offerer:
+            if peerConnection.signalingState == .haveLocalOffer, let lostOffer {
+                queueOffer(lostOffer)
+            }
+        case .answerer:
+            let askIsLost = askedAt.map { ContinuousClock.now - $0 >= Self.lostAnswerWait } ?? true
+            if partnerKnowsRenegotiate, askIsLost, needsOffer {
+                askForOffer()
+            }
+        }
+    }
+
+    /// The other phone's new device says again what its upload is, and whether its build offers when asked.
+    func forgetPartnersUpload() {
+        partnerKnowsRenegotiate = false
+        guard partnerUploadIsWeak else { return }
+        partnerUploadIsWeak = false
+        applyVideo()
     }
 
     /// A new connection judges its upload afresh.
@@ -39,20 +66,22 @@ extension CallMediaSession {
         let limitChanged = plan.videoLimit != sendPlan.videoLimit
         sendPlan = plan
         CallStatsLog.note("this phone sends \(plan.line)")
-        setSendPlan()
-        negotiatePlan()
+        // A trial's cap comes before its video sends.
         if limitChanged {
             applyVideo()
         }
+        setSendPlan()
+        negotiatePlan()
     }
 
     /// Sets this connection's video sections and audio cap to `sendPlan`. The sections change with the next offer
-    /// and answer.
+    /// and answer. An answering phone keeps its sections sending until it knows the caller offers when asked: a 1.0
+    /// caller's restart offer would leave them receive-only for the rest of the call. Their encodings stop meanwhile.
     func setSendPlan() {
         let (connection, plan) = (peerConnection, sendPlan)
         let sections = CallVideoSections(connection.transceivers)
         if let sections {
-            CallCodecs.setDirections(sections, plan)
+            CallCodecs.setDirections(sections, role == .offerer || partnerKnowsRenegotiate ? plan : .full)
         }
         CallSenders.change("the videos' sending and the audio's cap for the upload") {
             if let sections {
@@ -71,7 +100,7 @@ extension CallMediaSession {
         case .offerer:
             offerIfPlanChanged()
         case .answerer:
-            if sectionsDifferFromPlan() || askedLeanAudio != sendPlan.isAudioLean {
+            if partnerKnowsRenegotiate, needsOffer || askedLeanAudio != sendPlan.isAudioLean {
                 askForOffer()
             }
         }
@@ -82,8 +111,8 @@ extension CallMediaSession {
         queueOffer(.update)
     }
 
-    func askForOffer() {
-        askedLeanAudio = sendPlan.isAudioLean
+    private func askForOffer() {
+        (askedLeanAudio, askedAt) = (sendPlan.isAudioLean, .now)
         CallStatsLog.note("asks the caller for an offer, \(sendPlan.isAudioLean ? "with" : "without") lean audio")
         send(.renegotiate(leanAudio: sendPlan.isAudioLean))
     }
@@ -101,6 +130,12 @@ extension CallMediaSession {
             CallCodecs.preferAudio(audio, factory: CallMediaFactory.shared, withRED: withRED)
         }
         return withRED
+    }
+
+    /// The answering phone's sections, or the caller's RED while this voice is lean, differ from `sendPlan`.
+    private var needsOffer: Bool {
+        let offerListsRED = peerConnection.remoteDescription.map { CallSDP.listsRED($0.sdp) } ?? false
+        return sectionsDifferFromPlan() || (sendPlan.isAudioLean && offerListsRED)
     }
 
     /// Whether a video section sends or not other than `sendPlan` says, by the newest offer and answer.

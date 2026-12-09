@@ -150,6 +150,11 @@ final class CallMediaSession {
     var offeredRED: Bool?
     /// The answering phone's newest lean audio wish it sent the caller.
     var askedLeanAudio = false
+    /// When the answering phone last asked the caller for an offer.
+    var askedAt: ContinuousClock.Instant?
+    /// The partner's build says what its upload is (`CallSignal.Message.upload`), so it also offers when asked
+    /// (`CallSignal.Message.renegotiate`). 1.0 does neither.
+    var partnerKnowsRenegotiate = false
     /// Which phone's screen share runs when both start one, and which phone's both cameras.
     private var shareTurns = CallTurns()
     /// How this phone lies from the screen it shares (`CallScreenCapture.onSideways`), none while it shares none.
@@ -379,6 +384,7 @@ final class CallMediaSession {
                 // The partner's call is on another of their devices now.
                 onFraming?(nil)
                 onPartnerAway?()
+                forgetPartnersUpload()
             }
             partnerDevicesVersion = devicesVersion
             await receive(message)
@@ -405,10 +411,6 @@ final class CallMediaSession {
         send(.thermalCap(sendsThermalCap))
         send(.muted(isMuted))
         send(.upload(isWeak: uplink.isWeak))
-        // The relay may have lost the ask while the partner's phone was away.
-        if role == .answerer, sendPlan != .full {
-            askForOffer()
-        }
     }
 
     /// Every message to the relay goes through here, so a ringing phone sends nothing.
@@ -479,6 +481,16 @@ final class CallMediaSession {
             partnerThermalCap = isCapped
             applyVideo()
         case let .upload(isWeak) where !isHeld:
+            if !partnerKnowsRenegotiate {
+                partnerKnowsRenegotiate = true
+                setSendPlan()
+                negotiatePlan()
+            }
+            if !isWeak, partnerWantsLeanAudio {
+                // Only a weak upload leans the voice, so the partner's ask for the full voice was lost.
+                partnerWantsLeanAudio = false
+                offerIfPlanChanged()
+            }
             guard partnerUploadIsWeak != isWeak else { return }
             CallStatsLog.note("the partner's phone says its upload is \(isWeak ? "weak" : "fine")")
             partnerUploadIsWeak = isWeak
@@ -533,11 +545,12 @@ final class CallMediaSession {
     private func sendOffer(_ kind: OfferKind) async {
         do {
             if peerConnection.signalingState == .haveLocalOffer {
-                guard kind == .restart else {
+                // An update takes back only a lost update, so a restart still restarts the path.
+                guard kind == .restart || lostOffer == .update else {
                     isUpdateWaiting = true
                     return
                 }
-                // The partner's phone rejoined before it answered, so the last offer is lost.
+                // The partner's phone rejoined before it answered, or the relay lost the offer or its answer.
                 try await peerConnection.setLocalDescription(LKRTCSessionDescription(type: .rollback, sdp: ""))
             }
             // The first offer carries the plan.
@@ -578,11 +591,20 @@ final class CallMediaSession {
         pendingCandidates = Array(waiting.suffix(Self.maxWaitingCandidates))
     }
 
+    /// The kind of the newest offer, once it waited longer for its answer than an answer takes on a weak upload.
+    var lostOffer: OfferKind? {
+        guard let offerSent, ContinuousClock.now - offerSent.at >= Self.lostAnswerWait else { return nil }
+        return offerSent.kind
+    }
+
     private static let streamID = "paeonia"
     /// Candidates of a description that never comes are dropped past this many.
     private static let maxWaitingCandidates = 64
     /// How long an offer may go unanswered before a request for one sends it again.
     private static let offerAnswerWindow: Duration = .seconds(2)
+    /// How long an offer or an ask for one may go unanswered before it is sent again. The round trip on the probe's
+    /// 40 kbps upload read up to 2 s.
+    static let lostAnswerWait: Duration = .seconds(10)
 }
 
 // MARK: A partner that came back
@@ -612,7 +634,7 @@ extension CallMediaSession {
         remoteAudioTrack = nil
         isAttached = false
         // The other phone's new connection starts afresh.
-        (partnerWantsLeanAudio, offeredRED, askedLeanAudio) = (false, nil, false)
+        (partnerWantsLeanAudio, offeredRED, askedLeanAudio, askedAt) = (false, nil, false, nil)
         if role == .offerer {
             addTransceivers()
         }

@@ -30,11 +30,19 @@ nonisolated struct CallUplink: Sendable {
     /// WebRTC made before the main video's section came back: on the probe it read stale, or its 300 kbps start
     /// value, for 4 to 6 s. Each sample longer on a weak upload costs the voice.
     static let trialSamples = 3
+    /// A trial whose main video sent too little to judge by then, such as a still shared screen, is judged on what it
+    /// has. Its offer and answer travel the weak upload first, whose round trip read up to 2 s on the probe.
+    static let longestTrialSeconds = 16.0
     /// What the full voice needs. RED-wrapped Opus put 67 to 70 kbps on the probe's wire, headers and feedback
     /// included. With it on the probe's 40 kbps upload WebRTC's estimate read 54 kbps, and with the lean voice 38 to
-    /// 41 kbps, and 59 to 73 kbps once the hold lifted. The round trip can't tell, because the partner's phone, whose
-    /// upload was free, measured the same 2 s.
+    /// 41 kbps, and 59 to 73 kbps once the hold lifted. A low estimate counts only with a queue standing on the upload,
+    /// because one delay spike cuts WebRTC's estimate to under the full voice on any network. The round trip alone
+    /// can't tell, because the partner's phone, whose upload was free, measured the same 2 s.
     static let voiceFloorBitsPerSecond = 64_000.0
+    /// What the estimate must read for the lean voice to try the full one: over the 38 to 41 kbps of the probe's
+    /// weak upload, and under what the lean voice can lift it to on a free one. WebRTC never lifts its estimate far
+    /// over what the phone sends, so a lean voice reads the full voice's floor only now and then.
+    static let voiceTrialBitsPerSecond = 50_000.0
     /// A round trip at or over this says a queue stands on the upload. On the probe's 40 kbps upload the round trip
     /// stayed at 1.2 to 2 s from 2 s into the hold, and fell under 1 ms the sample after the hold lifted.
     static let queuedRoundTripSeconds = 0.3
@@ -49,6 +57,8 @@ nonisolated struct CallUplink: Sendable {
     private var clearStreak = 0
     /// The upload, since it was last open, had a round trip of a queue standing on it.
     private var sawQueue = false
+    /// The newest trial began as the queue drained, not on the backoff (`stepPausedVideo`).
+    private var drainStarted = false
     /// When the phase began, by the samples' clock.
     private var since = 0.0
     private var backoff = Self.firstBackoffSeconds
@@ -127,9 +137,8 @@ nonisolated struct CallUplink: Sendable {
         // which WebRTC left out of a whole trial on the probe while the main video sent over 300 kbps of new video.
         case .trying:
             sawQueue = sawQueue || (sample.roundTripSeconds ?? 0) >= Self.queuedRoundTripSeconds
-            guard grew(main) else { return }
-            streak += 1
-            guard streak >= Self.trialSamples else { return }
+            if grew(main) { streak += 1 }
+            guard streak >= Self.trialSamples || sample.seconds - since >= Self.longestTrialSeconds else { return }
             if (estimate ?? 0) >= Self.floorBitsPerSecond || gotOut([main], sample) {
                 pass(at: sample.seconds)
             } else {
@@ -140,29 +149,40 @@ nonisolated struct CallUplink: Sendable {
 
     /// Paused video sends nothing, so WebRTC's estimate then says nothing of the upload: it read stale, or its start
     /// value, once the video sections went. The wait starts a trial, or the round trip falling once the queue drained.
-    /// Right after the first pause the round trip can read stale and low, so it counts only after a high one.
+    /// Right after the first pause the round trip can read stale and low, so it counts only after a high one. After a
+    /// trial the drain started fails, the next waits for the backoff: on an upload that carries the lean voice but not
+    /// the video, each trial's own queue would start the next one as it drained.
     private mutating func stepPausedVideo(_ sample: CallStatsSample) {
         if let roundTrip = sample.roundTripSeconds {
             let drained = roundTrip < Self.queuedRoundTripSeconds
             sawQueue = sawQueue || !drained
             streak = drained && sawQueue ? streak + 1 : 0
         }
-        if sample.seconds - since >= backoff || streak >= Self.pauseAfterSamples {
+        if sample.seconds - since >= backoff {
+            drainStarted = false
+            enter(.trying, at: sample.seconds)
+        } else if streak >= Self.pauseAfterSamples, !drainStarted {
+            drainStarted = true
             enter(.trying, at: sample.seconds)
         }
     }
 
-    /// Voice alone leans when the estimate leaves too little for it, and a trial on the backoff tries it full again
-    /// once the estimate grew while lean.
+    /// Voice alone leans when the estimate leaves too little for it while a queue stands on the upload, and a trial on
+    /// the backoff tries it full again once the estimate grew while lean. A sample without an estimate says nothing:
+    /// with voice alone the probe's estimate never went missing, even on its 40 kbps upload.
     private mutating func stepVoice(_ sample: CallStatsSample) {
-        let hasRoom = (sample.availableOutgoingBitsPerSecond ?? 0) >= Self.voiceFloorBitsPerSecond
-        streak = hasRoom ? 0 : streak + 1
-        clearStreak = hasRoom ? clearStreak + 1 : 0
+        guard let estimate = sample.availableOutgoingBitsPerSecond else { return }
+        let isShort = estimate < Self.voiceFloorBitsPerSecond
+            && (sample.roundTripSeconds ?? 0) >= Self.queuedRoundTripSeconds
+        streak = isShort ? streak + 1 : 0
+        clearStreak = isShort ? 0 : clearStreak + 1
         switch phase {
         case .open:
             if streak >= Self.pauseAfterSamples { enter(.paused, at: sample.seconds) }
         case .paused:
-            if hasRoom, sample.seconds - since >= backoff { enter(.trying, at: sample.seconds) }
+            if estimate >= Self.voiceTrialBitsPerSecond, sample.seconds - since >= backoff {
+                enter(.trying, at: sample.seconds)
+            }
         case .trying:
             if streak >= Self.pauseAfterSamples {
                 fail(at: sample.seconds)
@@ -178,11 +198,13 @@ nonisolated struct CallUplink: Sendable {
     /// 1 ms for up to 6 s. Video that got through after a trial resent none.
     private func gotOut(_ roles: [CallVideoRole], _ sample: CallStatsSample) -> Bool {
         guard let last, (sample.roundTripSeconds ?? 0) < Self.queuedRoundTripSeconds else { return false }
+        // A section that stopped sending and sends again counts from zero.
+        let growth = { (before: Int, after: Int) in after >= before ? after - before : after }
         let (sent, resent) = roles.reduce((0, 0)) { total, role in
             let (before, after) = (last.video[role], sample.video[role])
             return (
-                total.0 + after.sent.bytesSent - before.sent.bytesSent,
-                total.1 + after.bytesResent - before.bytesResent
+                total.0 + growth(before.sent.bytesSent, after.sent.bytesSent),
+                total.1 + growth(before.bytesResent, after.bytesResent)
             )
         }
         let newBitsPerSecond = Double(sent - resent) * 8 / max(sample.seconds - last.seconds, 0.001)
@@ -192,7 +214,7 @@ nonisolated struct CallUplink: Sendable {
     private mutating func pass(at seconds: Double) {
         enter(.open, at: seconds)
         backoff = Self.firstBackoffSeconds
-        sawQueue = false
+        (sawQueue, drainStarted) = (false, false)
     }
 
     private mutating func fail(at seconds: Double) {

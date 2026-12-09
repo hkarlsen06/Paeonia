@@ -44,10 +44,15 @@ struct CallUplinkTests {
             for _ in 0..<times { add(estimate: estimate, roundTrip: roundTrip) }
         }
 
-        /// Pauses the video, or leans the voice alone, on a link whose estimate went missing.
+        /// Pauses the video on a link whose estimate went missing, or leans the voice alone on one whose estimate fell
+        /// behind a queue.
         mutating func weaken() {
             add(estimate: 2_000_000)
-            add(estimate: nil, times: CallUplink.pauseAfterSamples)
+            if sendsVideo {
+                add(estimate: nil, times: CallUplink.pauseAfterSamples)
+            } else {
+                add(estimate: 54_000, roundTrip: 1.8, times: CallUplink.pauseAfterSamples)
+            }
         }
     }
 
@@ -116,6 +121,32 @@ struct CallUplinkTests {
         #expect(feed.plan == Self.mainOnly)
     }
 
+    @Test func aTrialTheDrainStartedThatFailedWaitsForTheBackoff() {
+        var feed = Feed()
+        feed.weaken()
+        feed.add(estimate: 40_000, roundTrip: 1.8)
+        feed.add(estimate: 40_000, roundTrip: 0.0005, times: 2)
+        #expect(feed.plan == Self.mainOnly)
+        feed.add(estimate: nil, roundTrip: 1.8, times: CallUplink.trialSamples)
+        #expect(feed.plan == Self.paused)
+        feed.add(estimate: 40_000, roundTrip: 0.0005, times: 9)
+        #expect(feed.plan == Self.paused, "the trial's own queue drained")
+        feed.add(estimate: 40_000, roundTrip: 0.0005)
+        #expect(feed.plan == Self.mainOnly)
+    }
+
+    @Test func aTrialWhoseMainVideoSendsNothingIsJudgedAfterItsLongestWait() {
+        var feed = Feed()
+        feed.weaken()
+        feed.add(estimate: 40_000, times: 5)
+        #expect(feed.plan == Self.mainOnly)
+        feed.bytesPerSample = 0
+        feed.add(estimate: nil, times: 7)
+        #expect(feed.plan == Self.mainOnly)
+        feed.add(estimate: nil)
+        #expect(feed.plan == Self.paused)
+    }
+
     @Test func aStaleLowRoundTripRightAfterThePauseWaitsForTheBackoff() {
         var feed = Feed()
         feed.weaken()
@@ -161,11 +192,19 @@ struct CallUplinkTests {
     @Test func voiceAloneLeansWhenTheEstimateLeavesTooLittleForIt() {
         var feed = Feed(sendsVideo: false)
         feed.add(estimate: 5_000_000)
-        feed.add(estimate: 54_000)
+        feed.add(estimate: 54_000, roundTrip: 1.8)
         #expect(feed.plan == .full)
-        feed.add(estimate: 54_000)
+        feed.add(estimate: 54_000, roundTrip: 1.8)
         #expect(feed.plan == Self.paused)
         #expect(!feed.uplink.pausesVideo)
+    }
+
+    /// One delay spike cuts WebRTC's estimate under the full voice on any network, and quiet keeps it there.
+    @Test func voiceAloneKeepsItsVoiceOnALowEstimateWithoutAQueue() {
+        var feed = Feed(sendsVideo: false)
+        feed.add(estimate: 54_000, roundTrip: 0.04, times: 5)
+        feed.add(estimate: nil, roundTrip: 1.8, times: 5)
+        #expect(feed.plan == .full)
     }
 
     @Test func voiceAloneOnAFreeUploadNeverLeans() {
@@ -177,9 +216,9 @@ struct CallUplinkTests {
     @Test func leanVoiceTriesFullAgainOnlyOnceTheEstimateGrew() {
         var feed = Feed(sendsVideo: false)
         feed.weaken()
-        feed.add(estimate: 40_000, times: 20)
+        feed.add(estimate: 45_000, times: 20)
         #expect(feed.plan == Self.paused)
-        feed.add(estimate: 70_000)
+        feed.add(estimate: 55_000)
         let trial = CallSendPlan(sends: CallByRole(repeating: false), isAudioLean: false)
         #expect(feed.plan == trial)
         feed.add(estimate: 100_000, times: CallUplink.clearSamples - 1)
@@ -193,7 +232,7 @@ struct CallUplinkTests {
         feed.weaken()
         feed.add(estimate: 70_000, times: 5)
         #expect(!feed.plan.isAudioLean)
-        feed.add(estimate: 54_000, times: 2)
+        feed.add(estimate: 54_000, roundTrip: 1.8, times: 2)
         #expect(feed.plan == Self.paused)
         // The next trial waits twice as long.
         feed.add(estimate: 70_000, times: 9)
