@@ -1,119 +1,224 @@
 import Foundation
 
-/// Which of this phone's videos may send, judged from each stats sample (`CallStatsSample`, about every 2 s).
+/// How much this phone sends for what its upload carries, judged from each stats sample (`CallStatsSample`, about
+/// every 2 s), and planned as a `CallSendPlan`.
 ///
 /// When the upload falls to next to nothing, WebRTC keeps sending video the network can't carry, most of it
 /// resent, and it crowds out the voice. In a call on cellular the partner heard almost none of the caller's voice
-/// for 100 s. So the videos pause then, and a trial brings them back, because the estimate grows only with what
-/// the phone sends and WebRTC does not probe the network while nothing sends. `scripts/call-media-probe
-/// --weak-uplink` checks it on a 40 kbps upload.
-nonisolated struct CallUplink: Equatable, Sendable {
+/// for 100 s. So the videos stop then and the voice goes lean, and a trial brings them back, because WebRTC's
+/// estimate grows only with what the phone sends. A call with no video to send leans its voice alone.
+/// `scripts/call-media-probe --weak-uplink` checks it on a 40 kbps upload.
+nonisolated struct CallUplink: Sendable {
     nonisolated enum Phase: Equatable, Sendable {
         case open
-        /// No video sends.
+        /// No video sends, and the voice goes lean.
         case paused
-        /// Only the main video sends, at whatever WebRTC allows, to find whether the upload recovered. A trial of
-        /// both cameras on a 100 kbps upload had the partner's phone make up a third of the caller's voice for
-        /// 6 s, and of the main camera alone at most 14% for 2 s.
+        /// The upload is tried. With video, only the main video sends, at most `CallVideoLimits.uplinkTrial`, and the
+        /// voice stays lean. With voice alone, the voice goes full.
         case trying
     }
 
     /// `CallConnectionHealth`'s "next to nothing" for video. Under it on a 100 kbps upload the caller's video
     /// crowded out its voice.
     static let floorBitsPerSecond = 150_000.0
-    /// About 4 s, so one low sample never pauses the video. Paused 6 s into a 100 kbps upload, the caller's voice
-    /// reached the partner whole from 10 s in.
+    /// About 4 s, so one sample never pauses the video, leans the voice or starts a trial early.
     static let pauseAfterSamples = 2
     static let firstBackoffSeconds = 10.0
     /// Each failed trial doubles the wait up to this, so a weak upload pays for a trial at most twice a minute.
     static let maxBackoffSeconds = 30.0
-    /// About 6 s.
+    /// A trial judges the third sample in which the main video sent, about 6 s in. Its first samples read an estimate
+    /// WebRTC made before the main video's section came back: on the probe it read stale, or its 300 kbps start
+    /// value, for 4 to 6 s. Each sample longer on a weak upload costs the voice.
     static let trialSamples = 3
+    /// What the full voice needs. RED-wrapped Opus put 67 to 70 kbps on the probe's wire, headers and feedback
+    /// included. With it on the probe's 40 kbps upload WebRTC's estimate read 54 kbps, and with the lean voice 38 to
+    /// 41 kbps, and 59 to 73 kbps once the hold lifted. The round trip can't tell, because the partner's phone, whose
+    /// upload was free, measured the same 2 s.
+    static let voiceFloorBitsPerSecond = 64_000.0
+    /// A round trip at or over this says a queue stands on the upload. On the probe's 40 kbps upload the round trip
+    /// stayed at 1.2 to 2 s from 2 s into the hold, and fell under 1 ms the sample after the hold lifted.
+    static let queuedRoundTripSeconds = 0.3
+    /// Samples in a row with room for the full voice, about 10 s, before a voice trial counts as passed.
+    static let clearSamples = 5
 
     private(set) var phase = Phase.open
-    /// Samples in the phase so far.
-    private var samples = 0
+    /// Whether a camera or the screen has video to send, as of the newest sample.
+    private(set) var sendsVideo = false
+    /// Samples in a row that count toward leaving the phase, and with voice alone, clear ones in a trial.
+    private var streak = 0
+    private var clearStreak = 0
+    /// The upload, since it was last open, had a round trip of a queue standing on it.
+    private var sawQueue = false
     /// When the phase began, by the samples' clock.
     private var since = 0.0
     private var backoff = Self.firstBackoffSeconds
-    /// Each video's bytes sent at the previous sample.
-    private var lastSent: CallByRole<Int>?
+    /// The previous sample, which each one's rates are measured from.
+    private var last: CallStatsSample?
 
-    /// The upload has not yet proved it carries video again, so the call says the video is paused and does not
-    /// lift the estimate.
+    /// The upload has not yet proved it carries everything again, so the call does not lift the estimate.
     var isWeak: Bool {
         phase != .open
     }
 
-    /// Whether the video of `role` may send, where `main` is the one the partner watches.
-    func sends(_ role: CallVideoRole, main: CallVideoRole) -> Bool {
+    /// The person's video is held back, which the call tells them and the partner.
+    var pausesVideo: Bool {
+        sendsVideo && isWeak
+    }
+
+    /// What this phone sends, where `main` is the video the partner watches, which a trial sends.
+    func plan(main: CallVideoRole) -> CallSendPlan {
         switch phase {
-        case .open: true
-        case .paused: false
-        case .trying: role == main
+        case .open: .full
+        case .paused: CallSendPlan(sends: CallByRole(repeating: false), isAudioLean: true)
+        case .trying where sendsVideo:
+            CallSendPlan(sends: CallByRole { $0 == main }, isAudioLean: true, videoLimit: .uplinkTrial)
+        case .trying: CallSendPlan(sends: CallByRole(repeating: false), isAudioLean: false)
         }
     }
 
     /// Adds this phone's newest sample. `sendsVideo` says whether a camera or the screen has video to send, because
-    /// with sound alone the estimate stays low whatever the network. A phone with no video to send has nothing to
-    /// pause. `main` is the video a trial sends. Returns true when `phase` changed.
+    /// with sound alone the estimate tells nothing of video. `main` is the video a trial sends. Returns true when
+    /// `phase` or `sendsVideo` changed.
     mutating func add(_ sample: CallStatsSample, sendsVideo: Bool, main: CallVideoRole) -> Bool {
-        let before = phase
-        let sent = CallByRole(
-            cameras: sample.video.cameras.map(\.sent.bytesSent), screen: sample.video.screen.sent.bytesSent)
-        defer { lastSent = sent }
-        guard sendsVideo else {
-            self = Self()
-            return phase != before
+        let before = (phase, self.sendsVideo)
+        defer { last = sample }
+        if sendsVideo != self.sendsVideo {
+            self.sendsVideo = sendsVideo
+            // A trial of the other kind says nothing, and a weak upload stays weak until a trial of this kind.
+            enter(phase == .open ? .open : .paused, at: sample.seconds)
         }
-        let last = lastSent
-        let grew = { (role: CallVideoRole) in sent[role] > (last?[role] ?? .max) }
-        let estimate = sample.availableOutgoingBitsPerSecond
-        // WebRTC leaves its estimate out of the stats while its target is zero, which it holds while its pacer's
-        // queue would take over 2 s to send. In the probe the estimate went missing 4 s into the weak upload and
-        // stayed missing until the backlog cleared. A present but low estimate counts only while a video that
-        // sent is held back by it, because a video that sends little, such as in sleep mode, a still shared
-        // screen or a camera iOS interrupted, keeps the estimate low on any network.
-        let isShort = estimate.map { estimate in
-            estimate < Self.floorBitsPerSecond && CallVideoRole.allCases.contains { role in
-                grew(role) && sample.video[role].qualityLimitation == "bandwidth"
-            }
-        } ?? true
-        step(isShort: isShort, isOverFloor: (estimate ?? 0) >= Self.floorBitsPerSecond, mainSent: grew(main),
-             at: sample.seconds)
-        return phase != before
+        if sendsVideo {
+            stepVideo(sample, main: main)
+        } else {
+            stepVoice(sample)
+        }
+        return (phase, self.sendsVideo) != before
     }
 
-    private mutating func step(isShort: Bool, isOverFloor: Bool, mainSent: Bool, at seconds: Double) {
-        switch phase {
-        case .open where !isShort:
-            samples = 0
-        case .open:
-            samples += 1
-            if samples >= Self.pauseAfterSamples { enter(.paused, at: seconds) }
-        // Paused video still resends what the partner missed, and after a weak spot that backlog took 20 s to clear
-        // in the probe. The estimate grows with it, so one that reaches the floor needs no wait.
-        case .paused where isOverFloor || seconds - since >= backoff:
-            enter(.trying, at: seconds)
-        case .trying where isOverFloor:
-            enter(.open, at: seconds)
-            backoff = Self.firstBackoffSeconds
-        // A sample in which the main video sent nothing, such as while its camera starts, says nothing of the
-        // upload.
-        case .trying where mainSent:
-            samples += 1
-            if samples >= Self.trialSamples {
-                enter(.paused, at: seconds)
-                backoff = min(backoff * 2, Self.maxBackoffSeconds)
-            }
-        case .paused, .trying:
-            break
+    private mutating func stepVideo(_ sample: CallStatsSample, main: CallVideoRole) {
+        let last = last
+        let grew = { (role: CallVideoRole) in
+            sample.video[role].sent.bytesSent > (last?.video[role].sent.bytesSent ?? .max)
         }
+        let estimate = sample.availableOutgoingBitsPerSecond
+        switch phase {
+        case .open:
+            // WebRTC leaves its estimate out of the stats while its target is zero, which it holds while its pacer's
+            // queue would take over 2 s to send, and for a while after the sections change, as after a trial. So the
+            // new video that got out counts too. A present but low estimate counts only while a video that sent is
+            // held back by it, because a video that sends little, such as in sleep mode, a still shared screen or a
+            // camera iOS interrupted, keeps the estimate low on any network.
+            let isShort = !gotOut(CallVideoRole.allCases, sample) && estimate.map { estimate in
+                estimate < Self.floorBitsPerSecond && CallVideoRole.allCases.contains { role in
+                    grew(role) && sample.video[role].qualityLimitation == "bandwidth"
+                }
+            } ?? true
+            streak = isShort ? streak + 1 : 0
+            if streak >= Self.pauseAfterSamples { enter(.paused, at: sample.seconds) }
+        case .paused:
+            stepPausedVideo(sample)
+        // A sample in which the main video sent nothing, such as while its camera starts or the new offer travels,
+        // says nothing of the upload. A trial passes on what the main video got out as well as on the estimate,
+        // which WebRTC left out of a whole trial on the probe while the main video sent over 300 kbps of new video.
+        case .trying:
+            sawQueue = sawQueue || (sample.roundTripSeconds ?? 0) >= Self.queuedRoundTripSeconds
+            guard grew(main) else { return }
+            streak += 1
+            guard streak >= Self.trialSamples else { return }
+            if (estimate ?? 0) >= Self.floorBitsPerSecond || gotOut([main], sample) {
+                pass(at: sample.seconds)
+            } else {
+                fail(at: sample.seconds)
+            }
+        }
+    }
+
+    /// Paused video sends nothing, so WebRTC's estimate then says nothing of the upload: it read stale, or its start
+    /// value, once the video sections went. The wait starts a trial, or the round trip falling once the queue drained.
+    /// Right after the first pause the round trip can read stale and low, so it counts only after a high one.
+    private mutating func stepPausedVideo(_ sample: CallStatsSample) {
+        if let roundTrip = sample.roundTripSeconds {
+            let drained = roundTrip < Self.queuedRoundTripSeconds
+            sawQueue = sawQueue || !drained
+            streak = drained && sawQueue ? streak + 1 : 0
+        }
+        if sample.seconds - since >= backoff || streak >= Self.pauseAfterSamples {
+            enter(.trying, at: sample.seconds)
+        }
+    }
+
+    /// Voice alone leans when the estimate leaves too little for it, and a trial on the backoff tries it full again
+    /// once the estimate grew while lean.
+    private mutating func stepVoice(_ sample: CallStatsSample) {
+        let hasRoom = (sample.availableOutgoingBitsPerSecond ?? 0) >= Self.voiceFloorBitsPerSecond
+        streak = hasRoom ? 0 : streak + 1
+        clearStreak = hasRoom ? clearStreak + 1 : 0
+        switch phase {
+        case .open:
+            if streak >= Self.pauseAfterSamples { enter(.paused, at: sample.seconds) }
+        case .paused:
+            if hasRoom, sample.seconds - since >= backoff { enter(.trying, at: sample.seconds) }
+        case .trying:
+            if streak >= Self.pauseAfterSamples {
+                fail(at: sample.seconds)
+            } else if clearStreak >= Self.clearSamples {
+                pass(at: sample.seconds)
+            }
+        }
+    }
+
+    /// Whether `roles` sent at least `floorBitsPerSecond` of new video since the previous sample, with no sign it was
+    /// lost: no queue standing on the upload, and resends under a tenth of what they sent. As the probe's hold began,
+    /// the cameras sent over 1 Mbps into the 40 kbps upload and resent 40 to 95% of it, while the round trip read under
+    /// 1 ms for up to 6 s. Video that got through after a trial resent none.
+    private func gotOut(_ roles: [CallVideoRole], _ sample: CallStatsSample) -> Bool {
+        guard let last, (sample.roundTripSeconds ?? 0) < Self.queuedRoundTripSeconds else { return false }
+        let (sent, resent) = roles.reduce((0, 0)) { total, role in
+            let (before, after) = (last.video[role], sample.video[role])
+            return (
+                total.0 + after.sent.bytesSent - before.sent.bytesSent,
+                total.1 + after.bytesResent - before.bytesResent
+            )
+        }
+        let newBitsPerSecond = Double(sent - resent) * 8 / max(sample.seconds - last.seconds, 0.001)
+        return newBitsPerSecond >= Self.floorBitsPerSecond && resent * 10 < sent
+    }
+
+    private mutating func pass(at seconds: Double) {
+        enter(.open, at: seconds)
+        backoff = Self.firstBackoffSeconds
+        sawQueue = false
+    }
+
+    private mutating func fail(at seconds: Double) {
+        enter(.paused, at: seconds)
+        backoff = min(backoff * 2, Self.maxBackoffSeconds)
     }
 
     private mutating func enter(_ phase: Phase, at seconds: Double) {
         self.phase = phase
         since = seconds
-        samples = 0
+        streak = 0
+        clearStreak = 0
+    }
+}
+
+/// What this phone sends, from its upload (`CallUplink.plan`). Each phone applies its own: a video section that does
+/// not send only receives, which takes a new offer, and lean audio is Opus without RED, at most
+/// `CallCodecs.leanAudioBitsPerSecond`.
+nonisolated struct CallSendPlan: Equatable, Sendable {
+    /// Whether each video's section sends. A paused video kept answering the partner's requests for lost packets
+    /// from its history, 12 to 100 kbps on the probe's 40 kbps upload, until its section stopped sending.
+    var sends: CallByRole<Bool>
+    var isAudioLean: Bool
+    /// The most a video sends, over its own limits, during a trial.
+    var videoLimit: CallVideoLimits?
+
+    static let full = Self(sends: CallByRole(repeating: true), isAudioLean: false)
+}
+
+nonisolated extension CallByRole {
+    init(_ value: (CallVideoRole) -> Value) {
+        self.init(cameras: CallByLane { value(.camera($0)) }, screen: value(.screen))
     }
 }

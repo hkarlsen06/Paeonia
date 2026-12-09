@@ -1,25 +1,27 @@
 import Foundation
 @preconcurrency import LiveKitWebRTC
 
-/// Pauses this phone's video while its upload is too weak to carry it (`CallUplink`): every video sender, the
-/// cameras' and the screen's, stops sending. The partner hears the cameras as paused, and this person sees why.
+/// Sends what this phone's upload carries (`CallUplink`, `CallSendPlan`). A video section that stops sending takes
+/// a new offer, which only the caller makes, so the answering phone asks for one (`CallSignal.Message.renegotiate`).
+/// The partner hears the cameras as paused, and this person sees why.
 extension CallMediaSession {
     /// A camera iOS interrupted sends nothing, so it is no video to judge the upload by.
     func checkUplink(_ sample: CallStatsSample) {
         let sendsVideo = (cameraPlan.mode != nil && !cameras.isInterrupted) || screen.isSharing
         if uplink.add(sample, sendsVideo: sendsVideo, main: mainVideo) {
             let estimate = sample.availableOutgoingBitsPerSecond.map { "\(Int($0 / 1_000)) kbps" } ?? "none"
-            CallStatsLog.note("video \(uplink.phase) for the upload, estimate \(estimate)")
-            applyUplink()
-        } else if uplink.phase == .trying {
-            // The main video can change during a trial, such as when a share ends.
-            applyUplink()
+            let roundTrip = sample.roundTripSeconds.map { "\(Int($0 * 1_000)) ms" } ?? "none"
+            CallStatsLog.note("""
+                upload \(uplink.phase) with \(sendsVideo ? "video" : "voice alone"), estimate \(estimate), \
+                round trip \(roundTrip)
+                """)
         }
+        // The main video can change during a trial, such as when a share ends.
+        applyUplink()
     }
 
     /// A new connection judges its upload afresh.
     func resetUplink() {
-        guard uplink != CallUplink() else { return }
         uplink = CallUplink()
         applyUplink()
     }
@@ -30,13 +32,89 @@ extension CallMediaSession {
     }
 
     private func applyUplink() {
-        let (connection, uplink, main) = (peerConnection, uplink, mainVideo)
-        CallSenders.change("the videos' sending for the upload") {
-            for (role, transceiver) in CallVideoSections(connection.transceivers)?.transceivers ?? [:] {
-                CallCodecs.setVideoActive(transceiver.sender, uplink.sends(role, main: main))
+        cameras.isPausedByUplink = uplink.pausesVideo
+        onWeakUpload?(uplink.pausesVideo)
+        let plan = uplink.plan(main: mainVideo)
+        guard plan != sendPlan else { return }
+        let limitChanged = plan.videoLimit != sendPlan.videoLimit
+        sendPlan = plan
+        CallStatsLog.note("this phone sends \(plan.line)")
+        setSendPlan()
+        negotiatePlan()
+        if limitChanged {
+            applyVideo()
+        }
+    }
+
+    /// Sets this connection's video sections and audio cap to `sendPlan`. The sections change with the next offer
+    /// and answer.
+    func setSendPlan() {
+        let (connection, plan) = (peerConnection, sendPlan)
+        if let sections = CallVideoSections(connection.transceivers) {
+            CallCodecs.setDirections(sections, plan)
+        }
+        CallSenders.change("the audio's cap for the upload") {
+            guard let audio = connection.transceivers.first(where: { $0.mediaType == .audio }) else { return }
+            CallCodecs.capAudio(audio.sender, isLean: plan.isAudioLean)
+        }
+    }
+
+    /// Gets an offer that carries `sendPlan` and the voices' codecs, when the connection's last one did not. A
+    /// connection that is down waits for the offer that restarts its path, which carries them too.
+    func negotiatePlan() {
+        guard isConnected else { return }
+        switch role {
+        case .offerer:
+            offerIfPlanChanged()
+        case .answerer:
+            if sectionsDifferFromPlan() || askedLeanAudio != sendPlan.isAudioLean {
+                askForOffer()
             }
         }
-        cameras.isPausedByUplink = uplink.isWeak
-        onWeakUpload?(uplink.isWeak)
+    }
+
+    func offerIfPlanChanged() {
+        guard isConnected, sectionsDifferFromPlan() || offeredRED != offersRED else { return }
+        queueOffer(.update)
+    }
+
+    func askForOffer() {
+        askedLeanAudio = sendPlan.isAudioLean
+        CallStatsLog.note("asks the caller for an offer, \(sendPlan.isAudioLean ? "with" : "without") lean audio")
+        send(.renegotiate(leanAudio: sendPlan.isAudioLean))
+    }
+
+    /// RED doubles the voice's bits, so the caller leaves it out while either phone's voice is lean.
+    private var offersRED: Bool {
+        !sendPlan.isAudioLean && !partnerWantsLeanAudio
+    }
+
+    /// Sets the connection to `sendPlan` and its audio codecs for an offer, and returns whether they list RED.
+    func prepareOffer() -> Bool {
+        setSendPlan()
+        let withRED = offersRED
+        if let audio = peerConnection.transceivers.first(where: { $0.mediaType == .audio }) {
+            CallCodecs.preferAudio(audio, factory: CallMediaFactory.shared, withRED: withRED)
+        }
+        return withRED
+    }
+
+    /// Whether a video section sends or not other than `sendPlan` says, by the newest offer and answer.
+    private func sectionsDifferFromPlan() -> Bool {
+        guard let sections = CallVideoSections(peerConnection.transceivers) else { return false }
+        return sections.transceivers.contains { role, transceiver in
+            var current = LKRTCRtpTransceiverDirection.inactive
+            guard transceiver.currentDirection(&current) else { return false }
+            return (current == .sendRecv || current == .sendOnly) != sendPlan.sends[role]
+        }
+    }
+}
+
+extension CallSendPlan {
+    /// For `CallStatsLog`: the video roles that send, and the audio.
+    var line: String {
+        let videos = CallVideoRole.allCases.filter { sends[$0] }.map(\.reportKey)
+        let video = videos.isEmpty ? "no video" : videos.joined(separator: ", ")
+        return "\(video) and \(isAudioLean ? "lean" : "full") audio"
     }
 }

@@ -141,4 +141,17 @@ struct CallCameraSignalTests {
             #expect(try JSONDecoder().decode(CallSignal.self, from: JSONEncoder().encode(signal)) == signal)
         }
     }
+
+    @Test func theRenegotiateMessageSaysWhetherTheAnsweringPhoneWantsLeanAudio() throws {
+        let callID = UUID()
+        for isLean in [true, false] {
+            let wire = Data(
+                #"{"call_id":"\#(callID)","devices_version":2,"type":"renegotiate","lean_audio":\#(isLean)}"#.utf8)
+            let signal = CallSignal(callID: callID, devicesVersion: 2, message: .renegotiate(leanAudio: isLean))
+            #expect(try JSONDecoder().decode(CallSignal.self, from: wire) == signal)
+            #expect(try JSONDecoder().decode(CallSignal.self, from: JSONEncoder().encode(signal)) == signal)
+        }
+        let missing = Data(#"{"call_id":"\#(callID)","devices_version":2,"type":"renegotiate"}"#.utf8)
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(CallSignal.self, from: missing) }
+    }
 }

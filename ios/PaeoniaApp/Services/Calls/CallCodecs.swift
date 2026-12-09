@@ -18,16 +18,47 @@ nonisolated enum CallCodecs {
     static func configure(_ transceiver: LKRTCRtpTransceiver, factory: LKRTCPeerConnectionFactory) {
         switch transceiver.mediaType {
         case .audio:
-            // RED repeats the previous audio frame in each packet, so one lost packet loses no sound.
-            let codecs = factory.rtpReceiverCapabilities(forKind: kLKRTCMediaStreamTrackKindAudio).codecs
-            let first = ["red", "opus"]
-            let preferred = first.flatMap { name in codecs.filter { $0.name.lowercased() == name } }
-                + codecs.filter { !first.contains($0.name.lowercased()) }
-            try? transceiver.setCodecPreferences(preferred, error: ())
+            preferAudio(transceiver, factory: factory, withRED: true)
         case .video:
             limitVideo(transceiver.sender, to: CallVideoLimits())
         default:
             break
+        }
+    }
+
+    /// RED repeats the previous audio frame in each packet, so one lost packet loses no sound, at twice the bits. Both
+    /// phones send what the offer lists first, whatever the answer prefers, so the caller leaves RED out of its offer
+    /// when either phone's voice goes lean (`CallSendPlan`).
+    static func preferAudio(_ transceiver: LKRTCRtpTransceiver, factory: LKRTCPeerConnectionFactory, withRED: Bool) {
+        let codecs = factory.rtpReceiverCapabilities(forKind: kLKRTCMediaStreamTrackKindAudio).codecs
+        let first = withRED ? ["red", "opus"] : ["opus"]
+        let preferred = first.flatMap { name in codecs.filter { $0.name.lowercased() == name } }
+            + codecs.filter { !["red", "opus"].contains($0.name.lowercased()) }
+        try? transceiver.setCodecPreferences(preferred, error: ())
+    }
+
+    /// The most lean audio sends. Plain Opus at this cap put about 12 kbps of audio, 35 to 40 kbps with the packets'
+    /// headers and feedback, on the probe's 40 kbps upload, where RED-wrapped Opus put 43 kbps of audio and the
+    /// partner's phone made up a quarter of the voice.
+    static let leanAudioBitsPerSecond = 16_000
+
+    /// Caps this phone's audio while its voice is lean, and lifts the cap after. Opus follows the cap without a new
+    /// offer.
+    static func capAudio(_ sender: LKRTCRtpSender, isLean: Bool) {
+        let parameters = sender.parameters
+        for encoding in parameters.encodings {
+            encoding.maxBitrateBps = isLean ? NSNumber(value: leanAudioBitsPerSecond) : nil
+        }
+        sender.parameters = parameters
+    }
+
+    /// Sets each video section to send or only receive, as `plan` says. Takes effect with the next offer and answer.
+    static func setDirections(_ sections: CallVideoSections, _ plan: CallSendPlan) {
+        for (role, transceiver) in sections.transceivers {
+            let direction: LKRTCRtpTransceiverDirection = plan.sends[role] ? .sendRecv : .recvOnly
+            if transceiver.direction != direction {
+                transceiver.setDirection(direction, error: nil)
+            }
         }
     }
 
@@ -41,16 +72,6 @@ nonisolated enum CallCodecs {
             encoding.maxBitrateBps = NSNumber(value: limits.maxBitsPerSecond)
             encoding.scaleResolutionDownBy = NSNumber(value: limits.scaleDown)
             encoding.maxFramerate = NSNumber(value: limits.maxFramesPerSecond)
-        }
-        sender.parameters = parameters
-    }
-
-    /// Lets a video sender send or stops it without a new offer (`CallUplink`). Every other write to the
-    /// parameters starts from what the sender has, so it keeps this.
-    static func setVideoActive(_ sender: LKRTCRtpSender, _ isActive: Bool) {
-        let parameters = sender.parameters
-        for encoding in parameters.encodings {
-            encoding.isActive = isActive
         }
         sender.parameters = parameters
     }
@@ -291,6 +312,11 @@ nonisolated struct CallVideoLimits: Equatable, Sendable {
     /// counts as a working video (`CallConnectionHealth`). Eight hours of it are about half a
     /// gigabyte.
     static let sleep = CallVideoLimits(150_000, 2, 20)
+
+    /// What a trial of a weak upload sends (`CallUplink`). On the probe after the hold had lifted, an uncapped trial's
+    /// main video sent 93 to 177 kbps in its first three samples while WebRTC left its estimate out, and one capped
+    /// here 281 to 736 kbps.
+    static let uplinkTrial = CallVideoLimits(300_000, 1, 60)
 
     /// What the partner asks this phone to stay under while their phone is warm or hot, cutting their
     /// decode and radio load without restarting cameras.

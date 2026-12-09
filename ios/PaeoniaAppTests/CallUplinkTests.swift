@@ -1,0 +1,211 @@
+import Foundation
+import Testing
+@testable import PaeoniaApp
+
+struct CallUplinkTests {
+    /// Samples every 2 seconds, as the call takes them, with the cameras' lanes sending while `sendsVideo`.
+    private struct Feed {
+        var uplink = CallUplink()
+        var seconds = 0.0
+        var sent = CallByRole(repeating: 0)
+        var resent = CallByRole(repeating: 0)
+        var sendsVideo = true
+        /// What each video that may send sends in a sample: 40 kbps.
+        var bytesPerSample = 10_000
+        /// What of it each video resends.
+        var resentPerSample = 0
+
+        var plan: CallSendPlan {
+            uplink.plan(main: .camera(.first))
+        }
+
+        /// Adds one sample with `estimate` (nil when WebRTC leaves it out), in which each video the plan lets send
+        /// sent some bytes, held back by the bandwidth.
+        mutating func add(estimate: Double?, roundTrip: Double? = nil) {
+            seconds += 2
+            var sample = CallStatsSample(seconds: seconds)
+            sample.availableOutgoingBitsPerSecond = estimate
+            sample.roundTripSeconds = roundTrip
+            for role in CallVideoRole.allCases where sendsVideo && plan.sends[role] {
+                sent[role] += bytesPerSample
+                resent[role] += resentPerSample
+                sample.video[role].qualityLimitation = "bandwidth"
+            }
+            for role in CallVideoRole.allCases {
+                sample.video[role].sent.bytesSent = sent[role]
+                sample.video[role].bytesResent = resent[role]
+            }
+            _ = uplink.add(sample, sendsVideo: sendsVideo, main: .camera(.first))
+        }
+
+        mutating func add(estimate: Double?, roundTrip: Double? = nil, times: Int) {
+            for _ in 0..<times { add(estimate: estimate, roundTrip: roundTrip) }
+        }
+
+        /// Pauses the video, or leans the voice alone, on a link whose estimate went missing.
+        mutating func weaken() {
+            add(estimate: 2_000_000)
+            add(estimate: nil, times: CallUplink.pauseAfterSamples)
+        }
+    }
+
+    private static let paused = CallSendPlan(sends: CallByRole(repeating: false), isAudioLean: true)
+    private static let mainOnly = CallSendPlan(
+        sends: CallByRole(cameras: CallByLane(first: true, second: false), screen: false), isAudioLean: true,
+        videoLimit: .uplinkTrial)
+
+    @Test func aWeakUploadStopsEveryVideoAndLeansTheVoice() {
+        var feed = Feed()
+        feed.add(estimate: 2_000_000)
+        feed.add(estimate: nil)
+        #expect(feed.plan == .full)
+        feed.add(estimate: nil)
+        #expect(feed.plan == Self.paused)
+        #expect(feed.uplink.pausesVideo)
+    }
+
+    @Test func videoThatGetsOutKeepsTheUploadOpenWhileTheEstimateIsMissing() {
+        var feed = Feed(bytesPerSample: 50_000)
+        feed.add(estimate: 2_000_000)
+        feed.add(estimate: nil, times: 5)
+        #expect(feed.plan == .full)
+    }
+
+    @Test func videoSentIntoAWeakUploadDoesNotCountAsGettingOut() {
+        var feed = Feed(bytesPerSample: 100_000, resentPerSample: 60_000)
+        feed.add(estimate: 2_000_000)
+        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples)
+        #expect(feed.plan == Self.paused)
+        feed = Feed(bytesPerSample: 100_000)
+        feed.add(estimate: 2_000_000)
+        feed.add(estimate: nil, roundTrip: 1.9, times: CallUplink.pauseAfterSamples)
+        #expect(feed.plan == Self.paused)
+    }
+
+    @Test func pausedVideoWaitsForItsTrialWhateverTheEstimateReads() {
+        var feed = Feed()
+        feed.weaken()
+        // WebRTC's estimate reads stale or its start value once the sections stop sending.
+        feed.add(estimate: 300_000, times: 4)
+        #expect(feed.plan == Self.paused)
+        feed.add(estimate: 300_000)
+        #expect(feed.plan == Self.mainOnly)
+    }
+
+    @Test func pausedVideoTriesOnceTheQueueOnItsUploadDrained() {
+        var feed = Feed()
+        feed.weaken()
+        feed.add(estimate: 40_000, roundTrip: 0.0005)
+        feed.add(estimate: 40_000, roundTrip: 1.8)
+        feed.add(estimate: 40_000, roundTrip: 0.0005)
+        #expect(feed.plan == Self.paused)
+        feed.add(estimate: 40_000, roundTrip: 0.0005)
+        #expect(feed.plan == Self.mainOnly)
+    }
+
+    @Test func aTrialThatFailedAsTheQueueDrainedTriesAgainWithoutTheBackoff() {
+        var feed = Feed()
+        feed.weaken()
+        feed.add(estimate: 40_000, roundTrip: 1.8, times: 5)
+        #expect(feed.plan == Self.mainOnly)
+        feed.add(estimate: nil, roundTrip: 0.0005, times: CallUplink.trialSamples)
+        #expect(feed.plan == Self.paused)
+        feed.add(estimate: 40_000, roundTrip: 0.0005, times: 2)
+        #expect(feed.plan == Self.mainOnly)
+    }
+
+    @Test func aStaleLowRoundTripRightAfterThePauseWaitsForTheBackoff() {
+        var feed = Feed()
+        feed.weaken()
+        feed.add(estimate: 40_000, roundTrip: 0.0005, times: 4)
+        #expect(feed.plan == Self.paused)
+    }
+
+    @Test func aTrialOpensFromItsThirdSampleOverTheFloor() {
+        var feed = Feed()
+        feed.weaken()
+        feed.add(estimate: 40_000, times: 5)
+        #expect(feed.plan == Self.mainOnly)
+        feed.add(estimate: 400_000, times: 2)
+        #expect(feed.plan == Self.mainOnly)
+        feed.add(estimate: 400_000)
+        #expect(feed.plan == .full)
+        #expect(!feed.uplink.pausesVideo)
+    }
+
+    @Test func aTrialOpensOnTheVideoItGotOutWhileTheEstimateIsMissing() {
+        var feed = Feed()
+        feed.weaken()
+        feed.add(estimate: 40_000, times: 5)
+        feed.bytesPerSample = 50_000
+        feed.add(estimate: nil, times: 2)
+        #expect(feed.plan == Self.mainOnly)
+        feed.add(estimate: nil)
+        #expect(feed.plan == .full)
+    }
+
+    @Test func aFailedTrialDoublesTheWaitForTheNext() {
+        var feed = Feed()
+        feed.weaken()
+        feed.add(estimate: 40_000, times: 5)
+        feed.add(estimate: nil, times: CallUplink.trialSamples)
+        #expect(feed.plan == Self.paused)
+        feed.add(estimate: 40_000, times: 9)
+        #expect(feed.plan == Self.paused)
+        feed.add(estimate: 40_000)
+        #expect(feed.plan == Self.mainOnly)
+    }
+
+    @Test func voiceAloneLeansWhenTheEstimateLeavesTooLittleForIt() {
+        var feed = Feed(sendsVideo: false)
+        feed.add(estimate: 5_000_000)
+        feed.add(estimate: 54_000)
+        #expect(feed.plan == .full)
+        feed.add(estimate: 54_000)
+        #expect(feed.plan == Self.paused)
+        #expect(!feed.uplink.pausesVideo)
+    }
+
+    @Test func voiceAloneOnAFreeUploadNeverLeans() {
+        var feed = Feed(sendsVideo: false)
+        feed.add(estimate: 5_000_000, times: 30)
+        #expect(feed.plan == .full)
+    }
+
+    @Test func leanVoiceTriesFullAgainOnlyOnceTheEstimateGrew() {
+        var feed = Feed(sendsVideo: false)
+        feed.weaken()
+        feed.add(estimate: 40_000, times: 20)
+        #expect(feed.plan == Self.paused)
+        feed.add(estimate: 70_000)
+        let trial = CallSendPlan(sends: CallByRole(repeating: false), isAudioLean: false)
+        #expect(feed.plan == trial)
+        feed.add(estimate: 100_000, times: CallUplink.clearSamples - 1)
+        #expect(feed.plan == trial)
+        feed.add(estimate: 100_000)
+        #expect(feed.plan == .full)
+    }
+
+    @Test func aFailedVoiceTrialLeansAgain() {
+        var feed = Feed(sendsVideo: false)
+        feed.weaken()
+        feed.add(estimate: 70_000, times: 5)
+        #expect(!feed.plan.isAudioLean)
+        feed.add(estimate: 54_000, times: 2)
+        #expect(feed.plan == Self.paused)
+        // The next trial waits twice as long.
+        feed.add(estimate: 70_000, times: 9)
+        #expect(feed.plan == Self.paused)
+        feed.add(estimate: 70_000)
+        #expect(!feed.plan.isAudioLean)
+    }
+
+    @Test func aCameraTurnedOnWhileTheVoiceIsLeanStartsPaused() {
+        var feed = Feed(sendsVideo: false)
+        feed.weaken()
+        feed.sendsVideo = true
+        feed.add(estimate: 40_000)
+        #expect(feed.plan == Self.paused)
+        #expect(feed.uplink.pausesVideo)
+    }
+}

@@ -62,6 +62,9 @@ nonisolated struct CallSignal: Equatable, Sendable {
         case muted(Bool)
         /// From the answering phone: its connection dropped, so the caller should offer again.
         case restart
+        /// From the answering phone: what it sends changed (`CallSendPlan`), so the caller should offer again on the
+        /// same network path, without RED while `leanAudio`. Sent as `"type": "renegotiate", "lean_audio": true`.
+        case renegotiate(leanAudio: Bool)
     }
 
     let callID: UUID
@@ -135,6 +138,7 @@ nonisolated extension CallSignal: Codable {
         case rest
         case counter
         case size
+        case leanAudio = "lean_audio"
     }
 
     // swiftlint:disable:next cyclomatic_complexity function_body_length
@@ -180,6 +184,7 @@ nonisolated extension CallSignal: Codable {
         case "shown": message = try .shown(container.decode(CallShownSize.self, forKey: .size))
         case "thermal_cap": message = try .thermalCap(container.decode(Bool.self, forKey: .isOn))
         case "restart": message = .restart
+        case "renegotiate": message = try .renegotiate(leanAudio: container.decode(Bool.self, forKey: .leanAudio))
         default:
             guard let capture = CallCapture(rawValue: type) else {
                 throw DecodingError.dataCorruptedError(
@@ -249,6 +254,9 @@ nonisolated extension CallSignal: Codable {
             try container.encode(isCapped, forKey: .isOn)
         case .restart:
             try container.encode("restart", forKey: .type)
+        case let .renegotiate(leanAudio):
+            try container.encode("renegotiate", forKey: .type)
+            try container.encode(leanAudio, forKey: .leanAudio)
         }
     }
 }

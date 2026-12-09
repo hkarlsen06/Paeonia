@@ -20,6 +20,13 @@ nonisolated enum CallSDP {
         return words[index + 1]
     }
 
+    /// Whether an audio codec in the description is RED (`a=rtpmap:63 red/48000/2`).
+    static func listsRED(_ sdp: String) -> Bool {
+        sdp.split(whereSeparator: \.isNewline).contains { line in
+            line.hasPrefix("a=rtpmap:") && line.lowercased().contains(" red/48000")
+        }
+    }
+
     private static func attribute(_ prefix: String, in sdp: String) -> Substring? {
         sdp.split(whereSeparator: \.isNewline).first { $0.hasPrefix(prefix) }?.dropFirst(prefix.count)
     }

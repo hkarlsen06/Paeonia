@@ -6,9 +6,10 @@ import Network
 ///
 /// Audio, the camera and the shared screen are all in the first offer, so turning a camera or a
 /// screen share on or off swaps a video sender's track and never needs a new offer. The caller
-/// offers whenever the partner's phone is in the relay room and the phones are not connected. A
-/// later offer restarts the network path (an ICE restart), which is how the call recovers after a
-/// drop or a network change.
+/// offers whenever the partner's phone is in the relay room and the phones are not connected. Such
+/// a later offer restarts the network path (an ICE restart), which is how the call recovers after a
+/// drop or a network change. A weak upload changes what a phone sends (`CallSendPlan`) with an offer
+/// that keeps the path, which the answering phone asks the caller for.
 ///
 /// Both phones start the session while the call rings. A ringing phone takes the caller's
 /// newest offer but holds its answer, and sends nothing at all, until its person answers on it
@@ -81,7 +82,7 @@ final class CallMediaSession {
     /// The phone moved to another network, so this phone starts a new connection.
     var onNetworkChange: (() -> Void)?
 
-    private let role: Role
+    let role: Role
     private let relay: CallRelay
     private let servers: CallIceServers
     private(set) var peerConnection: LKRTCPeerConnection
@@ -104,7 +105,7 @@ final class CallMediaSession {
     /// What the cameras do under the conditions (`applyVideo`).
     private(set) var cameraPlan = CallCameraPlan.off
     private var isMuted: Bool
-    private var isConnected = false
+    private(set) var isConnected = false
     private var heat: CallHeat
     private var isLowPowerMode: Bool
     /// How far dual cameras have stepped down while this phone stays in `CallHeat.fair`.
@@ -132,6 +133,14 @@ final class CallMediaSession {
     private var availableBitsPerSecond: Double?
     private var health = CallConnectionHealth()
     var uplink = CallUplink()
+    /// What this phone sends, from `uplink`.
+    var sendPlan = CallSendPlan.full
+    /// The caller keeps whether the partner's phone asked for lean audio (`CallSignal.Message.renegotiate`).
+    var partnerWantsLeanAudio = false
+    /// The caller's newest offer listed RED, nil before its first.
+    var offeredRED: Bool?
+    /// The answering phone's newest lean audio wish it sent the caller.
+    var askedLeanAudio = false
     /// Which phone's screen share runs when both start one, and which phone's both cameras.
     private var shareTurns = CallTurns()
     /// How this phone lies from the screen it shares (`CallScreenCapture.onSideways`), none while it shares none.
@@ -157,10 +166,12 @@ final class CallMediaSession {
     private var offerNumber = Int.random(in: 1...1_000_000_000)
     /// A ringing phone whose person has not answered on it. It sends nothing to the relay.
     private var isHeld: Bool
-    /// An offer waits in `work`, so another reason to offer needs no second one.
-    private var isOfferQueued = false
-    /// When this phone sent its newest offer.
-    private var offerSentAt: ContinuousClock.Instant?
+    /// The offer that waits in `work`, so another reason to offer needs no second one.
+    private var queuedOffer: OfferKind?
+    /// An offer for a new plan came while the newest offer waited for its answer, which sends it.
+    private var isUpdateWaiting = false
+    /// When this phone sent its newest offer, and its kind.
+    private var offerSent: (at: ContinuousClock.Instant, kind: OfferKind)?
     /// The newest `CallSignal.devicesVersion` the partner's messages carried. A message with an
     /// older one comes from the device the partner's call moved away from, which can still offer
     /// or answer before it hears of the move, and is dropped.
@@ -176,6 +187,13 @@ final class CallMediaSession {
     private var pathMonitorHasReported = false
     /// Set while `replaceConnection` reports the old connection's end, which needs no new relay socket.
     private var isReplacingConnection = false
+
+    /// A restart offer also carries the plan, so it covers an update.
+    enum OfferKind: Comparable {
+        /// Applies a new `CallSendPlan` on the same network path.
+        case update
+        case restart
+    }
 
     private enum Work {
         case signal(CallSignal.Message, devicesVersion: Int)
@@ -337,7 +355,7 @@ final class CallMediaSession {
             guard !isConnected else { return }
             switch role {
             case .offerer:
-                queueOffer()
+                queueOffer(.restart)
             case .answerer:
                 // The caller's phone may still be connected to this person's other device, or to
                 // this app before iOS closed it, and then would not offer by itself.
@@ -356,8 +374,9 @@ final class CallMediaSession {
             partnerDevicesVersion = devicesVersion
             await receive(message)
         case .offer:
-            isOfferQueued = false
-            await sendOffer()
+            let kind = queuedOffer ?? .restart
+            queuedOffer = nil
+            await sendOffer(kind)
         case .answer:
             guard isHeld else { return }
             isHeld = false
@@ -376,18 +395,25 @@ final class CallMediaSession {
         send(.shown(camerasShown.partner))
         send(.thermalCap(sendsThermalCap))
         send(.muted(isMuted))
+        // The relay may have lost the ask while the partner's phone was away.
+        if role == .answerer, sendPlan != .full {
+            askForOffer()
+        }
     }
 
     /// Every message to the relay goes through here, so a ringing phone sends nothing.
-    private func send(_ message: CallSignal.Message) {
+    func send(_ message: CallSignal.Message) {
         guard !isHeld else { return }
         relay.send(message)
     }
 
     /// Offers once for every reason to offer that arrives before the offer goes out.
-    private func queueOffer() {
-        guard !isOfferQueued else { return }
-        isOfferQueued = true
+    func queueOffer(_ kind: OfferKind) {
+        if let queued = queuedOffer {
+            queuedOffer = max(queued, kind)
+            return
+        }
+        queuedOffer = kind
         work.yield(.offer)
     }
 
@@ -421,6 +447,9 @@ final class CallMediaSession {
             }
         case let .connection(isWeak):
             guard !isHeld else { return }
+            if health.isPartnersWeak != isWeak {
+                CallStatsLog.note("the partner's phone says its sending reaches this one \(isWeak ? "badly" : "well")")
+            }
             health.isPartnersWeak = isWeak
             onWeakConnection?(health.weakSide)
         case let .capture(capture) where !isHeld:
@@ -444,13 +473,17 @@ final class CallMediaSession {
         case .restart where role == .offerer:
             // An answering phone asks as it joins the room, just as this phone offers on seeing it
             // join. A second offer would take back the first after the partner answered it.
-            if peerConnection.signalingState == .haveLocalOffer, let offerSentAt,
-               ContinuousClock.now - offerSentAt < Self.offerAnswerWindow {
+            if peerConnection.signalingState == .haveLocalOffer, let offerSent, offerSent.kind == .restart,
+               ContinuousClock.now - offerSent.at < Self.offerAnswerWindow {
                 return
             }
-            queueOffer()
+            queueOffer(.restart)
+        case let .renegotiate(leanAudio) where role == .offerer:
+            CallStatsLog.note("the partner's phone asks for an offer, \(leanAudio ? "with" : "without") lean audio")
+            partnerWantsLeanAudio = leanAudio
+            queueOffer(.update)
         case .offer, .answer, .restart, .hold, .framing, .bothCameras, .capture, .heart, .together,
-             .sleep, .rest, .shown, .thermalCap, .muted:
+             .sleep, .rest, .shown, .thermalCap, .muted, .renegotiate:
             break
         }
     }
@@ -462,32 +495,52 @@ final class CallMediaSession {
             // one the call is moving from. The answer belongs to the old connection's offer,
             // so a new connection offers again.
             replaceConnection()
-            queueOffer()
+            queueOffer(.restart)
             return
         }
         guard peerConnection.signalingState == .haveLocalOffer else { return }
         try? await peerConnection.setRemoteDescription(LKRTCSessionDescription(type: .answer, sdp: sdp))
         await addPendingCandidates()
+        if offerSent?.kind == .update {
+            CallStatsLog.note("the partner's phone took offer \(number), which kept the network path")
+        }
         // The answering phone ignored the state messages it heard while it rang.
         sendState()
+        if isUpdateWaiting {
+            queueOffer(.update)
+        } else {
+            offerIfPlanChanged()
+        }
     }
 
-    private func sendOffer() async {
+    private func sendOffer(_ kind: OfferKind) async {
         do {
             if peerConnection.signalingState == .haveLocalOffer {
+                guard kind == .restart else {
+                    isUpdateWaiting = true
+                    return
+                }
                 // The partner's phone rejoined before it answered, so the last offer is lost.
                 try await peerConnection.setLocalDescription(LKRTCSessionDescription(type: .rollback, sdp: ""))
             }
-            if peerConnection.localDescription != nil {
+            // The first offer carries the plan.
+            guard kind == .restart || peerConnection.remoteDescription != nil else { return }
+            if kind == .restart, peerConnection.localDescription != nil {
                 peerConnection.restartIce()
             }
+            let withRED = prepareOffer()
             let offer = try await CallCodecs.withOpusDTX(peerConnection.offer(
                 for: LKRTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)
             ))
             try await peerConnection.setLocalDescription(offer)
             offerNumber += 1
+            (offeredRED, isUpdateWaiting) = (withRED, false)
             send(.offer(sdp: offer.sdp, number: offerNumber))
-            offerSentAt = .now
+            offerSent = (.now, kind)
+            if kind == .update {
+                let codecs = withRED ? "" : ", no RED"
+                CallStatsLog.note("offer \(offerNumber) keeps the network path for \(sendPlan.line)\(codecs)")
+            }
         } catch {
             // The next time the partner joins, or the call's connect timer, tries again.
         }
@@ -541,6 +594,8 @@ extension CallMediaSession {
         }
         remoteAudioTrack = nil
         isAttached = false
+        // The other phone's new connection starts afresh.
+        (partnerWantsLeanAudio, offeredRED, askedLeanAudio) = (false, nil, false)
         if role == .offerer {
             addTransceivers()
         }
@@ -558,6 +613,8 @@ extension CallMediaSession {
         if isFromNewConnection(sdp) {
             replaceConnection()
         }
+        let ufrag = peerConnection.remoteDescription.flatMap { CallSDP.ufrag(in: $0.sdp) }
+        let keepsPath = ufrag != nil && ufrag == CallSDP.ufrag(in: sdp)
         let offer = LKRTCSessionDescription(type: .offer, sdp: sdp)
         do {
             try await peerConnection.setRemoteDescription(offer)
@@ -574,6 +631,10 @@ extension CallMediaSession {
         }
         offerNumber = number
         guard isAttached || attachAnswererTracks() else { return }
+        if keepsPath {
+            let codecs = CallSDP.listsRED(sdp) ? "" : ", no RED"
+            CallStatsLog.note("took offer \(number), which keeps the network path\(codecs)")
+        }
         await addPendingCandidates()
         if !isHeld {
             await sendAnswer()
@@ -628,6 +689,7 @@ extension CallMediaSession {
         videoInit.streamIds = [Self.streamID]
         guard let sections = CallVideoSections.add(to: peerConnection, init: videoInit) else { return }
         use(sections)
+        setSendPlan()
     }
 
     /// The answering phone uses the transceivers the offer created, so nothing needs a new offer.
@@ -638,15 +700,16 @@ extension CallMediaSession {
             return false
         }
         for transceiver in peerConnection.transceivers {
-            transceiver.setDirection(.sendRecv, error: nil)
             transceiver.sender.streamIds = [Self.streamID]
             if transceiver.mediaType == .audio {
+                transceiver.setDirection(.sendRecv, error: nil)
                 CallCodecs.configure(transceiver, factory: CallMediaFactory.shared)
                 transceiver.sender.track = audioTrack
                 remoteAudioTrack = transceiver.receiver.track as? LKRTCAudioTrack
             }
         }
         use(sections)
+        setSendPlan()
         return true
     }
 
@@ -705,6 +768,7 @@ extension CallMediaSession {
                 self?.checkSendingHealth(sample)
                 self?.checkUplink(sample)
             }
+            negotiatePlan()
             onConnectionChange?(true)
         case .disconnected, .failed:
             guard isConnected else { return }
@@ -726,12 +790,12 @@ extension CallMediaSession {
     /// Every change to what the videos may do comes here: the person's camera choice, the phone's
     /// heat, a share, sleep mode and the partner's cameras. It plans the cameras (`CallCameraPolicy`) and
     /// limits the screen.
-    private func applyVideo() {
+    func applyVideo() {
         let plan = CallCameraPolicy.plan(choice, CallCameraConditions(
             canRunBoth: cameras.pairTries.isSupported, hasPairFailed: cameras.pairTries.hasFailed,
             isSharingScreen: screen.isSharing, isSleepModeOn: sleep.isOn,
             heat: heat, isLowPowerMode: isLowPowerMode, fairStep: fairStep, partnerThermalCap: partnerThermalCap,
-            shownByPartner: camerasShownByPartner, shownHere: shownHere.size,
+            uplinkLimit: sendPlan.videoLimit, shownByPartner: camerasShownByPartner, shownHere: shownHere.size,
             partnerSendsBoth: partnerSendsBoth, partnerStrip: partnerShapes.strip))
         if (plan.mode?.lenses.count ?? 0) > (cameraPlan.mode?.lenses.count ?? 0) {
             startVideoEstimate(limits: plan.mainLimits)
@@ -869,11 +933,12 @@ extension CallMediaSession {
     }
 
     private var screenLimits: CallVideoLimits {
-        .screen(heat: heat)
+        sendPlan.videoLimit.map { .screen(heat: heat).capped(by: $0) } ?? .screen(heat: heat)
     }
 
     private func checkSendingHealth(_ sample: CallStatsSample) {
         guard health.add(sample) else { return }
+        CallStatsLog.note("this phone's sending reaches the partner \(health.isMineWeak ? "badly" : "well")")
         send(.connection(isWeak: health.isMineWeak))
         onWeakConnection?(health.weakSide)
     }
