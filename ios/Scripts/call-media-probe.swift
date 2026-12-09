@@ -972,6 +972,7 @@ extension CallMediaProbe {
         side.leftFull = side.leftFull || plan != .full
         if let sections = CallVideoSections(side.peer.connection.transceivers) {
             CallCodecs.setDirections(sections, plan)
+            CallCodecs.setVideoActive(sections, plan)
         }
         CallCodecs.capAudio(side.peer.audioSender, isLean: plan.isAudioLean)
         let videos = CallVideoRole.allCases.filter { plan.sends[$0] }.map(\.reportKey)

@@ -50,10 +50,14 @@ extension CallMediaSession {
     /// and answer.
     func setSendPlan() {
         let (connection, plan) = (peerConnection, sendPlan)
-        if let sections = CallVideoSections(connection.transceivers) {
+        let sections = CallVideoSections(connection.transceivers)
+        if let sections {
             CallCodecs.setDirections(sections, plan)
         }
-        CallSenders.change("the audio's cap for the upload") {
+        CallSenders.change("the videos' sending and the audio's cap for the upload") {
+            if let sections {
+                CallCodecs.setVideoActive(sections, plan)
+            }
             guard let audio = connection.transceivers.first(where: { $0.mediaType == .audio }) else { return }
             CallCodecs.capAudio(audio.sender, isLean: plan.isAudioLean)
         }

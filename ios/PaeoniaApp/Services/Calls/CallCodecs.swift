@@ -62,6 +62,21 @@ nonisolated enum CallCodecs {
         }
     }
 
+    /// Stops or lets each video section's sender send at once, as `plan` says. The direction waits for an offer,
+    /// which takes seconds over a weak upload and never comes from a caller whose build doesn't know
+    /// `CallSignal.Message.renegotiate`. Every other write to the parameters starts from what the sender has, so it
+    /// keeps this.
+    static func setVideoActive(_ sections: CallVideoSections, _ plan: CallSendPlan) {
+        for (role, transceiver) in sections.transceivers {
+            let parameters = transceiver.sender.parameters
+            guard parameters.encodings.contains(where: { $0.isActive != plan.sends[role] }) else { continue }
+            for encoding in parameters.encodings {
+                encoding.isActive = plan.sends[role]
+            }
+            transceiver.sender.parameters = parameters
+        }
+    }
+
     /// Sets the video's largest bitrate, picture size and frame rate. WebRTC can change them
     /// during a call without a new offer, and still goes lower on its own for the network
     /// estimate or a busy encoder (`qualityLimitationReason`), so these are ceilings that never
