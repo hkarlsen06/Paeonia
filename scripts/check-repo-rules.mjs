@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 
 const root = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
 const tracked = (...globs) =>
@@ -467,7 +467,7 @@ const appLanguages = new Set([
   ...allFiles.flatMap((path) => path.startsWith(LOCALIZATION_DIR) ? path.slice(LOCALIZATION_DIR.length).match(/^([^/]+)\.lproj\//)?.slice(1) ?? [] : []),
 ]);
 const vocabularyFile = (language) => `${LOCALIZATION_DIR}${language}.lproj/AppIntentVocabulary.plist`;
-const docFiles = allFiles.filter((path) => /^\.agents\/skills\/.*\.md$|^docs\/(agent-guides|games)\/[^/]+\.md$|^docs\/implementation-map\.md$|(^|\/)AGENTS\.md$/.test(path));
+const docFiles = allFiles.filter((path) => path.endsWith(".md") && !path.startsWith("backend/questions/"));
 const matchedFiles = LINE_RULES.map((rule) => allFiles.filter(rule.files));
 load([...matchedFiles.flat(), ...docFiles, ...DEVELOPER_SCENARIOS, PBXPROJ_FILE, ...[...appLanguages].map(vocabularyFile).filter((path) => fileSet.has(path))]);
 
@@ -551,21 +551,32 @@ for (const path of allFiles) {
     knownNames.add(part.split(".")[0]);
   });
 }
-// Apple's system process names, which the docs quote from logs.
-const SYSTEM_NAMES = new Set(["InCallService"]);
+// Apple's system process names, which the docs quote from logs, and outside services' error codes.
+const SYSTEM_NAMES = new Set(["InCallService", "InvalidPart"]);
 const LOOSE_BASES = ["", "ios/PaeoniaApp/", "backend/convex/"];
 const exists = (path, bases) => bases.some((prefix) => fileSet.has(prefix + path) || dirSet.has(prefix + path.replace(/\/$/, "")));
+// Docs may name local files git ignores, such as `.env` files and renders.
+const ignored = (path) => spawnSync("git", ["check-ignore", "-q", "--no-index", path], { cwd: root }).status === 0;
 const identifiers = new Map();
 for (const doc of docFiles) {
-  const bases = [...LOOSE_BASES, doc.replace(/[^/]*$/, "")];
+  const folder = doc.replace(/[^/]*$/, "");
+  const bases = [...LOOSE_BASES, folder];
+  let fenced = false;
   read(doc)
     .split("\n")
     .forEach((text, index) => {
+      if (/^\s*```/.test(text)) fenced = !fenced;
+      if (fenced) return;
+      for (const [, target] of text.replace(/`[^`]*`/g, "").matchAll(/\]\(([^)\s]+)\)/g)) {
+        const path = posix.normalize((target.startsWith("/") ? "" : folder) + target.replace(/^\//, "").replace(/#.*$/, ""));
+        if (/^[a-z]+:|^#/.test(target) || path.startsWith("../") || exists(path, [""])) continue;
+        fail(`${doc}:${index + 1} links to \`${target}\`, which does not exist. Fix the link, or point it at the file the doc moved to.`);
+      }
       for (const [, token] of text.matchAll(/`([^`\s]+)`/g)) {
         if (token.includes("/")) {
           const path = token.replace(/^\.\//, "").replace(/[:#].*$/, "");
           if (/[*<>{}$~|()[\]=,\\]|\.\.\.|^\/|:\/\//.test(path) || !exists(path.split("/")[0], bases)) continue;
-          if (!exists(path, bases)) fail(`${doc}:${index + 1} points at \`${token}\`, which does not exist. Fix the path or drop the reference.`);
+          if (!exists(path, bases) && !ignored(path)) fail(`${doc}:${index + 1} points at \`${token}\`, which does not exist. Fix the path or drop the reference.`);
         } else if (/^[A-Z][A-Za-z0-9]*$/.test(token) && /[a-z]/.test(token) && (token.match(/[A-Z]/g) ?? []).length >= 2 && !knownNames.has(token) && !SYSTEM_NAMES.has(token) && !/^NS[A-Z]/.test(token)) {
           identifiers.set(token, [...(identifiers.get(token) ?? []), `${doc}:${index + 1}`]);
         }
@@ -582,6 +593,16 @@ if (identifiers.size) {
   for (const [token, places] of identifiers) {
     if (!used.has(token)) for (const place of places) fail(`${place} names \`${token}\`, which no code uses. Rename it to the current symbol or drop it.`);
   }
+}
+
+const docMentions = spawnSync(
+  "git",
+  ["grep", "-I", "-n", "-o", ...(staged ? ["--cached"] : []), "-E", "(^|[^A-Za-z0-9_./-])(backend/)?docs/[A-Za-z0-9_./-]+\\.md", "--", ".", ":!*.md"],
+  { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 },
+);
+if (docMentions.status > 1) fail(`git grep for doc paths failed: ${docMentions.stderr}`);
+for (const [, place, path] of docMentions.stdout.matchAll(/^([^:]+:\d+):[^A-Za-z0-9_./-]?(.+)$/gm)) {
+  if (!fileSet.has(path)) fail(`${place} points at ${path}, which does not exist. Fix the path, or point it at the file the doc moved to.`);
 }
 
 if (failures.length) {
