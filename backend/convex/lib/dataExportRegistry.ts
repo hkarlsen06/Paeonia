@@ -5,7 +5,7 @@ import type { Doc, TableNames } from "../_generated/dataModel";
 // entry against the schema. A new table is either exported, with the field that ties its rows to a
 // person or couple, or excluded with a reason.
 //
-// What is in the export (the scope rule, also written in docs/privacy-and-data-export.md):
+// What is in the export (the scope rule, also written in docs/privacy/data-export.md):
 // - Yours. Everything you wrote, uploaded, chose or set, and your files. Always included.
 // - Shared. Things you and your partner hold as one object (the relationship, memories, countdowns,
 //   chat threads, streaks, game boards and results). Included while you are in the relationship.

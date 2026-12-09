@@ -1,6 +1,6 @@
 import Foundation
 
-/// Sleep mode in a call, for a couple who fall asleep on it. `docs/calling.md` has the
+/// Sleep mode in a call, for a couple who fall asleep on it. `docs/features/calling.md` has the
 /// decisions. It keeps two kinds of state apart. The mode belongs to the call, so either phone
 /// changes it for both. Each phone's rest is its own, and only that phone sets it.
 nonisolated struct CallSleep: Equatable, Sendable {
@@ -222,7 +222,7 @@ nonisolated enum CallSleepNotice: Equatable, Sendable {
 /// or starts its audio engine again is unknown, never quiet, and the quiet time starts over after it.
 nonisolated struct CallQuiet: Equatable, Sendable {
     /// A sample above this is loud. A first guess, to be set from the overnight logs
-    /// (`docs/calling.md`, "Needs a phone"). Nothing ends a call on it yet.
+    /// (`docs/features/calling.md`, "Needs a phone"). Nothing ends a call on it yet.
     static let loudLevel = -50.0
     /// Two loud samples this close together are sound, so one cough is not.
     static let soundWindow: TimeInterval = 60

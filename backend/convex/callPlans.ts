@@ -27,7 +27,7 @@ import { consumeRateLimit } from "./lib/rateLimits";
 import { charLength } from "./lib/text";
 import { addMs, isValidTimeZone, nowIso } from "./lib/time";
 
-// Planned calls (docs/calling.md). Either partner saves, skips or deletes a couple's plan. A
+// Planned calls (docs/features/calling.md). Either partner saves, skips or deletes a couple's plan. A
 // reminder job, scheduled for each next time, sends both partners a time-sensitive "Time to call"
 // alert with a Call action and schedules the one after. The time math is in lib/callPlans.ts.
 

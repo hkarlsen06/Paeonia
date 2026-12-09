@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Normalize and check the bundled GameSound and CallSound CAFs. See docs/game-audio.md."""
+"""Normalize and check the bundled GameSound and CallSound CAFs. See docs/features/sounds.md."""
 import argparse
 from array import array
 from concurrent.futures import ThreadPoolExecutor

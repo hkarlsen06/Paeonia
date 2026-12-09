@@ -2,7 +2,7 @@ import Foundation
 import OSLog
 
 /// What one phone tells the partner's phones in the couple's presence room on the relay
-/// (`backend/docs/games-and-relay.md`). The relay forwards it as is. A phone sends it as it connects,
+/// (`docs/backend/games-and-relay.md`). The relay forwards it as is. A phone sends it as it connects,
 /// whenever it moves or leaves the front, and to a partner socket that joins.
 nonisolated struct PresenceRelayMessage: Codable, Equatable, Sendable {
     struct Body: Codable, Equatable, Sendable {

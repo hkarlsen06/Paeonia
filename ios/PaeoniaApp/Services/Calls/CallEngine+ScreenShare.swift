@@ -1,7 +1,7 @@
 import Foundation
 @preconcurrency import LiveKitWebRTC
 
-/// Screen sharing in both directions. `docs/calling.md` has the decisions.
+/// Screen sharing in both directions. `docs/features/calling.md` has the decisions.
 extension CallEngine {
     /// How long the call shows a `CallShareNotice`.
     static let shareNoticeLinger: Duration = .seconds(4)

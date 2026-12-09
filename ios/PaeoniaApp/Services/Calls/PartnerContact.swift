@@ -3,7 +3,7 @@ import Foundation
 import OSLog
 import UIKit
 
-/// The partner in Contacts, which the person adds from the You tab or after a call (`docs/calling.md`,
+/// The partner in Contacts, which the person adds from the You tab or after a call (`docs/features/calling.md`,
 /// "Partner in Contacts"). Paeonia either makes a card with the partner's name and Paeonia photo,
 /// or adds its rows to the card the person already has for them, which keeps that card's own name
 /// and photo (`PartnerContactCard`). While the card exists, calls name the partner by the address

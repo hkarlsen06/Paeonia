@@ -3,7 +3,7 @@ import { EXPORT_GROUPS, EXPORT_VALID_DAYS, type ExportGroup } from "./dataExport
 // The README.md inside every export, in plain language. It is also the "supplementary information"
 // of GDPR Art. 15(1) and 15(2): purposes, categories, recipients, retention, rights, the right to
 // complain, and where the data came from. Keep it in line with the privacy policy
-// (marketing/src/lib/i18n/dictionaries/legal.*.ts) and docs/privacy-and-data-export.md.
+// (marketing/src/lib/i18n/dictionaries/legal.*.ts) and docs/privacy/data-export.md.
 
 export type ExportLocale = "en" | "nb";
 

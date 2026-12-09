@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["numpy", "scipy"]
 # ///
-"""Render the game sounds in the detent profile, normalize them and install them. See docs/game-audio.md.
+"""Render the game sounds in the detent profile, normalize them and install them. See docs/features/sounds.md.
 
 Struck sounds are a contact pulse ringing two-pole resonators tuned in F, with a few early
 reflections and a short dark room. Fold, Page, Slide and three Piccante recordings are the earlier

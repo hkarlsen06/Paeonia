@@ -8,7 +8,7 @@ A breach is any event where personal data in Paeonia is lost, changed, or seen b
 
 Hjalmar Karlsen, the controller, assesses every suspected breach himself. The 72 hours start when he becomes aware of it. He hears of one in three ways:
 
-- The watchdog on the server emails him when `api.paeonia.no` fails, the backend is unhealthy, a backup failed or is too old, a PostHog delete keeps failing, and on signs of an intrusion: an SSH login from outside the private network, changed keys, accounts or secret files, a new public port, or an export nobody announced (`/srv/backup/watchdog.sh`, described in `backend/docs/hosted-deployment.md` under "Hosted deployment").
+- The watchdog on the server emails him when `api.paeonia.no` fails, the backend is unhealthy, a backup failed or is too old, a PostHog delete keeps failing, and on signs of an intrusion: an SSH login from outside the private network, changed keys, accounts or secret files, a new public port, or an export nobody announced (`/srv/backup/watchdog.sh`, described in `docs/backend/operations.md` under "Hosted deployment").
 - A user writes to contact@paeonia.no or support@paeonia.no, or files a report in the app, which sends him a push.
 - A processor notifies him under its agreement.
 
@@ -33,7 +33,7 @@ Tell them without delay when the risk to them is high. Use both channels, so the
 - Push. `admin:operator_send_breach_notice` sends one push to every phone of every account, in English and Norwegian. The push opens the app, which has no screen for it, so the body says where to read more. It shows on a lock screen, so it names no detail of anyone's data.
 - Email. `admin:operator_list_account_emails` lists every account's address from Clerk. Send the notice by hand from contact@paeonia.no with the addresses in Bcc. Apple's hidden addresses accept mail from it.
 
-`backend/docs/hosted-deployment.md` under "Breach notice" has the exact commands and limits. Where one partner's safety is at stake, write to that person alone instead.
+`docs/backend/operations.md` under "Breach notice" has the exact commands and limits. Where one partner's safety is at stake, write to that person alone instead.
 
 ## The register
 

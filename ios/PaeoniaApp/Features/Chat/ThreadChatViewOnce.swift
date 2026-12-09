@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where a photo or video sent to view once stands (`docs/view-once.md`). A kept one
+/// Where a photo or video sent to view once stands (`docs/features/view-once.md`). A kept one
 /// is a normal message and has no state.
 nonisolated enum ThreadChatViewOnce: String, Codable, Hashable, Sendable {
     /// The partner has not opened it. The sender can still keep it.

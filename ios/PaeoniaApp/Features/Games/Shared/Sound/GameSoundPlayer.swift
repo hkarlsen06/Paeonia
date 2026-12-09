@@ -19,7 +19,7 @@ nonisolated final class GameSoundPlayer: @unchecked Sendable {
     private static let voiceCount = 8
     /// The own engine pauses after this long without a sound, so it uses no power between turns.
     private static let idleSeconds = 8.0
-    /// The bundled files are mono 44.1 kHz (docs/game-audio.md), so every voice is connected
+    /// The bundled files are mono 44.1 kHz (docs/features/sounds.md), so every voice is connected
     /// with this format, the one the files are read in.
     private static let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 1)
 

@@ -20,7 +20,7 @@ import { refreshThreadSummary } from "./lib/threadSummary";
 import { addMs, nowIso } from "./lib/time";
 import { internal } from "./_generated/api";
 
-// "Want to talk?" (docs/calling.md). An ask is a row in the couple chat. The partner answers it
+// "Want to talk?" (docs/features/calling.md). An ask is a row in the couple chat. The partner answers it
 // with a call, "In 10 min" or a time tonight, and it expires after `TALK_ASK_MS` (lib/talk.ts).
 
 const TALK_NOT_OPEN = "talk_not_open";

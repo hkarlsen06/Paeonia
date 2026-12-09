@@ -1,7 +1,7 @@
 /// Bundled files share one loudness target. These levels describe their role in the app.
 /// `event` plays a file at full volume. The developer chose the overall loudness against TikTok
 /// at a comfortable volume (2026-11-30).
-/// See docs/game-audio.md before adding sounds or changing the balance.
+/// See docs/features/sounds.md before adding sounds or changing the balance.
 nonisolated enum GameSoundLevel: Double, Sendable {
     /// Something the person may notice or not, such as the partner coming into the game.
     case hint = 0.21

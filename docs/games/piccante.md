@@ -18,4 +18,4 @@ Each partner hides one chili in a shared chocolate box. Partners take turns biti
 - Each confirmed bite carries a server playback time shortly after acceptance. Both phones estimate their clock offset from the server and play the crunch at that deadline, so the two phones crunch together. A bite tap gives a haptic at once but waits for confirmation before its sound. The game number and bite count pick the same recording on both phones.
 - The burn, the chili reveal and the note follow at fixed offsets from that deadline, as absolute times, so local delays do not add up. Network delay and unequal request latency can still make the phones differ slightly.
 - Moves older than two seconds replay locally for someone who returns later. Without a clock sample, bites replay locally.
-- The burn is the Wilhelm scream, at the developer's request (2026-11-22). Its sources and those of the other recorded sounds are in `ios/Scripts/sound-sources.md`.
+- The burn is the Wilhelm scream, at the developer's request (2026-11-22). Its sources and those of the other recorded sounds are in `docs/features/sound-sources.md`.

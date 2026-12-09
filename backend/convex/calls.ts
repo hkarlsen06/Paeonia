@@ -36,7 +36,7 @@ import { canWriteInThread, insertThreadMessage } from "./threads";
 
 // Voice and video calls between partners. Convex owns each live call in `calls`, the relay carries
 // the WebRTC setup messages on the `call` channel, and Cloudflare TURN carries media that cannot go
-// directly. The rules are in docs/calling.md and lib/calls.ts.
+// directly. The rules are in docs/features/calling.md and lib/calls.ts.
 
 const CALL_NOT_RINGING = "call_not_ringing";
 const CALL_NOT_LIVE = "call_not_live";
@@ -771,7 +771,7 @@ const STUN_ONLY: IceServer[] = [{ urls: ["stun:stun.cloudflare.com:3478"] }];
  * TURN credentials for them. Past `MAX_TURN_MINTS_PER_MEMBER` it counts nothing and says
  * `minted: false`, or refuses with P0003 `turn_limit_reached` when the viewer must relay.
  * `relay_only` is true only while the viewer has paused location sharing, so someone who pauses to
- * hide where they are does not give their partner their IP address either. The rule and its reason are in docs/calling.md.
+ * hide where they are does not give their partner their IP address either. The rule and its reason are in docs/features/calling.md.
  */
 export const ice_server_access = internalMutation({
   args: { call_id: v.string(), mint: v.boolean() },

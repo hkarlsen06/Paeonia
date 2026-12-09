@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["numpy", "scipy", "soundfile"]
 # ///
-"""Render GameSoundWave1.caf, the sound of the screen wave, and normalize it. See docs/game-audio.md.
+"""Render GameSoundWave1.caf, the sound of the screen wave, and normalize it. See docs/features/sounds.md.
 
 Two layers on macOS's GS SoundFont, timed to `DistortionWaveStyle.widgetDrawingSend`. In front, a
 felt piano chord drawn in backwards through the pull, a beat of silence, the chord struck on the

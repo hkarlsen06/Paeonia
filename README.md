@@ -21,12 +21,16 @@ Long-distance relationship apps often mean well but fail in practice: unreliable
 
 ## Docs
 
-Each doc holds what the code can't say: decisions and their reasons, outside constraints, measurements, and steps that need a person or a device. Agents reach them through the skills in `.agents/skills/`.
+A doc holds what the code can't say: decisions and their reasons, outside constraints, measurements, and steps that need a person or a device. Docs live in `docs/<area>/<subject>.md`, named in lowercase with dashes and without repeating the area. Beside code and assets there are only a `README.md` that says how to work in that folder, an `AGENTS.md`, and a `SOURCES.md` for where outside assets came from. Sources of files the app bundles sit in `docs/` instead, because a Markdown file in the app's folders would ship in the app. `scripts/check-repo-rules.mjs` enforces the layout and checks every link and doc path. Agents reach the docs through the skills in `.agents/skills/`.
 
-- [Implementation map](docs/implementation-map.md): which code a screen's name means.
-- [Calling](docs/calling.md), [view-once](docs/view-once.md), [game audio](docs/game-audio.md) and [`docs/games/`](docs/games/), one doc per game plus the hub artwork: feature decisions.
-- [iOS architecture](docs/ios/architecture.md), [design](docs/ios/design.md), [developer scenarios](docs/ios/developer-scenarios.md), [verification](docs/ios/verification.md) and [the developer's devices](docs/ios/devices.md).
-- [Hosted deployment](backend/docs/hosted-deployment.md), [games and relay](backend/docs/games-and-relay.md) and [the site's contract with the app](docs/marketing-app-contract.md).
-- [Release checklist](docs/release-checklist.md), [App Store Connect](ios/app-store/README.md), [the App Review recording](docs/app-review-recording.md) and [the accessibility release gate](docs/accessibility-report.md).
-- [Privacy and data export](docs/privacy-and-data-export.md), and the GDPR records in [`docs/legal/`](docs/legal/).
-- [`TODO.md`](TODO.md): follow-up work that blocks no release.
+| Area | What it holds |
+|---|---|
+| `docs/features/` | Product decisions that span the app and backend, such as calling, view-once and sounds |
+| `docs/games/` | One doc per game, and the game hub artwork |
+| `docs/ios/` | Where each screen lives in code, and how to build, design, test and verify the app |
+| `docs/backend/` | Deploys, the server, backups and environment variables, and the game and relay seams |
+| `docs/marketing/` | What `paeonia.no` must serve the app |
+| `docs/privacy/` | Privacy decisions behind the data export, and the GDPR records |
+| `docs/release/` | The release checklist, the accessibility gate and the App Review recording |
+
+[`TODO.md`](TODO.md) holds follow-up work that blocks no release.

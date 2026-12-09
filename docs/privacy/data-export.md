@@ -1,4 +1,4 @@
-# Privacy and data export
+# Data export and privacy decisions
 
 "Download my data" (You tab, Privacy and safety) answers the right of access (GDPR Art. 15) and portability (Art. 20) in the app. Correction and deletion remain requests.
 

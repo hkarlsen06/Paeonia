@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["numpy", "scipy", "soundfile"]
 # ///
-"""Render GameSoundArrival1.caf, the score of the paywall arrival, and normalize it. See docs/game-audio.md.
+"""Render GameSoundArrival1.caf, the score of the paywall arrival, and normalize it. See docs/features/sounds.md.
 
 Two halves, two voices, on the same GS instruments and room as `wave-sound.py`. The near half is
 the felt piano and, alone, plays an open fifth. The far half is the celesta and brings the third.

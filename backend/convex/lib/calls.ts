@@ -14,7 +14,7 @@ import { GAME_KINDS } from "./validators";
 
 // A couple's live call. The `calls` row exists only while the call rings or runs, and every way a
 // call ends goes through `endCall`, which deletes the row and leaves the call's row in the couple
-// chat. See docs/calling.md.
+// chat. See docs/features/calling.md.
 
 /** How long a call rings before it ends as missed. */
 export const RING_MS = 45_000;

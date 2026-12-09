@@ -4,7 +4,7 @@ import UIKit
 
 /// Photos of the call, of its stage as the person arranged it (`CallPhotoLayout`). Each moves like a
 /// Live Photo, from just before the shutter to just after it (`CallMotion`).
-/// `docs/calling.md` has the decisions.
+/// `docs/features/calling.md` has the decisions.
 extension CallEngine {
     /// How long the call says a photo was taken, or did not save.
     static let photoNoticeLinger: Duration = .seconds(4)

@@ -20,7 +20,7 @@ import { addDaysToInstant, addMs, nowIso } from "./lib/time";
 
 // "Download my data" (GDPR Art. 15 and 20). What the export holds is decided in one place,
 // lib/dataExportRegistry.ts. This module has the person-facing functions, the paged reads the
-// build action uses (dataExportBuild.ts), and the signed download link. docs/privacy-and-data-export.md
+// build action uses (dataExportBuild.ts), and the signed download link. docs/privacy/data-export.md
 // explains the design.
 
 const PAGE_SIZE = 200;

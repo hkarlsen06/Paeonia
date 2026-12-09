@@ -63,7 +63,7 @@ Show `Paeonia` as a standalone app name with `PaeoniaWordmark`, and with the tag
 
 ## Accessibility
 
-[The accessibility report](../accessibility-report.md) holds the release gate. Every screen follows these rules:
+[The accessibility release gate](../release/accessibility.md) lists what must pass before a release. Every screen follows these rules:
 
 - Support Dynamic Type. Do not put text in fixed-height containers or truncate emotional or legal text. Use `minimumScaleFactor` only on constrained visuals such as widgets and countdowns.
 - Label every control and every piece of relationship state for VoiceOver, and hide decoration. Never rely on color alone.

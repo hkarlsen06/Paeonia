@@ -1,6 +1,6 @@
 # Recorded sound sources
 
-Provenance of the recorded game sounds that came from outside Paeonia. Each file is cut from its author's original at the source interval listed, then normalized under `docs/game-audio.md`. `app-sounds.json` marks them `recorded`. `ios/Scripts/detent-sounds.py` later moved PiccanteBite and PiccanteSniff toward the detent profile, starting from these edits.
+Provenance of the recorded game sounds that came from outside Paeonia. Each file is cut from its author's original at the source interval listed, then normalized under `docs/features/sounds.md`. `ios/Scripts/app-sounds.json` marks them `recorded`. `ios/Scripts/detent-sounds.py` later moved PiccanteBite and PiccanteSniff toward the detent profile, starting from these edits.
 
 Common bite processing: extraction, downmix, resampling, DC removal, second-order 40 Hz high-pass, 2 ms fade-in, 18 ms fade-out and peak normalization to -3 dBFS. No pitch shift, layering, time stretch, reverb or synthetic mouth sound was added to the bites. The rice-cake source already includes its author's mix.
 
@@ -73,7 +73,7 @@ The Wilhelm scream, played when someone bites the chili. The developer asked for
 - License: CC0 1.0 Universal on both pages.
 - Origin: craigsmith digitized the Sunset Editorial effects library from tapes in the USC Cinema archive (https://blog.freesound.org/?p=1515). The scream was recorded for Warner Bros. in 1951. The developer accepted the scream's unclear rights on 2026-11-22.
 - Download: the 128 kbps MP3 preview, https://cdn.freesound.org/previews/813/813308_71257-hq.mp3
-- Edits: resampled to 44.1 kHz; mono; second-order 70 Hz high-pass; 3 ms fade-in and 120 ms fade-out; normalized under the game audio standard. 1.75 seconds.
+- Edits: resampled to 44.1 kHz; mono; second-order 70 Hz high-pass; 3 ms fade-in and 120 ms fade-out; normalized under `docs/features/sounds.md`. 1.75 seconds.
 
 ## GameSoundPiccanteSniff1.caf
 

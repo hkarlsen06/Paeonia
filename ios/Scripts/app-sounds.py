@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make every bundled app sound with earshot from ios/Scripts/app-sounds.json. See docs/game-audio.md.
+"""Make every bundled app sound with earshot from ios/Scripts/app-sounds.json. See docs/features/sounds.md.
 
 Each library in the spec becomes one `earshot make --spec` call, so its sounds share one theme and
 one level. A sound with several layers (`voices`, or a list of designs in `sound`) is rendered once
@@ -154,7 +154,7 @@ def main():
     args = parser.parse_args()
     for tool in ["earshot", "ffmpeg", "ffprobe"]:
         if not shutil.which(tool):
-            parser.error(f"{tool} is required. docs/game-audio.md says how to install earshot")
+            parser.error(f"{tool} is required. docs/features/sounds.md says how to install earshot")
     spec = json.loads(SPEC.read_text())
     libraries = spec["libraries"]
     names = args.library or list(libraries)

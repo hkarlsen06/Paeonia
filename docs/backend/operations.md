@@ -1,4 +1,4 @@
-# Hosted deployment, local backend and breach notice
+# Backend operations
 
 Read this before deploying, editing hosted data, touching `one-s`, changing environment variables or sending a breach notice. The scripts named here explain themselves in their headers.
 
@@ -93,7 +93,7 @@ Set them with `npx convex env set` and never commit values. Most are the `proces
 
 ## Breach notice
 
-When a breach puts people at high risk, GDPR Art. 34 asks that they are told without undue delay. `docs/legal/breach-routine.md` is the routine. Run both commands against `api.paeonia.no`. The functions' comments in `admin.ts` give the limits.
+When a breach puts people at high risk, GDPR Art. 34 asks that they are told without undue delay. `docs/privacy/breach-routine.md` is the routine. Run both commands against `api.paeonia.no`. The functions' comments in `admin.ts` give the limits.
 
 ```sh
 npx convex run admin:operator_send_breach_notice '{"p_notice_id":"2026-11-18-backup","p_title":"About your Paeonia data","p_body":"...","p_title_nb":"Om Paeonia-dataene dine","p_body_nb":"..."}'

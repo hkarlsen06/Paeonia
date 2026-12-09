@@ -388,7 +388,7 @@ const LINE_RULES = [
   {
     files: (path) => /^(marketing\/src|functions)\//.test(path),
     line: /api\.paeonia\.no|convex|CLERK_SECRET/i,
-    message: "reaches the backend or its keys. Backend traffic does not go through the marketing app. See docs/marketing-app-contract.md.",
+    message: "reaches the backend or its keys. Backend traffic does not go through the marketing app. See docs/marketing/app-contract.md.",
   },
   {
     files: isIosSwift,
@@ -467,6 +467,8 @@ const appLanguages = new Set([
   ...allFiles.flatMap((path) => path.startsWith(LOCALIZATION_DIR) ? path.slice(LOCALIZATION_DIR.length).match(/^([^/]+)\.lproj\//)?.slice(1) ?? [] : []),
 ]);
 const vocabularyFile = (language) => `${LOCALIZATION_DIR}${language}.lproj/AppIntentVocabulary.plist`;
+// Docs live in docs/<area>/<subject>.md. Beside code and assets only these names stand.
+const DOC_PLACE = /^docs\/(features|games|ios|backend|marketing|privacy|release)\/(?!\1-)[a-z0-9]+(-[a-z0-9]+)*\.md$|^TODO\.md$|(^|\/)(README|AGENTS|SOURCES)\.md$|^\.agents\/|^backend\/questions\//;
 const docFiles = allFiles.filter((path) => path.endsWith(".md") && !path.startsWith("backend/questions/"));
 const matchedFiles = LINE_RULES.map((rule) => allFiles.filter(rule.files));
 load([...matchedFiles.flat(), ...docFiles, ...DEVELOPER_SCENARIOS, PBXPROJ_FILE, ...[...appLanguages].map(vocabularyFile).filter((path) => fileSet.has(path))]);
@@ -495,6 +497,9 @@ for (const path of allFiles) {
   }
   if (path === "ios/BuildNumber.xcconfig") {
     fail(`${path} is tracked. It is generated at build time, so keep it git-ignored. See scripts/generate-ios-build-number.sh.`);
+  }
+  if (path.endsWith(".md") && !DOC_PLACE.test(path)) {
+    fail(`${path} is outside the docs layout. Move it to docs/<area>/<subject>.md, lowercase with dashes and without repeating the area, or keep only a README.md, AGENTS.md or SOURCES.md beside what it describes (README.md lists the areas; a new area joins DOC_PLACE).`);
   }
 }
 

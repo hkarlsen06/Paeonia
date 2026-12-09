@@ -220,7 +220,7 @@ final class AccessibilityReleaseChecksUITests: XCTestCase {
         }
         // Every finding is attached. Only a hit region fails this test. The contrast audit
         // reports text that measures over 5:1 in the screenshot, so contrast is measured
-        // from the pixels instead (docs/accessibility-report.md).
+        // from the pixels instead (docs/release/accessibility.md).
         try app.performAccessibilityAudit { issue in
             self.attach(
                 "Audit issue",

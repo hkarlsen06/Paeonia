@@ -1,7 +1,7 @@
 import Foundation
 
 /// Sleep mode: the mode both phones share, this phone's own rest, and the log lines an overnight
-/// check reads under the `CallStats` category. `docs/calling.md` has the decisions. Nothing
+/// check reads under the `CallStats` category. `docs/features/calling.md` has the decisions. Nothing
 /// here ends a call. Only the timer does, through `CallMachine`.
 extension CallEngine {
     /// How long the call says that the partner turned sleep mode on or off.

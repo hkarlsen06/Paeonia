@@ -4,7 +4,7 @@ import OSLog
 
 /// Answers Siri when a person asks it to call in Paeonia, such as "Ring Henrik i Paeonia". Siri
 /// knows Paeonia as a calling app from its calls, and without a handler it looked the name up in
-/// Contacts and Maps and placed an ordinary phone call (`docs/calling.md`, "Siri").
+/// Contacts and Maps and placed an ordinary phone call (`docs/features/calling.md`, "Siri").
 ///
 /// A couple has one partner, so every call asked of Paeonia is a call to them, whatever name Siri
 /// heard. The handler places no call. It hands the call to the app as a user activity, and the

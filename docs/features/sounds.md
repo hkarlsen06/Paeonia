@@ -1,4 +1,4 @@
-# Game audio standard
+# Sounds
 
 Every bundled `GameSound` shares one file loudness, measured as a phone speaker plays it, and `CallSound` has a louder one. Playback levels describe an effect's role (`GameSound+Levels.swift`), so a new recording never needs its own volume number. `ios/Scripts/normalize-game-sounds.py` owns the numeric limits.
 

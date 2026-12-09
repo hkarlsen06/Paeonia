@@ -4,7 +4,7 @@ What `marketing/` must serve for the iOS app to work. `paeonia.no` is the public
 
 ## Routes the app depends on
 
-- `/privacy`, `/terms`, `/support` and `/accessibility` are stable URLs the App Store and the app link to. The policy and terms must match shipped behavior. Review `/accessibility` with `docs/accessibility-report.md` before publishing accessibility metadata.
+- `/privacy`, `/terms`, `/support` and `/accessibility` are stable URLs the App Store and the app link to. The policy and terms must match shipped behavior. Review `/accessibility` with `docs/release/accessibility.md` before publishing accessibility metadata.
 - `/join/<code>` is the invite link. The static `/join/` page never reveals invite details, because preview and acceptance belong in the app and backend.
 - `/.well-known/apple-app-site-association` must answer 200 over HTTPS with `application/json` and no redirect. Update it in the same change as any new Universal Link route in the app.
 

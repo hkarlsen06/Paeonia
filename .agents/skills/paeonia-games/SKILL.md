@@ -5,7 +5,7 @@ description: Games tab decisions. Use before any games work, and before adding o
 
 # Paeonia games
 
-This file holds what every game shares. Each game's own decisions are in `docs/games/<game>.md`. Backend seams, presence rooms and the relay are in `backend/docs/games-and-relay.md`. Hub card pictures follow `docs/games/hub-artwork.md`. When a games decision changes, update the file that owns it in the same change.
+This file holds what every game shares. Each game's own decisions are in `docs/games/<game>.md`. Backend seams, presence rooms and the relay are in `docs/backend/games-and-relay.md`. Hub card pictures follow `docs/games/hub-artwork.md`. When a games decision changes, update the file that owns it in the same change.
 
 Agents wrote these decisions, and the developer has not reviewed them. Treat each one as the current default, not a ruling: change it when the experience or the code gives a better reason, and name the change in your reply.
 
@@ -74,8 +74,8 @@ Word lists, topics, openings, dare words and ideas follow these rules. Each game
 
 ## Accessibility
 
-- Shape composition and authored descriptions do not make freehand drawing recognizable to blind players. The gate is in `docs/accessibility-report.md`.
+- Shape composition and authored descriptions do not make freehand drawing recognizable to blind players. The gate is in `docs/release/accessibility.md`.
 
 ## Sounds
 
-Before adding or changing any sound, read `docs/game-audio.md`.
+Before adding or changing any sound, read `docs/features/sounds.md`.

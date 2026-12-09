@@ -47,7 +47,7 @@ extension ThreadChatViewOnceServicing {
     }
 }
 
-// Opening, keeping and the screenshot note of a view-once message (`docs/view-once.md`).
+// Opening, keeping and the screenshot note of a view-once message (`docs/features/view-once.md`).
 // Each waits in the send queue like a delete, and the chat shows it at once, so it works offline.
 extension ThreadChatService {
     func actOnViewOnce(

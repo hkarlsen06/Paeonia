@@ -1,4 +1,4 @@
-# Implementation map
+# Screens in code
 
 The developer names screens the way users see them. Code names often differ. This file maps a user's name to the code entry point. From there, read the code: it is the source of truth for what a screen does. Paths are under `ios/PaeoniaApp/` unless they say otherwise.
 

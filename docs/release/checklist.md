@@ -27,7 +27,7 @@ Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scri
 `ios/app-store/README.md` has the upload workflow.
 
 - [ ] After approval, run `bun ios/Scripts/revoke-review-codes.mjs`. Version 1.0.0 (build 20261207.2259) went to review on 2026-12-07 with both subscriptions, their group, the streak restore and the retention message. App Review information has "Sign-in required" off: reviewers sign in with their own account and a code from the notes.
-- [ ] Mac (Apple silicon) and Apple Vision Pro availability is off. Calls cannot ring in an iPhone app on a Mac, and a Mac with a VoIP token would take each ring and fail ([calling decisions](calling.md#not-built)).
+- [ ] Mac (Apple silicon) and Apple Vision Pro availability is off. Calls cannot ring in an iPhone app on a Mac, and a Mac with a VoIP token would take each ring and fail ([calling decisions](../features/calling.md#not-built)).
 - [ ] paeonia.no points to the App Store just before pressing Release. The home page still says "Launching soon", its buttons link to a launch email, and its first FAQ answer says Paeonia launches soon (`hero`, `contact`, `faq.description` and the first of `faq.items` in `marketing/src/lib/i18n/dictionaries/marketing.*.ts`). The listing's marketing URL opens that page, which is why 1.0.0 is on Manual Release: an automatic release would send people to a waitlist. Switch the buttons to `https://apps.apple.com/us/app/paeonia/id6779833892`, rewrite that FAQ answer, deploy the site, then release.
 
 ## TestFlight
@@ -41,10 +41,10 @@ There is no external beta. Internal TestFlight builds go straight to App Review 
 The developer decided on 2026-11-19, 2026-11-27 and 2026-11-29 not to run these device checks before the MVP release. They stay listed so nobody mistakes them for passed.
 
 - Sign in with Apple with Hide My Email. Apple offers it only on an Apple ID's first sign-in to the app. Nothing in the app reads the email address.
-- Small iPhone layout pass at 375 points wide. The closed iPhone Duo passed at Large and AX5 ([accessibility report](accessibility-report.md#november-2026-checks)).
-- Video call on a real iPhone Duo, unfolded and closed, upright and on its side ([calling decisions](calling.md#open-questions)).
+- Small iPhone layout pass at 375 points wide. The closed iPhone Duo passed at Large and AX5 ([accessibility gate](accessibility.md#november-2026-checks)).
+- Video call on a real iPhone Duo, unfolded and closed, upright and on its side ([calling decisions](../features/calling.md#open-questions)).
 - Minimum supported iOS version pass.
-- The device release gate in [the accessibility report](accessibility-report.md), including real VoiceOver and Voice Control journeys.
+- The device release gate in [the accessibility gate](accessibility.md), including real VoiceOver and Voice Control journeys.
 - Daily answer composer camera on a device, including refusing camera access once.
 - Partner location while closed: moving about 1 km, and the end of a 1-hour pause, reaching the partner without opening the app. The developer moved around with location on and saw it update.
 - "Download my data" that splits into several zip files (every 96 MB). A one-zip download worked end to end on 2026-11-17.
