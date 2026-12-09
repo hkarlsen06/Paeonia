@@ -662,6 +662,8 @@ extension CallMediaSession {
         if isFromNewConnection(sdp) {
             replaceConnection()
         }
+        // An older offer can come late through the caller's socket from before it reconnected.
+        guard peerConnection.remoteDescription == nil || number >= offerNumber else { return }
         let ufrag = peerConnection.remoteDescription.flatMap { CallSDP.ufrag(in: $0.sdp) }
         let keepsPath = ufrag != nil && ufrag == CallSDP.ufrag(in: sdp)
         let offer = LKRTCSessionDescription(type: .offer, sdp: sdp)

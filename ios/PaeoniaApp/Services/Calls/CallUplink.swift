@@ -143,8 +143,9 @@ nonisolated struct CallUplink: Sendable {
         case .paused:
             stepPausedVideo(sample)
         // A sample in which the main video sent nothing, such as while its camera starts, the new offer travels or a
-        // shared screen stays still, says nothing of the upload, so a still screen's trial waits until it moves. A trial passes on what the main video got out as well as on the estimate,
-        // which WebRTC left out of a whole trial on the probe while the main video sent over 300 kbps of new video.
+        // shared screen stays still, says nothing of the upload, so a still screen's trial waits until it moves. A
+        // trial passes on what the main video got out as well as on the estimate, which WebRTC left out of a whole
+        // trial on the probe while the main video sent over 300 kbps of new video.
         case .trying:
             sawQueue = sawQueue || isQueued(sample)
             guard grew(main) else { return }

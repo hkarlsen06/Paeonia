@@ -114,10 +114,13 @@ extension CallMediaSession {
         return withRED
     }
 
-    /// The answering phone's sections, or the caller's RED while this voice is lean, differ from `sendPlan`.
+    /// The answering phone's sections differ from `sendPlan`, or the caller's RED from what the voices allow: none
+    /// while this voice is lean, and RED while neither phone's can be, as a caller whose upload is fine never leans.
     var needsOffer: Bool {
-        let offerListsRED = peerConnection.remoteDescription.map { CallSDP.listsRED($0.sdp) } ?? false
-        return sectionsDifferFromPlan() || (sendPlan.isAudioLean && offerListsRED)
+        guard let offer = peerConnection.remoteDescription else { return sectionsDifferFromPlan() }
+        let listsRED = CallSDP.listsRED(offer.sdp)
+        let wantsRED = !sendPlan.isAudioLean && !partnerUploadIsWeak
+        return sectionsDifferFromPlan() || (sendPlan.isAudioLean && listsRED) || (wantsRED && !listsRED)
     }
 
     /// Whether a video section sends or not other than `sendPlan` says, by the newest offer and answer.
