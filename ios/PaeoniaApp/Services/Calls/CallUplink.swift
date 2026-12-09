@@ -112,7 +112,7 @@ nonisolated struct CallUplink: Sendable {
             (self.passedAt, backoff) = (nil, Self.firstBackoffSeconds)
         }
         if sendsVideo != self.sendsVideo {
-            self.sendsVideo = sendsVideo
+            (self.sendsVideo, passedAt) = (sendsVideo, nil)
             // A trial of the other kind says nothing, and a weak upload stays weak until a trial of this kind.
             enter(phase == .open ? .open : .paused, at: sample.seconds)
         }

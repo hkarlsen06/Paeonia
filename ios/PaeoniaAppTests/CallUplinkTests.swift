@@ -149,6 +149,20 @@ struct CallUplinkTests {
         #expect(feed.plan == Self.paused, "the queue drained long before")
     }
 
+    @Test func videoThatPausesSoonAfterItsTrialWaitsLongerForTheNext() {
+        var feed = Feed()
+        feed.weaken()
+        feed.add(estimate: 40_000, times: 5)
+        feed.add(estimate: 400_000, times: CallUplink.trialSamples)
+        #expect(feed.plan == .full)
+        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples)
+        #expect(feed.plan == Self.paused)
+        feed.add(estimate: 40_000, times: 9)
+        #expect(feed.plan == Self.paused, "the video lasted 4 s")
+        feed.add(estimate: 40_000)
+        #expect(feed.plan == Self.mainOnly)
+    }
+
     @Test func aTrialWaitsForAStillMainVideoToSend() {
         var feed = Feed()
         feed.weaken()
