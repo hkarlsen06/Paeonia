@@ -192,8 +192,8 @@
       let sparkle = [CGPoint(x: 248, y: 70), CGPoint(x: 262, y: 56), CGPoint(x: 276, y: 70), CGPoint(x: 262, y: 84),
                      CGPoint(x: 248, y: 70)]
       return PKDrawing(strokes: [
-        stroke(left, color: .paeoniaAccentPrimary, startsAt: base),
-        stroke(right, color: .paeoniaAccentPrimary, startsAt: base.addingTimeInterval(2.6)),
+        stroke(left, color: .paeoniaInkPetal, startsAt: base),
+        stroke(right, color: .paeoniaInkPetal, startsAt: base.addingTimeInterval(2.6)),
         stroke(sparkle, color: .paeoniaInkGold, startsAt: base.addingTimeInterval(5)),
       ])
     }

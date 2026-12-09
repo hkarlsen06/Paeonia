@@ -10,7 +10,7 @@ struct PaeoniaGlowBackground: View {
             Color.paeoniaBackgroundPrimary
 
             RadialGradient(
-                colors: [.paeoniaAccentPrimary.opacity(0.16), .clear],
+                colors: [PaeoniaPalette.petalLight.paeoniaShade(.subtle), .clear],
                 center: .top,
                 startRadius: 0,
                 endRadius: 380

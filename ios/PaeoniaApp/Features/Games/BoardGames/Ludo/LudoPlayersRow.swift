@@ -174,7 +174,7 @@ private extension View {
             ? color.mix(with: .paeoniaBackgroundSecondary, by: 0.45)
             : .paeoniaBackgroundSecondary
         return background(
-            tint.opacity(0.8),
+            tint.paeoniaShade(.dense),
             in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
         )
     }

@@ -362,7 +362,7 @@ private struct GameChatPeekStrip: View {
                     PaeoniaCoupleAvatar(
                         mediaAssetID: context.participants.partnerProfilePhotoAssetID,
                         name: context.participants.partnerName,
-                        tint: .paeoniaPartnerTwo,
+                        tint: .paeoniaPartner,
                         size: 28,
                         isCurrentUser: false
                     )

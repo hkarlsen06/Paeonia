@@ -209,7 +209,7 @@ struct PairingCelebrationView: View {
                 avatarRadius: metrics.avatarDiameter / 2
             )
             .stroke(
-                .paeoniaAccentPrimary.opacity(0.6),
+                PaeoniaPalette.petalLight.paeoniaShade(.strong),
                 lineWidth: metrics.connectorLineThickness
             )
             .opacity(timeline.surroundingsShown ? 1 : 0)
@@ -217,11 +217,11 @@ struct PairingCelebrationView: View {
 
             PairingCelebrationAvatar(
                 name: partnerName,
-                tint: .paeoniaPartnerTwo,
+                tint: .paeoniaPartner,
                 image: partnerPhoto.image
             )
             .scaleEffect(timeline.partnerScale)
-            .shadow(color: .paeoniaPartnerTwo.opacity(0.55), radius: timeline.partnerGlow)
+            .shadow(color: Color.paeoniaPartner.paeoniaShade(.strong), radius: timeline.partnerGlow)
             .opacity(timeline.partnerOpacity)
             .position(timeline.partnerLanded ? slotTarget : heartCenter)
             .accessibilityHidden(true)

@@ -21,7 +21,7 @@ struct DotsAndBoxesBoxLayer: View {
         let owner: BoardPlayer
     }
 
-    private static let openOpacity = 0.45
+    private static let openShade = PaeoniaShade.medium
 
     private var closedBoxes: [ClosedBox] {
         board.boxes.indices.compactMap { box in
@@ -34,7 +34,7 @@ struct DotsAndBoxesBoxLayer: View {
             ForEach(0..<DotsAndBoxesBoard.boxTotal, id: \.self) { box in
                 let rect = geometry.boxRect(box).insetBy(dx: geometry.pieceGap, dy: geometry.pieceGap)
                 RoundedRectangle(cornerRadius: geometry.pieceCornerRadius, style: .continuous)
-                    .fill(.paeoniaSurfaceSecondary.opacity(Self.openOpacity))
+                    .fill(.paeoniaSurfaceSecondary.paeoniaShade(Self.openShade))
                     .frame(width: rect.width, height: rect.height)
                     .position(x: rect.midX, y: rect.midY)
             }

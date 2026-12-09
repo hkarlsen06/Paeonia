@@ -28,7 +28,8 @@ private struct DrawAndGuessHubScene: View, Animatable {
     private static let tileSpacing: CGFloat = 10
     private static let tilesPerRow = 3
     private static let tileColors: [Color] = [
-        .paeoniaAccentPrimary, .paeoniaInkGold, .paeoniaInkLavender, .paeoniaInkBlue, .paeoniaAccentSecondary,
+        PaeoniaPalette.petalLight, PaeoniaPalette.gold, PaeoniaPalette.lavender, PaeoniaPalette.blue,
+        PaeoniaPalette.pink,
     ]
     private static let tileTilts: [Double] = [-8, 5, -3, 7, -6, 4]
 
@@ -68,7 +69,7 @@ private struct DrawAndGuessHubScene: View, Animatable {
                     .font(.system(size: Self.tileSize * 0.5, weight: .heavy, design: .rounded))
                     .foregroundStyle(.paeoniaTextInverse)
             }
-            .shadow(color: .paeoniaBackgroundSecondary.opacity(0.5), radius: 10, y: 7)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 10, y: 7)
             .rotationEffect(.degrees(Self.tileTilts[index % Self.tileTilts.count]))
             .offset(y: index.isMultiple(of: 2) ? -5 : 5)
             .scaleEffect(max(0, pop))

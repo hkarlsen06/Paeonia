@@ -99,7 +99,7 @@ struct ThoughtBubble<Content: View>: View {
         }
         // Lifts the bubble off the avatar and the background behind it.
         .compositingGroup()
-        .shadow(color: .black.opacity(ThoughtBubbleMetrics.shadowOpacity), radius: PaeoniaSpacing.space4 * scale)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: PaeoniaSpacing.space4 * scale)
     }
 }
 
@@ -109,7 +109,6 @@ nonisolated enum ThoughtBubbleMetrics {
     static let compactDotSize: CGFloat = 9
     /// The smaller dot compared to the bigger one, as in the Instagram note bubble.
     static let smallDotRatio: CGFloat = 0.55
-    static let shadowOpacity: Double = 0.3
 }
 
 extension View {

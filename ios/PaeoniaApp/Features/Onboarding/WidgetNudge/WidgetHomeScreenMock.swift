@@ -87,16 +87,16 @@ struct WidgetHomeScreenMock: View {
         .background(wallpaper)
         .clipShape(shape)
         .overlay {
-            shape.strokeBorder(.paeoniaTextPrimary.opacity(0.22), lineWidth: max(2, metrics.width * 0.014))
+            shape.strokeBorder(.paeoniaTextPrimary.paeoniaShade(.soft), lineWidth: max(2, metrics.width * 0.014))
         }
-        .shadow(color: .black.opacity(0.3), radius: 18, y: 10)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 18, y: 10)
     }
 
     private var wallpaper: some View {
         LinearGradient(
             colors: [
-                .paeoniaAccentSecondary.opacity(0.9),
-                Color.paeoniaInkLavender.opacity(0.75),
+                PaeoniaPalette.pink.paeoniaShade(.dense),
+                PaeoniaPalette.lavender.paeoniaShade(.dense),
                 .paeoniaBackgroundElevated
             ],
             startPoint: .topLeading,
@@ -191,9 +191,9 @@ struct WidgetHomeScreenMock: View {
 
             Image(systemName: "arrow.clockwise")
                 .font(.system(size: side * 0.036, weight: .semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(PaeoniaPalette.petalLight)
                 .frame(width: side * 0.088, height: side * 0.088)
-                .background(Color.paeoniaAccentPrimary.opacity(0.18), in: Circle())
+                .background(PaeoniaPalette.petalLight.paeoniaShade(.subtle), in: Circle())
                 .accessibilityHidden(true)
         }
     }
@@ -203,7 +203,7 @@ struct WidgetHomeScreenMock: View {
             .font(.system(size: side * 0.06, weight: .bold))
             .foregroundStyle(.paeoniaTextInverse)
             .frame(width: side * 0.14, height: side * 0.14)
-            .background(.paeoniaAccentPrimary, in: Circle())
+            .background(PaeoniaPalette.petalLight, in: Circle())
             .accessibilityHidden(true)
             .offset(x: side * 0.04, y: -side * 0.04)
     }

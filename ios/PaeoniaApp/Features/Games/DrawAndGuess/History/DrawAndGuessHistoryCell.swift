@@ -74,7 +74,7 @@ struct DrawAndGuessHistoryCell: View {
                     badge {
                         Image(systemName: "star.fill")
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(.paeoniaAccentPrimary)
+                            .foregroundStyle(.paeoniaCelebration)
                             .accessibilityHidden(true)
                     }
                     .transition(.opacity)
@@ -111,7 +111,7 @@ struct DrawAndGuessHistoryCell: View {
         content()
             .padding(PaeoniaSpacing.space4)
             .frame(minWidth: 24, minHeight: 24)
-            .background(.paeoniaBackgroundSecondary.opacity(0.85), in: Circle())
+            .background(.paeoniaBackgroundSecondary.paeoniaShade(.dense), in: Circle())
             .padding(PaeoniaSpacing.space8)
             .accessibilityHidden(true)
     }

@@ -16,7 +16,7 @@ struct LocationPauseMenu: View {
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(.paeoniaAccentPrimary)
                 .frame(width: Self.size, height: Self.size)
-                .background(Color.paeoniaBackgroundSecondary.opacity(0.9), in: Circle())
+                .background(Color.paeoniaBackgroundSecondary.paeoniaShade(.dense), in: Circle())
         }
         .accessibilityLabel(Text(.settingsLocationPauseButton))
         .padding(PaeoniaSpacing.space12)

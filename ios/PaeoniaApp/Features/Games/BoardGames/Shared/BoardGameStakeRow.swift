@@ -143,11 +143,18 @@ struct BoardGameStakeRow: View {
     private var counter: some View {
         let length = BoardGameStake.length(of: draft)
         let limit = BoardGameStake.maxCharacters
-        return Text(.boardGamesStakeCount(length, limit))
-            .font(PaeoniaTypography.caption)
-            .monospacedDigit()
-            .foregroundStyle(didOverflow ? .paeoniaErrorText : .paeoniaTextTertiary)
-            .accessibilityLabel(Text(.boardGamesStakeCountA11Y(length, limit)))
+        return HStack(spacing: PaeoniaSpacing.space4) {
+            if didOverflow {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .accessibilityHidden(true)
+            }
+            Text(.boardGamesStakeCount(length, limit))
+                .monospacedDigit()
+        }
+        .font(PaeoniaTypography.caption)
+        .foregroundStyle(didOverflow ? .paeoniaErrorText : .paeoniaTextTertiary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(.boardGamesStakeCountA11Y(length, limit)))
     }
 
     private var hint: some View {

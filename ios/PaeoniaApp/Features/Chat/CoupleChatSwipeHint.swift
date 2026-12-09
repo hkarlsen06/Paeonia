@@ -28,7 +28,7 @@ struct CoupleChatSwipeHint: View {
                     ForEach(0..<Self.arrows, id: \.self) { index in
                         Image(systemName: "chevron.left")
                             .font(.title3.weight(.bold))
-                            .foregroundStyle(.paeoniaAccentPrimary)
+                            .foregroundStyle(.paeoniaOrnament)
                             .accessibilityHidden(true)
                             // The arrow beside the edge lights first.
                             .opacity(opacity(ofArrowFromEdge: Self.arrows - 1 - index, at: context.date))

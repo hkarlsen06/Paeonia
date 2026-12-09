@@ -283,7 +283,7 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
         if player.isFastForwarding {
             Image(systemName: "forward.fill")
                 .font(.title3)
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaTextSecondary)
                 .padding(PaeoniaSpacing.space12)
                 .transition(.opacity)
                 .allowsHitTesting(false)

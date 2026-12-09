@@ -41,7 +41,7 @@ struct PaeoniaPointRow: View {
         HStack(alignment: .top, spacing: PaeoniaSpacing.space16) {
             Image(systemName: point.symbol)
                 .font(.system(size: iconSize, weight: .semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
                 .frame(width: iconColumn)
                 .accessibilityHidden(true)
 
@@ -71,9 +71,9 @@ struct PaeoniaSymbolBadge: View {
     var body: some View {
         Image(systemName: systemName)
             .font(.system(size: iconSize, weight: .semibold))
-            .foregroundStyle(.paeoniaAccentPrimary)
+            .foregroundStyle(.paeoniaOrnament)
             .frame(width: badgeSize, height: badgeSize)
-            .background(.paeoniaAccentPrimary.opacity(0.14), in: .circle)
+            .background(.paeoniaOrnament.paeoniaShade(.subtle), in: .circle)
             .accessibilityHidden(true)
     }
 }

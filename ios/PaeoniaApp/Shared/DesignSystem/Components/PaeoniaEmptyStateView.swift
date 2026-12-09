@@ -78,7 +78,7 @@ struct PaeoniaEmptyStateView<Action: View>: View {
         } else if let systemImage {
             Image(systemName: systemImage)
                 .font(.system(size: iconSize, weight: .semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
                 .accessibilityHidden(true)
         }
     }

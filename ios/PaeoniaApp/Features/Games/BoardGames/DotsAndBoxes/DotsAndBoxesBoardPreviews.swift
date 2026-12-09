@@ -29,9 +29,9 @@ private enum DotsAndBoxesPreviewData {
         return UIGraphicsImageRenderer(size: size).image { context in
             let cgContext = context.cgContext
             let colors = [
-                UIColor.paeoniaInkGold.cgColor,
-                UIColor.paeoniaAccentSecondary.cgColor,
-                UIColor.paeoniaInkLavender.cgColor
+                UIColor(PaeoniaPalette.gold).cgColor,
+                UIColor(PaeoniaPalette.pink).cgColor,
+                UIColor(PaeoniaPalette.lavender).cgColor
             ] as CFArray
             let space = CGColorSpaceCreateDeviceRGB()
             if let gradient = CGGradient(colorsSpace: space, colors: colors, locations: [0, 0.5, 1]) {
@@ -42,9 +42,9 @@ private enum DotsAndBoxesPreviewData {
                     options: []
                 )
             }
-            UIColor.paeoniaInkBlue.setFill()
+            UIColor(PaeoniaPalette.blue).setFill()
             cgContext.fillEllipse(in: CGRect(x: 210, y: 90, width: 230, height: 230))
-            UIColor.paeoniaWidgetDrawing.withAlphaComponent(0.9).setFill()
+            UIColor(PaeoniaPalette.blush.paeoniaShade(.dense)).setFill()
             cgContext.fillEllipse(in: CGRect(x: 430, y: 300, width: 200, height: 200))
         }
     }

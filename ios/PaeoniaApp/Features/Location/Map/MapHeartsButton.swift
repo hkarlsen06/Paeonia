@@ -53,13 +53,13 @@ struct MapHeartsButton: View {
             PaeoniaProfilePhotoAvatar(
                 mediaAssetID: currentProfilePhotoAssetID,
                 name: currentName,
-                tint: .paeoniaPartnerOne,
+                tint: .paeoniaMe,
                 size: Self.avatarDiameter
             )
             PaeoniaProfilePhotoAvatar(
                 mediaAssetID: partnerProfilePhotoAssetID,
                 name: partnerName,
-                tint: .paeoniaPartnerTwo,
+                tint: .paeoniaPartner,
                 size: Self.avatarDiameter
             )
         }
@@ -98,7 +98,7 @@ struct GlossyHeart: View {
             .resizable()
             .scaledToFit()
             .frame(width: width)
-            .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 4, y: 2)
             .keyframeAnimator(initialValue: Squish(), trigger: reduceMotion ? 0 : tapCount) {
                 [reduceMotion] view, squish in
                 view.scaleEffect(x: reduceMotion ? 1 : squish.x, y: reduceMotion ? 1 : squish.y)
@@ -141,6 +141,6 @@ struct HeartsIncomingLine: View {
                 .accessibilityHidden(true)
         }
         .font(PaeoniaTypography.caption.weight(.semibold))
-        .foregroundStyle(.paeoniaAccentPrimary)
+        .foregroundStyle(.paeoniaOrnament)
     }
 }

@@ -43,7 +43,7 @@ struct WidgetDrawingCanvasHeader: View {
                 Image(systemName: "sparkles")
             }
             .font(PaeoniaTypography.caption.weight(.semibold))
-            .foregroundStyle(.paeoniaAccentPrimary)
+            .foregroundStyle(.paeoniaPartnerText)
         } else if let presence = livePresenceText {
             Label {
                 Text(verbatim: presence)
@@ -51,7 +51,7 @@ struct WidgetDrawingCanvasHeader: View {
                 Image(systemName: viewModel.live?.partnerActivity == .drawing ? "hand.draw" : "eye")
             }
             .font(PaeoniaTypography.caption.weight(.semibold))
-            .foregroundStyle(.paeoniaAccentPrimary)
+            .foregroundStyle(.paeoniaPartnerText)
         } else {
             HStack(spacing: PaeoniaSpacing.space8) {
                 Text(verbatim: viewModel.isShowingSavedAttribution ? (viewModel.savedDrawingAuthorName ?? " ") : " ")

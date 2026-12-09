@@ -52,7 +52,7 @@ struct UltimateTicTacToeSparkView: View {
             let size = radius * (1 - share)
             context.fill(
                 Path(ellipseIn: CGRect(x: point.x - size, y: point.y - size, width: size * 2, height: size * 2)),
-                with: .color(color.opacity(0.55 * (1 - share) * fade))
+                with: .color(color.paeoniaShade(.strong).opacity((1 - share) * fade))
             )
         }
 
@@ -62,7 +62,7 @@ struct UltimateTicTacToeSparkView: View {
             let halo = radius * 2.4
             layer.fill(
                 Path(ellipseIn: CGRect(x: center.x - halo, y: center.y - halo, width: halo * 2, height: halo * 2)),
-                with: .color(color.opacity(0.6 * fade))
+                with: .color(color.paeoniaShade(.strong).opacity(fade))
             )
         }
         context.fill(
@@ -72,7 +72,7 @@ struct UltimateTicTacToeSparkView: View {
         let core = radius * 0.45
         context.fill(
             Path(ellipseIn: CGRect(x: center.x - core, y: center.y - core, width: core * 2, height: core * 2)),
-            with: .color(.white.opacity(0.9 * fade))
+            with: .color(Color.white.paeoniaShade(.dense).opacity(fade))
         )
     }
 

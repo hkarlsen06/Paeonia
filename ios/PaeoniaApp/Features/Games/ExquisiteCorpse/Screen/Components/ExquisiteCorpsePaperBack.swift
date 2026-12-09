@@ -13,7 +13,7 @@ struct ExquisiteCorpsePaperBack: View {
         )
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(.paeoniaTextPrimary.opacity(0.22))
+                .fill(.paeoniaTextPrimary.paeoniaShade(.soft))
                 .frame(height: PaeoniaRadius.strokeDefault)
         }
         .accessibilityHidden(true)

@@ -12,7 +12,7 @@ struct StoryChainAvatar: View {
         PaeoniaProfilePhotoAvatar(
             mediaAssetID: mediaAssetID,
             name: name,
-            tint: isMe ? .paeoniaPartnerOne : .paeoniaPartnerTwo,
+            tint: isMe ? .paeoniaMe : .paeoniaPartner,
             size: size
         )
     }

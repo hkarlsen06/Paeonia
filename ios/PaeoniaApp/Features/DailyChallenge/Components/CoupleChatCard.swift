@@ -67,8 +67,8 @@ struct CoupleChatCard: View {
     private var background: some ShapeStyle {
         LinearGradient(
             colors: [
-                Color.paeoniaSurfaceSecondary.mix(with: .paeoniaPartnerOne, by: 0.38),
-                Color.paeoniaSurfaceSecondary.mix(with: .paeoniaPartnerTwo, by: 0.30),
+                Color.paeoniaSurfaceSecondary.mix(with: .paeoniaMe, by: 0.38),
+                Color.paeoniaSurfaceSecondary.mix(with: .paeoniaPartner, by: 0.30),
             ],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
@@ -81,14 +81,14 @@ struct CoupleChatCard: View {
             PaeoniaCoupleAvatar(
                 mediaAssetID: participants.currentProfilePhotoAssetID,
                 name: participants.currentDisplayName ?? String(localized: .chatsCoupleChatYou),
-                tint: .paeoniaPartnerOne,
+                tint: .paeoniaMe,
                 size: avatarSize,
                 isCurrentUser: true
             )
             PaeoniaCoupleAvatar(
                 mediaAssetID: participants.partnerProfilePhotoAssetID,
                 name: participants.partnerName,
-                tint: .paeoniaPartnerTwo,
+                tint: .paeoniaPartner,
                 size: avatarSize,
                 isCurrentUser: false
             )
@@ -105,7 +105,7 @@ struct CoupleChatCard: View {
             .font(.system(size: avatarSize * 0.26, weight: .bold))
             .foregroundStyle(.white)
             .frame(width: avatarSize * 0.44, height: avatarSize * 0.44)
-            .background(Circle().fill(Color.paeoniaAccentPrimary))
+            .background(Circle().fill(PaeoniaPalette.petalLight))
             .overlay(Circle().strokeBorder(Color.paeoniaSurfaceSecondary, lineWidth: 2))
             .offset(y: avatarSize * 0.22)
             .accessibilityHidden(true)

@@ -141,7 +141,7 @@ struct PrivacySafetyView: View {
                         title: .privacySafetyReportTitle(partnerName),
                         message: .privacySafetyReportDescription(partnerName),
                         systemImage: "exclamationmark.shield",
-                        iconTint: .paeoniaError
+                        iconTint: .paeoniaDestructive
                     )
                 }
                 .buttonStyle(.plain)

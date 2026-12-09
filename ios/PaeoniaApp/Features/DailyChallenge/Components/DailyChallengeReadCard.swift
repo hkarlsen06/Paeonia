@@ -270,7 +270,7 @@ struct DailyChallengeReadCard: View {
             Image(systemName: "checkmark.circle.fill")
         }
         .font(PaeoniaTypography.caption.weight(.semibold))
-        .foregroundStyle(.paeoniaAccentPrimary)
+        .foregroundStyle(.paeoniaSuccess)
     }
 
     /// The avatars and the whole status sentence on their own lines, for the largest text
@@ -372,14 +372,14 @@ private struct DailyAnswerersView: View {
             avatar(
                 photo: participants.currentProfilePhotoAssetID,
                 name: participants.currentDisplayName ?? String(localized: .dailyChallengeChoiceYou),
-                tint: .paeoniaPartnerOne,
+                tint: .paeoniaMe,
                 isCurrentUser: true,
                 answered: question.hasOwnAnswer || hasPendingOwnAnswer
             )
             avatar(
                 photo: participants.partnerProfilePhotoAssetID,
                 name: participants.partnerName,
-                tint: .paeoniaPartnerTwo,
+                tint: .paeoniaPartner,
                 isCurrentUser: false,
                 answered: question.hasPartnerAnswer
             )

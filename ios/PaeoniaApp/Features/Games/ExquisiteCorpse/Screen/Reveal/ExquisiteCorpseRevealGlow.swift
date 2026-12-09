@@ -19,7 +19,7 @@ struct ExquisiteCorpseRevealGlow: View {
 
     var body: some View {
         RadialGradient(
-            colors: [.paeoniaAccentPrimary, .clear],
+            colors: [PaeoniaPalette.petalLight, .clear],
             center: .center,
             startRadius: fitSide * 0.35,
             endRadius: reach

@@ -107,7 +107,7 @@ struct PaywallBottomCTAView: View {
         LinearGradient(
             stops: [
                 .init(color: Color.paeoniaBackgroundPrimary.opacity(0), location: 0),
-                .init(color: Color.paeoniaBackgroundPrimary.opacity(0.96), location: 0.16),
+                .init(color: Color.paeoniaBackgroundPrimary.paeoniaShade(.dense), location: 0.16),
                 .init(color: Color.paeoniaBackgroundPrimary, location: 0.3),
             ],
             startPoint: .top,

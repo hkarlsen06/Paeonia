@@ -38,12 +38,15 @@ struct MailUnfoldingPaper: ViewModifier, Animatable {
                 Image(systemName: "heart.fill")
                     .resizable()
                     .scaledToFit()
-                    .foregroundStyle(.paeoniaAccentSecondary)
+                    .foregroundStyle(PaeoniaPalette.pink)
                     .frame(width: from.width * 0.17)
                     .padding(.top, from.height * 0.16)
                     .opacity(max(0, 1 - progress * 3))
             }
-            .shadow(color: .black.opacity(0.18 * (1 - progress)), radius: from.width * 0.03, y: from.width * 0.015)
+            .shadow(
+                color: .paeoniaShadow.paeoniaShade(.subtle).opacity(1 - progress),
+                radius: from.width * 0.03, y: from.width * 0.015
+            )
             .frame(width: rect.width, height: rect.height)
             .offset(x: rect.minX, y: rect.minY)
             .allowsHitTesting(false)

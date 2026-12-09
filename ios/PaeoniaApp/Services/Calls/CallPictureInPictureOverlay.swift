@@ -161,7 +161,7 @@ struct CallPictureInPictureOverlay: View, Equatable {
 
     private func photo(size: CGFloat) -> some View {
         VStack(spacing: size * 0.14) {
-            PaeoniaProfilePhotoAvatar(mediaAssetID: assetID, name: name, tint: .paeoniaPartnerTwo, size: size)
+            PaeoniaProfilePhotoAvatar(mediaAssetID: assetID, name: name, tint: .paeoniaPartner, size: size)
                 .grayscale(presence.isAway ? 1 : 0)
                 .opacity(presence.isAway ? 0.6 : 1)
             if let caption {
@@ -184,9 +184,9 @@ struct CallPictureInPictureOverlay: View, Equatable {
     private var background: some View {
         LinearGradient(
             colors: [
-                Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartnerTwo, by: 0.34),
+                Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartner, by: 0.34),
                 Color.paeoniaBackgroundPrimary,
-                Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartnerOne, by: 0.26),
+                Color.paeoniaBackgroundPrimary.mix(with: .paeoniaMe, by: 0.26),
             ],
             startPoint: .top,
             endPoint: .bottom

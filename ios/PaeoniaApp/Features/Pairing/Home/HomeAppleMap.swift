@@ -52,7 +52,7 @@ struct HomeAppleMap: View {
         Representable(camera: camera, margins: margins)
             // Like the map card's snapshot: MapKit has no tintable style.
             .grayscale(1)
-            .colorMultiply(.paeoniaAccentPrimary)
+            .colorMultiply(PaeoniaPalette.petalLight)
     }
 
     private struct Representable: UIViewRepresentable {

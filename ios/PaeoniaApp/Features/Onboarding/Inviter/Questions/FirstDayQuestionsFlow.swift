@@ -180,7 +180,7 @@ private struct FirstDayQuestionsFinish: View {
 
             Image(systemName: "text.bubble.fill")
                 .font(.system(size: iconSize, weight: .semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
                 .symbolEffect(.bounce, value: hasLanded)
                 .background {
                     if hasLanded {

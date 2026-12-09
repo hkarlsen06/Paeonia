@@ -14,6 +14,10 @@ struct PickMatchCard: View {
 
     private let avatarSize: CGFloat = 44
 
+    private var shadowColor: Color {
+        isSamePick ? PaeoniaPalette.petalLight.paeoniaShade(.soft) : .paeoniaShadow.paeoniaShade(.soft)
+    }
+
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
         Group {
@@ -30,18 +34,23 @@ struct PickMatchCard: View {
                 .fill(
                     LinearGradient(
                         stops: [
-                            .init(color: .paeoniaAccentPrimary.opacity(isSamePick ? 0.34 : 0.14), location: 0),
+                            .init(
+                                color: PaeoniaPalette.petalLight.paeoniaShade(isSamePick ? .medium : .subtle),
+                                location: 0
+                            ),
                             .init(color: .paeoniaSurfacePrimary, location: 0.7),
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
-                .shadow(color: isSamePick ? .paeoniaAccentPrimary.opacity(0.3) : .black.opacity(0.22), radius: 14, y: 6)
+                .shadow(color: shadowColor, radius: 14, y: 6)
         }
         .overlay {
             shape.strokeBorder(
-                isSamePick ? Color.paeoniaAccentPrimary.opacity(0.6) : Color.paeoniaTextPrimary.opacity(0.1),
+                isSamePick
+                    ? PaeoniaPalette.petalLight.paeoniaShade(.strong)
+                    : Color.paeoniaTextPrimary.paeoniaShade(.faint),
                 lineWidth: isSamePick ? PaeoniaRadius.strokeEmphasis : PaeoniaRadius.strokeHairline
             )
         }
@@ -56,7 +65,7 @@ struct PickMatchCard: View {
             VStack(spacing: PaeoniaSpacing.space4) {
                 Text(.dailyChallengeMatchBothPickedHeading)
                     .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaOrnament)
                 Text(verbatim: yours)
                     .font(PaeoniaTypography.collectionHeroTitle)
                     .foregroundStyle(.paeoniaTextPrimary)
@@ -70,7 +79,7 @@ struct PickMatchCard: View {
         HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
             side(yourAvatar, name: Text(.dailyChallengeMatchYouLabel), option: yours)
             Rectangle()
-                .fill(Color.paeoniaTextPrimary.opacity(0.12))
+                .fill(Color.paeoniaTextPrimary.paeoniaShade(.subtle))
                 .frame(width: PaeoniaRadius.strokeHairline)
             side(partnerAvatar, name: Text(verbatim: participants.partnerName), option: theirs)
         }
@@ -98,7 +107,7 @@ struct PickMatchCard: View {
         PaeoniaCoupleAvatar(
             mediaAssetID: participants.currentProfilePhotoAssetID,
             name: participants.currentDisplayName ?? String(localized: .dailyChallengeMatchYouLabel),
-            tint: .paeoniaPartnerOne,
+            tint: .paeoniaMe,
             size: avatarSize,
             isCurrentUser: true
         )
@@ -108,7 +117,7 @@ struct PickMatchCard: View {
         PaeoniaCoupleAvatar(
             mediaAssetID: participants.partnerProfilePhotoAssetID,
             name: participants.partnerName,
-            tint: .paeoniaPartnerTwo,
+            tint: .paeoniaPartner,
             size: avatarSize,
             isCurrentUser: false
         )

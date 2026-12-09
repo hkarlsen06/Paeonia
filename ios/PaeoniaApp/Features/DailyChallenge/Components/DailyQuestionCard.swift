@@ -74,7 +74,7 @@ struct DailyQuestionCard<Header: View, Footer: View>: View {
             )
 
             RadialGradient(
-                colors: [.paeoniaAccentPrimary.opacity(0.22), .clear],
+                colors: [PaeoniaPalette.petalLight.paeoniaShade(.soft), .clear],
                 center: .topLeading,
                 startRadius: 0,
                 endRadius: 320
@@ -82,7 +82,7 @@ struct DailyQuestionCard<Header: View, Footer: View>: View {
 
             Text(verbatim: "?")
                 .font(.system(size: 160, weight: .bold, design: .serif))
-                .foregroundStyle(.paeoniaAccentPrimary.opacity(0.1))
+                .foregroundStyle(PaeoniaPalette.petalLight.paeoniaShade(.faint))
                 .rotationEffect(.degrees(12))
                 .padding(.top, -PaeoniaSpacing.space8)
                 .padding(.trailing, PaeoniaSpacing.space24)
@@ -110,9 +110,9 @@ struct DailyAnswerKindBadges: View {
             ForEach(kinds) { kind in
                 Image(systemName: kind.composerIcon)
                     .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaOrnament)
                     .frame(width: size, height: size)
-                    .background(.paeoniaAccentPrimary.opacity(0.16), in: Circle())
+                    .background(Color.paeoniaOrnament.paeoniaShade(.subtle), in: Circle())
             }
         }
         .accessibilityHidden(true)

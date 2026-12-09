@@ -65,7 +65,7 @@ struct MemoriesUnplacedList: View {
                 .padding(.vertical, PaeoniaSpacing.space4)
                 .transition(.opacity)
                 if record.snapshot.memoryID != records.last?.snapshot.memoryID {
-                    Divider().overlay(Color.paeoniaTextPrimary.opacity(0.08))
+                    Divider().overlay(Color.paeoniaTextPrimary.paeoniaShade(.faint))
                 }
             }
         }

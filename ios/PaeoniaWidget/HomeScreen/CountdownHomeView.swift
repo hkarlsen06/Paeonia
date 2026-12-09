@@ -51,7 +51,7 @@ struct CountdownHomeView: View {
                 hero(shown)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 Rectangle()
-                    .fill(Color.paeoniaWidgetTextPrimary.opacity(0.14))
+                    .fill(Color.paeoniaWidgetTextPrimary.paeoniaShade(.subtle))
                     .frame(width: 1)
                     .accessibilityHidden(true)
                 comingUp(after: shown)

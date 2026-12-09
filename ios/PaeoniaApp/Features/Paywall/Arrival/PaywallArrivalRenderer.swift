@@ -144,9 +144,9 @@ private nonisolated enum ArrivalInk {
 
     static let glow = Gradient(stops: [
         .init(color: mist, location: 0),
-        .init(color: mist.opacity(0.62), location: 0.22),
-        .init(color: mist.opacity(0.3), location: 0.45),
-        .init(color: mist.opacity(0.1), location: 0.7),
+        .init(color: mist.paeoniaShade(.strong), location: 0.22),
+        .init(color: mist.paeoniaShade(.soft), location: 0.45),
+        .init(color: mist.paeoniaShade(.faint), location: 0.7),
         .init(color: mist.opacity(0), location: 1),
     ])
     static let core = Gradient(stops: [
@@ -156,17 +156,17 @@ private nonisolated enum ArrivalInk {
     ])
     static let ring = Gradient(stops: [
         .init(color: mist.opacity(0), location: 0),
-        .init(color: mist.opacity(0.3), location: 0.32),
+        .init(color: mist.paeoniaShade(.soft), location: 0.32),
         .init(color: mist, location: 0.5),
-        .init(color: mist.opacity(0.2), location: 0.62),
+        .init(color: mist.paeoniaShade(.subtle), location: 0.62),
         .init(color: mist.opacity(0), location: 1),
     ])
     static let band = Gradient(stops: [
         .init(color: mist.opacity(0), location: 0),
-        .init(color: mist.opacity(0.35), location: 0.3),
+        .init(color: mist.paeoniaShade(.medium), location: 0.3),
         .init(color: .white, location: 0.5),
-        .init(color: mist.opacity(0.35), location: 0.7),
+        .init(color: mist.paeoniaShade(.medium), location: 0.7),
         .init(color: mist.opacity(0), location: 1),
     ])
-    static let trail = Gradient(colors: [mist.opacity(0), mist.opacity(0.85)])
+    static let trail = Gradient(colors: [mist.opacity(0), mist.paeoniaShade(.dense)])
 }

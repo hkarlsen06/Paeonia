@@ -13,7 +13,7 @@ struct DailyChatSendingAnswerRow: View {
                 Image(systemName: "quote.opening")
             }
             .font(PaeoniaTypography.caption.weight(.semibold))
-            .foregroundStyle(Color.paeoniaTextPrimary.opacity(0.72))
+            .foregroundStyle(Color.paeoniaTextSecondary)
 
             DailySendingAnswerView(
                 mediaKind: answer.mediaKind,

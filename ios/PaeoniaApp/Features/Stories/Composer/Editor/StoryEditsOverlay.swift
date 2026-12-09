@@ -57,7 +57,10 @@ struct StoryTextLabel: View {
             .padding(.vertical, isPlain ? 0 : padding.height * (band == nil ? 1 : 0.5))
             .frame(width: band == nil ? nil : frameWidth)
             .background(band.map { Color(cgColor: $0.color).opacity($0.opacity) } ?? .clear)
-            .shadow(color: .black.opacity(isPlain ? 0.35 : 0), radius: pointSize * 0.12, y: pointSize * 0.04)
+            .shadow(
+                color: isPlain ? .paeoniaShadow.paeoniaShade(.medium) : .clear,
+                radius: pointSize * 0.12, y: pointSize * 0.04
+            )
             .padding(inset)
             .contentShape(Rectangle())
     }

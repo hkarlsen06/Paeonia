@@ -63,7 +63,7 @@ struct ThreadChatMenuView: View {
 
     private var backdrop: some View {
         ThreadChatMenuBlur(isOpen: isOpen)
-            .overlay(Color.primary.opacity(isOpen ? 0.1 : 0))
+            .overlay(Color.primary.paeoniaShade(.faint).opacity(isOpen ? 1 : 0))
             .accessibilityHidden(true)
     }
 

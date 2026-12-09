@@ -38,7 +38,7 @@ private struct ConnectFourHubScene: View, Animatable {
         ZStack {
             GameHubObject(image: .gameHubConnectFourBoard, placement: Self.board)
             Capsule()
-                .fill(Color.paeoniaInkGold.opacity(0.7 * glow))
+                .fill(PaeoniaPalette.gold.paeoniaShade(.dense).opacity(glow))
                 .frame(width: Self.rowLength, height: Self.holeSize + 16)
                 .blur(radius: 14)
                 .blendMode(.screen)

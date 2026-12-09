@@ -10,7 +10,7 @@ struct TopicFinishedView: View {
 
     var body: some View {
         ZStack {
-            Color.paeoniaBackgroundSecondary.opacity(0.92)
+            Color.paeoniaBackgroundSecondary.paeoniaShade(.dense)
                 .ignoresSafeArea()
 
             VStack(spacing: PaeoniaSpacing.space16) {

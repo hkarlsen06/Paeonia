@@ -521,7 +521,7 @@ extension HomeMapLayout {
             .transition(.opacity)
 
             Rectangle()
-                .fill(Color.paeoniaTextPrimary.opacity(0.12))
+                .fill(Color.paeoniaTextPrimary.paeoniaShade(.subtle))
                 .frame(height: 1)
                 .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space24)

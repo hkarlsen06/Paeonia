@@ -162,7 +162,7 @@ struct StreakDetailView: View {
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: "snowflake")
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
                 .accessibilityHidden(true)
         }
         .font(PaeoniaTypography.caption)

@@ -13,6 +13,6 @@ struct ThreadChatDeletedNote: View {
             .foregroundStyle(.paeoniaTextTertiary)
             .padding(.horizontal, ThreadChatBubbleMetrics.horizontalInset)
             .padding(.vertical, PaeoniaSpacing.space8)
-            .overlay { shape.strokeBorder(.paeoniaTextTertiary.opacity(0.4), lineWidth: 1) }
+            .overlay { shape.strokeBorder(Color.paeoniaTextTertiary.paeoniaShade(.medium), lineWidth: 1) }
     }
 }

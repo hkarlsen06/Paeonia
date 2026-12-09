@@ -35,7 +35,7 @@ struct PaeoniaEnvelopeLayer: View {
         case .pocket:
             art(clippedTo: EnvelopePocketShape())
                 // The pocket's rim casts a little shade on the letter and the lining.
-                .shadow(color: .black.opacity(0.28), radius: width * 0.012, y: -width * 0.006)
+                .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: width * 0.012, y: -width * 0.006)
         case let .flap(isOpen):
             flap(isOpen: isOpen)
         }
@@ -54,7 +54,7 @@ struct PaeoniaEnvelopeLayer: View {
     /// the art's soft edges.
     private var inside: some View {
         EnvelopeOpeningShape()
-            .fill(Color.paeoniaAccentSecondary)
+            .fill(PaeoniaPalette.pink)
             .overlay {
                 LinearGradient(
                     colors: [.black.opacity(0.26), .black.opacity(0.08)],
@@ -91,7 +91,7 @@ struct PaeoniaEnvelopeLayer: View {
     private var flapBack: some View {
         ZStack {
             LinearGradient(
-                colors: [.paeoniaAccentSecondary, .paeoniaAccentPrimary],
+                colors: [PaeoniaPalette.pink, PaeoniaPalette.petalLight],
                 startPoint: .top,
                 endPoint: UnitPoint(x: 0.5, y: EnvelopeRim.tipY)
             )
@@ -229,11 +229,11 @@ struct PaeoniaEnvelopeLetter: View {
                     .resizable()
                     .accessibilityHidden(true)
                     .scaledToFit()
-                    .foregroundStyle(.paeoniaAccentSecondary)
+                    .foregroundStyle(PaeoniaPalette.pink)
                     .frame(width: width * 0.17)
                     .padding(.top, height * 0.16)
             }
-            .shadow(color: .black.opacity(0.18), radius: width * 0.03, y: width * 0.015)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.subtle), radius: width * 0.03, y: width * 0.015)
             .frame(width: width, height: height)
             .accessibilityHidden(true)
     }

@@ -45,7 +45,7 @@ struct HomeMapDistanceLine: View {
             // The arrow points up until the first compass reading.
             Image(systemName: "location.north.fill")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
                 .rotationEffect(.degrees(rotation ?? 0))
                 .animation(reduceMotion ? nil : PaeoniaMotion.buttonPress, value: rotation)
                 .accessibilityHidden(true)

@@ -78,7 +78,7 @@ struct CallRingPill: View {
             if isRinging {
                 CallRoundButton(
                     systemImage: "phone.down.fill", label: .callsControlDecline, size: Self.buttonSize,
-                    symbolSize: Self.symbolSize, fill: .paeoniaError, identifier: "calls.ring.decline",
+                    symbolSize: Self.symbolSize, fill: .paeoniaDestructive, identifier: "calls.ring.decline",
                     morphPart: .decline
                 ) { center.engine.decline() }
                 // Both answers are green, as on the full ringing screen: the phone keeps this
@@ -105,7 +105,7 @@ struct CallRingPill: View {
         .background {
             Color.clear
                 .glassEffect(.regular.interactive(), in: Capsule())
-                .shadow(color: .black.opacity(0.3), radius: 16, y: 6)
+                .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 16, y: 6)
                 .callMorph(.background)
         }
         .offset(y: pull)
@@ -177,7 +177,7 @@ struct CallRingPill: View {
         PaeoniaProfilePhotoAvatar(
             mediaAssetID: participants.partnerProfilePhotoAssetID,
             name: participants.partnerName,
-            tint: .paeoniaPartnerTwo,
+            tint: .paeoniaPartner,
             size: Self.avatarSize
         )
         .callMorph(.photo, size: Self.avatarSize)

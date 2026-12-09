@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Five rounded petals around a small center. It takes its size from the frame and
-/// its color from the foreground style, so `.foregroundStyle(.paeoniaAccentPrimary)`
+/// its color from the foreground style, so `.foregroundStyle(PaeoniaPalette.petalLight)`
 /// tints it. It is a picture, so VoiceOver skips it.
 struct MindMeldPetalMark: View {
     var body: some View {
@@ -36,8 +36,9 @@ nonisolated struct MindMeldPetalShape: Shape {
 #Preview {
     HStack(spacing: PaeoniaSpacing.space24) {
         MindMeldPetalMark().frame(width: 16, height: 16).foregroundStyle(.paeoniaSuccess)
-        MindMeldPetalMark().frame(width: 32, height: 32).foregroundStyle(.paeoniaAccentPrimary)
-        MindMeldPetalMark().frame(width: 96, height: 96).foregroundStyle(.paeoniaAccentPrimary.opacity(0.4))
+        MindMeldPetalMark().frame(width: 32, height: 32).foregroundStyle(PaeoniaPalette.petalLight)
+        MindMeldPetalMark().frame(width: 96, height: 96)
+            .foregroundStyle(PaeoniaPalette.petalLight.paeoniaShade(.medium))
     }
     .padding()
     .background(.paeoniaBackgroundSecondary)

@@ -83,9 +83,9 @@ private nonisolated struct StemPainter {
         let center = point(tip)
         context.drawLayer { glow in
             glow.addFilter(.blur(radius: 3))
-            glow.fill(Self.circle(center, radius: 5), with: .color(.paeoniaAccentPrimary.opacity(0.6)))
+            glow.fill(Self.circle(center, radius: 5), with: .color(PaeoniaPalette.petalLight.paeoniaShade(.strong)))
         }
-        context.fill(Self.circle(center, radius: 2.5), with: .color(.paeoniaAccentPrimary))
+        context.fill(Self.circle(center, radius: 2.5), with: .color(PaeoniaPalette.petalLight))
     }
 
     private func paintFlowers(in context: GraphicsContext) {

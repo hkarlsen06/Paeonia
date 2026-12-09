@@ -30,7 +30,7 @@ struct DrawAndGuessSolveTime: View {
                 .contentTransition(.numericText(value: Double(shownMs)))
         } icon: {
             Image(systemName: "stopwatch.fill")
-                .foregroundStyle(earnedSpeedBonus ? Color.paeoniaInkGold : .paeoniaTextSecondary)
+                .foregroundStyle(earnedSpeedBonus ? Color.paeoniaCelebration : .paeoniaTextSecondary)
         }
         .font(PaeoniaTypography.bodyEmphasis)
         .foregroundStyle(.paeoniaTextPrimary)

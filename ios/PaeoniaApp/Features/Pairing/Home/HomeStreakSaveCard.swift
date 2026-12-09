@@ -50,7 +50,7 @@ struct HomeStreakSaveCard: View {
             FlameShape()
                 .fill(
                     LinearGradient(
-                        colors: [.paeoniaAccentPrimary, .paeoniaInkGold],
+                        colors: [PaeoniaPalette.petalLight, PaeoniaPalette.gold],
                         startPoint: .top,
                         endPoint: .bottom
                     )

@@ -140,7 +140,7 @@ private struct HomeMapCreditLine: ViewModifier {
         Text(.homeMapCreditsLine)
             .font(PaeoniaTypography.caption)
             .foregroundStyle(.paeoniaTextSecondary)
-            .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 3, y: 1)
             // Wraps at large text sizes rather than cutting off a name.
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)

@@ -14,7 +14,7 @@ struct PaeoniaHeartDivider: View {
 
             Image(systemName: "heart.fill")
                 .font(.system(size: 10))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
 
             rule(fadingToward: .trailing)
         }
@@ -26,7 +26,7 @@ struct PaeoniaHeartDivider: View {
         Capsule()
             .fill(
                 LinearGradient(
-                    colors: [.paeoniaAccentPrimary, .clear],
+                    colors: [.paeoniaOrnament, .clear],
                     startPoint: edge == .leading ? .trailing : .leading,
                     endPoint: edge
                 )

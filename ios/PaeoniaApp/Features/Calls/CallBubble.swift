@@ -69,7 +69,7 @@ struct CallBubble: View {
         PaeoniaProfilePhotoAvatar(
             mediaAssetID: participants.partnerProfilePhotoAssetID,
             name: participants.partnerName,
-            tint: .paeoniaPartnerTwo,
+            tint: .paeoniaPartner,
             size: Self.avatarSize
         )
         .background {
@@ -108,14 +108,14 @@ struct CallBubble: View {
                     isOn: session.isMuted, identifier: "calls.bubble.mute"
                 ) { center.engine.setMuted(!session.isMuted) }
                 CallRoundButton(
-                    systemImage: "phone.down.fill", label: .callsControlEnd, fill: .paeoniaError,
+                    systemImage: "phone.down.fill", label: .callsControlEnd, fill: .paeoniaDestructive,
                     identifier: "calls.bubble.end"
                 ) { center.engine.end() }
             }
         }
         .padding(PaeoniaSpacing.space8)
         .glassEffect(.regular.interactive(), in: Capsule())
-        .shadow(color: .black.opacity(0.3), radius: 16, y: 6)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 16, y: 6)
     }
 
     private var video: some View {

@@ -34,7 +34,7 @@ struct AuthOnboardingPhotoPreview: View {
                 PaeoniaProfilePhotoAvatar(
                     mediaAssetID: savedPhotoAssetID,
                     name: name,
-                    tint: .paeoniaPartnerOne,
+                    tint: .paeoniaMe,
                     size: Self.size
                 )
             } else {
@@ -80,7 +80,7 @@ struct AuthOnboardingPhotoPreview: View {
         .foregroundStyle(.paeoniaAccentPrimary)
         .padding(PaeoniaSpacing.space12)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.paeoniaAccentPrimary.opacity(isWarm ? 0.16 : 0.08))
+        .background(isWarm ? Color.paeoniaAccentWell : Color.paeoniaAccentPrimary.paeoniaShade(.faint))
     }
 
     private var invitationText: some View {
@@ -95,12 +95,12 @@ struct AuthOnboardingPhotoPreview: View {
     private var ring: some View {
         if hasPhoto {
             Circle()
-                .strokeBorder(.paeoniaAccentPrimary.opacity(0.25), lineWidth: PaeoniaRadius.strokeDefault)
+                .strokeBorder(Color.paeoniaAccentPrimary.paeoniaShade(.soft), lineWidth: PaeoniaRadius.strokeDefault)
         } else {
             ZStack {
                 Circle()
                     .strokeBorder(
-                        .paeoniaAccentPrimary.opacity(0.6),
+                        Color.paeoniaAccentPrimary.paeoniaShade(.strong),
                         style: StrokeStyle(lineWidth: PaeoniaRadius.strokeEmphasis, lineCap: .round, dash: [5, 6])
                     )
                     .opacity(isWarm ? 0 : 1)

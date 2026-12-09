@@ -86,7 +86,7 @@ private struct PiccanteHubScene: View, Animatable {
         let box = GameHubPlacement(base: CGPoint(x: 512, y: 640), width: 600, aspect: 1.447)
         ZStack {
             GameHubObject(image: .gameHubPiccanteBox, placement: box)
-            GameHubBeatGlow(color: .paeoniaInkGold, center: box.point(0.80, 0.70), radius: 130, strength: progress)
+            GameHubBeatGlow(color: PaeoniaPalette.gold, center: box.point(0.80, 0.70), radius: 130, strength: progress)
         }
     }
 }

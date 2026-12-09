@@ -77,7 +77,7 @@ private struct GameHubNotNowButton: View {
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle(
             face: 36,
-            glass: .regular.tint(Color.paeoniaBackgroundSecondary.opacity(0.75))
+            glass: .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.dense))
         ))
         .accessibilityLabel(Text(.gamesHubNotNow))
         .accessibilityHint(Text(.gamesHubNotNowHint))

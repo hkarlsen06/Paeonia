@@ -124,9 +124,7 @@ struct ThreadChatMessageRow: View {
                         Image(systemName: "note.text")
                     }
                     .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(
-                        isCurrentUser ? Color.paeoniaTextPrimary.opacity(0.72) : Color.paeoniaAccentPrimary
-                    )
+                    .foregroundStyle(isCurrentUser ? Color.paeoniaTextSecondary : Color.paeoniaPartnerText)
                     messageText(note.body)
                 }
             }
@@ -270,7 +268,7 @@ struct ThreadChatMessageRow: View {
             PaeoniaCoupleAvatar(
                 mediaAssetID: participants.partnerProfilePhotoAssetID,
                 name: participants.partnerName,
-                tint: .paeoniaPartnerTwo,
+                tint: .paeoniaPartner,
                 size: Self.avatarSize,
                 isCurrentUser: false
             )
@@ -420,7 +418,7 @@ extension ThreadChatMessageRow {
             case .read:
                 Image(systemName: "checkmark.circle.fill")
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaSuccess)
                     .accessibilityHidden(true)
                 Text(.dailyChatStatusRead)
             case .failed:
@@ -454,7 +452,7 @@ private struct ThreadChatQuestionText: View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
             Text(.appTitle)
                 .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
             Text(verbatim: prompt)
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextPrimary)

@@ -47,7 +47,7 @@ struct TopicShelfCard: View {
             in: shape,
             fill: LinearGradient(
                 stops: [
-                    .init(color: tint.opacity(0.42), location: 0),
+                    .init(color: tint.paeoniaShade(.medium), location: 0),
                     .init(color: .paeoniaSurfacePrimary, location: 0.62),
                 ],
                 startPoint: .top,

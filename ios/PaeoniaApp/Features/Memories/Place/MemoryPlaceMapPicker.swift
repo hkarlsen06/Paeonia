@@ -43,8 +43,8 @@ struct MemoryPlaceMapPicker: View {
     private var pin: some View {
         Image(systemName: "mappin")
             .font(.system(size: 36, weight: .semibold))
-            .foregroundStyle(.paeoniaAccentPrimary)
-            .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
+            .foregroundStyle(PaeoniaPalette.petalLight)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 4, y: 2)
             .offset(y: -18)
             .accessibilityHidden(true)
     }

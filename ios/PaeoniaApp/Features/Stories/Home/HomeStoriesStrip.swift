@@ -313,7 +313,7 @@ extension HomeStoriesStrip {
             StoryRingAvatar(
                 mediaAssetID: people.currentPhotoAssetID,
                 name: people.currentName,
-                tint: .paeoniaPartnerOne,
+                tint: .paeoniaMe,
                 ring: stories.isEmpty ? .noStory : .seen,
                 size: avatarSize,
                 decoration: avatarStyling?.decorations.own ?? .none
@@ -395,7 +395,7 @@ extension HomeStoriesStrip {
             StoryRingAvatar(
                 mediaAssetID: people.partnerPhotoAssetID,
                 name: people.partnerName,
-                tint: .paeoniaPartnerTwo,
+                tint: .paeoniaPartner,
                 ring: ring,
                 size: avatarSize,
                 decoration: decoration

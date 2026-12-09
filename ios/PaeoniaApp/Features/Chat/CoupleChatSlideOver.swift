@@ -232,7 +232,7 @@ private struct CoupleChatSlideOver: ViewModifier {
                 .background {
                     Color.paeoniaBackgroundPrimary
                         .ignoresSafeArea()
-                        .shadow(color: .black.opacity(0.25 * progress), radius: 16)
+                        .shadow(color: .paeoniaShadow.paeoniaShade(.soft).opacity(progress), radius: 16)
                 }
                 .modifier(PanelSlide(offset: offset, axis: .horizontal))
                 .accessibilityAddTraits(.isModal)
@@ -396,7 +396,7 @@ extension CoupleChatSlideOver {
     private var peekStrip: some View {
         CoupleChatPeekStrip(participants: chatContext.participants, width: Self.peekWidth)
             .onTapGesture { isPresented = true }
-            .shadow(color: .black.opacity(0.3), radius: 16)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 16)
             .overlay(alignment: .leading) {
                 // Room left of the strip, with the hint ending a little before the strip's edge. It
                 // spans the whole screen's height, as the strip does, so it centers on the avatar.
@@ -490,7 +490,7 @@ private struct CoupleChatPeekStrip: View {
                 PaeoniaCoupleAvatar(
                     mediaAssetID: participants.partnerProfilePhotoAssetID,
                     name: participants.partnerName,
-                    tint: .paeoniaPartnerTwo,
+                    tint: .paeoniaPartner,
                     size: 40,
                     isCurrentUser: false
                 )

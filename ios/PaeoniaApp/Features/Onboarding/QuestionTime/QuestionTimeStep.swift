@@ -52,7 +52,7 @@ struct QuestionTimeStep: View {
         ) {
             Image(systemName: "bell.fill")
                 .font(.system(size: bellSize, weight: .semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
                 .symbolEffect(.bounce, value: model.choice)
                 .accessibilityHidden(true)
         } content: {

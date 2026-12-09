@@ -327,7 +327,7 @@ private struct MindMeldRevealTitle: View {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 line.text
                     .font(PaeoniaTypography.body)
-                    .foregroundStyle(line.isAccent ? .paeoniaAccentPrimary : .paeoniaTextSecondary)
+                    .foregroundStyle(line.isAccent ? .paeoniaCelebration : .paeoniaTextSecondary)
                     .multilineTextAlignment(.center)
                     .transition(.opacity.combined(with: .offset(y: 8)))
             }

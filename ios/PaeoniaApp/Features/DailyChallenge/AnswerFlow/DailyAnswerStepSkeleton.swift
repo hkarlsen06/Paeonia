@@ -70,7 +70,7 @@ struct DailyAnswerStepSkeleton: View {
             .padding(PaeoniaSpacing.space16)
             .background(.paeoniaSurfacePrimary, in: shape)
             .overlay {
-                shape.strokeBorder(.paeoniaAccentPrimary.opacity(0.14), lineWidth: PaeoniaRadius.strokeHairline)
+                shape.strokeBorder(Color.paeoniaAccentWell, lineWidth: PaeoniaRadius.strokeHairline)
             }
 
             Text(.dailyChallengeComposerSharingNote)

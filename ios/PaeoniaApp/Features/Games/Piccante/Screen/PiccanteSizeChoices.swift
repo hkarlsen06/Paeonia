@@ -38,7 +38,7 @@ struct PiccanteSizeChoices: View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: size), spacing: 3) {
             ForEach(0..<(size * size), id: \.self) { _ in
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(Color.paeoniaInkGold)
+                    .fill(PaeoniaPalette.gold)
                     .aspectRatio(1, contentMode: .fit)
             }
         }

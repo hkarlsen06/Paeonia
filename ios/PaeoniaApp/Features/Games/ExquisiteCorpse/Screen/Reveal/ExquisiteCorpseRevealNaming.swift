@@ -76,9 +76,15 @@ private struct ExquisiteCorpseNameField: View {
     private var counter: some View {
         let length = GameText.length(draft)
         let limit = GameText.maxTitleLength
-        return Text(verbatim: "\(length)/\(limit)")
-            .font(PaeoniaTypography.caption.monospacedDigit())
-            .foregroundStyle(length > limit ? .paeoniaErrorText : .paeoniaTextTertiary)
-            .accessibilityLabel(Text(.exquisiteCorpseRevealNameCountA11Y(length, limit)))
+        return HStack(spacing: PaeoniaSpacing.space4) {
+            if length > limit {
+                Image(systemName: "exclamationmark.circle.fill").accessibilityHidden(true)
+            }
+            Text(verbatim: "\(length)/\(limit)")
+        }
+        .font(PaeoniaTypography.caption.monospacedDigit())
+        .foregroundStyle(length > limit ? .paeoniaErrorText : .paeoniaTextTertiary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(.exquisiteCorpseRevealNameCountA11Y(length, limit)))
     }
 }

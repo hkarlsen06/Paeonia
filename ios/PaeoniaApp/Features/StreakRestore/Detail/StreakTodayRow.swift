@@ -45,21 +45,21 @@ struct StreakTodayRow: View {
         let doneCount = [today.ownDone, today.partnerDone].filter { $0 }.count
         let sag = settled ? Self.slack * [1, 0.55, 0][doneCount] : Self.slack
         return HStack(spacing: 0) {
-            avatar(people.currentName, people.currentPhotoAssetID, tint: .paeoniaPartnerOne, done: today.ownDone)
+            avatar(people.currentName, people.currentPhotoAssetID, tint: .paeoniaMe, done: today.ownDone)
             ZStack {
-                threadHalf(.leading, sag: sag, done: today.ownDone, tint: .paeoniaPartnerOne, fuse: fuse)
-                threadHalf(.trailing, sag: sag, done: today.partnerDone, tint: .paeoniaPartnerTwo, fuse: fuse)
+                threadHalf(.leading, sag: sag, done: today.ownDone, tint: .paeoniaMe, fuse: fuse)
+                threadHalf(.trailing, sag: sag, done: today.partnerDone, tint: .paeoniaPartner, fuse: fuse)
                 // The knot where the two halves meet, once the thread is tight.
                 Circle()
-                    .fill(.paeoniaAccentPrimary)
+                    .fill(PaeoniaPalette.petalLight)
                     .frame(width: Self.knotSize, height: Self.knotSize)
-                    .shadow(color: .paeoniaAccentPrimary.opacity(0.9), radius: 5)
+                    .shadow(color: PaeoniaPalette.petalLight.paeoniaShade(.dense), radius: 5)
                     .scaleEffect(bothDone && settled ? 1 : 0.01)
                     .opacity(bothDone && settled ? 1 : 0)
             }
             .frame(width: Self.threadLength, height: Self.avatarSize)
-            .shadow(color: .paeoniaAccentPrimary.opacity(bothDone && settled ? 0.6 : 0), radius: 6)
-            avatar(people.partnerName, people.partnerPhotoAssetID, tint: .paeoniaPartnerTwo, done: today.partnerDone)
+            .shadow(color: bothDone && settled ? PaeoniaPalette.petalLight.paeoniaShade(.strong) : .clear, radius: 6)
+            avatar(people.partnerName, people.partnerPhotoAssetID, tint: .paeoniaPartner, done: today.partnerDone)
         }
         // Room below for the slack thread, so it does not run into the words.
         .padding(.bottom, Self.slack / 2)
@@ -77,11 +77,17 @@ struct StreakTodayRow: View {
                 half.stroke(.paeoniaBorder, style: StrokeStyle(lineWidth: Self.threadWidth, lineCap: .round))
                 if fuse > 0 {
                     half.trim(from: 0, to: fuse)
-                        .stroke(tint.opacity(0.7), style: StrokeStyle(lineWidth: Self.threadWidth, lineCap: .round))
+                        .stroke(
+                            tint.paeoniaShade(.strong),
+                            style: StrokeStyle(lineWidth: Self.threadWidth, lineCap: .round)
+                        )
                     // A dot of round cap at the burning end.
                     half.trim(from: max(fuse - 0.001, 0), to: fuse)
-                        .stroke(.paeoniaAccentPrimary, style: StrokeStyle(lineWidth: Self.sparkWidth, lineCap: .round))
-                        .shadow(color: .paeoniaAccentPrimary.opacity(0.8), radius: 4)
+                        .stroke(
+                            PaeoniaPalette.petalLight,
+                            style: StrokeStyle(lineWidth: Self.sparkWidth, lineCap: .round)
+                        )
+                        .shadow(color: PaeoniaPalette.petalLight.paeoniaShade(.dense), radius: 4)
                 }
             }
         }

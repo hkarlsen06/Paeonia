@@ -17,7 +17,7 @@ enum MemoryPinStyle {
     static let ring = UIColor(Color.paeoniaMemory)
     static let selectedRing = UIColor.paeoniaAccentPrimary
     static let emptyTile = UIColor(Color.paeoniaSurfacePrimary)
-    static let badge = UIColor.paeoniaAccentSecondary
+    static let badge = UIColor.paeoniaAccentPrimary
     static let badgeText = UIColor(Color.paeoniaTextInverse)
     static let badgeRing = UIColor(Color.paeoniaBackgroundSecondary)
 }
@@ -144,8 +144,8 @@ final class MemoryPinAnnotationView: MKAnnotationView {
         accessibilityTraits = .button
 
         body.frame = bounds
-        body.layer.shadowColor = UIColor.black.cgColor
-        body.layer.shadowOpacity = 0.4
+        body.layer.shadowColor = UIColor(Color.paeoniaShadow).cgColor
+        body.layer.shadowOpacity = Float(PaeoniaShade.medium.rawValue)
         body.layer.shadowRadius = 4
         body.layer.shadowOffset = CGSize(width: 0, height: 3)
         tile.frame = CGRect(x: 0, y: 0, width: tileSize, height: tileSize)
@@ -243,8 +243,8 @@ final class MemoryClusterAnnotationView: MKAnnotationView {
         accessibilityTraits = .button
 
         body.frame = bounds
-        body.layer.shadowColor = UIColor.black.cgColor
-        body.layer.shadowOpacity = 0.4
+        body.layer.shadowColor = UIColor(Color.paeoniaShadow).cgColor
+        body.layer.shadowOpacity = Float(PaeoniaShade.medium.rawValue)
         body.layer.shadowRadius = 4
         body.layer.shadowOffset = CGSize(width: 0, height: 3)
 

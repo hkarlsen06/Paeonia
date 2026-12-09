@@ -24,8 +24,8 @@ struct GuessMySpotScoreLine: View {
             case let .together(total):
                 HStack(spacing: PaeoniaSpacing.space12) {
                     HStack(spacing: -PaeoniaSpacing.space8) {
-                        avatar(me, tint: .paeoniaPartnerOne)
-                        avatar(partner, tint: .paeoniaPartnerTwo)
+                        avatar(me, tint: .paeoniaMe)
+                        avatar(partner, tint: .paeoniaPartner)
                     }
                     VStack(alignment: .trailing, spacing: 0) {
                         totalLine(total, grows: true)
@@ -39,8 +39,8 @@ struct GuessMySpotScoreLine: View {
                     ? AnyLayout(HStackLayout(alignment: .bottom, spacing: PaeoniaSpacing.space16))
                     : AnyLayout(VStackLayout(alignment: .trailing, spacing: PaeoniaSpacing.space12))
                 layout {
-                    column(me, tint: .paeoniaPartnerOne, total: mine, grows: guesserIsMe)
-                    column(partner, tint: .paeoniaPartnerTwo, total: theirs, grows: !guesserIsMe)
+                    column(me, tint: .paeoniaMe, total: mine, grows: guesserIsMe)
+                    column(partner, tint: .paeoniaPartner, total: theirs, grows: !guesserIsMe)
                 }
             }
         }
@@ -62,7 +62,7 @@ struct GuessMySpotScoreLine: View {
             if grows, points > 0 {
                 Text(.guessMySpotRevealPoints(GuessMySpotText.number(points)))
                     .font(PaeoniaTypography.bodyEmphasis)
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaCelebration)
                     .lineLimit(1)
                     .minimumScaleFactor(isCompact ? 0.1 : 0.5)
                     .opacity(countedPoints > 0 ? 1 : 0)

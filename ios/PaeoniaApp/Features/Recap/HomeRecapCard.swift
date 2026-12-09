@@ -20,7 +20,7 @@ struct HomeRecapCard: View {
                     VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                         if isAnniversaryToday {
                             Text(.recapCardAnniversary)
-                                .paeoniaEyebrowStyle(foreground: .paeoniaAccentPrimary)
+                                .paeoniaEyebrowStyle(foreground: .paeoniaOrnament)
                         }
                         Text(recap.sinceJoined ? .recapCardTitleSinceJoined : .recapCardTitle)
                             .font(PaeoniaTypography.bodyEmphasis)

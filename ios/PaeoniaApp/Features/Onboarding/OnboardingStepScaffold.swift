@@ -236,7 +236,7 @@ private struct OnboardingStepColumn: ViewModifier {
     ) {
         Image(systemName: "sparkles")
             .font(.system(size: 44, weight: .semibold))
-            .foregroundStyle(.paeoniaAccentPrimary)
+            .foregroundStyle(.paeoniaOrnament)
     } content: {
         Text(verbatim: "Step content")
             .foregroundStyle(.paeoniaTextSecondary)

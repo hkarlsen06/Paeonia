@@ -134,7 +134,7 @@ extension DailyChallengeAnswerStep {
                 PaeoniaCoupleAvatar(
                     mediaAssetID: selectedPerson.profilePhotoAssetID,
                     name: selectedPerson.avatarName,
-                    tint: .paeoniaAccentPrimary,
+                    tint: selectedPerson.isCurrentUser ? .paeoniaMe : .paeoniaPartner,
                     size: 32,
                     isCurrentUser: selectedPerson.isCurrentUser
                 )

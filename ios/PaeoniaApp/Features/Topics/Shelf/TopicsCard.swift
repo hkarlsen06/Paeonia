@@ -61,7 +61,7 @@ struct TopicsCard: View {
                 PaeoniaCoupleAvatar(
                     mediaAssetID: partnerPhotoAssetID,
                     name: partnerName,
-                    tint: .paeoniaPartnerTwo,
+                    tint: .paeoniaPartner,
                     size: 22,
                     isCurrentUser: false
                 )
@@ -98,7 +98,9 @@ struct TopicsCard: View {
         .padding(.vertical, PaeoniaSpacing.space8)
         .frame(maxWidth: .infinity)
         .background(
-            LinearGradient(colors: [tint.opacity(0.32), .paeoniaSurfacePrimary], startPoint: .top, endPoint: .bottom),
+            LinearGradient(
+                colors: [tint.paeoniaShade(.medium), .paeoniaSurfacePrimary], startPoint: .top, endPoint: .bottom
+            ),
             in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
         )
         .accessibilityHidden(true)

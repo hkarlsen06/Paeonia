@@ -154,7 +154,7 @@
         } label: {
           Image(systemName: "arrow.counterclockwise")
             .frame(width: 44, height: 44)
-            .background(.paeoniaSurfacePrimary.opacity(0.92), in: Circle())
+            .background(.paeoniaSurfacePrimary.paeoniaShade(.dense), in: Circle())
         }
         .accessibilityLabel("Reset scenario")
         .accessibilityIdentifier("developer.scenario.reset")
@@ -162,7 +162,7 @@
         Button(action: returnToMenu) {
           Image(systemName: "wrench.and.screwdriver.fill")
             .frame(width: 44, height: 44)
-            .background(.paeoniaSurfacePrimary.opacity(0.92), in: Circle())
+            .background(.paeoniaSurfacePrimary.paeoniaShade(.dense), in: Circle())
         }
         .accessibilityLabel("Return to developer scenarios")
         .accessibilityIdentifier("developer.scenario.return")

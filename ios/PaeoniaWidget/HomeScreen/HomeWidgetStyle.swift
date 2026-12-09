@@ -40,7 +40,7 @@ struct HomeWidgetProgressBar: View {
 
     var body: some View {
         Capsule()
-            .fill(Color.paeoniaWidgetTextPrimary.opacity(0.16))
+            .fill(Color.paeoniaWidgetTextPrimary.paeoniaShade(.subtle))
             .overlay(alignment: .leading) {
                 GeometryReader { proxy in
                     Capsule()
@@ -97,7 +97,7 @@ struct HomeWidgetUnavailableView: View {
             if family != .systemSmall {
                 Image(systemName: symbol)
                     .font(.system(size: 44, weight: .semibold))
-                    .foregroundStyle(Color.paeoniaWidgetAccentPrimary.opacity(0.3))
+                    .foregroundStyle(Color.paeoniaWidgetAccentPrimary.paeoniaShade(.soft))
                     .accessibilityHidden(true)
             }
         }

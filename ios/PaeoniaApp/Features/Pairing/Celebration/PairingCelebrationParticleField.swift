@@ -130,12 +130,12 @@ struct PairingCelebrationParticleField: View {
         let glow = CGRect(x: point.x - glowRadius, y: point.y - glowRadius,
                           width: glowRadius * 2, height: glowRadius * 2)
         context.fill(Path(ellipseIn: glow), with: .radialGradient(
-            Gradient(colors: [color.opacity(depthOpacity * 0.20), .clear]),
+            Gradient(colors: [color.paeoniaShade(.subtle).opacity(depthOpacity), .clear]),
             center: point, startRadius: 0, endRadius: glowRadius))
         let highlight = CGPoint(x: point.x - orbRadius * 0.32, y: point.y - orbRadius * 0.38)
         context.fill(Path(ellipseIn: rect), with: .radialGradient(
             Gradient(stops: [
-                .init(color: .paeoniaTextPrimary.opacity(depthOpacity * 0.65), location: 0),
+                .init(color: .paeoniaTextPrimary.paeoniaShade(.strong).opacity(depthOpacity), location: 0),
                 .init(color: color.opacity(depthOpacity), location: 0.38),
                 .init(color: .paeoniaBackgroundPrimary.opacity(depthOpacity), location: 1)
             ]), center: highlight, startRadius: 0, endRadius: orbRadius * 1.6))
@@ -186,9 +186,9 @@ struct PairingCelebrationParticleField: View {
 
     private func particleColor(_ index: Int) -> Color {
         switch index % 4 {
-        case 0: .paeoniaAccentPrimary
-        case 1: .paeoniaAccentSecondary
-        case 2: .paeoniaPartnerTwo
+        case 0: PaeoniaPalette.petalLight
+        case 1: PaeoniaPalette.pink
+        case 2: .paeoniaPartner
         default: .paeoniaTextPrimary
         }
     }

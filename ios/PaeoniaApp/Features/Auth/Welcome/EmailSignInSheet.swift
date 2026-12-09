@@ -200,7 +200,7 @@ struct EmailSignInSheet: View {
         }
         .labelStyle(.titleAndIcon)
         .buttonBorderShape(.capsule)
-        .tint(.paeoniaAccentSecondary)
+        .tint(.paeoniaAccentPrimary)
         .disabled(isWorking)
         .accessibilityIdentifier("auth.email.paste")
     }

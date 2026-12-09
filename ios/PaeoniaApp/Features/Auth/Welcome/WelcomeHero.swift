@@ -71,15 +71,15 @@ struct WelcomeHero: View {
     /// One soft light behind each bloom, in the bloom's own color.
     private var glow: some View {
         ZStack {
-            bloomGlow(.paeoniaAccentPrimary, x: -0.2)
-            bloomGlow(.paeoniaInkLavender, x: 0.22)
+            bloomGlow(PaeoniaPalette.petalLight, x: -0.2)
+            bloomGlow(PaeoniaPalette.lavender, x: 0.22)
         }
         .blur(radius: 40)
     }
 
     private func bloomGlow(_ color: Color, x: CGFloat) -> some View {
         Circle()
-            .fill(color.opacity(0.38))
+            .fill(color.paeoniaShade(.medium))
             .frame(width: 170, height: 170)
             .offset(x: Self.pairSize.width * x, y: -10)
     }

@@ -32,7 +32,7 @@ struct CallNoticeRow<Message: View, Actions: View>: View {
             }
         }
         .paeoniaGlassEffect(.regular.interactive(), in: .rect(cornerRadius: cornerRadius))
-        .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 12, y: 4)
         .accessibilityElement(children: .contain)
     }
 }

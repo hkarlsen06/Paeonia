@@ -153,7 +153,7 @@ struct DrawAndGuessAnswerSlots: View {
         .accessibilityRotorEntry(id: slot.id, in: rotorNamespace)
     }
 
-    /// The orange outline of a wrong word, and the accent outline of a letter a hint placed.
+    /// The orange outline of a wrong word, and the outline of a letter a hint placed.
     private func outline(of slot: DrawAndGuessSlots.Slot) -> some View {
         ZStack {
             RoundedRectangle(cornerRadius: size.cornerRadius, style: .continuous)
@@ -161,7 +161,7 @@ struct DrawAndGuessAnswerSlots: View {
                 .opacity(isShowingWrongGuess && slot.tile != nil && !slot.isHint ? 1 : 0)
                 .animation(PaeoniaMotion.buttonPress, value: isShowingWrongGuess)
             RoundedRectangle(cornerRadius: size.cornerRadius, style: .continuous)
-                .strokeBorder(.paeoniaAccentPrimary, lineWidth: PaeoniaRadius.strokeEmphasis)
+                .strokeBorder(.paeoniaOrnament, lineWidth: PaeoniaRadius.strokeEmphasis)
                 .opacity(slot.isHint && !isRevealed ? 1 : 0)
         }
     }

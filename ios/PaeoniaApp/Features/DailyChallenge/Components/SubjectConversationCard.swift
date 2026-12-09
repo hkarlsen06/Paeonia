@@ -110,7 +110,7 @@ struct SubjectConversationCard: View {
         }
         return Text(verbatim: eyebrow)
             .font(PaeoniaTypography.caption.weight(.semibold))
-            .foregroundStyle(.paeoniaAccentPrimary)
+            .foregroundStyle(.paeoniaOrnament)
     }
 
     private var timestampText: some View {

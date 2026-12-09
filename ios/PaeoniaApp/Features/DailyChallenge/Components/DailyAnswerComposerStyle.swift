@@ -18,9 +18,9 @@ struct DailyAnswerComposerColors {
     static let composer = Self(
         foreground: .paeoniaTextPrimary,
         secondary: .paeoniaTextSecondary,
-        control: Color.paeoniaBackgroundSecondary.opacity(0.6),
+        control: Color.paeoniaBackgroundSecondary.paeoniaShade(.strong),
         accent: .paeoniaAccentPrimary,
-        selected: Color.paeoniaAccentPrimary.opacity(0.18)
+        selected: Color.paeoniaAccentWell
     )
 }
 

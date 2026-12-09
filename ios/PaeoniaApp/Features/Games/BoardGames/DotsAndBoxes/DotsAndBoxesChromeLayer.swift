@@ -20,8 +20,8 @@ struct DotsAndBoxesChromeLayer: View {
     let canPlay: Bool
 
     private static let guideOpacityWhenWaiting = 0.55
-    private static let candidateOpacity = 0.4
-    private static let haloOpacity = 0.6
+    private static let candidateShade = PaeoniaShade.medium
+    private static let haloShade = PaeoniaShade.strong
     /// The halo's width as a share of the line's.
     private static let haloWidth: CGFloat = 3.2
 
@@ -81,7 +81,7 @@ struct DotsAndBoxesChromeLayer: View {
                         thickness: geometry.lineThickness * Self.haloWidth,
                         progress: 1
                     )
-                    .fill(styles[owner].color.opacity(Self.haloOpacity))
+                    .fill(styles[owner].color.paeoniaShade(Self.haloShade))
                     .blur(radius: geometry.lineThickness * 0.6)
                     .frame(width: frame.width, height: frame.height)
                     .position(x: frame.midX, y: frame.midY)
@@ -103,7 +103,7 @@ struct DotsAndBoxesChromeLayer: View {
                     thickness: geometry.lineThickness,
                     progress: 1
                 )
-                .fill(styles[me].color.opacity(Self.candidateOpacity))
+                .fill(styles[me].color.paeoniaShade(Self.candidateShade))
                 .frame(width: frame.width, height: frame.height)
                 .position(x: frame.midX, y: frame.midY)
                 .transition(.opacity)

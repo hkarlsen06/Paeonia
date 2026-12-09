@@ -22,7 +22,7 @@ struct StoryPeople: Equatable {
     }
 
     func tint(of story: Story) -> Color {
-        isOwn(story) ? .paeoniaPartnerOne : .paeoniaPartnerTwo
+        isOwn(story) ? .paeoniaMe : .paeoniaPartner
     }
 }
 

@@ -41,7 +41,8 @@ struct CallControls: View {
             Spacer(minLength: 0)
 
             CallControlButton(
-                systemImage: "phone.down.fill", title: .callsControlEnd, fill: .paeoniaError, identifier: "calls.end",
+                systemImage: "phone.down.fill", title: .callsControlEnd, fill: .paeoniaDestructive,
+                identifier: "calls.end",
                 fillsWidth: false
             ) { engine.end() }
         }
@@ -98,7 +99,7 @@ struct CallAnswerControls: View {
         // One row of round buttons, as in the call: Decline, Message, Answer, Answer with video.
         HStack(alignment: .top, spacing: 0) {
             CallControlButton(
-                systemImage: "phone.down.fill", title: .callsControlDecline, fill: .paeoniaError,
+                systemImage: "phone.down.fill", title: .callsControlDecline, fill: .paeoniaDestructive,
                 identifier: "calls.decline", morphPart: .decline
             ) { engine.decline() }
 

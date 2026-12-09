@@ -13,7 +13,7 @@ struct StoryChainOrnament: View {
     var body: some View {
         Image(systemName: "camera.macro")
             .font(.system(size: Self.symbolSize, weight: .regular))
-            .foregroundStyle(.paeoniaAccentPrimary)
+            .foregroundStyle(.paeoniaOrnament)
             .scaleEffect(isShown ? 1 : 0.3)
             .opacity(isShown ? 1 : 0)
             .animation(reduceMotion ? nil : PaeoniaMotion.celebrationReveal, value: isShown)

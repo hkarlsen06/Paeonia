@@ -151,7 +151,7 @@ struct ThreadChatAttachmentCard: View {
             .clipShape(shape)
             .overlay {
                 shape.strokeBorder(
-                    isCurrentUser ? Color.white.opacity(0.2) : Color.paeoniaBorder.opacity(0.45),
+                    isCurrentUser ? Color.white.opacity(0.2) : Color.paeoniaBorder.paeoniaShade(.medium),
                     lineWidth: 1
                 )
             }
@@ -194,7 +194,7 @@ struct ThreadChatAttachmentCard: View {
                 Image(systemName: "play.fill")
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.5), radius: 2)
+                    .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 2)
                     .accessibilityHidden(true)
             }
         }

@@ -290,7 +290,7 @@ struct CallSleepScreen: View {
             .accessibilityHint(Text(.callsSleepWakeUpHint(partnerName)))
 
             CallControlButton(
-                systemImage: "phone.down.fill", title: .callsControlEnd, fill: .paeoniaError,
+                systemImage: "phone.down.fill", title: .callsControlEnd, fill: .paeoniaDestructive,
                 identifier: "calls.sleep.end"
             ) { engine.end() }
         }

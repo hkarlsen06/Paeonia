@@ -29,7 +29,7 @@ struct StreakMilestoneView: View {
                 VStack(spacing: PaeoniaSpacing.space8) {
                     if kind == .milestone {
                         Text(.streakMilestoneEyebrow)
-                            .paeoniaEyebrowStyle(foreground: Color.paeoniaInkGold)
+                            .paeoniaEyebrowStyle(foreground: Color.paeoniaCelebration)
                     }
 
                     Text(title)

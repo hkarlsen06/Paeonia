@@ -33,7 +33,7 @@ struct StreakHomeView: View {
                 StreakRingView(
                     ring: streak.ring,
                     lineWidth: 8,
-                    track: AnyShapeStyle(Color.paeoniaWidgetTextPrimary.opacity(0.16)),
+                    track: AnyShapeStyle(Color.paeoniaWidgetTextPrimary.paeoniaShade(.subtle)),
                     lit: AnyShapeStyle(Color.paeoniaWidgetAccentPrimary)
                 )
                 .widgetAccentable()

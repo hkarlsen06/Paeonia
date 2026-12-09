@@ -31,7 +31,7 @@ struct StoryChainHistoryRow: View {
             StoredReactionBadge(target: .storyChainStory(item.id))
             if isStarred {
                 Image(systemName: "star.fill")
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaCelebration)
                     .accessibilityLabel(Text(.favoritesStarred))
                     .transition(.paeoniaPop)
             }

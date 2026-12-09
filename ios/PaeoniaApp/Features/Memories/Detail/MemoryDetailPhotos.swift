@@ -35,7 +35,7 @@ struct MemoryPhotoFade: View {
         LinearGradient(
             stops: [
                 .init(color: .paeoniaBackgroundPrimary.opacity(0), location: 0),
-                .init(color: .paeoniaBackgroundPrimary.opacity(0.7), location: 0.55),
+                .init(color: .paeoniaBackgroundPrimary.paeoniaShade(.strong), location: 0.55),
                 .init(color: .paeoniaBackgroundPrimary, location: 1)
             ],
             startPoint: .top, endPoint: .bottom

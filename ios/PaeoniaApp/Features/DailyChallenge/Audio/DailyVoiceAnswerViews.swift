@@ -329,7 +329,7 @@ struct RecordingDot: View {
 
     var body: some View {
         Circle()
-            .fill(.paeoniaError)
+            .fill(.paeoniaRecording)
             .frame(width: size, height: size)
             .opacity(!reduceMotion && isDimmed ? 0.3 : 1)
             .accessibilityHidden(true)

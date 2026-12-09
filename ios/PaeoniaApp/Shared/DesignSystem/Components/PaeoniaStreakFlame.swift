@@ -197,11 +197,11 @@ struct PaeoniaStreakFlame: View {
         // The warm glow shrinks and fades out as the flame cools, with a
         // faint dark shadow fading in to anchor the spent pool.
         .shadow(
-            color: .paeoniaAccentPrimary.opacity((0.4 + 0.4 * Double(glowFlare)) * alive),
+            color: PaeoniaPalette.petalLight.paeoniaShade(.dense).opacity((0.5 + 0.5 * Double(glowFlare)) * alive),
             radius: (22 + 26 * glowFlare) * (1 - frame.brokenness) + 8 * frame.brokenness
         )
-        .shadow(color: .black.opacity(0.18 * Double(frame.brokenness)), radius: 8)
-        .shadow(color: .paeoniaAccentSecondary.opacity(0.35 * Double(glowFlare) * alive), radius: 10)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.subtle).opacity(Double(frame.brokenness)), radius: 8)
+        .shadow(color: PaeoniaPalette.pink.paeoniaShade(.medium).opacity(Double(glowFlare) * alive), radius: 10)
         .opacity(isUnlit ? 0.5 : 1)
     }
 
@@ -218,7 +218,7 @@ struct PaeoniaStreakFlame: View {
 
             Text(.homeStreakLabel(count: frame.value))
                 .paeoniaEyebrowStyle(
-                    foreground: Color.paeoniaAccentPrimary.mix(with: .paeoniaTextTertiary, by: brokenness)
+                    foreground: Color.paeoniaOrnament.mix(with: .paeoniaTextTertiary, by: brokenness)
                 )
         }
         .opacity(isUnlit ? 0.6 : 1)

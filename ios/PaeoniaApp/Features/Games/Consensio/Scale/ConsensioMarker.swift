@@ -39,13 +39,15 @@ struct ConsensioMarker: View {
             Circle()
                 .fill(style.color)
             Circle()
-                .strokeBorder(.paeoniaTextPrimary.opacity(0.85), lineWidth: 2)
+                .strokeBorder(.paeoniaTextPrimary.paeoniaShade(.dense), lineWidth: 2)
             BoardMarkView(style: style, tint: .paeoniaTextInverse)
                 .padding(headSide * 0.2)
         }
         .frame(width: headSide, height: headSide)
         .shadow(
-            color: glow > 0 ? Color.paeoniaInkGold.opacity(0.4 + 0.4 * glow) : .black.opacity(0.35),
+            color: glow > 0
+                ? Color.paeoniaCelebration.paeoniaShade(.dense).opacity(0.5 + 0.5 * glow)
+                : .paeoniaShadow.paeoniaShade(.medium),
             radius: glow > 0 ? 4 + 6 * glow : 3,
             y: glow > 0 ? 0 : 2
         )
@@ -55,7 +57,7 @@ struct ConsensioMarker: View {
 
     private var stem: some View {
         Capsule()
-            .fill(style.color.opacity(0.9))
+            .fill(style.color.paeoniaShade(.dense))
             .frame(width: 3 * size, height: Self.stemHeight * size)
     }
 }

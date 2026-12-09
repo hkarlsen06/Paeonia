@@ -58,38 +58,38 @@ enum StreakFlameMotion {
 
 enum StreakFlameStyle {
     static let ice = LinearGradient(
-        colors: [.paeoniaTextPrimary, .paeoniaInkBlue, .paeoniaInkBlue.opacity(0.65)],
+        colors: [.paeoniaTextPrimary, PaeoniaPalette.blue, PaeoniaPalette.blue.paeoniaShade(.strong)],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
 
     /// The empty flame: a dim vessel waiting to be filled.
     static let empty = LinearGradient(
-        colors: [.paeoniaSurfaceHighlight.opacity(0.9), .paeoniaSurfaceSecondary.opacity(0.65)],
+        colors: [.paeoniaSurfaceHighlight.paeoniaShade(.dense), .paeoniaSurfaceSecondary.paeoniaShade(.strong)],
         startPoint: .top,
         endPoint: .bottom
     )
 
     static let liquid = LinearGradient(
-        colors: [.paeoniaAccentPrimary, .paeoniaAccentSecondary, .paeoniaInkGold],
+        colors: [PaeoniaPalette.petalLight, PaeoniaPalette.pink, PaeoniaPalette.gold],
         startPoint: .top,
         endPoint: .bottom
     )
 
     static let rim = LinearGradient(
-        colors: [.paeoniaAccentPrimary.opacity(0.95), .paeoniaInkGold.opacity(0.6)],
+        colors: [PaeoniaPalette.petalLight.paeoniaShade(.dense), PaeoniaPalette.gold.paeoniaShade(.strong)],
         startPoint: .top,
         endPoint: .bottom
     )
 
     static let brokenLiquid = LinearGradient(
-        colors: [.paeoniaTextSecondary.opacity(0.5), .paeoniaSurfaceHighlight.opacity(0.7)],
+        colors: [.paeoniaTextSecondary.paeoniaShade(.medium), .paeoniaSurfaceHighlight.paeoniaShade(.strong)],
         startPoint: .top,
         endPoint: .bottom
     )
 
     static let brokenRim = LinearGradient(
-        colors: [.paeoniaTextSecondary.opacity(0.55), .paeoniaSurfaceSecondary.opacity(0.5)],
+        colors: [.paeoniaTextSecondary.paeoniaShade(.strong), .paeoniaSurfaceSecondary.paeoniaShade(.medium)],
         startPoint: .top,
         endPoint: .bottom
     )
@@ -102,7 +102,7 @@ struct FrozenStreakFlame: View {
             FlameShape()
                 .fill(StreakFlameStyle.ice)
                 .overlay {
-                    FlameShape().stroke(Color.paeoniaInkBlue, lineWidth: PaeoniaRadius.strokeEmphasis)
+                    FlameShape().stroke(PaeoniaPalette.blue, lineWidth: PaeoniaRadius.strokeEmphasis)
                 }
                 .overlay {
                     Image(systemName: "snowflake")
@@ -165,7 +165,7 @@ struct StreakFlameArt: View {
         Circle()
             .fill(
                 RadialGradient(
-                    colors: [.paeoniaAccentPrimary.opacity(0.1 + 0.35 * level), .clear],
+                    colors: [PaeoniaPalette.petalLight.paeoniaShade(.medium).opacity(0.25 + 0.875 * level), .clear],
                     center: .center,
                     startRadius: 0,
                     endRadius: width * 0.75
@@ -272,9 +272,9 @@ struct StreakEmberField: View {
 
     private func emberColor(_ index: Int) -> Color {
         switch index % 3 {
-        case 0: .paeoniaAccentPrimary
-        case 1: .paeoniaInkGold
-        default: .paeoniaAccentSecondary
+        case 0: PaeoniaPalette.petalLight
+        case 1: PaeoniaPalette.gold
+        default: PaeoniaPalette.pink
         }
     }
 

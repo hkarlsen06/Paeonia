@@ -130,7 +130,7 @@ struct ConsensioScale: View {
             let start = x(for: min(warmth.from, warmth.to), width: width)
             let end = x(for: max(warmth.from, warmth.to), width: width)
             Capsule()
-                .fill(Color.paeoniaInkGold.opacity(0.35))
+                .fill(Color.paeoniaCelebration.paeoniaShade(.medium))
                 .frame(width: max(Self.trackHeight + 4, end - start), height: Self.trackHeight + 4)
                 .position(x: (start + end) / 2, y: trackY)
                 .transition(.opacity)
@@ -187,7 +187,7 @@ struct ConsensioScale: View {
         let start = x(for: thread.from, width: width)
         let end = x(for: thread.to, width: width)
         let head = ConsensioMarker.headSize * pinScale
-        let color = thread.isDashed ? Color.paeoniaTextSecondary : Color.paeoniaInkGold
+        let color = thread.isDashed ? Color.paeoniaTextSecondary : Color.paeoniaCelebration
         let style = StrokeStyle(lineWidth: 4, lineCap: .round, dash: thread.isDashed ? [6, 7] : [])
         if abs(end - start) > head {
             let headY = trackY - ConsensioMarker.height * pinScale + head / 2
@@ -201,7 +201,7 @@ struct ConsensioScale: View {
             }
             .trim(from: 0, to: thread.progress)
             .stroke(color, style: style)
-            .shadow(color: thread.isDashed ? .clear : Color.paeoniaInkGold.opacity(0.8), radius: 6)
+            .shadow(color: thread.isDashed ? .clear : Color.paeoniaCelebration.paeoniaShade(.dense), radius: 6)
         } else {
             Path { path in
                 path.move(to: CGPoint(x: start, y: trackY))
@@ -209,7 +209,7 @@ struct ConsensioScale: View {
             }
             .trim(from: 0, to: thread.progress)
             .stroke(color, style: style)
-            .shadow(color: Color.paeoniaInkGold.opacity(0.8), radius: 5)
+            .shadow(color: Color.paeoniaCelebration.paeoniaShade(.dense), radius: 5)
         }
     }
 

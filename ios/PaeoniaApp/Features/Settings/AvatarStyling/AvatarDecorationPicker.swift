@@ -30,7 +30,7 @@ struct AvatarDecorationPicker: View {
                 // Over a plain avatar, so a new choice pops in only the decoration and the
                 // photo stays still.
                 PaeoniaDecoratedAvatar(
-                    mediaAssetID: photoAssetID, name: name, tint: .paeoniaPartnerOne, size: 104
+                    mediaAssetID: photoAssetID, name: name, tint: .paeoniaMe, size: 104
                 )
                 .overlay {
                     AvatarDecorationArtwork(decoration: selection, size: 104)
@@ -125,7 +125,7 @@ struct AvatarDecorationPicker: View {
         } label: {
             VStack(spacing: PaeoniaSpacing.space12) {
                 PaeoniaDecoratedAvatar(
-                    mediaAssetID: photoAssetID, name: name, tint: .paeoniaPartnerOne,
+                    mediaAssetID: photoAssetID, name: name, tint: .paeoniaMe,
                     size: 64, decoration: decoration
                 )
                 .accessibilityHidden(true)

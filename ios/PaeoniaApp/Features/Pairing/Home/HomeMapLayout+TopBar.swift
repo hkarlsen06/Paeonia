@@ -10,7 +10,7 @@ extension HomeMapLayout {
                     .frame(height: PaeoniaSpacing.compactButtonHeight)
                 if dynamicTypeSize.isAccessibilitySize, hasTitle {
                     title(couple)
-                        .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+                        .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 3, y: 1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                 }

@@ -51,7 +51,7 @@ struct ExquisiteCorpseFoldedPaper: View {
                         CubicKeyframe(0, duration: Self.pulseFall)
                     }
                 }
-                .shadow(color: .paeoniaBackgroundSecondary.opacity(0.9), radius: 7, y: 4)
+                .shadow(color: .paeoniaShadow.paeoniaShade(.dense), radius: 7, y: 4)
             ExquisiteCorpsePenGlow(pen: penPosition, side: side, height: paperHeight)
         }
         .frame(width: side, height: side, alignment: .top)
@@ -98,7 +98,7 @@ private struct ExquisiteCorpsePenGlow: View {
 
     var body: some View {
         Circle()
-            .fill(.paeoniaAccentPrimary)
+            .fill(PaeoniaPalette.petalLight)
             .frame(width: Self.diameter, height: Self.diameter)
             .blur(radius: Self.blurRadius)
             .opacity(isShown ? Self.peakOpacity : 0)

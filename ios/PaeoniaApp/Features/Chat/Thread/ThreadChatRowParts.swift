@@ -58,7 +58,7 @@ struct ThreadChatAnswerHeader: View {
             }
         }
         .font(PaeoniaTypography.caption.weight(.semibold))
-        .foregroundStyle(isCurrentUser ? Color.paeoniaTextPrimary.opacity(0.72) : Color.paeoniaAccentPrimary)
+        .foregroundStyle(isCurrentUser ? Color.paeoniaTextSecondary : Color.paeoniaPartnerText)
     }
 }
 
@@ -81,7 +81,7 @@ struct ThreadChatQuotedMessage: View {
             .padding(.vertical, PaeoniaSpacing.space4 + 2)
             .fixedSize(horizontal: false, vertical: true)
             .background(
-                .paeoniaSurfaceSecondary.opacity(0.72),
+                Color.paeoniaSurfaceSecondary.paeoniaShade(.dense),
                 in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
             )
         }

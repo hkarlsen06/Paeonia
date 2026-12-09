@@ -33,8 +33,8 @@ struct CallShapeShadow: UIViewRepresentable {
             super.init(frame: frame)
             isUserInteractionEnabled = false
             accessibilityElementsHidden = true
-            layer.shadowColor = UIColor.black.cgColor
-            layer.shadowOpacity = 0.35
+            layer.shadowColor = UIColor(Color.paeoniaShadow).cgColor
+            layer.shadowOpacity = Float(PaeoniaShade.medium.rawValue)
         }
 
         @available(*, unavailable)

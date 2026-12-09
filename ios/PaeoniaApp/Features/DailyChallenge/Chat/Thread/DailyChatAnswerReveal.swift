@@ -72,7 +72,7 @@ private struct DailyChatAnswerReveal: ViewModifier {
 
     private var glow: some View {
         RoundedRectangle(cornerRadius: 22)
-            .fill(Color.paeoniaInkGold)
+            .fill(Color.paeoniaCelebration)
             .blur(radius: 18)
             .keyframeAnimator(initialValue: 0.0, trigger: landCount) { view, opacity in
                 view.opacity(opacity)
@@ -203,8 +203,8 @@ private struct DailyChatRevealSparkles: View {
                 let spot = Self.spots[index]
                 Image(systemName: "sparkle")
                     .font(.system(size: spot.size, weight: .bold))
-                    .foregroundStyle(index.isMultiple(of: 3) ? Color.paeoniaTextPrimary : .paeoniaInkGold)
-                    .shadow(color: .paeoniaInkGold.opacity(0.6), radius: 4)
+                    .foregroundStyle(index.isMultiple(of: 3) ? Color.paeoniaTextPrimary : .paeoniaCelebration)
+                    .shadow(color: .paeoniaCelebration.paeoniaShade(.strong), radius: 4)
                     .keyframeAnimator(initialValue: 0.0, trigger: trigger) { view, value in
                         view
                             .scaleEffect(value)

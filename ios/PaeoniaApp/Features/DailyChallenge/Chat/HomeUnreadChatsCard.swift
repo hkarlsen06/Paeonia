@@ -44,7 +44,7 @@ struct HomeUnreadChatsCard: View {
             PaeoniaCoupleAvatar(
                 mediaAssetID: partnerProfilePhotoAssetID,
                 name: partnerName,
-                tint: .paeoniaPartnerTwo,
+                tint: .paeoniaPartner,
                 size: Self.avatarSize,
                 isCurrentUser: false
             )

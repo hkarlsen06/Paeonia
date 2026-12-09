@@ -15,7 +15,7 @@ struct ConnectFourBoardBacking: View {
     var body: some View {
         RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
             .fill(Color.paeoniaBackgroundSecondary)
-            .shadow(color: Color.black.opacity(0.4), radius: 14, y: 8)
+            .shadow(color: Color.paeoniaShadow.paeoniaShade(.medium), radius: 14, y: 8)
             .placedOnBoard(geometry)
     }
 }
@@ -41,7 +41,10 @@ struct ConnectFourBoardFace: View {
             RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
                 .strokeBorder(
                     LinearGradient(
-                        colors: [.paeoniaAccentPrimary.opacity(0.5), .paeoniaAccentPrimary.opacity(0.06)],
+                        colors: [
+                            PaeoniaPalette.petalLight.paeoniaShade(.medium),
+                            PaeoniaPalette.petalLight.paeoniaShade(.faint)
+                        ],
                         startPoint: .top,
                         endPoint: .bottom
                     ),
@@ -76,9 +79,9 @@ struct ConnectFourHoleShadows: View {
     let geometry: ConnectFourBoardGeometry
 
     private static let shadow = Gradient(stops: [
-        .init(color: Color.black.opacity(0), location: 0.6),
-        .init(color: Color.black.opacity(0.22), location: 0.88),
-        .init(color: Color.black.opacity(0.45), location: 1),
+        .init(color: Color.paeoniaShadow.opacity(0), location: 0.6),
+        .init(color: Color.paeoniaShadow.paeoniaShade(.soft), location: 0.88),
+        .init(color: Color.paeoniaShadow.paeoniaShade(.medium), location: 1),
     ])
 
     var body: some View {
@@ -99,6 +102,6 @@ struct ConnectFourHoleShadows: View {
             hole,
             with: .radialGradient(Self.shadow, center: center, startRadius: 0, endRadius: rect.width / 2)
         )
-        context.stroke(hole, with: .color(Color.paeoniaBackgroundSecondary.opacity(0.75)), lineWidth: 1.5)
+        context.stroke(hole, with: .color(Color.paeoniaBackgroundSecondary.paeoniaShade(.dense)), lineWidth: 1.5)
     }
 }

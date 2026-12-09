@@ -158,7 +158,7 @@ struct ReportAndLeaveView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .tint(.paeoniaError)
+            .tint(.paeoniaDestructive)
         }
     }
 

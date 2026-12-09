@@ -32,7 +32,7 @@ struct StoryEditorIdleControls: View {
                 Text(explainer)
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.6), radius: 4)
+                    .shadow(color: .paeoniaShadow.paeoniaShade(.strong), radius: 4)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             HStack {
@@ -65,7 +65,7 @@ struct StoryEditorIdleControls: View {
                 StoryEditorButton(
                     systemImage: editor.edits.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
                     label: .storiesEditorSound,
-                    tint: editor.edits.isMuted ? .red.opacity(0.6) : nil
+                    tint: editor.edits.isMuted ? Color.paeoniaAccentPrimary.paeoniaShade(.strong) : nil
                 ) { editor.toggleSound() }
                 .accessibilityAddTraits(editor.edits.isMuted ? .isToggle : [.isToggle, .isSelected])
                 .accessibilityIdentifier("story.editor.sound")

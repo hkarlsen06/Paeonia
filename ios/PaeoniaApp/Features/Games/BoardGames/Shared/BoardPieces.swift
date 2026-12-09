@@ -2,10 +2,10 @@ import SwiftUI
 
 extension Color {
     /// My pieces on this phone, the color of my avatar in Draw & Guess.
-    static let boardGameMine = Color.paeoniaPartnerOne
+    static let boardGameMine = Color.paeoniaMe
     /// My partner's pieces. Lavender instead of the second pink, so the two
     /// sides read apart at a glance on a busy board.
-    static let boardGamePartner = Color.paeoniaInkLavender
+    static let boardGamePartner = PaeoniaPalette.lavender
 }
 
 /// How one player's pieces look on this phone: `.boardGameMine` for mine and

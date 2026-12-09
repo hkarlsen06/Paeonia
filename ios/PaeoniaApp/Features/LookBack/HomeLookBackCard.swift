@@ -33,7 +33,7 @@ struct HomeLookBackCard: View {
     /// When the item is from, in the accent color. It says the date once, so the card shows no date line.
     private var eyebrow: some View {
         Text(verbatim: eyebrowText)
-            .paeoniaEyebrowStyle(foreground: .paeoniaAccentPrimary)
+            .paeoniaEyebrowStyle(foreground: .paeoniaOrnament)
     }
 
     /// "On this day in 2025", otherwise how long ago, like "3 weeks ago".

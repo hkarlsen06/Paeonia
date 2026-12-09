@@ -244,7 +244,7 @@ private struct BoardMarkPreviews: View {
                 .padding(inset)
                 .frame(width: side, height: side)
                 .background(
-                    color.opacity(0.35),
+                    color.paeoniaShade(.medium),
                     in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
                 )
 
@@ -263,7 +263,7 @@ private struct BoardMarkPreviews: View {
 
 #Preview {
     BoardMarkEditorView(
-        color: .paeoniaPartnerOne,
+        color: .boardGameMine,
         model: BoardMarkEditorModel(initialMarkData: nil, initial: "H", save: { _ in })
     )
     .environment(PaeoniaBannerCenter())

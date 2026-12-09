@@ -85,10 +85,10 @@ struct MemoryPartnerPhotoMarker: View {
 
     private var face: some View {
         PaeoniaProfilePhotoAvatar(
-            mediaAssetID: partnerPhotoAssetID, name: partnerName, tint: .paeoniaPartnerTwo, size: Self.faceSize
+            mediaAssetID: partnerPhotoAssetID, name: partnerName, tint: .paeoniaPartner, size: Self.faceSize
         )
         .overlay { Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5) }
-        .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 3, y: 1)
     }
 
     private func chevron(_ systemName: String) -> some View {

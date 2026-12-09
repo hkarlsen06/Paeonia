@@ -17,7 +17,7 @@ struct PiccanteSniffResultCard: View {
                 .frame(width: iconSide, height: iconSide)
                 .background(sniff.hasChili ? Color.paeoniaWarning : .paeoniaSurfaceSecondary, in: Circle())
                 .overlay { Circle().strokeBorder(Color.paeoniaTextPrimary, lineWidth: 2) }
-                .shadow(color: .paeoniaWarning.opacity(sniff.hasChili ? 0.8 : 0), radius: 12)
+                .shadow(color: sniff.hasChili ? Color.paeoniaWarning.paeoniaShade(.dense) : .clear, radius: 12)
                 .accessibilityHidden(true)
             Text(sniff.hasChili ? .piccanteSniffHotTitle(partnerName) : .piccanteSniffSafeTitle)
                 .font(PaeoniaTypography.title)
@@ -29,7 +29,7 @@ struct PiccanteSniffResultCard: View {
         .padding(PaeoniaSpacing.space20)
         .paeoniaCardSurface(
             in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius20),
-            fill: sniff.hasChili ? Color.paeoniaWarning.opacity(0.18) : Color.paeoniaSurfacePrimary
+            fill: sniff.hasChili ? Color.paeoniaWarning.paeoniaShade(.subtle) : Color.paeoniaSurfacePrimary
         )
         .overlay {
             if sniff.hasChili {

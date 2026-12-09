@@ -107,7 +107,7 @@ struct ConsensioWaitingView: View {
         PaeoniaProfilePhotoAvatar(
             mediaAssetID: viewModel.partner.photoAssetID,
             name: viewModel.partner.name,
-            tint: .paeoniaPartnerTwo,
+            tint: .paeoniaPartner,
             size: 96
         )
         .accessibilityHidden(true)

@@ -40,7 +40,7 @@ struct VoiceRecordingBar: View {
         HStack(spacing: PaeoniaSpacing.space8) {
             VoiceBarButton(
                 systemImage: "trash", label: .dailyChatComposerDeleteRecording, isProminent: false,
-                tint: .paeoniaError, action: discard)
+                tint: .paeoniaDestructive, action: discard)
 
             HStack(spacing: PaeoniaSpacing.space8) {
                 RecordingDot()
@@ -94,7 +94,7 @@ struct VoiceReviewRow: View {
         HStack(spacing: PaeoniaSpacing.space8) {
             VoiceBarButton(
                 systemImage: "trash", label: .dailyChatComposerDeleteRecording, isProminent: false,
-                tint: .paeoniaError, action: discard)
+                tint: .paeoniaDestructive, action: discard)
             if let audio {
                 DailyVoicePlaybackView(source: .data(audio), fallbackDurationMs: durationMs)
             }

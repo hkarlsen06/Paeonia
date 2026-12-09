@@ -11,8 +11,8 @@ struct ThreadChatHighlightFlash: View {
     @State private var isLit = false
 
     var body: some View {
-        Color.paeoniaAccentPrimary
-            .opacity(isLit ? 0.14 : 0)
+        Color.paeoniaAccentWell
+            .opacity(isLit ? 1 : 0)
             .task {
                 withAnimation(PaeoniaMotion.stateChange) { isLit = true }
                 try? await Task.sleep(for: Self.duration - .seconds(PaeoniaMotion.motionDefault + 0.1))

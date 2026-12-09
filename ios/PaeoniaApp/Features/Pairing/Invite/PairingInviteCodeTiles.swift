@@ -96,7 +96,7 @@ struct PairingInviteWaitingLine: View {
             // The kit draws grey dots, so the accent tints them. Its label is English
             // only, and the text next to it says what is happening.
             ThinkingOrb(state: .connecting, theme: .dark, displaySize: 40)
-                .colorMultiply(.paeoniaAccentPrimary)
+                .colorMultiply(PaeoniaPalette.petalLight)
                 .accessibilityHidden(true)
 
             Text(notifiesOnJoin ? .pairingInviteWaitingNotified : .pairingInviteWaitingStatus)

@@ -64,7 +64,7 @@ struct CallIdentity: View {
         PaeoniaCoupleAvatar(
             mediaAssetID: participants.partnerProfilePhotoAssetID,
             name: participants.partnerName,
-            tint: .paeoniaPartnerTwo,
+            tint: .paeoniaPartner,
             size: Self.avatarSize,
             isCurrentUser: false
         )
@@ -105,12 +105,12 @@ struct CallIdentity: View {
     /// partner's voice.
     @ViewBuilder
     private var decoration: some View {
-        let glow = Circle().fill(Color.paeoniaPartnerTwo.opacity(0.22))
+        let glow = Circle().fill(Color.paeoniaPartner.paeoniaShade(.soft))
         switch session.phase {
         case .connecting, .reconnecting:
             // The kit draws grey dots, so the partner's color tints them.
             ThinkingOrb(state: .connecting, theme: .dark, displaySize: Self.orbSize)
-                .colorMultiply(.paeoniaPartnerTwo)
+                .colorMultiply(.paeoniaPartner)
                 .transition(.opacity)
         case .ringing:
             if reduceMotion {

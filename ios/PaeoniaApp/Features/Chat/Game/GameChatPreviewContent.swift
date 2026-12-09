@@ -81,7 +81,7 @@ struct GameChatPreviewContent<Fallback: View>: View {
             .foregroundStyle(.paeoniaTextPrimary)
             .frame(maxWidth: .infinity)
             .padding(PaeoniaSpacing.space12)
-            .background(color.opacity(0.25), in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12))
+            .background(color.paeoniaShade(.soft), in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12))
     }
 
     private var styles: BoardPieceStyles { GameChatBoardThumbnail.styles(me: .one) }

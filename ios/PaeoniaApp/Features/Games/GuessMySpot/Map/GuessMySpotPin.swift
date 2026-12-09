@@ -25,14 +25,14 @@ struct GuessMySpotPin: View {
         VStack(spacing: 0) {
             head
             Capsule()
-                .fill(style.color.opacity(0.95))
+                .fill(style.color.paeoniaShade(.dense))
                 .frame(width: 3, height: Self.stemHeight)
         }
         .offset(y: -lift)
         .padding(.bottom, Self.footHeight / 2)
         .background(alignment: .bottom) {
             Ellipse()
-                .fill(.black.opacity(lift > 0 ? 0.2 : 0.4))
+                .fill(Color.paeoniaShadow.paeoniaShade(lift > 0 ? .subtle : .medium))
                 .frame(width: lift > 0 ? 10 : 14, height: Self.footHeight)
         }
         .frame(width: Self.headSize * 1.3, height: Self.height)
@@ -44,13 +44,15 @@ struct GuessMySpotPin: View {
             Circle()
                 .fill(style.color)
             Circle()
-                .strokeBorder(.paeoniaTextPrimary.opacity(0.85), lineWidth: 2)
+                .strokeBorder(.paeoniaTextPrimary.paeoniaShade(.dense), lineWidth: 2)
             BoardMarkView(style: style, tint: .paeoniaTextInverse)
                 .padding(Self.headSize * 0.2)
         }
         .frame(width: Self.headSize, height: Self.headSize)
         .shadow(
-            color: glow > 0 ? Color.paeoniaInkGold.opacity(0.4 + 0.5 * glow) : .black.opacity(0.4),
+            color: glow > 0
+                ? Color.paeoniaCelebration.paeoniaShade(.dense).opacity(0.5 + 0.625 * glow)
+                : .paeoniaShadow.paeoniaShade(.medium),
             radius: glow > 0 ? 4 + 8 * glow : 3,
             y: glow > 0 ? 0 : 2
         )
@@ -63,7 +65,7 @@ struct GuessMySpotPin: View {
                     .foregroundStyle(.paeoniaTextInverse)
                     .padding(.horizontal, 5)
                     .frame(minWidth: 20, minHeight: 20)
-                    .background(Color.paeoniaInkGold, in: Capsule())
+                    .background(Color.paeoniaCelebration, in: Capsule())
                     .overlay(Capsule().strokeBorder(Color.paeoniaBackgroundSecondary, lineWidth: 1.5))
                     .offset(x: 8, y: -6)
             }
@@ -71,7 +73,7 @@ struct GuessMySpotPin: View {
         .overlay {
             if let ring {
                 Circle()
-                    .strokeBorder(Color.paeoniaInkGold, lineWidth: 4)
+                    .strokeBorder(Color.paeoniaCelebration, lineWidth: 4)
                     .frame(width: Self.headSize + 36 * ring, height: Self.headSize + 36 * ring)
                     .opacity(1 - ring)
                     .allowsHitTesting(false)

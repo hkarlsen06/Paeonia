@@ -370,7 +370,7 @@ private struct CallFocusRing: View {
             .strokeBorder(.white, lineWidth: 1.5)
             .frame(width: Self.size, height: Self.size)
             .scaleEffect(isSettled || reduceMotion ? 1 : 1.3)
-            .shadow(color: .black.opacity(0.3), radius: 4)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 4)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .onAppear {
@@ -421,11 +421,11 @@ private struct CallPartnerFaceCard: View {
     var body: some View {
         GeometryReader { proxy in
             PaeoniaCoupleAvatar(
-                mediaAssetID: photo, name: name, tint: .paeoniaPartnerTwo,
+                mediaAssetID: photo, name: name, tint: .paeoniaPartner,
                 size: min(proxy.size.width, proxy.size.height) * 0.6, isCurrentUser: false)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .background(Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartnerTwo, by: 0.2))
+        .background(Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartner, by: 0.2))
         .accessibilityHidden(true)
     }
 }
@@ -436,7 +436,7 @@ private struct CallPartnerFaceCard: View {
 private struct CallStartingCameraCover: View {
     let isStarting: Bool
 
-    private static let fill = Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartnerTwo, by: 0.2)
+    private static let fill = Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartner, by: 0.2)
 
     var body: some View {
         ZStack {

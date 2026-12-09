@@ -121,7 +121,7 @@ struct CallReadyScreen: View {
         PaeoniaCoupleAvatar(
             mediaAssetID: participants.partnerProfilePhotoAssetID,
             name: participants.partnerName,
-            tint: .paeoniaPartnerTwo,
+            tint: .paeoniaPartner,
             size: Self.avatarSize,
             isCurrentUser: false
         )

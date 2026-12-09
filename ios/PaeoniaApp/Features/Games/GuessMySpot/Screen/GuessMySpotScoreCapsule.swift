@@ -14,7 +14,7 @@ struct GuessMySpotScoreCapsule: View {
             switch score {
             case let .together(total):
                 Image(systemName: "heart.fill")
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaOrnament)
                     .accessibilityHidden(true)
                 Text(verbatim: GuessMySpotText.total(total))
                     .contentTransition(.numericText(value: Double(total)))

@@ -36,13 +36,13 @@ struct ExquisiteCorpseHubArtwork: View {
                 endPoint: .bottomLeading
             )
             RadialGradient(
-                colors: [Color.paeoniaInkLavender.opacity(0.32), .clear],
+                colors: [PaeoniaPalette.lavender.paeoniaShade(.medium), .clear],
                 center: UnitPoint(x: 0.1, y: 0.2),
                 startRadius: 0,
                 endRadius: 200
             )
             RadialGradient(
-                colors: [Color.paeoniaInkBlue.opacity(0.26), .clear],
+                colors: [PaeoniaPalette.blue.paeoniaShade(.soft), .clear],
                 center: UnitPoint(x: 0.92, y: 0.9),
                 startRadius: 0,
                 endRadius: 190
@@ -75,10 +75,10 @@ private struct ExquisiteCorpseHubScene: View, Animatable {
     private static let finish = firstPart + partStep * Double(parts.count)
 
     private static let sparkles = [
-        GameHubSparkle(size: 14, color: .paeoniaInkGold, x: 0.26, y: 0.5),
+        GameHubSparkle(size: 14, color: PaeoniaPalette.gold, x: 0.26, y: 0.5),
         GameHubSparkle(size: 9, color: .paeoniaTextPrimary, x: 0.72, y: 0.24),
-        GameHubSparkle(size: 11, color: .paeoniaInkLavender, x: 0.76, y: 0.5),
-        GameHubSparkle(size: 8, color: .paeoniaInkGold, x: 0.08, y: 0.4),
+        GameHubSparkle(size: 11, color: PaeoniaPalette.lavender, x: 0.76, y: 0.5),
+        GameHubSparkle(size: 8, color: PaeoniaPalette.gold, x: 0.08, y: 0.4),
         GameHubSparkle(size: 10, color: .paeoniaTextPrimary, x: 0.93, y: 0.34),
     ]
 
@@ -87,7 +87,7 @@ private struct ExquisiteCorpseHubScene: View, Animatable {
         let hop = sin(Timing.ease(progress, from: Self.finish, to: Self.finish + 0.1) * .pi)
         ZStack {
             RadialGradient(
-                colors: [.paeoniaAccentPrimary.opacity(0.35), .clear],
+                colors: [PaeoniaPalette.petalLight.paeoniaShade(.medium), .clear],
                 center: .center,
                 startRadius: 0,
                 endRadius: 120
@@ -119,7 +119,7 @@ private struct ExquisiteCorpseHubScene: View, Animatable {
                 .frame(width: Self.panelSize.width, height: Self.panelSize.height)
             }
         }
-        .shadow(color: .paeoniaBackgroundSecondary.opacity(0.6), radius: 16, y: 8)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.strong), radius: 16, y: 8)
         .rotationEffect(.degrees(-3))
     }
 
@@ -139,9 +139,9 @@ private struct ExquisiteCorpseHubScene: View, Animatable {
 
     private var crayons: some View {
         GeometryReader { proxy in
-            crayon(color: .paeoniaAccentPrimary, tilt: 30, parts: [.head, .legs], delay: 0)
+            crayon(color: PaeoniaPalette.petalLight, tilt: 30, parts: [.head, .legs], delay: 0)
                 .position(x: proxy.size.width * 0.15, y: proxy.size.height * 0.68)
-            crayon(color: .paeoniaInkBlue, tilt: -26, parts: [.body, .feet], delay: 0.04)
+            crayon(color: PaeoniaPalette.blue, tilt: -26, parts: [.body, .feet], delay: 0.04)
                 .position(x: proxy.size.width * 0.86, y: proxy.size.height * 0.7)
         }
     }
@@ -168,9 +168,9 @@ private struct ExquisiteCorpseHubScene: View, Animatable {
 
     private var hearts: some View {
         GeometryReader { proxy in
-            heart(size: 15, color: .paeoniaAccentSecondary, index: 0)
+            heart(size: 15, color: PaeoniaPalette.pink, index: 0)
                 .position(x: proxy.size.width * 0.3, y: proxy.size.height * 0.34)
-            heart(size: 10, color: .paeoniaAccentPrimary, index: 1)
+            heart(size: 10, color: PaeoniaPalette.petalLight, index: 1)
                 .position(x: proxy.size.width * 0.23, y: proxy.size.height * 0.27)
         }
     }
@@ -207,7 +207,7 @@ private struct ExquisiteCorpseHubPanel: View {
                     .frame(width: size.width, height: size.height * CGFloat(ExquisiteCorpsePartKind.allCases.count))
                     .offset(y: -size.height * CGFloat(part.rawValue))
                     .frame(width: size.width, height: size.height, alignment: .top)
-                Rectangle().fill(.paeoniaBackgroundSecondary.opacity(0.5 * (1 - open)))
+                Rectangle().fill(.paeoniaBackgroundSecondary.paeoniaShade(.medium).opacity(1 - open))
             }
         }
         .overlay(alignment: .bottom) { crease }
@@ -221,13 +221,13 @@ private struct ExquisiteCorpseHubPanel: View {
         if part.next != nil {
             ExquisiteCorpseHorizontalLine()
                 .stroke(
-                    Color.paeoniaTextInverse.opacity(0.25),
+                    Color.paeoniaTextInverse.paeoniaShade(.soft),
                     style: StrokeStyle(lineWidth: PaeoniaRadius.strokeDefault, dash: [4, 3])
                 )
                 .frame(height: PaeoniaRadius.strokeDefault)
                 .background(alignment: .bottom) {
                     LinearGradient(
-                        colors: [.clear, Color.paeoniaTextInverse.opacity(0.08)],
+                        colors: [.clear, Color.paeoniaTextInverse.paeoniaShade(.faint)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
@@ -268,13 +268,13 @@ private struct ExquisiteCorpseHubCrayon: View {
                         Rectangle().fill(color).frame(height: 2)
                     }
                     .padding(.vertical, 4)
-                    .background(.paeoniaWidgetDrawing.opacity(0.85))
+                    .background(.paeoniaWidgetDrawing.paeoniaShade(.dense))
                     .frame(height: 30)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                 .frame(width: 18, height: 56)
         }
-        .shadow(color: .paeoniaBackgroundSecondary.opacity(0.5), radius: 6, x: 2, y: 4)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 6, x: 2, y: 4)
     }
 }
 

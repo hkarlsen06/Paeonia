@@ -59,7 +59,7 @@ struct ConsensioRevealStage: View {
     private var glow: some View {
         let middle = CGFloat((myValue ?? 50) + (partnerValue ?? myValue ?? 50)) / 200
         return Ellipse()
-            .fill(Color.paeoniaAccentPrimary.opacity(glowStrength))
+            .fill(PaeoniaPalette.petalLight.opacity(glowStrength))
             .frame(width: max(240, width * 0.8), height: 260)
             .blur(radius: 70)
             .offset(x: (middle - 0.5) * width, y: -10)

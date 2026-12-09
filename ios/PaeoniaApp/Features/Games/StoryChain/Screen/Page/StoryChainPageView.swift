@@ -111,7 +111,7 @@ private enum StoryChainPagePreviewData {
             openingLabel: "Opening",
             lineInfo: { line in
                 StoryChainLineInfoView(name: line.authorName, time: "Tue 21:04") {
-                    Circle().fill(.paeoniaPartnerTwo).frame(width: 32, height: 32)
+                    Circle().fill(.paeoniaPartner).frame(width: 32, height: 32)
                 }
             },
             trailing: { GameTypingDots() }

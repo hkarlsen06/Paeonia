@@ -112,14 +112,14 @@ extension ProfileHeaderEditorView {
                 .overlay {
                     // Same subtle accent ring as the onboarding photo preview.
                     Circle()
-                        .stroke(.paeoniaAccentPrimary.opacity(0.25), lineWidth: 1)
+                        .stroke(.paeoniaMe.paeoniaShade(.soft), lineWidth: 1)
                 }
                 .accessibilityLabel(Text(.settingsProfilePhotoPreviewAccessibilityLabel))
         } else {
             PaeoniaProfilePhotoAvatar(
                 mediaAssetID: draft.previewPhotoAssetID,
                 name: avatarName,
-                tint: .paeoniaPartnerOne,
+                tint: .paeoniaMe,
                 size: resolvedAvatarSize
             )
             .accessibilityHidden(true)
@@ -163,7 +163,7 @@ extension ProfileHeaderEditorView {
                 ProfilePhotoActionLabel(
                     title: .settingsProfilePhotoRemove,
                     systemImage: "trash",
-                    tint: .paeoniaErrorText
+                    tint: .paeoniaDestructive
                 )
             }
             .buttonStyle(.plain)

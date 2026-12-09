@@ -86,10 +86,10 @@ struct CallHeartPulse: View {
             .font(.system(size: size))
             .foregroundStyle(
                 LinearGradient(
-                    colors: [.paeoniaAccentPrimary, .paeoniaAccentSecondary],
+                    colors: [PaeoniaPalette.petalLight, PaeoniaPalette.pink],
                     startPoint: .top, endPoint: .bottom))
-            .shadow(color: .paeoniaAccentPrimary.opacity(0.55), radius: size * 0.22)
-            .shadow(color: .black.opacity(0.25), radius: 12, y: 4)
+            .shadow(color: PaeoniaPalette.petalLight.paeoniaShade(.strong), radius: size * 0.22)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 12, y: 4)
     }
 
     private var pulsing: some View {
@@ -224,7 +224,7 @@ private struct CallHeartBurst: Identifiable {
             ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
         var ringContext = context
         ringContext.opacity = 0.7 * (1 - progress)
-        ringContext.stroke(ring, with: .color(.paeoniaAccentPrimary), lineWidth: size * 0.07 * (1 - progress))
+        ringContext.stroke(ring, with: .color(PaeoniaPalette.petalLight), lineWidth: size * 0.07 * (1 - progress))
     }
 
     private static func easeOut(_ progress: Double) -> Double {

@@ -72,7 +72,7 @@ struct DailyQuestionHomeView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(Color.paeoniaWidgetTextPrimary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+        .background(Color.paeoniaWidgetTextPrimary.paeoniaShade(.faint), in: RoundedRectangle(cornerRadius: 14))
     }
 
     private func person(name: String, answered: Bool) -> some View {

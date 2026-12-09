@@ -210,7 +210,7 @@ struct BoardGameReplayScreen<Board: BoardGameRules>: View {
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle(
             face: 52,
-            glass: .regular.tint(Color.paeoniaAccentPrimary.opacity(0.35))
+            glass: .regular.tint(Color.paeoniaAccentPrimary.paeoniaShade(.medium))
         ))
         .disabled(model.moveCount == 0)
         .accessibilityLabel(Text(playLabel))

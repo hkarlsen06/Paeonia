@@ -78,7 +78,7 @@ struct DailyPhotoAnswerComposer: View {
         // Faded rather than removed, so it stays on the corner of the shrinking photo.
         .overlay(alignment: .topTrailing) {
             removeButton
-                .background(.paeoniaBackgroundSecondary.opacity(0.92), in: Circle())
+                .background(Color.paeoniaBackgroundSecondary.paeoniaShade(.dense), in: Circle())
                 .padding(PaeoniaSpacing.space8)
                 .opacity(isCompact ? 0 : 1)
                 .allowsHitTesting(!isCompact)
@@ -149,7 +149,7 @@ struct DailyPhotoAnswerComposer: View {
             ProgressView()
                 .tint(colors.accent)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.paeoniaBackgroundSecondary.opacity(0.7))
+                .background(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong))
                 .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12))
         }
     }

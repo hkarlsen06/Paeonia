@@ -288,7 +288,7 @@ struct WidgetDrawingSizePreview: View {
                     .fill(.paeoniaAccentPrimary)
                     .frame(width: bubbleSize, height: bubbleSize)
                     .overlay { dot }
-                    .shadow(color: .black.opacity(0.22), radius: 12, x: 0, y: 4)
+                    .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 12, x: 0, y: 4)
                     .transition(.opacity)
             }
         }
@@ -319,7 +319,7 @@ struct WidgetDrawingSizePreview: View {
         } else {
             Circle()
                 .fill(Color(cgColor: viewModel.selectedCGColor))
-                .overlay { Circle().strokeBorder(.paeoniaTextInverse.opacity(0.6), lineWidth: 1) }
+                .overlay { Circle().strokeBorder(.paeoniaTextInverse.paeoniaShade(.strong), lineWidth: 1) }
                 .frame(width: width, height: width)
         }
     }

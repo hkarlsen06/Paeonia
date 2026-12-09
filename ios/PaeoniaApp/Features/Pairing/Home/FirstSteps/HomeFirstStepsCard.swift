@@ -156,7 +156,7 @@ struct HomeFirstStepsCard: View {
         VStack(spacing: PaeoniaSpacing.space12) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: checkSize))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaSuccess)
                 .symbolEffect(.bounce, value: isChecked && !reduceMotion)
                 .accessibilityHidden(true)
             Text(.homeFirstStepsFinished)
@@ -274,7 +274,7 @@ struct HomeFirstStepsCard: View {
         return HStack(spacing: PaeoniaSpacing.space12) {
             Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
                 .font(PaeoniaTypography.sectionTitle)
-                .foregroundStyle(isDone ? .paeoniaAccentPrimary : .paeoniaTextTertiary)
+                .foregroundStyle(isDone ? .paeoniaSuccess : .paeoniaTextTertiary)
                 .contentTransition(.symbolEffect(.replace))
                 .accessibilityHidden(true)
 

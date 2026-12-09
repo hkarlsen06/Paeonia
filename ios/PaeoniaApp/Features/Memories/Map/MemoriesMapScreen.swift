@@ -158,7 +158,7 @@ struct MemoriesMapScreen: View {
             // Only behind controls, so pins near the bottom edge stay bright.
             if !content.placed.isEmpty, selectedID != nil || !content.unplaced.isEmpty {
                 LinearGradient(
-                    colors: [.paeoniaBackgroundSecondary.opacity(0), .paeoniaBackgroundSecondary.opacity(0.9)],
+                    colors: [.paeoniaBackgroundSecondary.opacity(0), .paeoniaBackgroundSecondary.paeoniaShade(.dense)],
                     startPoint: .top,
                     endPoint: .bottom
                 )
@@ -176,7 +176,7 @@ struct MemoriesMapScreen: View {
             Text(verbatim: totals.line)
             .font(PaeoniaTypography.caption.weight(.semibold))
             .foregroundStyle(.paeoniaMemory)
-            .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 2, y: 1)
             .padding(.top, PaeoniaSpacing.space4)
         }
     }

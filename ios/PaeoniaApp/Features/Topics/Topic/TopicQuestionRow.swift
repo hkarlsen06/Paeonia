@@ -66,7 +66,7 @@ struct TopicQuestionRow: View {
             PaeoniaCoupleAvatar(
                 mediaAssetID: partnerPhotoAssetID,
                 name: partnerName,
-                tint: .paeoniaPartnerTwo,
+                tint: .paeoniaPartner,
                 size: 30,
                 isCurrentUser: false
             )
@@ -75,7 +75,7 @@ struct TopicQuestionRow: View {
                     .font(.system(size: 8, weight: .bold))
                     .foregroundStyle(.paeoniaTextInverse)
                     .frame(width: 15, height: 15)
-                    .background(.paeoniaAccentPrimary, in: Circle())
+                    .background(.paeoniaPartnerWaiting, in: Circle())
                     .offset(x: 3, y: 3)
             }
             .accessibilityHidden(true)

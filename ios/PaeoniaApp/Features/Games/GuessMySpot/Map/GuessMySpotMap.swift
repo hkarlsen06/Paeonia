@@ -212,9 +212,12 @@ struct GuessMySpotMap: View {
             // Round ends, so the glow wraps the line evenly and each end is a soft dot
             // under the pin's foot instead of a square cut.
             MapPolyline(coordinates: coordinates, contourStyle: .geodesic)
-                .stroke(Color.paeoniaInkGold.opacity(0.3), style: StrokeStyle(lineWidth: 12, lineCap: .round))
+                .stroke(
+                    Color.paeoniaCelebration.paeoniaShade(.soft),
+                    style: StrokeStyle(lineWidth: 12, lineCap: .round)
+                )
             MapPolyline(coordinates: coordinates, contourStyle: .geodesic)
-                .stroke(Color.paeoniaInkGold, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .stroke(Color.paeoniaCelebration, style: StrokeStyle(lineWidth: 4, lineCap: .round))
         }
     }
 
@@ -236,7 +239,7 @@ struct GuessMySpotMap: View {
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle(
             face: PaeoniaSpacing.compactButtonHeight,
-            glass: .regular.tint(Color.paeoniaBackgroundSecondary.opacity(0.6))
+            glass: .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong))
         ))
         .padding(PaeoniaSpacing.space8)
         .accessibilityLabel(Text(.guessMySpotMapSatellite))

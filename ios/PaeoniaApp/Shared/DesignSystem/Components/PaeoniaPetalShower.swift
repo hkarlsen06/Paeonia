@@ -107,8 +107,8 @@ struct PaeoniaPetalShower: View {
     /// all be one colour.
     private func color(for index: Int) -> Color {
         switch (index / 3) % 3 {
-        case 0: .paeoniaAccentPrimary
-        case 1: .paeoniaAccentSecondary
+        case 0: PaeoniaPalette.petalLight
+        case 1: PaeoniaPalette.pink
         default: .paeoniaMemory
         }
     }

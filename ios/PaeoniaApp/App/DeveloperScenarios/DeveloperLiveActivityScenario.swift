@@ -35,7 +35,7 @@
         .font(.caption.weight(.semibold))
         .padding(.horizontal, PaeoniaSpacing.space8)
         .padding(.vertical, 6)
-        .background(.paeoniaSurfacePrimary.opacity(0.92), in: Capsule())
+        .background(.paeoniaSurfacePrimary.paeoniaShade(.dense), in: Capsule())
         .accessibilityIdentifier(identifier)
     }
 

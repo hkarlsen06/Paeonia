@@ -153,7 +153,9 @@ struct GameLiveActivityCompactName: View {
     var body: some View {
         label
             .font(.caption2.weight(.semibold))
-            .foregroundStyle(PaeoniaBrandColors.accent.opacity(content.isPlaying ? 1 : 0.5))
+            .foregroundStyle(
+                content.isPlaying ? PaeoniaBrandColors.accent : PaeoniaBrandColors.accent.paeoniaShade(.medium)
+            )
             .lineLimit(1)
             .frame(maxWidth: 72)
             // The icon beside it already says the whole line.
@@ -176,7 +178,7 @@ struct GameLiveActivityIcon: View {
             .font(.system(size: size * 0.5, weight: .semibold))
             .foregroundStyle(PaeoniaBrandColors.accent)
             .frame(width: size, height: size)
-            .background(PaeoniaBrandColors.accent.opacity(0.18), in: Circle())
+            .background(PaeoniaBrandColors.accent.paeoniaShade(.subtle), in: Circle())
             .opacity(content.isPlaying ? 1 : 0.5)
             .accessibilityLabel(Text(verbatim: content.accessibilityLabel))
             .accessibilityHidden(!speaksTitle)

@@ -22,7 +22,7 @@ struct StoryChainLineInfoView<Avatar: View>: View {
                 if let usedDare {
                     HStack(spacing: PaeoniaSpacing.space4) {
                         Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(Color.paeoniaInkGold)
+                            .foregroundStyle(Color.paeoniaCelebration)
                             .accessibilityHidden(true)
                         usedDare
                             .foregroundStyle(.paeoniaTextSecondary)
@@ -40,7 +40,7 @@ struct StoryChainLineInfoView<Avatar: View>: View {
 #if DEBUG
 #Preview {
     StoryChainLineInfoView(name: "Robin", time: "Tue 21:04", usedDare: Text(verbatim: "Used LIGHTHOUSE")) {
-        Circle().fill(.paeoniaPartnerTwo).frame(width: 32, height: 32)
+        Circle().fill(.paeoniaPartner).frame(width: 32, height: 32)
     }
     .background(.paeoniaSurfacePrimary)
 }

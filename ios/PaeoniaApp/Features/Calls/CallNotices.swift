@@ -163,7 +163,7 @@ private struct CallSharingNotice: View {
         CallNoticeRow {
             CallNoticeMessage(
                 text: isMuted ? .callsSharingScreenMuted : .callsSharingScreen, symbol: "record.circle",
-                tint: .paeoniaError)
+                tint: .paeoniaRecording)
         } actions: {
             CallNoticeButton(title: .callsSharingStop, action: stop)
                 .accessibilityLabel(Text(.callsSharingStopAccessibilityLabel))
@@ -231,7 +231,7 @@ private struct CallCameraOffNotice: View {
 
     private var tint: Color {
         switch suggestion {
-        case .lowBattery: .paeoniaError
+        case .lowBattery: .paeoniaWarning
         case .warmDualCamera, .cameraEffects, .hot: .paeoniaWarning
         }
     }

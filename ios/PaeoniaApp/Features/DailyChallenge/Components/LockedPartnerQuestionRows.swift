@@ -118,7 +118,7 @@ struct LockedPartnerQuestionRows: View {
         PaeoniaCoupleAvatar(
             mediaAssetID: partnerPhotoAssetID,
             name: partnerName,
-            tint: .paeoniaPartnerTwo,
+            tint: .paeoniaPartner,
             size: Self.avatarSize,
             isCurrentUser: false
         )
@@ -127,7 +127,7 @@ struct LockedPartnerQuestionRows: View {
                 .font(.system(size: Self.lockSize * 0.55, weight: .bold))
                 .foregroundStyle(.paeoniaTextInverse)
                 .frame(width: Self.lockSize, height: Self.lockSize)
-                .background(Color.paeoniaInkLavender, in: Circle())
+                .background(Color.paeoniaPartnerWaiting, in: Circle())
                 // A ring in the row's color keeps the badge apart from the photo.
                 .overlay(Circle().strokeBorder(.paeoniaBackgroundPrimary, lineWidth: 1.5))
                 .offset(x: 3, y: 3)

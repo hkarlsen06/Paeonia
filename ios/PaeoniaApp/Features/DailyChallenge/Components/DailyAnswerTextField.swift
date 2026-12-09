@@ -55,10 +55,17 @@ struct DailyAnswerTextField: View {
     private var characterCount: some View {
         let length = DailyAnswerDraft.measuredLength(of: text)
         if length > limit - min(200, limit / 4) {
-            Text(verbatim: "\(length.formatted()) / \(limit.formatted())")
-                .font(PaeoniaTypography.caption.monospacedDigit())
-                .foregroundStyle(length > limit ? Color.paeoniaErrorText : colors.secondary)
-                .accessibilityLabel(Text(.dailyChallengeTextAnswerCharacterCount(length, limit)))
+            HStack(spacing: PaeoniaSpacing.space4) {
+                if length > limit {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .foregroundStyle(.paeoniaError)
+                        .accessibilityHidden(true)
+                }
+                Text(verbatim: "\(length.formatted()) / \(limit.formatted())")
+                    .foregroundStyle(length > limit ? Color.paeoniaErrorText : colors.secondary)
+                    .accessibilityLabel(Text(.dailyChallengeTextAnswerCharacterCount(length, limit)))
+            }
+            .font(PaeoniaTypography.caption.monospacedDigit())
         }
     }
 }

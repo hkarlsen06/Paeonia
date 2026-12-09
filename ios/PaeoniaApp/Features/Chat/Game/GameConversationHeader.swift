@@ -96,7 +96,7 @@ struct GameConversationHeader: View {
                     Image(systemName: "heart.fill")
                 }
                 .font(PaeoniaTypography.title)
-                .foregroundStyle(Color.paeoniaInkGold)
+                .foregroundStyle(Color.paeoniaCelebration)
             }
             PiccanteResultNotes(game: game, userID: participants.currentUserID, partnerName: participants.partnerName)
         }
@@ -128,9 +128,9 @@ struct GameConversationHeader: View {
     private func mindMeld(_ game: RemoteMindMeldHistoryGame) -> some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             HStack {
-                Text(.dailyChallengeChoiceYou).foregroundStyle(.paeoniaPartnerOne)
+                Text(.dailyChallengeChoiceYou).foregroundStyle(.paeoniaMe)
                 Spacer()
-                Text(verbatim: participants.partnerName).foregroundStyle(.paeoniaPartnerTwoText)
+                Text(verbatim: participants.partnerName).foregroundStyle(.paeoniaPartnerText)
             }
             .font(PaeoniaTypography.caption.weight(.semibold))
             ShrinkToFitWidth {
@@ -179,7 +179,7 @@ struct GameConversationHeader: View {
                         .font(PaeoniaTypography.caption.weight(.semibold))
                         .foregroundStyle(
                             line.authorUserID == participants.currentUserID
-                                ? Color.paeoniaPartnerOne : Color.paeoniaPartnerTwoText
+                                ? Color.paeoniaMe : Color.paeoniaPartnerText
                         )
                     Text(verbatim: line.text).font(PaeoniaTypography.body)
                 }

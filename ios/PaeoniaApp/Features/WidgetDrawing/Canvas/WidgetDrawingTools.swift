@@ -24,20 +24,20 @@ extension WidgetDrawingColorChoice {
         ),
         WidgetDrawingColorChoice(
             id: "petal",
-            color: .paeoniaAccentPrimary,
-            uiColor: .paeoniaAccentPrimary,
+            color: .paeoniaInkPetal,
+            uiColor: .paeoniaInkPetal,
             accessibilityLabel: .widgetDrawingColorPetal
         ),
         WidgetDrawingColorChoice(
             id: "pink",
-            color: .paeoniaAccentSecondary,
-            uiColor: .paeoniaAccentSecondary,
+            color: .paeoniaInkPink,
+            uiColor: .paeoniaInkPink,
             accessibilityLabel: .widgetDrawingColorPink
         ),
         WidgetDrawingColorChoice(
             id: "green",
-            color: .paeoniaSuccess,
-            uiColor: .paeoniaSuccess,
+            color: .paeoniaInkGreen,
+            uiColor: .paeoniaInkGreen,
             accessibilityLabel: .widgetDrawingColorGreen
         ),
         WidgetDrawingColorChoice(

@@ -54,19 +54,19 @@ struct MindMeldRevealStage: View {
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(spacing: PaeoniaSpacing.space12) {
                     HStack(spacing: PaeoniaSpacing.space8) {
-                        avatar(me, tint: .paeoniaPartnerOne)
-                        if joined { avatar(partner, tint: .paeoniaPartnerTwo) }
+                        avatar(me, tint: .paeoniaMe)
+                        if joined { avatar(partner, tint: .paeoniaPartner) }
                     }
                     myCard
                     if !joined {
-                        avatar(partner, tint: .paeoniaPartnerTwo)
+                        avatar(partner, tint: .paeoniaPartner)
                         partnerCard
                     }
                 }
             } else {
                 MindMeldStageLayout(merge: merged ? 1 : 0, lean: leaning ? 1 : 0, maxCardWidth: cardMaxWidth) {
-                    avatar(me, tint: .paeoniaPartnerOne)
-                    avatar(partner, tint: .paeoniaPartnerTwo)
+                    avatar(me, tint: .paeoniaMe)
+                    avatar(partner, tint: .paeoniaPartner)
                     myCard
                     partnerCard
                     MindMeldRevealLink(isDrawn: linkDrawn)
@@ -157,7 +157,7 @@ struct MindMeldRevealStage: View {
 
     private var glowView: some View {
         EllipticalGradient(
-            colors: [.paeoniaAccentPrimary, .clear],
+            colors: [PaeoniaPalette.petalLight, .clear],
             center: .center,
             startRadiusFraction: 0.06,
             endRadiusFraction: 0.5
@@ -282,19 +282,19 @@ private struct MindMeldRevealLink: View {
             MindMeldLinkLine()
                 .trim(from: 0, to: isDrawn ? 1 : 0)
                 .stroke(
-                    Color.paeoniaAccentPrimary.opacity(0.7),
+                    PaeoniaPalette.petalLight.paeoniaShade(.dense),
                     style: StrokeStyle(lineWidth: PaeoniaRadius.strokeEmphasis, lineCap: .round)
                 )
                 .motionOnly(PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionMorph), value: isDrawn)
             Image(systemName: "plus")
                 .accessibilityHidden(true)
                 .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
                 .frame(width: Self.badgeSize, height: Self.badgeSize)
                 .background(.paeoniaSurfacePrimary, in: Circle())
                 .overlay(
                     Circle().strokeBorder(
-                        Color.paeoniaAccentPrimary.opacity(0.7),
+                        PaeoniaPalette.petalLight.paeoniaShade(.dense),
                         lineWidth: PaeoniaRadius.strokeDefault
                     )
                 )

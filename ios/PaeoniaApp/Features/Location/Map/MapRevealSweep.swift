@@ -82,13 +82,13 @@ struct FlameSweepLine: View {
         }
     }
 
-    // A glowing line in the brand pink: a deeper-pink halo (paeoniaAccentSecondary)
-    // around the CTA pink (paeoniaAccentPrimary) core. Solid, full-strength colour the
+    // A glowing line in the brand pink: a deeper-pink halo (pink)
+    // around the CTA pink (petal) core. Solid, full-strength colour the
     // whole length so the line reads as one uniformly thick pink streak. The layered
     // blur and screen blend give the glow, not a gradient.
-    private var outerGlow: Color { .paeoniaAccentSecondary }
-    private var innerGlow: Color { .paeoniaAccentPrimary }
-    private var core: Color { .paeoniaAccentPrimary }
+    private var outerGlow: Color { PaeoniaPalette.pink }
+    private var innerGlow: Color { PaeoniaPalette.petalLight }
+    private var core: Color { PaeoniaPalette.petalLight }
 }
 
 /// The bare line at the sweep front, drawn slightly past the top and bottom edges so

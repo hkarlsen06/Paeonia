@@ -27,7 +27,7 @@ struct PartnerLastInApp: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
                     .frame(width: dynamicTypeSize.isAccessibilitySize ? accessibleWidth : nil)
-                    .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+                    .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 3, y: 1)
                     .accessibilityLabel(Text(.homePartnerLastInAppAccessibility(
                         lastInAppAt.formatted(.relative(presentation: .named, unitsStyle: .wide))
                     )))

@@ -81,7 +81,7 @@ struct RecapView: View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
             Image(systemName: "sparkles")
                 .font(.system(size: 44, weight: .semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
                 .accessibilityHidden(true)
             Text(RecapCopy.yearsTitle(recap.years))
                 .font(PaeoniaTypography.display)
@@ -201,7 +201,7 @@ private struct RecapNumberPage: View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             Image(systemName: number.symbol)
                 .font(.system(size: 36, weight: .semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
                 .accessibilityHidden(true)
             Text((reduceMotion ? number.value : shown).formatted())
                 .font(.system(size: 88, weight: .bold, design: .rounded))
@@ -249,7 +249,7 @@ struct RecapNumberList: View {
                 row {
                     HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space12) {
                         Image(systemName: number.symbol)
-                            .foregroundStyle(.paeoniaAccentPrimary)
+                            .foregroundStyle(.paeoniaOrnament)
                             .frame(minWidth: 24)
                             .accessibilityHidden(true)
                         Text(number.value.formatted())

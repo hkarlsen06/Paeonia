@@ -49,7 +49,7 @@ struct ExquisiteCorpseFigureView: View {
         ZStack(alignment: .top) {
             ForEach(1..<Self.order.count, id: \.self) { index in
                 Rectangle()
-                    .fill(.paeoniaTextTertiary.opacity(0.3))
+                    .fill(.paeoniaTextTertiary.paeoniaShade(.soft))
                     .frame(height: Self.hairline)
                     .offset(y: side * CGFloat(index) - Self.hairline / 2)
             }

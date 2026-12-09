@@ -50,10 +50,10 @@ struct WidgetPhotoPlaceholder: View {
             style: .continuous
         )
         shape
-            .fill(.paeoniaAccentPrimary.opacity(0.08))
+            .fill(.paeoniaAccentPrimary.paeoniaShade(.faint))
             .overlay {
                 shape.strokeBorder(
-                    .paeoniaAccentPrimary.opacity(0.45),
+                    .paeoniaAccentPrimary.paeoniaShade(.medium),
                     style: StrokeStyle(lineWidth: PaeoniaRadius.strokeEmphasis, dash: isCompact ? [4, 4] : [6, 6])
                 )
             }

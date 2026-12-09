@@ -5,7 +5,7 @@ extension Shape {
     /// touches, and VoiceOver skips it.
     func dottedGuide() -> some View {
         stroke(
-            .paeoniaTextTertiary.opacity(0.45),
+            .paeoniaTextTertiary.paeoniaShade(.medium),
             style: StrokeStyle(
                 lineWidth: PaeoniaRadius.strokeEmphasis,
                 lineCap: .round,

@@ -94,7 +94,7 @@ struct StreakMilestoneStem: View {
     private func labelColor(_ state: StreakStem.Node.State) -> Color {
         switch state {
         case .bloomed: .paeoniaTextPrimary
-        case .opening: .paeoniaAccentPrimary
+        case .opening: .paeoniaOrnament
         case .bloomedBefore: .paeoniaTextSecondary
         case .bud: .paeoniaTextTertiary
         }

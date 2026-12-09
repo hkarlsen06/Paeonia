@@ -34,7 +34,7 @@ struct CallRejoinPill: View {
             caller
             CallRoundButton(
                 systemImage: "phone.down.fill", label: .callsRejoinEnd, size: Self.buttonSize, symbolSize: 20,
-                fill: .paeoniaError, identifier: "calls.rejoin.end"
+                fill: .paeoniaDestructive, identifier: "calls.rejoin.end"
             ) {
                 starter?.center.engine.endCallToRejoin()
             }
@@ -49,7 +49,7 @@ struct CallRejoinPill: View {
         .background {
             Color.clear
                 .glassEffect(.regular.interactive(), in: Capsule())
-                .shadow(color: .black.opacity(0.3), radius: 16, y: 6)
+                .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 16, y: 6)
         }
     }
 
@@ -58,7 +58,7 @@ struct CallRejoinPill: View {
             PaeoniaProfilePhotoAvatar(
                 mediaAssetID: participants.partnerProfilePhotoAssetID,
                 name: participants.partnerName,
-                tint: .paeoniaPartnerTwo,
+                tint: .paeoniaPartner,
                 size: Self.avatarSize
             )
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {

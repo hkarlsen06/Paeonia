@@ -37,7 +37,7 @@ private struct GuessMySpotHubScene: View, Animatable {
         let glow = Timing.ease(progress, from: 0.5, to: 0.8) - 0.35 * Timing.ease(progress, from: 0.8, to: 1)
         ZStack {
             GameHubObject(image: .gameHubGuessMySpotMap, placement: Self.map)
-            GameHubBeatGlow(color: .paeoniaInkGold, center: Self.plant, radius: 150, strength: glow)
+            GameHubBeatGlow(color: PaeoniaPalette.gold, center: Self.plant, radius: 150, strength: glow)
             pin
         }
     }

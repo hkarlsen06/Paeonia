@@ -183,7 +183,7 @@ struct CoupleMapCard: View {
             HeartsIncomingLine(text: line)
                 .padding(.horizontal, PaeoniaSpacing.space12)
                 .padding(.vertical, PaeoniaSpacing.space8)
-                .background(Color.paeoniaBackgroundSecondary.opacity(0.9), in: Capsule())
+                .background(Color.paeoniaBackgroundSecondary.paeoniaShade(.dense), in: Capsule())
                 .padding(PaeoniaSpacing.space12)
                 // Leaves room for the pause menu.
                 .padding(.leading, onPauseSharing == nil ? 0 : LocationPauseMenu.size + PaeoniaSpacing.space8)
@@ -280,7 +280,7 @@ struct CoupleMapCard: View {
                 RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
                     .stroke(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
             }
-            .shadow(color: .black.opacity(0.25), radius: 18, x: 0, y: 10)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 18, x: 0, y: 10)
     }
 }
 

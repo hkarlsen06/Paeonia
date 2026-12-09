@@ -32,7 +32,7 @@ struct MapEmptyState: View {
             if hearts == nil {
                 Image(systemName: systemImage)
                     .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaOrnament)
                     .frame(width: 28)
                     .accessibilityHidden(true)
             }

@@ -33,8 +33,8 @@ private struct UltimateTicTacToeHubScene: View, Animatable {
                 path.addLine(to: Self.board.point(0.303, 0.542))
             }
             .trimmedPath(from: 0, to: drawn)
-            .stroke(Color.paeoniaInkGold, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-            .shadow(color: Color.paeoniaInkGold.opacity(0.9 * drawn), radius: 8)
+            .stroke(PaeoniaPalette.gold, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+            .shadow(color: PaeoniaPalette.gold.paeoniaShade(.dense).opacity(drawn), radius: 8)
         }
     }
 }

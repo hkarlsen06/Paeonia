@@ -136,8 +136,8 @@ struct ConnectFourBoardView: View {
                 if let owner = board.cells[index] {
                     let color = styles[owner].color
                     Circle()
-                        .stroke(color.opacity(0.6), lineWidth: geometry.cell * 0.05)
-                        .shadow(color: color.opacity(0.7), radius: geometry.cell * 0.08)
+                        .stroke(color.paeoniaShade(.strong), lineWidth: geometry.cell * 0.05)
+                        .shadow(color: color.paeoniaShade(.dense), radius: geometry.cell * 0.08)
                         .frame(width: side, height: side)
                         .position(geometry.cellCenter(index: index))
                         .boardLastTurnHalo(afterLanding: 0)

@@ -228,7 +228,7 @@ struct CoupleMapSnapshot: View {
             MapAvatarPin(
                 name: currentName,
                 assetID: currentProfilePhotoAssetID,
-                tint: .paeoniaPartnerOne,
+                tint: .paeoniaMe,
                 capturedAt: currentCapturedAt,
                 decoration: avatarStyling?.decorations.own ?? .none
             )
@@ -237,7 +237,7 @@ struct CoupleMapSnapshot: View {
             MapAvatarPin(
                 name: partnerName,
                 assetID: partnerProfilePhotoAssetID,
-                tint: .paeoniaPartnerTwo,
+                tint: .paeoniaPartner,
                 capturedAt: partnerCapturedAt,
                 wasStaleAtLastRefresh: partnerWasStaleAtLastRefresh,
                 dimsWhenStale: true,
@@ -283,7 +283,7 @@ struct CoupleMapSnapshot: View {
                 .frame(width: size.width, height: size.height)
                 .clipped()
                 .grayscale(1)
-                .colorMultiply(.paeoniaAccentPrimary)
+                .colorMultiply(PaeoniaPalette.petalLight)
         } else {
             Color.paeoniaBackgroundSecondary
         }
@@ -312,8 +312,8 @@ struct CoupleMapSnapshot: View {
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                 .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.7)
         }
-        .foregroundStyle(.paeoniaAccentPrimary)
-        .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+        .foregroundStyle(.paeoniaOrnament)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 2, y: 1)
         .padding(.trailing, PaeoniaSpacing.space12)
         .padding(.bottom, PaeoniaSpacing.tileCaptionBottomInset)
     }
@@ -334,8 +334,8 @@ struct CoupleMapSnapshot: View {
                 .lineLimit(1)
             }
         }
-        .foregroundStyle(.paeoniaAccentPrimary)
-        .shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+        .foregroundStyle(.paeoniaOrnament)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 2, y: 1)
         .padding(.trailing, PaeoniaSpacing.space12)
         .padding(.top, PaeoniaSpacing.tileCaptionBottomInset)
         .accessibilityHidden(true)
@@ -344,7 +344,7 @@ struct CoupleMapSnapshot: View {
     /// A gradient darkening the map toward `edge`, so a label there stays readable.
     private func scrim(edge: VerticalEdge) -> some View {
         LinearGradient(
-            colors: [.clear, .black.opacity(0.65)],
+            colors: [.clear, .black.paeoniaShade(.strong)],
             startPoint: edge == .top ? .bottom : .top,
             endPoint: edge == .top ? .top : .bottom
         )

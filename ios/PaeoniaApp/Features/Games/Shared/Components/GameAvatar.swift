@@ -11,7 +11,7 @@ struct GameAvatar: View {
         PaeoniaProfilePhotoAvatar(
             mediaAssetID: player.photoAssetID,
             name: player.name,
-            tint: isMe ? .paeoniaPartnerOne : .paeoniaPartnerTwo,
+            tint: isMe ? .paeoniaMe : .paeoniaPartner,
             size: size
         )
     }

@@ -67,7 +67,7 @@ extension PairedHomeView {
                     .transition(.opacity)
             }
         }
-        .shadow(color: .black.opacity(0.5), radius: 3, y: 1)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 3, y: 1)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: dailyChallengeStreak.isVisible)
     }
 

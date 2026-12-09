@@ -40,7 +40,7 @@ struct PaeoniaProfilePhotoAvatar: View {
             // Opaque backing so initials-only avatars don't let a map or photo show through.
             Circle()
                 .fill(.paeoniaBackgroundSecondary)
-                .overlay(Circle().fill(tint.opacity(0.18)))
+                .overlay(Circle().fill(tint.paeoniaShade(.subtle)))
 
             if let profileImage {
                 Image(uiImage: profileImage)
@@ -53,7 +53,7 @@ struct PaeoniaProfilePhotoAvatar: View {
             }
 
             Circle()
-                .strokeBorder(tint.opacity(0.82), lineWidth: 1.5)
+                .strokeBorder(tint.paeoniaShade(.dense), lineWidth: 1.5)
         }
         .frame(width: size, height: size)
         // The fetched photo fades in over the initials instead of snapping the

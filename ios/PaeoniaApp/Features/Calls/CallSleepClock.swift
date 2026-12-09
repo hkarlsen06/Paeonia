@@ -20,11 +20,11 @@ struct CallSleepClock: View {
 
     /// Stronger over the partner's video, which is lighter than black.
     private var ink: Color {
-        .paeoniaInkGold.opacity(isOverVideo ? 0.8 : 0.55)
+        .paeoniaCelebration.paeoniaShade(isOverVideo ? .dense : .strong)
     }
 
     private var quietInk: Color {
-        .paeoniaInkGold.opacity(isOverVideo ? 0.6 : 0.35)
+        .paeoniaCelebration.paeoniaShade(isOverVideo ? .strong : .medium)
     }
 
     var body: some View {

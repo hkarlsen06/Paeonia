@@ -46,14 +46,14 @@ struct ExquisiteCorpseHubCreature: View {
                 path.addLine(to: CGPoint(x: x, y: Self.ankleY))
             }
             context.stroke(leg, with: .color(Self.ink), style: StrokeStyle(lineWidth: 6.5, lineCap: .round))
-            context.stroke(leg, with: .color(.paeoniaInkGold), style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
+            context.stroke(leg, with: .color(PaeoniaPalette.gold), style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
         }
     }
 
     private func drawFeet(in context: GraphicsContext) {
         for (legX, footX) in zip(Self.legXs, [CGFloat(49), 83]) {
             let foot = Self.foot(from: CGPoint(x: legX, y: Self.ankleY - 3), centeredAt: footX)
-            paint(foot, .paeoniaInkGold, in: context)
+            paint(foot, PaeoniaPalette.gold, in: context)
         }
     }
 
@@ -87,30 +87,32 @@ struct ExquisiteCorpseHubCreature: View {
                 path.addLine(to: paw)
             }
             context.stroke(sleeve, with: .color(Self.ink), style: StrokeStyle(lineWidth: 11, lineCap: .round))
-            context.stroke(sleeve, with: .color(.paeoniaInkBlue), style: StrokeStyle(lineWidth: 6.6, lineCap: .round))
+            context.stroke(
+                sleeve, with: .color(PaeoniaPalette.blue), style: StrokeStyle(lineWidth: 6.6, lineCap: .round)
+            )
             let pawShape = Path(ellipseIn: CGRect(x: paw.x - 5.5, y: paw.y - 5.5, width: 11, height: 11))
-            paint(pawShape, .paeoniaAccentPrimary, in: context)
+            paint(pawShape, PaeoniaPalette.petalLight, in: context)
         }
     }
 
     private func drawSweater(in context: GraphicsContext) {
         let frame = CGRect(x: 40, y: 42, width: 52, height: 58)
         let sweater = Path(roundedRect: frame, cornerRadius: 22, style: .continuous)
-        context.fill(sweater, with: .color(.paeoniaInkBlue))
+        context.fill(sweater, with: .color(PaeoniaPalette.blue))
 
         var inside = context
         inside.clip(to: sweater)
         let hemTop: CGFloat = 90
         inside.fill(
             Path(CGRect(x: frame.minX, y: hemTop, width: frame.width, height: frame.maxY - hemTop)),
-            with: .color(.paeoniaInkGold)
+            with: .color(PaeoniaPalette.gold)
         )
         let hemLine = Path { path in
             path.move(to: CGPoint(x: frame.minX, y: hemTop))
             path.addLine(to: CGPoint(x: frame.maxX, y: hemTop))
         }
         inside.stroke(hemLine, with: .color(Self.ink), lineWidth: 1.6)
-        inside.fill(Self.heart(in: CGRect(x: 58, y: 62, width: 16, height: 14)), with: .color(.paeoniaAccentSecondary))
+        inside.fill(Self.heart(in: CGRect(x: 58, y: 62, width: 16, height: 14)), with: .color(PaeoniaPalette.pink))
 
         context.stroke(sweater, with: .color(Self.ink), lineWidth: Self.lineWidth)
     }
@@ -132,7 +134,7 @@ struct ExquisiteCorpseHubCreature: View {
 
     private func drawHead(in context: GraphicsContext) {
         drawEars(in: context)
-        paint(Path(ellipseIn: CGRect(x: 34, y: 8, width: 64, height: 42)), .paeoniaInkLavender, in: context)
+        paint(Path(ellipseIn: CGRect(x: 34, y: 8, width: 64, height: 42)), PaeoniaPalette.lavender, in: context)
         drawFace(in: context)
     }
 
@@ -152,8 +154,8 @@ struct ExquisiteCorpseHubCreature: View {
                 path.addLine(to: point(-12, 11))
                 path.closeSubpath()
             }
-            paint(ear, .paeoniaInkLavender, in: context)
-            context.fill(innerEar, with: .color(.paeoniaAccentPrimary))
+            paint(ear, PaeoniaPalette.lavender, in: context)
+            context.fill(innerEar, with: .color(PaeoniaPalette.petalLight))
         }
     }
 
@@ -161,7 +163,7 @@ struct ExquisiteCorpseHubCreature: View {
         let centerX = Self.size.width / 2
         for side: CGFloat in [-1, 1] {
             let cheek = CGRect(x: centerX + side * 19 - 5, y: 34, width: 10, height: 6)
-            context.fill(Path(ellipseIn: cheek), with: .color(.paeoniaAccentSecondary.opacity(0.6)))
+            context.fill(Path(ellipseIn: cheek), with: .color(PaeoniaPalette.pink.paeoniaShade(.strong)))
 
             let eyeHeight = 9 * (1 - 0.85 * blink)
             let eyeX = centerX + side * 11
@@ -181,7 +183,7 @@ struct ExquisiteCorpseHubCreature: View {
             path.addLine(to: CGPoint(x: centerX, y: 35))
             path.closeSubpath()
         }
-        context.fill(nose, with: .color(.paeoniaAccentSecondary))
+        context.fill(nose, with: .color(PaeoniaPalette.pink))
         let mouth = Path { path in
             path.move(to: CGPoint(x: centerX - 4, y: 36))
             path.addQuadCurve(to: CGPoint(x: centerX, y: 36), control: CGPoint(x: centerX - 2, y: 39.5))

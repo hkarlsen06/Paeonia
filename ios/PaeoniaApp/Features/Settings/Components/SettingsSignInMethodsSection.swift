@@ -92,7 +92,7 @@ struct SettingsSignInMethodsSection: View {
                     .accessibilityHidden(true)
             } else {
                 Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaSuccess)
                     .accessibilityHidden(true)
             }
         }

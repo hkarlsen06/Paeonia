@@ -66,9 +66,9 @@ struct GameHubTileContent: View {
         }
         .scaleEffect(side / GameChatPreview.side)
         .frame(width: side, height: side)
-        .background(Color.paeoniaBackgroundSecondary.opacity(0.55))
+        .background(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong))
         .clipShape(shape)
-        .shadow(color: .black.opacity(0.35), radius: 30, y: 18)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 30, y: 18)
         .position(x: 512, y: 676 - side / 2)
         .allowsHitTesting(false)
     }

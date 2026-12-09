@@ -165,7 +165,7 @@ private extension View {
         padding(LookBackLayout.printBorder)
             .padding(.bottom, LookBackLayout.printBorder * 2)
             .background(.paeoniaMemory, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius8, style: .continuous))
-            .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 10, y: 6)
             .rotationEffect(LookBackLayout.printTilt)
     }
 }
@@ -215,7 +215,7 @@ private struct LookBackAnswerRow: View {
     private func indicator(_ systemImage: String, _ label: Text) -> some View {
         HStack(spacing: PaeoniaSpacing.space4) {
             Image(systemName: systemImage)
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
                 .accessibilityHidden(true)
             label
                 .foregroundStyle(.paeoniaTextPrimary)

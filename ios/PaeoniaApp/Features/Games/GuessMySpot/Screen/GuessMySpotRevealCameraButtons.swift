@@ -25,7 +25,7 @@ struct GuessMySpotRevealCameraButtons: View {
             button(.partner, label: .guessMySpotRevealCameraPartner(partnerName)) { mark(partnerStyle) }
         }
         .padding(.horizontal, PaeoniaSpacing.space4)
-        .glassEffect(.regular.tint(Color.paeoniaBackgroundSecondary.opacity(0.6)), in: Capsule())
+        .glassEffect(.regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)), in: Capsule())
         .padding(PaeoniaSpacing.space8)
         .animation(PaeoniaMotion.stateChange, value: focus)
     }
@@ -56,7 +56,7 @@ struct GuessMySpotRevealCameraButtons: View {
             Circle()
                 .fill(style.color)
             Circle()
-                .strokeBorder(.paeoniaTextPrimary.opacity(0.85), lineWidth: 1.5)
+                .strokeBorder(.paeoniaTextPrimary.paeoniaShade(.dense), lineWidth: 1.5)
             BoardMarkView(style: style, tint: .paeoniaTextInverse)
                 .padding(5)
         }

@@ -88,7 +88,7 @@ struct StoryProgressBars: View {
                 .frame(height: 2.5)
             }
         }
-        .shadow(color: .black.opacity(0.25), radius: 2)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 2)
         .accessibilityHidden(true)
     }
 
@@ -127,7 +127,7 @@ struct StoryViewerHeader: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 3, y: 1)
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             shareButton

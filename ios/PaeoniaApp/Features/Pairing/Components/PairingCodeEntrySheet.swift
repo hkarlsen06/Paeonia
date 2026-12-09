@@ -164,7 +164,7 @@ struct PairingCodeEntrySheet: View {
         }
         .labelStyle(.titleAndIcon)
         .buttonBorderShape(.capsule)
-        .tint(.paeoniaAccentSecondary)
+        .tint(.paeoniaAccentPrimary)
         .accessibilityIdentifier("pairing.codeEntry.paste")
     }
 
@@ -301,7 +301,7 @@ struct PairingCodeCell: View {
                             ? PaeoniaRadius.strokeEmphasis : PaeoniaRadius.strokeDefault
                     )
             }
-            .shadow(color: .paeoniaAccentPrimary.opacity(isLit ? 0.55 : 0), radius: 12)
+            .shadow(color: Color.paeoniaAccentPrimary.paeoniaShade(.strong).opacity(isLit ? 1 : 0), radius: 12)
             .animation(
                 isLit && !reduceMotion
                     ? PaeoniaMotion.stateChange.delay(waveDelay) : PaeoniaMotion.stateChange,
@@ -342,9 +342,9 @@ struct PairingCodeCell: View {
                 return .paeoniaAccentPrimary
             }
             if isFilled {
-                return Color.paeoniaAccentPrimary.opacity(0.4)
+                return Color.paeoniaAccentPrimary.paeoniaShade(.medium)
             }
-            return Color.paeoniaTextTertiary.opacity(0.25)
+            return Color.paeoniaTextTertiary.paeoniaShade(.soft)
         }
     }
 }

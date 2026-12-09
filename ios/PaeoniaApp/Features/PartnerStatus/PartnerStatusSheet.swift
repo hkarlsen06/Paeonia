@@ -178,7 +178,7 @@ struct PartnerStatusSheet: View {
                 Label {
                     Text(verbatim: PartnerStatusText.busy(until: summary.busyUntil))
                 } icon: {
-                    Image(systemName: "circle.fill").foregroundStyle(.paeoniaError)
+                    Image(systemName: "circle.fill").foregroundStyle(.paeoniaWarning)
                 }
             }
         }

@@ -32,7 +32,7 @@ struct PairingCelebrationAvatar: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(tint.opacity(0.18))
+                .fill(tint.paeoniaShade(.subtle))
 
             if let image {
                 Image(uiImage: image)
@@ -45,7 +45,7 @@ struct PairingCelebrationAvatar: View {
             }
 
             Circle()
-                .strokeBorder(tint.opacity(0.82), lineWidth: 1.5)
+                .strokeBorder(tint.paeoniaShade(.dense), lineWidth: 1.5)
         }
         .frame(width: diameter, height: diameter)
         // Every screen that shows this avatar describes both people as one element.
@@ -122,7 +122,7 @@ struct PairingCelebrationProfilesView: View {
             column(name: currentName) {
                 PairingCelebrationAvatar(
                     name: currentName,
-                    tint: .paeoniaPartnerOne,
+                    tint: .paeoniaMe,
                     image: currentPhoto,
                     diameter: metrics.avatarDiameter
                 )
@@ -178,7 +178,7 @@ struct PairingCelebrationProfilesView: View {
         } else {
             PairingCelebrationAvatar(
                 name: partnerName,
-                tint: .paeoniaPartnerTwo,
+                tint: .paeoniaPartner,
                 image: partnerPhoto,
                 diameter: metrics.avatarDiameter
             )
@@ -194,7 +194,7 @@ struct PairingCelebrationProfilesView: View {
                 Rectangle()
                     .opacity(partnerSlotIsPlaceholder ? 0 : 1)
             }
-            .foregroundStyle(.paeoniaAccentPrimary.opacity(0.6))
+            .foregroundStyle(PaeoniaPalette.petalLight.paeoniaShade(.strong))
             .frame(width: connectorLineWidth, height: metrics.connectorLineThickness)
 
             Circle()
@@ -202,7 +202,7 @@ struct PairingCelebrationProfilesView: View {
                 .frame(width: metrics.connectorCircleDiameter, height: metrics.connectorCircleDiameter)
 
             Circle()
-                .stroke(.paeoniaAccentPrimary.opacity(0.72), lineWidth: 1.2)
+                .stroke(PaeoniaPalette.petalLight.paeoniaShade(.dense), lineWidth: 1.2)
                 .frame(width: metrics.connectorCircleDiameter, height: metrics.connectorCircleDiameter)
 
             beatingHeart
@@ -218,7 +218,7 @@ struct PairingCelebrationProfilesView: View {
     private var beatingHeart: some View {
         Image(systemName: "heart.fill")
             .font(.system(size: metrics.heartFontSize, weight: .semibold))
-            .foregroundStyle(.paeoniaAccentPrimary)
+            .foregroundStyle(PaeoniaPalette.petalLight)
             .accessibilityHidden(true)
             .scaleEffect(heartbeatScale)
             .task(id: reduceMotion) {

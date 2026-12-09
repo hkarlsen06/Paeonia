@@ -54,7 +54,7 @@ struct ConsensioHistoryScreen: View {
                     Text(.consensioPointsTogether(records.sharedPoints))
                 } icon: {
                     Image(systemName: "heart.fill")
-                        .foregroundStyle(.paeoniaAccentPrimary)
+                        .foregroundStyle(.paeoniaOrnament)
                         .accessibilityHidden(true)
                 }
                 .font(PaeoniaTypography.bodyEmphasis)
@@ -246,7 +246,7 @@ struct ConsensioMiniLine: View {
                     .position(x: width / 2, y: head / 2)
                 if let spot, let guess {
                     Capsule()
-                        .fill(Color.paeoniaInkGold.opacity(0.6))
+                        .fill(Color.paeoniaCelebration.paeoniaShade(.strong))
                         .frame(width: abs(x(spot) - x(guess)), height: 3)
                         .position(x: (x(spot) + x(guess)) / 2, y: head / 2)
                 }
@@ -265,12 +265,12 @@ struct ConsensioMiniLine: View {
     private func markHead(_ style: BoardPieceStyle) -> some View {
         ZStack {
             Circle().fill(style.color)
-            Circle().strokeBorder(.paeoniaTextPrimary.opacity(0.85), lineWidth: 1.5)
+            Circle().strokeBorder(.paeoniaTextPrimary.paeoniaShade(.dense), lineWidth: 1.5)
             BoardMarkView(style: style, tint: .paeoniaTextInverse)
                 .padding(Self.head * 0.2)
         }
         .frame(width: Self.head, height: Self.head)
-        .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 2, y: 1)
     }
 
     /// Where the heads go: on their places, or pushed apart until they touch,

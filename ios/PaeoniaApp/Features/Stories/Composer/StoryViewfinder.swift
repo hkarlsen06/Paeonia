@@ -324,7 +324,7 @@ private struct StoryFocusMark: View {
         RoundedRectangle(cornerRadius: PaeoniaRadius.radius8, style: .continuous)
             .strokeBorder(.white, lineWidth: 1.5)
             .frame(width: Self.size, height: Self.size)
-            .shadow(color: .black.opacity(0.3), radius: 2)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 2)
             .scaleEffect(isSettled || reduceMotion ? 1 : 1.3)
             .opacity(isFaded ? 0 : 1)
             .task {

@@ -67,7 +67,7 @@ struct DrawAndGuessReplayCanvas: View {
             if viewModel.isFastForwarding {
                 Image(systemName: "forward.fill")
                     .font(.title3)
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaTextSecondary)
                     .padding(PaeoniaSpacing.space12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .accessibilityHidden(true)
@@ -101,7 +101,7 @@ private struct DrawAndGuessReplayProgressLine: View {
 
     var body: some View {
         Rectangle()
-            .fill(.paeoniaAccentPrimary.opacity(0.6))
+            .fill(PaeoniaPalette.petalLight.paeoniaShade(.strong))
             .frame(width: side * progress, height: 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             .opacity(progress >= 1 ? 0 : 1)

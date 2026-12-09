@@ -148,7 +148,7 @@ struct DailyChallengeAnswerStep: View {
             .background(.paeoniaSurfacePrimary, in: shape)
             .overlay {
                 shape
-                    .strokeBorder(.paeoniaAccentPrimary.opacity(0.14), lineWidth: PaeoniaRadius.strokeHairline)
+                    .strokeBorder(Color.paeoniaAccentWell, lineWidth: PaeoniaRadius.strokeHairline)
             }
             .tint(.paeoniaAccentPrimary)
 

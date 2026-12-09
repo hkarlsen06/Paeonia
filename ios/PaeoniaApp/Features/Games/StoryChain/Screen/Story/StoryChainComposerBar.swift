@@ -170,7 +170,7 @@ struct StoryChainComposerBar: View {
             .padding(.vertical, PaeoniaSpacing.space8)
             .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
             .background(
-                viewModel.isLastLine ? Color.paeoniaAccentPrimary.opacity(0.16) : Color.paeoniaSurfaceSecondary,
+                viewModel.isLastLine ? Color.paeoniaAccentWell : Color.paeoniaSurfaceSecondary,
                 in: Capsule(style: .continuous)
             )
             .contentShape(Capsule(style: .continuous))
@@ -189,10 +189,16 @@ struct StoryChainComposerBar: View {
     private var counter: some View {
         let check = viewModel.lineCheck
         if check.showsCounter {
-            Text(verbatim: "\(check.length.formatted())/\(StoryChainRules.maxLineLength.formatted())")
-                .font(PaeoniaTypography.caption.monospacedDigit())
-                .foregroundStyle(check.isTooLong ? .paeoniaErrorText : .paeoniaTextTertiary)
-                .accessibilityLabel(Text(.storyChainWriteCountA11Y(check.length, StoryChainRules.maxLineLength)))
+            HStack(spacing: PaeoniaSpacing.space4) {
+                if check.isTooLong {
+                    Image(systemName: "exclamationmark.circle.fill").accessibilityHidden(true)
+                }
+                Text(verbatim: "\(check.length.formatted())/\(StoryChainRules.maxLineLength.formatted())")
+            }
+            .font(PaeoniaTypography.caption.monospacedDigit())
+            .foregroundStyle(check.isTooLong ? .paeoniaErrorText : .paeoniaTextTertiary)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(.storyChainWriteCountA11Y(check.length, StoryChainRules.maxLineLength)))
         }
     }
 }

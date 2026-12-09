@@ -12,7 +12,7 @@ struct TopicProgressRing: View {
     var body: some View {
         ZStack {
             Circle()
-                .stroke(Color.paeoniaTextPrimary.opacity(0.18), lineWidth: lineWidth)
+                .stroke(Color.paeoniaTextPrimary.paeoniaShade(.subtle), lineWidth: lineWidth)
             Circle()
                 .trim(from: 0, to: max(progress, 0.001))
                 .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))

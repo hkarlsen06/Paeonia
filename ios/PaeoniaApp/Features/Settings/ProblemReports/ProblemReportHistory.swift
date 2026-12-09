@@ -37,7 +37,7 @@ private struct ProblemReportCard: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(report.status.title)
                         .font(PaeoniaTypography.caption.weight(.semibold))
-                        .foregroundStyle(report.status.isOpen ? .paeoniaTextSecondary : .paeoniaAccentPrimary)
+                        .foregroundStyle(report.status.isOpen ? .paeoniaTextSecondary : .paeoniaSuccess)
                     Spacer(minLength: PaeoniaSpacing.space8)
                     Text(report.createdAt, format: .dateTime.day().month().year())
                         .font(PaeoniaTypography.caption)

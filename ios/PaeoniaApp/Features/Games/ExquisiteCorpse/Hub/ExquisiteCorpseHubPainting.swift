@@ -31,7 +31,7 @@ private struct ExquisiteCorpseHubScene: View, Animatable {
         ZStack {
             GameHubObject(image: .gameHubExquisiteCorpseStrip, placement: Self.strip)
             GameHubBeatGlow(
-                color: .paeoniaAccentPrimary,
+                color: PaeoniaPalette.petalLight,
                 center: Self.strip.point(0.497, 0.542),
                 radius: 220,
                 strength: rise - 0.5 * settle

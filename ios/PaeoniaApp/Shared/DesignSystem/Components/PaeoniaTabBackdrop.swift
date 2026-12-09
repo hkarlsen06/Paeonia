@@ -31,7 +31,7 @@ struct PaeoniaTabLight: View {
 
     var body: some View {
         ZStack {
-            glow(.paeoniaAccentPrimary, from: leadingCorner)
+            glow(PaeoniaPalette.petalLight, from: leadingCorner)
             glow(.paeoniaBackdropGlow, from: trailingCorner)
         }
     }

@@ -35,7 +35,7 @@ struct CountdownCalendarView: View {
             .resizable()
             .accessibilityHidden(true)
             .scaledToFit()
-            .shadow(color: .black.opacity(0.28), radius: 6, x: 0, y: 4)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 6, x: 0, y: 4)
             .overlay {
                 GeometryReader { proxy in
                     pageFace(in: pageRect(in: proxy.size))

@@ -167,7 +167,7 @@ struct MemoryMediaImageView: View {
                                 .resizable()
                                 .scaledToFill()
                                 .blur(radius: 40, opaque: true)
-                                .overlay(.paeoniaBackgroundPrimary.opacity(0.35))
+                                .overlay(Color.paeoniaBackgroundPrimary.paeoniaShade(.medium))
                                 .accessibilityHidden(true)
                         }
                 } else {

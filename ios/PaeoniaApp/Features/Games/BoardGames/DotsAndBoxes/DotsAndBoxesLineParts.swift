@@ -101,7 +101,7 @@ struct DotsAndBoxesDotView: View {
 
     var body: some View {
         Circle()
-            .fill(.paeoniaTextPrimary.opacity(0.85))
+            .fill(.paeoniaTextPrimary.paeoniaShade(.dense))
             .frame(width: diameter, height: diameter)
             .keyframeAnimator(initialValue: 1.0, trigger: pulse) { content, scale in
                 content.scaleEffect(scale)
@@ -140,7 +140,7 @@ struct DotsAndBoxesGuideLayer: View {
                 lineCap: .round,
                 dash: [0.01, geometry.cell / Self.guideDotCount]
             )
-            context.stroke(path, with: .color(Color.paeoniaTextTertiary.opacity(0.6)), style: style)
+            context.stroke(path, with: .color(Color.paeoniaTextTertiary.paeoniaShade(.strong)), style: style)
         }
         .allowsHitTesting(false)
     }

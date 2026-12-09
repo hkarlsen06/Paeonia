@@ -349,7 +349,7 @@ extension DailyPromptCard {
             opening: isHero ? envelopeOpening : compactOpening ?? (art.isEnvelopeOpen ? .letterOut : .closed)
         )
         .scaleEffect(spot.width / drawnWidth, anchor: .topLeading)
-        .shadow(color: .black.opacity(isHero && isInline ? 0.3 : 0), radius: 14, y: 8)
+        .shadow(color: isHero && isInline ? .paeoniaShadow.paeoniaShade(.soft) : .clear, radius: 14, y: 8)
         .frame(width: spot.width, height: spot.height, alignment: .topLeading)
         .offset(x: spot.minX, y: spot.minY)
         // With Reduce Motion each shape has its own envelope, and they crossfade.

@@ -11,7 +11,7 @@ struct ConnectFourDiscView: View {
             Circle().fill(style.color)
             Circle().fill(
                 RadialGradient(
-                    colors: [Color.paeoniaTextPrimary.opacity(0.3), .clear],
+                    colors: [Color.paeoniaTextPrimary.paeoniaShade(.soft), .clear],
                     center: UnitPoint(x: 0.34, y: 0.28),
                     startRadius: 0,
                     endRadius: diameter * 0.7
@@ -19,20 +19,23 @@ struct ConnectFourDiscView: View {
             )
             Circle().fill(
                 LinearGradient(
-                    colors: [.clear, Color.paeoniaBackgroundSecondary.opacity(0.22)],
+                    colors: [.clear, Color.paeoniaBackgroundSecondary.paeoniaShade(.soft)],
                     startPoint: UnitPoint(x: 0.5, y: 0.5),
                     endPoint: .bottom
                 )
             )
             Circle()
-                .strokeBorder(Color.paeoniaBackgroundSecondary.opacity(0.2), lineWidth: max(1, diameter * 0.025))
+                .strokeBorder(
+                    Color.paeoniaBackgroundSecondary.paeoniaShade(.subtle),
+                    lineWidth: max(1, diameter * 0.025)
+                )
                 .padding(diameter * 0.14)
             // Dark on the solid disc. A light mark reads at only about 2.3:1 on
             // either piece color, and the mark is what tells the players apart for
             // someone who can't tell the colors apart.
             BoardMarkView(style: style, tint: .paeoniaTextInverse)
                 .frame(width: diameter * 0.55, height: diameter * 0.55)
-                .shadow(color: Color.paeoniaTextPrimary.opacity(0.35), radius: 0.8, y: 0.8)
+                .shadow(color: Color.paeoniaTextPrimary.paeoniaShade(.medium), radius: 0.8, y: 0.8)
         }
         .frame(width: diameter, height: diameter)
     }

@@ -33,7 +33,7 @@ struct PresenceIsland<Content: View, Face: View>: View {
                 .glassEffect(.regular.interactive(), in: Self.glass)
                 .callMorph(.background)
         }
-        .shadow(color: .black.opacity(0.3), radius: 12, y: 4)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 12, y: 4)
     }
 
     /// A capsule while it is one row tall. Taller, its corners stay round around the face.
@@ -105,7 +105,7 @@ struct PresenceAvatar: View {
         PaeoniaProfilePhotoAvatar(
             mediaAssetID: participants.partnerProfilePhotoAssetID,
             name: participants.partnerName,
-            tint: .paeoniaPartnerTwo,
+            tint: .paeoniaPartner,
             size: Self.size
         )
         .grayscale(isAway ? 1 : 0)
@@ -375,7 +375,7 @@ struct PresenceTab: View {
             if let mark {
                 Image(systemName: mark)
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.paeoniaError)
+                    .foregroundStyle(.paeoniaRecording)
             }
         }
         .frame(width: Self.size.width, height: Self.size.height)
@@ -388,7 +388,7 @@ struct PresenceTab: View {
                     .offset(x: edge == .trailing ? -3 : 3, y: -3)
             }
         }
-        .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 8, y: 3)
         .contentShape(shape)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)

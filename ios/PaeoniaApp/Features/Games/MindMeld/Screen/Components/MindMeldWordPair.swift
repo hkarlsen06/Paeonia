@@ -16,15 +16,15 @@ struct MindMeldWordPair: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: PaeoniaSpacing.space12) {
-                side(mine, beside: theirs, tint: .paeoniaPartnerOne, alignment: .trailing)
+                side(mine, beside: theirs, tint: .paeoniaMe, alignment: .trailing)
                 plus
-                side(theirs, beside: mine, tint: .paeoniaPartnerTwo, alignment: .leading)
+                side(theirs, beside: mine, tint: .paeoniaPartner, alignment: .leading)
             }
             VStack(spacing: PaeoniaSpacing.space8) {
-                chip(mine, tint: .paeoniaPartnerOne, lines: 2)
+                chip(mine, tint: .paeoniaMe, lines: 2)
                     .mindMeldWordSlot(slot(isMine: true))
                 plus
-                chip(theirs, tint: .paeoniaPartnerTwo, lines: 2)
+                chip(theirs, tint: .paeoniaPartner, lines: 2)
                     .mindMeldWordSlot(slot(isMine: false))
             }
         }
@@ -88,7 +88,10 @@ struct MindMeldWordChip: View {
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space8)
         .background(.paeoniaSurfaceSecondary, in: Capsule(style: .continuous))
-        .overlay(Capsule(style: .continuous).strokeBorder(tint.opacity(0.55), lineWidth: PaeoniaRadius.strokeDefault))
+        .overlay(
+            Capsule(style: .continuous)
+                .strokeBorder(tint.paeoniaShade(.strong), lineWidth: PaeoniaRadius.strokeDefault)
+        )
     }
 }
 
@@ -180,13 +183,13 @@ struct MindMeldTrailView: View {
     /// the words together. Both halves are as wide as the wider chip, so the
     /// row's own width keeps both words on one line.
     private func joinedChips(_ pair: Pair, lineWidth: CGFloat) -> some View {
-        let mine: Color = pair.isMeld ? .paeoniaSuccess : .paeoniaPartnerOne
-        let theirs: Color = pair.isMeld ? .paeoniaSuccess : .paeoniaPartnerTwo
+        let mine: Color = pair.isMeld ? .paeoniaSuccess : .paeoniaMe
+        let theirs: Color = pair.isMeld ? .paeoniaSuccess : .paeoniaPartner
         return HStack(spacing: 0) {
             detailSide(pair.mine, beside: pair.theirs, tint: mine, alignment: .trailing)
             Capsule()
                 .fill(LinearGradient(
-                    colors: [mine.opacity(0.7), theirs.opacity(0.7)],
+                    colors: [mine.paeoniaShade(.dense), theirs.paeoniaShade(.dense)],
                     startPoint: .leading,
                     endPoint: .trailing
                 ))

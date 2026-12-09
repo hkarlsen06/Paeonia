@@ -47,7 +47,7 @@ struct SettingsCoupleHeader: View {
                 tappable(
                     person(
                         name: currentName, photo: currentProfilePhotoAssetID,
-                        tint: .paeoniaPartnerOne, decoration: decorations.own
+                        tint: .paeoniaMe, decoration: decorations.own
                     ),
                     action: onOpenProfile,
                     label: Text(.settingsProfileSectionTitle),
@@ -55,7 +55,7 @@ struct SettingsCoupleHeader: View {
                 )
                 if dynamicTypeSize.isAccessibilitySize {
                     Image(systemName: "heart.fill")
-                        .foregroundStyle(.paeoniaAccentPrimary)
+                        .foregroundStyle(.paeoniaOrnament)
                         .accessibilityHidden(true)
                 } else {
                     connector
@@ -63,7 +63,7 @@ struct SettingsCoupleHeader: View {
                 tappable(
                     person(
                         name: partnerName, photo: partnerProfilePhotoAssetID,
-                        tint: .paeoniaPartnerTwo, decoration: decorations.partner
+                        tint: .paeoniaPartner, decoration: decorations.partner
                     ),
                     action: onOpenPartner,
                     label: Text(.settingsCoupleHeaderPartnerLabel(partnerName)),
@@ -127,7 +127,7 @@ struct SettingsCoupleHeader: View {
     private var connector: some View {
         ZStack {
             Rectangle()
-                .fill(.paeoniaAccentPrimary.opacity(0.6))
+                .fill(.paeoniaOrnament.paeoniaShade(.strong))
                 .frame(width: columnWidth + Self.connectorWidth - avatarSize, height: 1.5)
 
             Circle()
@@ -135,12 +135,12 @@ struct SettingsCoupleHeader: View {
                 .frame(width: Self.heartCircleDiameter, height: Self.heartCircleDiameter)
 
             Circle()
-                .stroke(.paeoniaAccentPrimary.opacity(0.72), lineWidth: 1.2)
+                .stroke(.paeoniaOrnament.paeoniaShade(.dense), lineWidth: 1.2)
                 .frame(width: Self.heartCircleDiameter, height: Self.heartCircleDiameter)
 
             Image(systemName: "heart.fill")
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
         }
         .frame(width: Self.connectorWidth, height: avatarSize + 2 * decorationClearance)
         .accessibilityHidden(true)

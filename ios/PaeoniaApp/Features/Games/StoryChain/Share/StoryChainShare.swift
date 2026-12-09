@@ -56,7 +56,7 @@ private struct StoryChainShareCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             Image(systemName: "camera.macro")
                 .font(.system(size: 28))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
                 .accessibilityHidden(true)
         }
         .frame(width: PaeoniaShareRenderer.contentWidth)

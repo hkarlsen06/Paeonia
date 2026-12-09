@@ -61,7 +61,7 @@ struct StoryShutterButton: View {
             }
             // The disc sits inside the ring with a gap as wide as the ring.
             RoundedRectangle(cornerRadius: recordingStart == nil ? Self.size / 2 : PaeoniaRadius.radius8)
-                .fill(recordingStart == nil ? .white : .paeoniaError)
+                .fill(recordingStart == nil ? .white : .paeoniaRecording)
                 .padding(Self.ringWidth * 2)
                 .scaleEffect(discScale)
                 .offset(x: slide)
@@ -77,7 +77,7 @@ struct StoryShutterButton: View {
         // focusing the picture behind it.
         .padding(Self.touchMargin)
         .contentShape(Circle())
-        .shadow(color: .black.opacity(ThoughtBubbleMetrics.shadowOpacity), radius: PaeoniaSpacing.space8)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: PaeoniaSpacing.space8)
         .animation(PaeoniaMotion.buttonPress, value: shutter)
         .gesture(ShutterTouch { touchOffset = $0 })
         .onChange(of: touchOffset != nil) { _, touching in
@@ -143,7 +143,7 @@ struct StoryShutterButton: View {
             Circle()
                 .inset(by: Self.ringWidth / 2)
                 .trim(from: 0, to: min(max(elapsed / Self.maxDuration, 0), 1))
-                .stroke(.paeoniaError, style: StrokeStyle(lineWidth: Self.ringWidth, lineCap: .round))
+                .stroke(.paeoniaRecording, style: StrokeStyle(lineWidth: Self.ringWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
         }
         .accessibilityHidden(true)

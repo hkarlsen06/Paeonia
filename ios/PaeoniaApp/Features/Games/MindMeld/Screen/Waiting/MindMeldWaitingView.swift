@@ -92,7 +92,7 @@ struct MindMeldWaitingView: View {
                 PaeoniaProfilePhotoAvatar(
                     mediaAssetID: viewModel.partner.photoAssetID,
                     name: viewModel.partner.name,
-                    tint: .paeoniaPartnerTwo,
+                    tint: .paeoniaPartner,
                     size: 40
                 )
             }
@@ -101,10 +101,10 @@ struct MindMeldWaitingView: View {
     }
 
     /// A ring of dots around the partner's portrait while they are in the game
-    /// thinking of their word. The kit draws grey dots, so the accent tints them.
+    /// thinking of their word. The kit draws grey dots, so the partner's color tints them.
     private var thinkingOrb: some View {
         ThinkingOrb(state: .breathing, theme: .dark, displaySize: 96)
-            .colorMultiply(.paeoniaAccentPrimary)
+            .colorMultiply(.paeoniaPartner)
     }
 
     // MARK: Text

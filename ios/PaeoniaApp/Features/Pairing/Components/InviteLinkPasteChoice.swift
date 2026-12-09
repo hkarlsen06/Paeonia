@@ -98,7 +98,7 @@ struct InviteLinkPasteChoice<Fallback: View>: View {
         }
         .labelStyle(.titleAndIcon)
         .buttonBorderShape(.capsule)
-        .tint(.paeoniaAccentSecondary)
+        .tint(.paeoniaAccentPrimary)
         .accessibilityIdentifier(pasteIdentifier)
     }
 }

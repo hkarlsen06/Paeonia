@@ -222,7 +222,7 @@ struct DrawAndGuessWordRow: View {
         HStack(spacing: PaeoniaSpacing.space4) {
             ForEach(0..<max(1, min(choice.points, 3)), id: \.self) { _ in
                 Image(systemName: "camera.macro")
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaOrnament)
             }
         }
         .font(.subheadline)

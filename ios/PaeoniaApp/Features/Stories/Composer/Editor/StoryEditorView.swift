@@ -462,7 +462,7 @@ extension StoryEditorView {
             .font(.title3.weight(.semibold))
             .foregroundStyle(.white)
             .frame(width: 56, height: 56)
-            .glassEffect(.regular.tint(isOverBin ? .red.opacity(0.6) : nil), in: Circle())
+            .glassEffect(.regular.tint(isOverBin ? Color.paeoniaDestructive.paeoniaShade(.strong) : nil), in: Circle())
             .scaleEffect(isOverBin ? 1.2 : 1)
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isOverBin)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { binFrame = $0 }

@@ -191,7 +191,7 @@ struct KissLayer: View {
             .accessibilityHidden(true)
             .scaledToFit()
             .frame(width: 22)
-            .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 3, y: 1)
             .rotationEffect(.degrees(state.rotation))
             .scaleEffect(state.scale)
             .opacity(state.opacity)

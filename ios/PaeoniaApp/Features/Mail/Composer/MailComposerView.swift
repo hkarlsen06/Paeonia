@@ -31,7 +31,7 @@ struct MailComposerView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space20) {
                     Text(.mailComposerStep(step.rawValue + 1, Step.allCases.count))
-                        .paeoniaEyebrowStyle(foreground: .paeoniaAccentPrimary)
+                        .paeoniaEyebrowStyle(foreground: .paeoniaOrnament)
                     Text(title)
                         .font(PaeoniaTypography.title)
                         .foregroundStyle(.paeoniaTextPrimary)

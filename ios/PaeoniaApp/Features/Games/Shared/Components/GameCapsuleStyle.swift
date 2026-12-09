@@ -17,7 +17,7 @@ private struct GameCapsuleStyle: ViewModifier {
             content
                 .foregroundStyle(.paeoniaTextPrimary)
                 .glassEffect(
-                    .regular.tint(Color.paeoniaBackgroundSecondary.opacity(0.75)),
+                    .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.dense)),
                     in: Capsule(style: .continuous)
                 )
         } else {
@@ -36,6 +36,6 @@ extension View {
 
     /// The color of an icon inside a game capsule.
     func gameCapsuleIconStyle() -> some View {
-        foregroundStyle(.paeoniaAccentPrimary)
+        foregroundStyle(.paeoniaOrnament)
     }
 }

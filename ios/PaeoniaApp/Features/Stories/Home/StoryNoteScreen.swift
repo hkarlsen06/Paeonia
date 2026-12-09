@@ -136,7 +136,7 @@ struct StoryNoteScreen: View {
         PaeoniaProfilePhotoAvatar(
             mediaAssetID: isEditing ? people.currentPhotoAssetID : people.partnerPhotoAssetID,
             name: isEditing ? people.currentName : people.partnerName,
-            tint: isEditing ? .paeoniaPartnerOne : .paeoniaPartnerTwo,
+            tint: isEditing ? .paeoniaMe : .paeoniaPartner,
             size: Self.avatarSize
         )
         .accessibilityHidden(true)

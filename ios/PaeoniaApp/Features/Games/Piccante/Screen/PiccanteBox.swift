@@ -61,15 +61,15 @@ struct PiccanteBox: View {
         .padding(PaeoniaSpacing.space12)
         .background {
             RoundedRectangle(cornerRadius: PaeoniaRadius.radius24)
-                .fill(Color.paeoniaInkLavender.mix(with: .paeoniaSurfacePrimary, by: 0.75).gradient)
+                .fill(PaeoniaPalette.lavender.mix(with: .paeoniaSurfacePrimary, by: 0.75).gradient)
                 .overlay {
                     RoundedRectangle(cornerRadius: PaeoniaRadius.radius24)
-                        .strokeBorder(Color.paeoniaInkLavender.opacity(0.65), lineWidth: 2)
+                        .strokeBorder(PaeoniaPalette.lavender.paeoniaShade(.strong), lineWidth: 2)
                     RoundedRectangle(cornerRadius: PaeoniaRadius.radius20)
-                        .strokeBorder(Color.paeoniaBackgroundSecondary.opacity(0.5), lineWidth: 2)
+                        .strokeBorder(Color.paeoniaBackgroundSecondary.paeoniaShade(.medium), lineWidth: 2)
                         .padding(5)
                 }
-                .shadow(color: .black.opacity(0.2), radius: 16, y: 8)
+                .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 16, y: 8)
         }
         .aspectRatio(1, contentMode: .fit)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: selected)

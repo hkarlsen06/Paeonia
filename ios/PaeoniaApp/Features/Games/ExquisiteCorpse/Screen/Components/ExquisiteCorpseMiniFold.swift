@@ -80,10 +80,10 @@ private struct ExquisiteCorpseShimmer: View {
         GeometryReader { proxy in
             let bandWidth = proxy.size.width * 0.6
             ZStack {
-                Color.paeoniaAccentPrimary.opacity(0.14)
+                Color.paeoniaAccentWell
                 if !reduceMotion {
                     LinearGradient(
-                        colors: [.clear, .paeoniaTextPrimary.opacity(0.22), .clear],
+                        colors: [.clear, .paeoniaTextPrimary.paeoniaShade(.soft), .clear],
                         startPoint: .leading,
                         endPoint: .trailing
                     )

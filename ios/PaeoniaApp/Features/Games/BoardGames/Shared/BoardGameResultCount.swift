@@ -55,7 +55,7 @@ struct BoardGameTogetherCount: View {
         VStack(spacing: PaeoniaSpacing.space2) {
             Image(systemName: "heart.fill")
                 .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
             BoardGameResultCount(count: result.gamesCount)
             Text(result.gamesFinished == 1 ? .boardGamesResultGameTogether : .boardGamesResultGamesTogether)
                 .font(PaeoniaTypography.caption)

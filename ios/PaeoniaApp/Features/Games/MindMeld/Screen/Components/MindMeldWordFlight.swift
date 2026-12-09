@@ -96,7 +96,7 @@ struct MindMeldWordFlightView: View {
            let chip = frames[MindMeldWordSlot(roundID: flight.roundID, isMine: isMine, place: .chip)] {
             let fell = flight.fell(isMine: isMine)
             let squash: CGFloat = flight.squashed(isMine: isMine) ? 1 : 0
-            let tint: Color = isMine ? .paeoniaPartnerOne : .paeoniaPartnerTwo
+            let tint: Color = isMine ? .paeoniaMe : .paeoniaPartner
             let frame = fell ? chip : card
             let shape = RoundedRectangle(
                 cornerRadius: fell ? chip.height / 2 : PaeoniaRadius.radius20,
@@ -115,10 +115,17 @@ struct MindMeldWordFlightView: View {
                 .frame(width: frame.width, height: frame.height)
                 .background(fell ? Color.paeoniaSurfaceSecondary : .paeoniaSurfacePrimary, in: shape)
                 .overlay {
-                    shape.strokeBorder(tint.opacity(fell ? 0.55 : 0), lineWidth: PaeoniaRadius.strokeDefault)
+                    shape.strokeBorder(
+                        tint.paeoniaShade(.strong).opacity(fell ? 1 : 0),
+                        lineWidth: PaeoniaRadius.strokeDefault
+                    )
                 }
                 // High above the screen the shadow is wide and soft. On the screen it is tight.
-                .shadow(color: .black.opacity(fell ? 0.18 : 0.4), radius: fell ? 2 : 18, y: fell ? 1 : 10)
+                .shadow(
+                    color: .paeoniaShadow.paeoniaShade(fell ? .subtle : .medium),
+                    radius: fell ? 2 : 18,
+                    y: fell ? 1 : 10
+                )
                 .scaleEffect(x: 1 + 0.08 * squash, y: 1 - 0.12 * squash, anchor: .bottom)
                 .position(x: frame.midX, y: frame.midY)
         }

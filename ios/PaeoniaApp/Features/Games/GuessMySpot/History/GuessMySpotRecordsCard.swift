@@ -13,7 +13,7 @@ struct GuessMySpotRecordsCard: View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             HStack(spacing: PaeoniaSpacing.space4) {
                 Image(systemName: "map.fill")
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaOrnament)
                     .accessibilityHidden(true)
                 if case let .together(total) = score {
                     Text(verbatim: GuessMySpotHistoryScreen.joined(
@@ -26,13 +26,13 @@ struct GuessMySpotRecordsCard: View {
             }
             .font(PaeoniaTypography.bodyEmphasis)
             .foregroundStyle(.paeoniaTextPrimary)
-            row(me, tint: .paeoniaPartnerOne, record: records.mine, points: ownPoints(isMe: true))
-            row(partner, tint: .paeoniaPartnerTwo, record: records.partner, points: ownPoints(isMe: false))
+            row(me, tint: .paeoniaMe, record: records.mine, points: ownPoints(isMe: true))
+            row(partner, tint: .paeoniaPartner, record: records.partner, points: ownPoints(isMe: false))
         }
         .padding(PaeoniaSpacing.space12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassEffect(
-            .regular.tint(Color.paeoniaBackgroundSecondary.opacity(0.7)),
+            .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)),
             in: RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
         )
         .contentMargins(for: .container, edges: .horizontal)

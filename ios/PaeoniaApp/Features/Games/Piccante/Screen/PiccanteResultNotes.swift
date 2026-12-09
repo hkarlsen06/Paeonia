@@ -47,7 +47,7 @@ struct PiccanteResultNotes: View {
         )
         .overlay(alignment: .topTrailing) {
             PiccantePaperFold()
-                .fill(PiccanteNoteColors.ink.opacity(0.12))
+                .fill(PiccanteNoteColors.ink.paeoniaShade(.subtle))
                 .frame(width: 22, height: 22)
                 .padding(1)
                 .accessibilityHidden(true)

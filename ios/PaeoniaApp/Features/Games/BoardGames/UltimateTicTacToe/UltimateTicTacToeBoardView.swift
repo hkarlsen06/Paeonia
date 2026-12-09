@@ -276,7 +276,7 @@ extension UltimateTicTacToeBoardView {
                         progress: playback.outcome.lineProgress
                     )
                     .stroke(color, style: StrokeStyle(lineWidth: geometry.smallSide * 0.07, lineCap: .round))
-                    .shadow(color: color.opacity(0.6), radius: geometry.smallSide * 0.1)
+                    .shadow(color: color.paeoniaShade(.strong), radius: geometry.smallSide * 0.1)
                     .saturation(UltimateTicTacToeWinnerMarkView.lineSaturation)
                     .opacity(UltimateTicTacToeWinnerMarkView.lineOpacity)
                     .allowsHitTesting(false)

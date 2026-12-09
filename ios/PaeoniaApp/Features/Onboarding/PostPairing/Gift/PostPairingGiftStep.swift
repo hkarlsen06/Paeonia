@@ -151,7 +151,7 @@ struct PostPairingGiftStep: View {
             if model.isFastForwarding {
                 Image(systemName: "forward.fill")
                     .font(.title3)
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaTextSecondary)
                     .padding(PaeoniaSpacing.space12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                     .accessibilityHidden(true)

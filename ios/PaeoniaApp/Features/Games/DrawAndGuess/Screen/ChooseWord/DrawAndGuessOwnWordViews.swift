@@ -107,11 +107,17 @@ struct DrawAndGuessOwnWordField: View {
     private var letterCounter: some View {
         let count = viewModel.customWord.filter { !$0.isWhitespace }.count
         let limit = DrawAndGuessCustomWord.letterRange.upperBound
-        return Text(.gamesDrawAndGuessChooseLetterCount(count, limit))
-            .font(PaeoniaTypography.caption)
-            .monospacedDigit()
-            .foregroundStyle(count > limit ? .paeoniaErrorText : .paeoniaTextTertiary)
-            .accessibilityLabel(Text(.gamesDrawAndGuessChooseLetterCountA11Y(count, limit)))
+        return HStack(spacing: PaeoniaSpacing.space4) {
+            if count > limit {
+                Image(systemName: "exclamationmark.circle.fill").accessibilityHidden(true)
+            }
+            Text(.gamesDrawAndGuessChooseLetterCount(count, limit))
+        }
+        .font(PaeoniaTypography.caption)
+        .monospacedDigit()
+        .foregroundStyle(count > limit ? .paeoniaErrorText : .paeoniaTextTertiary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(.gamesDrawAndGuessChooseLetterCountA11Y(count, limit)))
     }
 
     /// Too short shows only after Done, because every word starts too short.

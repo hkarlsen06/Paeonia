@@ -317,7 +317,7 @@ struct ThreadChatAttachmentDrawer: View {
             .foregroundStyle(.paeoniaTextPrimary)
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(
-                Color.paeoniaTextPrimary.opacity(0.08),
+                Color.paeoniaTextPrimary.paeoniaShade(.faint),
                 in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
             )
         }

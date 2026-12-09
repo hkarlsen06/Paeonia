@@ -22,7 +22,7 @@ struct GameSquare<Content: View>: View {
             }
             .background {
                 RadialGradient(
-                    colors: [.paeoniaAccentPrimary.opacity(glow), .clear],
+                    colors: [PaeoniaPalette.petalLight.opacity(glow), .clear],
                     center: .center,
                     startRadius: side * 0.2,
                     endRadius: side * 0.85

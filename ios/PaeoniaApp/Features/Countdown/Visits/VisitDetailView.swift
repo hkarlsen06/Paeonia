@@ -142,7 +142,7 @@ struct VisitDetailView: View {
                 HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8) {
                     Image(systemName: "mappin.and.ellipse")
                         .font(PaeoniaTypography.bodyEmphasis)
-                        .foregroundStyle(.paeoniaAccentPrimary)
+                        .foregroundStyle(.paeoniaOrnament)
                         .accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                         Text(place.name)

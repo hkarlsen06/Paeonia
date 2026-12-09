@@ -18,7 +18,7 @@ struct MilestoneHeartBurst: View {
             if reduceMotion {
                 Image(systemName: "heart.fill")
                     .font(.system(size: unit * 0.2, weight: .semibold))
-                    .foregroundStyle(.paeoniaAccentSecondary)
+                    .foregroundStyle(PaeoniaPalette.pink)
                     .accessibilityHidden(true)
                     .offset(y: -unit * 0.42)
             } else {
@@ -37,7 +37,7 @@ struct MilestoneHeartBurst: View {
             .font(.system(size: unit * particle.size, weight: .semibold))
             .foregroundStyle(particle.color)
             .accessibilityHidden(true)
-            .shadow(color: .black.opacity(0.18), radius: unit * 0.03, y: unit * 0.02)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.subtle), radius: unit * 0.03, y: unit * 0.02)
             .keyframeAnimator(initialValue: Flight(), trigger: isLaunched) { content, flight in
                 let angle = particle.angle * .pi / 180
                 let reach = unit * particle.distance * flight.travel
@@ -121,18 +121,18 @@ private extension MilestoneHeartBurst {
     /// ones travel far enough to clear the calendar's edges. Columns: symbol, color, angle,
     /// distance, size, delay, spin.
     static let particles: [Particle] = [
-        Particle("heart.fill", .paeoniaAccentSecondary, -96, 1.45, 0.22, 0, -8),
-        Particle("heart.fill", .paeoniaAccentPrimary, -120, 1.3, 0.17, 0.05, -20),
-        Particle("heart.fill", .paeoniaAccentPrimary, -68, 1.35, 0.18, 0.03, 16),
-        Particle("heart.fill", .paeoniaAccentSecondary, -142, 1.25, 0.14, 0.09, -26),
-        Particle("heart.fill", .paeoniaAccentSecondary, -42, 1.3, 0.15, 0.11, 24),
-        Particle("heart.fill", .paeoniaAccentPrimary, -164, 1.15, 0.12, 0.14, -30),
-        Particle("heart.fill", .paeoniaAccentPrimary, -17, 1.2, 0.12, 0.07, 30),
-        Particle("heart.fill", .paeoniaAccentSecondary, -82, 1.6, 0.11, 0.13, 12),
-        Particle("heart.fill", .paeoniaAccentPrimary, -108, 1.6, 0.1, 0.1, -12),
-        Particle("sparkle", .paeoniaInkGold, -130, 1.5, 0.12, 0.06, 60),
-        Particle("sparkle", .paeoniaInkGold, -55, 1.55, 0.11, 0.12, -60),
-        Particle("sparkle", .paeoniaInkGold, -28, 1.1, 0.09, 0.02, 40),
+        Particle("heart.fill", PaeoniaPalette.pink, -96, 1.45, 0.22, 0, -8),
+        Particle("heart.fill", PaeoniaPalette.petalLight, -120, 1.3, 0.17, 0.05, -20),
+        Particle("heart.fill", PaeoniaPalette.petalLight, -68, 1.35, 0.18, 0.03, 16),
+        Particle("heart.fill", PaeoniaPalette.pink, -142, 1.25, 0.14, 0.09, -26),
+        Particle("heart.fill", PaeoniaPalette.pink, -42, 1.3, 0.15, 0.11, 24),
+        Particle("heart.fill", PaeoniaPalette.petalLight, -164, 1.15, 0.12, 0.14, -30),
+        Particle("heart.fill", PaeoniaPalette.petalLight, -17, 1.2, 0.12, 0.07, 30),
+        Particle("heart.fill", PaeoniaPalette.pink, -82, 1.6, 0.11, 0.13, 12),
+        Particle("heart.fill", PaeoniaPalette.petalLight, -108, 1.6, 0.1, 0.1, -12),
+        Particle("sparkle", PaeoniaPalette.gold, -130, 1.5, 0.12, 0.06, 60),
+        Particle("sparkle", PaeoniaPalette.gold, -55, 1.55, 0.11, 0.12, -60),
+        Particle("sparkle", PaeoniaPalette.gold, -28, 1.1, 0.09, 0.02, 40),
     ]
 }
 

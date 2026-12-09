@@ -10,11 +10,11 @@ extension View {
         background {
             shape
                 .fill(fill)
-                .shadow(color: .paeoniaAccentPrimary.opacity(needsAttention ? 0.25 : 0), radius: 18, y: 6)
+                .shadow(color: needsAttention ? .paeoniaAccentGlow : .clear, radius: 18, y: 6)
         }
         .overlay {
             shape.strokeBorder(
-                needsAttention ? Color.paeoniaAccentPrimary.opacity(0.6) : .paeoniaBorder,
+                needsAttention ? Color.paeoniaAccentEdge : .paeoniaBorder,
                 lineWidth: needsAttention ? PaeoniaRadius.strokeEmphasis : PaeoniaRadius.strokeHairline
             )
         }
@@ -46,18 +46,21 @@ enum PaeoniaTileTone: Equatable {
     /// left that opens once this person answers too.
     case partnerWaiting
 
-    /// The edge's color, and the glow's at a lower opacity.
-    var tint: Color? {
+    var edge: Color {
         switch self {
-        case .plain: nil
-        case .attention: .paeoniaAccentPrimary
-        case .partnerWaiting: .paeoniaInkLavender
+        case .plain: .paeoniaBorder
+        case .attention: .paeoniaAccentEdge
+        case .partnerWaiting: Color.paeoniaPartnerWaiting.paeoniaShade(.strong)
         }
     }
 
-    var edge: Color { tint?.opacity(0.6) ?? .paeoniaBorder }
+    var edgeWidth: CGFloat { self == .plain ? PaeoniaRadius.strokeDefault : PaeoniaRadius.strokeEmphasis }
 
-    var edgeWidth: CGFloat { tint == nil ? PaeoniaRadius.strokeDefault : PaeoniaRadius.strokeEmphasis }
-
-    var shadow: Color { tint?.opacity(0.25) ?? .black.opacity(0.25) }
+    var shadow: Color {
+        switch self {
+        case .plain: Color.paeoniaShadow.paeoniaShade(.soft)
+        case .attention: .paeoniaAccentGlow
+        case .partnerWaiting: Color.paeoniaPartnerWaiting.paeoniaShade(.soft)
+        }
+    }
 }

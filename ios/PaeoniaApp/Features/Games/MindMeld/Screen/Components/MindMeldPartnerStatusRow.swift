@@ -15,7 +15,7 @@ struct MindMeldPartnerStatusRow: View {
             PaeoniaProfilePhotoAvatar(
                 mediaAssetID: partner.photoAssetID,
                 name: partner.name,
-                tint: .paeoniaPartnerTwo,
+                tint: .paeoniaPartner,
                 size: Self.avatarSize
             )
             .accessibilityHidden(true)
@@ -46,7 +46,7 @@ struct MindMeldPartnerStatusRow: View {
                 Image(systemName: "lock.fill").accessibilityHidden(true)
             }
             .font(PaeoniaTypography.caption.weight(.semibold))
-            .foregroundStyle(.paeoniaAccentPrimary)
+            .foregroundStyle(.paeoniaPartnerText)
         case .typing:
             HStack(spacing: PaeoniaSpacing.space8) {
                 Text(.mindMeldPartnerTyping(partner.name))

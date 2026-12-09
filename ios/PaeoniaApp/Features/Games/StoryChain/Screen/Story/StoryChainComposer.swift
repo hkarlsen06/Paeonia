@@ -123,7 +123,7 @@ struct StoryChainDareCapsule: View {
         .overlay {
             Capsule(style: .continuous)
                 .strokeBorder(
-                    isUsed ? Color.paeoniaSuccess : Color.paeoniaInkGold,
+                    isUsed ? Color.paeoniaSuccess : Color.paeoniaCelebration,
                     lineWidth: PaeoniaRadius.strokeEmphasis
                 )
         }

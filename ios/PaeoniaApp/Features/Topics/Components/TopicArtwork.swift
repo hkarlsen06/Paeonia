@@ -11,7 +11,7 @@ enum TopicStyle {
         case "travel_and_places": PaeoniaPalette.blue
         case "someday": PaeoniaPalette.orange
         case "flirt": PaeoniaPalette.pink
-        default: .paeoniaAccentPrimary
+        default: PaeoniaPalette.petalLight
         }
     }
 }

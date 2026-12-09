@@ -85,12 +85,12 @@ private struct ExquisiteCorpseRevealPart: View {
                     .allowsHitTesting(false)
             }
             Rectangle()
-                .fill(.paeoniaTextTertiary.opacity(0.3))
+                .fill(.paeoniaTextTertiary.paeoniaShade(.soft))
                 .frame(height: seam)
                 .frame(maxHeight: .infinity, alignment: .top)
             // The flap's shadow falls on the drawing and fades as the flap lifts.
             LinearGradient(
-                colors: [.paeoniaBackgroundSecondary.opacity(0.6), .clear],
+                colors: [.paeoniaShadow.paeoniaShade(.strong), .clear],
                 startPoint: .top,
                 endPoint: .bottom
             )
@@ -137,10 +137,10 @@ private struct ExquisiteCorpseRevealShimmer: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                Color.paeoniaAccentPrimary.opacity(0.14)
+                Color.paeoniaAccentWell
                 if !reduceMotion {
                     LinearGradient(
-                        colors: [.clear, .paeoniaTextPrimary.opacity(0.22), .clear],
+                        colors: [.clear, .paeoniaTextPrimary.paeoniaShade(.soft), .clear],
                         startPoint: .leading,
                         endPoint: .trailing
                     )

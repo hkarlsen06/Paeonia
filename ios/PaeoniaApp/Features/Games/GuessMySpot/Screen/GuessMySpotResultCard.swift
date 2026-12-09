@@ -71,7 +71,7 @@ struct GuessMySpotResultCard: View {
         }
         .paeoniaImageViewer(selection: $viewer)
         .accessibilityElement(children: .contain)
-        .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 16, y: 6)
         .accessibilityIdentifier("guessMySpot.reveal.card")
     }
 
@@ -206,7 +206,7 @@ struct GuessMySpotResultCard: View {
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle(
             face: Self.collapseSide,
-            glass: .regular.tint(Color.paeoniaBackgroundSecondary.opacity(0.6))
+            glass: .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong))
         ))
         .accessibilityLabel(Text(.guessMySpotRevealCardCollapse))
         .accessibilityIdentifier("guessMySpot.reveal.card.collapse")
@@ -250,7 +250,7 @@ struct GuessMySpotDistanceCapsule: View {
         .foregroundStyle(.paeoniaTextPrimary)
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space8)
-        .glassEffect(.regular.tint(Color.paeoniaBackgroundSecondary.opacity(0.7)), in: Capsule())
+        .glassEffect(.regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)), in: Capsule())
         .scaleEffect(scale)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: GuessMySpotText.distance(final)))

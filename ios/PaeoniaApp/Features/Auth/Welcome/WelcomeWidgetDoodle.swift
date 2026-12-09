@@ -142,7 +142,7 @@ struct WelcomeWidgetDoodle: View {
 
     private func color(of ink: WelcomeDoodleInk.Ink) -> Color {
         switch ink {
-        case .petal: .paeoniaAccentPrimary
+        case .petal: PaeoniaPalette.petalLight
         case .blush: .paeoniaWidgetDrawing
         }
     }

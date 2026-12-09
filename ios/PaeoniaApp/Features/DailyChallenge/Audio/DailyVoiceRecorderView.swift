@@ -103,7 +103,7 @@ struct DailyVoiceRecorderView: View {
     }
 
     private var tint: Color {
-        isRecording ? .paeoniaError : colors.accent
+        isRecording ? .paeoniaRecording : colors.accent
     }
 
     /// A large round button: tap to start, tap again to stop. It breathes while the
@@ -116,7 +116,7 @@ struct DailyVoiceRecorderView: View {
                 .foregroundStyle(colors.control, tint)
                 .contentTransition(.symbolEffect(.replace))
                 .symbolEffect(.breathe, isActive: isRecording && !reduceMotion)
-                .shadow(color: tint.opacity(0.45), radius: 20)
+                .shadow(color: tint.paeoniaShade(.medium), radius: 20)
         }
         .buttonStyle(.plain)
         .disabled(recorder.phase == .starting)

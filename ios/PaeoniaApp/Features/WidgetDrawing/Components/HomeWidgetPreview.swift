@@ -323,7 +323,7 @@ private extension HomeWidgetCard {
         VStack(spacing: PaeoniaSpacing.space8) {
             Image(systemName: "eye.slash.fill")
                 .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaTextSecondary)
                 .accessibilityHidden(true)
             Text(.widgetDrawingTitle)
                 .font(PaeoniaTypography.caption.weight(.semibold))

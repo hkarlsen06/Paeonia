@@ -42,7 +42,7 @@ private struct LudoHubScene: View, Animatable {
         let settle = Timing.ease(progress, from: 0.85, to: 1)
         ZStack {
             GameHubObject(image: .gameHubLudoBoard, placement: Self.board)
-            GameHubBeatGlow(color: .paeoniaInkGold, center: Self.dome, radius: 120, strength: glow - 0.3 * settle)
+            GameHubBeatGlow(color: PaeoniaPalette.gold, center: Self.dome, radius: 120, strength: glow - 0.3 * settle)
             pawn
         }
     }

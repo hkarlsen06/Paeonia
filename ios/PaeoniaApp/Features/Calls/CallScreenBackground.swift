@@ -29,8 +29,8 @@ struct CallScreenBackground: View {
     /// Row by row from the top. The middle sits behind the face.
     private static let colors: [Color] = {
         let base = Color.paeoniaBackgroundPrimary
-        let warm = Color.paeoniaPartnerTwo
-        let light = Color.paeoniaPartnerOne
+        let warm = PaeoniaPalette.petalWarm
+        let light = PaeoniaPalette.petalLight
         return [
             base.mix(with: warm, by: 0.30), base.mix(with: warm, by: 0.38), base.mix(with: light, by: 0.30),
             base.mix(with: light, by: 0.14), base.mix(with: warm, by: 0.30), base.mix(with: warm, by: 0.12),

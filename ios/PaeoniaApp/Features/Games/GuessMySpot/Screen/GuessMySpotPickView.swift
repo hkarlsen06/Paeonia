@@ -90,7 +90,7 @@ struct GuessMySpotPickView: View {
         .overlay {
             if viewModel.isPreparingPhoto {
                 ZStack {
-                    Color.paeoniaBackgroundSecondary.opacity(0.6)
+                    Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)
                     ProgressView()
                         .tint(.paeoniaAccentPrimary)
                         .controlSize(.large)

@@ -40,7 +40,7 @@ private struct ConsensioHubScene: View, Animatable {
         let glow = Timing.ease(progress, from: 0.55, to: 0.85) - 0.35 * Timing.ease(progress, from: 0.85, to: 1)
         ZStack {
             GameHubObject(image: .gameHubConsensioRail, placement: Self.rail)
-            GameHubBeatGlow(color: .paeoniaInkGold, center: Self.between, radius: 170, strength: glow)
+            GameHubBeatGlow(color: PaeoniaPalette.gold, center: Self.between, radius: 170, strength: glow)
             pin
         }
     }

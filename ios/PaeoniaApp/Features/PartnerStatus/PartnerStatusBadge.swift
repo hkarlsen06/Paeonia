@@ -83,7 +83,7 @@ struct PartnerStatusBadge: View {
                     Image(systemName: LockScreenBattery.symbolName(percent: percent, isCharging: isCharging))
                         .accessibilityHidden(true)
                         .foregroundStyle(
-                            percent <= Self.lowBattery && !isCharging ? .paeoniaError : .paeoniaTextPrimary
+                            percent <= Self.lowBattery && !isCharging ? .paeoniaWarning : .paeoniaTextPrimary
                         )
                 }
             }
@@ -139,12 +139,12 @@ struct StatusBubble<Content: View>: View {
     }
 }
 
-/// "Busy" with a red dot, the same by either partner's portrait.
+/// "Busy" with an orange dot, the same by either partner's portrait.
 struct BusyBubble: View {
     var body: some View {
         StatusBubble {
             Circle()
-                .fill(Color.paeoniaError)
+                .fill(Color.paeoniaWarning)
                 .frame(width: 8, height: 8)
                 .accessibilityHidden(true)
             // A dot alone reads as a recording light, so it says what it means.

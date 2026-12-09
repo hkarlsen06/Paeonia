@@ -22,22 +22,42 @@ nonisolated extension Color {
     static let paeoniaTextTertiary = Color("TextTertiary")
     static let paeoniaTextInverse = PaeoniaPalette.plumDeep
 
+    /// Only what a person can tap, and the edge of a card that waits for them.
     static let paeoniaAccentPrimary = PaeoniaBrandColors.accent
-    static let paeoniaAccentSecondary = PaeoniaPalette.pink
+    static let paeoniaAccentPressed = PaeoniaPalette.petalPressed
+    /// The fill behind an accent icon, and a selected option's fill.
+    static let paeoniaAccentWell = PaeoniaBrandColors.accent.paeoniaShade(.subtle)
+    static let paeoniaAccentEdge = PaeoniaBrandColors.accent.paeoniaShade(.strong)
+    static let paeoniaAccentGlow = PaeoniaBrandColors.accent.paeoniaShade(.soft)
+    /// Decoration that is not tappable, such as a heart, an eyebrow or an ornamental icon.
+    static let paeoniaOrnament = PaeoniaPalette.rose
     static let paeoniaBackdropGlow = PaeoniaPalette.lavender
     static let paeoniaPresence = PaeoniaPalette.mint
     static let paeoniaSuccess = PaeoniaPalette.green
     static let paeoniaWarning = PaeoniaPalette.orange
-    static let paeoniaError = PaeoniaPalette.coralLight
-    static let paeoniaErrorText = PaeoniaPalette.coralLight
-    static let paeoniaErrorPressed = PaeoniaPalette.coralBright
+    static let paeoniaError = PaeoniaPalette.coralWarm
+    static let paeoniaErrorText = PaeoniaPalette.coralWarm
+    /// Ending a call, declining, discarding or deleting.
+    static let paeoniaDestructive = PaeoniaPalette.coralLight
+    static let paeoniaDestructivePressed = PaeoniaPalette.coralBright
+    static let paeoniaRecording = PaeoniaPalette.coralLight
     static let paeoniaSyncPending = PaeoniaPalette.orange
+    /// Wins, scores and milestones.
+    static let paeoniaCelebration = PaeoniaPalette.gold
+    /// Something the partner left that opens once this person answers too.
+    static let paeoniaPartnerWaiting = PaeoniaPalette.lavender
+    static let paeoniaShadow = PaeoniaPalette.plumShadow
 
-    static let paeoniaPartnerOne = PaeoniaPalette.petalLight
-    static let paeoniaPartnerTwo = PaeoniaPalette.petalWarm
-    static let paeoniaPartnerTwoText = PaeoniaPalette.petalWarmLight
+    static let paeoniaMe = PaeoniaPalette.petalPale
+    static let paeoniaPartner = PaeoniaPalette.petalWarm
+    static let paeoniaPartnerText = PaeoniaPalette.petalWarmLight
     static let paeoniaMemory = PaeoniaPalette.petalMist
     static let paeoniaWidgetDrawing = PaeoniaPalette.blush
+
+    // Drawing pens. A drawing may keep a pen's color, so a pen never changes its value.
+    static let paeoniaInkPetal = PaeoniaPalette.petalLight
+    static let paeoniaInkPink = PaeoniaPalette.pink
+    static let paeoniaInkGreen = PaeoniaPalette.green
     static let paeoniaInkGold = PaeoniaPalette.gold
     static let paeoniaInkBlue = PaeoniaPalette.blue
     static let paeoniaInkLavender = PaeoniaPalette.lavender
@@ -53,10 +73,13 @@ nonisolated extension Color {
 nonisolated extension UIColor {
     static let paeoniaBackgroundPrimary = UIColor(Color.paeoniaBackgroundPrimary)
     static let paeoniaAccentPrimary = UIColor(PaeoniaPalette.petalLight)
-    static let paeoniaAccentSecondary = UIColor(PaeoniaPalette.pink)
-    static let paeoniaPartnerTwo = UIColor(PaeoniaPalette.petalWarm)
+    static let paeoniaMe = UIColor(PaeoniaPalette.petalPale)
+    static let paeoniaPartner = UIColor(PaeoniaPalette.petalWarm)
     static let paeoniaSuccess = UIColor(PaeoniaPalette.green)
     static let paeoniaWidgetDrawing = UIColor(PaeoniaPalette.blush)
+    static let paeoniaInkPetal = UIColor(PaeoniaPalette.petalLight)
+    static let paeoniaInkPink = UIColor(PaeoniaPalette.pink)
+    static let paeoniaInkGreen = UIColor(PaeoniaPalette.green)
     static let paeoniaInkGold = UIColor(PaeoniaPalette.gold)
     static let paeoniaInkBlue = UIColor(PaeoniaPalette.blue)
     static let paeoniaInkLavender = UIColor(PaeoniaPalette.lavender)
@@ -75,16 +98,25 @@ nonisolated extension ShapeStyle where Self == Color {
     static var paeoniaTextTertiary: Color { Color.paeoniaTextTertiary }
     static var paeoniaTextInverse: Color { Color.paeoniaTextInverse }
     static var paeoniaAccentPrimary: Color { Color.paeoniaAccentPrimary }
-    static var paeoniaAccentSecondary: Color { Color.paeoniaAccentSecondary }
+    static var paeoniaAccentPressed: Color { Color.paeoniaAccentPressed }
+    static var paeoniaAccentWell: Color { Color.paeoniaAccentWell }
+    static var paeoniaAccentEdge: Color { Color.paeoniaAccentEdge }
+    static var paeoniaAccentGlow: Color { Color.paeoniaAccentGlow }
+    static var paeoniaOrnament: Color { Color.paeoniaOrnament }
     static var paeoniaPresence: Color { Color.paeoniaPresence }
     static var paeoniaSuccess: Color { Color.paeoniaSuccess }
     static var paeoniaWarning: Color { Color.paeoniaWarning }
     static var paeoniaError: Color { Color.paeoniaError }
     static var paeoniaErrorText: Color { Color.paeoniaErrorText }
+    static var paeoniaDestructive: Color { Color.paeoniaDestructive }
+    static var paeoniaRecording: Color { Color.paeoniaRecording }
     static var paeoniaSyncPending: Color { Color.paeoniaSyncPending }
-    static var paeoniaPartnerOne: Color { Color.paeoniaPartnerOne }
-    static var paeoniaPartnerTwo: Color { Color.paeoniaPartnerTwo }
-    static var paeoniaPartnerTwoText: Color { Color.paeoniaPartnerTwoText }
+    static var paeoniaCelebration: Color { Color.paeoniaCelebration }
+    static var paeoniaPartnerWaiting: Color { Color.paeoniaPartnerWaiting }
+    static var paeoniaShadow: Color { Color.paeoniaShadow }
+    static var paeoniaMe: Color { Color.paeoniaMe }
+    static var paeoniaPartner: Color { Color.paeoniaPartner }
+    static var paeoniaPartnerText: Color { Color.paeoniaPartnerText }
     static var paeoniaMemory: Color { Color.paeoniaMemory }
     static var paeoniaWidgetDrawing: Color { Color.paeoniaWidgetDrawing }
     static var paeoniaStem: Color { Color.paeoniaStem }

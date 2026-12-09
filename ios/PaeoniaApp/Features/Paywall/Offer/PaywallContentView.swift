@@ -58,7 +58,7 @@ struct PaywallContentView: View {
             }
         } icon: {
             Image(systemName: "bell.fill")
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
         }
         .font(PaeoniaTypography.caption)
         .foregroundStyle(.paeoniaTextSecondary)
@@ -85,9 +85,9 @@ private struct PaywallFeatureList: View {
                 HStack(spacing: PaeoniaSpacing.space12) {
                     Image(systemName: feature.systemImage)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.paeoniaAccentPrimary)
+                        .foregroundStyle(.paeoniaOrnament)
                         .frame(width: iconSize, height: iconSize)
-                        .background(.paeoniaAccentPrimary.opacity(0.14), in: Circle())
+                        .background(Color.paeoniaOrnament.paeoniaShade(.subtle), in: Circle())
                         .accessibilityHidden(true)
 
                     Text(feature.title)

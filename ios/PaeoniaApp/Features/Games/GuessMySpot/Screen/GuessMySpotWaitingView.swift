@@ -134,7 +134,7 @@ struct GuessMySpotWaitingView: View {
                     .foregroundStyle(.paeoniaTextPrimary)
                     .padding(.horizontal, PaeoniaSpacing.space12)
                     .padding(.vertical, PaeoniaSpacing.space8)
-                    .glassEffect(.regular.tint(Color.paeoniaBackgroundSecondary.opacity(0.6)), in: Capsule())
+                    .glassEffect(.regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)), in: Capsule())
                     .padding(PaeoniaSpacing.space12)
                     .allowsHitTesting(false)
             }
@@ -162,7 +162,7 @@ struct GuessMySpotWaitingView: View {
         PaeoniaProfilePhotoAvatar(
             mediaAssetID: viewModel.partner.photoAssetID,
             name: viewModel.partner.name,
-            tint: .paeoniaPartnerTwo,
+            tint: .paeoniaPartner,
             size: 96
         )
         .accessibilityHidden(true)

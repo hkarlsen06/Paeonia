@@ -92,7 +92,7 @@ struct MemoryPlaceField: View {
         .padding(PaeoniaSpacing.space12)
         .overlay {
             RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
-                .strokeBorder(Color.paeoniaMemory.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                .strokeBorder(Color.paeoniaMemory.paeoniaShade(.medium), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
         }
         .accessibilityElement(children: .combine)
     }
@@ -177,7 +177,7 @@ struct MemoryPlaceMapThumbnail: View {
                     .transition(.opacity)
             }
             Circle()
-                .fill(.paeoniaAccentPrimary)
+                .fill(PaeoniaPalette.petalLight)
                 .frame(width: 10, height: 10)
                 .overlay(Circle().stroke(Color.paeoniaMemory, lineWidth: 2))
         }

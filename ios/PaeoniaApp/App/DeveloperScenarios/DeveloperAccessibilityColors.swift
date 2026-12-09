@@ -16,11 +16,27 @@ private struct DeveloperAccessibilityColors: View {
         (.paeoniaError, .paeoniaSurfacePressed),
         (.paeoniaBorder, .paeoniaSurfacePrimary),
         (.paeoniaTextInverse, .paeoniaAccentPrimary),
-        (.paeoniaTextInverse, .paeoniaAccentSecondary),
-        (.paeoniaTextInverse, .paeoniaError),
-        (.paeoniaTextInverse, .paeoniaErrorPressed),
-        (.paeoniaPartnerTwoText, .paeoniaOutgoingMessage),
-        (.paeoniaInkGold, .paeoniaBackgroundPrimary)
+        (.paeoniaTextInverse, .paeoniaAccentPressed),
+        (.paeoniaTextInverse, .paeoniaDestructive),
+        (.paeoniaTextInverse, .paeoniaDestructivePressed),
+        (.paeoniaPartnerText, .paeoniaOutgoingMessage),
+        (.paeoniaCelebration, .paeoniaBackgroundPrimary),
+        (.paeoniaOrnament, .paeoniaBackgroundPrimary),
+        (.paeoniaOrnament, .paeoniaSurfacePrimary),
+        (.paeoniaOrnament, .paeoniaSurfaceSecondary),
+        (.paeoniaOrnament, .paeoniaSurfacePressed),
+        (.paeoniaMe, .paeoniaBackgroundPrimary),
+        (.paeoniaMe, .paeoniaSurfacePrimary),
+        (.paeoniaMe, .paeoniaSurfaceSecondary),
+        (.paeoniaMe, .paeoniaSurfacePressed),
+        (.paeoniaPartnerText, .paeoniaBackgroundPrimary),
+        (.paeoniaPartnerText, .paeoniaSurfacePrimary),
+        (.paeoniaPartnerText, .paeoniaSurfaceSecondary),
+        (.paeoniaPartnerText, .paeoniaSurfacePressed),
+        (.paeoniaErrorText, .paeoniaBackgroundPrimary),
+        (.paeoniaErrorText, .paeoniaSurfacePrimary),
+        (.paeoniaErrorText, .paeoniaSurfaceSecondary),
+        (.paeoniaErrorText, .paeoniaSurfacePressed)
     ]
 
     var body: some View {

@@ -62,7 +62,7 @@ struct PostPairingEnvelope<Card: View>: View {
 
             PaeoniaEnvelopeLayer(part: .pocket, width: width)
                 // The cut pieces carry no shadow of their own, so the pocket casts it.
-                .shadow(color: .black.opacity(0.35), radius: side * 0.05, y: side * 0.03)
+                .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: side * 0.05, y: side * 0.03)
                 .modifier(leaving)
                 .zIndex(3)
         }
@@ -85,7 +85,10 @@ struct PostPairingEnvelope<Card: View>: View {
     private var glow: some View {
         // Breathes with the float, so the gift feels alive.
         RadialGradient(
-            colors: [.paeoniaAccentPrimary.opacity(stage >= .cardFull ? 0 : 0.22 + 0.06 * float), .clear],
+            colors: [
+                PaeoniaPalette.petalLight.paeoniaShade(.soft).opacity(stage >= .cardFull ? 0 : 0.88 + 0.24 * float),
+                .clear
+            ],
             center: .center,
             startRadius: side * 0.1,
             endRadius: side * 0.65

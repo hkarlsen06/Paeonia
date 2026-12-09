@@ -39,8 +39,8 @@ struct MindMeldMeldsLink: View {
         NavigationLink(value: GamesDestination.mindMeldHistory) {
             HStack(spacing: PaeoniaSpacing.space4) {
                 HStack(spacing: -PaeoniaSpacing.space8) {
-                    avatar(me, tint: .paeoniaPartnerOne)
-                    avatar(partner, tint: .paeoniaPartnerTwo)
+                    avatar(me, tint: .paeoniaMe)
+                    avatar(partner, tint: .paeoniaPartner)
                 }
                 Text(verbatim: "\(melds)")
             }

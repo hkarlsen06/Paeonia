@@ -101,7 +101,7 @@ struct SettingsMenuIcon: View {
             .foregroundStyle(isProminent ? .paeoniaTextInverse : .paeoniaAccentPrimary)
             .frame(width: tileSize, height: tileSize)
             .background(
-                Color.paeoniaAccentPrimary.opacity(isProminent ? 1 : 0.16),
+                isProminent ? Color.paeoniaAccentPrimary : Color.paeoniaAccentWell,
                 in: .rect(cornerRadius: cornerRadius, style: .continuous)
             )
             .accessibilityHidden(true)

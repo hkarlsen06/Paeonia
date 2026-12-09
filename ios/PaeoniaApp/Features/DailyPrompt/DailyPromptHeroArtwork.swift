@@ -85,7 +85,7 @@ private struct DailyPromptHeroScene: View, Animatable {
         ZStack {
             envelope
             GameHubBeatGlow(
-                color: .paeoniaInkGold,
+                color: PaeoniaPalette.gold,
                 center: Self.flapTip,
                 radius: Self.glowRadius,
                 strength: 0.7 * GameHubArtworkTiming.ease(progress, from: 0.3, to: 1) + 0.8 * sin(.pi * sealBreak)
@@ -100,7 +100,7 @@ private struct DailyPromptHeroScene: View, Animatable {
         let placement = Self.envelope
         return ZStack {
             Ellipse()
-                .fill(Color.paeoniaBackgroundSecondary.opacity(0.4))
+                .fill(Color.paeoniaShadow.paeoniaShade(.medium))
                 .frame(width: placement.width * 0.8, height: max(18, placement.height * 0.07))
                 .blur(radius: 10)
                 .position(x: placement.base.x, y: placement.base.y - 4)
@@ -119,7 +119,7 @@ private struct DailyPromptHeroScene: View, Animatable {
             .accessibilityHidden(true)
             .scaledToFit()
             .frame(width: Self.sealWidth)
-            .shadow(color: .paeoniaBackgroundSecondary.opacity(0.4 * min(1, max(0, press))), radius: 8, y: 5)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.medium).opacity(min(1, max(0, press))), radius: 8, y: 5)
             .scaleEffect((1.55 - 0.55 * press) * (1 + 0.4 * sealBreak))
             .rotationEffect(.degrees(24 * sealBreak))
             .offset(y: -70 * sealBreak)

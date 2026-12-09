@@ -33,7 +33,7 @@ private struct OnboardingProgressBarStyle: ProgressViewStyle {
             .animation(animation) { fill in
                 fill.scaleEffect(x: configuration.fractionCompleted ?? 0, anchor: .leading)
             }
-            .background(Color.paeoniaTextPrimary.opacity(0.18))
+            .background(Color.paeoniaTextPrimary.paeoniaShade(.subtle))
             .clipShape(.capsule)
             .frame(height: PaeoniaSpacing.space4)
     }

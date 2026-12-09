@@ -62,7 +62,7 @@ struct InviterFirstDayRow<Leading: View, Trailing: View>: View {
         .background(.paeoniaSurfaceSecondary, in: shape)
         .overlay {
             shape.strokeBorder(
-                isDone ? Color.paeoniaAccentPrimary.opacity(0.35) : .clear,
+                isDone ? Color.paeoniaSuccess.paeoniaShade(.medium) : .clear,
                 lineWidth: PaeoniaRadius.strokeDefault
             )
         }
@@ -98,7 +98,7 @@ struct InviterFirstDayRowIcon: View {
             .foregroundStyle(.paeoniaAccentPrimary)
             .frame(width: size, height: size)
             .background(
-                .paeoniaAccentPrimary.opacity(0.16),
+                .paeoniaAccentWell,
                 in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
             )
             .accessibilityHidden(true)
@@ -121,7 +121,7 @@ struct InviterFirstDayCheck: View {
             } else {
                 Image(systemName: isDone ? "checkmark.circle.fill" : "chevron.right")
                     .font(isDone ? .title2.weight(.semibold) : .body.weight(.semibold))
-                    .foregroundStyle(isDone ? .paeoniaAccentPrimary : .paeoniaTextTertiary)
+                    .foregroundStyle(isDone ? .paeoniaSuccess : .paeoniaTextTertiary)
                     .contentTransition(.symbolEffect(.replace))
                     .symbolEffect(.bounce, value: isDone)
             }

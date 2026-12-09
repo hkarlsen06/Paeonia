@@ -174,7 +174,7 @@ struct GameHubObject: View {
         ZStack {
             if shadow {
                 Ellipse()
-                    .fill(Color.paeoniaBackgroundSecondary.opacity(0.4))
+                    .fill(Color.paeoniaShadow.paeoniaShade(.medium))
                     .frame(width: placement.width * 0.8, height: max(18, placement.height * 0.07))
                     .blur(radius: 10)
                     .position(x: base.x, y: base.y - 4)
@@ -221,7 +221,7 @@ struct GameHubBeatGlow: View {
 
     var body: some View {
         RadialGradient(
-            colors: [color.opacity(0.55 * strength), .clear],
+            colors: [color.paeoniaShade(.strong).opacity(strength), .clear],
             center: .center,
             startRadius: 0,
             endRadius: radius

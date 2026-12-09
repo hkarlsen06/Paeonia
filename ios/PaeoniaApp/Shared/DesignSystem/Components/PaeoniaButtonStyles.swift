@@ -105,7 +105,7 @@ private struct PaeoniaFilledButton: View {
     private var backgroundColor: Color {
         guard showsEnabled else { return .paeoniaSurfaceDisabled }
         if isProminent {
-            return configuration.isPressed ? .paeoniaAccentSecondary : .paeoniaAccentPrimary
+            return configuration.isPressed ? .paeoniaAccentPressed : .paeoniaAccentPrimary
         }
         return configuration.isPressed ? .paeoniaSurfacePressed : .paeoniaSurfacePrimary
     }
@@ -171,7 +171,7 @@ struct PaeoniaCircularButtonStyle: ButtonStyle {
             .modifier(PaeoniaButtonLoadingModifier(isLoading: isLoading, spinnerColor: labelColor))
             .frame(width: 36, height: 36)
             .background(
-                showsEnabled ? (isProminent ? tint : tint.opacity(0.16)) : .paeoniaSurfaceDisabled,
+                showsEnabled ? (isProminent ? tint : tint.paeoniaShade(.subtle)) : .paeoniaSurfaceDisabled,
                 in: Circle()
             )
             .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
@@ -271,7 +271,7 @@ struct PaeoniaDestructiveButtonStyle: ButtonStyle {
             return .paeoniaSurfaceDisabled
         }
 
-        return isPressed ? .paeoniaErrorPressed : .paeoniaError
+        return isPressed ? .paeoniaDestructivePressed : .paeoniaDestructive
     }
 }
 

@@ -61,7 +61,7 @@ private struct DailyPickedOptionView: View {
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaSuccess)
                 .accessibilityHidden(true)
         }
     }
@@ -78,7 +78,7 @@ private struct DailyChosenPersonView: View {
             PaeoniaCoupleAvatar(
                 mediaAssetID: option?.profilePhotoAssetID,
                 name: option?.avatarName ?? fallbackName,
-                tint: .paeoniaAccentPrimary,
+                tint: (option?.isCurrentUser ?? false) ? .paeoniaMe : .paeoniaPartner,
                 size: 44,
                 isCurrentUser: option?.isCurrentUser ?? false
             )
@@ -124,7 +124,7 @@ struct DailyPartnerChoicePicker: View {
                 PaeoniaCoupleAvatar(
                     mediaAssetID: option.profilePhotoAssetID,
                     name: option.avatarName,
-                    tint: .paeoniaAccentPrimary,
+                    tint: option.isCurrentUser ? .paeoniaMe : .paeoniaPartner,
                     size: avatarSize, isCurrentUser: option.isCurrentUser,
                     selectionRing: isSelected ? colors.accent : .clear
                 )

@@ -17,8 +17,8 @@ struct ConsensioRevealScoreLine: View {
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
             HStack(spacing: -PaeoniaSpacing.space8) {
-                avatar(me, tint: .paeoniaPartnerOne)
-                avatar(partner, tint: .paeoniaPartnerTwo)
+                avatar(me, tint: .paeoniaMe)
+                avatar(partner, tint: .paeoniaPartner)
             }
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8) {
@@ -29,7 +29,7 @@ struct ConsensioRevealScoreLine: View {
                     if points > 0 {
                         Text(.consensioRevealPoints(points))
                             .font(PaeoniaTypography.bodyEmphasis)
-                            .foregroundStyle(.paeoniaAccentPrimary)
+                            .foregroundStyle(.paeoniaCelebration)
                             .opacity(countedPoints > 0 ? 1 : 0)
                     }
                 }

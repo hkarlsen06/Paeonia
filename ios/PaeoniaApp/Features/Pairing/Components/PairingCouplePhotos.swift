@@ -24,10 +24,10 @@ struct PairingCouplePhotos: View {
 
     var body: some View {
         HStack(spacing: -avatarSize * 0.16) {
-            avatar(name: ownName, photo: ownPhotoAssetID, tint: .paeoniaPartnerOne, provider: nil)
+            avatar(name: ownName, photo: ownPhotoAssetID, tint: .paeoniaMe, provider: nil)
                 .rotationEffect(.degrees(-6))
             avatar(
-                name: partnerName, photo: partnerPhotoAssetID, tint: .paeoniaPartnerTwo, provider: partnerPhotoProvider
+                name: partnerName, photo: partnerPhotoAssetID, tint: .paeoniaPartner, provider: partnerPhotoProvider
             )
                 .rotationEffect(.degrees(6))
         }
@@ -52,7 +52,7 @@ struct PairingCouplePhotos: View {
         )
         .padding(ringWidth)
         .background(.paeoniaBackgroundPrimary, in: Circle())
-        .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 12, y: 6)
     }
 
     @ViewBuilder
@@ -62,7 +62,7 @@ struct PairingCouplePhotos: View {
             .accessibilityHidden(true)
             .scaledToFit()
             .frame(width: heartSize, height: heartSize)
-            .shadow(color: .paeoniaAccentPrimary.opacity(0.45), radius: 10, y: 4)
+            .shadow(color: PaeoniaPalette.petalLight.paeoniaShade(.medium), radius: 10, y: 4)
         if isWaiting, !reduceMotion {
             image.phaseAnimator([1, 1.12]) { content, scale in
                 content.scaleEffect(scale)

@@ -60,13 +60,13 @@ struct GameChatBoardThumbnail: View {
             for player in [BoardPlayer.one, .two] {
                 let color = player == me ? colors.mine.color : colors.partner.color
                 let yard = LudoBoardGeometry.yardCenter(corner: LudoBoardGeometry.corner(of: player), viewer: me)
-                context.fill(
-                    Path(roundedRect: rect(yard, diameter: 5), cornerRadius: unit), with: .color(color.opacity(0.3)))
+                context.fill(Path(roundedRect: rect(yard, diameter: 5), cornerRadius: unit),
+                             with: .color(color.paeoniaShade(.soft)))
                 for progress in 52...57 {
                     let square = LudoBoard.square(player: player, pawn: 0, progress: progress)
                     context.fill(
                         Path(ellipseIn: rect(LudoBoardGeometry.point(of: square, viewer: me))),
-                        with: .color(color.opacity(0.5)))
+                        with: .color(color.paeoniaShade(.medium)))
                 }
             }
             for (index, placement) in LudoBoardGeometry.placements(board: board, viewer: me).enumerated() {

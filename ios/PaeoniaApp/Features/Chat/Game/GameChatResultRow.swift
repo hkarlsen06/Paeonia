@@ -75,7 +75,7 @@ struct GameChatResultLine<Title: View, Time: View>: View {
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
             Image(systemName: "flag.checkered")
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
                 .accessibilityHidden(true)
             title
                 .foregroundStyle(.paeoniaTextPrimary)

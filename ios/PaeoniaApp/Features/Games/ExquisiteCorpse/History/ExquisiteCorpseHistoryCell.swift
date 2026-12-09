@@ -60,10 +60,10 @@ struct ExquisiteCorpseHistoryCell: View {
             if isStarred {
                 Image(systemName: "star.fill")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaCelebration)
                     .padding(PaeoniaSpacing.space4)
                     .frame(minWidth: 24, minHeight: 24)
-                    .background(.paeoniaBackgroundSecondary.opacity(0.85), in: Circle())
+                    .background(.paeoniaBackgroundSecondary.paeoniaShade(.dense), in: Circle())
                     .padding(PaeoniaSpacing.space8)
                     .transition(.opacity)
                     .accessibilityHidden(true)
@@ -92,7 +92,7 @@ struct ExquisiteCorpseHistoryCell: View {
 
     private var hairline: some View {
         Rectangle()
-            .fill(.paeoniaTextTertiary.opacity(0.3))
+            .fill(.paeoniaTextTertiary.paeoniaShade(.soft))
             .frame(height: PaeoniaRadius.strokeHairline)
     }
 }

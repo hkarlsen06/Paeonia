@@ -57,8 +57,11 @@ struct GuessMySpotPreviewMap: View {
         if preview.isFar {
             path.stroke(Color.paeoniaTextSecondary, style: StrokeStyle(lineWidth: 5, lineCap: .butt, dash: [8, 9]))
         } else {
-            path.stroke(Color.paeoniaInkGold.opacity(0.3), style: StrokeStyle(lineWidth: 16, lineCap: .round))
-            path.stroke(Color.paeoniaInkGold, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+            path.stroke(
+                Color.paeoniaCelebration.paeoniaShade(.soft),
+                style: StrokeStyle(lineWidth: 16, lineCap: .round)
+            )
+            path.stroke(Color.paeoniaCelebration, style: StrokeStyle(lineWidth: 5, lineCap: .round))
         }
     }
 

@@ -39,7 +39,7 @@ struct PartnerContactPrimerView: View {
         VStack(spacing: PaeoniaSpacing.space24) {
             VStack(spacing: PaeoniaSpacing.space16) {
                 PaeoniaProfilePhotoAvatar(
-                    mediaAssetID: partnerPhotoAssetID, name: partnerName, tint: .paeoniaPartnerTwo, size: 72)
+                    mediaAssetID: partnerPhotoAssetID, name: partnerName, tint: .paeoniaPartner, size: 72)
                     .accessibilityHidden(true)
 
                 Text(.callsContactPrimerTitle(partnerName))

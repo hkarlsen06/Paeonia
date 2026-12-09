@@ -18,7 +18,7 @@ struct DrawAndGuessSpeedBonusLabel: View {
                     .accessibilityHidden(true)
             }
             .font(PaeoniaTypography.caption.weight(.semibold))
-            .foregroundStyle(Color.paeoniaInkGold)
+            .foregroundStyle(Color.paeoniaCelebration)
             .opacity(tier > 0 ? 1 : 0)
             .animation(PaeoniaMotion.meaningfulMoment, value: tier)
             .accessibilityElement(children: .ignore)
@@ -49,11 +49,11 @@ struct DrawAndGuessSpeedBonusLine: View {
             let notch = DrawAndGuessSpeedBonus.fastWindow / DrawAndGuessSpeedBonus.window
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(Color.paeoniaInkGold)
+                    .fill(Color.paeoniaCelebration)
                     .frame(width: width * fraction, height: 3)
                 // The line reaches the notch when the bonus drops, and the notch goes with it.
                 Capsule()
-                    .fill(Color.paeoniaInkGold)
+                    .fill(Color.paeoniaCelebration)
                     .frame(width: 2, height: 9)
                     .offset(x: width * notch - 1)
                     .opacity(fraction > notch ? 1 : 0)

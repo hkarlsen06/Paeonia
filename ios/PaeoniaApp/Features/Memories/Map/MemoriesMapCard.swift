@@ -109,7 +109,7 @@ private struct MemoriesMapStill: View {
             }
             ForEach(Array(places.enumerated()), id: \.offset) { _, place in
                 Circle()
-                    .fill(.paeoniaAccentPrimary)
+                    .fill(PaeoniaPalette.petalLight)
                     .frame(width: 10, height: 10)
                     .overlay(Circle().stroke(Color.paeoniaMemory, lineWidth: 2))
                     .position(Self.point(place, in: rect, side: side))

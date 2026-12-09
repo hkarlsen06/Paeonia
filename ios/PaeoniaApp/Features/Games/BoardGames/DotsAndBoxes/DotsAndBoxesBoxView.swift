@@ -28,8 +28,8 @@ struct DotsAndBoxesBoxView: View {
     @State private var shimmer: Double
     @State private var pulseCount = 0
 
-    private static let tintOpacity = 0.3
-    private static let fillOpacity = 0.35
+    private static let tintShade = PaeoniaShade.soft
+    private static let fillShade = PaeoniaShade.medium
     private static let dimmedOpacity = 0.4
 
     init(
@@ -96,10 +96,10 @@ struct DotsAndBoxesBoxView: View {
         ZStack {
             if let photo {
                 photoPiece(photo, size: size, inset: inset)
-                style.color.opacity(Self.tintOpacity * (1 - lift))
+                style.color.paeoniaShade(Self.tintShade).opacity(1 - lift)
                 cornerMark.opacity(1 - lift)
             } else {
-                style.color.opacity(Self.fillOpacity)
+                style.color.paeoniaShade(Self.fillShade)
                 centerMark
             }
             shimmerBand
@@ -124,7 +124,7 @@ struct DotsAndBoxesBoxView: View {
     private var cornerMark: some View {
         BoardMarkView(style: style, tint: .paeoniaTextPrimary)
             .frame(width: geometry.cell * 0.22, height: geometry.cell * 0.22)
-            .shadow(color: .paeoniaBackgroundSecondary.opacity(0.6), radius: 1.5, y: 0.5)
+            .shadow(color: .paeoniaBackgroundSecondary.paeoniaShade(.strong), radius: 1.5, y: 0.5)
             .padding(geometry.cell * 0.07)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -139,7 +139,7 @@ struct DotsAndBoxesBoxView: View {
         GeometryReader { proxy in
             let width = proxy.size.width
             LinearGradient(
-                colors: [style.color.opacity(0), style.color.opacity(0.75), style.color.opacity(0)],
+                colors: [style.color.opacity(0), style.color.paeoniaShade(.dense), style.color.opacity(0)],
                 startPoint: .leading,
                 endPoint: .trailing
             )

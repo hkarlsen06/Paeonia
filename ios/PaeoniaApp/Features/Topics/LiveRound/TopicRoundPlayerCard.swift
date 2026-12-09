@@ -36,7 +36,7 @@ struct TopicRoundPlayerCard: View {
             PaeoniaCoupleAvatar(
                 mediaAssetID: person?.profilePhotoAssetID,
                 name: person?.avatarName ?? name,
-                tint: .paeoniaAccentPrimary,
+                tint: person?.isCurrentUser == true ? .paeoniaMe : .paeoniaPartner,
                 size: avatarSize,
                 isCurrentUser: person?.isCurrentUser ?? false
             )
@@ -79,7 +79,7 @@ struct TopicRoundPlayerCard: View {
         VStack(spacing: PaeoniaSpacing.space8) {
             Image(systemName: symbol)
                 .font(PaeoniaTypography.sectionTitle)
-                .foregroundStyle(isLockedIn ? Color.paeoniaAccentPrimary : .paeoniaTextTertiary)
+                .foregroundStyle(isLockedIn ? Color.paeoniaSuccess : .paeoniaTextTertiary)
                 .contentTransition(.symbolEffect(.replace))
                 .accessibilityHidden(true)
             Text(status)
@@ -92,7 +92,7 @@ struct TopicRoundPlayerCard: View {
         .background(.paeoniaSurfaceSecondary, in: shape)
         .overlay {
             shape.strokeBorder(
-                isLockedIn ? Color.paeoniaAccentPrimary : .paeoniaBorder,
+                isLockedIn ? Color.paeoniaSuccess : .paeoniaBorder,
                 lineWidth: isLockedIn ? PaeoniaRadius.strokeEmphasis : PaeoniaRadius.strokeDefault
             )
         }

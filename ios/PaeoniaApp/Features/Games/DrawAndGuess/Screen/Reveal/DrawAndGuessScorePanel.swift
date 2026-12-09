@@ -156,7 +156,7 @@ struct DrawAndGuessAddedPoints: View {
     var body: some View {
         Text(verbatim: "+\(points)")
             .monospacedDigit()
-            .foregroundStyle(.paeoniaAccentPrimary)
+            .foregroundStyle(.paeoniaCelebration)
             .opacity(isShown ? 1 : 0)
             .scaleEffect(isShown || !animates ? 1 : 0.5, anchor: .leading)
             .animation(animates ? PaeoniaMotion.cardReveal : nil, value: isShown)

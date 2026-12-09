@@ -33,8 +33,8 @@ extension HomeMapLayout {
     private func columnShade(width: CGFloat) -> some View {
         LinearGradient(
             stops: [
-                .init(color: .paeoniaBackgroundPrimary.opacity(0.7), location: 0),
-                .init(color: .paeoniaBackgroundPrimary.opacity(0.55), location: 0.6),
+                .init(color: .paeoniaBackgroundPrimary.paeoniaShade(.dense), location: 0),
+                .init(color: .paeoniaBackgroundPrimary.paeoniaShade(.strong), location: 0.6),
                 .init(color: .paeoniaBackgroundPrimary.opacity(0), location: 1),
             ],
             startPoint: .leading,

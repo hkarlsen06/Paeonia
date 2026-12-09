@@ -69,7 +69,9 @@ struct ThreadChatViewOnceCard: View {
         .padding(.horizontal, ThreadChatBubbleMetrics.horizontalInset)
         .padding(.vertical, PaeoniaSpacing.space12)
         .background(fill, in: shape)
-        .overlay { shape.strokeBorder(Color.paeoniaAccentPrimary.opacity(canOpen ? 0.5 : 0.2), lineWidth: 1) }
+        .overlay {
+            shape.strokeBorder(Color.paeoniaAccentPrimary.paeoniaShade(canOpen ? .medium : .subtle), lineWidth: 1)
+        }
         .contentShape(shape)
     }
 
@@ -93,7 +95,7 @@ struct ThreadChatViewOnceCard: View {
 
     private var symbolFill: Color {
         if canOpen { return .paeoniaAccentPrimary }
-        return isSpent ? Color.paeoniaTextPrimary.opacity(0.08) : Color.paeoniaAccentPrimary.opacity(0.14)
+        return isSpent ? Color.paeoniaTextPrimary.paeoniaShade(.faint) : Color.paeoniaAccentWell
     }
 
     private var title: LocalizedStringResource {

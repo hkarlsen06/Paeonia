@@ -82,7 +82,7 @@ private struct ExquisiteCorpseShareCard: View {
             ZStack(alignment: .top) {
                 ForEach(Array(1..<max(parts.count, 2)), id: \.self) { index in
                     Rectangle()
-                        .fill(.paeoniaTextTertiary.opacity(0.3))
+                        .fill(.paeoniaTextTertiary.paeoniaShade(.soft))
                         .frame(height: Self.hairline)
                         .offset(y: Self.side * CGFloat(index) - Self.hairline / 2)
                 }

@@ -35,7 +35,7 @@ struct PaeoniaShareCardFrame<Content: View>: View {
             ZStack {
                 Color.paeoniaBackgroundSecondary
                 RadialGradient(
-                    colors: [.paeoniaAccentPrimary.opacity(0.16), .clear],
+                    colors: [PaeoniaPalette.petalLight.paeoniaShade(.subtle), .clear],
                     center: .top,
                     startRadius: 0,
                     endRadius: PaeoniaShareRenderer.cardWidth

@@ -68,7 +68,7 @@ struct ThreadChatCallRow: View {
     private func header(for call: ThreadChatCall, prominent: Bool) -> some View {
         HStack(spacing: PaeoniaSpacing.space4) {
             Image(systemName: call.symbol(isFromCurrentUser: isOwn))
-                .foregroundStyle(prominent ? Color.paeoniaAccentPrimary : .paeoniaTextSecondary)
+                .foregroundStyle(prominent ? Color.paeoniaOrnament : .paeoniaTextSecondary)
                 .accessibilityHidden(true)
             Text(verbatim: call.title(isFromCurrentUser: isOwn))
                 .foregroundStyle(prominent ? Color.paeoniaTextPrimary : .paeoniaTextSecondary)

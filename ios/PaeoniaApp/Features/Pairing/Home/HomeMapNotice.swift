@@ -145,7 +145,7 @@ struct HomeMapNoticeView: View {
         VStack(spacing: PaeoniaSpacing.space8) {
             Image(systemName: notice.systemImage)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaTextSecondary)
                 .accessibilityHidden(true)
             if let title = notice.title {
                 Text(title)

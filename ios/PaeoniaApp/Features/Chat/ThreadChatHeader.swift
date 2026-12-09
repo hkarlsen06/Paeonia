@@ -64,7 +64,7 @@ struct ThreadChatHeaderCard: View {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                 Text(verbatim: header.eyebrow)
                     .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaOrnament)
                 if !header.title.isEmpty {
                     Text(verbatim: header.title)
                         .font(PaeoniaTypography.bodyEmphasis)

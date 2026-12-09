@@ -28,7 +28,7 @@ struct FirstDayEndingView: View {
             ) {
                 Image(systemName: "heart.fill")
                     .font(.system(size: heartSize, weight: .semibold))
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaOrnament)
                     .accessibilityHidden(true)
             } content: {
                 EmptyView()

@@ -77,7 +77,7 @@ struct MailEnvelopeTapHint: ViewModifier {
         Image(systemName: "hand.point.up.left.fill")
             .font(.system(size: fingerSize))
             .foregroundStyle(.white)
-            .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 4, y: 2)
     }
 
     private struct Press {

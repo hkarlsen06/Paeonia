@@ -14,5 +14,5 @@ enum StoryChainPageStyle {
     /// The ink of my own lines.
     static let mineInk = Color.paeoniaTextPrimary
     /// The ink of my partner's lines.
-    static let partnerInk = Color.paeoniaAccentPrimary
+    static let partnerInk = Color.paeoniaPartnerText
 }

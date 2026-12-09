@@ -42,7 +42,7 @@ struct UltimateTicTacToeSmallBoardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let closedOpacity = 0.3
-    private static let lastTurnOpacity = 0.22
+    private static let lastTurnShade = PaeoniaShade.soft
     static let positions: [LocalizedStringResource] = [
         .ultimateTicTacToePositionTopLeft, .ultimateTicTacToePositionTop, .ultimateTicTacToePositionTopRight,
         .ultimateTicTacToePositionLeft, .ultimateTicTacToePositionCenter, .ultimateTicTacToePositionRight,
@@ -92,14 +92,16 @@ struct UltimateTicTacToeSmallBoardView: View {
     /// Under the beam the outline is fainter, or it would hide the beam.
     private var surface: some View {
         let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
-        let strokeOpacity = isBeamActive ? 0.6 : isGlowing ? 0.95 : 0
+        let strokeColor: Color = isBeamActive
+            ? glowColor.paeoniaShade(.strong)
+            : isGlowing ? glowColor.paeoniaShade(.dense) : .clear
         return shape
             .fill(.paeoniaSurfaceSecondary)
-            .overlay { shape.fill(glowColor.opacity(isGlowing ? 0.14 : 0)) }
+            .overlay { shape.fill(isGlowing ? glowColor.paeoniaShade(.subtle) : .clear) }
             .overlay {
-                shape.strokeBorder(glowColor.opacity(strokeOpacity), lineWidth: max(1.5, side * 0.02))
+                shape.strokeBorder(strokeColor, lineWidth: max(1.5, side * 0.02))
             }
-            .shadow(color: glowColor.opacity(isGlowing ? 0.5 : 0), radius: side * 0.06 / zoomScale)
+            .shadow(color: isGlowing ? glowColor.paeoniaShade(.medium) : .clear, radius: side * 0.06 / zoomScale)
     }
 
     /// The kit's rotate family caps `strength` at 1 and ignores `tuning`, so
@@ -143,7 +145,7 @@ struct UltimateTicTacToeSmallBoardView: View {
         }
         // 0.4 keeps the lines at about 3:1 on the board, so the cells read clearly.
         .stroke(
-            Color.paeoniaTextPrimary.opacity(0.4),
+            Color.paeoniaTextPrimary.paeoniaShade(.medium),
             style: StrokeStyle(lineWidth: max(1, side * 0.014), lineCap: .round)
         )
     }
@@ -173,7 +175,7 @@ struct UltimateTicTacToeSmallBoardView: View {
         return ZStack {
             if isLastTurn, let player = content.cells[cell] {
                 RoundedRectangle(cornerRadius: layout.cellSide * 0.18, style: .continuous)
-                    .fill(styles[player].color.opacity(Self.lastTurnOpacity))
+                    .fill(styles[player].color.paeoniaShade(Self.lastTurnShade))
                     .padding(layout.cellSide * 0.08)
                     .boardLastTurnHalo(afterLanding: UltimateTicTacToeTiming.markDraw)
             }
@@ -201,7 +203,7 @@ struct UltimateTicTacToeSmallBoardView: View {
             progress: reduceMotion || winner != nil ? 1 : 0
         )
         .stroke(color, style: StrokeStyle(lineWidth: layout.cellSide * 0.14, lineCap: .round))
-        .shadow(color: color.opacity(0.4), radius: layout.cellSide * 0.12)
+        .shadow(color: color.paeoniaShade(.medium), radius: layout.cellSide * 0.12)
         .saturation(UltimateTicTacToeWinnerMarkView.lineSaturation)
         .opacity(winner == nil ? 0 : UltimateTicTacToeWinnerMarkView.lineOpacity)
     }

@@ -164,7 +164,7 @@
           return CGPoint(x: 175 + 15 * cos(angle), y: 240 + 15 * sin(angle))
         }
       return PKDrawing(strokes: [
-        stroke(canopy, color: .paeoniaAccentPrimary, startsAt: base),
+        stroke(canopy, color: .paeoniaInkPetal, startsAt: base),
         stroke(ribs, color: .paeoniaInkLavender, startsAt: base.addingTimeInterval(4)),
         stroke(handle, color: .paeoniaWidgetDrawing, startsAt: base.addingTimeInterval(7)),
       ])

@@ -37,7 +37,7 @@ nonisolated enum StreakPeony {
             }
             drawRings(in: layer, at: center, diameter: diameter, open: open, palette: palette)
             if open >= 0.99 {
-                layer.fill(circle(center, radius: diameter * 0.07), with: .color(.paeoniaInkGold))
+                layer.fill(circle(center, radius: diameter * 0.07), with: .color(PaeoniaPalette.gold))
             }
         }
     }
@@ -59,7 +59,7 @@ nonisolated enum StreakPeony {
             glow.addFilter(.blur(radius: diameter * 0.14))
             glow.fill(
                 circle(center, radius: diameter * 0.42 * open),
-                with: .color(.paeoniaAccentPrimary.opacity(0.45 * Double(open)))
+                with: .color(PaeoniaPalette.petalLight.paeoniaShade(.medium).opacity(Double(open)))
             )
         }
     }
@@ -67,7 +67,7 @@ nonisolated enum StreakPeony {
     private static func drawRings(
         in context: GraphicsContext, at center: CGPoint, diameter: CGFloat, open: CGFloat, palette: Palette
     ) {
-        let outerColor: Color = palette == .bloom ? .paeoniaPeonyPetal : .paeoniaAccentPrimary
+        let outerColor: Color = palette == .bloom ? .paeoniaPeonyPetal : PaeoniaPalette.petalLight
         let outer = PetalRing(
             count: outerPetals, rotation: .degrees(-90),
             distance: diameter * (0.07 + 0.22 * open), radius: diameter * (0.18 + 0.02 * open)
@@ -83,8 +83,8 @@ nonisolated enum StreakPeony {
         )
         let shade = PetalShade(center: center, radius: diameter / 2)
         drawPetals(outer.petals(around: center), shade: shade.outer(outerColor), in: context)
-        drawPetals(middle.petals(around: center), shade: shade.inner(.paeoniaAccentPrimary), in: context)
-        let heart: Color = palette == .bloom ? .paeoniaPeonyHeart : .paeoniaAccentPrimary
+        drawPetals(middle.petals(around: center), shade: shade.inner(PaeoniaPalette.petalLight), in: context)
+        let heart: Color = palette == .bloom ? .paeoniaPeonyHeart : PaeoniaPalette.petalLight
         drawPetals(inner.petals(around: center), shade: shade.inner(heart), in: context)
     }
 
@@ -137,7 +137,7 @@ nonisolated enum StreakPeony {
     private static func drawPetals(_ petals: [Path], shade: GraphicsContext.Shading, in context: GraphicsContext) {
         for petal in petals {
             context.fill(petal, with: shade)
-            context.stroke(petal, with: .color(.paeoniaBackgroundSecondary.opacity(0.3)), lineWidth: 0.6)
+            context.stroke(petal, with: .color(.paeoniaBackgroundSecondary.paeoniaShade(.soft)), lineWidth: 0.6)
         }
     }
 

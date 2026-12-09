@@ -14,8 +14,8 @@ nonisolated enum LudoColor: String, Codable, CaseIterable, Sendable {
 extension LudoColor {
     var color: Color {
         switch self {
-        case .pink: .boardGameMine
-        case .lavender: .boardGamePartner
+        case .pink: PaeoniaPalette.petalLight
+        case .lavender: PaeoniaPalette.lavender
         case .gold: Color(uiColor: LudoSceneStyle.color(LudoSceneStyle.goldCornerHex))
         case .sky: Color(uiColor: LudoSceneStyle.color(LudoSceneStyle.skyCornerHex))
         }

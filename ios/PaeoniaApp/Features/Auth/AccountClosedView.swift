@@ -33,7 +33,7 @@ struct AccountClosedView: View {
         VStack(spacing: PaeoniaSpacing.space20) {
             Image(systemName: "lock.fill")
                 .font(.system(size: iconSize, weight: .semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaOrnament)
                 .accessibilityHidden(true)
 
             VStack(spacing: PaeoniaSpacing.space8) {

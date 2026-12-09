@@ -24,8 +24,8 @@ struct CallVoiceRing: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(Color.paeoniaPartnerTwo.opacity(0.22))
-            Circle().strokeBorder(Color.paeoniaPartnerTwo.opacity(0.55), lineWidth: 2.5)
+            Circle().fill(Color.paeoniaPartner.paeoniaShade(.soft))
+            Circle().strokeBorder(Color.paeoniaPartner.paeoniaShade(.strong), lineWidth: 2.5)
         }
         .scaleEffect(scale)
         .opacity(reduceMotion ? level : 1)

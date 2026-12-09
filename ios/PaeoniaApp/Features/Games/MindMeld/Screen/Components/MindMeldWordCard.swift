@@ -8,7 +8,7 @@ struct MindMeldWordCard: View {
     enum Tone: Equatable {
         /// A quiet border.
         case plain
-        /// An accent border, for words that are almost the same.
+        /// A gold border, for words that are almost the same.
         case near
         /// A green border and a small petal mark, for a meld.
         case success
@@ -48,8 +48,8 @@ struct MindMeldWordCard: View {
             }
         }
         .frame(maxWidth: maxWidth)
-        .shadow(color: shadowColor.opacity(0.22), radius: 18, y: 8)
-        .shadow(color: .paeoniaBackgroundSecondary.opacity(0.5), radius: 10, y: 6)
+        .shadow(color: shadowColor.paeoniaShade(.soft), radius: 18, y: 8)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 10, y: 6)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
     }
@@ -61,7 +61,7 @@ struct MindMeldWordCard: View {
                 if isLocked {
                     Image(systemName: "lock.fill")
                         .font(PaeoniaTypography.caption.weight(.bold))
-                        .foregroundStyle(.paeoniaAccentPrimary)
+                        .foregroundStyle(.paeoniaOrnament)
                         .accessibilityHidden(true)
                 }
                 Text(verbatim: (word ?? "").localizedUppercase)
@@ -72,7 +72,7 @@ struct MindMeldWordCard: View {
             } else if showsBackMark {
                 MindMeldPetalMark()
                     .frame(width: 30, height: 30)
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaOrnament)
             }
         }
         .padding(PaeoniaSpacing.space24)
@@ -108,21 +108,21 @@ struct MindMeldWordCard: View {
                 .clipShape(shape)
             // A thin inner frame, like the back of a playing card.
             RoundedRectangle(cornerRadius: Self.radius - PaeoniaSpacing.space8, style: .continuous)
-                .strokeBorder(Color.paeoniaAccentPrimary.opacity(0.2), lineWidth: PaeoniaRadius.strokeHairline)
+                .strokeBorder(PaeoniaPalette.petalLight.paeoniaShade(.subtle), lineWidth: PaeoniaRadius.strokeHairline)
                 .padding(PaeoniaSpacing.space8)
             if showsBackMark {
                 Circle()
-                    .fill(Color.paeoniaAccentPrimary.opacity(0.12))
+                    .fill(PaeoniaPalette.petalLight.paeoniaShade(.subtle))
                     .overlay(
                         Circle().strokeBorder(
-                            Color.paeoniaAccentPrimary.opacity(0.3),
+                            PaeoniaPalette.petalLight.paeoniaShade(.soft),
                             lineWidth: PaeoniaRadius.strokeHairline
                         )
                     )
                     .frame(width: 56, height: 56)
                 MindMeldPetalMark()
                     .frame(width: 30, height: 30)
-                    .foregroundStyle(Color.paeoniaAccentPrimary.opacity(0.6))
+                    .foregroundStyle(PaeoniaPalette.petalLight.paeoniaShade(.strong))
             }
         }
         .overlay { border }
@@ -133,7 +133,7 @@ struct MindMeldWordCard: View {
             shape.fill(.paeoniaSurfacePrimary)
             // A little light from the top gives the card some depth.
             shape.fill(LinearGradient(
-                colors: [Color.paeoniaTextPrimary.opacity(0.07), .clear],
+                colors: [Color.paeoniaTextPrimary.paeoniaShade(.faint), .clear],
                 startPoint: .top,
                 endPoint: .center
             ))
@@ -159,9 +159,9 @@ struct MindMeldWordCard: View {
             if isLocked {
                 Image(systemName: "lock.fill")
                     .font(PaeoniaTypography.caption.weight(.bold))
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaOrnament)
                     .padding(PaeoniaSpacing.space8)
-                    .background(Color.paeoniaAccentPrimary.opacity(0.16), in: Circle())
+                    .background(Color.paeoniaOrnament.paeoniaShade(.subtle), in: Circle())
                     .padding(PaeoniaSpacing.space8)
                     .accessibilityHidden(true)
             }
@@ -182,13 +182,17 @@ struct MindMeldWordCard: View {
     private var borderColor: Color {
         switch tone {
         case .plain: .paeoniaBorder
-        case .near: .paeoniaAccentPrimary
+        case .near: .paeoniaCelebration
         case .success: .paeoniaSuccess
         }
     }
 
     private var shadowColor: Color {
-        tone == .success ? .paeoniaSuccess : .paeoniaAccentPrimary
+        switch tone {
+        case .plain: PaeoniaPalette.petalLight
+        case .near: .paeoniaCelebration
+        case .success: .paeoniaSuccess
+        }
     }
 
     // MARK: Accessibility
@@ -230,7 +234,7 @@ private struct MindMeldCardPattern: View {
     var body: some View {
         Canvas { context, size in
             let petal = MindMeldPetalShape()
-            let tint = GraphicsContext.Shading.color(Color.paeoniaAccentPrimary.opacity(0.07))
+            let tint = GraphicsContext.Shading.color(PaeoniaPalette.petalLight.paeoniaShade(.faint))
             var row = 0
             var y = Self.spacing / 2
             while y < size.height {

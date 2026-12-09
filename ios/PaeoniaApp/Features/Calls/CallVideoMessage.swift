@@ -278,7 +278,7 @@ struct CallVideoMessageRecorder: View {
                     systemImage: "arrow.triangle.2.circlepath.camera.fill", title: .callsFlipCamera,
                     identifier: "calls.videoMessage.flip", action: model.flip)
                 CallControlButton(
-                    systemImage: "record.circle.fill", title: .callsVideoMessageRecord, fill: .paeoniaError,
+                    systemImage: "record.circle.fill", title: .callsVideoMessageRecord, fill: .paeoniaRecording,
                     identifier: "calls.videoMessage.record", action: model.record)
                 // Keeps Record in the middle.
                 Color.clear.frame(maxWidth: .infinity, maxHeight: 1)
@@ -294,7 +294,7 @@ struct CallVideoMessageRecorder: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(voiceClock(model.elapsed))
                 CallControlButton(
-                    systemImage: "stop.fill", title: .callsVideoMessageStop, fill: .paeoniaError,
+                    systemImage: "stop.fill", title: .callsVideoMessageStop, fill: .paeoniaRecording,
                     identifier: "calls.videoMessage.stop", action: model.stopRecording)
             }
         case .review, .sending:

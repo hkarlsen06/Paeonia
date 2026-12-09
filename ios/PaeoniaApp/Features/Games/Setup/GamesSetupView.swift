@@ -57,7 +57,7 @@ struct GamesCallTip: View {
         HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
             Image(systemName: "phone.fill")
                 .font(.title3)
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaTextSecondary)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                 Text(.gamesSetupCallTipTitle)
@@ -83,7 +83,7 @@ struct GamesBadge: View {
             .font(.system(size: size * 0.42, weight: .semibold))
             .foregroundStyle(.paeoniaTextInverse)
             .frame(width: size, height: size)
-            .background(.paeoniaAccentPrimary, in: Circle())
+            .background(.paeoniaOrnament, in: Circle())
             .accessibilityHidden(true)
     }
 }

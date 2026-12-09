@@ -82,7 +82,7 @@ struct ConnectFourOutcomeLayer: View {
             ZStack {
                 path.stroke(style.color, style: glowStroke)
                     .shadow(color: style.color, radius: diameter * 0.3)
-                path.stroke(Color.paeoniaTextPrimary.opacity(0.85), style: coreStroke)
+                path.stroke(Color.paeoniaTextPrimary.paeoniaShade(.dense), style: coreStroke)
             }
             .opacity(progress > 0 ? 1 : 0)
         }
@@ -110,7 +110,7 @@ struct ConnectFourOutcomeLayer: View {
     /// ring and a glow.
     private func litDisc(at index: Int, rank: Int, elapsed: TimeInterval) -> some View {
         let diameter = geometry.discDiameter
-        let ring = Color.paeoniaTextPrimary.opacity(0.95)
+        let ring = Color.paeoniaTextPrimary.paeoniaShade(.dense)
         return ConnectFourDiscView(style: style, diameter: diameter)
             .overlay {
                 Circle().strokeBorder(ring, lineWidth: max(1.5, diameter * 0.05))

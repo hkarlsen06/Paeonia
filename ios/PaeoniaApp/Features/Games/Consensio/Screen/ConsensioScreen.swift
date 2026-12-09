@@ -124,7 +124,7 @@ struct ConsensioPointsLink: View {
         NavigationLink(value: GamesDestination.consensioHistory) {
             HStack(spacing: PaeoniaSpacing.space4) {
                 Image(systemName: "heart.fill")
-                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .foregroundStyle(.paeoniaOrnament)
                     .accessibilityHidden(true)
                 Text(verbatim: "\(points)")
                     .contentTransition(.numericText(value: Double(points)))

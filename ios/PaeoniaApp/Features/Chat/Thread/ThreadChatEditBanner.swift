@@ -9,7 +9,7 @@ struct ThreadChatEditBanner: View {
         HStack(spacing: PaeoniaSpacing.space8) {
             Image(systemName: "pencil")
                 .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaTextSecondary)
                 .accessibilityHidden(true)
             Text(.dailyChatComposerEditing)
                 .font(PaeoniaTypography.caption.weight(.semibold))
@@ -27,7 +27,7 @@ struct ThreadChatEditBanner: View {
                     .font(PaeoniaTypography.caption.weight(.semibold))
                     .foregroundStyle(.paeoniaTextSecondary)
                     .frame(width: 28, height: 28)
-                    .background(Color.paeoniaTextPrimary.opacity(0.08), in: Circle())
+                    .background(Color.paeoniaTextPrimary.paeoniaShade(.faint), in: Circle())
                     // The circle stays small. The tap area is at least 44pt.
                     .contentShape(Rectangle().inset(by: -8))
             }

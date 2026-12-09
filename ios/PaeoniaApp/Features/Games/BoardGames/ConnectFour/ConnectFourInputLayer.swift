@@ -75,7 +75,7 @@ struct ConnectFourInputLayer: View {
     private var hoverDisc: some View {
         let isBlocked = board.landingRow(column: hoverColumn) == nil
         return ConnectFourDiscView(style: myStyle, diameter: geometry.discDiameter)
-            .shadow(color: Color.black.opacity(0.3), radius: 6, y: 4)
+            .shadow(color: Color.paeoniaShadow.paeoniaShade(.soft), radius: 6, y: 4)
             .scaleEffect((reduceMotion || isHovering) ? 1 : 0.6)
             .opacity(isHovering ? (isBlocked ? 0.45 : 1) : 0)
             .modifier(DrawAndGuessShake(trigger: shakes, isEnabled: !reduceMotion))

@@ -85,9 +85,9 @@ struct AuthOnboardingPhotoField: View {
             content
                 .background {
                     Circle()
-                        .fill(.paeoniaAccentPrimary)
+                        .fill(Color.paeoniaAccentPrimary.paeoniaShade(.strong))
                         .blur(radius: 16)
-                        .opacity(reduceMotion ? 0 : frame.glow * 0.7)
+                        .opacity(reduceMotion ? 0 : frame.glow)
                         .scaleEffect(reduceMotion ? 1 : 1 + frame.glow * 0.15)
                 }
                 .offset(x: reduceMotion ? 0 : frame.shake)
@@ -176,10 +176,13 @@ private struct AuthOnboardingPhotoCallout: View {
             shape
                 .fill(.paeoniaSurfacePrimary)
                 .overlay {
-                    shape.fill(.paeoniaAccentPrimary.opacity(0.14))
+                    shape.fill(Color.paeoniaAccentWell)
                 }
                 .overlay {
-                    shape.stroke(.paeoniaAccentPrimary.opacity(0.45), lineWidth: PaeoniaRadius.strokeDefault)
+                    shape.stroke(
+                        Color.paeoniaAccentPrimary.paeoniaShade(.medium),
+                        lineWidth: PaeoniaRadius.strokeDefault
+                    )
                 }
         }
         .contentShape(shape)

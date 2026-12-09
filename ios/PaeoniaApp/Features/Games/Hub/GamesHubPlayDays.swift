@@ -17,9 +17,9 @@ struct GamesHubPlayDays: View {
 
     @ViewBuilder private var facts: some View {
         if playDays.streak >= 2 {
-            fact(.gamesHubPlayDaysStreak(playDays.streak), systemImage: "flame.fill", tint: .paeoniaAccentSecondary)
+            fact(.gamesHubPlayDaysStreak(playDays.streak), systemImage: "flame.fill", tint: .paeoniaCelebration)
         }
-        fact(.gamesHubPlayDaysTotal(playDays.total), systemImage: "heart.fill", tint: .paeoniaInkLavender)
+        fact(.gamesHubPlayDaysTotal(playDays.total), systemImage: "heart.fill", tint: .paeoniaOrnament)
     }
 
     private func fact(_ text: LocalizedStringResource, systemImage: String, tint: Color) -> some View {

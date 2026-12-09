@@ -278,7 +278,7 @@ struct WelcomeSignInStep: View {
             Text(.welcomeInviteCodeSavedTitle)
         } icon: {
             Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaSuccess)
                 .accessibilityHidden(true)
         }
         .font(PaeoniaTypography.bodyEmphasis)

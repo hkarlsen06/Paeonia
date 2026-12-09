@@ -244,7 +244,7 @@ struct RelationshipTimelineView: View {
 
             caption(for: event)
                 .font(PaeoniaTypography.caption)
-                .foregroundStyle(isPast ? .paeoniaTextTertiary : .paeoniaAccentPrimary)
+                .foregroundStyle(isPast ? .paeoniaTextTertiary : .paeoniaOrnament)
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)

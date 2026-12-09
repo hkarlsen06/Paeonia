@@ -135,7 +135,7 @@ extension StoryChainParagraphSegment {
             text = text.italic()
         }
         if isDared {
-            text = text.underline(true, pattern: .solid, color: Color.paeoniaInkGold)
+            text = text.underline(true, pattern: .solid, color: Color.paeoniaCelebration)
         }
         if let lineID {
             text = text.customAttribute(StoryChainLineTag(lineID: lineID, wordIndex: wordIndex, wordCount: wordCount))

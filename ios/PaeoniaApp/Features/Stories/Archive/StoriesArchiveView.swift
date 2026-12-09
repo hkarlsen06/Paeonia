@@ -113,7 +113,7 @@ struct StoriesArchiveView: View {
                 Text(story.createdAt, format: .dateTime.day().month(.abbreviated))
                     .font(PaeoniaTypography.caption.weight(.semibold))
                     .foregroundStyle(.white)
-                    .shadow(color: .black.opacity(0.5), radius: 2)
+                    .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 2)
             }
             .padding(PaeoniaSpacing.space8)
         }

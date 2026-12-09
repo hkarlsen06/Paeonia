@@ -28,7 +28,7 @@ private struct DotsAndBoxesHubScene: View, Animatable {
         ZStack {
             GameHubObject(image: .gameHubDotsAndBoxesBoard, placement: Self.board)
             GameHubBeatGlow(
-                color: .paeoniaInkGold,
+                color: PaeoniaPalette.gold,
                 center: Self.board.point(0.5, 0.5),
                 radius: 320,
                 strength: rise - 0.45 * settle

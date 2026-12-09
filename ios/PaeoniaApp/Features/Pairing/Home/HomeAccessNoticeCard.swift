@@ -47,7 +47,7 @@ struct HomeAccessNoticeCard: View {
     private var text: some View {
         HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space12) {
             Image(systemName: systemImage)
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaTextSecondary)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                 Text(title)

@@ -40,7 +40,7 @@ struct WidgetNudgeHowTo: View {
                 .foregroundStyle(activeStep == index ? .paeoniaTextInverse : .paeoniaTextPrimary)
                 .frame(width: badgeSize, height: badgeSize)
                 .background(
-                    activeStep == index ? Color.paeoniaAccentPrimary : Color.paeoniaSurfaceSecondary,
+                    activeStep == index ? Color.paeoniaOrnament : Color.paeoniaSurfaceSecondary,
                     in: Circle()
                 )
                 .scaleEffect(activeStep == index ? 1.08 : 1)

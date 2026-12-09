@@ -242,7 +242,7 @@ private struct CallTogetherMenu: View {
                     colors: [.white.opacity(0.14), .white.opacity(0.03)], startPoint: .top, endPoint: .bottom))
             }
             .overlay { shape.strokeBorder(.white.opacity(0.22), lineWidth: 0.75) }
-            .shadow(color: .black.opacity(0.25), radius: 16, y: 6)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 16, y: 6)
     }
 
     private func finish(_ choice: CallTogetherChoice?) {

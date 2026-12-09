@@ -8,7 +8,7 @@ struct LudoGestureHints: View {
         HStack(spacing: PaeoniaSpacing.space8) {
             Image(systemName: "line.diagonal.trianglehead.up.right.left.down")
                 .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(.paeoniaTextSecondary)
                 .frame(width: 20)
                 .accessibilityHidden(true)
             Text(.ludoGestureHintZoom)

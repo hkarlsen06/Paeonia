@@ -280,7 +280,7 @@ struct ThreadChatComposer: View {
         .glassEffectID(Self.fieldGlass, in: glassNamespace)
         .overlay {
             RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                .stroke(Color.paeoniaAccentPrimary.opacity(isFocused ? 0.7 : 0), lineWidth: 1)
+                .stroke(Color.paeoniaAccentPrimary.paeoniaShade(.strong).opacity(isFocused ? 1 : 0), lineWidth: 1)
                 .allowsHitTesting(false)
         }
     }
@@ -439,7 +439,7 @@ extension ThreadChatComposer {
     private func replyBanner(_ preview: ThreadChatReplyPreview) -> some View {
         HStack(alignment: .top, spacing: PaeoniaSpacing.space8) {
             RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(.paeoniaAccentPrimary)
+                .fill(.paeoniaOrnament)
                 .frame(width: 3)
             ThreadChatReplyPreviewContent(preview: preview, snippetLineLimit: 1)
             Spacer(minLength: 0)
@@ -455,7 +455,7 @@ extension ThreadChatComposer {
                     .font(PaeoniaTypography.caption.weight(.semibold))
                     .foregroundStyle(.paeoniaTextSecondary)
                     .frame(width: 28, height: 28)
-                    .background(Color.paeoniaTextPrimary.opacity(0.08), in: Circle())
+                    .background(Color.paeoniaTextPrimary.paeoniaShade(.faint), in: Circle())
                     // The circle stays small. The tap area is at least 44pt.
                     .contentShape(Rectangle().inset(by: -8))
             }

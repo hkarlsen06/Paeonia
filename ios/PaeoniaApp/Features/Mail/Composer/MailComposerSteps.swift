@@ -193,7 +193,7 @@ struct MailDeliveryPicker: View {
                     let when = date.formatted(.dateTime.weekday(.wide).day().month().hour().minute())
                     Text(.mailDeliveryAtMoved(when))
                         .font(PaeoniaTypography.body)
-                        .foregroundStyle(.paeoniaAccentPrimary)
+                        .foregroundStyle(.paeoniaOrnament)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("mail.delivery.at.moved")
@@ -307,7 +307,7 @@ struct MailDeliveryPicker: View {
         }
         return Text(verbatim: line)
             .font(PaeoniaTypography.body)
-            .foregroundStyle(.paeoniaAccentPrimary)
+            .foregroundStyle(.paeoniaOrnament)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("mail.delivery.birthday")
