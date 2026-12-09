@@ -18,28 +18,10 @@ extension CallMediaSession {
         }
         // The main video can change during a trial, such as when a share ends.
         applyUplink()
-        resendLostNegotiation()
     }
 
-    /// Sends again an offer or an ask for one that went unanswered, as when the relay lost it while either phone's
-    /// socket reconnected. Without it the caller waits for the answer for the rest of the call, and a trial whose
-    /// offer was lost never sends.
-    private func resendLostNegotiation() {
-        guard isConnected else { return }
-        switch role {
-        case .offerer:
-            if peerConnection.signalingState == .haveLocalOffer, let lostOffer {
-                queueOffer(lostOffer)
-            }
-        case .answerer:
-            let askIsLost = askedAt.map { ContinuousClock.now - $0 >= Self.lostAnswerWait } ?? true
-            if partnerKnowsRenegotiate, askIsLost, needsOffer {
-                askForOffer()
-            }
-        }
-    }
-
-    /// The other phone's new device says again what its upload is, and whether its build offers when asked.
+    /// The other phone's new connection, from another device or its app started again, says again what its upload is
+    /// and whether its build offers when asked. Its `upload` comes after the answer that started the connection.
     func forgetPartnersUpload() {
         partnerKnowsRenegotiate = false
         guard partnerUploadIsWeak else { return }
@@ -100,7 +82,7 @@ extension CallMediaSession {
         case .offerer:
             offerIfPlanChanged()
         case .answerer:
-            if partnerKnowsRenegotiate, needsOffer || askedLeanAudio != sendPlan.isAudioLean {
+            if partnerKnowsRenegotiate, isAskPending || needsOffer || askedLeanAudio != sendPlan.isAudioLean {
                 askForOffer()
             }
         }
@@ -112,7 +94,7 @@ extension CallMediaSession {
     }
 
     private func askForOffer() {
-        (askedLeanAudio, askedAt) = (sendPlan.isAudioLean, .now)
+        (askedLeanAudio, isAskPending) = (sendPlan.isAudioLean, true)
         CallStatsLog.note("asks the caller for an offer, \(sendPlan.isAudioLean ? "with" : "without") lean audio")
         send(.renegotiate(leanAudio: sendPlan.isAudioLean))
     }
@@ -133,7 +115,7 @@ extension CallMediaSession {
     }
 
     /// The answering phone's sections, or the caller's RED while this voice is lean, differ from `sendPlan`.
-    private var needsOffer: Bool {
+    var needsOffer: Bool {
         let offerListsRED = peerConnection.remoteDescription.map { CallSDP.listsRED($0.sdp) } ?? false
         return sectionsDifferFromPlan() || (sendPlan.isAudioLean && offerListsRED)
     }

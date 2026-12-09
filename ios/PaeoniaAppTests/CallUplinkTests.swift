@@ -135,15 +135,22 @@ struct CallUplinkTests {
         #expect(feed.plan == Self.mainOnly)
     }
 
-    @Test func aTrialWhoseMainVideoSendsNothingIsJudgedAfterItsLongestWait() {
+    @Test func aTrialWaitsForAStillMainVideoToSend() {
         var feed = Feed()
         feed.weaken()
         feed.add(estimate: 40_000, times: 5)
-        #expect(feed.plan == Self.mainOnly)
         feed.bytesPerSample = 0
-        feed.add(estimate: nil, times: 7)
+        feed.add(estimate: 400_000, times: 20)
         #expect(feed.plan == Self.mainOnly)
-        feed.add(estimate: nil)
+    }
+
+    /// Between Norway and Australia the round trip is over 0.3 s with no queue at all.
+    @Test func theDistanceBetweenThePhonesIsNoQueue() {
+        var feed = Feed(sendsVideo: false)
+        feed.add(estimate: 5_000_000, roundTrip: 0.32)
+        feed.add(estimate: 54_000, roundTrip: 0.35, times: 5)
+        #expect(feed.plan == .full)
+        feed.add(estimate: 54_000, roundTrip: 1.8, times: CallUplink.pauseAfterSamples)
         #expect(feed.plan == Self.paused)
     }
 
