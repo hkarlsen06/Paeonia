@@ -127,6 +127,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
                 page(couple, screen)
                     .fixedSize(horizontal: false, vertical: true)
                 footer
+                    .padding(.horizontal, screen.sideMargin)
                     .fixedSize(horizontal: false, vertical: true)
             }
             // Inside the scroll view, so scrolling moves no card in the extent's space.
@@ -169,6 +170,9 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
                 noMapNotice
             }
             sheet
+                // Padding, not `.contentMargins(for: .container)`, which here also added the
+                // margin under the tiles.
+                .padding(.horizontal, screen.sideMargin)
                 // A pinch or rotation on today's envelope moves the map behind it.
                 .environment(\.homeMapExplorer, couple == nil ? nil : explorer)
                 // The cards keep their own height, so only the map takes up the rest of the
@@ -303,14 +307,6 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         )
     }
 
-    private func shortestBand(_ screen: HomeMapScreen) -> CGFloat {
-        max(
-            screen.shortestBand,
-            screen.barBottom + PaeoniaSpacing.space8 + markerMeasurements.above
-                + markerMeasurements.below + HomeMapMetrics.fadeHeight
-        )
-    }
-
     /// The map view's framing, with the avatars' places in the page's points.
     func framing(_ couple: HomeMapCouple, _ metrics: HomeMapMetrics) -> HomeMapLibreView.Framing {
         let screen = metrics.screen
@@ -432,6 +428,14 @@ extension HomeMapLayout {
                 // A drag on the column of cards scrolls them.
                 .padding(.leading, metrics.screen.cardsColumnEnd ?? 0)
         }
+    }
+
+    func shortestBand(_ screen: HomeMapScreen) -> CGFloat {
+        max(
+            screen.shortestBand,
+            screen.barBottom + PaeoniaSpacing.space8 + markerMeasurements.above
+                + markerMeasurements.below + HomeMapMetrics.fadeHeight
+        )
     }
 
     /// Where the row of avatars starts without a map, below the bar.

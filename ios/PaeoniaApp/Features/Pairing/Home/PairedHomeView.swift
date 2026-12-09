@@ -350,7 +350,6 @@ extension PairedHomeView {
             // On the phone's map layout today's question sits on the page, with no card. Beside
             // the map on a wide iPad, the map would show through its words.
             .environment(\.dailyPromptIsInline, drawsOwnHeader)
-            .contentMargins(for: .container, edges: .horizontal)
             // Room above the tab bar for the map's credit line, so it never sits on the tiles.
             // Beside the map, the line sits under the open map instead.
             .padding(.bottom, drawsOwnHeader ? PaeoniaSpacing.space32 : 0)
@@ -363,7 +362,6 @@ extension PairedHomeView {
                 lookBackCard
                 movedVisitCard
             }
-            .contentMargins(for: .container, edges: .horizontal)
         }
         // On the whole page, so the map and the avatars move with a card that changes height.
         .modifier(cardChangeAnimations)

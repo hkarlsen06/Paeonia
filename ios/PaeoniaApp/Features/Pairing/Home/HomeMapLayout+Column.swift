@@ -23,7 +23,7 @@ extension HomeMapLayout {
                 .allowsHitTesting(false)
                 .padding(.leading, columnWidth)
 
-            cardsColumn(width: columnWidth)
+            cardsColumn(width: columnWidth, sideMargin: screen.sideMargin)
         }
         .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: mapTiles.tiles)
         .animation(reduceMotion ? nil : PaeoniaMotion.homeLayoutChange, value: reservesMapSpace)
@@ -46,14 +46,17 @@ extension HomeMapLayout {
         .accessibilityHidden(true)
     }
 
-    private func cardsColumn(width: CGFloat) -> some View {
+    private func cardsColumn(width: CGFloat, sideMargin: CGFloat) -> some View {
         ScrollView {
             VStack(spacing: PaeoniaSpacing.space16) {
                 if !reservesMapSpace {
                     noMapNotice
                 }
-                sheet
-                footer
+                Group {
+                    sheet
+                    footer
+                }
+                .padding(.horizontal, sideMargin)
             }
             .sharesHomeTileExtent()
             .padding(.vertical, PaeoniaSpacing.space16)
