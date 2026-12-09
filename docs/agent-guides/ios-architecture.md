@@ -10,7 +10,7 @@ When two or more stored properties together say what stage something is in, such
 
 ## Stable first presentation
 
-A screen that can be the first surface after launch keeps the launch surface up until its first layout is stable. Its view model exposes `isPresentationReady`. It turns true once every input that can change the first layout, offer, eligibility, entitlement, pairing or primary action has loaded or failed for good. The launch surface stays blank and has no copy, because it may show for a split second.
+A screen that can be the first surface after launch keeps the launch surface up until its first layout is stable. Its view model exposes `isPresentationReady`. It turns true once every input that can change the first layout, offer, eligibility, entitlement, pairing or primary action has loaded or failed for good. The launch surface has no copy, because it may show for a split second. After a second it shows a spinner under the mark (`LaunchScreenCanvas`). Home is held the same way: while today's question may still open in its place, the tabs keep a copy of the launch screen over Home (`LaunchScreenHold`), so the launch screen goes straight to the question.
 
 During a refresh, keep the last stable state on screen. Do not clear content, prices, trial, pairing, entitlement or invite state because a fetch started. Clearing an error banner does not make `isPresentationReady` false again.
 

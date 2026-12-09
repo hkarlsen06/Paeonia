@@ -4,7 +4,7 @@ import SwiftUI
 /// launch has no visible jump, and holds only until the first app surface is ready.
 /// Then it fades out over that surface (`LaunchScreenCanvas`).
 ///
-/// Nothing in it moves, so the fade can overlap the system's own launch screen fade
+/// The mark never moves, so the fade can overlap the system's own launch screen fade
 /// or the app lock's cover, which show the same mark, without showing two marks.
 struct LaunchExperienceView: View {
     /// True once the routed first surface behind the overlay is ready to be shown

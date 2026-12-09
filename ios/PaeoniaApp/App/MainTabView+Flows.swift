@@ -28,10 +28,10 @@ extension MainTabView {
             .environment(\.homeIsCovered, rootCoversHome || isModalOpen || models.mail.presentation != nil)
             .fullScreenCover(isPresented: $isAnswerFlowPresented, onDismiss: offerNotificationsIfAnswered) {
                 dailyAnswerFlow(questionID: nil, onClose: closeAnswerFlow)
-                    .onAppear { PresentingInPlace.end() }
+                    .onAppear(perform: answerFlowAppeared)
                     .overlay {
                         if case let .inPlace(curtain?) = dailyFlowEntrance {
-                            DailyFlowCurtainView(curtain: curtain)
+                            DailyFlowCurtainView(curtain: curtain, waitsForQuestion: curtainWaitsForQuestion)
                         }
                     }
                     .zoomTransition(dailyFlowSource.zoomSourceID, in: zoomNamespace, enabled: !reduceMotion)

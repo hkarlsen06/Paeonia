@@ -24,8 +24,8 @@ extension View {
 enum DailyFlowEntrance: Equatable {
     /// It zooms out of the card that opened it (`DailyFlowSource`).
     case zoom
-    /// It is there at once in place of the screen, with no zoom, under `curtain` while
-    /// that fades. Closing it still zooms into the card.
+    /// It is there at once in place of the screen, with no zoom, under `curtain` until
+    /// that fades (`DailyFlowCurtainView`). Closing it still zooms into the card.
     case inPlace(curtain: DailyFlowCurtain?)
 }
 
@@ -38,16 +38,22 @@ enum DailyFlowCurtain: Equatable {
     case glow
 }
 
-/// Shows `curtain` over the flow and fades it out once. Core Animation plays the fade
-/// (`LaunchScreenCanvas`), so building the flow in the same update can't cut it short.
+/// Shows `curtain` over the flow and fades it out once. The launch screen waits for the
+/// question first, with its spinner, so the flow is never seen loading. The glow has no
+/// spinner, so it fades at once. Core Animation plays the fade (`LaunchScreenCanvas`), so
+/// building the flow in the same update can't cut it short.
 struct DailyFlowCurtainView: View {
     let curtain: DailyFlowCurtain
+    let waitsForQuestion: Bool
 
     @State private var hasFaded = false
 
     var body: some View {
         if !hasFaded {
-            LaunchScreenCanvas(look: curtain == .launchScreen ? .launchScreen : .glow, isFading: true) {
+            LaunchScreenCanvas(
+                look: curtain == .launchScreen ? .launchScreen : .glow,
+                isFading: curtain == .glow || !waitsForQuestion
+            ) {
                 hasFaded = true
             }
             .ignoresSafeArea()

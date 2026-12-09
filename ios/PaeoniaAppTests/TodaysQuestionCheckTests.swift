@@ -12,16 +12,18 @@ struct TodaysQuestionCheckTests {
         isIntroComplete: Bool = true,
         isHomeInFront: Bool = true,
         partnerHasAnswered: Bool = false,
-        isCardLoaded: Bool = true
+        isCardLoaded: Bool = true,
+        isAnswered: Bool = false
     ) -> TodaysQuestionCheck {
         TodaysQuestionCheck(
             visit: visit ?? .ready(since: since),
             isAppReady: isAppReady,
             isIntroComplete: isIntroComplete,
             isHomeInFront: isHomeInFront,
-            openable: isCardLoaded
+            openable: isCardLoaded && !isAnswered
                 ? TodaysQuestionCheck.Openable(day: today, partnerHasAnswered: partnerHasAnswered)
-                : nil
+                : nil,
+            isCardLoading: !isCardLoaded
         )
     }
 
@@ -58,6 +60,24 @@ struct TodaysQuestionCheckTests {
             check(partnerHasAnswered: true).action(lastOpening: openedAfterPartner, now: since)
                 == .wait(until: deadline)
         )
+    }
+
+    @Test func theLaunchScreenWaitsOnlyWhileTheFirstOpeningMayStillOpenInPlace() {
+        let yesterday = TodaysQuestionOpening(day: "2026-11-14", partnerHadAnswered: false)
+        let openedToday = TodaysQuestionOpening(day: today, partnerHadAnswered: false)
+
+        #expect(check(visit: .starting, isAppReady: false).mayOpenInPlace(lastOpening: yesterday))
+        #expect(check(isAppReady: false).mayOpenInPlace(lastOpening: yesterday))
+        #expect(check(isCardLoaded: false).mayOpenInPlace(lastOpening: openedToday))
+        #expect(check().mayOpenInPlace(lastOpening: yesterday))
+        #expect(check().mayOpenInPlace(lastOpening: nil))
+
+        #expect(!check().mayOpenInPlace(lastOpening: openedToday))
+        #expect(!check(partnerHasAnswered: true).mayOpenInPlace(lastOpening: openedToday))
+        #expect(!check(isAnswered: true).mayOpenInPlace(lastOpening: yesterday))
+        #expect(!check(isHomeInFront: false).mayOpenInPlace(lastOpening: yesterday))
+        #expect(!check(visit: .opened).mayOpenInPlace(lastOpening: nil))
+        #expect(!check(visit: .decided).mayOpenInPlace(lastOpening: nil))
     }
 
     @Test func nothingOpensWhileLockedOrAwayFromHome() {

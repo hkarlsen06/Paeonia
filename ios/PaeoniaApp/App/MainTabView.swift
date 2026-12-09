@@ -242,6 +242,9 @@ struct MainTabView: View {
     /// stories change and when an unseen story leaves Home.
     @State var storyBadgeDate = Date()
     @State var todaysQuestionVisit = TodaysQuestionVisit.starting
+    @State var launchScreenHold: LaunchScreenHold
+    /// Today's question opened in place and is still being read or made.
+    @State var isLoadingQuestionInPlace = false
     @State var profileTabIcon: MainTabProfileIcon?
     @Namespace var zoomNamespace
     @Environment(PaeoniaBannerCenter.self) var bannerCenter
@@ -269,7 +272,8 @@ struct MainTabView: View {
         actions: MainTabActions = MainTabActions(),
         dependencies: RootFeatureDependencies? = nil,
         pairingCelebrationStore: (any PairingCelebrationStoring)? = nil,
-        todaysQuestionOpenings: TodaysQuestionOpeningStore? = nil
+        todaysQuestionOpenings: TodaysQuestionOpeningStore? = nil,
+        opensUnderLaunchScreen: Bool = false
     ) {
         let dependencies = dependencies ?? RootFeatureDependencies()
         self.tabs = tabs
@@ -282,6 +286,9 @@ struct MainTabView: View {
         self.actions = actions
         self.dependencies = dependencies
         self.todaysQuestionOpenings = todaysQuestionOpenings
+        _launchScreenHold = State(
+            initialValue: opensUnderLaunchScreen && todaysQuestionOpenings != nil ? .holding : .done
+        )
         _models = State(
             initialValue: MainTabModels(
                 dependencies: dependencies,

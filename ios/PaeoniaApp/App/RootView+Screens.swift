@@ -299,7 +299,8 @@ extension RootView {
             actions: mainTabActions,
             dependencies: featureDependencies,
             pairingCelebrationStore: viewModel.pairingCelebrationStore,
-            todaysQuestionOpenings: allowsSystemIntegrations ? TodaysQuestionOpeningStore() : nil
+            todaysQuestionOpenings: allowsSystemIntegrations ? TodaysQuestionOpeningStore() : nil,
+            opensUnderLaunchScreen: isLaunchExperienceActive
         )
         .environment(\.firstStepsSpotlight, permissionPrimerCoordinator.firstStepsSpotlight)
         .environment(\.launchOverlayShowing, isLaunchExperienceActive)

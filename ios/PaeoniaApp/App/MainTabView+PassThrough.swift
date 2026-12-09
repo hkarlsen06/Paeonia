@@ -8,10 +8,11 @@ import UIKit
 /// neither appears nor counts as seen, and returns to the selected tab once the empty one is
 /// up. The tab view stays hidden meanwhile.
 ///
-/// A pass made while the launch overlay covers the tabs leaves the bar where it is, so it
-/// waits until the overlay has gone. Until the pass is over the tabs stay hidden and their
-/// content holds its launch entrance, so the overlay fades to the plain background and Home
-/// then fades and drops in with its bar already in place.
+/// A pass made while the launch overlay or the tabs' copy of it (`LaunchScreenHold`)
+/// covers the tabs leaves the bar where it is, so it waits until neither does. Until the
+/// pass is over the tabs stay hidden and their content holds its launch entrance, so the
+/// overlay fades to the plain background and Home then fades and drops in with its bar
+/// already in place.
 extension MainTabView {
     /// The tabs wait for the pass. Only an iPad makes one.
     var isWaitingForPassThrough: Bool {
@@ -34,7 +35,7 @@ extension MainTabView {
     /// Runs once, after the launch overlay has gone, and never again when a cover over the
     /// tabs closes.
     func passThroughTab() async {
-        guard tabPassThrough == .pending, !launchOverlayShowing else { return }
+        guard tabPassThrough == .pending, !launchScreenCoversTabs else { return }
         guard UIDevice.current.userInterfaceIdiom == .pad,
               let other = tabs.first(where: { $0 != selection.wrappedValue })
         else {
@@ -95,7 +96,11 @@ extension View {
     /// in and cues its content's launch entrance (`launchEntrance(order:)`).
     func revealedAfterPassThrough(_ tabs: MainTabView) -> some View {
         let isWaiting = tabs.isWaitingForPassThrough || tabs.isWaitingForHomeLayout
-        return environment(\.launchContentRevealed, tabs.launchContentRevealed && !isWaiting)
+        // Home's entrance also waits for the tabs' copy of the launch screen to start fading.
+        return environment(
+            \.launchContentRevealed,
+            tabs.launchContentRevealed && !isWaiting && tabs.launchScreenHold != .holding
+        )
             // Hidden changes land in place, so nothing still moves once the tabs fade in.
             .transaction { transaction in
                 guard isWaiting else { return }
@@ -105,7 +110,7 @@ extension View {
             .animation(tabs.reduceMotion ? nil : PaeoniaMotion.easeOut(duration: PaeoniaMotion.motionDefault)) {
                 $0.opacity(isWaiting ? 0 : 1)
             }
-            .task(id: tabs.launchOverlayShowing) { await tabs.passThroughTab() }
+            .task(id: tabs.launchScreenCoversTabs) { await tabs.passThroughTab() }
             .task(id: tabs.homeHasFirstLayout) { await tabs.settleHomeLayout() }
     }
 }

@@ -18,9 +18,10 @@ extension EnvironmentValues {
     /// wait on this. Defaults to true so anything outside the cold launch behaves normally.
     @Entry var launchIntroComplete = true
 
-    /// True while the cold-launch overlay still covers the app or fades over it. Something
-    /// that opens in place of the first screen meanwhile starts under the launch screen, so
-    /// the overlay seems to fade straight into it. Defaults to false outside the cold launch.
+    /// True while the cold-launch overlay still covers the app or fades over it. The tabs
+    /// that mount under it keep their own copy of the launch screen until today's question
+    /// has opened in Home's place or won't (`LaunchScreenHold`). Defaults to false outside
+    /// the cold launch.
     @Entry var launchOverlayShowing = false
 }
 

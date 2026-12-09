@@ -58,6 +58,8 @@ nonisolated struct TodaysQuestionCheck: Equatable {
     /// Nil while the card loads, after the user answered, or while it still shows a day
     /// that has ended.
     let openable: Openable?
+    /// The card has not read today's question yet.
+    let isCardLoading: Bool
 
     func action(lastOpening: TodaysQuestionOpening?, now: ContinuousClock.Instant) -> Action {
         switch visit {
@@ -71,6 +73,24 @@ nonisolated struct TodaysQuestionCheck: Equatable {
             let deadline = since + Self.window
             guard now < deadline else { return .decide }
             return openingAction(lastOpening: lastOpening) ?? .wait(until: deadline)
+        }
+    }
+
+    /// The first opening of the couple day may still open in place of the screen. A cold
+    /// launch keeps the launch screen up until it can't, so Home never shows before it.
+    func mayOpenInPlace(lastOpening: TodaysQuestionOpening?) -> Bool {
+        switch visit {
+        case .opened, .decided:
+            return false
+        case .starting:
+            return true
+        case .ready:
+            guard isAppReady else { return true }
+            guard isHomeInFront else { return false }
+            guard let openable else { return isCardLoading }
+            return TodaysQuestionOpening.occasion(
+                on: openable.day, partnerHasAnswered: openable.partnerHasAnswered, after: lastOpening
+            ) == .firstOfDay
         }
     }
 
@@ -90,12 +110,23 @@ nonisolated struct TodaysQuestionCheck: Equatable {
     }
 }
 
+/// The copy of the launch screen the tabs keep over Home on a cold launch while today's
+/// question may still open in Home's place (`TodaysQuestionCheck.mayOpenInPlace`), so the
+/// launch screen goes straight to the question. It fades once the question's cover is over
+/// it, or to Home when the question won't open.
+enum LaunchScreenHold {
+    case holding
+    case fading
+    case done
+}
+
 /// Opens today's question by itself on a plain open of the app, at most once a couple
 /// day, and once more when the partner has answered since. Only `RootView` gives
 /// `MainTabView` a store, so developer flows and UI tests never see it.
 extension MainTabView {
     func openingTodaysQuestion(on content: some View) -> some View {
         content
+            .overlay { launchScreenCopy }
             // A visit starts on leaving, because a notification tap can arrive just
             // before or just after the app becomes active.
             .onChange(of: scenePhase) { _, phase in
@@ -114,6 +145,53 @@ extension MainTabView {
             .task(id: todaysQuestionCheck) {
                 await openTodaysQuestionIfDue()
             }
+            .onChange(of: todaysQuestionCheck, initial: true) {
+                releaseLaunchScreenIfDecided()
+            }
+    }
+
+    @ViewBuilder
+    private var launchScreenCopy: some View {
+        if launchScreenHold != .done {
+            LaunchScreenCanvas(isFading: launchScreenHold == .fading) { launchScreenHold = .done }
+                .ignoresSafeArea()
+                .allowsHitTesting(launchScreenHold == .holding)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(.appStateLaunching))
+        }
+    }
+
+    private func releaseLaunchScreenIfDecided() {
+        guard launchScreenHold == .holding, todaysQuestionVisit != .opened else { return }
+        let lastOpening = identity.currentUserID.flatMap { todaysQuestionOpenings?.lastOpening(userID: $0) }
+        // Without a signed-in user the question can't open.
+        if identity.currentUserID == nil || !todaysQuestionCheck.mayOpenInPlace(lastOpening: lastOpening) {
+            launchScreenHold = .fading
+        }
+    }
+
+    /// The answer flow's cover is up, over the tabs' copy of the launch screen. The copy fades
+    /// out under it, because the cover can appear a frame before it is drawn.
+    func answerFlowAppeared() {
+        PresentingInPlace.end()
+        if launchScreenHold == .holding { launchScreenHold = .fading }
+    }
+
+    /// The launch screen goes to Home if the cover isn't up within a second, as when SwiftUI
+    /// drops a cover because something else is already presented.
+    private func releaseLaunchScreenIfCoverFails() async {
+        try? await Task.sleep(for: .seconds(1))
+        if launchScreenHold == .holding { launchScreenHold = .fading }
+    }
+
+    /// Lets the tabs make their iPad pass (`passThroughTab`) once no launch screen covers them.
+    var launchScreenCoversTabs: Bool {
+        launchOverlayShowing || launchScreenHold == .holding
+    }
+
+    /// The curtain over a question opened in place stays until the question is there.
+    var curtainWaitsForQuestion: Bool {
+        isLoadingQuestionInPlace && dailyChallengeViewModel.snapshot.todayQuestion == nil
     }
 
     /// Opening today's question by any route counts as today's opening.
@@ -130,13 +208,18 @@ extension MainTabView {
     }
 
     /// Opens today's question at once in place of the screen, with no zoom and no wait.
-    /// The flow shows its loading state until the question is there.
+    /// The curtain stays until the question is there, or the flow shows its loading state
+    /// when it has none.
     func openTodaysQuestionInPlace(curtain: DailyFlowCurtain?) {
         recordTodaysQuestionOpening()
         dailyFlowSource = .us
         dailyFlowEntrance = .inPlace(curtain: curtain)
+        isLoadingQuestionInPlace = true
         PresentingInPlace.begin { isAnswerFlowPresented = true }
         Task { await loadQuestionOpenedInPlace() }
+        if launchScreenHold == .holding {
+            Task { await releaseLaunchScreenIfCoverFails() }
+        }
     }
 
     /// Reads today's question, or asks the server to make it, after the flow opened in
@@ -144,6 +227,7 @@ extension MainTabView {
     /// question can't be made (an offline phone), so the flow never stays on a screen that
     /// only says it went wrong.
     private func loadQuestionOpenedInPlace() async {
+        defer { isLoadingQuestionInPlace = false }
         let model = dailyChallengeViewModel
         // After the first day the tabs mount with the flow, so the model may not have
         // read anything yet. It reads only once per signed-in user.
@@ -163,6 +247,8 @@ extension MainTabView {
         case .noChallenge:
             if case .startFailed = model.notice { model.dismissNotice() }
         }
+        // The curtain fades as the flow closes, so it doesn't shrink into Home's card.
+        isLoadingQuestionInPlace = false
         closeAnswerFlow()
     }
 
@@ -182,7 +268,8 @@ extension MainTabView {
                 && !isModalOpen
                 && !widgetDrawingPresented.wrappedValue
                 && dailyChatQuestion == nil,
-            openable: openableTodaysQuestion
+            openable: openableTodaysQuestion,
+            isCardLoading: dailyChallengeViewModel.homeCardState.kind == .loading
         )
     }
 
@@ -223,8 +310,8 @@ extension MainTabView {
             try? await Task.sleep(until: deadline)
             if !Task.isCancelled { todaysQuestionVisit = .decided }
         case .openInPlace:
-            // On a cold launch the launch screen fades straight into the question.
-            openTodaysQuestionInPlace(curtain: launchOverlayShowing ? .launchScreen : nil)
+            // On a cold launch the launch screen goes straight to the question.
+            openTodaysQuestionInPlace(curtain: launchScreenHold == .holding ? .launchScreen : nil)
             todaysQuestionVisit = .opened
         case .openWithZoom:
             openAnswerFlow(source: .us)
