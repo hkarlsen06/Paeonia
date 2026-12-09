@@ -14,26 +14,31 @@ final class ThreadChatReadViewport {
 
 /// A cell counts as read only after it intersects the chat viewport and stays there.
 struct ThreadChatReadVisibility: ViewModifier {
+    let isEnabled: Bool
     let viewport: ThreadChatReadViewport
     let changed: (Bool) -> Void
     @State private var intersectsViewport = false
 
     func body(content: Content) -> some View {
-        let readable = viewport.isReady ? viewport.frame : .zero
-        content
-            .onGeometryChange(for: Bool.self) { geometry in
-                let frame = geometry.frame(in: .global)
-                return !readable.isEmpty && !frame.isEmpty && frame.intersects(readable)
-            } action: { intersectsViewport = $0 }
-            .task(id: intersectsViewport) {
-                guard intersectsViewport else {
-                    changed(false)
-                    return
+        if isEnabled {
+            let readable = viewport.isReady ? viewport.frame : .zero
+            content
+                .onGeometryChange(for: Bool.self) { geometry in
+                    let frame = geometry.frame(in: .global)
+                    return !readable.isEmpty && !frame.isEmpty && frame.intersects(readable)
+                } action: { intersectsViewport = $0 }
+                .task(id: intersectsViewport) {
+                    guard intersectsViewport else {
+                        changed(false)
+                        return
+                    }
+                    try? await Task.sleep(for: .milliseconds(150))
+                    guard !Task.isCancelled else { return }
+                    changed(true)
                 }
-                try? await Task.sleep(for: .milliseconds(150))
-                guard !Task.isCancelled else { return }
-                changed(true)
-            }
-            .onDisappear { changed(false) }
+                .onDisappear { changed(false) }
+        } else {
+            content
+        }
     }
 }

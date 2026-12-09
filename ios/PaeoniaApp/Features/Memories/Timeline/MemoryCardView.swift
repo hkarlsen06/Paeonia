@@ -107,12 +107,20 @@ struct MemoryCardView: View {
                 .foregroundStyle(.white)
                 .padding(PaeoniaSpacing.space8)
                 .background {
-                    Rectangle()
-                        .fill(.black.opacity(0.65))
-                        .padding([.leading, .bottom], -dateShadowFeather)
-                        // Extend beyond the crop so only the left and bottom edges fade.
-                        .padding([.top, .trailing], -dateShadowFeather * 2)
-                        .blur(radius: dateShadowFeather)
+                    // Radial corner scrim instead of live `.blur(radius:)`: keeps the soft top-right
+                    // dark fade behind the white date without an offscreen Gaussian pass per card.
+                    RadialGradient(
+                        stops: [
+                            .init(color: .black.opacity(0.62), location: 0),
+                            .init(color: .black.opacity(0.36), location: 0.55),
+                            .init(color: .black.opacity(0), location: 1),
+                        ],
+                        center: .topTrailing,
+                        startRadius: 0,
+                        endRadius: dateShadowFeather * 4.5
+                    )
+                    .padding([.leading, .bottom], -dateShadowFeather * 1.5)
+                    .padding([.top, .trailing], -dateShadowFeather)
                 }
         }
         .overlay(alignment: .bottomLeading) {

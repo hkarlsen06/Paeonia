@@ -22,23 +22,57 @@ enum SiriChats {
         await SiriContent.forEntityQuery(otherwise: Snapshot()) { await snapshot(for: $0) }
     }
 
-    static func snapshot(for couple: SiriCouple) async -> Snapshot {
+    static func snapshot(for couple: SiriCouple, preloadedMemories: [MemoryRecord]? = nil) async -> Snapshot {
         let service = ThreadChatServiceFactory.makeDefault()
         let summaries = await service.cachedThreadSummaries(ownerUserID: couple.ownerUserID)
             .filter { $0.coupleID == couple.coupleID && canExpose($0) }
         let marks = await service.chatReadMarks(ownerUserID: couple.ownerUserID)
-        let memories = await SiriContent.memories(for: couple)
+        let memories: [MemoryRecord]
+        if let preloadedMemories {
+            memories = preloadedMemories
+        } else {
+            memories = await SiriContent.memories(for: couple)
+        }
         let stories = await FileStoriesCache.shared.snapshot(ownerUserID: couple.ownerUserID).stories
         let people = people(couple)
+        let summariesBySubject = Dictionary(summaries.map { ($0.subject, $0) }, uniquingKeysWith: { first, _ in first })
+        let memoriesByID = Dictionary(
+            memories.map { ($0.snapshot.memoryID, $0) }, uniquingKeysWith: { first, _ in first }
+        )
+        let storiesByID = Dictionary(stories.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var result = Snapshot()
         var subjects = summaries.map(\.subject)
         if !subjects.contains(.couple) { subjects.append(.couple) }
+        // Load daily-challenge and topics caches once per pass instead of re-reading from disk on every question chat.
+        let hasQuestionSubjects = subjects.contains { if case .question = $0 { return true }; return false }
+        let dailyQuestionsByID: [UUID: DailyChallengeQuestion]
+        let topicPromptsByID: [UUID: String]
+        if hasQuestionSubjects {
+            let loadedDaily = FileDailyChallengeSnapshotCache().load(ownerUserID: couple.ownerUserID)?
+                .loadResult(currentUserID: couple.ownerUserID).snapshot.questions ?? []
+            dailyQuestionsByID = Dictionary(
+                loadedDaily.filter { $0.coupleID == couple.coupleID }.map { ($0.questionID, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            let topicsDoc = await FileTopicsCache.shared.document(ownerUserID: couple.ownerUserID)
+            let prefersNorwegian = Locale.current.prefersNorwegianTopicCopy
+            topicPromptsByID = Dictionary(
+                topicsDoc.details.values.flatMap(\.questions).map {
+                    ($0.questionID, prefersNorwegian ? $0.promptNB : $0.promptEN)
+                },
+                uniquingKeysWith: { first, _ in first }
+            )
+        } else {
+            dailyQuestionsByID = [:]
+            topicPromptsByID = [:]
+        }
         for subject in subjects {
-            let summary = summaries.first { $0.subject == subject }
+            let summary = summariesBySubject[subject]
             guard
                 let title = await title(
                     for: subject, couple: couple, service: service,
-                    memories: memories, stories: stories)
+                    memoriesByID: memoriesByID, storiesByID: storiesByID,
+                    dailyQuestionsByID: dailyQuestionsByID, topicPromptsByID: topicPromptsByID)
             else { continue }
             let readThrough = summary.flatMap { $0.latestReadCursor(onThisPhone: marks[$0.threadID]) }
             let conversation = ChatConversationEntity(
@@ -111,34 +145,41 @@ enum SiriChats {
 
     private static func title(
         for subject: ThreadChatSubject, couple: SiriCouple,
-        service: any ThreadChatServicing, memories: [MemoryRecord], stories: [Story]
+        service: any ThreadChatServicing,
+        memoriesByID: [UUID: MemoryRecord],
+        storiesByID: [UUID: Story],
+        dailyQuestionsByID: [UUID: DailyChallengeQuestion],
+        topicPromptsByID: [UUID: String]
     ) async -> String? {
         switch subject {
         case .couple: return String(localized: .chatsCoupleChatTitle)
         case .memory(let id):
-            guard let memory = memories.first(where: { $0.snapshot.memoryID == id }) else { return nil }
+            guard let memory = memoriesByID[id] else { return nil }
             return memory.snapshot.title ?? String(localized: .siriMessagesConversation)
         case .story(let id):
-            guard let story = stories.first(where: { $0.id == id }) else { return nil }
+            guard let story = storiesByID[id] else { return nil }
             return story.caption ?? String(localized: .siriMessagesConversation)
         case .question:
-            return await questionTitle(subject.id, couple: couple, service: service)
+            return await questionTitle(
+                subject.id, couple: couple, service: service,
+                dailyQuestionsByID: dailyQuestionsByID, topicPromptsByID: topicPromptsByID)
         case .game(let game): return String(localized: game.kind.name)
         }
     }
 
-    private static func questionTitle(_ id: UUID, couple: SiriCouple, service: any ThreadChatServicing) async -> String
-    {
+    private static func questionTitle(
+        _ id: UUID,
+        couple: SiriCouple,
+        service: any ThreadChatServicing,
+        dailyQuestionsByID: [UUID: DailyChallengeQuestion],
+        topicPromptsByID: [UUID: String]
+    ) async -> String {
         let rounds = await service.cachedRounds(ownerUserID: couple.ownerUserID, questionID: id)
-        let current = FileDailyChallengeSnapshotCache().load(ownerUserID: couple.ownerUserID)?
-            .loadResult(currentUserID: couple.ownerUserID).snapshot.questions
-            .first { $0.questionID == id && $0.coupleID == couple.coupleID }
-        if let question = rounds?.rounds().last(where: { $0.coupleID == couple.coupleID }) ?? current {
+        if let question = rounds?.rounds().last(where: { $0.coupleID == couple.coupleID }) ?? dailyQuestionsByID[id] {
             return question.prompt
         }
-        let topics = await FileTopicsCache.shared.document(ownerUserID: couple.ownerUserID)
-        if let question = topics.details.values.flatMap(\.questions).first(where: { $0.questionID == id }) {
-            return Locale.current.prefersNorwegianTopicCopy ? question.promptNB : question.promptEN
+        if let prompt = topicPromptsByID[id] {
+            return prompt
         }
         return String(localized: .siriMessagesConversation)
     }

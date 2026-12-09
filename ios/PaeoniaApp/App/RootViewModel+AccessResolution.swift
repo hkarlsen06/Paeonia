@@ -100,25 +100,34 @@ extension RootViewModel {
         return SavedLaunchState(session: session, resolution: resolution, profilePhotos: photos)
     }
 
-    /// Reads the photos from this phone and decodes them for display. A photo that
-    /// was never downloaded or does not decode is left out, and its avatar loads it as usual.
+    /// Reads the photos from this phone and decodes them concurrently at avatar resolution. A photo
+    /// that was never downloaded or does not decode is left out, and its avatar loads it as usual.
     private func decodedSavedPhotos(_ mediaAssetIDs: [UUID]) async -> [UUID: UIImage] {
-        guard let savedProfilePhotos else {
+        guard let savedProfilePhotos, !mediaAssetIDs.isEmpty else {
             return [:]
         }
 
-        var photos: [UUID: UIImage] = [:]
-        for mediaAssetID in mediaAssetIDs {
-            guard let data = await savedProfilePhotos.profilePhotoData(for: mediaAssetID),
-                  let image = await MemoryImageDecoding.downsample(
-                      data, maxPixelSize: MemoryImageDecoding.uploadedPhotoMaxPixelSize
-                  )
-            else {
-                continue
+        return await withTaskGroup(of: (UUID, UIImage)?.self, returning: [UUID: UIImage].self) { group in
+            for mediaAssetID in mediaAssetIDs {
+                group.addTask {
+                    guard let data = await savedProfilePhotos.profilePhotoData(for: mediaAssetID),
+                          let image = await MemoryImageDecoding.downsample(
+                              data, maxPixelSize: ProfilePhotoLoader.avatarMaxPixelSize
+                          )
+                    else {
+                        return nil
+                    }
+                    return (mediaAssetID, image)
+                }
             }
-            photos[mediaAssetID] = image
+            var photos: [UUID: UIImage] = [:]
+            for await pair in group {
+                if let (id, image) = pair {
+                    photos[id] = image
+                }
+            }
+            return photos
         }
-        return photos
     }
 
     /// After `savedAccessGracePeriod`, shows a saved paired snapshot as the

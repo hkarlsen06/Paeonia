@@ -21,6 +21,9 @@ actor FileReactionsCache: ReactionsCaching {
     private static let schemaVersion = 2
 
     private let directoryURL: URL
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
+    private var cachedEnvelopes: [UUID: Envelope] = [:]
 
     init(directoryURL: URL = FileReactionsCache.defaultDirectoryURL()) {
         self.directoryURL = directoryURL
@@ -50,12 +53,15 @@ actor FileReactionsCache: ReactionsCaching {
             cursor: ReactionFeedCursor.later(stored?.cursor, page.nextCursor),
             rows: ReactionChange.applying(page.reactions, to: stored?.rows ?? [])
         )
-        guard let data = try? JSONEncoder().encode(updated) else { return }
+        guard updated != stored else { return }
+        cachedEnvelopes[ownerUserID] = updated
+        guard let data = try? encoder.encode(updated) else { return }
         try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         try? data.write(to: fileURL(for: ownerUserID), options: [.atomic])
     }
 
     func clearAll() {
+        cachedEnvelopes.removeAll()
         guard FileManager.default.fileExists(atPath: directoryURL.path) else { return }
         try? FileManager.default.removeItem(at: directoryURL)
     }
@@ -65,17 +71,21 @@ actor FileReactionsCache: ReactionsCaching {
     }
 
     private func envelope(ownerUserID: UUID) -> Envelope? {
+        if let cached = cachedEnvelopes[ownerUserID] {
+            return cached
+        }
         guard let data = try? Data(contentsOf: fileURL(for: ownerUserID)),
-              let decoded = try? JSONDecoder().decode(Envelope.self, from: data),
+              let decoded = try? decoder.decode(Envelope.self, from: data),
               decoded.schemaVersion == Self.schemaVersion,
               decoded.ownerUserID == ownerUserID
         else {
             return nil
         }
+        cachedEnvelopes[ownerUserID] = decoded
         return decoded
     }
 
-    private struct Envelope: Codable {
+    private struct Envelope: Codable, Equatable {
         let schemaVersion: Int
         let ownerUserID: UUID
         let coupleID: UUID

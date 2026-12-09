@@ -37,7 +37,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
     @Environment(\.launchContentRevealed) private var launchContentRevealed
     @Environment(LaunchMapFlight.self) private var launchMapFlight: LaunchMapFlight?
     @Environment(\.scenePhase) private var scenePhase
-    @State private var scrollOffset: CGFloat = 0
+    @State private var isAtTop = true
     @State var topBarHeight = Self.headerHeight
     @State var compass = PartnerCompass()
     @State private var flights = HeartFlights()
@@ -144,10 +144,10 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         .refreshable {
             await onRefresh()
         }
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            geometry.contentOffset.y + geometry.contentInsets.top
-        } action: { _, offset in
-            scrollOffset = offset
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top <= 1
+        } action: { _, atTop in
+            isAtTop = atTop
         }
         // When everything fits, there is nothing to scroll to, so the page stays still.
         .scrollBounceBehavior(.basedOnSize)
@@ -155,7 +155,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         // Without a map, the page reserves the header's space itself.
         .ignoresSafeArea(edges: .top)
         // Like a navigation bar: no glass at rest over the map, glass as soon as Home scrolls.
-        .scrollEdgeEffectHidden(scrollOffset <= 1, for: .top)
+        .scrollEdgeEffectHidden(isAtTop, for: .top)
         .safeAreaBar(edge: .top) {
             topBar(couple)
         }

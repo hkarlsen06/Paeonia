@@ -7,7 +7,7 @@ struct DrawAndGuessSpeedBonusLabel: View {
     let viewModel: DrawAndGuessViewModel
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { _ in
+        TimelineView(.explicit(tierChangeDates)) { _ in
             let tier = viewModel.speedBonusTier
             // The label keeps the last tier while it fades, so it never flashes "+0".
             Label {
@@ -27,6 +27,14 @@ struct DrawAndGuessSpeedBonusLabel: View {
         }
     }
 
+    private var tierChangeDates: [Date] {
+        guard case let .counting(startedAt) = viewModel.speedBonus else { return [] }
+        return [
+            startedAt.addingTimeInterval(DrawAndGuessSpeedBonus.fastWindow + 0.05),
+            startedAt.addingTimeInterval(DrawAndGuessSpeedBonus.window + 0.05),
+        ]
+    }
+
     private func spokenHint(tier: Int) -> LocalizedStringResource {
         tier >= DrawAndGuessSpeedBonus.fastPoints
             ? .gamesDrawAndGuessGuessSpeedBonusFastA11Y
@@ -40,9 +48,10 @@ struct DrawAndGuessSpeedBonusLabel: View {
 struct DrawAndGuessSpeedBonusLine: View {
     let viewModel: DrawAndGuessViewModel
     let width: CGFloat
+    @State private var isExpired = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 20, paused: !isCounting)) { _ in
+        TimelineView(.animation(minimumInterval: 1 / 20, paused: !isCounting || isExpired)) { _ in
             let isAvailable = viewModel.speedBonusIsAvailable
             let remaining = viewModel.speedBonusRemaining() ?? DrawAndGuessSpeedBonus.window
             let fraction = remaining / DrawAndGuessSpeedBonus.window
@@ -65,6 +74,17 @@ struct DrawAndGuessSpeedBonusLine: View {
         }
         .frame(height: 3)
         .accessibilityHidden(true)
+        .task(id: viewModel.speedBonus) {
+            isExpired = false
+            guard case let .counting(startedAt) = viewModel.speedBonus else { return }
+            let remaining = DrawAndGuessSpeedBonus.window + 0.1 - Date().timeIntervalSince(startedAt)
+            if remaining > 0 {
+                try? await Task.sleep(for: .seconds(remaining))
+            }
+            if !Task.isCancelled {
+                isExpired = true
+            }
+        }
     }
 
     private var isCounting: Bool {

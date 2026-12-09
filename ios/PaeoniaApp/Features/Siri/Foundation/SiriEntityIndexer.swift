@@ -1,5 +1,6 @@
 import AppIntents
 import CoreSpotlight
+import CryptoKit
 import Foundation
 import GeoToolbox
 import Intents
@@ -47,9 +48,14 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
     /// access, so later passes leave them alone.
     private var isEmptied = false
 
+    /// Persisted digest of the last successfully indexed entity set, so unchanged cold launches
+    /// skip deleting and re-indexing all 7 entity types over CoreSpotlight XPC.
+    private static let persistedDigestKey = "no.paeonia.siri.entityIndexDigest.v1"
+
     private nonisolated init() {}
 
-    /// Indexes what is on the phone now and follows later writes for the life of the app.
+    /// Indexes what is on the phone now (after a short launch grace so cold-start rendering runs
+    /// uncontested) and follows later writes for the life of the app.
     func start() {
         guard observation == nil else { return }
         let changes = LocalStoreChanges.changes(
@@ -57,6 +63,9 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
             .threadChat, .stories, .dailyChallenge, .topics
         )
         observation = Task { [weak self] in
+            // Let cold launch render its first frames before starting Spotlight scans.
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
             await self?.refresh()
             for await _ in changes {
                 self?.refreshAfterBurst()
@@ -107,7 +116,7 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
         let records = await SiriContent.memories(for: couple)
         let memories = records.map(MemoryAlbumEntity.init)
         let photos = MemoryPhotoEntity.all(in: records)
-        let chats = await SiriChats.snapshot(for: couple)
+        let chats = await SiriChats.snapshot(for: couple, preloadedMemories: records)
         let people = SiriChats.people(couple)
         let wanted = Indexed(
             people: Dictionary(uniqueKeysWithValues: people.map { ($0.id, $0.name) }),
@@ -118,6 +127,14 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
             memories: Dictionary(memories.map { ($0.id, Self.signature($0)) }, uniquingKeysWith: { first, _ in first }),
             photos: Dictionary(photos.map { ($0.id, Self.signature($0)) }, uniquingKeysWith: { first, _ in first })
         )
+        let wantedDigest = Self.digest(of: wanted)
+        if !force, indexed == nil,
+           UserDefaults.standard.string(forKey: Self.persistedDigestKey) == wantedDigest {
+            if generation == started {
+                indexed = wanted
+            }
+            return
+        }
         guard generation == started, force || wanted != indexed else { return }
         let previous = force ? nil : indexed
         indexed = nil
@@ -131,10 +148,33 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
             try await sync(photos, wanted.photos, previous?.photos, started)
             if generation == started {
                 indexed = wanted
+                UserDefaults.standard.set(wantedDigest, forKey: Self.persistedDigestKey)
             }
         } catch {
+            UserDefaults.standard.removeObject(forKey: Self.persistedDigestKey)
             // The next write or launch tries again with a full rewrite.
         }
+    }
+
+    private static func digest(of indexed: Indexed) -> String {
+        var hasher = SHA256()
+        func feed<Key: Hashable>(_ label: String, _ map: [Key: String]) {
+            hasher.update(data: Data(label.utf8))
+            for (key, value) in map.map({ (String(describing: $0.key), $0.value) }).sorted(by: { $0.0 < $1.0 }) {
+                hasher.update(data: Data(key.utf8))
+                hasher.update(data: Data([0]))
+                hasher.update(data: Data(value.utf8))
+                hasher.update(data: Data([1]))
+            }
+        }
+        feed("people", indexed.people)
+        feed("conversations", indexed.conversations)
+        feed("messages", indexed.messages)
+        feed("calendars", indexed.calendars)
+        feed("dates", indexed.dates)
+        feed("memories", indexed.memories)
+        feed("photos", indexed.photos)
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     private func emptyOnce() async {
@@ -153,6 +193,7 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
     private func removeAll() async throws {
         generation += 1
         indexed = nil
+        UserDefaults.standard.removeObject(forKey: Self.persistedDigestKey)
         try await index.deleteAllSearchableItems()
     }
 

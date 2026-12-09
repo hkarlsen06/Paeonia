@@ -20,8 +20,8 @@ extension DailyChallengeScreen {
     }
 
     @ViewBuilder
-    var waitingSection: some View {
-        let waitingRows = tabContent.waitingForYou
+    func waitingSection(_ content: QuestionsTabContent) -> some View {
+        let waitingRows = content.waitingForYou
         if !waitingRows.isEmpty {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
                 Text(.chatsWaitingForYou)
@@ -36,8 +36,8 @@ extension DailyChallengeScreen {
     }
 
     @ViewBuilder
-    var conversationSection: some View {
-        let recent = tabContent.recent
+    func conversationSection(_ content: QuestionsTabContent) -> some View {
+        let recent = content.recent
         if !recent.isEmpty {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
                 Text(.chatsRecentConversations)

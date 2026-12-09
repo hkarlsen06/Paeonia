@@ -93,6 +93,9 @@ extension RootViewModel {
         }
         // Idempotent. Also restarts feeds that a privacy purge stopped.
         await liveSync?.start(session: syncSession)
+        if syncSession.activeCoupleID != nil {
+            CallCenter.shared.startWatchingLiveCallsIfNeeded()
+        }
         guard epoch == sessionEpoch else {
             // The session ended while the feeds were starting. Stop them,
             // unless someone new is already signed in and owns them.

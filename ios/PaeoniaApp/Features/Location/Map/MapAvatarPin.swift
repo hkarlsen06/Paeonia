@@ -14,19 +14,26 @@ struct MapAvatarPin: View {
 
     static let avatarDiameter: CGFloat = 36
     private static let staleMarkerOpacity = 0.5
-    private static let refreshInterval: TimeInterval = 30
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: Self.refreshInterval)) { context in
-            PaeoniaDecoratedAvatar(
-                mediaAssetID: assetID,
-                name: name,
-                tint: tint,
-                size: Self.avatarDiameter,
-                decoration: decoration
-            )
-            .opacity(opacity(asOf: context.date))
+        if dimsWhenStale, !wasStaleAtLastRefresh {
+            let staleAt = capturedAt.addingTimeInterval(LocationDisplayRecency.staleAfter)
+            TimelineView(.explicit([staleAt])) { context in
+                avatar.opacity(opacity(asOf: context.date))
+            }
+        } else {
+            avatar.opacity(dimsWhenStale && wasStaleAtLastRefresh ? Self.staleMarkerOpacity : 1)
         }
+    }
+
+    private var avatar: some View {
+        PaeoniaDecoratedAvatar(
+            mediaAssetID: assetID,
+            name: name,
+            tint: tint,
+            size: Self.avatarDiameter,
+            decoration: decoration
+        )
     }
 
     private func opacity(asOf now: Date) -> Double {

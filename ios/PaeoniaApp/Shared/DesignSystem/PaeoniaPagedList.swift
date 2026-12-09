@@ -35,22 +35,38 @@ struct PaeoniaPageLimit {
 /// many equal columns of at least `minimumColumnWidth` as the width allows. Each row is as tall as
 /// its tallest cell, and cells sit at the top of their row.
 struct PaeoniaAdaptiveGrid: Layout {
+    struct Cache {
+        var width: CGFloat?
+        var subviewCount = 0
+        var rowHeights: [CGFloat] = []
+    }
+
     var minimumColumnWidth: CGFloat
     var columnSpacing: CGFloat
     var rowSpacing: CGFloat
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+    func makeCache(subviews: Subviews) -> Cache {
+        Cache()
+    }
+
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        cache.width = nil
+        cache.subviewCount = 0
+        cache.rowHeights.removeAll(keepingCapacity: true)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
         let width = proposal.width ?? minimumColumnWidth
-        let heights = rowHeights(width: width, subviews: subviews)
+        let heights = cachedRowHeights(width: width, subviews: subviews, cache: &cache)
         let spacing = rowSpacing * CGFloat(max(heights.count - 1, 0))
         return CGSize(width: width, height: heights.reduce(0, +) + spacing)
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         let columns = columnCount(width: bounds.width)
         let cellWidth = columnWidth(width: bounds.width, columns: columns)
         var y = bounds.minY
-        for (row, height) in rowHeights(width: bounds.width, subviews: subviews).enumerated() {
+        for (row, height) in cachedRowHeights(width: bounds.width, subviews: subviews, cache: &cache).enumerated() {
             for column in 0..<columns {
                 let index = row * columns + column
                 guard index < subviews.count else { break }
@@ -61,6 +77,17 @@ struct PaeoniaAdaptiveGrid: Layout {
             }
             y += height + rowSpacing
         }
+    }
+
+    private func cachedRowHeights(width: CGFloat, subviews: Subviews, cache: inout Cache) -> [CGFloat] {
+        if cache.width == width, cache.subviewCount == subviews.count {
+            return cache.rowHeights
+        }
+        let heights = rowHeights(width: width, subviews: subviews)
+        cache.width = width
+        cache.subviewCount = subviews.count
+        cache.rowHeights = heights
+        return heights
     }
 
     private func columnCount(width: CGFloat) -> Int {

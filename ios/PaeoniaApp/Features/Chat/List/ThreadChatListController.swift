@@ -107,7 +107,6 @@ final class ThreadChatListController: NSObject {
             olderLoadInProgress = false
             olderLoadWaitsForDrag = false
         }
-        tableView.relayoutHeadersFooters()
     }
 
     private func applyBottomInset() {
@@ -164,7 +163,6 @@ final class ThreadChatListController: NSObject {
                 tableView.setContentOffset(CGPoint(x: 0, y: offset), animated: false)
             }
         }
-        tableView.relayoutHeadersFooters()
     }
 
     // MARK: - Scrolling

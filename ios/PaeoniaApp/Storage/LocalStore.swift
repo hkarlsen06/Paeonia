@@ -70,13 +70,13 @@ nonisolated final class PaeoniaLocalStore: Sendable {
         LocalMemoryRecord.self
     ]
 
+    private static let cachedSchema = Schema(models)
+
     private static func schema() -> Schema {
-        Schema(models)
+        cachedSchema
     }
 
-    private static var defaultStoreURL: URL {
-        ModelConfiguration(schema: schema()).url
-    }
+    private static let defaultStoreURL: URL = ModelConfiguration(schema: cachedSchema).url
 
     private static func isReadable(at url: URL) -> Bool {
         let descriptor = open(url.path, O_RDONLY)

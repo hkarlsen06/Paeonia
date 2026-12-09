@@ -19,6 +19,22 @@ extension ThreadChatProjection {
         let readReceiptMessageID: UUID?
         let lastSentOwnMessage: ThreadChatMessage?
         let typingJoinsPrevious: Bool
+        let sortedGameResultTimes: [Date]
+
+        func hasGameResult(between lower: Date, and upper: Date) -> Bool {
+            guard !sortedGameResultTimes.isEmpty else { return false }
+            var lo = 0
+            var hi = sortedGameResultTimes.count
+            while lo < hi {
+                let mid = (lo + hi) >> 1
+                if sortedGameResultTimes[mid] < lower {
+                    lo = mid + 1
+                } else {
+                    hi = mid
+                }
+            }
+            return lo < sortedGameResultTimes.count && sortedGameResultTimes[lo] <= upper
+        }
     }
 
     /// A millisecond keeps the parts of a day in order without passing a real message.
@@ -44,21 +60,7 @@ extension ThreadChatProjection {
         )
         var placed = arranged(sections: sections, messages: messages)
         if !input.gameResults.isEmpty {
-            placed += input.gameResults.map { card in
-                placedRow(
-                    decoration(gameResultRowID(card.reference.id), .gameResult(card), at: card.reference.finishedAt),
-                    userName: userName(isCurrentUser: false, input: input), redrawKey: card)
-            }
-            let resultKeys = Dictionary(input.gameResults.map { (gameResultRowID($0.reference.id), $0.reference.key) },
-                uniquingKeysWith: { first, _ in first })
-            placed.sort {
-                let lhsKind = resultKeys[$0.row.id] == nil ? "message" : "result"
-                let rhsKind = resultKeys[$1.row.id] == nil ? "message" : "result"
-                let lhsKey = resultKeys[$0.row.id] ?? $0.row.message?.id.uuidString.lowercased() ?? $0.row.id
-                let rhsKey = resultKeys[$1.row.id] ?? $1.row.message?.id.uuidString.lowercased() ?? $1.row.id
-                return ($0.row.createdAt, lhsKind, lhsKey) < ($1.row.createdAt, rhsKind, rhsKey)
-            }
-            placed = foldingResultRuns(placed, input: input)
+            placed = mergeGameResults(into: placed, input: input)
         }
         if let header = input.header, header.gameSubject == nil {
             placed.insert(contentsOf: subjectRows(header, before: placed, input: input), at: 0)
@@ -67,6 +69,38 @@ extension ThreadChatProjection {
             placed.append(typingRow(after: placed, joinsPrevious: typingJoinsPrevious, input: input))
         }
         return projection(of: placed)
+    }
+
+    private struct SortEntry {
+        let placed: PlacedRow
+        let date: Date
+        let isResult: Bool
+        let tieKey: String
+    }
+
+    private static func mergeGameResults(into rows: [PlacedRow], input: Input) -> [PlacedRow] {
+        var placed = rows
+        placed += input.gameResults.map { card in
+            placedRow(
+                decoration(gameResultRowID(card.reference.id), .gameResult(card), at: card.reference.finishedAt),
+                userName: userName(isCurrentUser: false, input: input), redrawKey: card)
+        }
+        let resultKeys = Dictionary(input.gameResults.map { (gameResultRowID($0.reference.id), $0.reference.key) },
+            uniquingKeysWith: { first, _ in first })
+        var keyed = placed.map { item -> SortEntry in
+            if let resultKey = resultKeys[item.row.id] {
+                return SortEntry(placed: item, date: item.row.createdAt, isResult: true, tieKey: resultKey)
+            }
+            let tieKey = item.row.message?.id.uuidString.lowercased() ?? item.row.id
+            return SortEntry(placed: item, date: item.row.createdAt, isResult: false, tieKey: tieKey)
+        }
+        keyed.sort {
+            if $0.date != $1.date { return $0.date < $1.date }
+            // "message" < "result" -> false < true
+            if $0.isResult != $1.isResult { return !$0.isResult }
+            return $0.tieKey < $1.tieKey
+        }
+        return foldingResultRuns(keyed.map(\.placed), input: input)
     }
 
     private static func userName(isCurrentUser: Bool, input: Input) -> String {
@@ -229,7 +263,24 @@ extension ThreadChatProjection {
 
     /// The reactions on an item, in the same order every time.
     private static func sortedReactions(on item: ThreadChatItemID, input: Input) -> [EmojiReaction] {
-        (input.reactions[item] ?? []).sorted { $0.userID.uuidString < $1.userID.uuidString }
+        guard let reactions = input.reactions[item], reactions.count > 1 else {
+            return input.reactions[item] ?? []
+        }
+        return reactions.sorted { compareUUIDBytes($0.userID, $1.userID) }
+    }
+
+    /// Matches lexicographical `uuidString` order without allocating uppercase hex strings.
+    private static func compareUUIDBytes(_ lhs: UUID, _ rhs: UUID) -> Bool {
+        withUnsafeBytes(of: lhs.uuid) { lBytes in
+            withUnsafeBytes(of: rhs.uuid) { rBytes in
+                for index in 0..<16 {
+                    let lByte = lBytes[index]
+                    let rByte = rBytes[index]
+                    if lByte != rByte { return lByte < rByte }
+                }
+                return false
+            }
+        }
     }
 
     // MARK: - Messages
@@ -240,12 +291,14 @@ extension ThreadChatProjection {
         typingJoinsPrevious: Bool
     ) -> [PlacedRow] {
         let messagesByID = Dictionary(input.messages.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let sortedGameResultTimes = input.gameResults.map(\.reference.finishedAt).sorted()
         let context = MessageRowContext(
             input: input,
             messagesByID: messagesByID,
             readReceiptMessageID: readReceiptMessageID(input: input, messagesByID: messagesByID),
             lastSentOwnMessage: lastSentOwnMessage,
-            typingJoinsPrevious: typingJoinsPrevious
+            typingJoinsPrevious: typingJoinsPrevious,
+            sortedGameResultTimes: sortedGameResultTimes
         )
         return input.messages.enumerated().map { messageRow($1, at: $0, context: context) }
     }
@@ -298,9 +351,7 @@ extension ThreadChatProjection {
             guard let candidate else { return nil }
             let lower = min(candidate.createdAt, message.createdAt)
             let upper = max(candidate.createdAt, message.createdAt)
-            return context.input.gameResults.contains {
-                $0.reference.finishedAt >= lower && $0.reference.finishedAt <= upper
-            } ? nil : candidate
+            return context.hasGameResult(between: lower, and: upper) ? nil : candidate
         }
         let groupContext = ThreadChatGrouping.context(
             for: message,

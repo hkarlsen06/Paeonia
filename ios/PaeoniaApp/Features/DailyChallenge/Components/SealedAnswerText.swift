@@ -13,20 +13,27 @@ struct SealedAnswerText: View {
     private static let placeholder = "\u{FFFC}"
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var isAppeared = false
+    @State private var isInScrollViewport = true
 
     var body: some View {
         if preview.isSealed {
+            let text = sealedText
+            let isAnimating = !reduceMotion && scenePhase == .active && isAppeared && isInScrollViewport
             Group {
                 if reduceMotion {
-                    sealedText.textRenderer(SealedGlyphRenderer(seed: 0))
+                    text.textRenderer(SealedGlyphRenderer(seed: 0))
                 } else {
-                    TimelineView(.periodic(from: .now, by: 1 / Self.rate)) { timeline in
-                        sealedText.textRenderer(
-                            SealedGlyphRenderer(seed: Int(timeline.date.timeIntervalSinceReferenceDate * Self.rate))
-                        )
+                    TimelineView(.animation(minimumInterval: 1 / Self.rate, paused: !isAnimating)) { timeline in
+                        let seed = isAnimating ? Int(timeline.date.timeIntervalSinceReferenceDate * Self.rate) : 0
+                        text.textRenderer(SealedGlyphRenderer(seed: seed))
                     }
                 }
             }
+            .onAppear { isAppeared = true }
+            .onDisappear { isAppeared = false }
+            .onScrollVisibilityChange(threshold: 0.01) { isInScrollViewport = $0 }
             // The real words sit in the layout, so VoiceOver must hear something else.
             .accessibilityLabel(Text(.dailyChallengeRowNewPartnerAnswer(preview.sender)))
         } else {

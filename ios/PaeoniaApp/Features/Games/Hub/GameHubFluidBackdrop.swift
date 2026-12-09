@@ -11,21 +11,32 @@ struct GameHubFluidBackdrop: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.callScreenCoversApp) private var callScreenCoversApp
+    @State private var isAppeared = false
+    @State private var isInScrollViewport = true
 
     var body: some View {
-        let isMoving = !reduceMotion && scenePhase == .active && !callScreenCoversApp
+        let isMoving = !reduceMotion
+            && scenePhase == .active
+            && !callScreenCoversApp
+            && isAppeared
+            && isInScrollViewport
+        let meshColors = Self.colors(palette).map(Color.init)
+        let phase = phase
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isMoving)) { context in
             let time = isMoving ? context.date.timeIntervalSinceReferenceDate : 0
             ZStack {
                 MeshGradient(
                     width: 3, height: 3,
                     points: Self.points(at: time, phase: phase),
-                    colors: Self.colors(palette).map(Color.init)
+                    colors: meshColors
                 )
                 .id(palette)
                 .transition(.opacity)
             }
         }
+        .onAppear { isAppeared = true }
+        .onDisappear { isAppeared = false }
+        .onScrollVisibilityChange(threshold: 0.01) { isInScrollViewport = $0 }
         .animation(PaeoniaMotion.standardCurve(duration: 0.8), value: palette)
         .accessibilityHidden(true)
     }

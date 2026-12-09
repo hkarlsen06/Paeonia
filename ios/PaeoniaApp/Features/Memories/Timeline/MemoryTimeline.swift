@@ -87,6 +87,12 @@ nonisolated enum MemoryTimeline {
         return lhs.snapshot.memoryID.uuidString > rhs.snapshot.memoryID.uuidString
     }
 
+    private static let gregorianUTC: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        return calendar
+    }()
+
     /// Parses a `yyyy-MM-dd` couple-local date into midnight UTC, for display with the
     /// UTC `MemoryDateStyle` formats. Returns nil for a malformed string so the caller
     /// can fall back to the memory's `createdAt`.
@@ -99,8 +105,14 @@ nonisolated enum MemoryTimeline {
     /// person whose phone uses the Buddhist or Islamic calendar must not save year 2569
     /// or 1448.
     static func localDateString(for date: Date, timeZone: TimeZone = .current) -> String {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        let calendar: Calendar
+        if timeZone == .gmt {
+            calendar = gregorianUTC
+        } else {
+            var tzCalendar = gregorianUTC
+            tzCalendar.timeZone = timeZone
+            calendar = tzCalendar
+        }
         let components = calendar.dateComponents([.year, .month, .day], from: date)
         return String(
             format: "%04d-%02d-%02d",
@@ -128,8 +140,14 @@ nonisolated enum MemoryTimeline {
             let day = Int(parts[2])
         else { return nil }
 
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = timeZone
+        let calendar: Calendar
+        if timeZone == .gmt {
+            calendar = gregorianUTC
+        } else {
+            var tzCalendar = gregorianUTC
+            tzCalendar.timeZone = timeZone
+            calendar = tzCalendar
+        }
         return calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))
     }
 }

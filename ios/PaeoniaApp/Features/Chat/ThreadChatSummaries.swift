@@ -39,8 +39,13 @@ final class ThreadChatSummaries {
         let cached = await service.cachedThreadSummaries(ownerUserID: ownerUserID)
         let marks = await service.chatReadMarks(ownerUserID: ownerUserID)
         guard currentUserID == ownerUserID else { return }
-        summaries = Dictionary(cached.map { ($0.subject, $0) }, uniquingKeysWith: { _, latest in latest })
-        readMarks = marks
+        let nextSummaries = Dictionary(cached.map { ($0.subject, $0) }, uniquingKeysWith: { _, latest in latest })
+        if nextSummaries != summaries {
+            summaries = nextSummaries
+        }
+        if marks != readMarks {
+            readMarks = marks
+        }
     }
 
     /// The chat about `subject` once someone has written in it.

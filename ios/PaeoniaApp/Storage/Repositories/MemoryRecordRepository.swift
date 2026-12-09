@@ -46,21 +46,20 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
         ownerUserID: UUID,
         mergePolicy: MemoryRemoteMergePolicy = .preserveLocalChanges
     ) async throws {
-        try await evictPhotos(ownerUserID: ownerUserID) { context in
-            try self.apply(rows, ownerUserID: ownerUserID, mergePolicy: mergePolicy, in: context)
-        }
+        guard !rows.isEmpty else { return }
         let context = ModelContext(container)
-        _ = try apply(rows, ownerUserID: ownerUserID, mergePolicy: mergePolicy, in: context)
+        context.autosaveEnabled = false
+        let candidates = try apply(rows, ownerUserID: ownerUserID, mergePolicy: mergePolicy, in: context)
+        try await evictUnshown(candidates, ownerUserID: ownerUserID, in: context)
         try context.save()
         LocalStoreChanges.post(.memories, ownerUserID: ownerUserID)
     }
 
     func saveLocal(_ record: MemoryRecord) async throws {
-        try await evictPhotos(ownerUserID: record.snapshot.ownerUserID) { context in
-            try self.apply(record, in: context)
-        }
         let context = ModelContext(container)
-        _ = try apply(record, in: context)
+        context.autosaveEnabled = false
+        let candidates = try apply(record, in: context)
+        try await evictUnshown(candidates, ownerUserID: record.snapshot.ownerUserID, in: context)
         try context.save()
         LocalStoreChanges.post(.memories, ownerUserID: record.snapshot.ownerUserID)
     }
@@ -163,18 +162,15 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
     }
 
     /// A delete by either partner reaches this phone as a changed memory. The photos the
-    /// change stops showing leave the photo cache before the change is saved, so if the app
-    /// ends in between, the change arrives again and evicts them again. `change` runs in a
-    /// context that is never saved. A photo another memory still shows stays.
-    private func evictPhotos(
+    /// change stops showing leave the photo cache before `context.save()`, so if the app ends in
+    /// between, the change arrives again and evicts them again. A photo another memory still shows
+    /// stays. Applying once in an unsaved `ModelContext` avoids running `apply` and encoding JSON twice.
+    private func evictUnshown(
+        _ candidates: Set<UUID>,
         ownerUserID: UUID,
-        unshownBy change: (ModelContext) throws -> Set<UUID>
+        in context: ModelContext
     ) async throws {
-        guard let mediaCache else { return }
-        let context = ModelContext(container)
-        context.autosaveEnabled = false
-        let candidates = try change(context)
-        guard !candidates.isEmpty else { return }
+        guard let mediaCache, !candidates.isEmpty else { return }
         let stillShown = try records(ownerUserID: ownerUserID, in: context)
             .reduce(into: Set<UUID>()) { $0.formUnion($1.snapshot.shownMediaAssetIDs) }
         let unshown = candidates.subtracting(stillShown)
@@ -184,17 +180,12 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
     }
 
     func remove(ownerUserID: UUID, memoryID: UUID) async throws {
-        try await evictPhotos(ownerUserID: ownerUserID) { context in
-            guard let localRecord = try self.fetch(ownerUserID: ownerUserID, memoryID: memoryID, in: context) else {
-                return []
-            }
-            let shown = try self.record(from: localRecord).snapshot.shownMediaAssetIDs
-            context.delete(localRecord)
-            return shown
-        }
         let context = ModelContext(container)
+        context.autosaveEnabled = false
         guard let localRecord = try fetch(ownerUserID: ownerUserID, memoryID: memoryID, in: context) else { return }
+        let shown = try record(from: localRecord).snapshot.shownMediaAssetIDs
         context.delete(localRecord)
+        try await evictUnshown(shown, ownerUserID: ownerUserID, in: context)
         try context.save()
         LocalStoreChanges.post(.memories, ownerUserID: ownerUserID)
     }

@@ -45,6 +45,19 @@ nonisolated enum ImageCompressor {
     private static let minimumDimension: CGFloat = 512
 
     static func compress(_ imageData: Data, quality: CGFloat = defaultQuality) -> CompressedImage? {
+        // Downsample straight through ImageIO so a 48 MP HEIC/JPEG never allocates a ~192 MB
+        // full-resolution RGBA bitmap before shrinking to `maxDimension`.
+        if let source = CGImageSourceCreateWithData(imageData as CFData, nil) {
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceThumbnailMaxPixelSize: Int(maxDimension),
+            ]
+            if let thumbnail = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+                return compress(UIImage(cgImage: thumbnail), quality: quality)
+            }
+        }
         guard let image = UIImage(data: imageData) else {
             return nil
         }
@@ -163,7 +176,7 @@ nonisolated enum ImageCompressor {
 
         let format = UIGraphicsImageRendererFormat.default()
         format.scale = 1
-        format.opaque = false
+        format.opaque = true
 
         let renderer = UIGraphicsImageRenderer(size: newSize, format: format)
         return renderer.image { _ in

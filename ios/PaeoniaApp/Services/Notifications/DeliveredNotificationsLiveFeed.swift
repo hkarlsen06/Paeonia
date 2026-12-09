@@ -17,9 +17,7 @@ nonisolated struct DeliveredNotificationReference: Equatable, Sendable {
         identifier = notification.request.identifier
         let info = notification.request.content.userInfo
         notificationID = (info["notification_id"] as? String).flatMap(UUID.init(uuidString:))?.uuidString.lowercased()
-        expiresAt = (info["notification_expires_at"] as? String).flatMap {
-            try? Date($0, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true))
-        }
+        expiresAt = (info["notification_expires_at"] as? String).flatMap(PaeoniaConvexClient.parseISO8601)
     }
 }
 
@@ -62,7 +60,7 @@ nonisolated struct DeliveredNotificationsLiveFeed: LiveFeed {
                             "notificationState:get_obsolete_notifications",
                             args: [
                                 "p_notification_ids": batch.map { $0 as ConvexEncodable? },
-                                "p_now": instant.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+                                "p_now": PaeoniaConvexClient.formatISO8601(instant)
                             ],
                             as: [String].self
                         )
@@ -87,6 +85,7 @@ extension DeliveredNotifications {
     static func remove(
         _ references: [DeliveredNotificationReference], from center: any DeliveredNotificationCenter
     ) async {
+        guard !references.isEmpty else { return }
         // A new alert may have replaced one under the same collapse identifier during the server check.
         let current = await center.notifications()
         let identifiers = current.filter(references.contains).map(\.identifier)

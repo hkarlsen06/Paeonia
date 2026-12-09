@@ -50,12 +50,17 @@ final class ReactionStore {
         reloadGeneration &+= 1
         let generation = reloadGeneration
         guard let ownerUserID = participants.currentUserID else {
-            saved = [:]
+            if !saved.isEmpty {
+                saved = [:]
+            }
             return
         }
         let rows = await cache.rows(ownerUserID: ownerUserID)
         guard generation == reloadGeneration, participants.currentUserID == ownerUserID else { return }
-        saved = Dictionary(grouping: rows, by: \.target).mapValues { $0.map(\.reaction) }
+        let nextSaved = Dictionary(grouping: rows, by: \.target).mapValues { $0.map(\.reaction) }
+        if nextSaved != saved {
+            saved = nextSaved
+        }
         editor.settle(userID: ownerUserID) { [saved] target in saved[target] ?? [] }
     }
 

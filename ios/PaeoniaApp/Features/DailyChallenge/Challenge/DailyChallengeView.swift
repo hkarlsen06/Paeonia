@@ -64,9 +64,11 @@ struct DailyChallengeScreen: View {
     }
 
     var body: some View {
+        let content = tabContent
+        let isCalm = isCalm(content)
         ScrollViewReader { proxy in
             ScrollView {
-                screenContent
+                screenContent(content, isCalm: isCalm)
                 // Today's card turns into its row behind the answer flow, which closes into
                 // the row, so the swap must be done before the flow starts closing. A new
                 // day's card still fades in.
@@ -74,14 +76,17 @@ struct DailyChallengeScreen: View {
                     if isDayComplete { $0.animation = nil }
                 }
                 // Sections and rows fade in and out, and the rest glides to its new place.
-                .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: sectionLayout)
+                .animation(
+                    reduceMotion ? nil : PaeoniaMotion.stateChange,
+                    value: sectionLayout(content, isCalm: isCalm)
+                )
                 .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space16)
                 // The same gap above the tab bar as between the sections.
                 .padding(.bottom, PaeoniaSpacing.sectionSpacing)
                 .paeoniaReadableWidth(alignment: .leading)
             }
-            .onScrollNearEnd { recentLimit.showMore(of: tabContent.recent.count) }
+            .onScrollNearEnd { recentLimit.showMore(of: content.recent.count) }
             .refreshable { await refresh() }
             .task(id: focusedQuestionIDs.wrappedValue) {
                 await focusQuestionIfNeeded(proxy)
@@ -151,15 +156,15 @@ struct DailyChallengeScreen: View {
         }
     }
 
-    private var screenContent: some View {
+    private func screenContent(_ content: QuestionsTabContent, isCalm: Bool) -> some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
             coupleChatCard
-            waitingSection
+            waitingSection(content)
             todaySlot
-            topicsEntry
-            topicsShelf
+            topicsEntry(isCalm: isCalm)
+            topicsShelf(isCalm: isCalm)
             activeGameChats
-            conversationSection
+            conversationSection(content)
             historyStatus
         }
     }
@@ -378,12 +383,12 @@ extension DailyChallengeScreen {
 
     /// Everything that adds, removes or moves a section or a row, such as the hero
     /// giving way to today's row. The screen animates on it as a whole.
-    var sectionLayout: ChatsSectionLayout {
+    func sectionLayout(_ content: QuestionsTabContent, isCalm: Bool) -> ChatsSectionLayout {
         ChatsSectionLayout(
             isDayComplete: isDayComplete,
             isCalm: isCalm,
-            waiting: tabContent.waitingForYou.map(\.id),
-            recent: tabContent.recent.map(\.id),
+            waiting: content.waitingForYou.map(\.id),
+            recent: content.recent.map(\.id),
             quietGames: quietGameKinds,
             history: historyViewModel.map { ChatsSectionLayout.HistoryStatus($0.state) }
         )
@@ -392,14 +397,14 @@ extension DailyChallengeScreen {
     /// Nothing in the list or the topics waits for this person. Today's question is left
     /// out: it has the big card, and answering it happens on screen, so the Topics card
     /// would turn into the grid in front of the person.
-    private var isCalm: Bool {
-        tabContent.waitingForYou.isEmpty && topicsCard?.hook == nil
+    private func isCalm(_ content: QuestionsTabContent) -> Bool {
+        content.waitingForYou.isEmpty && topicsCard?.hook == nil
             && !(topicsCard?.shelfTopics.isEmpty ?? true)
     }
 
     /// Topics remain reachable above the full conversation history, below unanswered questions.
     @ViewBuilder
-    var topicsEntry: some View {
+    func topicsEntry(isCalm: Bool) -> some View {
         if let topicsCard, topicsCard.isShown, !isCalm {
             TopicsCard(
                 topics: topicsCard.topics,
@@ -414,7 +419,7 @@ extension DailyChallengeScreen {
 
     /// Every topic below the daily prompt while the tab is calm.
     @ViewBuilder
-    var topicsShelf: some View {
+    func topicsShelf(isCalm: Bool) -> some View {
         if let topicsCard, topicsCard.isShown, isCalm {
             TopicsShelfSection(content: topicsCard)
                 .transition(.opacity)

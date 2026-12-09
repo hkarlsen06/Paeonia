@@ -41,44 +41,92 @@ nonisolated enum LiveJSON: Decodable, Sendable, Equatable {
         let single = try decoder.singleValueContainer()
         if single.decodeNil() {
             self = .null
-        } else if let value = try? single.decode(Bool.self) {
-            self = .bool(value)
         } else if let value = try? single.decode(String.self) {
             self = .string(value)
+        } else if let value = try? single.decode(Bool.self) {
+            self = .bool(value)
         } else {
             self = .number(try single.decode(Double.self))
         }
     }
 
     /// JSON text where every whole number is written without a fraction
-    /// (`5`, not `5.0`), so `Int` DTO fields always decode. Other numbers keep
-    /// their fraction.
+    /// (`5`, not `5.0`), so `Int` DTO fields always decode. Serializes directly to UTF-8 bytes
+    /// without Foundation dictionary/array bridging or `JSONSerialization`.
     func normalizedData() throws -> Data {
-        try JSONSerialization.data(withJSONObject: foundationValue, options: [.fragmentsAllowed])
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(256)
+        try writeJSON(into: &bytes)
+        return Data(bytes)
     }
 
-    private var foundationValue: Any {
+    private func writeJSON(into bytes: inout [UInt8]) throws {
         switch self {
         case .null:
-            NSNull()
+            bytes.append(contentsOf: [110, 117, 108, 108]) // "null"
         case let .bool(value):
-            value
+            if value {
+                bytes.append(contentsOf: [116, 114, 117, 101]) // "true"
+            } else {
+                bytes.append(contentsOf: [102, 97, 108, 115, 101]) // "false"
+            }
         case let .integer(value):
-            value
+            bytes.append(contentsOf: String(value).utf8)
         case let .number(value):
+            guard value.isFinite else {
+                throw EncodingError.invalidValue(
+                    value,
+                    EncodingError.Context(codingPath: [], debugDescription: "Non-finite number in LiveJSON")
+                )
+            }
             // 2^53 is the largest range where every integer is exact in a Double.
             if value.rounded() == value, abs(value) < 9_007_199_254_740_992 {
-                Int64(value)
+                bytes.append(contentsOf: String(Int64(value)).utf8)
             } else {
-                value
+                bytes.append(contentsOf: String(value).utf8)
             }
         case let .string(value):
-            value
+            Self.writeEscapedString(value, into: &bytes)
         case let .array(items):
-            items.map(\.foundationValue)
+            bytes.append(91) // '['
+            for (index, item) in items.enumerated() {
+                if index > 0 { bytes.append(44) } // ','
+                try item.writeJSON(into: &bytes)
+            }
+            bytes.append(93) // ']'
         case let .object(object):
-            object.mapValues(\.foundationValue)
+            bytes.append(123) // '{'
+            var first = true
+            for (key, value) in object {
+                if !first { bytes.append(44) } // ','
+                first = false
+                Self.writeEscapedString(key, into: &bytes)
+                bytes.append(58) // ':'
+                try value.writeJSON(into: &bytes)
+            }
+            bytes.append(125) // '}'
         }
+    }
+
+    private static func writeEscapedString(_ string: String, into bytes: inout [UInt8]) {
+        bytes.append(34) // '"'
+        for byte in string.utf8 {
+            switch byte {
+            case 34: bytes.append(contentsOf: [92, 34]) // \"
+            case 92: bytes.append(contentsOf: [92, 92]) // \\
+            case 8: bytes.append(contentsOf: [92, 98]) // \b
+            case 12: bytes.append(contentsOf: [92, 102]) // \f
+            case 10: bytes.append(contentsOf: [92, 110]) // \n
+            case 13: bytes.append(contentsOf: [92, 114]) // \r
+            case 9: bytes.append(contentsOf: [92, 116]) // \t
+            case 0..<32:
+                let hex: [UInt8] = [48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 97, 98, 99, 100, 101, 102]
+                bytes.append(contentsOf: [92, 117, 48, 48, hex[Int(byte >> 4)], hex[Int(byte & 0xF)]])
+            default:
+                bytes.append(byte)
+            }
+        }
+        bytes.append(34) // '"'
     }
 
     private struct AnyKey: CodingKey {
@@ -96,15 +144,15 @@ nonisolated enum LiveJSON: Decodable, Sendable, Equatable {
 
     /// Convex wraps int64 and special doubles in single-key tagged objects.
     private static func taggedNumber(in keyed: KeyedDecodingContainer<AnyKey>) -> LiveJSON? {
-        guard keyed.allKeys.count == 1, let key = keyed.allKeys.first,
-              let encoded = try? keyed.decode(String.self, forKey: key)
-        else {
+        guard keyed.allKeys.count == 1, let key = keyed.allKeys.first else {
             return nil
         }
         switch key.stringValue {
         case "$integer":
+            guard let encoded = try? keyed.decode(String.self, forKey: key) else { return nil }
             return int64(from: encoded).map { .integer($0) }
         case "$float":
+            guard let encoded = try? keyed.decode(String.self, forKey: key) else { return nil }
             return double(from: encoded).map { .number($0) }
         default:
             return nil

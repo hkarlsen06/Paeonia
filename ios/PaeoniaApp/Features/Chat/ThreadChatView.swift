@@ -57,7 +57,6 @@ struct ThreadChatView: View {
     /// The list's latest scroll. A new request scrolls once, even to the same target.
     @State private var scrollRequest: ThreadChatScrollRequest?
     @State var menu = ThreadChatMenuPresenter()
-    @State private var draftText = ""
     @State private var isAwayFromNewest = false
     @State private var didApplyOpeningScroll = false
     /// The page opened before the server's list of days arrived, so it scrolls once more
@@ -259,27 +258,18 @@ struct ThreadChatView: View {
     }
 
     private var composer: some View {
-        ThreadChatComposer(
-            text: $draftText,
+        ThreadChatComposerHost(
+            viewModel: viewModel,
             replyPreview: replyPreview,
-            editingMessage: viewModel.editTarget,
-            focusRequest: viewModel.composerFocusRequest,
-            onCancelReply: viewModel.cancelReply,
-            onCancelEdit: viewModel.cancelEdit,
-            onSaveEdit: { await viewModel.saveEdit($0) },
             onSendText: { await showingNewest(after: viewModel.send($0)) },
             onSendAttachments: { await showingNewest(after: viewModel.send($0, attachments: $1)) },
             onSendVoice: {
                 await showingNewest(after: viewModel.sendVoice(fileURL: $0, durationMs: $1, transcript: $2))
             },
-            beginVoiceDraft: { viewModel.beginVoiceDraftEditing() },
-            beginAttachmentDraft: { viewModel.beginAttachmentDraftEditing() },
-            onTextChanged: viewModel.draftChanged,
             onOpenViewOnceCamera: viewModel.canSendViewOnce
                 // The composer slides in from the right by itself (`StoryComposerView`).
                 ? { withoutCoverSlide { isShowingViewOnceCamera = true } } : nil
         )
-        .chatDraftFromSiri(viewModel: viewModel, text: $draftText)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
     }
 
@@ -292,6 +282,8 @@ struct ThreadChatView: View {
 
     private func messageRow(_ row: ThreadChatRow) -> some View {
         let reactable = reactableItem(row)
+        let tracksReadVisibility = (row.message != nil && row.message?.id == viewModel.newestDeliveredMessage?.id)
+            || (row.answer != nil && !row.isCurrentUser)
         return ThreadChatMessageRow(
             row: row,
             participants: viewModel.participants,
@@ -321,7 +313,7 @@ struct ThreadChatView: View {
         .environment(\.avatarStyling, avatarStyling)
         .environment(\.dailyRevealMorph, morphRowIDs.contains(row.id) ? revealMorph : nil)
         .environment(\.dailyRevealHold, row.id == revealingRowID ? revealMorph?.morph : nil)
-        .modifier(ThreadChatReadVisibility(viewport: readViewport) { visible in
+        .modifier(ThreadChatReadVisibility(isEnabled: tracksReadVisibility, viewport: readViewport) { visible in
             if let message = row.message, message.id == viewModel.newestDeliveredMessage?.id {
                 viewModel.setNewestMessageVisible(visible)
             }
@@ -593,5 +585,38 @@ extension ThreadChatView {
         withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) {
             timestampReveal.offset = 0
         }
+    }
+}
+
+/// Owns `draftText` so typing a keystroke does not invalidate `ThreadChatView.body` or re-diff
+/// the message list.
+private struct ThreadChatComposerHost: View {
+    let viewModel: ThreadChatViewModel
+    let replyPreview: ThreadChatReplyPreview?
+    let onSendText: (String) async -> Bool
+    let onSendAttachments: (String, [ThreadChatAttachment]) async -> Bool
+    let onSendVoice: (URL, Int, String?) async -> Bool
+    let onOpenViewOnceCamera: (() -> Void)?
+
+    @State private var draftText = ""
+
+    var body: some View {
+        ThreadChatComposer(
+            text: $draftText,
+            replyPreview: replyPreview,
+            editingMessage: viewModel.editTarget,
+            focusRequest: viewModel.composerFocusRequest,
+            onCancelReply: viewModel.cancelReply,
+            onCancelEdit: viewModel.cancelEdit,
+            onSaveEdit: { await viewModel.saveEdit($0) },
+            onSendText: onSendText,
+            onSendAttachments: onSendAttachments,
+            onSendVoice: onSendVoice,
+            beginVoiceDraft: { viewModel.beginVoiceDraftEditing() },
+            beginAttachmentDraft: { viewModel.beginAttachmentDraftEditing() },
+            onTextChanged: viewModel.draftChanged,
+            onOpenViewOnceCamera: onOpenViewOnceCamera
+        )
+        .chatDraftFromSiri(viewModel: viewModel, text: $draftText)
     }
 }

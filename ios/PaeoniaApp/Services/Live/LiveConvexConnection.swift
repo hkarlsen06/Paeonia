@@ -50,7 +50,7 @@ final class LiveConvexConnection {
     /// milliseconds apart, and `.values` asks for one state at a time, so the
     /// subject dropped the later state and every live query ended at once.
     @ObservationIgnored private var observers: [AnyCancellable] = []
-    @ObservationIgnored private var isLoggingIn = false
+    @ObservationIgnored private var activeLoginTask: Task<Void, Never>?
     // Shared by every waiting feed, so seven subscriptions make one login attempt per delay.
     @ObservationIgnored private var loginBackoff = LiveLoginBackoff()
     @ObservationIgnored private var nextLoginAttemptAt: ContinuousClock.Instant?
@@ -79,20 +79,30 @@ final class LiveConvexConnection {
             // The provider logs in on Clerk session changes. This covers a cold
             // launch where a stored session exists and no change event follows,
             // and a socket still logged in as the previous account.
+            if let inFlight = activeLoginTask {
+                // Coalesce concurrent feed startups onto the single in-flight login instead of
+                // making 17 waiting feeds sleep 500 ms.
+                await inFlight.value
+                continue
+            }
             let loginAllowed = nextLoginAttemptAt.map { ContinuousClock.now >= $0 } ?? true
-            if !isLoggingIn, loginAllowed, accountID != nil, Clerk.shared.isLoaded {
-                isLoggingIn = true
-                let result = await client.loginFromCache()
-                isLoggingIn = false
-                if case .failure = result {
-                    // Offline or the token service is down. Wait instead of retrying at once.
-                    nextLoginAttemptAt = ContinuousClock.now + loginBackoff.nextDelay()
-                } else {
-                    loginBackoff.reset()
-                    nextLoginAttemptAt = nil
-                    authenticatedAccountID = accountID
-                    isAuthenticated = true
+            if loginAllowed, accountID != nil, Clerk.shared.isLoaded {
+                let task = Task { [weak self] in
+                    let result = await client.loginFromCache()
+                    guard let self else { return }
+                    if case .failure = result {
+                        // Offline or the token service is down. Wait instead of retrying at once.
+                        self.nextLoginAttemptAt = ContinuousClock.now + self.loginBackoff.nextDelay()
+                    } else {
+                        self.loginBackoff.reset()
+                        self.nextLoginAttemptAt = nil
+                        self.authenticatedAccountID = accountID
+                        self.isAuthenticated = true
+                    }
+                    self.activeLoginTask = nil
                 }
+                activeLoginTask = task
+                await task.value
                 continue
             }
             try? await Task.sleep(for: Self.wait(untilNextLoginAt: nextLoginAttemptAt, now: .now))

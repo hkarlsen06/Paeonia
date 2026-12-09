@@ -130,9 +130,8 @@ final class MemoriesViewModel {
         guard currentUserID != nil else { return }
 
         await load()
-        // Show what's on the device first, then send any queued writes. The live
-        // feed brings in the partner's changes and `observeStoreChanges` reloads.
-        syncInBackground()
+        // Initial launch sync already flushes queued writes once deferred startup runs; real user
+        // edits call `syncInBackground()` directly so configuring this tab never bypasses launch deferral.
     }
 
     /// Updates context that does not change what's loaded (the active couple id used

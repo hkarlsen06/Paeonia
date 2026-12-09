@@ -30,6 +30,9 @@ actor FileStoriesCache: StoriesCaching {
 
     private let directoryURL: URL
     private let mediaCache: (any MediaCacheEvicting)?
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
+    private var cachedSnapshots: [UUID: StoriesSnapshot] = [:]
     private(set) var purgeGeneration = 0
 
     init(
@@ -47,27 +50,34 @@ actor FileStoriesCache: StoriesCaching {
     }
 
     func snapshot(ownerUserID: UUID) -> StoriesSnapshot {
+        if let cached = cachedSnapshots[ownerUserID] {
+            return cached
+        }
         guard let data = try? Data(contentsOf: fileURL(for: ownerUserID)),
-              let envelope = try? JSONDecoder().decode(Envelope.self, from: data),
+              let envelope = try? decoder.decode(Envelope.self, from: data),
               envelope.schemaVersion == Self.schemaVersion,
               envelope.ownerUserID == ownerUserID
         else {
             return StoriesSnapshot()
         }
+        cachedSnapshots[ownerUserID] = envelope.snapshot
         return envelope.snapshot
     }
 
     func save(_ snapshot: StoriesSnapshot, ownerUserID: UUID) async {
         let generation = purgeGeneration
-        await evictPhotos(shownIn: self.snapshot(ownerUserID: ownerUserID), notIn: snapshot)
+        let current = self.snapshot(ownerUserID: ownerUserID)
+        guard snapshot != current else { return }
+        await evictPhotos(shownIn: current, notIn: snapshot)
         // A purge that ran during the eviction must not get the couple's stories back.
         guard generation == purgeGeneration else { return }
         write(snapshot, ownerUserID: ownerUserID)
     }
 
     private func write(_ snapshot: StoriesSnapshot, ownerUserID: UUID) {
+        cachedSnapshots[ownerUserID] = snapshot
         let envelope = Envelope(schemaVersion: Self.schemaVersion, ownerUserID: ownerUserID, snapshot: snapshot)
-        guard let data = try? JSONEncoder().encode(envelope) else { return }
+        guard let data = try? encoder.encode(envelope) else { return }
         try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         try? data.write(to: fileURL(for: ownerUserID), options: [.atomic])
     }
@@ -81,11 +91,14 @@ actor FileStoriesCache: StoriesCaching {
         let current = snapshot(ownerUserID: ownerUserID)
         var preview = current
         change(&preview)
+        guard preview != current else { return true }
         await evictPhotos(shownIn: current, notIn: preview)
         // The eviction let other writes in, so read and apply the change again in one step.
         guard generation == purgeGeneration else { return false }
-        var updated = snapshot(ownerUserID: ownerUserID)
+        let latest = snapshot(ownerUserID: ownerUserID)
+        var updated = latest
         change(&updated)
+        guard updated != latest else { return true }
         write(updated, ownerUserID: ownerUserID)
         return true
     }
@@ -102,6 +115,7 @@ actor FileStoriesCache: StoriesCaching {
 
     func clearAll() {
         purgeGeneration += 1
+        cachedSnapshots.removeAll()
         guard FileManager.default.fileExists(atPath: directoryURL.path) else { return }
         try? FileManager.default.removeItem(at: directoryURL)
     }
