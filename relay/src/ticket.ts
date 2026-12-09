@@ -54,13 +54,43 @@ export function signedBeforeRevocation(ticketExpiresAt: number, revokedAt: numbe
 }
 
 const encoder = new TextEncoder();
+const allowedChannelSet = new Set(ALLOWED_CHANNELS);
+let cachedVerifyKey: { secret: string; key: Promise<CryptoKey> } | null = null;
+
+function verifyKeyFor(secret: string): Promise<CryptoKey> {
+  if (cachedVerifyKey?.secret === secret) return cachedVerifyKey.key;
+  const key = crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  cachedVerifyKey = { secret, key };
+  return key;
+}
+
+function hexToBytes32(hex: string): Uint8Array<ArrayBuffer> | null {
+  if (hex.length !== 64) return null;
+  const out = new Uint8Array(new ArrayBuffer(32));
+  for (let i = 0; i < 32; i += 1) {
+    const hi = hexNibble(hex.charCodeAt(i * 2));
+    const lo = hexNibble(hex.charCodeAt(i * 2 + 1));
+    if (hi < 0 || lo < 0) return null;
+    out[i] = (hi << 4) | lo;
+  }
+  return out;
+}
+
+function hexNibble(code: number): number {
+  if (code >= 48 && code <= 57) return code - 48;
+  if (code >= 97 && code <= 102) return code - 87;
+  return -1;
+}
 
 /** The claims of a token Convex signed with the shared secret, or null. */
 async function verifySigned(raw: string, secret: string): Promise<Record<string, unknown> | null> {
-  const [payload, signature, extra] = raw.split(".");
-  if (!payload || !signature || extra !== undefined || !/^[0-9a-f]{64}$/.test(signature)) return null;
-  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-  const signatureBytes = new Uint8Array(signature.match(/../g)!.map((byte) => parseInt(byte, 16)));
+  const dot = raw.indexOf(".");
+  if (dot <= 0 || raw.indexOf(".", dot + 1) !== -1) return null;
+  const payload = raw.slice(0, dot);
+  const signature = raw.slice(dot + 1);
+  const signatureBytes = hexToBytes32(signature);
+  if (!signatureBytes) return null;
+  const key = await verifyKeyFor(secret);
   // `verify` compares in constant time.
   if (!(await crypto.subtle.verify("HMAC", key, signatureBytes, encoder.encode(payload)))) return null;
   try {
@@ -82,7 +112,7 @@ export async function verifyTicket(raw: string, secret: string, now: number): Pr
 }
 
 function isAllowedChannel(channel: unknown): channel is string {
-  return typeof channel === "string" && ALLOWED_CHANNELS.includes(channel);
+  return typeof channel === "string" && allowedChannelSet.has(channel);
 }
 
 /**

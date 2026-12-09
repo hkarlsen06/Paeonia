@@ -1,12 +1,14 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   budgetAfterLeaving,
+  BYTE_BURST,
   deliveryFor,
   isExpired,
   lastSignOfLife,
   livenessCheck,
   MAX_MESSAGE_BYTES,
   MAX_SOCKETS_PER_ROOM,
+  MESSAGE_BURST,
   messageBytes,
   nextAlarm,
   PING,
@@ -102,6 +104,13 @@ export default {
 };
 
 export class CanvasRoom extends DurableObject<Env> {
+  /** In-memory mirror of socket attachments while the DO stays awake, avoiding repeated deserialization. */
+  private readonly attachments = new WeakMap<WebSocket, Attachment>();
+  /** Tracks messages since last hibernation-attachment flush per socket. */
+  private readonly persistState = new WeakMap<WebSocket, { count: number; heardAt: number }>();
+  private revocationLoaded = false;
+  private cachedRevocation: KeptRevocation | undefined = undefined;
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // Every room answers: presence sockets ping as a sign of life (`checkLiveness`), and a call's sockets to time
@@ -109,35 +118,81 @@ export class CanvasRoom extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
   }
 
+  private getAttachment(socket: WebSocket): Attachment {
+    let attachment = this.attachments.get(socket);
+    if (!attachment) {
+      attachment = socket.deserializeAttachment() as Attachment;
+      this.attachments.set(socket, attachment);
+    }
+    return attachment;
+  }
+
+  private setAttachment(socket: WebSocket, attachment: Attachment, persist = true): void {
+    this.attachments.set(socket, attachment);
+    if (persist) {
+      socket.serializeAttachment(attachment);
+      this.persistState.set(socket, { count: 0, heardAt: attachment.liveness?.heardAt ?? 0 });
+    }
+  }
+
+  private async getRevocation(): Promise<KeptRevocation | undefined> {
+    if (!this.revocationLoaded) {
+      this.cachedRevocation = await this.ctx.storage.get<KeptRevocation>(REVOCATION_KEY);
+      this.revocationLoaded = true;
+    }
+    return this.cachedRevocation;
+  }
+
   async fetch(request: Request): Promise<Response> {
     const userId = request.headers.get("X-Paeonia-User") ?? "";
     const ticketExpiresAt = Number(request.headers.get("X-Paeonia-Ticket-Expires"));
     const checksLiveness = request.headers.get("X-Paeonia-Channel") === "presence";
-    const revocation = await this.ctx.storage.get<KeptRevocation>(REVOCATION_KEY);
+    const key = budgetKey(userId);
+    let revocation: KeptRevocation | undefined;
+    let prefetchedKept: Budget | undefined;
+    let usedPrefetchedKept = false;
+
+    if (!this.revocationLoaded) {
+      // Cold DO wake: batch revocation + kept budget in one storage read.
+      const batch = await this.ctx.storage.get<KeptRevocation | Budget>([REVOCATION_KEY, key]);
+      revocation = batch.get(REVOCATION_KEY) as KeptRevocation | undefined;
+      this.cachedRevocation = revocation;
+      this.revocationLoaded = true;
+      prefetchedKept = batch.get(key) as Budget | undefined;
+      usedPrefetchedKept = true;
+    } else {
+      revocation = this.cachedRevocation;
+    }
     if (signedBeforeRevocation(ticketExpiresAt, revocation?.at)) {
       return new Response("Access revoked", { status: 403 });
     }
-    this.expireSockets(Date.now());
-    this.checkLiveness(Date.now());
+
     const now = Date.now();
-    let sockets = this.ctx.getWebSockets().filter((socket) => !attachmentOf(socket).hasLeft);
+    const closedAnyBefore = this.expireSockets(now);
+    const nextLivenessCheck = this.checkLiveness(now);
+    let sockets = this.ctx.getWebSockets().filter((socket) => !this.getAttachment(socket).hasLeft);
+    let replacedAny = false;
     if (sockets.length >= MAX_SOCKETS_PER_ROOM) {
       // A phone that dropped its connection may have left a half-open socket in the room.
-      const replace = socketToReplace(sockets.map(attachmentOf), userId, now);
-      const stale = sockets.find((socket) => attachmentOf(socket).socketId === replace);
+      const replace = socketToReplace(sockets.map((socket) => this.getAttachment(socket)), userId, now);
+      const stale = sockets.find((socket) => this.getAttachment(socket).socketId === replace);
       if (!stale) return new Response("Room is full", { status: 429 });
       this.close(stale, "replaced");
       sockets = sockets.filter((socket) => socket !== stale);
+      replacedAny = true;
     }
-    const peers = sockets.filter((socket) => attachmentOf(socket).userId !== userId);
-    // A socket that just closed may have handed its budget to storage, so this reads after the closes.
-    const kept = await this.ctx.storage.get<Budget>(budgetKey(userId));
-    const budget = userBudget(this.ctx.getWebSockets().map(attachmentOf), userId, kept, now);
-    if (kept !== undefined) await this.ctx.storage.delete(budgetKey(userId));
+    const peers = sockets.filter((socket) => this.getAttachment(socket).userId !== userId);
+    // If a socket just closed above, it may have written a newer budget to storage; otherwise reuse prefetched value.
+    const kept =
+      usedPrefetchedKept && !closedAnyBefore && !replacedAny
+        ? prefetchedKept
+        : await this.ctx.storage.get<Budget>(key);
+    const allSockets = this.ctx.getWebSockets();
+    const budget = userBudget(allSockets.map((socket) => this.getAttachment(socket)), userId, kept, now);
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
     const socketId = crypto.randomUUID();
-    server.serializeAttachment({
+    const newAttachment: Attachment = {
       userId,
       socketId,
       openedAt: now,
@@ -145,10 +200,19 @@ export class CanvasRoom extends DurableObject<Env> {
       budget,
       ticketExpiresAt,
       ...(checksLiveness && { liveness: { heardAt: now } }),
-    } satisfies Attachment);
+    };
+    this.setAttachment(server, newAttachment, true);
     server.send(JSON.stringify({ type: "welcome", id: socketId, peers: peers.length }));
     this.broadcast(server, JSON.stringify({ type: "joined", id: socketId }));
-    await this.scheduleAlarm(earliest(nextAlarm(this.ctx.getWebSockets().map(attachmentOf), []), this.checkLiveness(now)));
+
+    const allAttachments = [...allSockets.map((socket) => this.getAttachment(socket)), newAttachment];
+    const nextPresenceCheck = checksLiveness
+      ? earliest(nextLivenessCheck, now + 16_000)
+      : nextLivenessCheck;
+    const alarmAt = earliest(nextAlarm(allAttachments, []), nextPresenceCheck);
+    const writes: Promise<unknown>[] = [this.scheduleAlarm(alarmAt)];
+    if (kept !== undefined) writes.push(this.ctx.storage.delete(key));
+    await Promise.all(writes);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -158,12 +222,13 @@ export class CanvasRoom extends DurableObject<Env> {
    * even when the revocation arrives late.
    */
   async revoke(at: number): Promise<void> {
-    const kept = await this.ctx.storage.get<KeptRevocation>(REVOCATION_KEY);
+    const kept = await this.getRevocation();
     const revocation = { at: Math.max(at, kept?.at ?? 0), forgetAt: Date.now() + REVOCATION_KEPT_MS };
-    await this.ctx.storage.put(REVOCATION_KEY, revocation);
-    await this.scheduleAlarm(revocation.forgetAt);
+    this.cachedRevocation = revocation;
+    this.revocationLoaded = true;
+    await Promise.all([this.ctx.storage.put(REVOCATION_KEY, revocation), this.scheduleAlarm(revocation.forgetAt)]);
     for (const socket of this.ctx.getWebSockets()) {
-      const attachment = attachmentOf(socket);
+      const attachment = this.getAttachment(socket);
       if (!attachment.hasLeft && signedBeforeRevocation(attachment.ticketExpiresAt, revocation.at)) {
         this.close(socket, "revoked");
       }
@@ -179,38 +244,69 @@ export class CanvasRoom extends DurableObject<Env> {
     const now = Date.now();
     this.expireSockets(now);
     const nextLivenessCheck = this.checkLiveness(now);
+    const [budgetEntries, revocation] = await Promise.all([
+      this.ctx.storage.list<Budget>({ prefix: BUDGET_PREFIX }),
+      this.getRevocation(),
+    ]);
     const waiting: Budget[] = [];
-    for (const [key, budget] of await this.ctx.storage.list<Budget>({ prefix: BUDGET_PREFIX })) {
-      if (refillsAt(budget) <= now) await this.ctx.storage.delete(key);
+    const keysToDelete: string[] = [];
+    for (const [key, budget] of budgetEntries) {
+      if (refillsAt(budget) <= now) keysToDelete.push(key);
       else waiting.push(budget);
     }
-    const revocation = await this.ctx.storage.get<KeptRevocation>(REVOCATION_KEY);
     let forgetRevocationAt: number | null = null;
-    if (revocation !== undefined && revocation.forgetAt <= now) await this.ctx.storage.delete(REVOCATION_KEY);
-    else if (revocation !== undefined) forgetRevocationAt = revocation.forgetAt;
-    await this.scheduleAlarm(earliest(nextAlarm(this.ctx.getWebSockets().map(attachmentOf), waiting), forgetRevocationAt, nextLivenessCheck));
+    if (revocation !== undefined && revocation.forgetAt <= now) {
+      keysToDelete.push(REVOCATION_KEY);
+      this.cachedRevocation = undefined;
+    } else if (revocation !== undefined) {
+      forgetRevocationAt = revocation.forgetAt;
+    }
+    const alarmAt = earliest(
+      nextAlarm(this.ctx.getWebSockets().map((socket) => this.getAttachment(socket)), waiting),
+      forgetRevocationAt,
+      nextLivenessCheck,
+    );
+    await Promise.all([
+      keysToDelete.length > 0 ? this.ctx.storage.delete(keysToDelete) : Promise.resolve(),
+      this.scheduleAlarm(alarmAt),
+    ]);
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const now = Date.now();
-    const attachment = attachmentOf(ws);
+    const attachment = this.getAttachment(ws);
     // A socket the room already closed may still deliver what it had queued. It reaches nobody.
     if (attachment.hasLeft) return;
     const bytes = messageBytes(message);
-    const current = userBudget(this.ctx.getWebSockets().map(attachmentOf), attachment.userId, undefined, now);
+    const sockets = this.ctx.getWebSockets();
+    const current = userBudget(sockets.map((socket) => this.getAttachment(socket)), attachment.userId, undefined, now);
     const budget = spend(current, bytes, now);
     if (budget === null) {
       this.close(ws, "budget");
       return;
     }
-    ws.serializeAttachment({
+    const updated: Attachment = {
       ...attachment,
       budget,
       ...(attachment.liveness && { liveness: { heardAt: now } }),
-    } satisfies Attachment);
+    };
+    const state = this.persistState.get(ws) ?? { count: 0, heardAt: 0 };
+    const nextCount = state.count + 1;
+    const shouldPersist =
+      bytes >= 32_768 ||
+      nextCount >= 8 ||
+      budget.messages < MESSAGE_BURST * 0.5 ||
+      budget.bytes < BYTE_BURST * 0.75 ||
+      (attachment.liveness !== undefined && now - state.heardAt >= 2_000);
+    if (shouldPersist) {
+      this.setAttachment(ws, updated, true);
+    } else {
+      this.setAttachment(ws, updated, false);
+      this.persistState.set(ws, { count: nextCount, heardAt: state.heardAt });
+    }
     // The runtime answers a ping before it gets here, unless the answer was not set yet.
     if (message === PING) trySend(ws, PONG);
-    else if (bytes <= MAX_MESSAGE_BYTES) this.broadcast(ws, message);
+    else if (bytes <= MAX_MESSAGE_BYTES) this.broadcast(ws, message, sockets, attachment.userId, now);
     // Forward first: the message may be an erase or a clear, and dropping it
     // would bring the strokes back when the app reconnects.
     if (isExpired(attachment, now)) this.expire(ws);
@@ -224,24 +320,35 @@ export class CanvasRoom extends DurableObject<Env> {
     this.leave(ws, "closed");
   }
 
-  private expireSockets(now: number): void {
+  private expireSockets(now: number): boolean {
+    let closedAny = false;
     for (const socket of this.ctx.getWebSockets()) {
-      const attachment = attachmentOf(socket);
-      if (!attachment.hasLeft && isExpired(attachment, now)) this.expire(socket);
+      const attachment = this.getAttachment(socket);
+      if (!attachment.hasLeft && isExpired(attachment, now)) {
+        this.expire(socket);
+        closedAny = true;
+      }
     }
+    return closedAny;
   }
 
   /** Closes the presence sockets that went quiet, and returns when to look again. */
   private checkLiveness(now: number): number | null {
     const sockets = this.ctx.getWebSockets();
-    const signs = sockets.flatMap((socket) => {
-      const attachment = attachmentOf(socket);
-      const at = lastSignOfLife(attachment, this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? null);
-      return at === null ? [] : [{ socketId: attachment.socketId, at }];
-    });
-    const { quiet, nextCheckAt } = livenessCheck(signs, now);
+    const signs: { socketId: string; at: number }[] = [];
+    const byId = new Map<string, WebSocket>();
     for (const socket of sockets) {
-      if (quiet.includes(attachmentOf(socket).socketId)) this.close(socket, "quiet");
+      const attachment = this.getAttachment(socket);
+      const at = lastSignOfLife(attachment, this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? null);
+      if (at !== null) {
+        signs.push({ socketId: attachment.socketId, at });
+        byId.set(attachment.socketId, socket);
+      }
+    }
+    const { quiet, nextCheckAt } = livenessCheck(signs, now);
+    for (const socketId of quiet) {
+      const socket = byId.get(socketId);
+      if (socket) this.close(socket, "quiet");
     }
     return nextCheckAt;
   }
@@ -281,27 +388,32 @@ export class CanvasRoom extends DurableObject<Env> {
    * user's budget on, so a new socket does not start with a full one.
    */
   private leave(ws: WebSocket, reason: LeaveReason): void {
-    const attachment = attachmentOf(ws);
+    const attachment = this.getAttachment(ws);
     if (attachment.hasLeft) return;
-    ws.serializeAttachment({ ...attachment, hasLeft: true } satisfies Attachment);
+    const leftAttachment: Attachment = { ...attachment, hasLeft: true };
+    this.setAttachment(ws, leftAttachment, true);
     const sockets = this.ctx.getWebSockets();
-    const next = budgetAfterLeaving(sockets.map(attachmentOf), attachment, Date.now());
+    const next = budgetAfterLeaving(sockets.map((socket) => this.getAttachment(socket)), attachment, Date.now());
     if (next !== null && "socketId" in next) {
-      const heir = sockets.find((socket) => attachmentOf(socket).socketId === next.socketId)!;
-      heir.serializeAttachment({ ...attachmentOf(heir), budget: attachment.budget } satisfies Attachment);
+      const heir = sockets.find((socket) => this.getAttachment(socket).socketId === next.socketId)!;
+      this.setAttachment(heir, { ...this.getAttachment(heir), budget: attachment.budget }, true);
     } else if (next !== null) {
       // The handler that closed the socket may return before the alarm is set, and without
       // waitUntil the room could be evicted first and keep the budget until it next wakes.
       this.ctx.waitUntil(this.keepBudget(attachment.userId, next.keep));
     }
-    this.broadcast(ws, JSON.stringify({ type: "left", id: attachment.socketId, reason }));
+    this.broadcast(ws, JSON.stringify({ type: "left", id: attachment.socketId, reason }), sockets, attachment.userId);
   }
 
-  private broadcast(sender: WebSocket, message: string | ArrayBuffer): void {
-    const { userId } = attachmentOf(sender);
-    const now = Date.now();
-    for (const peer of this.ctx.getWebSockets()) {
-      const delivery = deliveryFor(attachmentOf(peer), userId, now);
+  private broadcast(
+    sender: WebSocket,
+    message: string | ArrayBuffer,
+    sockets: WebSocket[] = this.ctx.getWebSockets(),
+    senderUserId: string = this.getAttachment(sender).userId,
+    now: number = Date.now(),
+  ): void {
+    for (const peer of sockets) {
+      const delivery = deliveryFor(this.getAttachment(peer), senderUserId, now);
       if (delivery === "expire") {
         this.expire(peer);
       } else if (delivery === "send") {
@@ -337,8 +449,4 @@ function trySend(socket: WebSocket, message: string | ArrayBuffer): void {
   } catch {
     // The socket is closing. Its close handler tells the others.
   }
-}
-
-function attachmentOf(socket: WebSocket): Attachment {
-  return socket.deserializeAttachment() as Attachment;
 }

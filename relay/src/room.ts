@@ -123,9 +123,13 @@ export function budgetAfterLeaving(
   return refillsAt(leaving.budget) > now ? { keep: leaving.budget } : null;
 }
 
-/** A message's size in UTF-8 bytes. */
+const utf8Encoder = new TextEncoder();
+const nonAscii = /[^\x00-\x7f]/;
+
+/** A message's size in UTF-8 bytes. Pure ASCII (SDP, ICE, base64 canvas) returns length without allocating. */
 export function messageBytes(message: string | ArrayBuffer): number {
-  return typeof message === "string" ? new TextEncoder().encode(message).length : message.byteLength;
+  if (typeof message !== "string") return message.byteLength;
+  return nonAscii.test(message) ? utf8Encoder.encode(message).length : message.length;
 }
 
 /** A socket younger than this is never replaced, so two surfaces of one user cannot push each other out in a loop. */
