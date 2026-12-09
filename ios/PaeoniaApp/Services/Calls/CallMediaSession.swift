@@ -483,19 +483,21 @@ final class CallMediaSession {
             partnerThermalCap = isCapped
             applyVideo()
         case let .upload(isWeak) where !isHeld:
+            if !isWeak {
+                // Only a weak upload leans the voice. The ask for the full voice that comes next offers.
+                partnerWantsLeanAudio = false
+            }
+            if partnerUploadIsWeak != isWeak {
+                CallStatsLog.note("the partner's phone says its upload is \(isWeak ? "weak" : "fine")")
+                partnerUploadIsWeak = isWeak
+                applyVideo()
+            }
+            // After the upload is known, so the first ask goes by it.
             if !partnerKnowsRenegotiate {
                 partnerKnowsRenegotiate = true
                 setSendPlan()
                 negotiatePlan()
             }
-            if !isWeak {
-                // Only a weak upload leans the voice. The ask for the full voice that comes next offers.
-                partnerWantsLeanAudio = false
-            }
-            guard partnerUploadIsWeak != isWeak else { return }
-            CallStatsLog.note("the partner's phone says its upload is \(isWeak ? "weak" : "fine")")
-            partnerUploadIsWeak = isWeak
-            applyVideo()
         case let .muted(isMuted) where !isHeld:
             onPartnerMuted?(isMuted)
         case .restart where role == .offerer:
