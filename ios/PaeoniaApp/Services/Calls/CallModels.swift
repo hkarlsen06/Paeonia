@@ -57,9 +57,9 @@ nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     var isPartnerScreenStalled = false
     /// Set while the call's connection is weak, and says whose end is weak. Nil while it is fine.
     var weakConnection: CallWeakSide?
-    /// This phone's upload is too weak for video, so its cameras and screen send nothing for a while
-    /// (`CallUplink`).
-    var pausesVideoForWeakUpload = false
+    /// Set while this phone's cameras and screen send nothing for a weak connection (`CallUplink`), and says whose:
+    /// this phone's upload, or either phone's while the partner's upload is weak too. Nil while video sends.
+    var videoPausedFor: CallWeakSide?
     /// Why the call screen offers to turn this person's camera off, or nil when it does not.
     var cameraOffSuggestion: CallCameraOffSuggestion?
     /// What the call says about this person's camera, or nil (`CallCameraNotice`).

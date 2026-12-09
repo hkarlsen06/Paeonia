@@ -57,7 +57,7 @@ struct CallBubbleLayer: View {
         .animation(motion, value: showsScreen)
         .animation(motion, value: session.screenShare)
         .animation(motion, value: session.weakConnection)
-        .animation(motion, value: session.pausesVideoForWeakUpload)
+        .animation(motion, value: session.videoPausedFor)
         .animation(motion, value: session.cameraOffSuggestion)
     }
 

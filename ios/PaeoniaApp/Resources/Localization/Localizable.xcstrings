@@ -10333,6 +10333,24 @@
         }
       }
     },
+    "calls.weakConnection.videoPausedPartner" : {
+      "comment" : "Small line on the call while the partner's connection, or either person's, is too weak for this person's video to arrive, so their camera or shared screen stops sending until it gets better. It names no one, because the fault can be either phone's network. Their partner sees the camera paused.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The connection is weak, so your video is paused"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Forbindelsen er svak, så videoen din er satt på pause"
+          }
+        }
+      }
+    },
     "calls.yourCamera" : {
       "comment" : "VoiceOver label of the small tile on the call screen that shows the person's own camera.",
       "extractionState" : "manual",

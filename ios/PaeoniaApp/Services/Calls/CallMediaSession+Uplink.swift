@@ -42,7 +42,8 @@ extension CallMediaSession {
 
     private func applyUplink() {
         cameras.isPausedByUplink = uplink.pausesVideo
-        onWeakUpload?(uplink.pausesVideo)
+        // While the partner's upload is weak too, the video may have paused for either phone's network.
+        onVideoPaused?(uplink.pausesVideo ? (partnerUploadIsWeak ? .partners : .mine) : nil)
         let plan = uplink.plan(main: mainVideo)
         guard plan != sendPlan else { return }
         let limitChanged = plan.videoLimit != sendPlan.videoLimit

@@ -74,7 +74,7 @@ final class CallMediaSession {
     /// Whose end of the call is weak, or nil while both are fine (`CallConnectionHealth`).
     var onWeakConnection: ((CallWeakSide?) -> Void)?
     /// Whether this phone's upload is too weak for its video, which pauses (`CallUplink`).
-    var onWeakUpload: ((Bool) -> Void)?
+    var onVideoPaused: ((CallWeakSide?) -> Void)?
     /// Each `CallStatsLog` sample while the phones are connected.
     var onStatsSample: ((CallStatsSample) -> Void)?
     /// Each moment of the call's first sound, once, with when the stats showed it.

@@ -31,7 +31,7 @@ struct CallNotices: View {
         if case .ended = session.phase { return false }
         return session.shareNotice != nil || session.photoNotice != nil
             || cameraOffSuggestion(in: session) != nil || session.cameraNotice != nil
-            || session.weakConnection != nil || session.pausesVideoForWeakUpload || session.sleepNotice != nil
+            || session.weakConnection != nil || session.videoPausedFor != nil || session.sleepNotice != nil
             || callout != nil || together != nil
     }
 
@@ -85,8 +85,8 @@ struct CallNotices: View {
 
     @ViewBuilder
     private var weakConnectionNotice: some View {
-        if session.pausesVideoForWeakUpload {
-            CallWeakUploadLine()
+        if let side = session.videoPausedFor {
+            CallWeakUploadLine(side: side)
                 .callNoticeFrame()
                 .transition(Self.arrival)
         } else if let side = session.weakConnection {
@@ -249,12 +249,15 @@ private struct CallWeakConnectionLine: View {
     }
 }
 
-/// In place of the weak connection's line while this phone's upload is too weak for video, so the person knows
-/// why the partner sees their camera paused (`CallUplink`).
+/// In place of the weak connection's line while the connection is too weak for this phone's video, so the person
+/// knows why the partner sees their camera paused (`CallUplink`).
 private struct CallWeakUploadLine: View {
+    let side: CallWeakSide
+
     var body: some View {
         CallNoticeLine(
-            text: .callsWeakConnectionVideoPaused, symbol: "wifi.exclamationmark", identifier: "calls.weakUpload")
+            text: side == .mine ? .callsWeakConnectionVideoPaused : .callsWeakConnectionVideoPausedPartner,
+            symbol: "wifi.exclamationmark", identifier: "calls.weakUpload")
     }
 }
 

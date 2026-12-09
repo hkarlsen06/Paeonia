@@ -53,6 +53,16 @@ nonisolated struct CallUplink: Sendable {
     static let longestDistanceSeconds = 0.3
     /// Samples in a row with room for the full voice, about 10 s, before a voice trial counts as passed.
     static let clearSamples = 5
+    /// The share of what this phone sends that the partner's reports count as lost, while the partner's upload is
+    /// weak, at which the video stops, and under which a trial passes. That upload holds the reports in its queue, so
+    /// the estimate and the round trip say nothing of this phone's sending then, but the loss the reports count stays
+    /// true. On a phone whose download was held to 200 kbps as well as its upload, the partner's phone kept sending
+    /// its video, and the held phone made up 24 to 61% of the partner's voice for 18 s (`--weak-coverage`). The
+    /// same as `CallConnectionHealth`'s bad and good loss.
+    static let partnerLossShare = 0.10
+    static let partnerClearLossShare = 0.04
+    /// Below this many packets sent since the previous sample, the loss says nothing.
+    static let minPacketsForLoss = 40
 
     private(set) var phase = Phase.open
     /// Whether a camera or the screen has video to send, as of the newest sample.
@@ -147,6 +157,7 @@ nonisolated struct CallUplink: Sendable {
                     grew(role) && sample.video[role].qualityLimitation == "bandwidth"
                 }
             } ?? !partnerUploadIsWeak
+                || partnerUploadIsWeak && (lossAtPartner(sample) ?? 0) >= Self.partnerLossShare
             streak = isShort ? streak + 1 : 0
             if streak >= Self.pauseAfterSamples { pause(at: sample.seconds) }
         case .paused:
@@ -160,7 +171,8 @@ nonisolated struct CallUplink: Sendable {
             guard grew(main) else { return }
             streak += 1
             guard streak >= Self.trialSamples else { return }
-            if (estimate ?? 0) >= Self.floorBitsPerSecond || gotOut([main], sample) {
+            let isClear = partnerUploadIsWeak && lossAtPartner(sample).map { $0 < Self.partnerClearLossShare } == true
+            if (estimate ?? 0) >= Self.floorBitsPerSecond || gotOut([main], sample) || isClear {
                 pass(at: sample.seconds)
             } else {
                 fail(at: sample.seconds)
@@ -234,6 +246,19 @@ nonisolated struct CallUplink: Sendable {
         }
         let newBitsPerSecond = Double(sent - resent) * 8 / max(sample.seconds - last.seconds, 0.001)
         return newBitsPerSecond >= Self.floorBitsPerSecond && resent * 10 < sent
+    }
+
+    /// The share of the packets this phone sent since the previous sample that the partner's reports count as lost,
+    /// nil when it sent too few to tell or a section's counters started again. The reports lag what it sends by up to
+    /// their interval.
+    private func lossAtPartner(_ sample: CallStatsSample) -> Double? {
+        guard let last else { return nil }
+        let packets = { (sample: CallStatsSample) in
+            CallVideoRole.allCases.reduce(sample.audio.packetsSent) { $0 + sample.video[$1].sent.packetsSent }
+        }
+        let (sent, lost) = (packets(sample) - packets(last), sample.packetsLostAtPartner - last.packetsLostAtPartner)
+        guard sent >= Self.minPacketsForLoss, lost >= 0 else { return nil }
+        return Double(lost) / Double(sent)
     }
 
     private func isQueued(_ sample: CallStatsSample) -> Bool {

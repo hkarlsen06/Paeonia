@@ -331,9 +331,11 @@ private struct CallOverlayRoot: View {
                 ? String(localized: .callsWeakConnectionMine)
                 : String(localized: .callsWeakConnectionPartner)).post()
         }
-        .onChange(of: model.center.session?.pausesVideoForWeakUpload == true) { _, isPaused in
-            guard isPaused else { return }
-            AccessibilityNotification.Announcement(String(localized: .callsWeakConnectionVideoPaused)).post()
+        .onChange(of: model.center.session?.videoPausedFor) { _, side in
+            guard let side else { return }
+            AccessibilityNotification.Announcement(side == .mine
+                ? String(localized: .callsWeakConnectionVideoPaused)
+                : String(localized: .callsWeakConnectionVideoPausedPartner)).post()
         }
         .onChange(of: model.shownLayer == .rejoin) { _, isShown in
             guard isShown else { return }

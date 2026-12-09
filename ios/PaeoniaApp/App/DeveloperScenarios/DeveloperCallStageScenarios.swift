@@ -112,7 +112,7 @@
     ) {
       DeveloperCallFixture.bothCameras(&$0)
       $0.weakConnection = .mine
-      $0.pausesVideoForWeakUpload = true
+      $0.videoPausedFor = .mine
     }
     static let callCameraOffBattery = screen(
       "call-camera-off-battery", "Call · low battery",
