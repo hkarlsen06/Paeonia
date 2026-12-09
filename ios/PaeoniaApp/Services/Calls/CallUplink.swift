@@ -26,6 +26,10 @@ nonisolated struct CallUplink: Sendable {
     static let firstBackoffSeconds = 10.0
     /// Each failed trial doubles the wait up to this, so a weak upload pays for a trial at most twice a minute.
     static let maxBackoffSeconds = 30.0
+    /// How long the upload stays open after a trial passed before the wait goes back to `firstBackoffSeconds`. A pause
+    /// before then counts as the trial failing. On the phones' 100 kbps upload the full voice passed its trial and
+    /// leaned again 10 to 20 s later, every 30 to 40 s, and each change cost the partner some of the voice.
+    static let steadySeconds = 60.0
     /// A trial judges the third sample in which the main video sent, about 6 s in. Its first samples read an estimate
     /// WebRTC made before the main video's section came back: on the probe it read stale, or its 300 kbps start
     /// value, for 4 to 6 s. Each sample longer on a weak upload costs the voice.
@@ -56,7 +60,7 @@ nonisolated struct CallUplink: Sendable {
     /// Samples in a row that count toward leaving the phase, and with voice alone, clear ones in a trial.
     private var streak = 0
     private var clearStreak = 0
-    /// The upload, since it was last open, had a round trip of a queue standing on it.
+    /// The upload had a round trip of a queue standing on it since it was last open or a drain last started a trial.
     private var sawQueue = false
     /// The newest trial began as the queue drained, not on the backoff (`stepPausedVideo`).
     private var drainStarted = false
@@ -65,6 +69,8 @@ nonisolated struct CallUplink: Sendable {
     /// When the phase began, by the samples' clock.
     private var since = 0.0
     private var backoff = Self.firstBackoffSeconds
+    /// When the newest trial passed, until the upload stayed open `steadySeconds` after it.
+    private var passedAt: Double?
     /// The previous sample, which each one's rates are measured from.
     private var last: CallStatsSample?
 
@@ -101,6 +107,9 @@ nonisolated struct CallUplink: Sendable {
         // A round trip of 0 is one WebRTC has not measured yet.
         if let roundTrip = sample.roundTripSeconds, roundTrip > 0 {
             leastRoundTrip = min(leastRoundTrip ?? roundTrip, roundTrip)
+        }
+        if let passedAt, sample.seconds - passedAt >= Self.steadySeconds {
+            (self.passedAt, backoff) = (nil, Self.firstBackoffSeconds)
         }
         if sendsVideo != self.sendsVideo {
             self.sendsVideo = sendsVideo
@@ -139,7 +148,7 @@ nonisolated struct CallUplink: Sendable {
                 }
             } ?? !partnerUploadIsWeak
             streak = isShort ? streak + 1 : 0
-            if streak >= Self.pauseAfterSamples { enter(.paused, at: sample.seconds) }
+            if streak >= Self.pauseAfterSamples { pause(at: sample.seconds) }
         case .paused:
             stepPausedVideo(sample)
         // A sample in which the main video sent nothing, such as while its camera starts, the new offer travels or a
@@ -165,7 +174,9 @@ nonisolated struct CallUplink: Sendable {
     /// trial the drain started fails, the next waits for the backoff: on an upload that carries the lean voice but not
     /// the video, each trial's own queue would start the next one as it drained. A trial the backoff started still lets
     /// one drain start the next, so the video comes back soon after a hold that ends during it: on the probe's 100 kbps
-    /// upload in 12 to 16 s, not 40, while those trials cost the voice at most 4% in any 2 s.
+    /// upload in 12 to 16 s, not 40, while those trials cost the voice at most 4% in any 2 s. A queue starts one trial:
+    /// on the phones' 100 kbps upload the trials built none, and a queue from the first pause started a trial 4 s
+    /// after each one the backoff started, without bringing the video back sooner.
     private mutating func stepPausedVideo(_ sample: CallStatsSample) {
         if sample.roundTripSeconds != nil {
             let drained = !isQueued(sample)
@@ -176,7 +187,7 @@ nonisolated struct CallUplink: Sendable {
             drainStarted = false
             enter(.trying, at: sample.seconds)
         } else if streak >= Self.pauseAfterSamples, !drainStarted {
-            drainStarted = true
+            (sawQueue, drainStarted) = (false, true)
             enter(.trying, at: sample.seconds)
         }
     }
@@ -192,7 +203,7 @@ nonisolated struct CallUplink: Sendable {
         clearStreak = isShort ? 0 : clearStreak + 1
         switch phase {
         case .open:
-            if streak >= Self.pauseAfterSamples { enter(.paused, at: sample.seconds) }
+            if streak >= Self.pauseAfterSamples { pause(at: sample.seconds) }
         case .paused:
             if estimate >= Self.voiceTrialBitsPerSecond, sample.seconds - since >= backoff {
                 enter(.trying, at: sample.seconds)
@@ -233,8 +244,15 @@ nonisolated struct CallUplink: Sendable {
 
     private mutating func pass(at seconds: Double) {
         enter(.open, at: seconds)
-        backoff = Self.firstBackoffSeconds
+        passedAt = seconds
         (sawQueue, drainStarted) = (false, false)
+    }
+
+    private mutating func pause(at seconds: Double) {
+        if passedAt != nil {
+            (passedAt, backoff) = (nil, min(backoff * 2, Self.maxBackoffSeconds))
+        }
+        enter(.paused, at: seconds)
     }
 
     private mutating func fail(at seconds: Double) {

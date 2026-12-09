@@ -135,6 +135,20 @@ struct CallUplinkTests {
         #expect(feed.plan == Self.mainOnly)
     }
 
+    @Test func aDrainStartsOneTrial() {
+        var feed = Feed()
+        feed.weaken()
+        feed.add(estimate: 40_000, roundTrip: 1.8)
+        feed.add(estimate: 40_000, roundTrip: 0.0005, times: 2)
+        #expect(feed.plan == Self.mainOnly)
+        feed.add(estimate: nil, roundTrip: 0.0005, times: CallUplink.trialSamples)
+        feed.add(estimate: 40_000, roundTrip: 0.0005, times: 10)
+        #expect(feed.plan == Self.mainOnly, "the backoff started this trial")
+        feed.add(estimate: nil, roundTrip: 0.0005, times: CallUplink.trialSamples)
+        feed.add(estimate: 40_000, roundTrip: 0.0005, times: 2)
+        #expect(feed.plan == Self.paused, "the queue drained long before")
+    }
+
     @Test func aTrialWaitsForAStillMainVideoToSend() {
         var feed = Feed()
         feed.weaken()
@@ -232,6 +246,24 @@ struct CallUplinkTests {
         #expect(feed.plan == trial)
         feed.add(estimate: 100_000)
         #expect(feed.plan == .full)
+    }
+
+    @Test func aFullVoiceThatLeansSoonAfterItsTrialWaitsLongerForTheNext() {
+        var feed = Feed(sendsVideo: false)
+        feed.weaken()
+        feed.add(estimate: 55_000, times: 5)
+        feed.add(estimate: 100_000, times: CallUplink.clearSamples)
+        #expect(feed.plan == .full)
+        feed.add(estimate: 54_000, roundTrip: 1.8, times: 2)
+        #expect(feed.plan == Self.paused)
+        feed.add(estimate: 55_000, times: 9)
+        #expect(feed.plan == Self.paused, "the full voice lasted 4 s")
+        feed.add(estimate: 55_000)
+        #expect(!feed.plan.isAudioLean)
+        feed.add(estimate: 100_000, times: CallUplink.clearSamples + 30)
+        feed.add(estimate: 54_000, roundTrip: 1.8, times: 2)
+        feed.add(estimate: 55_000, times: 5)
+        #expect(!feed.plan.isAudioLean, "the full voice lasted over a minute")
     }
 
     @Test func aFailedVoiceTrialLeansAgain() {
