@@ -1,10 +1,10 @@
-# Paeonia MVP release checklist
+# Release checklist
 
 What must be true before Paeonia ships. Only open items are listed, and finished items are deleted. Each open item says why it is open: it needs a device or a person, lives in App Store Connect, or is a gap in the source.
 
-## Shipping Standard
+## Shipping standard
 
-Paeonia is ready for MVP when:
+Paeonia is ready to ship when:
 
 - a real couple can sign in, pay, pair, use the core features, and recover from ordinary failures without developer help
 - one partner can pay and both partners receive access through server-enforced entitlement
@@ -13,43 +13,28 @@ Paeonia is ready for MVP when:
 - every public claim, screenshot, legal page, and privacy label matches the shipped build
 - no reachable surface contains test, placeholder, or "not ready" language
 
-## Release candidate
+## Before each submission
 
-- [ ] Worktree is clean and local `main` is pushed intentionally before tagging.
-- [ ] Run `swiftlint --quiet`, `./scripts/xcode-build-agent.sh --json`, `./scripts/xcode-test-agent.sh --json`, `bun run build`, and `npm run typecheck` and `npm test` in `backend/`. Record any skipped one with the reason.
+Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scripts/xcode-build-agent.sh --json`, `./scripts/xcode-test-agent.sh --json`, `bun run build`, and `npm run typecheck` and `npm test` in `backend/`. Record any skipped one with the reason.
 
-## Just before launch
+## Before launch
 
-- [x] Make synced question versions immutable again: remove the three `ponytail:` steps in `backend/convex/catalog.ts`, then add to step 4 of `.agents/skills/paeonia-questions/SKILL.md` that a changed wording or answer kind needs a new `versions/vNNN/` and retires the old version.
-- [x] Rewrite the first line of `AGENTS.md`. Once 1.0.0 is out, a backend change must keep working with every build still in use, because a breaking one breaks phones nobody can update for them. `user_devices.app_version` shows which builds are still in use, and `scripts/app-status minimum-build` retires one.
 - [ ] `scripts/local-backend` stops copying the hosted data. Seed local backends with the test couple only, so real couples' content never lands on a development machine.
+- [ ] Measure mixed traffic from several couples with realistic histories and devices on `one-s`, to set a capacity budget and find the next bottleneck.
 
 ## App Store Connect
 
 `ios/app-store/README.md` has the upload workflow.
 
 - [ ] After approval, run `bun ios/Scripts/revoke-review-codes.mjs`. Version 1.0.0 (build 20261207.2259) went to review on 2026-12-07 with both subscriptions, their group, the streak restore and the retention message. App Review information has "Sign-in required" off: reviewers sign in with their own account and a code from the notes.
-- [ ] Mac (Apple silicon) and Apple Vision Pro availability is off. Calls cannot ring in an iPhone app on a Mac, and a Mac with a VoIP token would take each ring and fail ([calling decisions](calling-plan.md#not-built)).
+- [ ] Mac (Apple silicon) and Apple Vision Pro availability is off. Calls cannot ring in an iPhone app on a Mac, and a Mac with a VoIP token would take each ring and fail ([calling decisions](calling.md#not-built)).
 - [ ] paeonia.no points to the App Store just before pressing Release. The home page still says "Launching soon", its buttons link to a launch email, and its first FAQ answer says Paeonia launches soon (`hero`, `contact`, `faq.description` and the first of `faq.items` in `marketing/src/lib/i18n/dictionaries/marketing.*.ts`). The listing's marketing URL opens that page, which is why 1.0.0 is on Manual Release: an automatic release would send people to a waitlist. Switch the buttons to `https://apps.apple.com/us/app/paeonia/id6779833892`, rewrite that FAQ answer, deploy the site, then release.
 
 ## TestFlight
 
 There is no external beta. Internal TestFlight builds go straight to App Review once these pass.
 
-- [x] Feedback collection path exists. Report a problem in the You tab sends a report with screenshots and phone details, and the reply shows there (`Features/Settings/ProblemReports/`). Open reports wait in Admin and in `admin:operator_inbox`.
 - [ ] Crash reports are monitored.
-
-## After launch
-
-These do not block 1.0. Each is a known gap or a recurring duty from the GDPR review on 2026-11-21.
-
-- [ ] Move support@ and contact@paeonia.no off iCloud Mail, which has no processing agreement, and update the policy in the same change. Options: Cloudflare Email Routing with an Email Worker that stores mail in Paeonia's backend (replying needs Workers Paid), or Zoho Mail's free plan on zoho.eu, whose agreement may not cover the free plan.
-- [ ] Delete support mail 12 months after a conversation ended, as the policy promises. A privacy request's mail stays as long as that request's record.
-- [ ] Register Paeonia as an enkeltpersonforetak, then switch `docs/legal/breach-routine.md` to Datatilsynet's Altinn form.
-- [ ] A phone whose account was deleted on another phone and stays closed longer than 15 minutes keeps its data until someone signs in on it. Closing that needs a durable server signal. `docs/legal/dpia.md` describes the gap.
-- [ ] `begin_account_deletion` (`backend/convex/accountDeletion.ts`) reads every media asset the person owns in one mutation. Move that scan into a paged job, like `purge_push_history`, before any account nears Convex's read cap.
-- [ ] Give Tidex the same server fixes: root-only database files, the nightly R2 orphan sweep (`/srv/backup/prune-r2-orphans.py`), and container logs in journald.
-- [ ] Review `docs/legal/dpia.md` once a year, and check that Clerk, PostHog and Cloudflare are still on the EU-US Data Privacy Framework list.
 
 ## Skipped by the developer
 
@@ -57,7 +42,7 @@ The developer decided on 2026-11-19, 2026-11-27 and 2026-11-29 not to run these 
 
 - Sign in with Apple with Hide My Email. Apple offers it only on an Apple ID's first sign-in to the app. Nothing in the app reads the email address.
 - Small iPhone layout pass at 375 points wide. The closed iPhone Duo passed at Large and AX5 ([accessibility report](accessibility-report.md#november-2026-checks)).
-- Video call on a real iPhone Duo, unfolded and closed, upright and on its side ([calling plan](calling-plan.md#open-questions)).
+- Video call on a real iPhone Duo, unfolded and closed, upright and on its side ([calling decisions](calling.md#open-questions)).
 - Minimum supported iOS version pass.
 - The device release gate in [the accessibility report](accessibility-report.md), including real VoiceOver and Voice Control journeys.
 - Daily answer composer camera on a device, including refusing camera access once.
@@ -67,6 +52,6 @@ The developer decided on 2026-11-19, 2026-11-27 and 2026-11-29 not to run these 
 - A purchase that fails.
 - A media upload that the server refuses, which shows "Not sent" with Try again. Not a priority: offline on 2026-11-28, a voice message waited as "Sending" and went out when the network came back.
 
-## Explicit Non-MVP Items
+## Out of scope
 
-These should not delay 1.0 unless the product decision changes: AI, public profiles, searchable users, multiple couples, a prompt marketplace, advanced photo editing, Android, a web companion app, a public social feed, ads, an external media scanning vendor, and end-to-end encryption.
+Not planned unless the product decision changes: AI, public profiles, searchable users, multiple couples, a prompt marketplace, advanced photo editing, Android, a web companion app, a public social feed, ads, an external media scanning vendor, and end-to-end encryption.

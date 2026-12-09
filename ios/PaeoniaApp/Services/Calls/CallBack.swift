@@ -5,7 +5,7 @@ import Intents
 /// a call the Siri call handler (`PaeoniaSiriCalls`) passed on. iOS hands it over as a user
 /// activity whose type is the name of the intent's class. Recents sends the two older types to an
 /// app that declares no call intent, as an iPhone on iOS 27 did on 2026-11-22
-/// (`docs/calling-plan.md`, the Recents decision), and may send any of the three.
+/// (`docs/calling.md`, the Recents decision), and may send any of the three.
 nonisolated struct CallBack: Equatable, Sendable {
     private static let voiceOrVideoType = "INStartCallIntent"
     private static let voiceType = "INStartAudioCallIntent"

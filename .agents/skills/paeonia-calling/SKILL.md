@@ -5,7 +5,7 @@ description: Voice and video calling decisions. Use before any calling work, inc
 
 # Paeonia calling
 
-Read `docs/calling-plan.md` before any calling work. It holds the decisions and their reasons, what is not built, and what no phone has checked yet. The mechanics are in the code and its comments.
+Read `docs/calling.md` before any calling work. It holds the decisions and their reasons, what is not built, and what no phone has checked yet. The mechanics are in the code and its comments.
 
 - When a calling decision changes, update the doc in the same change. When you build an item under "Not built", move its decision up and delete the item. When a phone check runs, delete it from "Needs a phone".
 - Don't record how code works, symbol lists, scenario names or dated history in the doc. Keep a rejected alternative only when its reason stops someone from trying it again.

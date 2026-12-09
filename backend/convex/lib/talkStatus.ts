@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { ReaderCtx } from "./db";
 
-// Free to talk or busy (`memberStatus:set_talk_status`, docs/calling-plan.md). A person is busy
+// Free to talk or busy (`memberStatus:set_talk_status`, docs/calling.md). A person is busy
 // while `profiles.talk_status.busy` is set and its `busy_until` has not passed.
 
 /** The longest busy time a phone can set with an end. Until 07:00 is at most a day away. */

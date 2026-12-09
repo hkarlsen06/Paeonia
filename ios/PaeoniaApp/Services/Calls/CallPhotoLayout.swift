@@ -9,7 +9,7 @@ import SwiftUI
 /// fills what the videos leave. Every photo has one shape, 9:16 while the person holds the phone upright
 /// and 16:9 while they hold it on its side, so the memory's photos match. The layout is
 /// `CallStageLayout` run again on that canvas, which keeps the photo and the screen on one layout
-/// calculation. `docs/calling-plan.md` has the decision.
+/// calculation. `docs/calling.md` has the decision.
 nonisolated struct CallPhotoLayout: Equatable, Sendable {
     struct Tile: Equatable, Sendable {
         let video: CallStageVideo

@@ -58,7 +58,7 @@ extension CallCenter {
 /// Runs calls with the partner: the system call UI (`CallSystem`), VoIP pushes, the
 /// server's call row, call setup over the relay, and the WebRTC media. `CallMachine` decides
 /// every phase change. This class carries out what it asks and publishes the result in
-/// `CallCenter.session`. `docs/calling-plan.md` has the design.
+/// `CallCenter.session`. `docs/calling.md` has the design.
 final class CallEngine {
     /// How long the call screen shows why a call ended.
     static let endedLinger: Duration = .seconds(2)

@@ -19,7 +19,7 @@ final class CallScreenCapture {
     var onShareChange: ((CallScreenShare, CallShareNotice?) -> Void)?
     /// Each change in how this phone lies from the screen it shares, which the partner's screen offers to
     /// turn the share by. iOS doesn't tell a background app whether the app on screen is drawn sideways, so
-    /// a phone on its side may show an upright app, and the share goes unturned (`docs/calling-plan.md`).
+    /// a phone on its side may show an upright app, and the share goes unturned (`docs/calling.md`).
     var onSideways: ((CallShareSideways) -> Void)?
 
     private enum Phase {

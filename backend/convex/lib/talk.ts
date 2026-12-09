@@ -8,7 +8,7 @@ import { refreshThreadSummary } from "./threadSummary";
 
 // "Want to talk?": an ask is a row in the couple chat with `talk` set (`talk.ts`). It waits for the
 // partner, and counts on their app icon, until they answer with a time, a call between the two
-// connects, or `TALK_ASK_MS` passes. See docs/calling-plan.md.
+// connects, or `TALK_ASK_MS` passes. See docs/calling.md.
 
 /** How long an ask stays open. A mutation scheduled at the ask expires it, since a query cannot read the clock. */
 export const TALK_ASK_MS = 2 * 3_600_000;

@@ -1,7 +1,7 @@
 import Foundation
 
 /// The call with the partner, as the app shows it. `CallCenter.session` holds the live one.
-/// `docs/calling-plan.md` has the rules.
+/// `docs/calling.md` has the rules.
 nonisolated struct CallSession: Equatable, Identifiable, Sendable {
     /// The conversation UUID. The same id names the call in Convex, LiveCommunicationKit and the relay.
     /// It changes once, when `start_call` joins the couple's live call instead.

@@ -159,7 +159,7 @@ extension CallEngine {
     nonisolated static let ringLog = Logger(subsystem: "no.paeonia.app", category: "CallRing")
 
     /// PushKit checks that the call was reported when `completion` runs, not when its delegate
-    /// method returns, so `completion` comes only after the report. `docs/calling-plan.md`
+    /// method returns, so `completion` comes only after the report. `docs/calling.md`
     /// ("Ringing and connecting") says how that was checked.
     func receivePush(_ ring: IncomingRing?, mustReport: Bool, completion: @escaping @Sendable () -> Void) {
         let callID = ring?.callID.uuidString ?? "none"
@@ -240,7 +240,7 @@ extension CallEngine {
     /// Rings for the partner's call, and reports it to the system before anything slow runs, even
     /// while Paeonia is open on screen, where the ring pill shows next to the system's banner. A
     /// call reported only at the answer let a starting iPadOS call UI find it answered and cover
-    /// the app (`docs/calling-plan.md`). A call that already rings is not reported again, because
+    /// the app (`docs/calling.md`). A call that already rings is not reported again, because
     /// the system knows it, but the push's name still renames it, since the live query can ring
     /// before the push and has no name of its own. Such a push returns only once the first report
     /// lands: PushKit closes the app when a push completes before the system has its call, which

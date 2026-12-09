@@ -27,7 +27,7 @@ Most of the test weight sits on integration and end-to-end tests. Unit tests are
 
 Write it at the highest layer that can catch the bug. Prefer a UI test when the bug would show on screen, and an integration test when it would show in what is stored or sent.
 
-- A UI test in `ios/PaeoniaAppUITests/` drives a real journey through the production root in an interactive local flow (`docs/developer-scenario-harness.md`). Find controls by accessibility identifier, never by copy, so the test passes in any language, and add an identifier when the control has none. `AccountJourneyUITests` shows the pattern.
+- A UI test in `ios/PaeoniaAppUITests/` drives a real journey through the production root in an interactive local flow (`docs/ios/developer-scenarios.md`). Find controls by accessibility identifier, never by copy, so the test passes in any language, and add an identifier when the control has none. `AccountJourneyUITests` shows the pattern.
 - An integration test runs real components with a fake only at the network or OS boundary, such as an iOS test in `ios/PaeoniaAppTests/` that wires a real view model, repository and local store.
 - A unit test covers only the pure logic above.
 

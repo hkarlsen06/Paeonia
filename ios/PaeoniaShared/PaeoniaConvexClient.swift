@@ -243,7 +243,7 @@ nonisolated extension Error {
     /// reload or a screen that went away. It is not a real failure, so callers
     /// swallow it instead of showing an error. Foundation reports a cancelled
     /// URLSession task as `URLError.cancelled` (-999) rather than Swift's
-    /// `CancellationError`, so both count. See the `.task(id:)` note in docs/agent-guides/ios-architecture.md.
+    /// `CancellationError`, so both count. See the `.task(id:)` note in docs/ios/architecture.md.
     var isCancellation: Bool {
         self is CancellationError || (self as? URLError)?.code == .cancelled
     }

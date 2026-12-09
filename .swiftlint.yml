@@ -259,7 +259,7 @@ custom_rules:
       with levelProvider: recorder.liveLevel.
     severity: error
 
-  # docs/calling-plan.md, "Incoming calls". The flag is private CallKit behaviour, so it risks App Review.
+  # The flag is private CallKit behaviour, so it risks App Review.
   no_should_suppress_in_call_ui:
     name: shouldSuppressInCallUI
     regex: 'shouldSuppressInCallUI'
@@ -313,7 +313,7 @@ custom_rules:
       environment's size classes, since the app runs in Split View and on the unfolded Duo.
     severity: error
 
-  # docs/agent-guides/ios-design.md, "Tokens and cards". Previews and the developer scenarios under
+  # docs/ios/design.md, "Tokens and cards". Previews and the developer scenarios under
   # App/ may use raw colours.
   no_feature_color_literal:
     name: Colour literal in a feature view

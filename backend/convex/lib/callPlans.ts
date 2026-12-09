@@ -4,7 +4,7 @@ import type { WriterCtx } from "./db";
 import { fail } from "./errors";
 import { addDaysToDate, localDateOf, localWallClockMs, parseDate } from "./time";
 
-// Planned calls (`callPlans.ts`, docs/calling-plan.md). A plan is a local time on the clock of the
+// Planned calls (`callPlans.ts`, docs/calling.md). A plan is a local time on the clock of the
 // person who saved it last, on a weekday every week or on one date. This file holds the time math,
 // which is pure and tested on its own, and the writes that an ask and a call make to plans.
 

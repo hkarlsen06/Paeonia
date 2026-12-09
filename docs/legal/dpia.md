@@ -127,7 +127,7 @@ A person who reports a partner may be at risk if the partner learns of it.
 Calls connect directly between the two phones where the network allows it, so each phone gets the other's IP address. An address shows roughly which town a phone is in.
 
 - While a person has paused location sharing, their calls go only through Cloudflare's relay, and the partner's phone never gets their address. If the relay is unavailable the call is refused, not sent directly (`ice_server_access` and `get_call_ice_servers` in `backend/convex/calls.ts`).
-- A ringing phone sends its own address only after its person answers (`docs/calling-plan.md`).
+- A ringing phone sends its own address only after its person answers (`docs/calling.md`).
 - Relay credentials are made per call and revoked when it ends (`revoke_turn_credentials`).
 - Only the two members of an active couple can call each other, so a former or blocked partner cannot (`start_call` in `backend/convex/calls.ts`).
 - The privacy policy says all of this under "Calls".

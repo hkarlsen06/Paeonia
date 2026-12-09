@@ -2,7 +2,7 @@
 
 ## On the simulator
 
-The drawing screen's scenario is `widget-drawing`. Its uploader fakes every send as delivered. Take and open a simulator as `docs/agent-guides/ios-verification.md#checking-how-a-change-moves` describes, then record a send. Taps are in points on the shared iPhone 17 Pro simulators:
+The drawing screen's scenario is `widget-drawing`. Its uploader fakes every send as delivered. Take and open a simulator as `docs/ios/verification.md#checking-how-a-change-moves` describes, then record a send. Taps are in points on the shared iPhone 17 Pro simulators:
 
 ```bash
 scripts/scenario-record widget-drawing --no-build --out ~/agent-shots/paeonia/<date>-<topic>/<name> --seconds 9 \
@@ -20,4 +20,4 @@ That picks pink (86, 686), the paint bucket (166, 630), fills the canvas (200, 3
 
 ## On the iPhone
 
-`docs/agent-guides/devices.md` says how to install and drive the developer's iPhone and how to measure hitches. For the drawing screen, open the Us tab ("Oss"), tap the widget preview ("Tegne-widgeten deres"), choose the fill ("Fyll") and a colour, and tap the canvas. A send there is real, and the drawing goes to the partner's widget. Say in your summary how many test drawings you sent.
+`docs/ios/devices.md` says how to install and drive the developer's iPhone and how to measure hitches. For the drawing screen, open the Us tab ("Oss"), tap the widget preview ("Tegne-widgeten deres"), choose the fill ("Fyll") and a colour, and tap the canvas. A send there is real, and the drawing goes to the partner's widget. Say in your summary how many test drawings you sent.

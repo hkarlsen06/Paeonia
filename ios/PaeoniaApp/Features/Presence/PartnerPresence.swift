@@ -3,7 +3,7 @@ import SwiftUI
 /// Where a person is in Paeonia, as their phone tells the partner's phone over the relay
 /// (`PresenceRelayMessage`). The pill under the partner's avatar names it, and a tap goes there.
 /// A screen the partner could not follow into, or one that would give a surprise away, such as a
-/// letter being written, counts as its tab.
+/// letter being written, counts as its tab. A new place also joins `MainTabView.presencePlace`.
 nonisolated enum AppPlace: Codable, Hashable, Sendable {
     case tab(MainTab)
     case game(GameKind)

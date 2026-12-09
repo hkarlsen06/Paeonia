@@ -14,10 +14,6 @@ A screen that can be the first surface after launch keeps the launch surface up 
 
 During a refresh, keep the last stable state on screen. Do not clear content, prices, trial, pairing, entitlement or invite state because a fetch started. Clearing an error banner does not make `isPresentationReady` false again.
 
-## Presence
-
-`PresenceFront` owns what this phone tells the partner it has in front, and `PartnerPlace` owns where the partner is. A new place joins `AppPlace` and `MainTabView.presencePlace`.
-
 ## Swift concurrency gotchas
 
 - Pass a stored `@MainActor () async -> T` property to another view through a closure literal, as in `Row(load: { await load() })`. Passing it directly warns "converting non-Sendable function value", and adding `@Sendable` to both types does not stop it.

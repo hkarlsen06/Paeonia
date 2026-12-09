@@ -11,9 +11,9 @@ Read the guide for the kind of change. Paths are relative to the repository root
 
 | Change | Read |
 |---|---|
-| Architecture, state, persistence, concurrency, launch readiness | `docs/agent-guides/ios-architecture.md` |
-| Visual, interaction, motion, accessibility or widget | `docs/agent-guides/ios-design.md` |
-| A new screen or feature, or a developer scenario | `docs/developer-scenario-harness.md` |
+| Architecture, state, persistence, concurrency, launch readiness | `docs/ios/architecture.md` |
+| Visual, interaction, motion, accessibility or widget | `docs/ios/design.md` |
+| A new screen or feature, or a developer scenario | `docs/ios/developer-scenarios.md` |
 | Text a person reads | the `paeonia-copy` skill |
 
 ## Partner names

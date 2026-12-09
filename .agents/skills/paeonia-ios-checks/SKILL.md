@@ -36,8 +36,8 @@ Agents from every repo on this Mac share the simulators.
 
 ## Devices
 
-The developer's iPhone and iPad, and the spare DevPhone, are approved for testing through `scripts/devices` whenever they are connected. Read `docs/agent-guides/devices.md` before you use one.
+The developer's iPhone and iPad, and the spare DevPhone, are approved for testing through `scripts/devices` whenever they are connected. Read `docs/ios/devices.md` before you use one.
 
 When `scripts/lock status` shows both simulator slots held and your check needs no developer scenario, drive the DevPhone (`scripts/devices install devphone`, then `scripts/devices devphone ...`) instead of waiting for a slot.
 
-`docs/agent-guides/ios-verification.md` covers signing a simulator in, recordings, alignment, launch performance and compiler gotchas.
+`docs/ios/verification.md` covers signing a simulator in, recordings, alignment, launch performance and compiler gotchas.

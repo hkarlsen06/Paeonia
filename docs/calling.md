@@ -153,7 +153,7 @@ The simulator has no system call UI and gets no VoIP pushes. Two simulators on a
 - A soak loop in `scripts/devices` for the targets: 99% of answered calls with sound both ways within 2 seconds (median under 0.7), sound back within 2 seconds of a network change (95th percentile 5), and a one-hour video call that never reaches `critical` and uses at most 1.2 times FaceTime's battery.
 - Apple Watch: not now. watchOS has never taken a third-party call from the iPhone ([forum 834779](https://developer.apple.com/forums/thread/834779)), and LiveKit's WebRTC has no watchOS build.
 - CarPlay: test before building. LiveCommunicationKit's behavior there is unverified, and a CarPlay app needs the `carplay-communication` entitlement.
-- Mac: calls can't ring in an iPhone app on a Mac ([forum 685428](https://developer.apple.com/forums/thread/685428)). Availability goes off before release (`docs/mvp-release-checklist.md`).
+- Mac: calls can't ring in an iPhone app on a Mac ([forum 685428](https://developer.apple.com/forums/thread/685428)). Availability goes off before release (`docs/release-checklist.md`).
 
 ## Needs a phone
 

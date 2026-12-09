@@ -2,7 +2,7 @@ import UIKit
 
 /// Together during a call: hearts, from "Send a heart", and what each
 /// person opens to do together. Both go over the call's relay and never reach the server, so call
-/// hearts do not count toward the Us tab's hearts. `docs/calling-plan.md` has the decisions.
+/// hearts do not count toward the Us tab's hearts. `docs/calling.md` has the decisions.
 extension CallEngine {
     @discardableResult func sendHeart() -> Bool {
         guard let run, !run.isFinished, isUnderWay, run.sentHearts.allows(at: .now) else { return false }

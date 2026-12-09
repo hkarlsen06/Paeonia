@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-// Voice and video calls: who may do what, every call state in docs/calling-plan.md, and what an
+// Voice and video calls: who may do what, every call state in docs/calling.md, and what an
 // ended call leaves in the couple chat.
 import { api, internal } from "./_generated/api";
 import type { ApnsSendRequest, ApnsSendResult } from "./lib/apns";

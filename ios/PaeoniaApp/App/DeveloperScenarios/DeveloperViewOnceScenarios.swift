@@ -2,7 +2,7 @@
   import SwiftUI
   import UIKit
 
-  /// View-once photos and videos in "Just us" (`docs/view-once-plan.md`), with bundled photos and
+  /// View-once photos and videos in "Just us" (`docs/view-once.md`), with bundled photos and
   /// no server. Opening Robin's photo in `chat-view-once` runs the real viewer and send queue,
   /// which stays on this phone.
   nonisolated extension DeveloperScenario {
