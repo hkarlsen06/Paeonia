@@ -13,6 +13,7 @@
 #   scripts/call-media-probe --middling-uplink    holds it to 100 kbps, which carries the lean voice but no video
 #   scripts/call-media-probe --edge-uplink-voice  voice alone for 2 minutes on 64 kbps, just under the full voice
 #   scripts/call-media-probe --weak-answerer      holds the answerer's upload instead
+#   scripts/call-media-probe --weak-coverage      holds the caller's download to 200 kbps as well
 #   scripts/call-media-probe --free-uplink        holds it only to 1 Mbps, where no phone may pause or lean
 #   scripts/call-media-probe --free-uplink-voice  the same with voice alone
 #
@@ -61,6 +62,7 @@ release_pf() {
   if [ -f "$CALL_MEDIA_PROBE_PF_TOKEN" ]; then
     sudo -n pfctl -a com.apple/paeonia-probe -F all >/dev/null 2>&1 || true
     sudo -n dnctl pipe delete 4711 >/dev/null 2>&1 || true
+    sudo -n dnctl pipe delete 4712 >/dev/null 2>&1 || true
     sudo -n pfctl -X "$(cat "$CALL_MEDIA_PROBE_PF_TOKEN")" >/dev/null 2>&1 || true
   fi
   rm -rf "$BUILD_DIR"

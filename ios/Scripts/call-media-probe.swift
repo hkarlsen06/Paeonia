@@ -796,6 +796,8 @@ extension CallMediaProbe {
         var weakAnswerer = false
         var bitsPerSecond = weakUplink
         var queue = weakUplinkQueue
+        /// Also holds what the held phone downloads, as on a phone with weak coverage.
+        var downloadBitsPerSecond: Int?
         /// Long enough for the other phone's video estimate to grow back to full while the held phone's is paused.
         var holdSeconds = 40.0
 
@@ -816,6 +818,7 @@ extension CallMediaProbe {
         UplinkCall(flag: "--middling-uplink", bitsPerSecond: 100_000),
         UplinkCall(flag: "--edge-uplink-voice", voiceOnly: true, bitsPerSecond: 64_000, holdSeconds: 120),
         UplinkCall(flag: "--weak-answerer", weakAnswerer: true),
+        UplinkCall(flag: "--weak-coverage", downloadBitsPerSecond: 200_000),
         UplinkCall(flag: "--free-uplink", bitsPerSecond: 1_000_000, queue: "50Kbytes"),
         UplinkCall(flag: "--free-uplink-voice", voiceOnly: true, bitsPerSecond: 1_000_000, queue: "50Kbytes"),
     ]
@@ -947,7 +950,8 @@ extension CallMediaProbe {
                 let label = "\(phase) \(step * Int(weakUplinkTick)) s"
                 var interval = UplinkInterval(
                     phase, at: Double(step) * weakUplinkTick, weak: (last.0, now.0), strong: (last.1, now.1))
-                (interval.weakPhase, interval.window) = (phones.weak.uplink.phase, phones.window(at: elapsed))
+                (interval.weakPhase, interval.strongPhase, interval.window) =
+                    (phones.weak.uplink.phase, phones.strong.uplink.phase, phones.window(at: elapsed))
                 say(interval.line(label))
                 run.intervals.append(interval)
                 last = now
@@ -1023,10 +1027,13 @@ extension CallMediaProbe {
         case .shaped:
             let ports = await udpPorts(weak.connection)
             guard let port = ports.path else { fail("the \(weak.name) has no UDP path") }
-            Dummynet.hold(udpFromPorts: ports.all, bitsPerSecond: call.bitsPerSecond, queue: call.queue)
+            Dummynet.hold(udpFromPorts: ports.all, bitsPerSecond: call.bitsPerSecond, queue: call.queue,
+                          downloadBitsPerSecond: call.downloadBitsPerSecond)
             (run.held, run.path) = (ports.all, port)
             say("Holding the \(weak.name)'s UDP from ports \(ports.all.sorted()) to \(call.bitsPerSecond / 1_000) "
-                + "kbps together, \(call.queue) queued at most. Its path is on port \(port).")
+                + "kbps together, \(call.queue) queued at most"
+                + (call.downloadBitsPerSecond.map { ", and to them to \($0 / 1_000) kbps" } ?? "")
+                + ". Its path is on port \(port).")
         case .recovery:
             run.pipe = Dummynet.pipeStats()
             Dummynet.release()
@@ -1103,7 +1110,8 @@ extension CallMediaProbe {
                 + "\(Int((partnerSentWhileWeak ?? 0) / 1_000)) kbps while weak, over twice the cap again "
                 + "\(seconds(partnerSendsAgain)) after the hold; offers \(offers); "
                 + "audio packets \(Int(packetBefore)) bytes before, \(Int(packetLean)) lean, "
-                + "\(Int(packetAtEnd)) at the end"
+                + "\(Int(packetAtEnd)) at the end; the held phone makes up of the other's voice "
+                + spread(settled.compactMap(\.heard))
         }
 
         /// The median and the worst of a share of made-up voice, over how many intervals.
@@ -1131,10 +1139,20 @@ extension CallMediaProbe {
         let holding = "with its upload held to \(run.call.bitsPerSecond / 1_000) kbps"
         var checks = [
             Check("the held phone's path stays on UDP ports the pipe holds", .always, holds: run.escapes.isEmpty),
-            Check(
-                "the phone whose upload is free never pauses its video or leans its voice", .always,
-                holds: !run.leftFull.strong),
         ]
+        if let download = run.call.downloadBitsPerSecond {
+            let heard = settled.compactMap(\.heard).sorted()
+            checks.append(Check(
+                "with its download held to \(download / 1_000) kbps, the held phone makes up under 20% of the other "
+                    + "phone's voice in the median \(Int(weakUplinkTick)) s from \(Int(weakUplinkSettle)) s in",
+                .always,
+                holds: !heard.isEmpty && heard[heard.count / 2] < 0.2
+            ))
+        } else {
+            checks.append(Check(
+                "the phone whose upload is free never pauses its video or leans its voice", .always,
+                holds: !run.leftFull.strong))
+        }
         if run.call.isFree {
             return checks + [
                 Check("\(holding), the held phone never pauses its video or leans its voice", .always,
@@ -1255,8 +1273,11 @@ struct UplinkInterval {
     var partnerSent: Double
     var partnerRoundTrip: Double?
     var partnerEstimate: Double?
-    /// The held phone's `CallUplink` through the interval.
+    /// The share of the other phone's voice the held phone made up.
+    var heard: Double?
+    /// Each phone's `CallUplink` through the interval.
     var weakPhase = CallUplink.Phase.open
+    var strongPhase = CallUplink.Phase.open
     var window: UplinkWindow?
 
     /// RED carries two Opus frames in each packet, so its packets are twice the size at the same rate.
@@ -1290,7 +1311,8 @@ struct UplinkInterval {
             + "\(lanes.joined(separator: ", ")), estimate \(kbps(estimate)), rtt \(milliseconds(roundTrip)); "
             + "other phone gets audio \(kbps(partnerAudio)) with \(made) made up, video \(kbps(partnerVideo)), sends "
             + "video \(kbps(partnerSent)), rtt "
-            + "\(milliseconds(partnerRoundTrip)), estimate \(kbps(partnerEstimate)) (kbps)"
+            + "\(milliseconds(partnerRoundTrip)), estimate \(kbps(partnerEstimate)) (kbps), \(strongPhase); held phone "
+            + "makes up \(heard.map { "\(Int(($0 * 100).rounded()))%" } ?? "-") of the other's voice"
     }
 
     /// Each figure's median over intervals of one phase.
@@ -1321,7 +1343,8 @@ struct UplinkInterval {
             partnerVideo: median(intervals.map(\.partnerVideo)) ?? 0,
             partnerSent: median(intervals.map(\.partnerSent)) ?? 0,
             partnerRoundTrip: median(intervals.map(\.partnerRoundTrip)),
-            partnerEstimate: median(intervals.map(\.partnerEstimate))
+            partnerEstimate: median(intervals.map(\.partnerEstimate)),
+            heard: median(intervals.map(\.heard))
         )
     }
 
@@ -1346,10 +1369,11 @@ extension UplinkInterval {
         func rate(_ bytes: Int, over seconds: Double) -> Double {
             Double(max(bytes, 0)) * 8 / seconds
         }
-        let heard = (
-            samples: strong.1.partnerAudio.samples - strong.0.partnerAudio.samples,
-            concealed: strong.1.partnerAudio.samplesConcealed - strong.0.partnerAudio.samplesConcealed
-        )
+        func madeUp(_ from: CallStatsSample, _ to: CallStatsSample) -> Double? {
+            let samples = to.partnerAudio.samples - from.partnerAudio.samples
+            let concealed = to.partnerAudio.samplesConcealed - from.partnerAudio.samplesConcealed
+            return samples > 0 ? Double(concealed) / Double(samples) : nil
+        }
         self.init(
             phase: phase,
             at: at,
@@ -1368,14 +1392,15 @@ extension UplinkInterval {
             roundTrip: to.roundTripSeconds,
             partnerAudio: rate(strong.1.audioReceived.bytesReceived - strong.0.audioReceived.bytesReceived,
                                over: partnerSeconds),
-            concealed: heard.samples > 0 ? Double(heard.concealed) / Double(heard.samples) : nil,
+            concealed: madeUp(strong.0, strong.1),
             partnerVideo: rate(strong.1.videoReceived.bytesReceived - strong.0.videoReceived.bytesReceived,
                                over: partnerSeconds),
             partnerSent: rate(CallVideoRole.allCases.reduce(0) {
                 $0 + strong.1.video[$1].sent.bytesSent - strong.0.video[$1].sent.bytesSent
             }, over: partnerSeconds),
             partnerRoundTrip: strong.1.roundTripSeconds,
-            partnerEstimate: strong.1.availableOutgoingBitsPerSecond
+            partnerEstimate: strong.1.availableOutgoingBitsPerSecond,
+            heard: madeUp(from, to)
         )
     }
 }
@@ -1389,12 +1414,13 @@ extension UplinkInterval {
 enum Dummynet {
     nonisolated static let anchor = "com.apple/paeonia-probe"
     nonisolated static let pipe = "4711"
+    nonisolated static let downloadPipe = "4712"
     private nonisolated static let lock = NSLock()
     /// The pf enable token while the probe holds a port, so a second release finds nothing to do.
     private nonisolated(unsafe) static var token: String?
     private nonisolated(unsafe) static var signals: [any DispatchSourceSignal] = []
 
-    static func hold(udpFromPorts ports: Set<Int>, bitsPerSecond: Int, queue: String) {
+    static func hold(udpFromPorts ports: Set<Int>, bitsPerSecond: Int, queue: String, downloadBitsPerSecond: Int?) {
         releaseOnExit()
         let enabled = sudo("/sbin/pfctl", "-E")
         guard enabled.status == 0,
@@ -1405,13 +1431,18 @@ enum Dummynet {
         if let path = ProcessInfo.processInfo.environment["CALL_MEDIA_PROBE_PF_TOKEN"] {
             try? String(token).write(toFile: path, atomically: true, encoding: .utf8)
         }
-        let steps = [
+        let list = "{ " + ports.sorted().map(String.init).joined(separator: ", ") + " }"
+        var rules = "dummynet out quick proto udp from any port \(list) to any pipe \(pipe)\n"
+        var steps = [
             sudo("/usr/sbin/dnctl", "pipe", pipe, "config", "bw", "\(bitsPerSecond / 1_000)Kbit/s",
                  "queue", "\(queue)"),
-            sudo("/sbin/pfctl", "-a", anchor, "-f", "-",
-                 input: "dummynet out quick proto udp from any port { "
-                    + ports.sorted().map(String.init).joined(separator: ", ") + " } to any pipe \(pipe)\n"),
         ]
+        if let downloadBitsPerSecond {
+            steps.append(sudo("/usr/sbin/dnctl", "pipe", downloadPipe, "config", "bw",
+                              "\(downloadBitsPerSecond / 1_000)Kbit/s", "queue", "\(queue)"))
+            rules += "dummynet out quick proto udp from any to any port \(list) pipe \(downloadPipe)\n"
+        }
+        steps.append(sudo("/sbin/pfctl", "-a", anchor, "-f", "-", input: rules))
         if let failed = steps.first(where: { $0.status != 0 }) {
             CallMediaProbe.fail("could not hold the port: \(failed.output)")
         }
@@ -1439,6 +1470,7 @@ enum Dummynet {
         }) else { return }
         sudo("/sbin/pfctl", "-a", anchor, "-F", "all")
         sudo("/usr/sbin/dnctl", "pipe", "delete", pipe)
+        sudo("/usr/sbin/dnctl", "pipe", "delete", downloadPipe)
         sudo("/sbin/pfctl", "-X", token)
         if let path = ProcessInfo.processInfo.environment["CALL_MEDIA_PROBE_PF_TOKEN"] {
             try? FileManager.default.removeItem(atPath: path)
