@@ -304,6 +304,35 @@ struct CallUplinkTests {
         #expect(feed.plan == Self.mainOnly)
     }
 
+    /// A trial sends little enough for a weak download to take, and the full video that follows not.
+    @Test func videoPausedForThePartnerSoonAfterATrialPassedWaitsForItsUploadToBeFine() {
+        var feed = Feed(partnerUploadIsWeak: true, relayRoundTrip: 0.05)
+        feed.add(estimate: 2_000_000, roundTrip: 0.05)
+        feed.add(estimate: 40_000, roundTrip: 1, times: CallUplink.pauseAfterSamples)
+        #expect(feed.plan == Self.paused && feed.uplink.isForPartner)
+        feed.add(estimate: 40_000, roundTrip: 0.05, times: 5 + CallUplink.trialSamples)
+        #expect(feed.plan == .full, "the partner lost none of the trial")
+        feed.add(estimate: 40_000, roundTrip: 1, times: CallUplink.pauseAfterSamples)
+        #expect(feed.plan == Self.paused && feed.uplink.isForPartner)
+        feed.add(estimate: 40_000, roundTrip: 0.05, times: Self.partnerWait - 1)
+        #expect(feed.plan == Self.paused)
+        feed.add(estimate: 40_000, roundTrip: 0.05)
+        #expect(feed.plan == Self.mainOnly)
+    }
+
+    @Test func videoPausedForThePartnerLongAfterATrialPassedTriesOnTheBackoff() {
+        var feed = Feed(partnerUploadIsWeak: true, relayRoundTrip: 0.05)
+        feed.add(estimate: 2_000_000, roundTrip: 0.05)
+        feed.add(estimate: 40_000, roundTrip: 1, times: CallUplink.pauseAfterSamples)
+        feed.add(estimate: 40_000, roundTrip: 0.05, times: 5 + CallUplink.trialSamples)
+        #expect(feed.plan == .full)
+        feed.add(estimate: 2_000_000, roundTrip: 0.05, times: Int(CallUplink.steadySeconds / 2))
+        feed.add(estimate: 40_000, roundTrip: 1, times: CallUplink.pauseAfterSamples)
+        #expect(feed.plan == Self.paused && feed.uplink.isForPartner)
+        feed.add(estimate: 40_000, roundTrip: 0.05, times: 5)
+        #expect(feed.plan == Self.mainOnly)
+    }
+
     /// A partner whose upload alone is weak says so too, but loses none of this phone's video.
     @Test func videoPausedForThePartnerWithoutItsLossTriesOnTheBackoff() {
         var feed = Feed(relayRoundTrip: 0.05)
