@@ -23,7 +23,8 @@ nonisolated extension CallStatsSample {
                 + " failed \(encoderTrouble.failedFrames - previous.encoderTrouble.failedFrames)"
                 + " dropped \(encoderTrouble.droppedFrames - previous.encoderTrouble.droppedFrames)",
             "receive audio \(kbps(audioReceived.bytesReceived, previous.audioReceived.bytesReceived, elapsed)) kbps"
-                + " video \(kbps(videoReceived.bytesReceived, previous.videoReceived.bytesReceived, elapsed)) kbps",
+                + " video \(kbps(videoReceived.bytesReceived, previous.videoReceived.bytesReceived, elapsed)) kbps"
+                + ", voice buffered \(whole(partnerAudio.bufferMilliseconds(since: previous.partnerAudio))) ms",
             "lost \(packetsLost - previous.packetsLost)",
             "rtt \(whole(roundTripSeconds.map { $0 * 1_000 })) ms",
             "available \(whole(availableOutgoingBitsPerSecond.map { $0 / 1_000 })) kbps",
@@ -45,6 +46,14 @@ nonisolated extension CallStatsSample {
     private func screenCapturedLine(since previous: CallStatsSample, elapsed: Double) -> String {
         let captured = Double(screenCaptured.frames - previous.screenCaptured.frames) / elapsed
         return ", captured \(whole(captured)) fps \(show(screenCaptured.pixelFormat))"
+    }
+}
+
+private nonisolated extension CallStatsSample.ReceivedAudio {
+    /// How long the voice played since `earlier` waited in the jitter buffer, on average.
+    func bufferMilliseconds(since earlier: Self) -> Double? {
+        let played = samplesPlayed - earlier.samplesPlayed
+        return played > 0 ? (bufferSeconds - earlier.bufferSeconds) / Double(played) * 1_000 : nil
     }
 }
 

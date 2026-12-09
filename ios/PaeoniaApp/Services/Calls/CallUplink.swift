@@ -66,6 +66,11 @@ nonisolated struct CallUplink: Sendable {
     static let partnerClearLossShare = 0.04
     /// Below this many packets sent since the previous sample, the loss says nothing.
     static let minPacketsForLoss = 40
+    /// How long video paused on the loss the partner reports waits for the partner's phone to say its upload is fine
+    /// before it tries anyway. Between the phones, with the partner's download held to 250 kbps, under the 300 kbps the
+    /// partner gets of each video, the free phone's video came back every 30 to 40 s and paused again 4 s later. A weak
+    /// upload alone loses none of this phone's video, so its trials pass.
+    static let partnerWaitSeconds = 120.0
 
     private(set) var phase = Phase.open
     /// Whether a camera or the screen has video to send, as of the newest sample.
@@ -94,6 +99,8 @@ nonisolated struct CallUplink: Sendable {
     /// The video paused for the partner's network (`isPartners`), until a trial passes, or one fails once the partner's
     /// upload is fine.
     private(set) var isForPartner = false
+    /// The newest pause or failed trial came of the loss the partner reports, which says its download is weak.
+    private var isLostAtPartner = false
 
     /// The upload has not yet proved it carries everything again, so the call does not lift the estimate.
     var isWeak: Bool {
@@ -137,7 +144,7 @@ nonisolated struct CallUplink: Sendable {
             leastRoundTrip = min(leastRoundTrip ?? roundTrip, roundTrip)
         }
         self.relayRoundTrip = relayRoundTrip
-        if let relayRoundTrip {
+        if let relayRoundTrip, relayRoundTrip > 0 {
             leastRelayRoundTrip = min(leastRelayRoundTrip ?? relayRoundTrip, relayRoundTrip)
         }
         if let passedAt, sample.seconds - passedAt >= Self.steadySeconds {
@@ -184,9 +191,10 @@ nonisolated struct CallUplink: Sendable {
             streak = isOwnShort || isLostAtPartner ? streak + 1 : 0
             if streak >= Self.pauseAfterSamples {
                 pause(at: sample.seconds, forPartner: isPartners(sample, partnerUploadIsWeak: partnerUploadIsWeak))
+                self.isLostAtPartner = isLostAtPartner
             }
         case .paused:
-            stepPausedVideo(sample)
+            stepPausedVideo(sample, partnerUploadIsWeak: partnerUploadIsWeak)
         // A sample in which the main video sent nothing, such as while its camera starts, the new offer travels or a
         // shared screen stays still, says nothing of the upload, so a still screen's trial waits until it moves. A
         // trial passes on what the main video got out as well as on the estimate, which WebRTC left out of a whole
@@ -204,11 +212,13 @@ nonisolated struct CallUplink: Sendable {
             let loss = partnerUploadIsWeak ? lossAtPartner(sentFrom: trialFrom, to: last, lostBy: sample) : nil
             if let loss, loss >= Self.partnerLossShare {
                 fail(at: sample.seconds)
+                isLostAtPartner = true
             } else if (estimate ?? 0) >= Self.floorBitsPerSecond || gotOut([main], sample)
                 || loss.map({ $0 < Self.partnerClearLossShare }) == true {
                 pass(at: sample.seconds)
             } else {
                 fail(at: sample.seconds)
+                isLostAtPartner = false
             }
         }
     }
@@ -222,7 +232,11 @@ nonisolated struct CallUplink: Sendable {
     /// upload in 12 to 16 s, not 40, while those trials cost the voice at most 4% in any 2 s. A queue starts one trial:
     /// on the phones' 100 kbps upload the trials built none, and a queue from the first pause started a trial 4 s
     /// after each one the backoff started, without bringing the video back sooner.
-    private mutating func stepPausedVideo(_ sample: CallStatsSample) {
+    /// A pause for the partner's network on the loss it reports waits instead for the partner's phone to say its upload
+    /// is fine, up to `partnerWaitSeconds`.
+    private mutating func stepPausedVideo(_ sample: CallStatsSample, partnerUploadIsWeak: Bool) {
+        let waitsForPartner = isForPartner && isLostAtPartner && partnerUploadIsWeak
+        guard !waitsForPartner || sample.seconds - since >= Self.partnerWaitSeconds else { return }
         if sample.roundTripSeconds != nil {
             let drained = !isQueued(sample)
             sawQueue = sawQueue || !drained

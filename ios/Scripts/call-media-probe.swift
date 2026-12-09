@@ -873,8 +873,13 @@ extension CallMediaProbe {
             factory: LKRTCPeerConnectionFactory
         ) async {
             let before = weak.uplink.phase
-            let weakChanged = CallMediaProbe.follow(&weak, samples.weak, sendsVideo: sendsVideo, at: label)
-            let strongChanged = CallMediaProbe.follow(&strong, samples.strong, sendsVideo: sendsVideo, at: label)
+            // The probe has no relay. The held phone's round trip to it would wait in the pipes, which hold every
+            // queue of the call, so it reads the call's; between the phones the held one's read longer. The other
+            // phone's crosses a free network.
+            let weakChanged = CallMediaProbe.follow(
+                &weak, samples.weak, relayRoundTrip: samples.weak.roundTripSeconds, sendsVideo: sendsVideo, at: label)
+            let strongChanged = CallMediaProbe.follow(
+                &strong, samples.strong, relayRoundTrip: 0.02, sendsVideo: sendsVideo, at: label)
             // Each phone hears what the other says of its upload before its next sample, as over the relay.
             (weak.partnerUploadIsWeak, strong.partnerUploadIsWeak) =
                 (strong.uplink.isUploadWeak, weak.uplink.isUploadWeak)
@@ -972,10 +977,13 @@ extension CallMediaProbe {
     /// Feeds `sample` to the phone's `CallUplink` and sets its sections and audio cap to the plan, as
     /// `CallMediaSession` does, with the first lane's camera as the main video. Returns whether the plan changed.
     static func follow(
-        _ side: inout UplinkSide, _ sample: CallStatsSample, sendsVideo: Bool, at label: String
+        _ side: inout UplinkSide, _ sample: CallStatsSample, relayRoundTrip: Double?, sendsVideo: Bool,
+        at label: String
     ) -> Bool {
-        let heard = side.partnerUploadIsWeak
-        if side.uplink.add(sample, sendsVideo: sendsVideo, main: .camera(.first), partnerUploadIsWeak: heard) {
+        if side.uplink.add(
+            sample, sendsVideo: sendsVideo, main: .camera(.first), partnerUploadIsWeak: side.partnerUploadIsWeak,
+            relayRoundTrip: relayRoundTrip
+        ) {
             say("\(label): the \(side.peer.name)'s upload \(side.uplink.phase)")
         }
         let plan = side.uplink.plan(main: .camera(.first))

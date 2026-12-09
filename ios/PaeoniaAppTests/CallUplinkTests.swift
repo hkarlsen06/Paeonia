@@ -73,6 +73,10 @@ struct CallUplinkTests {
         }
     }
 
+    /// Samples in `CallUplink.partnerWaitSeconds`, which video paused for the partner's network waits before a trial
+    /// while the partner's upload is weak.
+    private static let partnerWait = Int(CallUplink.partnerWaitSeconds / 2)
+
     private static let paused = CallSendPlan(sends: CallByRole(repeating: false), isAudioLean: true)
     private static let mainOnly = CallSendPlan(
         sends: CallByRole(cameras: CallByLane(first: true, second: false), screen: false), isAudioLean: true,
@@ -202,7 +206,7 @@ struct CallUplinkTests {
     @Test func aTrialsLossCountsFromItsMainVideosFirstSample() {
         var feed = Feed(partnerUploadIsWeak: true, lossShare: 0.2, audioPacketsPerSample: 50)
         feed.add(estimate: 2_000_000)
-        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples + 5)
+        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples + Self.partnerWait)
         #expect(feed.plan == Self.mainOnly)
         (feed.bytesPerSample, feed.packetsPerSample) = (0, 0)
         feed.add(estimate: nil, times: 20)
@@ -214,7 +218,7 @@ struct CallUplinkTests {
     @Test func aPauseForThePartnersLossBecomesThisPhonesOwnOnceThePartnerRecovers() {
         var feed = Feed(partnerUploadIsWeak: true, lossShare: 0.2)
         feed.add(estimate: 2_000_000)
-        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples + 5 + CallUplink.trialSamples)
+        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples + Self.partnerWait + CallUplink.trialSamples)
         #expect(feed.plan == Self.paused)
         #expect(feed.uplink.isForPartner, "a trial failed on the partner's loss")
         feed.partnerUploadIsWeak = false
@@ -278,6 +282,41 @@ struct CallUplinkTests {
         #expect(!feed.uplink.isForPartner && feed.uplink.isUploadWeak)
     }
 
+    @Test func videoPausedOnThePartnersLossWaitsForItsUploadToBeFine() {
+        var feed = Feed(partnerUploadIsWeak: true, lossShare: 0.2, relayRoundTrip: 0.05)
+        feed.add(estimate: 2_000_000)
+        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples)
+        #expect(feed.plan == Self.paused && feed.uplink.isForPartner)
+        feed.add(estimate: nil, times: 20)
+        #expect(feed.plan == Self.paused)
+        feed.partnerUploadIsWeak = false
+        feed.add(estimate: nil)
+        #expect(feed.plan == Self.mainOnly)
+    }
+
+    @Test func videoPausedOnThePartnersLossTriesAnywayAfterAWhile() {
+        var feed = Feed(partnerUploadIsWeak: true, lossShare: 0.2, relayRoundTrip: 0.05)
+        feed.add(estimate: 2_000_000)
+        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples)
+        feed.add(estimate: nil, times: Self.partnerWait - 1)
+        #expect(feed.plan == Self.paused)
+        feed.add(estimate: nil)
+        #expect(feed.plan == Self.mainOnly)
+    }
+
+    /// A partner whose upload alone is weak says so too, but loses none of this phone's video.
+    @Test func videoPausedForThePartnerWithoutItsLossTriesOnTheBackoff() {
+        var feed = Feed(relayRoundTrip: 0.05)
+        feed.add(estimate: 2_000_000, roundTrip: 0.05)
+        feed.add(estimate: nil, roundTrip: 1, times: CallUplink.pauseAfterSamples)
+        #expect(feed.uplink.isForPartner)
+        feed.partnerUploadIsWeak = true
+        feed.add(estimate: nil, roundTrip: 0.05, times: 5)
+        #expect(feed.plan == Self.mainOnly)
+        feed.add(estimate: nil, roundTrip: 0.05, times: CallUplink.trialSamples)
+        #expect(feed.plan == .full, "the partner lost none of the trial")
+    }
+
     @Test func lossCountsOnlyWhileThePartnersUploadIsWeak() {
         var feed = Feed(lossShare: 0.2)
         feed.add(estimate: 2_000_000, times: 10)
@@ -290,7 +329,7 @@ struct CallUplinkTests {
     @Test func whileThePartnersUploadIsWeakALossyTrialFailsWhateverTheEstimate() {
         var feed = Feed(partnerUploadIsWeak: true, lossShare: 0.2)
         feed.add(estimate: 2_000_000)
-        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples + 5)
+        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples + Self.partnerWait)
         #expect(feed.plan == Self.mainOnly)
         feed.add(estimate: 400_000, times: CallUplink.trialSamples)
         #expect(feed.plan == Self.paused)
@@ -299,12 +338,12 @@ struct CallUplinkTests {
     @Test func whileThePartnersUploadIsWeakATrialPassesOnLittleLoss() {
         var feed = Feed(partnerUploadIsWeak: true, lossShare: 0.2)
         feed.add(estimate: 2_000_000)
-        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples + 5)
+        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples + Self.partnerWait)
         #expect(feed.plan == Self.mainOnly)
         feed.add(estimate: nil, times: CallUplink.trialSamples)
         #expect(feed.plan == Self.paused, "the trial's video was lost")
         feed.lossShare = 0
-        feed.add(estimate: nil, times: 10)
+        feed.add(estimate: nil, times: Self.partnerWait)
         #expect(feed.plan == Self.mainOnly)
         feed.add(estimate: nil, times: CallUplink.trialSamples)
         #expect(feed.plan == .full)

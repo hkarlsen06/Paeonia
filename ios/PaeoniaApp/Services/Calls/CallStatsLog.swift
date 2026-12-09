@@ -209,6 +209,8 @@ nonisolated struct CallStatsSample: Sendable {
     nonisolated struct ReceivedAudio: Sendable {
         /// The samples that left the jitter buffer for the speaker (`jitterBufferEmittedCount`).
         var samplesPlayed = 0
+        /// The seconds those samples waited in the jitter buffer, all told (`jitterBufferDelay`).
+        var bufferSeconds = 0.0
         /// Every sample the stream produced, the made-up ones included (`totalSamplesReceived`).
         var samples = 0
         /// Samples WebRTC made up to hide lost or late packets (`concealedSamples`).
@@ -415,6 +417,7 @@ private nonisolated extension CallStatsSample.Inbound {
 private nonisolated extension CallStatsSample.ReceivedAudio {
     init(_ stat: LKRTCStatistics) {
         samplesPlayed = Int(stat.number("jitterBufferEmittedCount") ?? 0)
+        bufferSeconds = stat.number("jitterBufferDelay") ?? 0
         samples = Int(stat.number("totalSamplesReceived") ?? 0)
         samplesConcealed = Int(stat.number("concealedSamples") ?? 0)
         interruptions = Int(stat.number("interruptionCount") ?? 0)
@@ -423,6 +426,7 @@ private nonisolated extension CallStatsSample.ReceivedAudio {
 
     mutating func add(_ other: Self) {
         samplesPlayed += other.samplesPlayed
+        bufferSeconds += other.bufferSeconds
         samples += other.samples
         samplesConcealed += other.samplesConcealed
         interruptions += other.interruptions
