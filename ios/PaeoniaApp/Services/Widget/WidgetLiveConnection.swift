@@ -67,6 +67,7 @@ class WidgetLiveConnection {
 
     private let coupleID: UUID
     private let ticketProvider: TicketProvider
+    private var initialTicket: WidgetLiveTicket?
     private let session: URLSession
     /// The longest wait between reconnects. A call keeps it short.
     private let backoff: LiveBackoff
@@ -91,12 +92,14 @@ class WidgetLiveConnection {
     init(
         coupleID: UUID,
         ticketProvider: @escaping TicketProvider = defaultTicketProvider,
+        initialTicket: WidgetLiveTicket? = nil,
         session: URLSession = .paeonia,
         maxBackoff: Duration = .seconds(30),
         keepAlive: KeepAlive = .standard
     ) {
         self.coupleID = coupleID
         self.ticketProvider = ticketProvider
+        self.initialTicket = initialTicket
         self.session = session
         self.keepAlive = keepAlive
         backoff = LiveBackoff(base: .seconds(1), cap: maxBackoff)
@@ -194,11 +197,16 @@ class WidgetLiveConnection {
         }
         while !Task.isCancelled {
             let ticket: WidgetLiveTicket?
-            do {
-                ticket = try await ticketProvider(coupleID)
-            } catch {
-                await waitBeforeRetry()
-                continue
+            if let preloaded = initialTicket {
+                initialTicket = nil
+                ticket = preloaded
+            } else {
+                do {
+                    ticket = try await ticketProvider(coupleID)
+                } catch {
+                    await waitBeforeRetry()
+                    continue
+                }
             }
             // No relay is set up on the server. Drawing works as before.
             guard let ticket, !Task.isCancelled else {
@@ -235,7 +243,8 @@ class WidgetLiveConnection {
 
             let openedAt = ContinuousClock.now
             await receiveUntilClosed(socket)
-            if ContinuousClock.now - openedAt >= Self.stableConnection {
+            let isCleanSessionRollover = socket.closeCode.rawValue == 4_001
+            if isCleanSessionRollover || ContinuousClock.now - openedAt >= Self.stableConnection {
                 attempt = 0
             }
             pinger.cancel()
@@ -247,7 +256,11 @@ class WidgetLiveConnection {
             }
             self.socket = nil
             onDisconnect?()
-            await waitBeforeRetry()
+            // Reconnect immediately on the relay's 10-minute session rollover (`4001`) instead of
+            // sleeping through a backoff window during an active call.
+            if !isCleanSessionRollover {
+                await waitBeforeRetry()
+            }
         }
     }
 

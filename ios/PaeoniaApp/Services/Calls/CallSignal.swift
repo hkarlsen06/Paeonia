@@ -413,13 +413,14 @@ final class CallRelay {
         }
     }
 
-    init(callID: UUID, devicesVersion: Int, backend: CallBackend) {
+    init(callID: UUID, devicesVersion: Int, backend: CallBackend, initialTicket: WidgetLiveTicket? = nil) {
         self.callID = callID
         self.devicesVersion = devicesVersion
         // The ticket names the call's room, so the connection's id is the call's.
         connection = WidgetLiveConnection(
             coupleID: callID,
             ticketProvider: { callID in try await backend.liveTicket(callID: callID) },
+            initialTicket: initialTicket,
             maxBackoff: Self.maxBackoff,
             keepAlive: .call
         )

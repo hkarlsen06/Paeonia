@@ -43,6 +43,12 @@ extension CallCenter {
         CallStartRequests.shared.leave(CallStartRequest(video: video, source: .recents, requestedHandle: handle ?? ""))
     }
 
+    /// Starts the `calls:get_live_call` subscription once the app's live sync is active, avoiding
+    /// eager Convex WebSocket creation during cold launch.
+    func startWatchingLiveCallsIfNeeded() {
+        (engine as? CallEngine)?.startWatchingLiveCallsIfNeeded()
+    }
+
     /// Ends the call on this phone and on the server before sign-out, account deletion or the end
     /// of the relationship takes the sign-in or the partner away.
     func endCallForLeaving() async {
@@ -68,7 +74,7 @@ final class CallEngine {
     static let noAnswerLinger: Duration = .seconds(60)
     /// How long `releaseAudio(of:)` waits for the system to let go of an ended call's audio.
     static let audioReleaseLimit: Duration = .seconds(3)
-    static let heartbeatInterval: Duration = .seconds(15)
+    static let heartbeatInterval: Duration = .seconds(25)
     /// A heartbeat that takes longer is dropped, so the next one goes out on time.
     static let heartbeatTimeout: Duration = .seconds(5)
     /// How long leaving the account or the relationship waits for the server to hear the call end.
@@ -97,6 +103,10 @@ final class CallEngine {
     /// a run ends without a new one.
     var latestLiveCall: LiveCall?
     var partnerTimeZoneRefresh: Task<Void, Never>?
+    /// True once `followCallContext` or `refreshCallContext` has resolved, even when the partner
+    /// does not share their time zone (so `partnerTimeZone()` returns `nil` immediately instead of waiting 1.5 s).
+    var hasLoadedPartnerTimeZone = false
+    var liveCallsTask: Task<Void, Never>?
     /// How big this phone shows each camera (`setCamerasShown`). Small until the call's overlay
     /// says otherwise, because nothing shows a camera before it does.
     var camerasShown = CallCamerasShown.small
@@ -160,6 +170,12 @@ final class CallEngine {
         interruptionObservers = observeAudioInterruptions()
         audioRestartObserver = rebuildAudioAfterServiceRestarts()
         CallAudio.onEngineStart = { [weak self] in self?.noteSleepDisturbed("the audio engine started again") }
+    }
+
+    /// Starts the `calls:get_live_call` subscription once the app's live sync is active (or as soon
+    /// as a call begins), avoiding eager Convex WebSocket creation during cold launch.
+    func startWatchingLiveCallsIfNeeded() {
+        guard liveCallsTask == nil else { return }
         watchLiveCalls()
     }
 
@@ -176,6 +192,7 @@ final class CallEngine {
         _ run: CallRun, effects: [CallEffect], isVideo: Bool, isCameraOn: Bool = false, ringsInApp: Bool = false
     ) -> CallRun {
         removeRun()
+        startWatchingLiveCallsIfNeeded()
         audioRestore?.cancel()
         audioRestore = nil
         self.run = run
@@ -255,7 +272,9 @@ final class CallEngine {
         }
     }
 
-    private func makeMedia(for run: CallRun, servers: CallIceServers) throws -> CallMediaSession {
+    private func makeMedia(
+        for run: CallRun, servers: CallIceServers, initialTicket: WidgetLiveTicket?
+    ) throws -> CallMediaSession {
         let session = center?.session
         let media = try CallMediaSession(
             callID: run.callID,
@@ -263,6 +282,7 @@ final class CallEngine {
             role: run.role,
             servers: servers,
             backend: backend,
+            initialTicket: initialTicket,
             partnerCameraFeeds: partnerCameraFeeds.lanes,
             localCameraFeeds: localCameraFeeds.lanes,
             partnerScreenFeed: partnerScreen,
@@ -379,12 +399,17 @@ private extension CallEngine {
 
     func startMedia(_ run: CallRun) -> Task<Void, Never> {
         let isAnswered = run.machine.phase.isAnswered
+        let callID = run.callID
         return Task {
             do {
-                let servers = try await backend.iceServers(callID: run.callID)
+                // Fetch TURN credentials and the relay ticket concurrently so the WebSocket opens
+                // right away without paying a second serial Convex round-trip.
+                async let serversTask = backend.iceServers(callID: callID)
+                async let ticketTask: WidgetLiveTicket? = try? backend.liveTicket(callID: callID)
+                let (servers, initialTicket) = (try await serversTask, await ticketTask)
                 run.mediaStart = nil
                 guard run === self.run, !run.isFinished else { return }
-                let media = try makeMedia(for: run, servers: servers)
+                let media = try makeMedia(for: run, servers: servers, initialTicket: initialTicket)
                 run.media = media
                 media.start()
                 if run.machine.phase.isAnswered {

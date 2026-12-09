@@ -37,7 +37,7 @@ struct CallVoiceRing: View {
                 return
             }
             while !Task.isCancelled {
-                level = meter.add(engine.partnerVoice())
+                level = meter.add(await engine.readPartnerVoice())
                 try? await Task.sleep(for: CallVoiceMeter.interval)
             }
         }

@@ -259,8 +259,8 @@ struct CallScreen: View {
         // focuses and the controls stay (`canToggleHUD`). VoiceOver and Switch Control reach the same
         // toggle on the big shared screen, the only place where they hide the controls.
         ZStack {
-            // A video covers it, so it stops drifting meanwhile.
-            CallScreenBackground(isMoving: !hasMainVideo)
+            // A video or sleep mode covers it, so it stops drifting meanwhile.
+            CallScreenBackground(isMoving: !hasMainVideo && !session.sleep.isAsleepHere)
                 .gesture(swipeDown, including: swipeMask)
             CallScreenStage(
                 engine: center.engine, session: session, order: stageOrder, partnerName: participants.partnerName,
@@ -316,7 +316,6 @@ struct CallScreen: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: center.backCamera != nil)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: followUp?.isVideoOpen)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: shownTurnChoice)
-        .task(id: session.id) { await center.engine.followCallContext() }
         .task(id: HUDTimer(
             canToggle: canToggleHUD, hidesWhenIdle: hidesHUDWhenIdle, isHidden: isHUDHidden, touches: hudTouches
         )) {
@@ -625,7 +624,7 @@ extension CallScreen {
     private var videoStatus: some View {
         CallStatusLine(
             phase: session.phase, direction: session.direction, isVideo: session.isVideo,
-            font: PaeoniaTypography.caption)
+            font: PaeoniaTypography.caption, isPaused: session.sleep.isAsleepHere)
         if showsHUD, let place = shownPlace {
             CallTitlePlace(content: place, open: openPlace)
                 .transition(.opacity)

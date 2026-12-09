@@ -49,6 +49,8 @@ protocol CallEngineActions: AnyObject {
     @discardableResult func sendHeart() -> Bool
     /// How loudly the partner's voice plays right now, or nil while no sound has arrived.
     func partnerVoice() -> CallVoiceSample?
+    /// Reads the partner's voice level without blocking `@MainActor` on WebRTC's threads.
+    func readPartnerVoice() async -> CallVoiceSample?
     /// Tells the partner this person opened `together` while the call is under way. Something they
     /// just told the partner about, or that the partner just told them about, says nothing.
     func shareTogether(_ together: CallTogether)
@@ -104,6 +106,12 @@ protocol CallEngineActions: AnyObject {
     /// How big this phone shows each camera. A camera captures and sends less while both phones
     /// show it small.
     func setCamerasShown(_ shown: CallCamerasShown)
+}
+
+extension CallEngineActions {
+    func readPartnerVoice() -> CallVoiceSample? {
+        partnerVoice()
+    }
 }
 
 /// The live call for the whole app. The call screen, the bubble and the call buttons read it from

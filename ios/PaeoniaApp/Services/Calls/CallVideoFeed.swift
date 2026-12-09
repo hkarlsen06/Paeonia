@@ -240,18 +240,19 @@ nonisolated final class CallVideoFeed: NSObject, LKRTCVideoRenderer, @unchecked 
         guard let frame, let sample = sampleBuffer(for: frame) else { return }
         let added = addedRotation.load(ordering: .relaxed)
         let rotation = Self.turned(frame.rotation, by: added)
-        if let history, case let .pixelBuffer(buffer) = sample.content {
-            buffer.withUnsafeBuffer { history.add($0, rotation: rotation, at: ProcessInfo.processInfo.systemUptime) }
-        }
         let isQuarterTurn = rotation == ._90 || rotation == ._270
         let size = isQuarterTurn
             ? CGSize(width: Int(frame.height), height: Int(frame.width))
             : CGSize(width: Int(frame.width), height: Int(frame.height))
         let next = LatestFrame(sample: sample, rotation: rotation, size: size, added: added)
+        // Dispatch frame presentation first so the photo-history pixel transfer never delays display.
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 self.show(next)
             }
+        }
+        if let history, case let .pixelBuffer(buffer) = sample.content {
+            buffer.withUnsafeBuffer { history.add($0, rotation: rotation, at: ProcessInfo.processInfo.systemUptime) }
         }
     }
 

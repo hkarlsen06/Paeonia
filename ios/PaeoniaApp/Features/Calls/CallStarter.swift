@@ -233,6 +233,10 @@ final class CallStarter {
             closeQuestionAtDeadline(of: start.request)
             return
         }
+        guard start.asksAtNight else {
+            call(start)
+            return
+        }
         let timeZone = await center.engine.partnerTimeZone()
         var start = start
         if let later = startDuringCheck {

@@ -7,15 +7,22 @@ struct CallStatusLine: View {
     let direction: CallDirection
     var isVideo = false
     var font: Font = PaeoniaTypography.body
+    /// Pauses the 1 Hz timer while covered by an opaque surface such as sleep mode.
+    var isPaused = false
 
     var body: some View {
         Group {
             switch phase {
             case let .active(since):
                 // Counts every second from when the call was answered.
-                TimelineView(.periodic(from: since, by: 1)) { context in
-                    Text(verbatim: Self.elapsed(since: since, now: context.date))
+                if isPaused {
+                    Text(verbatim: Self.elapsed(since: since, now: .now))
                         .monospacedDigit()
+                } else {
+                    TimelineView(.periodic(from: since, by: 1)) { context in
+                        Text(verbatim: Self.elapsed(since: since, now: context.date))
+                            .monospacedDigit()
+                    }
                 }
             default:
                 if let text = Self.text(for: phase, direction: direction, isVideo: isVideo) { Text(text) }

@@ -28,14 +28,20 @@ extension CallEngine {
             showEnded(.failed(partner == nil ? .notPartner : .oldName))
             return
         }
+        let promptedForPermission = CallAudio.microphonePermission == .undetermined
+            || (video && CallAudio.needsCameraPrompt)
         guard await CallAudio.microphoneAllowed() else {
             showEnded(.failed(.microphoneDenied))
             return
         }
         let isVideo = if video { await CallAudio.cameraAllowed() } else { false }
-        // The partner may have changed while the questions were up, by a new nickname or a new couple.
-        // The request is checked after the last wait, so one canceled during it never rings.
-        guard isIdle, await CallPartner.current() == partner, isIdle, isStillWanted() else { return }
+        // The partner may have changed while permission prompts were up, by a new nickname or a new
+        // couple. Skip the second store read when permissions were already resolved without prompting.
+        if promptedForPermission {
+            guard isIdle, await CallPartner.current() == partner else { return }
+        }
+        guard isIdle, isStillWanted() else { return }
+        startWatchingLiveCallsIfNeeded()
         let callID = UUID()
         let ringDeadline = Date.now + IncomingRing.defaultRingDuration + Self.ringGrace
         let (machine, effects) = CallMachine.outgoing(callID: callID, deviceID: deviceID, ringDeadline: ringDeadline)
@@ -178,7 +184,8 @@ extension CallEngine {
     }
 
     func watchLiveCalls() {
-        Task {
+        guard liveCallsTask == nil else { return }
+        liveCallsTask = Task {
             while !Task.isCancelled {
                 for await result in backend.liveCalls() {
                     if case let .value(call) = result {

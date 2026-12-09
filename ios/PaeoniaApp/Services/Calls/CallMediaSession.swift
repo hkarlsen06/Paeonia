@@ -224,6 +224,7 @@ final class CallMediaSession {
         role: Role,
         servers: CallIceServers,
         backend: CallBackend,
+        initialTicket: WidgetLiveTicket? = nil,
         partnerCameraFeeds: CallByLane<CallVideoFeed>,
         localCameraFeeds: CallByLane<CallVideoFeed>,
         partnerScreenFeed: CallVideoFeed,
@@ -246,7 +247,12 @@ final class CallMediaSession {
         sendsThermalCap = heat >= .warm
         self.camerasShown = camerasShown
         shownHere = CallShownHere(isCameraOn: camera.isOn, shown: camerasShown.own)
-        relay = CallRelay(callID: callID, devicesVersion: devicesVersion, backend: backend)
+        relay = CallRelay(
+            callID: callID,
+            devicesVersion: devicesVersion,
+            backend: backend,
+            initialTicket: initialTicket
+        )
         audioTrack = factory.audioTrack(
             with: factory.audioSource(with: LKRTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil)),
             trackId: "audio"
@@ -305,6 +311,20 @@ final class CallMediaSession {
 
     /// Read from the current connection each time, because a reconnect swaps it.
     func partnerVoice() -> CallVoiceSample? { CallVoiceSample.read(peerConnection) }
+
+    /// Reads the partner's voice level on a background queue so `connection.transceivers` and
+    /// `receiver.sources` never stall `@MainActor` waiting on WebRTC's signaling/worker threads.
+    func readPartnerVoice() async -> CallVoiceSample? {
+        let connection = peerConnection
+        return await withCheckedContinuation { continuation in
+            Self.voiceReadQueue.async {
+                continuation.resume(returning: CallVoiceSample.read(connection))
+            }
+        }
+    }
+
+    nonisolated private static let voiceReadQueue = DispatchQueue(
+        label: "no.paeonia.app.call-voice-meter", qos: .userInitiated)
 
     /// Also reports the cameras' first plan, which `init` made before the engine could hear it.
     func start() {

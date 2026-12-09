@@ -194,17 +194,26 @@ extension CallEngine: CallEngineActions {
         run?.media?.partnerVoice()
     }
 
-    /// Returns the partner's time zone at once when already known and refreshes it
-    /// in the background for the next call. Only a cold first call waits briefly.
+    func readPartnerVoice() async -> CallVoiceSample? {
+        guard let media = run?.media else { return nil }
+        return await media.readPartnerVoice()
+    }
+
+    /// Returns the partner's time zone at once when already known (including a resolved `nil` when
+    /// the partner does not share their location), avoiding a 1.5 s wait on every outgoing call.
     func partnerTimeZone() async -> TimeZone? {
-        refreshCallContext()
-        if let known = center?.partnerTimeZone {
-            return known
+        if hasLoadedPartnerTimeZone {
+            return center?.partnerTimeZone
         }
-        let deadline = ContinuousClock.now + .milliseconds(1_500)
-        // Waiting on the read's task cannot stop early, so check every 50 ms.
-        while partnerTimeZoneRefresh != nil, ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(50))
+        refreshCallContext()
+        guard let refresh = partnerTimeZoneRefresh else {
+            return center?.partnerTimeZone
+        }
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await refresh.value }
+            group.addTask { try? await Task.sleep(for: .milliseconds(1_500)) }
+            _ = await group.next()
+            group.cancelAll()
         }
         return center?.partnerTimeZone
     }
@@ -215,6 +224,7 @@ extension CallEngine: CallEngineActions {
         refreshCallContext()
         for await zoneID in backend.partnerTimeZoneUpdates() {
             center?.partnerTimeZone = zoneID.flatMap(TimeZone.init(identifier:))
+            hasLoadedPartnerTimeZone = true
         }
     }
 
@@ -228,6 +238,7 @@ extension CallEngine: CallEngineActions {
             do {
                 let zone = try await backend.partnerTimeZoneID().flatMap(TimeZone.init(identifier:))
                 center?.partnerTimeZone = zone
+                hasLoadedPartnerTimeZone = true
             } catch {
                 // Keep the last zone the server sent.
             }

@@ -43,7 +43,7 @@ struct CallIdentity: View {
                 HStack(spacing: PaeoniaSpacing.space12) {
                     CallStatusLine(
                         phase: session.phase, direction: session.direction, isVideo: session.isVideo,
-                        font: PaeoniaTypography.callStatus)
+                        font: PaeoniaTypography.callStatus, isPaused: session.sleep.isAsleepHere)
                     if let placePill, !isEnded {
                         CallTitlePlace(content: placePill, open: openPlace, font: PaeoniaTypography.callStatus)
                             .transition(.opacity)

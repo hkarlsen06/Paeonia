@@ -317,7 +317,9 @@ private nonisolated final class CallScreenFrames: NSObject, SCStreamOutput, SCSt
         }
         let picture = LKRTCCVPixelBuffer(pixelBuffer: pixelBuffer)
         let marked = attachments[.videoOrientation] as? UInt32
+        #if DEBUG
         noteFrameInfo(attachments, pixelBuffer)
+        #endif
         if let orientation = marked.flatMap(CGImagePropertyOrientation.init), orientation != .up {
             return Picture(buffer: picture, rotation: rotation(for: orientation), sideways: CallShareSideways())
         }

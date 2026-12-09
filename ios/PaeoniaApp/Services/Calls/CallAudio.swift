@@ -22,20 +22,33 @@ enum CallAudio {
     /// screen for about 320 ms as it slid up when a call started.
     nonisolated static let queue = DispatchQueue(label: "no.paeonia.app.call-audio", qos: .userInitiated)
 
+    private nonisolated(unsafe) static var pendingSounds: CallSoundPlayer?
+    private nonisolated(unsafe) static var isModuleConfigured = false
+
+    /// Lazily initializes LiveKitWebRTC's audio device module on the first real call instead of on
+    /// every cold app launch. Access only on `CallAudio.queue`.
     nonisolated private static var module: LKRTCAudioDeviceModule {
-        CallMediaFactory.shared.audioDeviceModule
+        let audioModule = CallMediaFactory.shared.audioDeviceModule
+        if !isModuleConfigured {
+            isModuleConfigured = true
+            audioModule.observer = pendingSounds
+            audioModule.duckingLevel = .min
+            audioModule.setMuteMode(.inputMixer)
+            _ = audioModule.setEngineAvailability(
+                LKRTCAudioEngineAvailability(isInputAvailable: ObjCBool(false), isOutputAvailable: ObjCBool(false))
+            )
+        }
+        return audioModule
     }
 
-    /// The engine may not start before the system activates a call's audio. While voice
-    /// processing runs, it turns the call's own sounds down as little as iOS allows. A muted
-    /// microphone is muted at the engine's input mixer: voice processing's own mute crashed the
-    /// system's audio service on an iPhone (`ATSecureVADManager::setMuteState` in audiomxd).
+    /// Remembers the call sound observer without booting `LiveKitWebRTC` during cold launch. The
+    /// audio engine is configured on `CallAudio.queue` the first time a call actually touches it.
     nonisolated static func configureAtLaunch(sounds: CallSoundPlayer) {
         queue.async {
-            module.observer = sounds
-            module.duckingLevel = .min
-            module.setMuteMode(.inputMixer)
-            setEngineAvailable(false)
+            pendingSounds = sounds
+            if isModuleConfigured {
+                module.observer = sounds
+            }
         }
     }
 
@@ -53,6 +66,8 @@ enum CallAudio {
         usesSpeaker = true
         isOnEarpieceForEar = false
         applyCallCategory(usesSpeaker: true)
+        // Warm and configure the audio module off the main thread as the call begins.
+        queue.async { _ = module }
     }
 
     /// Sets the call's category again when the system activates the call's audio, if it did not
@@ -194,6 +209,10 @@ enum CallAudio {
         recordingGeneration += 1
         recoveries = 0
         onEngineBack = nil
+        guard isModuleConfigured else {
+            noteSystemActivation(false)
+            return
+        }
         module.setRecordingAlwaysPreparedMode(false)
         setEngineAvailable(false)
         noteSystemActivation(false)
@@ -471,13 +490,15 @@ extension CallAudio {
     }
 
     private static func routeToSpeaker(_ isOn: Bool) {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(
-            .playAndRecord,
-            mode: session.mode,
-            options: isOn ? options.union(.defaultToSpeaker) : options
-        )
-        try? session.overrideOutputAudioPort(isOn ? .speaker : .none)
+        queue.async {
+            let session = AVAudioSession.sharedInstance()
+            try? session.setCategory(
+                .playAndRecord,
+                mode: session.mode,
+                options: isOn ? options.union(.defaultToSpeaker) : options
+            )
+            try? session.overrideOutputAudioPort(isOn ? .speaker : .none)
+        }
     }
 
     /// Asks for the microphone when the person has not answered yet.
@@ -494,6 +515,14 @@ extension CallAudio {
 
     static var microphonePermission: AVAudioApplication.recordPermission {
         AVAudioApplication.shared.recordPermission
+    }
+
+    static var cameraPermission: AVAuthorizationStatus {
+        AVCaptureDevice.authorizationStatus(for: .video)
+    }
+
+    static var needsCameraPrompt: Bool {
+        cameraPermission == .notDetermined
     }
 
     /// Starts the engine again once the microphone is allowed during a call, so it records.
