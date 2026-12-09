@@ -11,6 +11,7 @@
 #   scripts/call-media-probe --weak-uplink-long   the same for 120 s, while the other phone's video grows back
 #   scripts/call-media-probe --weak-uplink-voice  the same link with voice alone
 #   scripts/call-media-probe --middling-uplink    holds it to 100 kbps, which carries the lean voice but no video
+#   scripts/call-media-probe --edge-uplink-voice  voice alone for 2 minutes on 64 kbps, just over the full voice
 #   scripts/call-media-probe --weak-answerer      holds the answerer's upload instead
 #   scripts/call-media-probe --free-uplink        holds it only to 1 Mbps, where no phone may pause or lean
 #   scripts/call-media-probe --free-uplink-voice  the same with voice alone
@@ -67,15 +68,23 @@ release_pf() {
 trap release_pf EXIT
 
 CALLS="$ROOT_DIR/ios/PaeoniaApp/Services/Calls"
-# The same language settings as the app target (see scripts/swift-typecheck).
-xcrun swiftc -O \
-  -swift-version 6 \
-  -default-isolation MainActor \
-  -enable-upcoming-feature InferIsolatedConformances \
-  -enable-upcoming-feature NonisolatedNonsendingByDefault \
-  -enable-upcoming-feature MemberImportVisibility \
-  -F "$FRAMEWORKS" -Xlinker -rpath -Xlinker "$FRAMEWORKS" \
-  -o "$BUILD_DIR/call-media-probe" \
-  "$ROOT_DIR/ios/Scripts/call-media-probe.swift" "$CALLS/CallCodecs.swift" "$CALLS/CallStatsLog.swift" "$CALLS/CallStatsSample+Line.swift" "$CALLS/CallVoiceLevel.swift" "$CALLS/CallQualityMeasures.swift" "$CALLS/CallEncoderTrouble.swift" "$CALLS/CallQualityReport.swift" "$CALLS/CallFrameGate.swift" "$CALLS/CallH265Encoder.swift" "$CALLS/CallVideoRole.swift" "$CALLS/CallTurns.swift" "$CALLS/CallCameraLens.swift" "$CALLS/CallUplink.swift"
+SOURCES=("$ROOT_DIR/ios/Scripts/call-media-probe.swift" "$CALLS/CallCodecs.swift" "$CALLS/CallStatsLog.swift" "$CALLS/CallStatsSample+Line.swift" "$CALLS/CallVoiceLevel.swift" "$CALLS/CallQualityMeasures.swift" "$CALLS/CallEncoderTrouble.swift" "$CALLS/CallQualityReport.swift" "$CALLS/CallFrameGate.swift" "$CALLS/CallH265Encoder.swift" "$CALLS/CallVideoRole.swift" "$CALLS/CallTurns.swift" "$CALLS/CallCameraLens.swift" "$CALLS/CallUplink.swift")
+# The build takes about a minute, so runs of the same sources share one.
+KEY="$( { xcrun swiftc --version 2>&1; echo "$FRAMEWORKS"; cat "${SOURCES[@]}"; } | shasum | cut -c1-16)"
+PROBE="${TMPDIR:-/tmp}/call-media-probe-builds/$KEY/call-media-probe"
+if [ ! -x "$PROBE" ]; then
+  mkdir -p "$(dirname "$PROBE")"
+  # The same language settings as the app target (see scripts/swift-typecheck).
+  xcrun swiftc -O \
+    -swift-version 6 \
+    -default-isolation MainActor \
+    -enable-upcoming-feature InferIsolatedConformances \
+    -enable-upcoming-feature NonisolatedNonsendingByDefault \
+    -enable-upcoming-feature MemberImportVisibility \
+    -F "$FRAMEWORKS" -Xlinker -rpath -Xlinker "$FRAMEWORKS" \
+    -o "$BUILD_DIR/call-media-probe" \
+    "${SOURCES[@]}"
+  mv "$BUILD_DIR/call-media-probe" "$PROBE"
+fi
 
-"$BUILD_DIR/call-media-probe" "$@"
+"$PROBE" "$@"
