@@ -15,17 +15,23 @@
 # use api.paeonia.no and production Clerk again.
 #
 # A local backend trusts the development Clerk instance, never production. Every
-# run copies the env vars in copy_vars from api.paeonia.no, and the development
+# run copies the live relay's env vars in copy_vars from api.paeonia.no, because
+# the relay is shared, and the development
 # Clerk issuer and secret key from CLERK_DEV_JWT_ISSUER_DOMAIN and
 # CLERK_DEV_SECRET_KEY there (api.paeonia.no itself ignores those two). The
 # values go through pipes, so they never show in the process list or land in a
-# file. APNs and Apple keys are left out, so a local backend sends no pushes and
-# never talks to Apple. On the first run, or with --reseed, it also replaces all
-# local data with a snapshot of api.paeonia.no (every table and stored file).
-# Until a copy succeeds, every run starts again from an empty backend and copies
-# again. Then it runs scripts/test-couple, so the test couple Shared and Panci
-# exist, paired and entitled. Reading the hosted deployment needs the admin key
+# file. A new backend makes its own invite pepper and media link secret. APNs,
+# Apple and PostHog keys are left out, so a local backend sends no pushes, never
+# talks to Apple and deletes nothing in PostHog. Reading those env vars needs the admin key
 # (CONVEX_SELF_HOSTED_ADMIN_KEY, or read from one-s over ssh).
+#
+# A local backend holds only data made from this repository, never rows or files
+# from api.paeonia.no, which hold real people's content. Each run loads the
+# subscription products and this worktree's question catalog, then runs
+# scripts/test-couple, so the test couple Shared and Panci exist, paired and
+# entitled. A backend without the marker below, such as one an older version of
+# this script filled with a copy of api.paeonia.no, is deleted and started
+# empty. --reseed does the same.
 #
 # --host is for a build on a real phone, such as the film's recordings on the
 # developer's iPhone (video/README.md). The backend listens on every address
@@ -50,8 +56,8 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 
-copy_vars=(INVITE_CODE_PEPPER PAEONIA_MEDIA_URL_SECRET PAEONIA_LIVE_RELAY_URL
-  PAEONIA_LIVE_RELAY_SECRET POSTHOG_PERSONAL_API_KEY)
+copy_vars=(PAEONIA_LIVE_RELAY_URL PAEONIA_LIVE_RELAY_SECRET)
+own_vars=(INVITE_CODE_PEPPER PAEONIA_MEDIA_URL_SECRET)
 
 root=$(git rev-parse --show-toplevel)
 # ponytail: ports from a path hash, 300 pairs. Two worktrees can collide, and
@@ -72,27 +78,22 @@ export PATH="/opt/homebrew/opt/node@$(<"$root/.node-version")/bin:$PATH"
 "$root/scripts/ensure-deps" .
 
 admin_key=${CONVEX_SELF_HOSTED_ADMIN_KEY:-$(ssh one-s cat /srv/paeonia/convex/admin-key)}
-# Every command below without hosted() goes to the local backend, never to
-# api.paeonia.no, even when the caller's shell points the CLI there.
+# Every command below except hosted_env goes to the local backend, never to
+# api.paeonia.no, even when the caller's shell points the CLI there. hosted_env
+# reads one env var and nothing else, so no hosted row or file reaches this Mac.
 unset CONVEX_SELF_HOSTED_URL CONVEX_SELF_HOSTED_ADMIN_KEY CONVEX_DEPLOYMENT
-hosted() {
+hosted_env() {
   CONVEX_DEPLOYMENT= CONVEX_SELF_HOSTED_URL=https://api.paeonia.no \
-    CONVEX_SELF_HOSTED_ADMIN_KEY=$admin_key npx convex "$@"
+    CONVEX_SELF_HOSTED_ADMIN_KEY=$admin_key npx convex env get "$1"
 }
 
-# Written once the hosted copy is in and the functions are pushed over it.
-copied=.convex/local/default/hosted-copy-done
-[[ -f $copied ]] || reseed=true
-# The snapshot must go into an empty backend, before the first push. The first
-# push numbers tables in name order, and the snapshot brings the hosted numbers,
-# which follow creation order. Imported over a pushed backend, a table that the
-# schema has and the snapshot lacks gets the next local number, which can belong
-# to a snapshot table ("conflict between ... with table number ..."). Imported
-# first, the snapshot takes its numbers, and the push numbers new tables after.
-$reseed && rm -rf "$copied" .convex/local/default/convex_local_backend.sqlite3* \
-  .convex/local/default/convex_local_storage
+# Written once a backend that started empty is seeded.
+seeded=.convex/local/default/seeded-from-repo
+[[ -f $seeded ]] || reseed=true
+$reseed && rm -rf "$seeded" .convex/local/default/hosted-copy-done \
+  .convex/local/default/convex_local_backend.sqlite3* .convex/local/default/convex_local_storage
 
-dev_issuer=$(hosted env get CLERK_DEV_JWT_ISSUER_DOMAIN)
+dev_issuer=$(hosted_env CLERK_DEV_JWT_ISSUER_DOMAIN)
 [[ -n $dev_issuer ]] || { echo "CLERK_DEV_JWT_ISSUER_DOMAIN is not set on api.paeonia.no" >&2; exit 1; }
 # A Clerk publishable key is the Frontend API host and a dollar sign, in base64 without padding.
 dev_publishable_key=pk_test_$(printf '%s$' "${dev_issuer#https://}" | base64 | tr -d '=')
@@ -139,27 +140,26 @@ pushed() {
 
 wait_for curl -fs -o /dev/null "http://127.0.0.1:$port/instance_name"
 # The first push of a new backend fails until CLERK_JWT_ISSUER_DOMAIN is set,
-# and convex dev retries on its own once the env vars change. The import runs
-# before it is set, so the push comes after the import.
+# and convex dev retries on its own once the env vars change.
 for name in "${copy_vars[@]}"; do
-  hosted env get "$name" | npx convex env set "$name" >/dev/null 2>&1 ||
+  hosted_env "$name" | npx convex env set "$name" >/dev/null 2>&1 ||
     { echo "Could not copy $name from api.paeonia.no" >&2; exit 1; }
 done
 if $reseed; then
-  echo "Copying the data on api.paeonia.no to the local backend..."
-  # one-s emails a security alert for a snapshot export that nobody announced.
-  ssh one-s sudo -n /srv/backup/expect-snapshot paeonia scripts/local-backend ||
-    echo "Could not announce the export on one-s, so it will email a security alert." >&2
-  hosted export --include-file-storage --path "$work/hosted.zip" >/dev/null
-  npx convex import --replace-all -y "$work/hosted.zip" 2>&1 | tail -3 ||
-    { echo "Could not import the data from api.paeonia.no" >&2; exit 1; }
-  rm -f "$work/hosted.zip"
+  for name in "${own_vars[@]}"; do
+    openssl rand -hex 32 | npx convex env set "$name" >/dev/null 2>&1 ||
+      { echo "Could not set $name on the local backend" >&2; exit 1; }
+  done
 fi
 printf '%s' "$dev_issuer" | npx convex env set CLERK_JWT_ISSUER_DOMAIN >/dev/null 2>&1 &&
-  hosted env get CLERK_DEV_SECRET_KEY | npx convex env set CLERK_SECRET_KEY >/dev/null 2>&1 ||
+  hosted_env CLERK_DEV_SECRET_KEY | npx convex env set CLERK_SECRET_KEY >/dev/null 2>&1 ||
   { echo "Could not set the development Clerk instance on the local backend" >&2; exit 1; }
 wait_for pushed
-$reseed && touch "$copied"
+npx convex run catalog:seed_subscription_products >/dev/null ||
+  { echo "Could not load the subscription products" >&2; exit 1; }
+"$root/scripts/sync-question-catalog" --apply >/dev/null ||
+  { echo "Could not load the question catalog. A question this backend already has may have new wording on this branch; start again with scripts/local-backend --reseed." >&2; exit 1; }
+touch "$seeded"
 if [[ $host != 127.0.0.1 ]]; then
   # The same backend and data that convex dev ran, with this Mac's address as the origin.
   stop
