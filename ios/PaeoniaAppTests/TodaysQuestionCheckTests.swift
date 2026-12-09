@@ -13,7 +13,8 @@ struct TodaysQuestionCheckTests {
         isHomeInFront: Bool = true,
         partnerHasAnswered: Bool = false,
         isCardLoaded: Bool = true,
-        isAnswered: Bool = false
+        isAnswered: Bool = false,
+        launchScreenGaveWay: Bool = false
     ) -> TodaysQuestionCheck {
         TodaysQuestionCheck(
             visit: visit ?? .ready(since: since),
@@ -23,7 +24,8 @@ struct TodaysQuestionCheckTests {
             openable: isCardLoaded && !isAnswered
                 ? TodaysQuestionCheck.Openable(day: today, partnerHasAnswered: partnerHasAnswered)
                 : nil,
-            isCardLoading: !isCardLoaded
+            isCardLoading: !isCardLoaded,
+            launchScreenGaveWay: launchScreenGaveWay
         )
     }
 
@@ -66,18 +68,33 @@ struct TodaysQuestionCheckTests {
         let yesterday = TodaysQuestionOpening(day: "2026-11-14", partnerHadAnswered: false)
         let openedToday = TodaysQuestionOpening(day: today, partnerHadAnswered: false)
 
-        #expect(check(visit: .starting, isAppReady: false).mayOpenInPlace(lastOpening: yesterday))
-        #expect(check(isAppReady: false).mayOpenInPlace(lastOpening: yesterday))
-        #expect(check(isCardLoaded: false).mayOpenInPlace(lastOpening: openedToday))
-        #expect(check().mayOpenInPlace(lastOpening: yesterday))
-        #expect(check().mayOpenInPlace(lastOpening: nil))
+        #expect(check(visit: .starting, isAppReady: false).mayOpenInPlace(lastOpening: yesterday, now: since))
+        #expect(check(isAppReady: false).mayOpenInPlace(lastOpening: yesterday, now: since))
+        #expect(check(isCardLoaded: false).mayOpenInPlace(lastOpening: openedToday, now: since))
+        #expect(check().mayOpenInPlace(lastOpening: yesterday, now: since))
+        #expect(check().mayOpenInPlace(lastOpening: nil, now: since))
 
-        #expect(!check().mayOpenInPlace(lastOpening: openedToday))
-        #expect(!check(partnerHasAnswered: true).mayOpenInPlace(lastOpening: openedToday))
-        #expect(!check(isAnswered: true).mayOpenInPlace(lastOpening: yesterday))
-        #expect(!check(isHomeInFront: false).mayOpenInPlace(lastOpening: yesterday))
-        #expect(!check(visit: .opened).mayOpenInPlace(lastOpening: nil))
-        #expect(!check(visit: .decided).mayOpenInPlace(lastOpening: nil))
+        #expect(!check().mayOpenInPlace(lastOpening: openedToday, now: since))
+        #expect(!check(partnerHasAnswered: true).mayOpenInPlace(lastOpening: openedToday, now: since))
+        #expect(!check(isAnswered: true).mayOpenInPlace(lastOpening: yesterday, now: since))
+        #expect(!check(isHomeInFront: false).mayOpenInPlace(lastOpening: yesterday, now: since))
+        #expect(!check(visit: .opened).mayOpenInPlace(lastOpening: nil, now: since))
+        #expect(!check(visit: .decided).mayOpenInPlace(lastOpening: nil, now: since))
+        #expect(!check(isCardLoaded: false).mayOpenInPlace(
+            lastOpening: yesterday, now: since + TodaysQuestionCheck.launchScreenWait
+        ))
+        #expect(!check(launchScreenGaveWay: true).mayOpenInPlace(lastOpening: yesterday, now: since))
+    }
+
+    @Test func firstOpeningNeverOpensOverHomeOnceTheLaunchScreenGaveWay() {
+        let yesterday = TodaysQuestionOpening(day: "2026-11-14", partnerHadAnswered: false)
+        let openedToday = TodaysQuestionOpening(day: today, partnerHadAnswered: false)
+
+        #expect(check(launchScreenGaveWay: true).action(lastOpening: yesterday, now: since) == .decide)
+        #expect(
+            check(partnerHasAnswered: true, launchScreenGaveWay: true)
+                .action(lastOpening: openedToday, now: since) == .openWithZoom
+        )
     }
 
     @Test func nothingOpensWhileLockedOrAwayFromHome() {

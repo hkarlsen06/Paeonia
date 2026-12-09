@@ -243,6 +243,7 @@ struct MainTabView: View {
     @State var storyBadgeDate = Date()
     @State var todaysQuestionVisit = TodaysQuestionVisit.starting
     @State var launchScreenHold: LaunchScreenHold
+    @State var launchScreenGaveWay = false
     /// Today's question opened in place and is still being read or made.
     @State var isLoadingQuestionInPlace = false
     @State var profileTabIcon: MainTabProfileIcon?

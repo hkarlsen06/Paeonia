@@ -46,6 +46,9 @@ nonisolated struct TodaysQuestionCheck: Equatable {
     /// The question opens within this time of the app being ready, or not at all, so a
     /// slow load never interrupts someone already using the app.
     static let window: Duration = .seconds(4)
+    /// How long a cold launch keeps the launch screen up for the question, once the app is
+    /// ready. It only spares quick phones and connections a flash of Home.
+    static let launchScreenWait: Duration = .seconds(1)
 
     let visit: TodaysQuestionVisit
     /// In front, past the launch screen, and unlocked.
@@ -60,6 +63,9 @@ nonisolated struct TodaysQuestionCheck: Equatable {
     let openable: Openable?
     /// The card has not read today's question yet.
     let isCardLoading: Bool
+    /// This cold launch's launch screen gave way to Home before the first opening could
+    /// open in its place. It doesn't open over a Home the person has seen.
+    let launchScreenGaveWay: Bool
 
     func action(lastOpening: TodaysQuestionOpening?, now: ContinuousClock.Instant) -> Action {
         switch visit {
@@ -77,16 +83,16 @@ nonisolated struct TodaysQuestionCheck: Equatable {
     }
 
     /// The first opening of the couple day may still open in place of the screen. A cold
-    /// launch keeps the launch screen up until it can't, so Home never shows before it.
-    func mayOpenInPlace(lastOpening: TodaysQuestionOpening?) -> Bool {
+    /// launch keeps the launch screen up until it can't, or for `launchScreenWait`.
+    func mayOpenInPlace(lastOpening: TodaysQuestionOpening?, now: ContinuousClock.Instant) -> Bool {
         switch visit {
         case .opened, .decided:
             return false
         case .starting:
             return true
-        case .ready:
+        case let .ready(since):
             guard isAppReady else { return true }
-            guard isHomeInFront else { return false }
+            guard isHomeInFront, !launchScreenGaveWay, now < since + Self.launchScreenWait else { return false }
             guard let openable else { return isCardLoading }
             return TodaysQuestionOpening.occasion(
                 on: openable.day, partnerHasAnswered: openable.partnerHasAnswered, after: lastOpening
@@ -101,7 +107,7 @@ nonisolated struct TodaysQuestionCheck: Equatable {
             on: openable.day, partnerHasAnswered: openable.partnerHasAnswered, after: lastOpening
         ) {
         case .firstOfDay:
-            return .openInPlace
+            return launchScreenGaveWay ? .decide : .openInPlace
         case .partnerAnswered where isIntroComplete:
             return .openWithZoom
         case .partnerAnswered, nil:
@@ -113,7 +119,7 @@ nonisolated struct TodaysQuestionCheck: Equatable {
 /// The copy of the launch screen the tabs keep over Home on a cold launch while today's
 /// question may still open in Home's place (`TodaysQuestionCheck.mayOpenInPlace`), so the
 /// launch screen goes straight to the question. It fades once the question's cover is over
-/// it, or to Home when the question won't open.
+/// it, or to Home when the question won't open in time.
 enum LaunchScreenHold {
     case holding
     case fading
@@ -130,7 +136,10 @@ extension MainTabView {
             // A visit starts on leaving, because a notification tap can arrive just
             // before or just after the app becomes active.
             .onChange(of: scenePhase) { _, phase in
-                if phase == .background { todaysQuestionVisit = .starting }
+                if phase == .background {
+                    todaysQuestionVisit = .starting
+                    launchScreenGaveWay = false
+                }
             }
             // A push, widget, link, Siri or Spotlight brought the person somewhere.
             .onChange(of: deepLink.wrappedValue, initial: true) { _, link in
@@ -147,6 +156,11 @@ extension MainTabView {
             }
             .onChange(of: todaysQuestionCheck, initial: true) {
                 releaseLaunchScreenIfDecided()
+            }
+            .task(id: todaysQuestionVisit) {
+                guard case let .ready(since) = todaysQuestionVisit, launchScreenHold == .holding else { return }
+                try? await Task.sleep(until: since + TodaysQuestionCheck.launchScreenWait)
+                if !Task.isCancelled { releaseLaunchScreenIfDecided() }
             }
     }
 
@@ -165,8 +179,9 @@ extension MainTabView {
         guard launchScreenHold == .holding, todaysQuestionVisit != .opened else { return }
         let lastOpening = identity.currentUserID.flatMap { todaysQuestionOpenings?.lastOpening(userID: $0) }
         // Without a signed-in user the question can't open.
-        if identity.currentUserID == nil || !todaysQuestionCheck.mayOpenInPlace(lastOpening: lastOpening) {
+        if identity.currentUserID == nil || !todaysQuestionCheck.mayOpenInPlace(lastOpening: lastOpening, now: .now) {
             launchScreenHold = .fading
+            launchScreenGaveWay = true
         }
     }
 
@@ -269,7 +284,8 @@ extension MainTabView {
                 && !widgetDrawingPresented.wrappedValue
                 && dailyChatQuestion == nil,
             openable: openableTodaysQuestion,
-            isCardLoading: dailyChallengeViewModel.homeCardState.kind == .loading
+            isCardLoading: dailyChallengeViewModel.homeCardState.kind == .loading,
+            launchScreenGaveWay: launchScreenGaveWay
         )
     }
 
