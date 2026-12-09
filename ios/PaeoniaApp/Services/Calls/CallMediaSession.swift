@@ -503,9 +503,11 @@ final class CallMediaSession {
         await addPendingCandidates()
         if offerSent?.kind == .update {
             CallStatsLog.note("the partner's phone took offer \(number), which kept the network path")
+        } else {
+            // The answering phone ignored the state messages it heard while it rang. An update's answer comes from
+            // a phone that heard them, and on a weak upload each message costs the voice.
+            sendState()
         }
-        // The answering phone ignored the state messages it heard while it rang.
-        sendState()
         if isUpdateWaiting {
             queueOffer(.update)
         } else {
