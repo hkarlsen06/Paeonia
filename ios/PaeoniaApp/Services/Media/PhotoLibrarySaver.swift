@@ -24,6 +24,20 @@ nonisolated protocol PhotoLibrarySaving: Sendable {
     func saveLivePhoto(_ data: Data, clipURL: URL) async -> PhotoLibrarySaveResult
 }
 
+extension PhotoLibrarySaving {
+    /// Saves a Live Photo as one. When its clip cannot load, or Photos takes no pair, it saves the
+    /// photo still, so the person has the photo, and `savedStill` says it does not move.
+    func saveLivePhoto(
+        _ data: Data, loadingClip loadClip: () async throws -> URL?
+    ) async -> (result: PhotoLibrarySaveResult, savedStill: Bool) {
+        if let clip = try? await loadClip() {
+            let live = await saveLivePhoto(data, clipURL: clip)
+            guard live == .failed else { return (live, false) }
+        }
+        return (await saveImage(data), true)
+    }
+}
+
 /// Live implementation backed by the Photos framework. Uses add-only access,
 /// which is the least the feature needs: it never reads the user's existing
 /// photos, it only writes new ones.

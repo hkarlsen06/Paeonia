@@ -349,7 +349,13 @@ extension MemoriesViewModel {
                 notice = failed
                 return
             }
-            (result, savedStill) = await savePhoto(data, motionAssetID: media.motionAssetID)
+            if let motionAssetID = media.motionAssetID {
+                (result, savedStill) = await photoSaver.saveLivePhoto(data) {
+                    try await VideoFileCache.shared?.fileURL(for: motionAssetID, priority: .playback)
+                }
+            } else {
+                result = await photoSaver.saveImage(data)
+            }
         }
         switch result {
         case .saved:
@@ -359,17 +365,6 @@ extension MemoriesViewModel {
         case .failed:
             notice = failed
         }
-    }
-
-    /// A Live Photo saves as one. When its clip cannot load, or Photos takes no pair, it saves the
-    /// photo still and says so, so the person has the photo and knows it does not move.
-    private func savePhoto(_ data: Data, motionAssetID: UUID?) async -> (PhotoLibrarySaveResult, savedStill: Bool) {
-        guard let motionAssetID else { return (await photoSaver.saveImage(data), false) }
-        if let clip = try? await VideoFileCache.shared?.fileURL(for: motionAssetID, priority: .playback) {
-            let live = await photoSaver.saveLivePhoto(data, clipURL: clip)
-            guard live == .failed else { return (live, false) }
-        }
-        return (await photoSaver.saveImage(data), true)
     }
 }
 

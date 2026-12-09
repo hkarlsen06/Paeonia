@@ -258,6 +258,7 @@ struct MemoryMediaImageView: View {
                     PaeoniaImageViewerItem(
                         id: mediaAssetID,
                         accessibilityText: PhotoDescription.label(accessibilityText),
+                        saveDataLoader: { await provider.imageData(for: mediaAssetID) },
                         livePhotoClip: motionAssetID.map(MemoryLivePhotoMotion.clip(for:)),
                         imageLoader: {
                             guard let data = await provider.imageData(for: mediaAssetID) else { return nil }

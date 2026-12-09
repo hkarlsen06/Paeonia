@@ -320,7 +320,12 @@ extension PaeoniaImageViewerOverlay {
             showSaveFailure(.other)
             return
         }
-        handleSaveResult(await PhotoLibrarySaver().saveImage(data), itemID: item.id, isVideo: false)
+        guard case let .photo(photo) = item.media, let loadClip = photo.livePhotoClip else {
+            handleSaveResult(await PhotoLibrarySaver().saveImage(data), itemID: item.id, isVideo: false)
+            return
+        }
+        let (result, savedStill) = await PhotoLibrarySaver().saveLivePhoto(data) { try await loadClip() }
+        handleSaveResult(result, itemID: item.id, isVideo: false, savedStill: savedStill)
     }
 
     private func saveVideo(_ loadFile: @Sendable () async throws -> PaeoniaVideoFile, itemID: String) async {
@@ -371,13 +376,16 @@ extension PaeoniaImageViewerOverlay {
         }
     }
 
-    private func handleSaveResult(_ result: PhotoLibrarySaveResult, itemID: String, isVideo: Bool) {
+    private func handleSaveResult(
+        _ result: PhotoLibrarySaveResult, itemID: String, isVideo: Bool, savedStill: Bool = false
+    ) {
         switch result {
         case .saved:
             savedItemIDs.insert(itemID)
-            bannerCenter.show(
-                .info(message: String(localized: .imageViewerSaved), systemImage: "square.and.arrow.down")
-            )
+            bannerCenter.show(.info(
+                message: String(localized: savedStill ? .imageViewerSavedStill : .imageViewerSaved),
+                systemImage: "square.and.arrow.down"
+            ))
         case .permissionDenied:
             switch PHPhotoLibrary.authorizationStatus(for: .addOnly) {
             case .denied:

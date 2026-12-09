@@ -316,6 +316,7 @@ extension MemoryDetailView {
             let mediaAssetID = media.mediaAssetID
             return PaeoniaImageViewerItem(
                 id: mediaAssetID, accessibilityText: PhotoDescription.label(media.accessibilityText),
+                saveDataLoader: { await provider?.imageData(for: mediaAssetID) },
                 livePhotoClip: media.motionAssetID.map(MemoryLivePhotoMotion.clip(for:))
             ) {
                 guard let data = await provider?.imageData(for: mediaAssetID) else { return nil }

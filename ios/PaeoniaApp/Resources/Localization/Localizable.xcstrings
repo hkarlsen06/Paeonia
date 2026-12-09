@@ -30033,6 +30033,24 @@
         }
       }
     },
+    "imageViewer.savedStill" : {
+      "comment" : "Banner after a Live Photo was saved to the photo library from the full-screen viewer without its movement, because the movement could not load or the photo library would not take it",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved to Photos as a still photo."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagret i Bilder som et vanlig bilde."
+          }
+        }
+      }
+    },
     "imageViewer.saveFailed" : {
       "comment" : "Recoverable failure when saving a photo, without inferring an offline connection.",
       "extractionState" : "manual",
