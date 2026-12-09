@@ -133,12 +133,20 @@ function kindAllowed(row: Doc<"notification_outbox">, preference: Doc<"notificat
  * zero too. Any other alert carries it only when something waits, so it never clears the icon on
  * its own. Background pushes leave the icon alone.
  */
-async function sendBadge(ctx: WriterCtx, row: Doc<"notification_outbox">, userId: string): Promise<number | null> {
+async function sendBadge(
+  ctx: WriterCtx,
+  row: Doc<"notification_outbox">,
+  userId: string,
+  badgeCache?: Map<string, Promise<number | null>>,
+): Promise<number | null> {
   if (row.apns_push_type !== "alert") return null;
-  let count: number;
-  try {
-    count = await badgeCountForUser(ctx, userId);
-  } catch {
+  let countPromise = badgeCache?.get(userId);
+  if (!countPromise) {
+    countPromise = badgeCountForUser(ctx, userId).catch(() => null);
+    badgeCache?.set(userId, countPromise);
+  }
+  const count = await countPromise;
+  if (count === null) {
     // A badge that cannot be counted leaves the icon as it is. The alert still goes.
     return null;
   }
@@ -239,7 +247,11 @@ async function freshBody(
  * Returns what the send needs, or null. An alert sent at night, and a daily lane update, go out at
  * once but quietly (`deliverQuietly`).
  */
-export async function prepareNotification(ctx: WriterCtx, outboxId: string): Promise<PreparedNotification | null> {
+export async function prepareNotification(
+  ctx: WriterCtx,
+  outboxId: string,
+  badgeCache?: Map<string, Promise<number | null>>,
+): Promise<PreparedNotification | null> {
   const row = await pendingRow(ctx, "notification_outbox", outboxId);
   if (!row) return null;
   const device = await getByUuid(ctx, "user_devices", row.target_device_id);
@@ -278,6 +290,12 @@ export async function prepareNotification(ctx: WriterCtx, outboxId: string): Pro
   }
   const staleAt = notificationStaleAt(sendable.payload);
   if (staleAt !== null && Date.parse(staleAt) <= Date.now()) return await drop(ctx, row, OUT_OF_DATE);
+  const [title, body, deliver_quietly, badge] = await Promise.all([
+    freshTitle(ctx, sendable, device),
+    freshBody(ctx, sendable, device),
+    deliverQuietly(ctx, sendable, device),
+    sendBadge(ctx, sendable, device.user_id, badgeCache),
+  ]);
   return {
     outbox_id: row.id,
     target_device_id: row.target_device_id,
@@ -285,11 +303,11 @@ export async function prepareNotification(ctx: WriterCtx, outboxId: string): Pro
     apns_environment: row.apns_environment,
     apns_push_type: row.apns_push_type,
     apns_collapse_id: row.apns_collapse_id ?? null,
-    title: await freshTitle(ctx, sendable, device),
-    body: await freshBody(ctx, sendable, device),
+    title,
+    body,
     payload: sendable.payload,
-    deliver_quietly: await deliverQuietly(ctx, sendable, device),
-    badge: await sendBadge(ctx, sendable, device.user_id),
+    deliver_quietly,
+    badge,
     lock_screen_detail_level: preference?.lock_screen_detail_level ?? "private",
   };
 }
@@ -384,23 +402,28 @@ export const due_pushes = internalQuery({
   args: {},
   handler: async (ctx): Promise<QueuedPush[]> => {
     const now = nowIso();
-    const due: QueuedPush[] = [];
-    for (const kind of PUSH_KINDS) {
-      const rows = await ctx.db
-        .query(PUSH_OUTBOX[kind])
-        .withIndex("by_next_attempt_at", (q) => q.gte("next_attempt_at", "").lte("next_attempt_at", now))
-        .take(DRAIN_BATCH);
-      for (const row of rows) due.push({ kind, outbox_id: row.id });
-    }
-    return due;
+    const groups = await Promise.all(
+      PUSH_KINDS.map(async (kind) => {
+        const rows = await ctx.db
+          .query(PUSH_OUTBOX[kind])
+          .withIndex("by_next_attempt_at", (q) => q.gte("next_attempt_at", "").lte("next_attempt_at", now))
+          .take(DRAIN_BATCH);
+        return rows.map((row) => ({ kind, outbox_id: row.id }) satisfies QueuedPush);
+      }),
+    );
+    return groups.flat();
   },
 });
 
 /** Runs the send-time check of a claimed row. */
-async function prepare(ctx: WriterCtx, push: QueuedPush): Promise<ClaimedPush | null> {
+async function prepare(
+  ctx: WriterCtx,
+  push: QueuedPush,
+  badgeCache?: Map<string, Promise<number | null>>,
+): Promise<ClaimedPush | null> {
   switch (push.kind) {
     case "app": {
-      const prepared = await prepareNotification(ctx, push.outbox_id);
+      const prepared = await prepareNotification(ctx, push.outbox_id, badgeCache);
       return prepared && { kind: "app", push: prepared };
     }
     case "widget": {
@@ -425,6 +448,7 @@ export const claim_pushes = internalMutation({
   handler: async (ctx, { pushes }): Promise<ClaimedPush[]> => {
     const now = nowIso();
     const claimed: ClaimedPush[] = [];
+    const badgeCache = new Map<string, Promise<number | null>>();
     for (const push of pushes) {
       const row = await getByUuid(ctx, PUSH_OUTBOX[push.kind], uuidArg(push.outbox_id));
       if (row?.next_attempt_at === undefined || row.next_attempt_at > now) continue;
@@ -439,7 +463,7 @@ export const claim_pushes = internalMutation({
       }
       await ctx.db.patch(row._id, { send_attempts: attempts + 1, next_attempt_at: addMs(now, CLAIM_LEASE_MS) });
       try {
-        const prepared = await prepare(ctx, push);
+        const prepared = await prepare(ctx, push, badgeCache);
         if (prepared) claimed.push(prepared);
       } catch (error) {
         await retryOrFail(ctx, push, errorText(error));

@@ -26,12 +26,21 @@ import { openVisits } from "./visits";
  * carries `created_at`, because the Lock Screen progress bar of a one-off countdown, or of a repeating one
  * before its first occurrence, starts there.
  */
-async function coupleDates(ctx: ReaderCtx, coupleId: string, userId: string, now: string) {
-  const earliest = addDaysToDate(await userLocalDate(ctx, userId, now), -1);
-  const rows = await ctx.db
-    .query("countdowns")
-    .withIndex("by_couple_id_deleted_at", (q) => q.eq("couple_id", coupleId).eq("deleted_at", undefined))
-    .collect();
+async function coupleDates(
+  ctx: ReaderCtx,
+  coupleId: string,
+  userId: string,
+  now: string,
+  members: Doc<"couple_members">[],
+) {
+  const [localDate, rows] = await Promise.all([
+    userLocalDate(ctx, userId, now),
+    ctx.db
+      .query("countdowns")
+      .withIndex("by_couple_id_deleted_at", (q) => q.eq("couple_id", coupleId).eq("deleted_at", undefined))
+      .collect(),
+  ]);
+  const earliest = addDaysToDate(localDate, -1);
   // A one-off countdown that is over has nothing left to show. A repeating one always has a next day.
   const countdowns = rows
     .filter((row) => row.repeats !== undefined || row.target_date >= earliest)
@@ -43,7 +52,7 @@ async function coupleDates(ctx: ReaderCtx, coupleId: string, userId: string, now
       repeats: row.repeats ?? null,
       created_at: row.created_at,
     }));
-  const birthdays = (await listActiveMembers(ctx, coupleId))
+  const birthdays = members
     .filter((member) => member.birthday !== undefined)
     .map((member) => ({ is_mine: member.user_id === userId, birthday: member.birthday! }));
   // The countdown widgets count down to the start of the next visit. The phone picks it on its own day.
@@ -62,19 +71,22 @@ async function coupleDates(ctx: ReaderCtx, coupleId: string, userId: string, now
  * as sharing, so the viewer keeps the last distance and its age and is not told about the pause.
  */
 async function distanceBetween(ctx: ReaderCtx, coupleId: string, userId: string, partnerId: string) {
-  const locations: Doc<"latest_partner_locations">[] = [];
-  for (const id of [userId, partnerId]) {
-    const preference = await locationPreference(ctx, coupleId, id);
-    const shares = id === userId ? isSharingUnpaused(preference) : preference?.is_enabled === true;
-    if (!shares) return null;
-    const location = await ctx.db
+  const [myPref, partnerPref] = await Promise.all([
+    locationPreference(ctx, coupleId, userId),
+    locationPreference(ctx, coupleId, partnerId),
+  ]);
+  if (!isSharingUnpaused(myPref) || partnerPref?.is_enabled !== true) return null;
+  const [mine, theirs] = await Promise.all([
+    ctx.db
       .query("latest_partner_locations")
-      .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", id))
-      .unique();
-    if (!location) return null;
-    locations.push(location);
-  }
-  const [mine, theirs] = locations;
+      .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", userId))
+      .unique(),
+    ctx.db
+      .query("latest_partner_locations")
+      .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", partnerId))
+      .unique(),
+  ]);
+  if (!mine || !theirs) return null;
   return {
     meters: distanceMeters(mine, theirs),
     as_of: mine.captured_at < theirs.captured_at ? mine.captured_at : theirs.captured_at,
@@ -100,31 +112,31 @@ type Turn = { kind: string; updated_at: string };
  * word for the open round and the caller has not.
  */
 async function myTurnGames(ctx: ReaderCtx, coupleId: string, userId: string): Promise<Turn[]> {
+  const [draw, story, corpse, consensio, spot, boards, meld] = await Promise.all([
+    ctx.db
+      .query("games")
+      .withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId).eq("kind", "draw_and_guess"))
+      .first(),
+    ctx.db.query("story_chain_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).first(),
+    ctx.db.query("exquisite_corpse_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).first(),
+    ctx.db.query("consensio_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).first(),
+    ctx.db.query("guess_my_spot_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).first(),
+    ctx.db.query("board_games").withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId)).collect(),
+    newestMindMeldGame(ctx, coupleId),
+  ]);
+
   const turns: Turn[] = [];
-  const draw = await ctx.db
-    .query("games")
-    .withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId).eq("kind", "draw_and_guess"))
-    .first();
   if (draw?.turn_user_id === userId) turns.push({ kind: draw.kind, updated_at: draw.updated_at });
-
-  const story = await ctx.db.query("story_chain_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).first();
   if (story?.turn_user_id === userId) turns.push({ kind: "story_chain", updated_at: story.updated_at });
-
-  const corpse = await ctx.db.query("exquisite_corpse_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).first();
   if (corpse?.turn_user_id === userId) turns.push({ kind: "exquisite_corpse", updated_at: corpse.updated_at });
-
-  const consensio = await ctx.db.query("consensio_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).first();
   if (consensio?.turn_user_id === userId) turns.push({ kind: "consensio", updated_at: consensio.updated_at });
-
-  const spot = await ctx.db.query("guess_my_spot_games").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).first();
   if (spot?.turn_user_id === userId) turns.push({ kind: "guess_my_spot", updated_at: spot.updated_at });
-
-  const boards = await ctx.db.query("board_games").withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId)).collect();
   for (const board of boards) {
-    if (board.status === "playing" && board.turn_user_id === userId) turns.push({ kind: board.kind, updated_at: board.updated_at });
+    if (board.status === "playing" && board.turn_user_id === userId) {
+      turns.push({ kind: board.kind, updated_at: board.updated_at });
+    }
   }
 
-  const meld = await newestMindMeldGame(ctx, coupleId);
   if (meld?.state === "playing") {
     const round = await ctx.db
       .query("mind_meld_rounds")
@@ -146,22 +158,32 @@ async function myTurnGames(ctx: ReaderCtx, coupleId: string, userId: string): Pr
 export async function readLockScreenState(ctx: ReaderCtx, userId: string, now: string) {
   const coupleId = await getEntitledCoupleIdForUser(ctx, userId);
   if (!coupleId) return null;
-  const couple = await getByUuid(ctx, "couples", coupleId);
-  const partnerId = (await listActiveMembers(ctx, coupleId)).find((member) => member.user_id !== userId)?.user_id ?? null;
-  const partnerProfile = partnerId === null ? null : await findProfile(ctx, partnerId);
-  const partnerName = partnerId === null ? null : await nameAndSourceForViewer(ctx, userId, partnerId);
-
-  // The day row appears with the first activity of the day. Before that, `coupleDayAt` gives its window.
-  const window = await coupleDayAt(ctx, coupleId, now);
+  const [couple, members, window, streak, rawTurns] = await Promise.all([
+    getByUuid(ctx, "couples", coupleId),
+    listActiveMembers(ctx, coupleId),
+    // The day row appears with the first activity of the day. Before that, `coupleDayAt` gives its window.
+    coupleDayAt(ctx, coupleId, now),
+    readCoupleStreak(ctx, coupleId, now),
+    myTurnGames(ctx, coupleId, userId),
+  ]);
+  const partnerId = members.find((member) => member.user_id !== userId)?.user_id ?? null;
   const existingDay = "id" in window ? window : null;
-  const participation = existingDay
-    ? await getCoupleStreakParticipationForDay(ctx, coupleId, userId, existingDay.id)
-    : { current_user_contributed_today: false, partner_contributed_today: false };
-  const streak = await readCoupleStreak(ctx, coupleId, now);
 
-  const status = partnerId === null ? null : await partnerStatusFor(ctx, coupleId, userId, partnerId);
+  const [partnerProfile, partnerName, partnerTimeZone, participation, status, dates, distance, dailyQuestion] =
+    await Promise.all([
+      partnerId === null ? Promise.resolve(null) : findProfile(ctx, partnerId),
+      partnerId === null ? Promise.resolve(null) : nameAndSourceForViewer(ctx, userId, partnerId),
+      partnerId === null ? Promise.resolve(null) : shownPartnerTimeZone(ctx, coupleId, partnerId),
+      existingDay
+        ? getCoupleStreakParticipationForDay(ctx, coupleId, userId, existingDay.id)
+        : Promise.resolve({ current_user_contributed_today: false, partner_contributed_today: false }),
+      partnerId === null ? Promise.resolve(null) : partnerStatusFor(ctx, coupleId, userId, partnerId),
+      coupleDates(ctx, coupleId, userId, now, members),
+      partnerId === null ? Promise.resolve(null) : distanceBetween(ctx, coupleId, userId, partnerId),
+      existingDay ? dailyQuestionState(ctx, existingDay.id, userId, partnerId) : Promise.resolve(null),
+    ]);
 
-  const turns = (await myTurnGames(ctx, coupleId, userId)).sort((a, b) =>
+  const turns = rawTurns.sort((a, b) =>
     a.updated_at < b.updated_at ? 1 : a.updated_at > b.updated_at ? -1 : 0,
   );
 
@@ -173,12 +195,12 @@ export async function readLockScreenState(ctx: ReaderCtx, userId: string, now: s
           // profile name to its first word.
           name: partnerName?.name ?? null,
           uses_nickname: partnerName?.usesNickname ?? false,
-          time_zone_id: partnerId === null ? null : await shownPartnerTimeZone(ctx, coupleId, partnerId),
+          time_zone_id: partnerTimeZone,
         }
       : null,
     started_on: couple?.started_on ?? null,
-    dates: await coupleDates(ctx, coupleId, userId, now),
-    distance: partnerId === null ? null : await distanceBetween(ctx, coupleId, userId, partnerId),
+    dates,
+    distance,
     // The partner's battery and weather, as the Us tab shows them. Each carries its `reported_at`, and
     // the widget hides one that is too old.
     battery: status?.battery ?? null,
@@ -192,7 +214,7 @@ export async function readLockScreenState(ctx: ReaderCtx, userId: string, now: s
       rest_starts_at: streak.rest_starts_at,
       rest_ends_at: streak.rest_ends_at,
     },
-    daily_question: existingDay ? await dailyQuestionState(ctx, existingDay.id, userId, partnerId) : null,
+    daily_question: dailyQuestion,
     games: { my_turn_count: turns.length, first_my_turn_kind: turns[0]?.kind ?? null },
   };
 }

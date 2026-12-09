@@ -149,20 +149,24 @@ export async function topicStates(
   leaveOut: Set<string> = new Set(),
 ): Promise<TopicStates> {
   const inTopic = new Set(topic.questions.map((question) => question.question_id));
-  const states: TopicStates = new Map();
-  for (const [questionId, instance] of await topicInstances(ctx, coupleId, topic.collection_id)) {
-    if (!inTopic.has(questionId) || leaveOut.has(questionId)) continue;
-    const state = await answerState(ctx, instance, viewerId);
-    const seen =
-      state.own !== null &&
-      state.partner !== null &&
-      (await ctx.db
-        .query("daily_answer_seen_states")
-        .withIndex("by_instance_id_user_id", (q) => q.eq("instance_id", instance.id).eq("user_id", viewerId))
-        .unique()) !== null;
-    states.set(questionId, { instance, ...state, seen });
-  }
-  return states;
+  const instances = await topicInstances(ctx, coupleId, topic.collection_id);
+  const eligible = [...instances.entries()].filter(
+    ([questionId]) => inTopic.has(questionId) && !leaveOut.has(questionId),
+  );
+  const entries = await Promise.all(
+    eligible.map(async ([questionId, instance]) => {
+      const state = await answerState(ctx, instance, viewerId);
+      const seen =
+        state.own !== null &&
+        state.partner !== null &&
+        (await ctx.db
+          .query("daily_answer_seen_states")
+          .withIndex("by_instance_id_user_id", (q) => q.eq("instance_id", instance.id).eq("user_id", viewerId))
+          .unique()) !== null;
+      return [questionId, { instance, ...state, seen }] as const;
+    }),
+  );
+  return new Map(entries);
 }
 
 /**
@@ -221,12 +225,18 @@ export async function hasPrivateTopicsConsent(ctx: ReaderCtx, userId: string): P
  * about it would stay until they agreed.
  */
 export async function topicsWaitingQuestionIds(ctx: ReaderCtx, coupleId: string, userId: string): Promise<Set<string>> {
-  const skipped = await skippedQuestionIds(ctx, coupleId);
-  const consented = await hasPrivateTopicsConsent(ctx, userId);
+  const [skipped, consented, topics] = await Promise.all([
+    skippedQuestionIds(ctx, coupleId),
+    hasPrivateTopicsConsent(ctx, userId),
+    activeTopics(ctx),
+  ]);
+  const eligibleTopics = topics.filter((topic) => !topic.private || consented);
+  const allStates = await Promise.all(
+    eligibleTopics.map((topic) => topicStates(ctx, topic, coupleId, userId, skipped)),
+  );
   const waiting = new Set<string>();
-  for (const topic of await activeTopics(ctx)) {
-    if (topic.private && !consented) continue;
-    for (const [questionId, { own, partner, seen }] of await topicStates(ctx, topic, coupleId, userId, skipped)) {
+  for (const states of allStates) {
+    for (const [questionId, { own, partner, seen }] of states) {
       if (partner !== null && (own === null || !seen)) waiting.add(questionId);
     }
   }

@@ -4,6 +4,7 @@ import { getByUuid } from "./db";
 import {
   accessEndsAt,
   compareByPeriodAndUpdate,
+  resolveDirectAccess,
   resolveUserEntitlement,
   type ResolvedEntitlement,
 } from "./entitlements";
@@ -19,14 +20,14 @@ export async function listActiveMembers(
   ctx: ReaderCtx,
   coupleId: string,
 ): Promise<Doc<"couple_members">[]> {
-  const couple = await getByUuid(ctx, "couples", coupleId);
-  if (!couple || couple.status !== "active") {
-    return [];
-  }
-  return await ctx.db
-    .query("couple_members")
-    .withIndex("by_couple_id_status", (q) => q.eq("couple_id", coupleId).eq("status", "active"))
-    .collect();
+  const [couple, members] = await Promise.all([
+    getByUuid(ctx, "couples", coupleId),
+    ctx.db
+      .query("couple_members")
+      .withIndex("by_couple_id_status", (q) => q.eq("couple_id", coupleId).eq("status", "active"))
+      .collect(),
+  ]);
+  return couple?.status === "active" ? members : [];
 }
 
 /** Port of `internal.is_active_couple_member`. */
@@ -35,15 +36,14 @@ export async function isActiveCoupleMember(
   userId: string,
   coupleId: string,
 ): Promise<boolean> {
-  const couple = await getByUuid(ctx, "couples", coupleId);
-  if (!couple || couple.status !== "active") {
-    return false;
-  }
-  const member = await ctx.db
-    .query("couple_members")
-    .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", userId))
-    .unique();
-  return member?.status === "active";
+  const [couple, member] = await Promise.all([
+    getByUuid(ctx, "couples", coupleId),
+    ctx.db
+      .query("couple_members")
+      .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", userId))
+      .unique(),
+  ]);
+  return couple?.status === "active" && member?.status === "active";
 }
 
 /** True when any active member of the couple has a direct entitlement. */
@@ -51,19 +51,30 @@ export async function coupleHasEntitledMember(ctx: ReaderCtx, coupleId: string):
   return (await firstEntitledMember(ctx, coupleId)) !== null;
 }
 
+async function firstEntitledInMembers(
+  ctx: ReaderCtx,
+  members: Doc<"couple_members">[],
+): Promise<{ is_entitled: true; current_period_end: string | null } | null> {
+  const now = nowIso();
+  for (const member of members) {
+    const access = await resolveDirectAccess(ctx, member.user_id, now);
+    if (access.is_entitled) {
+      return { is_entitled: true, current_period_end: access.current_period_end };
+    }
+  }
+  return null;
+}
+
 /** The entitlement of the first active member of the couple who has one, or null. */
-async function firstEntitledMember(ctx: ReaderCtx, coupleId: string): Promise<ResolvedEntitlement | null> {
+async function firstEntitledMember(
+  ctx: ReaderCtx,
+  coupleId: string,
+): Promise<{ is_entitled: true; current_period_end: string | null } | null> {
   const members = await ctx.db
     .query("couple_members")
     .withIndex("by_couple_id_status", (q) => q.eq("couple_id", coupleId).eq("status", "active"))
     .collect();
-  for (const member of members) {
-    const entitlement = await resolveUserEntitlement(ctx, member.user_id);
-    if (entitlement.is_entitled) {
-      return entitlement;
-    }
-  }
-  return null;
+  return await firstEntitledInMembers(ctx, members);
 }
 
 /** Port of `internal.is_active_entitled_couple_member`. */
@@ -72,7 +83,11 @@ export async function isActiveEntitledCoupleMember(
   userId: string,
   coupleId: string,
 ): Promise<boolean> {
-  return (await isActiveCoupleMember(ctx, userId, coupleId)) && (await coupleHasEntitledMember(ctx, coupleId));
+  const members = await listActiveMembers(ctx, coupleId);
+  if (!members.some((member) => member.user_id === userId)) {
+    return false;
+  }
+  return (await firstEntitledInMembers(ctx, members)) !== null;
 }
 
 /** Port of `internal.can_access_couple_content`. */
@@ -130,9 +145,9 @@ export async function findCurrentCouple(
     .query("couple_members")
     .withIndex("by_user_id_status_couple_id", (q) => q.eq("user_id", userId).eq("status", "active"))
     .collect();
+  const loaded = await Promise.all(memberships.map((membership) => getByUuid(ctx, "couples", membership.couple_id)));
   let current: Doc<"couples"> | null = null;
-  for (const membership of memberships) {
-    const couple = await getByUuid(ctx, "couples", membership.couple_id);
+  for (const couple of loaded) {
     if (couple && couple.status === "active" && (!current || couple.created_at > current.created_at)) {
       current = couple;
     }
@@ -160,13 +175,10 @@ export async function findEntitledCouple(
     .query("couple_members")
     .withIndex("by_user_id_status_couple_id", (q) => q.eq("user_id", userId).eq("status", "active"))
     .collect();
-  const couples: Doc<"couples">[] = [];
-  for (const membership of memberships) {
-    const couple = await getByUuid(ctx, "couples", membership.couple_id);
-    if (couple && couple.status === "active") {
-      couples.push(couple);
-    }
-  }
+  const loaded = await Promise.all(memberships.map((membership) => getByUuid(ctx, "couples", membership.couple_id)));
+  const couples: Doc<"couples">[] = loaded.filter(
+    (couple): couple is Doc<"couples"> => couple !== null && couple.status === "active",
+  );
   couples.sort((a, b) => (a.created_at < b.created_at ? 1 : a.created_at > b.created_at ? -1 : 0));
   for (const couple of couples) {
     const entitlement = await firstEntitledMember(ctx, couple.id);
@@ -208,8 +220,12 @@ function statusRank(status: string | null): number {
 export async function resolveCurrentCoupleEntitlement(
   ctx: ReaderCtx,
   userId: string,
+  preloaded?: {
+    couple?: Doc<"couples"> | null;
+    ownEntitlement?: ResolvedEntitlement;
+  },
 ): Promise<CoupleEntitlement | null> {
-  const couple = await findCurrentCouple(ctx, userId);
+  const couple = preloaded && "couple" in preloaded ? (preloaded.couple ?? null) : await findCurrentCouple(ctx, userId);
   if (!couple) {
     return null;
   }
@@ -217,10 +233,14 @@ export async function resolveCurrentCoupleEntitlement(
     .query("couple_members")
     .withIndex("by_couple_id_status", (q) => q.eq("couple_id", couple.id).eq("status", "active"))
     .collect();
-  const resolvedMembers: ResolvedEntitlement[] = [];
-  for (const member of members) {
-    resolvedMembers.push(await resolveUserEntitlement(ctx, member.user_id));
-  }
+  const now = nowIso();
+  const resolvedMembers = await Promise.all(
+    members.map((member) =>
+      preloaded?.ownEntitlement && member.user_id === userId
+        ? Promise.resolve(preloaded.ownEntitlement)
+        : resolveUserEntitlement(ctx, member.user_id, now),
+    ),
+  );
   const entitled = resolvedMembers.filter((resolved) => resolved.is_entitled);
   entitled.sort((a, b) => {
     const rank = statusRank(a.status) - statusRank(b.status);

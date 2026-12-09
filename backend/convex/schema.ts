@@ -181,6 +181,7 @@ export default defineSchema({
     .index("by_uuid", ["id"])
     .index("by_request_id", ["request_id"])
     .index("by_user_id", ["user_id"])
+    .index("by_user_id_status", ["user_id", "status"])
     .index("by_status_updated_at", ["status", "updated_at"]),
 
   // FK: user_id -> users cascade
@@ -694,7 +695,9 @@ export default defineSchema({
     // The chats that wait for one person, for the app icon.
     .index("by_couple_id_unread_for_user_id", ["couple_id", "unread_for_user_id"])
     // Finds the couple chat, the one `couple` thread a couple has. It needs no link table.
-    .index("by_couple_id_kind", ["couple_id", "kind"]),
+    .index("by_couple_id_kind", ["couple_id", "kind"])
+    // Supports `calls:finished_calls_since` without scanning every thread in the database.
+    .index("by_kind_updated_at", ["kind", "updated_at"]),
 
   // FK: couple_id -> couples cascade; couple_day_id -> couple_days cascade. dedupe_key is unique.
   couple_activity_events: defineTable({
@@ -899,6 +902,7 @@ export default defineSchema({
     .index("by_couple_day_id_user_id", ["couple_day_id", "user_id"])
     // A skipped question stays out of the couple's picks until exclude_until.
     .index("by_couple_id_question_id_exclude_until", ["couple_id", "question_id", "exclude_until"])
+    .index("by_couple_id_exclude_until", ["couple_id", "exclude_until"])
     .index("by_replacement_instance_id", ["replacement_instance_id"])
     .index("by_user_id_question_id_exclude_until", ["user_id", "question_id", "exclude_until"]),
 
@@ -2087,6 +2091,7 @@ export default defineSchema({
       "deleted_at",
       "created_at",
     ])
+    .index("by_couple_id_talk_state", ["couple_id", "talk.state"])
     .searchIndex("search_body", { searchField: "body", filterFields: ["couple_id"] }),
 
   // FK: user_id -> users cascade. push_token_hash is unique while disabled_at is null.

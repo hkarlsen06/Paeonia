@@ -237,31 +237,32 @@ export const get_mind_meld_history = query({
 
     const overview = await loadOverview(ctx, coupleId);
     const finished = overview.games.filter((game) => game.state !== "playing" && game.game_number < before).reverse();
-    const games = [];
-    for (const game of finished.slice(0, limit)) {
-      const words = await wordsOfGame(ctx, game.id);
-      const rounds = (await roundsOf(ctx, game.id)).filter((round) => round.state === "revealed");
-      games.push({
-        id: game.id,
-        game_number: game.game_number,
-        state: game.state,
-        end_reason: game.end_reason ?? null,
-        ended_by_user_id: game.ended_by_user_id ?? null,
-        created_at: game.created_at,
-        ended_at: game.ended_at ?? null,
-        meld_number: overview.melds.get(game.id)?.meld_number ?? null,
-        rounds: rounds.map((round) => {
-          const shown = roundJson(round, words, userId);
-          return {
-            round_number: shown.round_number,
-            my_word: shown.my_word,
-            partner_word: shown.partner_word,
-            outcome: shown.outcome,
-            counted_by_user_id: shown.counted_by_user_id,
-          };
-        }),
-      });
-    }
+    const games = await Promise.all(
+      finished.slice(0, limit).map(async (game) => {
+        const [words, rawRounds] = await Promise.all([wordsOfGame(ctx, game.id), roundsOf(ctx, game.id)]);
+        const rounds = rawRounds.filter((round) => round.state === "revealed");
+        return {
+          id: game.id,
+          game_number: game.game_number,
+          state: game.state,
+          end_reason: game.end_reason ?? null,
+          ended_by_user_id: game.ended_by_user_id ?? null,
+          created_at: game.created_at,
+          ended_at: game.ended_at ?? null,
+          meld_number: overview.melds.get(game.id)?.meld_number ?? null,
+          rounds: rounds.map((round) => {
+            const shown = roundJson(round, words, userId);
+            return {
+              round_number: shown.round_number,
+              my_word: shown.my_word,
+              partner_word: shown.partner_word,
+              outcome: shown.outcome,
+              counted_by_user_id: shown.counted_by_user_id,
+            };
+          }),
+        };
+      }),
+    );
     return {
       games,
       next_before_game_number: finished.length > limit ? games[games.length - 1].game_number : null,

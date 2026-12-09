@@ -352,7 +352,7 @@ export const guess_consensio_spot = mutation({
     const roundId = uuidArg(args.p_round_id);
     if (!isSpot(args.p_guess)) fail("23514", "guess must be a whole number from 0 to 100");
     // Before the replay check too, so a replay never hands the spot to someone who lost access.
-    await requireRound(ctx, userId, roundId);
+    const { round, game } = await requireRound(ctx, userId, roundId);
 
     return await runClientOperation(
       ctx,
@@ -363,7 +363,6 @@ export const guess_consensio_spot = mutation({
         request: ["guess_consensio_spot", roundId, args.p_guess],
       }),
       async () => {
-        const { round, game } = await requireRound(ctx, userId, roundId);
         if (round.guesser_user_id !== userId) fail("42501", "only the guesser can guess this round");
         if (round.guess !== undefined) fail("23514", "this round already has a guess");
 

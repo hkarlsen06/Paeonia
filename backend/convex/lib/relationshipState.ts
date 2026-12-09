@@ -4,15 +4,30 @@ import { getByUuid, type ReaderCtx } from "./db";
 import { accountNameOf } from "./partnerNames";
 
 /** Port of `internal.get_current_relationship_state`. Returns the one row it returned, or null. */
-export async function getCurrentRelationshipState(ctx: ReaderCtx, userId: string) {
-  const memberships = await ctx.db
-    .query("couple_members")
-    .withIndex("by_user_id_status_couple_id", (q) => q.eq("user_id", userId))
-    .collect();
+export async function getCurrentRelationshipState(
+  ctx: ReaderCtx,
+  userId: string,
+  preloaded?: {
+    memberships?: Doc<"couple_members">[];
+    couplesById?: Map<string, Doc<"couples"> | null>;
+    ownProfile?: Doc<"profiles"> | null;
+  },
+) {
+  const memberships =
+    preloaded?.memberships ??
+    (await ctx.db
+      .query("couple_members")
+      .withIndex("by_user_id_status_couple_id", (q) => q.eq("user_id", userId))
+      .collect());
+
+  const loadedCouples = preloaded?.couplesById
+    ? memberships.map((member) => preloaded.couplesById!.get(member.couple_id) ?? null)
+    : await Promise.all(memberships.map((member) => getByUuid(ctx, "couples", member.couple_id)));
 
   const candidates: { member: Doc<"couple_members">; couple: Doc<"couples">; current: boolean }[] = [];
-  for (const member of memberships) {
-    const couple = await getByUuid(ctx, "couples", member.couple_id);
+  for (let i = 0; i < memberships.length; i += 1) {
+    const member = memberships[i]!;
+    const couple = loadedCouples[i];
     if (!couple) continue;
     const current = couple.status === "active" && member.status === "active";
     const ended =
@@ -28,7 +43,13 @@ export async function getCurrentRelationshipState(ctx: ReaderCtx, userId: string
   if (!best) return null;
 
   // From the pair, because the partner's own member row goes when they delete their account.
-  const partnerUserId = pairPartnerOf(await getByUuid(ctx, "relationship_pairs", best.couple.pair_id), userId);
+  const [pair, ownProfile] = await Promise.all([
+    getByUuid(ctx, "relationship_pairs", best.couple.pair_id),
+    preloaded && "ownProfile" in preloaded
+      ? Promise.resolve(preloaded.ownProfile ?? null)
+      : ctx.db.query("profiles").withIndex("by_user_id", (q) => q.eq("user_id", userId)).unique(),
+  ]);
+  const partnerUserId = pairPartnerOf(pair, userId);
   const profile = partnerUserId
     ? await ctx.db
         .query("profiles")
@@ -36,7 +57,6 @@ export async function getCurrentRelationshipState(ctx: ReaderCtx, userId: string
         .unique()
     : null;
   const visible = profile?.moderation_status === "visible";
-  const ownProfile = await ctx.db.query("profiles").withIndex("by_user_id", (q) => q.eq("user_id", userId)).unique();
   return {
     couple_id: best.couple.id,
     pair_id: best.couple.pair_id,

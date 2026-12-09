@@ -87,15 +87,16 @@ export const get_favorite_summaries = query({
     if (args.p_items.length > MAX_SUMMARY_ITEMS) fail("23514", "too many favorites in one read");
     const coupleId = await getEntitledCoupleIdForUser(ctx, userId);
     if (!coupleId) return [];
-    const rows = [];
-    for (const item of args.p_items) {
-      const targetId = uuidArg(item.target_id);
-      const favorite = await getFavorite(ctx, userId, item.kind, targetId);
-      if (!favorite || favorite.couple_id !== coupleId) continue;
-      const target = await loadFavoriteTarget(ctx, userId, coupleId, item.kind, targetId);
-      if (!target) continue;
-      rows.push({ kind: item.kind, target_id: targetId, created_at: favorite.created_at, summary: target.summary });
-    }
-    return rows;
+    const maybeRows = await Promise.all(
+      args.p_items.map(async (item) => {
+        const targetId = uuidArg(item.target_id);
+        const favorite = await getFavorite(ctx, userId, item.kind, targetId);
+        if (!favorite || favorite.couple_id !== coupleId) return null;
+        const target = await loadFavoriteTarget(ctx, userId, coupleId, item.kind, targetId);
+        if (!target) return null;
+        return { kind: item.kind, target_id: targetId, created_at: favorite.created_at, summary: target.summary };
+      }),
+    );
+    return maybeRows.filter((row): row is NonNullable<typeof row> => row !== null);
   },
 });

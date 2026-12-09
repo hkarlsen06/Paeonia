@@ -56,21 +56,33 @@ export async function badgeCountsForUser(ctx: ReaderCtx, userId: string, now: st
   const couple = await findEntitledCouple(ctx, userId);
   if (couple === null) return NO_BADGES;
   const { coupleId } = couple;
-  const chats = await unreadChats(ctx, coupleId, userId);
-  const { waiting: answers, endsAt: answersEndAt } = await answersWaiting(ctx, coupleId, userId, now);
-  for (const questionId of await topicsWaitingQuestionIds(ctx, coupleId, userId)) {
+  const [
+    chats,
+    { waiting: answers, endsAt: answersEndAt },
+    topicWaiting,
+    storyEnds,
+    letters,
+    gameWaits,
+    replies,
+    preference,
+  ] = await Promise.all([
+    unreadChats(ctx, coupleId, userId),
+    answersWaiting(ctx, coupleId, userId, now),
+    topicsWaitingQuestionIds(ctx, coupleId, userId),
+    unseenStoryEnds(ctx, coupleId, userId, now),
+    unopenedLetters(ctx, coupleId, userId),
+    gamesWaitingFor(ctx, coupleId, userId),
+    unreadProblemReportReplies(ctx, userId),
+    ctx.db
+      .query("notification_preferences")
+      .withIndex("by_user_id", (q) => q.eq("user_id", userId))
+      .unique(),
+  ]);
+  for (const questionId of topicWaiting) {
     answers.add(`question:${questionId}`);
   }
-  const storyEnds = await unseenStoryEnds(ctx, coupleId, userId, now);
   const stories = storyEnds.length;
-  const letters = await unopenedLetters(ctx, coupleId, userId);
-  const gameWaits = await gamesWaitingFor(ctx, coupleId, userId);
   const games = gameWaits.length;
-  const replies = await unreadProblemReportReplies(ctx, userId);
-  const preference = await ctx.db
-    .query("notification_preferences")
-    .withIndex("by_user_id", (q) => q.eq("user_id", userId))
-    .unique();
   // Every counted kind has a switch, and a missing preference row blocks those kinds.
   const allows = (kind: Parameters<typeof preferenceAllows>[0]) =>
     preference !== null && preferenceAllows(kind, "alert", preference);
@@ -117,16 +129,25 @@ async function unreadChats(ctx: ReaderCtx, coupleId: string, userId: string): Pr
     .withIndex("by_couple_id_unread_for_user_id", (q) => q.eq("couple_id", coupleId).eq("unread_for_user_id", userId))
     .take(MAX_UNREAD_CHATS);
   const waiting = new Set<string>();
+  const dailyThreads: Doc<"conversation_threads">[] = [];
   for (const thread of threads) {
     if (thread.kind === "daily_question") {
-      const daily = await ctx.db
-        .query("daily_question_threads")
-        .withIndex("by_thread_id", (q) => q.eq("thread_id", thread.id))
-        .unique();
-      if (!daily) continue;
-      waiting.add(`question:${daily.question_id}`);
+      dailyThreads.push(thread);
     } else {
       waiting.add(`thread:${thread.id}`);
+    }
+  }
+  if (dailyThreads.length > 0) {
+    const links = await Promise.all(
+      dailyThreads.map((thread) =>
+        ctx.db
+          .query("daily_question_threads")
+          .withIndex("by_thread_id", (q) => q.eq("thread_id", thread.id))
+          .unique(),
+      ),
+    );
+    for (const daily of links) {
+      if (daily) waiting.add(`question:${daily.question_id}`);
     }
   }
   return waiting;

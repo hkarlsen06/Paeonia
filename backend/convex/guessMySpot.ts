@@ -417,7 +417,8 @@ export const submit_guess_my_spot_guess = mutation({
     const roundId = uuidArg(args.p_round_id);
     const guess = requireCoordinate(args.p_latitude, args.p_longitude);
     // Before the replay check too, so a replay never hands the spot to someone who lost access.
-    await requireRound(ctx, userId, roundId);
+    const { round, game } = await requireRound(ctx, userId, roundId);
+    let updatedRound = round;
 
     // The round view holds the spot, and a stored response outlives the round for 30 days.
     await runClientOperation(
@@ -429,7 +430,6 @@ export const submit_guess_my_spot_guess = mutation({
         request: ["submit_guess_my_spot_guess", roundId, guess.latitude, guess.longitude],
       }),
       async () => {
-        const { round, game } = await requireRound(ctx, userId, roundId);
         if (round.guesser_user_id !== userId) fail("42501", "only the guesser can guess this round");
         if (round.guess_latitude !== undefined) fail("23514", "this round already has a guess");
 
@@ -443,7 +443,9 @@ export const submit_guess_my_spot_guess = mutation({
           points,
           guessed_at: now,
         };
-        await ctx.db.patch(round._id, withUpdatedAt(patch));
+        const touched = withUpdatedAt(patch);
+        await ctx.db.patch(round._id, touched);
+        updatedRound = { ...round, ...touched };
         await patchGame(ctx, game, {
           shared_points: game.shared_points + points,
           points_by_user: { ...game.points_by_user, [userId]: (game.points_by_user[userId] ?? 0) + points },
@@ -465,8 +467,7 @@ export const submit_guess_my_spot_guess = mutation({
         return null;
       },
     );
-    const { round } = await requireRound(ctx, userId, roundId);
-    return roundJson(ctx, round, userId);
+    return roundJson(ctx, updatedRound, userId);
   },
 });
 

@@ -124,12 +124,16 @@ export async function insertConversationThread(
  * A message to a chat the list hides, such as a memory moderation hid or a question
  * whose answers are gone, is kept for when the chat shows again, but sends no push.
  */
-export async function handleThreadMessageCreated(ctx: WriterCtx, message: Doc<"thread_messages">): Promise<void> {
-  if (message.deleted_at !== undefined || message.moderation_status !== "visible") return;
-  const thread = await getByUuid(ctx, "conversation_threads", message.thread_id);
-  if (!thread || thread.deleted_at !== undefined || thread.moderation_status !== "visible") return;
+export async function handleThreadMessageCreated(
+  ctx: WriterCtx,
+  message: Doc<"thread_messages">,
+  preloadedThread?: Doc<"conversation_threads">,
+): Promise<boolean | undefined> {
+  if (message.deleted_at !== undefined || message.moderation_status !== "visible") return undefined;
+  const thread = preloadedThread ?? (await getByUuid(ctx, "conversation_threads", message.thread_id));
+  if (!thread || thread.deleted_at !== undefined || thread.moderation_status !== "visible") return undefined;
   const subject = await subjectOfThread(ctx, thread);
-  if (!subject) return;
+  if (!subject) return undefined;
 
   await applyCoupleActivity(ctx, {
     couple_id: thread.couple_id,
@@ -140,7 +144,8 @@ export async function handleThreadMessageCreated(ctx: WriterCtx, message: Doc<"t
     dedupe_key: `thread_message_sent:${message.id}`,
     metadata: { thread_id: message.thread_id },
   });
-  if (!(await subjectShowsChat(ctx, thread))) return;
+  const shows = await subjectShowsChat(ctx, thread);
+  if (!shows) return false;
 
   const payload: Record<string, unknown> = {
     type: "thread_message_sent",
@@ -173,6 +178,7 @@ export async function handleThreadMessageCreated(ctx: WriterCtx, message: Doc<"t
   } catch {
     // Push delivery must never make sending a message fail.
   }
+  return true;
 }
 
 /**
@@ -279,9 +285,10 @@ export async function insertThreadMessage(
   reply: ThreadMessageReply = {},
   fixed: { id?: string; createdAt?: string } = {},
   viewOnce = false,
+  preloadedAuthorizedThread?: Doc<"conversation_threads">,
 ): Promise<string> {
-  const thread = await getByUuid(ctx, "conversation_threads", threadId);
-  if (!thread || !(await canWriteInThread(ctx, userId, thread))) {
+  const thread = preloadedAuthorizedThread ?? (await getByUuid(ctx, "conversation_threads", threadId));
+  if (!thread || (!preloadedAuthorizedThread && !(await canWriteInThread(ctx, userId, thread)))) {
     fail("42501", "active entitled thread access is required");
   }
 
@@ -310,7 +317,9 @@ export async function insertThreadMessage(
     }
   }
 
-  await assertThreadMessageAllowed(ctx, thread.id, userId);
+  if (!preloadedAuthorizedThread) {
+    await assertThreadMessageAllowed(ctx, thread.id, userId);
+  }
   if ([reply.messageId, reply.answerId, reply.gameResultSource].filter(target => target !== undefined).length > 1) {
     fail("23514", "a message can reply to one target");
   }
@@ -333,7 +342,8 @@ export async function insertThreadMessage(
     created_at: now,
     updated_at: now,
   });
-  await handleThreadMessageCreated(ctx, (await ctx.db.get(docId))!);
+  const insertedMessage = (await ctx.db.get(docId))!;
+  const subjectShows = await handleThreadMessageCreated(ctx, insertedMessage, thread);
 
   for (const [index, mediaAssetId] of mediaIds.entries()) {
     await assertThreadMessageMediaAllowed(ctx, messageId, mediaAssetId);
@@ -345,7 +355,11 @@ export async function insertThreadMessage(
       sort_order: sortOrder,
     });
   }
-  await refreshThreadSummary(ctx, thread.id);
+  await refreshThreadSummary(ctx, thread.id, {
+    thread,
+    ...(fixed.createdAt === undefined ? { newestMessage: insertedMessage } : {}),
+    subjectShows,
+  });
   return messageId;
 }
 
@@ -409,7 +423,7 @@ export const send_thread_message = mutation({
       }),
       async () => {
         await consumeRateLimit(ctx, "threadMessage", userId);
-        const messageId = await insertThreadMessage(ctx, userId, threadId, args.p_body, args.p_media_asset_ids, reply, {}, viewOnce);
+        const messageId = await insertThreadMessage(ctx, userId, threadId, args.p_body, args.p_media_asset_ids, reply, {}, viewOnce, thread);
         return { thread_id: threadId, message_id: messageId };
       },
     );
@@ -965,80 +979,82 @@ export const get_conversation_threads = query({
       }
     }
 
-    const rows = [];
-    for (const thread of threads) {
-      const daily = thread.kind === "daily_question"
-        ? await ctx.db.query("daily_question_threads").withIndex("by_thread_id", (q) => q.eq("thread_id", thread.id)).unique()
-        : null;
-      // A question chat opens only while some day of the question has both answers visible.
-      const available = daily === null || (await loadQuestionRounds(ctx, coupleId, daily.question_id)).some(isSharedRound);
-      const game = thread.kind === "game"
-        ? await ctx.db.query("game_threads").withIndex("by_thread_id", q => q.eq("thread_id", thread.id)).unique()
-        : null;
-      // A topic question's chat says which topic it is in.
-      const topic = daily ? await topicOfQuestion(ctx, daily.question_id) : null;
-      const memory = thread.kind === "memory"
-        ? await ctx.db.query("memory_threads").withIndex("by_thread_id", (q) => q.eq("thread_id", thread.id)).unique()
-        : null;
-      const story = thread.kind === "story"
-        ? await ctx.db.query("story_threads").withIndex("by_thread_id", (q) => q.eq("thread_id", thread.id)).unique()
-        : null;
-      const last = await ctx.db
-        .query("thread_messages")
-        .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id))
-        .order("desc")
-        .first();
-      const visible =
-        thread.deleted_at === undefined &&
-        thread.moderation_status === "visible" &&
-        last !== null &&
-        last.deleted_at === undefined &&
-        last.moderation_status === "visible";
-      // What the newest message carries when it has no text, so the preview can say
-      // "Photo", "Video" or "Voice message".
-      const lastMedia = visible
-        ? await ctx.db
-            .query("thread_message_media")
-            .withIndex("by_message_id_sort_order", (q) => q.eq("message_id", last.id))
-            .first()
-        : null;
-      const lastMediaAsset = lastMedia ? await getByUuid(ctx, "media_assets", lastMedia.media_asset_id) : null;
-      // How far the caller has read, from any of their devices, so an unread mark clears everywhere.
-      const viewerRead = await ctx.db
-        .query("thread_read_states")
-        .withIndex("by_thread_id_user_id", (q) => q.eq("thread_id", thread.id).eq("user_id", userId))
-        .unique();
-      rows.push({
-        thread_id: thread.id,
-        couple_id: thread.couple_id,
-        kind: thread.kind,
-        daily_question_id: daily?.question_id ?? null,
-        memory_id: memory?.memory_id ?? null,
-        story_id: story?.story_id ?? null,
-        game_kind: game?.game_kind ?? null,
-        available: available && (thread.kind !== "game" || game !== null),
-        created_by_user_id: thread.created_by_user_id,
-        created_at: thread.created_at,
-        updated_at: thread.updated_at,
-        deleted_at: thread.deleted_at ?? null,
-        moderation_status: thread.moderation_status,
-        last_message_id: last?.id ?? null,
-        last_message_at: last?.created_at ?? null,
-        last_message_sender_user_id: last?.sender_user_id ?? null,
-        last_message_deleted_at: last?.deleted_at ?? null,
-        last_message_moderation_status: last?.moderation_status ?? null,
-        last_message_body: visible ? last.body ?? null : null,
-        last_message_media_type: lastMediaAsset?.media_type ?? null,
-        last_message_call: visible ? callOfMessage(last, userId) : null,
-        last_message_talk: visible ? talkOfMessage(last) : null,
-        viewer_read_through_at: viewerRead?.last_read_message_created_at ?? null,
-        viewer_read_through_message_id: viewerRead?.last_read_message_id ?? null,
-        // Decided like the app icon's badge, which passes over completed calls.
-        has_unread: thread.unread_for_user_id === userId,
-        topic_key: topic?.key ?? null,
-        private_topic: topic?.private ?? false,
-      });
-    }
+    const rows = await Promise.all(
+      threads.map(async (thread) => {
+        const [daily, game, memory, story, last, viewerRead] = await Promise.all([
+          thread.kind === "daily_question"
+            ? ctx.db.query("daily_question_threads").withIndex("by_thread_id", (q) => q.eq("thread_id", thread.id)).unique()
+            : Promise.resolve(null),
+          thread.kind === "game"
+            ? ctx.db.query("game_threads").withIndex("by_thread_id", (q) => q.eq("thread_id", thread.id)).unique()
+            : Promise.resolve(null),
+          thread.kind === "memory"
+            ? ctx.db.query("memory_threads").withIndex("by_thread_id", (q) => q.eq("thread_id", thread.id)).unique()
+            : Promise.resolve(null),
+          thread.kind === "story"
+            ? ctx.db.query("story_threads").withIndex("by_thread_id", (q) => q.eq("thread_id", thread.id)).unique()
+            : Promise.resolve(null),
+          ctx.db
+            .query("thread_messages")
+            .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id))
+            .order("desc")
+            .first(),
+          ctx.db
+            .query("thread_read_states")
+            .withIndex("by_thread_id_user_id", (q) => q.eq("thread_id", thread.id).eq("user_id", userId))
+            .unique(),
+        ]);
+        const visible =
+          thread.deleted_at === undefined &&
+          thread.moderation_status === "visible" &&
+          last !== null &&
+          last.deleted_at === undefined &&
+          last.moderation_status === "visible";
+        const [available, topic, lastMedia] = await Promise.all([
+          daily === null
+            ? Promise.resolve(true)
+            : loadQuestionRounds(ctx, coupleId, daily.question_id).then((rounds) => rounds.some(isSharedRound)),
+          daily ? topicOfQuestion(ctx, daily.question_id) : Promise.resolve(null),
+          visible
+            ? ctx.db
+                .query("thread_message_media")
+                .withIndex("by_message_id_sort_order", (q) => q.eq("message_id", last.id))
+                .first()
+            : Promise.resolve(null),
+        ]);
+        const lastMediaAsset = lastMedia ? await getByUuid(ctx, "media_assets", lastMedia.media_asset_id) : null;
+        return {
+          thread_id: thread.id,
+          couple_id: thread.couple_id,
+          kind: thread.kind,
+          daily_question_id: daily?.question_id ?? null,
+          memory_id: memory?.memory_id ?? null,
+          story_id: story?.story_id ?? null,
+          game_kind: game?.game_kind ?? null,
+          available: available && (thread.kind !== "game" || game !== null),
+          created_by_user_id: thread.created_by_user_id,
+          created_at: thread.created_at,
+          updated_at: thread.updated_at,
+          deleted_at: thread.deleted_at ?? null,
+          moderation_status: thread.moderation_status,
+          last_message_id: last?.id ?? null,
+          last_message_at: last?.created_at ?? null,
+          last_message_sender_user_id: last?.sender_user_id ?? null,
+          last_message_deleted_at: last?.deleted_at ?? null,
+          last_message_moderation_status: last?.moderation_status ?? null,
+          last_message_body: visible ? last.body ?? null : null,
+          last_message_media_type: lastMediaAsset?.media_type ?? null,
+          last_message_call: visible ? callOfMessage(last, userId) : null,
+          last_message_talk: visible ? talkOfMessage(last) : null,
+          viewer_read_through_at: viewerRead?.last_read_message_created_at ?? null,
+          viewer_read_through_message_id: viewerRead?.last_read_message_id ?? null,
+          // Decided like the app icon's badge, which passes over completed calls.
+          has_unread: thread.unread_for_user_id === userId,
+          topic_key: topic?.key ?? null,
+          private_topic: topic?.private ?? false,
+        };
+      }),
+    );
     return rows;
   },
 });

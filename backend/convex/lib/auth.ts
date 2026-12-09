@@ -37,10 +37,34 @@ export async function activeUserIdForSubject(
   }
   const completedDeletion = await ctx.db
     .query("account_deletion_jobs")
-    .withIndex("by_user_id", (q) => q.eq("user_id", user.id))
-    .filter((q) => q.eq(q.field("status"), "completed"))
+    .withIndex("by_user_id_status", (q) => q.eq("user_id", user.id).eq("status", "completed"))
     .first();
   return completedDeletion ? null : user.id;
+}
+
+/**
+ * Single-pass auth lookup for `readAccessSnapshot`: resolves whether the signed-in user is banned
+ * or active without reading `users` twice.
+ */
+export async function resolveCurrentUserForSnapshot(
+  ctx: QueryCtx,
+): Promise<{ status: "banned" } | { status: "active"; userId: string }> {
+  const identity = await ctx.auth.getUserIdentity();
+  const user = identity ? await findUserByClerkSubject(ctx, identity.subject) : null;
+  if (!user) {
+    return fail("42501", "authenticated user required");
+  }
+  if (user.banned_at !== undefined) {
+    return { status: "banned" };
+  }
+  const completedDeletion = await ctx.db
+    .query("account_deletion_jobs")
+    .withIndex("by_user_id_status", (q) => q.eq("user_id", user.id).eq("status", "completed"))
+    .first();
+  if (completedDeletion) {
+    return fail("42501", "authenticated user required");
+  }
+  return { status: "active", userId: user.id };
 }
 
 /**
@@ -129,7 +153,9 @@ export function authProviderFromIdentity(identity: UserIdentity): AuthProvider {
  * `sync_profile_display_name_from_auth_metadata` (a changed provider name
  * overwrites the profile display name). Idempotent. Mutations only.
  */
-export async function ensureCurrentUser(ctx: MutationCtx): Promise<string> {
+export async function ensureCurrentUserWithStatus(
+  ctx: MutationCtx,
+): Promise<{ userId: string; isBanned: boolean }> {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) {
     return fail("42501", "authenticated user required");
@@ -150,7 +176,7 @@ export async function ensureCurrentUser(ctx: MutationCtx): Promise<string> {
         await ctx.db.patch(profile._id, withTouch(profile, { display_name: displayName }));
       }
     }
-    return existing.id;
+    return { userId: existing.id, isBanned: existing.banned_at !== undefined };
   }
 
   const userId = newUuid();
@@ -191,5 +217,9 @@ export async function ensureCurrentUser(ctx: MutationCtx): Promise<string> {
     question_time_minutes: DEFAULT_QUESTION_TIME_MINUTES,
     letters_enabled: true,
   });
-  return userId;
+  return { userId, isBanned: false };
+}
+
+export async function ensureCurrentUser(ctx: MutationCtx): Promise<string> {
+  return (await ensureCurrentUserWithStatus(ctx)).userId;
 }

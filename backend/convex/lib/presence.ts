@@ -196,9 +196,10 @@ export async function isGamePresent(ctx: ReaderCtx, coupleId: string, kind: Game
  * such as a chat's typing room, as it would with `openGameKinds`.
  */
 export async function gameRoomUsers(ctx: ReaderCtx, coupleId: string): Promise<Map<GameKind, string[]>> {
-  const users = new Map<GameKind, string[]>();
-  for (const kind of GAME_KINDS) users.set(kind, await onlineUserIds(ctx, gameRoom(coupleId, kind)));
-  return users;
+  const entries = await Promise.all(
+    GAME_KINDS.map(async (kind) => [kind, await onlineUserIds(ctx, gameRoom(coupleId, kind))] as const),
+  );
+  return new Map(entries);
 }
 
 /** The game kinds a user has open in a couple's rooms. One read for all kinds, where `onlineUserIds` reads one room. */

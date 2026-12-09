@@ -35,22 +35,47 @@ function compareRounds(a: QuestionRound, b: QuestionRound): number {
  * with a visible answer, so an instance nobody answered is not a round.
  */
 export async function loadQuestionRounds(
-  ctx: ReaderCtx, coupleId: string, questionId: string, loaded: LoadedDailyQuestion[] = [],
+  ctx: ReaderCtx,
+  coupleId: string,
+  questionId: string,
+  loaded: LoadedDailyQuestion[] = [],
+  loadedByInstanceId?: Map<string, LoadedDailyQuestion>,
+  dayCache?: Map<string, Promise<Doc<"couple_days"> | null>>,
 ): Promise<QuestionRound[]> {
   const instances = await ctx.db
     .query("daily_question_instances")
     .withIndex("by_couple_id_question_id", (q) => q.eq("couple_id", coupleId).eq("question_id", questionId))
     .collect();
-  const rounds: QuestionRound[] = [];
-  for (const instance of instances) {
-    if (!isLive(instance)) continue;
-    const known = loaded.find((item) => item.instance.id === instance.id);
-    const day = known ? known.day : await instanceDay(ctx, instance);
-    if (!day) continue;
-    const answers = known ? known.answers : await visibleAnswersOf(ctx, instance.id);
-    if (answers.length > 0) rounds.push({ day, instance, answers });
-  }
-  return rounds.sort(compareRounds);
+  const liveInstances = instances.filter(isLive);
+  if (liveInstances.length === 0) return [];
+  const lookup =
+    loadedByInstanceId ??
+    (loaded.length > 0 ? new Map(loaded.map((item) => [item.instance.id, item])) : undefined);
+  const getDay = (instance: Doc<"daily_question_instances">) => {
+    const dayId = instance.couple_day_id ?? instance.started_couple_day_id;
+    if (dayId === undefined) return Promise.resolve(null);
+    if (!dayCache) return instanceDay(ctx, instance);
+    let pending = dayCache.get(dayId);
+    if (!pending) {
+      pending = getByUuid(ctx, "couple_days", dayId);
+      dayCache.set(dayId, pending);
+    }
+    return pending;
+  };
+  const maybeRounds = await Promise.all(
+    liveInstances.map(async (instance) => {
+      const known = lookup?.get(instance.id);
+      if (known) {
+        return known.answers.length > 0 ? { day: known.day, instance, answers: known.answers } : null;
+      }
+      const [day, answers] = await Promise.all([getDay(instance), visibleAnswersOf(ctx, instance.id)]);
+      if (!day || answers.length === 0) return null;
+      return { day, instance, answers };
+    }),
+  );
+  return maybeRounds
+    .filter((round): round is QuestionRound => round !== null)
+    .sort(compareRounds);
 }
 
 /** The thread of a couple's chat about a question, or null before anyone has written. */
@@ -73,9 +98,17 @@ export async function addRoundInfo(
   rows: DailyQuestionRow[],
   loaded: LoadedDailyQuestion[] = [],
 ): Promise<void> {
+  if (rows.length === 0) return;
+  const loadedByInstanceId = new Map(loaded.map((item) => [item.instance.id, item]));
+  const uniqueQuestionIds = [...new Set(rows.map((row) => row.question_id))];
+  const loadedRounds = await Promise.all(
+    uniqueQuestionIds.map((questionId) => loadQuestionRounds(ctx, coupleId, questionId, loaded, loadedByInstanceId)),
+  );
   const rounds = new Map<string, QuestionRound[]>();
+  for (let i = 0; i < uniqueQuestionIds.length; i += 1) {
+    rounds.set(uniqueQuestionIds[i]!, loadedRounds[i]!);
+  }
   for (const row of rows) {
-    if (!rounds.has(row.question_id)) rounds.set(row.question_id, await loadQuestionRounds(ctx, coupleId, row.question_id, loaded));
     const list = rounds.get(row.question_id)!;
     const earlier = list.filter(
       (round) => round.day.starts_at < row.starts_at && round.answers.some((answer) => answer.user_id === viewerId),

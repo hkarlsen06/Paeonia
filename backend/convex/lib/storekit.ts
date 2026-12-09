@@ -266,8 +266,7 @@ async function isGoneUser(ctx: ReaderCtx, userId: string): Promise<boolean> {
   }
   const completedDeletion = await ctx.db
     .query("account_deletion_jobs")
-    .withIndex("by_user_id", (q) => q.eq("user_id", userId))
-    .filter((q) => q.eq(q.field("status"), "completed"))
+    .withIndex("by_user_id_status", (q) => q.eq("user_id", userId).eq("status", "completed"))
     .first();
   return completedDeletion !== null;
 }

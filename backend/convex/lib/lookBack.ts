@@ -124,8 +124,9 @@ export async function pickLookBack(
   coupleId: string,
   today: string,
   timeZone: string,
+  options?: { trustedAccess?: boolean },
 ): Promise<LookBackItem | null> {
-  if (!(await canAccessCoupleContent(ctx, userId, coupleId))) return null;
+  if (!options?.trustedAccess && !(await canAccessCoupleContent(ctx, userId, coupleId))) return null;
   const frame: Frame = {
     ctx,
     userId,
@@ -136,7 +137,12 @@ export async function pickLookBack(
     cutoffAt: startOfLocalDay(addDaysToDate(today, -(LOOK_BACK_MIN_AGE_DAYS - 1)), timeZone),
   };
   const found = new Map<string, Candidate>();
-  for (const list of [await questionCandidates(frame), await drawingCandidates(frame), await memoryCandidates(frame)]) {
+  const candidateLists = await Promise.all([
+    questionCandidates(frame),
+    drawingCandidates(frame),
+    memoryCandidates(frame),
+  ]);
+  for (const list of candidateLists) {
     for (const candidate of list) found.set(candidate.key, candidate);
   }
   const all = [...found.values()];
@@ -164,47 +170,91 @@ async function questionCandidates(frame: Frame): Promise<Candidate[]> {
 
   // The newest answers of each partner, so the pool is the same for both viewers. Each answer points at an
   // instance, and a round needs both partners' answers.
-  const members = await ctx.db
-    .query("couple_members")
-    .withIndex("by_couple_id_status", (q) => q.eq("couple_id", frame.coupleId).eq("status", "active"))
-    .collect();
-  for (const member of members) {
-    const answers = await ctx.db
-      .query("daily_question_answers")
-      .withIndex("by_user_id_created_at", (q) => q.eq("user_id", member.user_id).lt("created_at", frame.cutoffAt))
-      .order("desc")
-      .take(POOL_LIMIT);
+  const [members, onThisDayDaysLists] = await Promise.all([
+    ctx.db
+      .query("couple_members")
+      .withIndex("by_couple_id_status", (q) => q.eq("couple_id", frame.coupleId).eq("status", "active"))
+      .collect(),
+    Promise.all(
+      onThisDayDates(frame).map((date) =>
+        ctx.db
+          .query("couple_days")
+          .withIndex("by_couple_id_local_date", (q) => q.eq("couple_id", frame.coupleId).eq("local_date", date))
+          .collect(),
+      ),
+    ),
+  ]);
+
+  const onThisDayDays = onThisDayDaysLists.flat();
+  const [memberAnswersLists, onThisDayInstanceLists] = await Promise.all([
+    Promise.all(
+      members.map((member) =>
+        ctx.db
+          .query("daily_question_answers")
+          .withIndex("by_user_id_created_at", (q) => q.eq("user_id", member.user_id).lt("created_at", frame.cutoffAt))
+          .order("desc")
+          .take(POOL_LIMIT),
+      ),
+    ),
+    Promise.all(
+      onThisDayDays.map(async (day) => ({
+        day,
+        rows: await ctx.db
+          .query("daily_question_instances")
+          .withIndex("by_couple_day_id_status", (q) => q.eq("couple_day_id", day.id).eq("status", "active"))
+          .take(DAY_LIMIT),
+      })),
+    ),
+  ]);
+
+  // Preserve exact Map insertion order: member answers first, then onThisDay instances.
+  const answerInstanceIds: string[] = [];
+  const seenAnswerInstanceIds = new Set<string>();
+  for (const answers of memberAnswersLists) {
     for (const answer of answers) {
-      if (instances.has(answer.instance_id)) continue;
-      const instance = await getByUuid(ctx, "daily_question_instances", answer.instance_id);
-      // A topic answer has no couple day and stays out of Look Back.
-      const day = instance ? await getByUuid(ctx, "couple_days", instance.couple_day_id) : null;
-      if (instance && day) instances.set(instance.id, { instance, day });
+      if (!seenAnswerInstanceIds.has(answer.instance_id)) {
+        seenAnswerInstanceIds.add(answer.instance_id);
+        answerInstanceIds.push(answer.instance_id);
+      }
     }
   }
+  const loadedAnswerInstances = await Promise.all(
+    answerInstanceIds.map((id) => getByUuid(ctx, "daily_question_instances", id)),
+  );
+  const dayIdsToLoad = [
+    ...new Set(
+      loadedAnswerInstances
+        .filter((inst): inst is Doc<"daily_question_instances"> => inst !== null && inst.couple_day_id !== undefined)
+        .map((inst) => inst.couple_day_id!),
+    ),
+  ];
+  const loadedDays = await Promise.all(dayIdsToLoad.map((id) => getByUuid(ctx, "couple_days", id)));
+  const dayById = new Map<string, Doc<"couple_days"> | null>();
+  for (let i = 0; i < dayIdsToLoad.length; i += 1) {
+    dayById.set(dayIdsToLoad[i]!, loadedDays[i] ?? null);
+  }
+  for (const instance of loadedAnswerInstances) {
+    if (!instance || instance.couple_day_id === undefined) continue;
+    const day = dayById.get(instance.couple_day_id) ?? null;
+    if (day) instances.set(instance.id, { instance, day });
+  }
 
-  // Every round asked on an "on this day" date. A date can have two days when the couple's zone moved west.
-  for (const date of onThisDayDates(frame)) {
-    const days = await ctx.db
-      .query("couple_days")
-      .withIndex("by_couple_id_local_date", (q) => q.eq("couple_id", frame.coupleId).eq("local_date", date))
-      .collect();
-    for (const day of days) {
-      const rows = await ctx.db
-        .query("daily_question_instances")
-        .withIndex("by_couple_day_id_status", (q) => q.eq("couple_day_id", day.id))
-        .take(DAY_LIMIT);
-      for (const instance of rows) instances.set(instance.id, { instance, day });
-    }
+  for (const { day, rows } of onThisDayInstanceLists) {
+    for (const instance of rows) instances.set(instance.id, { instance, day });
   }
 
   const memberIds = members.map((member) => member.user_id);
   const reader = new QuestionContentReader(ctx);
+  const eligible = [...instances.values()].filter(
+    ({ instance, day }) =>
+      day.couple_id === frame.coupleId && instance.status !== "shuffled" && day.local_date <= frame.cutoffDate,
+  );
+  const visibleLists = await Promise.all(eligible.map(({ instance }) => visibleAnswersOf(ctx, instance.id)));
   const candidates: Candidate[] = [];
-  for (const { instance, day } of instances.values()) {
-    if (day.couple_id !== frame.coupleId || instance.status === "shuffled" || day.local_date > frame.cutoffDate) continue;
+  for (let i = 0; i < eligible.length; i += 1) {
+    const { instance, day } = eligible[i]!;
     // Only rounds both partners answered count, so a one-sided question never takes a slot in the pick.
-    const answered = new Set((await visibleAnswersOf(ctx, instance.id)).map((answer) => answer.user_id));
+    const answered = new Set(visibleLists[i]!.map((answer) => answer.user_id));
     if (!memberIds.every((id) => answered.has(id))) continue;
     candidates.push({
       key: `question:${instance.id}`,
@@ -222,10 +272,13 @@ function excerpt(text: string | null): string | null {
 }
 
 async function answerSummary(ctx: ReaderCtx, row: DailyAnswerDetailRow): Promise<LookBackAnswer> {
+  const assets =
+    row.media_asset_ids.length > 0
+      ? await Promise.all(row.media_asset_ids.map((assetId) => getByUuid(ctx, "media_assets", assetId)))
+      : [];
   let hasPhoto = false;
   let hasVoice = false;
-  for (const assetId of row.media_asset_ids) {
-    const asset = await getByUuid(ctx, "media_assets", assetId);
+  for (const asset of assets) {
     if (asset?.media_type === "image") hasPhoto = true;
     if (asset?.media_type === "voice") hasVoice = true;
   }
@@ -248,14 +301,19 @@ async function loadQuestion(
   instance: Doc<"daily_question_instances">,
   day: Doc<"couple_days">,
 ): Promise<LookBackItem | null> {
-  const content = await reader.get(instance.question_version_id);
+  const [content, allRows] = await Promise.all([
+    reader.get(instance.question_version_id),
+    getDailyAnswerDetails(frame.ctx, frame.userId, day.id, { trustedAccess: true }),
+  ]);
   if (!content) return null;
-  const rows = (await getDailyAnswerDetails(frame.ctx, frame.userId, day.id)).filter(
-    (row) => row.instance_id === instance.id,
-  );
+  const rows = allRows.filter((row) => row.instance_id === instance.id);
   const own = rows.find((row) => row.answer_user_id === frame.userId);
   const partner = rows.find((row) => row.answer_user_id !== frame.userId);
   if (!own || !partner || !own.can_view_answer || !partner.can_view_answer) return null;
+  const [ownSummary, partnerSummary] = await Promise.all([
+    answerSummary(frame.ctx, own),
+    answerSummary(frame.ctx, partner),
+  ]);
   return {
     kind: "question",
     content_date: day.local_date,
@@ -264,8 +322,8 @@ async function loadQuestion(
       instance_id: instance.id,
       short_prompt_en: content.en.short_prompt,
       short_prompt_nb: content.nb.short_prompt,
-      own_answer: await answerSummary(frame.ctx, own),
-      partner_answer: await answerSummary(frame.ctx, partner),
+      own_answer: ownSummary,
+      partner_answer: partnerSummary,
     },
     drawing: null,
     memory: null,
@@ -282,23 +340,27 @@ async function drawingCandidates(frame: Frame): Promise<Candidate[]> {
     .unique();
   if (!canvas || canvas.deleted_at !== undefined) return [];
 
-  const revisions = new Map<string, Doc<"widget_drawing_revisions">>();
-  const pool = await ctx.db
-    .query("widget_drawing_revisions")
-    .withIndex("by_canvas_id_created_at_id", (q) => q.eq("canvas_id", canvas.id).lt("created_at", frame.cutoffAt))
-    .order("desc")
-    .take(POOL_LIMIT);
-  for (const revision of pool) revisions.set(revision.id, revision);
-  for (const date of onThisDayDates(frame)) {
-    const sameDay = await ctx.db
+  const [pool, ...sameDays] = await Promise.all([
+    ctx.db
       .query("widget_drawing_revisions")
-      .withIndex("by_canvas_id_created_at_id", (q) =>
-        q
-          .eq("canvas_id", canvas.id)
-          .gte("created_at", startOfLocalDay(date, frame.timeZone))
-          .lt("created_at", endOfLocalDay(date, frame.timeZone)),
-      )
-      .take(DAY_LIMIT);
+      .withIndex("by_canvas_id_created_at_id", (q) => q.eq("canvas_id", canvas.id).lt("created_at", frame.cutoffAt))
+      .order("desc")
+      .take(POOL_LIMIT),
+    ...onThisDayDates(frame).map((date) =>
+      ctx.db
+        .query("widget_drawing_revisions")
+        .withIndex("by_canvas_id_created_at_id", (q) =>
+          q
+            .eq("canvas_id", canvas.id)
+            .gte("created_at", startOfLocalDay(date, frame.timeZone))
+            .lt("created_at", endOfLocalDay(date, frame.timeZone)),
+        )
+        .take(DAY_LIMIT),
+    ),
+  ]);
+  const revisions = new Map<string, Doc<"widget_drawing_revisions">>();
+  for (const revision of pool) revisions.set(revision.id, revision);
+  for (const sameDay of sameDays) {
     for (const revision of sameDay) revisions.set(revision.id, revision);
   }
 
@@ -348,18 +410,22 @@ async function loadDrawing(
 
 async function memoryCandidates(frame: Frame): Promise<Candidate[]> {
   const { ctx } = frame;
-  const memories = new Map<string, Doc<"memories">>();
-  const pool = await ctx.db
-    .query("memories")
-    .withIndex("by_couple_id_memory_date_id", (q) => q.eq("couple_id", frame.coupleId).lte("memory_date", frame.cutoffDate))
-    .order("desc")
-    .take(POOL_LIMIT);
-  for (const memory of pool) memories.set(memory.id, memory);
-  for (const date of onThisDayDates(frame)) {
-    const sameDay = await ctx.db
+  const [pool, ...sameDays] = await Promise.all([
+    ctx.db
       .query("memories")
-      .withIndex("by_couple_id_memory_date_id", (q) => q.eq("couple_id", frame.coupleId).eq("memory_date", date))
-      .take(DAY_LIMIT);
+      .withIndex("by_couple_id_memory_date_id", (q) => q.eq("couple_id", frame.coupleId).lte("memory_date", frame.cutoffDate))
+      .order("desc")
+      .take(POOL_LIMIT),
+    ...onThisDayDates(frame).map((date) =>
+      ctx.db
+        .query("memories")
+        .withIndex("by_couple_id_memory_date_id", (q) => q.eq("couple_id", frame.coupleId).eq("memory_date", date))
+        .take(DAY_LIMIT),
+    ),
+  ]);
+  const memories = new Map<string, Doc<"memories">>();
+  for (const memory of pool) memories.set(memory.id, memory);
+  for (const sameDay of sameDays) {
     for (const memory of sameDay) memories.set(memory.id, memory);
   }
   return [...memories.values()].map((memory) => ({

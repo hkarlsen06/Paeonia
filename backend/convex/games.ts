@@ -130,20 +130,31 @@ export const get_games_overview = query({
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    const settings = await getGameSettings(ctx, coupleId);
-    const partnerId = (await listActiveMembers(ctx, coupleId)).find((member) => member.user_id !== userId)?.user_id ?? null;
-    const invites = await ctx.db
-      .query("game_invites")
-      .withIndex("by_couple_id_kind_sender_user_id", (q) => q.eq("couple_id", coupleId))
-      .collect();
-
-    const plays = await ctx.db
-      .query("game_plays")
-      .withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId))
-      .collect();
-
-    // Each game's own room, so a partner who starts typing in a chat does not rerun all of this.
-    const open = await gameRoomUsers(ctx, coupleId);
+    const hiddenKindsPromise: Promise<GameKind[]> = ctx.runQuery(internal.gameHooks.hidden_game_kinds, {
+      couple_id: coupleId,
+      user_id: userId,
+    });
+    const [settings, members, invites, plays, open, hiddenKinds, playDays, anchor] = await Promise.all([
+      getGameSettings(ctx, coupleId),
+      listActiveMembers(ctx, coupleId),
+      ctx.db
+        .query("game_invites")
+        .withIndex("by_couple_id_kind_sender_user_id", (q) => q.eq("couple_id", coupleId))
+        .collect(),
+      ctx.db
+        .query("game_plays")
+        .withIndex("by_couple_id_kind", (q) => q.eq("couple_id", coupleId))
+        .collect(),
+      // Each game's own room, so a partner who starts typing in a chat does not rerun all of this.
+      gameRoomUsers(ctx, coupleId),
+      hiddenKindsPromise,
+      ctx.db
+        .query("game_play_days")
+        .withIndex("by_couple_id_day", (q) => q.eq("couple_id", coupleId))
+        .collect(),
+      resolveCoupleDayAnchor(ctx, coupleId),
+    ]);
+    const partnerId = members.find((member) => member.user_id !== userId)?.user_id ?? null;
     const presence = [];
     for (const kind of GAME_KINDS) {
       const invite = invites.find((row) => row.kind === kind && row.sender_user_id === userId);
@@ -161,14 +172,6 @@ export const get_games_overview = query({
       });
     }
 
-    const hiddenKinds: GameKind[] = await ctx.runQuery(internal.gameHooks.hidden_game_kinds, { couple_id: coupleId, user_id: userId });
-
-    const playDays = await ctx.db
-      .query("game_play_days")
-      .withIndex("by_couple_id_day", (q) => q.eq("couple_id", coupleId))
-      .collect();
-    const { local_date: today } = await resolveCoupleDayAnchor(ctx, coupleId);
-
     return {
       user_id: userId,
       partner_user_id: partnerId,
@@ -176,7 +179,7 @@ export const get_games_overview = query({
       settings: settings ? settingsJson(settings) : null,
       presence,
       hidden_kinds: hiddenKinds,
-      play_days: gamePlayDayStats(playDays, partnerId === null ? null : [userId, partnerId], today),
+      play_days: gamePlayDayStats(playDays, partnerId === null ? null : [userId, partnerId], anchor.local_date),
     };
   },
 });

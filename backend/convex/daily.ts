@@ -180,15 +180,20 @@ async function shuffleQuestion(ctx: MutationCtx, userId: string, args: Operation
 
 /** Fills in, for each of today's questions, whether the partner has unsent work on it and which question they skipped to get it. */
 async function addPartnerDraftAndSkip(ctx: ReaderCtx, userId: string, coupleId: string, rows: DailyQuestionRow[]) {
-  for (const row of rows) {
-    if (!row.is_current_day) continue;
-    row.partner_has_draft = (await onlineUserIds(ctx, dailyDraftRoom(coupleId, row.instance_id))).some((id) => id !== userId);
-    const shuffle = await ctx.db
-      .query("daily_question_shuffles")
-      .withIndex("by_replacement_instance_id", (q) => q.eq("replacement_instance_id", row.instance_id))
-      .first();
-    row.partner_skipped_instance_id = shuffle && shuffle.user_id !== userId ? shuffle.skipped_instance_id : null;
-  }
+  const currentRows = rows.filter((row) => row.is_current_day);
+  await Promise.all(
+    currentRows.map(async (row) => {
+      const [online, shuffle] = await Promise.all([
+        onlineUserIds(ctx, dailyDraftRoom(coupleId, row.instance_id)),
+        ctx.db
+          .query("daily_question_shuffles")
+          .withIndex("by_replacement_instance_id", (q) => q.eq("replacement_instance_id", row.instance_id))
+          .first(),
+      ]);
+      row.partner_has_draft = online.some((id) => id !== userId);
+      row.partner_skipped_instance_id = shuffle && shuffle.user_id !== userId ? shuffle.skipped_instance_id : null;
+    }),
+  );
 }
 
 function byString(a: string, b: string): number {
@@ -207,28 +212,32 @@ async function snapshotRow(
   streak: CoupleStreak,
 ) {
   const now = nowIso();
-  const day = source.kind === "day" ? source.day : await findCoupleDayAt(ctx, coupleId, now);
-  const anchorTimeZoneId = day?.anchor_time_zone_id ?? (await resolveCoupleDayAnchor(ctx, coupleId)).anchor_time_zone_id;
-  const questionTimeZoneId = source.kind === "day" ? anchorTimeZoneId
-    : (await resolveCoupleDayAnchor(ctx, coupleId)).anchor_time_zone_id;
+  const [day, resolvedAnchor] =
+    source.kind === "day"
+      ? [source.day, null]
+      : await Promise.all([findCoupleDayAt(ctx, coupleId, now), resolveCoupleDayAnchor(ctx, coupleId)]);
+  const anchorTimeZoneId = day?.anchor_time_zone_id ?? resolvedAnchor!.anchor_time_zone_id;
+  const questionTimeZoneId = source.kind === "day" ? anchorTimeZoneId : resolvedAnchor!.anchor_time_zone_id;
   const { questions, loaded } = await readDailyQuestionsForFrame(ctx, userId, coupleId, {
     now: source.kind === "day" ? source.day.starts_at : now,
     anchorTimeZoneId: questionTimeZoneId,
     todayLocalDate: source.kind === "day" ? source.day.local_date : localDateOf(now, questionTimeZoneId),
     currentDay: day,
   });
-  await addRoundInfo(ctx, userId, coupleId, questions, loaded);
-  await addPartnerDraftAndSkip(ctx, userId, coupleId, questions);
-  const answerDetails = await getDailyAnswerDetailsForContext(
-    ctx,
-    questions.map((row) => row.couple_day_id),
-    userId,
-    coupleId,
-    loaded,
-  );
-  const participation = day
-    ? await getCoupleStreakParticipationForDay(ctx, coupleId, userId, day.id)
-    : { current_user_contributed_today: false, partner_contributed_today: false };
+  const [, , answerDetails, participation] = await Promise.all([
+    addRoundInfo(ctx, userId, coupleId, questions, loaded),
+    addPartnerDraftAndSkip(ctx, userId, coupleId, questions),
+    getDailyAnswerDetailsForContext(
+      ctx,
+      questions.map((row) => row.couple_day_id),
+      userId,
+      coupleId,
+      loaded,
+    ),
+    day
+      ? getCoupleStreakParticipationForDay(ctx, coupleId, userId, day.id)
+      : Promise.resolve({ current_user_contributed_today: false, partner_contributed_today: false }),
+  ]);
   questions.sort((a, b) => {
     if (a.is_current_day !== b.is_current_day) return a.is_current_day ? -1 : 1;
     return byString(b.starts_at, a.starts_at) || byString(a.instance_id, b.instance_id);

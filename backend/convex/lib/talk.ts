@@ -32,18 +32,15 @@ export function talkOfMessage(message: Doc<"thread_messages">) {
 }
 
 /**
- * The asks still open in the couple chat. An ask is never older than `TALK_LATEST_MS` plus
- * `TALK_ASK_MS` (one whose alert waited, then stayed open), so this reads only that window.
+ * The asks still open in the couple chat, found directly through `by_couple_id_talk_state` so
+ * answering a call never scans recent chat messages.
  */
-export async function openTalksOfCouple(ctx: ReaderCtx, coupleId: string, now: string): Promise<Doc<"thread_messages">[]> {
-  const thread = await coupleChatThread(ctx, coupleId);
-  if (!thread) return [];
-  const recent = await ctx.db
+export async function openTalksOfCouple(ctx: ReaderCtx, coupleId: string, _now: string): Promise<Doc<"thread_messages">[]> {
+  const rows = await ctx.db
     .query("thread_messages")
-    .withIndex("by_thread_id_created_at_id", (q) =>
-      q.eq("thread_id", thread.id).gte("created_at", addMs(now, -(TALK_LATEST_MS + TALK_ASK_MS))))
+    .withIndex("by_couple_id_talk_state", (q) => q.eq("couple_id", coupleId).eq("talk.state", "asked"))
     .collect();
-  return recent.filter((message) => message.talk?.state === "asked" && message.deleted_at === undefined);
+  return rows.filter((message) => message.deleted_at === undefined);
 }
 
 /**

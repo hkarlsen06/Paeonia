@@ -1,9 +1,8 @@
 import { v } from "convex/values";
 import { query } from "./_generated/server";
-import { canAccessCoupleContent, getCurrentEntitledCoupleId } from "./lib/access";
+import { getCurrentEntitledCoupleId } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import { coupleDayAt } from "./lib/coupleDays";
-import { fail } from "./lib/errors";
 import { timestampArg } from "./lib/ids";
 import { pickLookBack } from "./lib/lookBack";
 
@@ -23,12 +22,11 @@ export const get_look_back = query({
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    if (!(await canAccessCoupleContent(ctx, userId, coupleId))) {
-      return fail("42501", "active entitled couple access is required");
-    }
     const day = await coupleDayAt(ctx, coupleId, timestampArg(args.p_now));
     return {
-      item: await pickLookBack(ctx, userId, coupleId, day.local_date, day.anchor_time_zone_id),
+      item: await pickLookBack(ctx, userId, coupleId, day.local_date, day.anchor_time_zone_id, {
+        trustedAccess: true,
+      }),
       ends_at: day.ends_at,
     };
   },

@@ -47,26 +47,43 @@ function sharedProviderTokens(config: ApnsConfig): ApnsTransport["providerToken"
   return providerTokens.token;
 }
 
-/** One HTTP/2 session per host, shared by every request of one drain or of one call's rings. */
-function createTransport(config: ApnsConfig): ApnsTransport & { close(): void } {
-  const sessions = new Map<ApnsEnvironment, ClientHttp2Session>();
+/**
+ * Pooled HTTP/2 sessions per APNs environment across warm Node invocations, avoiding a TCP+TLS+H2
+ * handshake on every ring or drain batch. Unref'd while idle so Node actions still exit cleanly.
+ */
+const sharedSessions = new Map<ApnsEnvironment, ClientHttp2Session>();
 
-  const sessionFor = (environment: ApnsEnvironment): ClientHttp2Session => {
-    const existing = sessions.get(environment);
-    if (existing && !existing.closed && !existing.destroyed) return existing;
-    const session = connect(`https://${apnsHost(environment)}`);
-    // An idle session error must not crash the action. The next request opens a new session.
-    session.on("error", () => sessions.delete(environment));
-    session.on("close", () => sessions.delete(environment));
-    sessions.set(environment, session);
-    return session;
+function sharedSessionFor(environment: ApnsEnvironment): ClientHttp2Session {
+  const existing = sharedSessions.get(environment);
+  if (existing && !existing.closed && !existing.destroyed) {
+    existing.ref?.();
+    return existing;
+  }
+  const session = connect(`https://${apnsHost(environment)}`);
+  const drop = () => {
+    if (sharedSessions.get(environment) === session) sharedSessions.delete(environment);
   };
+  // An idle session error or GOAWAY must not crash the action; the next request opens a fresh session.
+  session.on("error", drop);
+  session.on("close", drop);
+  session.on("goaway", () => {
+    drop();
+    session.close();
+  });
+  sharedSessions.set(environment, session);
+  return session;
+}
+
+/** One pooled HTTP/2 session per host, shared by every request of one drain or of one call's rings. */
+function createTransport(config: ApnsConfig): ApnsTransport & { close(): void } {
+  const used = new Set<ApnsEnvironment>();
 
   return {
     providerToken: sharedProviderTokens(config),
     post(environment, jwt, request: ApnsSendRequest) {
       return new Promise<ApnsHttpResponse>((resolve, reject) => {
-        const session = sessionFor(environment);
+        const session = sharedSessionFor(environment);
+        used.add(environment);
         const stream = session.request(apnsHeaders(jwt, request));
         let status = 0;
         let apnsId: string | undefined;
@@ -100,8 +117,17 @@ function createTransport(config: ApnsConfig): ApnsTransport & { close(): void } 
       });
     },
     close() {
-      for (const session of sessions.values()) session.close();
-      sessions.clear();
+      for (const environment of used) {
+        const session = sharedSessions.get(environment);
+        if (!session || session.closed || session.destroyed) continue;
+        if (typeof session.unref === "function") {
+          session.unref();
+        } else {
+          sharedSessions.delete(environment);
+          session.close();
+        }
+      }
+      used.clear();
     },
   };
 }

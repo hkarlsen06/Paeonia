@@ -75,12 +75,15 @@ export const get_topics_overview = query({
   handler: async (ctx): Promise<{ topics: TopicSummary[]; private_topics_consented: boolean }> => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    const skipped = await skippedQuestionIds(ctx, coupleId);
-    const topics: TopicSummary[] = [];
-    for (const topic of await activeTopics(ctx)) {
-      topics.push(topicSummary(topic, skipped, await topicStates(ctx, topic, coupleId, userId, skipped)));
-    }
-    return { topics, private_topics_consented: await hasPrivateTopicsConsent(ctx, userId) };
+    const [skipped, active, consented] = await Promise.all([
+      skippedQuestionIds(ctx, coupleId),
+      activeTopics(ctx),
+      hasPrivateTopicsConsent(ctx, userId),
+    ]);
+    const topics = await Promise.all(
+      active.map(async (topic) => topicSummary(topic, skipped, await topicStates(ctx, topic, coupleId, userId, skipped))),
+    );
+    return { topics, private_topics_consented: consented };
   },
 });
 
@@ -91,57 +94,74 @@ export const get_topic = query({
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     const topic = await requireActiveTopic(ctx, args.p_topic_key);
-    const skipped = await skippedQuestionIds(ctx, coupleId);
-    const states = await topicStates(ctx, topic, coupleId, userId);
+    const [skipped, states] = await Promise.all([
+      skippedQuestionIds(ctx, coupleId),
+      topicStates(ctx, topic, coupleId, userId),
+    ]);
     // A started question keeps the version it was answered under, which is the catalog's unless a sync is mid-way.
     const reader = new QuestionContentReader(ctx);
-    const days = new Map<string, Doc<"couple_days"> | null>();
-    const questions: TopicQuestionRow[] = [];
-    const startedRows: DailyQuestionRow[] = [];
-    const answerDetails: DailyAnswerDetailRow[] = [];
-    for (const question of topic.questions) {
-      let row: DailyQuestionRow | null = null;
-      const state = states.get(question.question_id);
-      if (state) {
-        const { instance, answers, own, partner } = state;
-        const dayId = instance.couple_day_id ?? instance.started_couple_day_id;
-        if (dayId !== undefined && !days.has(dayId)) days.set(dayId, await instanceDay(ctx, instance));
-        const day = dayId === undefined ? null : (days.get(dayId) ?? null);
-        const instanceContent =
-          instance.question_version_id === question.question_version_id
-            ? topicQuestionContent(question)
-            : await reader.get(instance.question_version_id);
-        if (day && instanceContent) {
-          row = questionRow(day, instance, instanceContent, own, partner, own !== null && partner !== null, false);
-          row.topic_key = topic.key;
-          // A couple answers a topic question once, so its one round is the whole chat.
-          row.earlier_round_count = 0;
-          row.latest_earlier_round_local_date = null;
-          row.chat_available = own !== null && partner !== null;
-          startedRows.push(row);
-          for (const answer of answers) {
-            answerDetails.push(await detailRow(ctx, userId, day, instance, answer, answer.user_id === userId || own !== null));
+    const dayPromises = new Map<string, Promise<Doc<"couple_days"> | null>>();
+    const loadDay = (instance: Doc<"daily_question_instances">) => {
+      const dayId = instance.couple_day_id ?? instance.started_couple_day_id;
+      if (dayId === undefined) return Promise.resolve(null);
+      let pending = dayPromises.get(dayId);
+      if (!pending) {
+        pending = instanceDay(ctx, instance);
+        dayPromises.set(dayId, pending);
+      }
+      return pending;
+    };
+    const assembled = await Promise.all(
+      topic.questions.map(async (question) => {
+        let row: DailyQuestionRow | null = null;
+        let details: DailyAnswerDetailRow[] = [];
+        const state = states.get(question.question_id);
+        if (state) {
+          const { instance, answers, own, partner } = state;
+          const [day, instanceContent] = await Promise.all([
+            loadDay(instance),
+            instance.question_version_id === question.question_version_id
+              ? Promise.resolve(topicQuestionContent(question))
+              : reader.get(instance.question_version_id),
+          ]);
+          if (day && instanceContent) {
+            row = questionRow(day, instance, instanceContent, own, partner, own !== null && partner !== null, false);
+            row.topic_key = topic.key;
+            // A couple answers a topic question once, so its one round is the whole chat.
+            row.earlier_round_count = 0;
+            row.latest_earlier_round_local_date = null;
+            row.chat_available = own !== null && partner !== null;
+            details = await Promise.all(
+              answers.map((answer) => detailRow(ctx, userId, day, instance, answer, answer.user_id === userId || own !== null)),
+            );
           }
         }
-      }
-      questions.push({
-        question_id: question.question_id,
-        question_key: question.question_key,
-        question_version_id: question.question_version_id,
-        sort_order: question.sort_order,
-        prompt_en: question.prompt_en,
-        short_prompt_en: question.short_prompt_en,
-        prompt_nb: question.prompt_nb,
-        short_prompt_nb: question.short_prompt_nb,
-        answer_kinds: question.answer_kinds,
-        option_a_en: question.option_a_en ?? null,
-        option_b_en: question.option_b_en ?? null,
-        option_a_nb: question.option_a_nb ?? null,
-        option_b_nb: question.option_b_nb ?? null,
-        is_skipped: skipped.has(question.question_id),
-        row,
-      });
-    }
+        return {
+          row,
+          details,
+          questionRow: {
+            question_id: question.question_id,
+            question_key: question.question_key,
+            question_version_id: question.question_version_id,
+            sort_order: question.sort_order,
+            prompt_en: question.prompt_en,
+            short_prompt_en: question.short_prompt_en,
+            prompt_nb: question.prompt_nb,
+            short_prompt_nb: question.short_prompt_nb,
+            answer_kinds: question.answer_kinds,
+            option_a_en: question.option_a_en ?? null,
+            option_b_en: question.option_b_en ?? null,
+            option_a_nb: question.option_a_nb ?? null,
+            option_b_nb: question.option_b_nb ?? null,
+            is_skipped: skipped.has(question.question_id),
+            row,
+          } satisfies TopicQuestionRow,
+        };
+      }),
+    );
+    const startedRows = assembled.map((item) => item.row).filter((row): row is DailyQuestionRow => row !== null);
+    const answerDetails = assembled.flatMap((item) => item.details);
+    const questions = assembled.map((item) => item.questionRow);
     await addSeenStates(ctx, userId, startedRows);
     return {
       topic: topicSummary(topic, skipped, states),

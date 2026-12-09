@@ -96,13 +96,11 @@ async function visibleMediaAssetIds(ctx: ReaderCtx, answerId: string): Promise<s
     .query("daily_answer_media")
     .withIndex("by_answer_id_sort_order", (q) => q.eq("answer_id", answerId))
     .collect();
+  if (links.length === 0) return [];
+  const assets = await Promise.all(links.map((link) => getByUuid(ctx, "media_assets", link.media_asset_id)));
   const ids: string[] = [];
-  for (const link of links) {
-    const asset = await getByUuid(ctx, "media_assets", link.media_asset_id);
-    if (
-      asset &&
-      isUsableMediaAsset(asset)
-    ) {
+  for (const asset of assets) {
+    if (asset && isUsableMediaAsset(asset)) {
       ids.push(asset.id);
     }
   }
@@ -122,22 +120,25 @@ export async function detailRow(
   let selectedOption: "a" | "b" | null = null;
   let mediaAssetIds: string[] = [];
   if (canView) {
-    const text = await ctx.db
-      .query("daily_answer_text")
-      .withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id))
-      .unique();
-    const choice = await ctx.db
-      .query("daily_answer_partner_choice")
-      .withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id))
-      .unique();
-    const option = await ctx.db
-      .query("daily_answer_option_choice")
-      .withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id))
-      .unique();
+    const [text, choice, option, mediaIds] = await Promise.all([
+      ctx.db
+        .query("daily_answer_text")
+        .withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id))
+        .unique(),
+      ctx.db
+        .query("daily_answer_partner_choice")
+        .withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id))
+        .unique(),
+      ctx.db
+        .query("daily_answer_option_choice")
+        .withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id))
+        .unique(),
+      visibleMediaAssetIds(ctx, answer.id),
+    ]);
     textBody = text?.body ?? null;
     selectedUserId = choice?.selected_user_id ?? null;
     selectedOption = option?.option ?? null;
-    mediaAssetIds = await visibleMediaAssetIds(ctx, answer.id);
+    mediaAssetIds = mediaIds;
   }
   return {
     couple_day_id: day.id,
@@ -164,17 +165,30 @@ export async function getDailyAnswerDetails(
   ctx: ReaderCtx,
   userId: string,
   coupleDayId: string,
+  options?: { trustedAccess?: boolean },
 ): Promise<DailyAnswerDetailRow[]> {
   const day = await getByUuid(ctx, "couple_days", coupleDayId);
-  const access = new CoupleAccessCache(ctx, userId);
-  if (!day || !(await access.canAccess(day.couple_id))) return [];
-  const rows: DailyAnswerDetailRow[] = [];
-  for (const instance of await instancesOfDay(ctx, day.id)) {
-    for (const answer of await visibleAnswersOf(ctx, instance.id)) {
-      rows.push(await detailRow(ctx, userId, day, instance, answer, await canViewDailyAnswer(ctx, access, answer, day)));
-    }
+  if (!day) return [];
+  if (!options?.trustedAccess) {
+    const access = new CoupleAccessCache(ctx, userId);
+    if (!(await access.canAccess(day.couple_id))) return [];
   }
-  return rows.sort((a, b) => compareStrings(a.answered_at, b.answered_at));
+  const instances = await ctx.db
+    .query("daily_question_instances")
+    .withIndex("by_couple_day_id_status", (q) => q.eq("couple_day_id", day.id).eq("status", "active"))
+    .collect();
+  const groups = await Promise.all(
+    instances.map(async (instance) => {
+      const answers = await visibleAnswersOf(ctx, instance.id);
+      const viewerAnswered = answers.some((answer) => answer.user_id === userId);
+      return await Promise.all(
+        answers.map((answer) =>
+          detailRow(ctx, userId, day, instance, answer, answer.user_id === userId || viewerAnswered),
+        ),
+      );
+    }),
+  );
+  return groups.flat().sort((a, b) => compareStrings(a.answered_at, b.answered_at));
 }
 
 /**
@@ -189,21 +203,23 @@ export async function getDailyAnswerDetailsForContext(
   coupleId: string,
   loaded: LoadedDailyQuestion[],
 ): Promise<DailyAnswerDetailRow[]> {
-  const rows: { row: DailyAnswerDetailRow; startsAt: string }[] = [];
-  for (const dayId of new Set(coupleDayIds)) {
-    const day = loaded.find((item) => item.day.id === dayId)?.day;
-    if (!day || day.couple_id !== coupleId) continue;
-    for (const instance of await instancesOfDay(ctx, day.id)) {
-      const answers = loaded.find((item) => item.instance.id === instance.id)?.answers
-        ?? await visibleAnswersOf(ctx, instance.id);
+  const wantedDayIds = new Set(coupleDayIds);
+  // `loaded` already contains every active instance and its visible answers for every selected day;
+  // shuffled instances cannot have answers.
+  const matching = loaded.filter((item) => wantedDayIds.has(item.day.id) && item.day.couple_id === coupleId);
+  const groups = await Promise.all(
+    matching.map(async ({ day, instance, answers }) => {
       const viewerAnswered = answers.some((answer) => answer.user_id === userId);
-      for (const answer of answers) {
-        const canView = answer.user_id === userId || viewerAnswered;
-        rows.push({ row: await detailRow(ctx, userId, day, instance, answer, canView), startsAt: day.starts_at });
-      }
-    }
-  }
-  return rows
+      return await Promise.all(
+        answers.map(async (answer) => ({
+          row: await detailRow(ctx, userId, day, instance, answer, answer.user_id === userId || viewerAnswered),
+          startsAt: day.starts_at,
+        })),
+      );
+    }),
+  );
+  return groups
+    .flat()
     .sort(
       (a, b) =>
         compareStrings(b.startsAt, a.startsAt) ||
@@ -226,20 +242,30 @@ export async function getDailyAnswerHistoryDetails(
   const access = new CoupleAccessCache(ctx, userId);
   if (!(await access.canAccess(coupleId))) return { rows: [], next_before: null };
   const { answers: ownAnswers, nextBefore } = await ownAnswerPage(ctx, userId, before);
-  const rows: { row: DailyAnswerDetailRow; startsAt: string }[] = [];
-  for (const ownAnswer of ownAnswers) {
-    if (!isVisibleAnswer(ownAnswer)) continue;
-    const instance = await getByUuid(ctx, "daily_question_instances", ownAnswer.instance_id);
-    // Topic answers live only in their topic, so the daily history leaves them out.
-    if (!instance || isTopicInstance(instance)) continue;
-    const day = await getByUuid(ctx, "couple_days", instance.couple_day_id);
-    if (!day || day.couple_id !== coupleId) continue;
-    for (const answer of await visibleAnswersOf(ctx, instance.id)) {
-      rows.push({ row: await detailRow(ctx, userId, day, instance, answer, await canViewDailyAnswer(ctx, access, answer, day)), startsAt: day.starts_at });
-    }
-  }
+  const groups = await Promise.all(
+    ownAnswers.map(async (ownAnswer) => {
+      if (!isVisibleAnswer(ownAnswer)) return [];
+      const instance = await getByUuid(ctx, "daily_question_instances", ownAnswer.instance_id);
+      // Topic answers live only in their topic, so the daily history leaves them out.
+      if (!instance || isTopicInstance(instance)) return [];
+      const [day, answers] = await Promise.all([
+        getByUuid(ctx, "couple_days", instance.couple_day_id),
+        visibleAnswersOf(ctx, instance.id),
+      ]);
+      if (!day || day.couple_id !== coupleId) return [];
+      // `ownAnswer` is visible for `userId` and couple access is already verified above, so all visible
+      // answers on this instance are viewable by `userId`.
+      return await Promise.all(
+        answers.map(async (answer) => ({
+          row: await detailRow(ctx, userId, day, instance, answer, true),
+          startsAt: day.starts_at,
+        })),
+      );
+    }),
+  );
   return {
-    rows: rows
+    rows: groups
+      .flat()
       .sort(
         (a, b) =>
           compareStrings(b.startsAt, a.startsAt) ||

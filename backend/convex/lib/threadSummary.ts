@@ -21,12 +21,20 @@ import { nowIso } from "./time";
 // opened and read, and such chats never fill the icon's capped read of unread chats.
 
 /** Rewrites the chat's kept state from its messages and read marks, and moves its `updated_at`. */
-export async function refreshThreadSummary(ctx: WriterCtx, threadId: string): Promise<void> {
-  const thread = await getByUuid(ctx, "conversation_threads", threadId);
+export async function refreshThreadSummary(
+  ctx: WriterCtx,
+  threadId: string,
+  preloaded?: {
+    thread?: Doc<"conversation_threads">;
+    newestMessage?: Doc<"thread_messages">;
+    subjectShows?: boolean;
+  },
+): Promise<void> {
+  const thread = preloaded?.thread ?? (await getByUuid(ctx, "conversation_threads", threadId));
   if (!thread) return;
   const messages = () =>
     ctx.db.query("thread_messages").withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id)).order("desc");
-  const newest = await messages().first();
+  const newest = preloaded?.newestMessage ?? (await messages().first());
   let counted = newest && marksUnread(newest) ? newest : null;
   if (newest && !counted) {
     // An older message can count: the newest was taken back or hidden, an ask closed, or moderation
@@ -37,7 +45,7 @@ export async function refreshThreadSummary(ctx: WriterCtx, threadId: string): Pr
   }
   await ctx.db.patch(thread._id, withUpdatedAt({
     counted_message_id: counted?.id,
-    unread_for_user_id: await waitingReader(ctx, thread, counted),
+    unread_for_user_id: await waitingReader(ctx, thread, counted, preloaded?.subjectShows),
   }));
 }
 
@@ -71,11 +79,16 @@ async function waitingReader(
   ctx: ReaderCtx,
   thread: Doc<"conversation_threads">,
   counted: Doc<"thread_messages"> | null,
+  preloadedSubjectShows?: boolean,
 ): Promise<string | undefined> {
   if (thread.deleted_at !== undefined || thread.moderation_status !== "visible") return undefined;
-  if (!(await subjectShowsChat(ctx, thread))) return undefined;
   if (!counted || counted.deleted_at !== undefined || counted.moderation_status !== "visible") return undefined;
-  const reader = (await listActiveMembers(ctx, thread.couple_id)).find((member) => member.user_id !== counted.sender_user_id);
+  const [shows, members] = await Promise.all([
+    preloadedSubjectShows !== undefined ? Promise.resolve(preloadedSubjectShows) : subjectShowsChat(ctx, thread),
+    listActiveMembers(ctx, thread.couple_id),
+  ]);
+  if (!shows) return undefined;
+  const reader = members.find((member) => member.user_id !== counted.sender_user_id);
   if (!reader) return undefined;
   const read = await ctx.db
     .query("thread_read_states")

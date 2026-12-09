@@ -56,10 +56,17 @@ export async function assertMemoryMemberAllowed(
   createdByUserId: string,
   lastEditedByUserId: string,
 ): Promise<void> {
-  if (
-    !(await isActiveCoupleMember(ctx, createdByUserId, coupleId)) ||
-    !(await isActiveCoupleMember(ctx, lastEditedByUserId, coupleId))
-  ) {
+  if (createdByUserId === lastEditedByUserId) {
+    if (!(await isActiveCoupleMember(ctx, createdByUserId, coupleId))) {
+      fail("23514", "memory users must be active couple members");
+    }
+    return;
+  }
+  const [creatorOk, editorOk] = await Promise.all([
+    isActiveCoupleMember(ctx, createdByUserId, coupleId),
+    isActiveCoupleMember(ctx, lastEditedByUserId, coupleId),
+  ]);
+  if (!creatorOk || !editorOk) {
     fail("23514", "memory users must be active couple members");
   }
 }
@@ -86,12 +93,24 @@ export function memoryMediaAssetIds(link: Pick<Doc<"memory_media">, "media_asset
 export async function assertMemoryMediaAllowed(
   ctx: ReaderCtx,
   row: { id: string; memory_id: string; media_asset_id: string; motion_media_asset_id?: string; owner_user_id: string },
+  preloaded?: {
+    memory?: Doc<"memories"> | null;
+    asset?: Doc<"media_assets"> | null;
+    motion?: Doc<"media_assets"> | null;
+  },
 ): Promise<void> {
-  const memory = await getByUuid(ctx, "memories", row.memory_id);
+  const [memory, asset, motion] = await Promise.all([
+    preloaded && "memory" in preloaded ? Promise.resolve(preloaded.memory ?? null) : getByUuid(ctx, "memories", row.memory_id),
+    preloaded && "asset" in preloaded ? Promise.resolve(preloaded.asset ?? null) : getByUuid(ctx, "media_assets", row.media_asset_id),
+    row.motion_media_asset_id === undefined
+      ? Promise.resolve(null)
+      : preloaded && "motion" in preloaded
+        ? Promise.resolve(preloaded.motion ?? null)
+        : getByUuid(ctx, "media_assets", row.motion_media_asset_id),
+  ]);
   if (!memory || memory.deleted_at !== undefined || memory.moderation_status !== "visible") {
     fail("23503", "visible memory was not found for media attachment");
   }
-  const asset = await getByUuid(ctx, "media_assets", row.media_asset_id);
   if (
     !asset ||
     asset.owner_user_id !== row.owner_user_id ||
@@ -105,7 +124,6 @@ export async function assertMemoryMediaAllowed(
     fail("23514", "memory media asset is not usable");
   }
   if (row.motion_media_asset_id === undefined) return;
-  const motion = await getByUuid(ctx, "media_assets", row.motion_media_asset_id);
   if (
     asset.media_type !== "image" ||
     !motion ||
@@ -213,8 +231,13 @@ export async function insertMemoryMedia(
     owner_user_id: string;
     sort_order: number;
   },
+  preloaded?: {
+    memory?: Doc<"memories"> | null;
+    asset?: Doc<"media_assets"> | null;
+    motion?: Doc<"media_assets"> | null;
+  },
 ): Promise<void> {
-  await assertMemoryMediaAllowed(ctx, row);
+  await assertMemoryMediaAllowed(ctx, row, preloaded);
   if (row.sort_order < 1) {
     checkViolation("memory_media", "memory_media_sort_order_check");
   }
@@ -312,21 +335,25 @@ async function attachMemoryMediaAssets(
   mediaIds: string[],
   motionIds: string[],
   callId?: string,
+  preloadedMemory?: Doc<"memories">,
 ): Promise<string[]> {
   if (mediaIds.length === 0 && motionIds.length === 0) return [];
   if (new Set(mediaIds).size !== mediaIds.length) fail("23514", "memory media asset ids must be unique");
   if (new Set(motionIds).size !== motionIds.length) fail("23514", "memory motion asset ids must be unique");
 
-  const memory = await requireWritableMemory(ctx, userId, memoryId);
-  const live = await liveMemoryMedia(ctx, memory.id, MAX_MEMORY_MEDIA + 1);
+  const memory = preloadedMemory ?? (await requireWritableMemory(ctx, userId, memoryId));
+  const [live, maxSortOrder, loadedMedia, loadedMotions] = await Promise.all([
+    liveMemoryMedia(ctx, memory.id, MAX_MEMORY_MEDIA + 1),
+    maxOwnSortOrder(ctx, memory.id, userId),
+    Promise.all(mediaIds.map((assetId) => getByUuid(ctx, "media_assets", assetId))),
+    Promise.all(motionIds.map((motionId) => getByUuid(ctx, "media_assets", motionId))),
+  ]);
   if (live.length + mediaIds.length > MAX_MEMORY_MEDIA) {
     fail("23514", `a memory can hold at most ${MAX_MEMORY_MEDIA} photos`);
   }
-  const maxSortOrder = await maxOwnSortOrder(ctx, memory.id, userId);
 
   const assets: Doc<"media_assets">[] = [];
-  for (const assetId of mediaIds) {
-    const asset = await getByUuid(ctx, "media_assets", assetId);
+  for (const asset of loadedMedia) {
     if (
       !asset ||
       asset.owner_user_id !== userId ||
@@ -340,30 +367,36 @@ async function attachMemoryMediaAssets(
     }
     assets.push(asset);
   }
+  const mediaIdSet = new Set(mediaIds);
   // insertMemoryMedia checks the rest of the motion asset against its row.
-  const motionByRow = new Map<string, string>();
-  for (const motionId of motionIds) {
-    const motion = await getByUuid(ctx, "media_assets", motionId);
+  const motionByRow = new Map<string, Doc<"media_assets">>();
+  for (let i = 0; i < motionIds.length; i += 1) {
+    const motionId = motionIds[i]!;
+    const motion = loadedMotions[i] ?? null;
     const rowId = motion?.reserved_parent_id;
     const stills = assets.filter((asset) => asset.media_type === "image" && asset.reserved_parent_id === rowId);
-    if (!motion || rowId === undefined || mediaIds.includes(motionId) || stills.length !== 1 || motionByRow.has(rowId)) {
+    if (!motion || rowId === undefined || mediaIdSet.has(motionId) || stills.length !== 1 || motionByRow.has(rowId)) {
       return fail("23514", MOTION_NOT_USABLE);
     }
-    motionByRow.set(rowId, motion.id);
+    motionByRow.set(rowId, motion);
   }
 
   const inserted: string[] = [];
   for (const [index, asset] of assets.entries()) {
-    const motionId = motionByRow.get(asset.reserved_parent_id);
-    await insertMemoryMedia(ctx, {
-      id: asset.reserved_parent_id,
-      memory_id: memory.id,
-      media_asset_id: asset.id,
-      ...(motionId === undefined ? {} : { motion_media_asset_id: motionId }),
-      ...(callId === undefined ? {} : { call_id: callId }),
-      owner_user_id: userId,
-      sort_order: maxSortOrder + 1 + index,
-    });
+    const motion = motionByRow.get(asset.reserved_parent_id);
+    await insertMemoryMedia(
+      ctx,
+      {
+        id: asset.reserved_parent_id,
+        memory_id: memory.id,
+        media_asset_id: asset.id,
+        ...(motion === undefined ? {} : { motion_media_asset_id: motion.id }),
+        ...(callId === undefined ? {} : { call_id: callId }),
+        owner_user_id: userId,
+        sort_order: maxSortOrder + 1 + index,
+      },
+      { memory, asset, motion: motion ?? null },
+    );
     inserted.push(asset.reserved_parent_id);
   }
   await ctx.db.patch(memory._id, withUpdatedAt({}));
@@ -590,7 +623,7 @@ export const create_memory = mutation({
           }
           if (await getByUuid(ctx, "memories", memoryId)) insertedId = newUuid();
         }
-        await insertMemory(ctx, {
+        const createdMemory = await insertMemory(ctx, {
           id: insertedId,
           couple_id: coupleId,
           title,
@@ -604,7 +637,7 @@ export const create_memory = mutation({
         if (noteBody !== null) {
           await insertMemoryNote(ctx, { memory_id: insertedId, user_id: userId, body: noteBody });
         }
-        await attachMemoryMediaAssets(ctx, userId, insertedId, mediaIds, motionIds, callId);
+        await attachMemoryMediaAssets(ctx, userId, insertedId, mediaIds, motionIds, callId, createdMemory);
         return await recordActivity(insertedId);
       },
     );
@@ -862,7 +895,7 @@ export const attach_memory_media = mutation({
         await consumeRateLimit(ctx, "contentEdit", userId);
         const memory = await requireWritableMemory(ctx, userId, memoryId);
         if (callId !== undefined) await assertCallBelongsToCouple(ctx, memory.couple_id, callId);
-        const memoryMediaIds = await attachMemoryMediaAssets(ctx, userId, memoryId, mediaIds, motionIds, callId);
+        const memoryMediaIds = await attachMemoryMediaAssets(ctx, userId, memoryId, mediaIds, motionIds, callId, memory);
         await recordMemoryEdit(ctx, userId, memory);
         return { memory_media_ids: memoryMediaIds };
       },
@@ -991,30 +1024,53 @@ const BYTES_PER_MEMORY_PAGE = 4 * 1024 * 1024;
 /** The memory as `get_memories` returns it, and about how many bytes of rows it read for it. */
 async function buildMemoryRow(ctx: ReaderCtx, userId: string, memory: Doc<"memories">) {
   const visibleMemory = memory.deleted_at === undefined && memory.moderation_status === "visible";
-  const notes = await ctx.db
-    .query("memory_notes")
-    .withIndex("by_memory_id_updated_at", (q) => q.eq("memory_id", memory.id))
-    .collect();
+  const [notes, rawLinks, thread] = await Promise.all([
+    ctx.db
+      .query("memory_notes")
+      .withIndex("by_memory_id_updated_at", (q) => q.eq("memory_id", memory.id))
+      .collect(),
+    liveMemoryMedia(ctx, memory.id),
+    ctx.db
+      .query("memory_threads")
+      .withIndex("by_memory_id", (q) => q.eq("memory_id", memory.id))
+      .unique(),
+  ]);
   const ownNote = notes.find((note) => note.user_id === userId) ?? null;
   const partnerNote = notes.filter((note) => note.user_id !== userId).at(-1) ?? null;
   const noteBody = (note: Doc<"memory_notes"> | null) =>
     note && visibleMemory && note.deleted_at === undefined && note.moderation_status === "visible" ? note.body : null;
 
-  const links = (await liveMemoryMedia(ctx, memory.id)).sort((a, b) =>
+  const links = rawLinks.sort((a, b) =>
     a.owner_user_id !== b.owner_user_id ? (a.owner_user_id < b.owner_user_id ? -1 : 1) : a.sort_order - b.sort_order);
+
+  const assetIdsToFetch = new Set<string>();
+  for (const link of links) {
+    assetIdsToFetch.add(link.media_asset_id);
+    if (link.motion_media_asset_id !== undefined) assetIdsToFetch.add(link.motion_media_asset_id);
+  }
+  const uniqueAssetIds = [...assetIdsToFetch];
+  const [loadedAssets, call] = await Promise.all([
+    Promise.all(uniqueAssetIds.map((id) => getByUuid(ctx, "media_assets", id))),
+    visibleMemory ? callSummaryOfMemory(ctx, memory, links) : Promise.resolve(null),
+  ]);
+  const assetById = new Map<string, Doc<"media_assets"> | null>();
+  for (let i = 0; i < uniqueAssetIds.length; i += 1) {
+    assetById.set(uniqueAssetIds[i]!, loadedAssets[i] ?? null);
+  }
+
   const memoryMediaIds: string[] = [];
   const mediaAssetIds: string[] = [];
   const states = [];
-  let readBytes = jsonbByteLength(memory) + jsonbByteLength(notes) + jsonbByteLength(links);
+  let readBytes = JSON.stringify(memory).length + JSON.stringify(notes).length + JSON.stringify(links).length;
   for (const link of links) {
-    const asset = await getByUuid(ctx, "media_assets", link.media_asset_id);
+    const asset = assetById.get(link.media_asset_id) ?? null;
     if (!asset) continue;
-    readBytes += jsonbByteLength(asset);
+    readBytes += JSON.stringify(asset).length;
     const updatedAt = link.updated_at > asset.updated_at ? link.updated_at : asset.updated_at;
     const visibleLink = visibleMemory && link.deleted_at === undefined && link.moderation_status === "visible";
     const usableStill =
       asset.reserved_parent_kind === "memory_media" && asset.reserved_parent_id === link.id && isUsableMediaAsset(asset);
-    const motion = await getByUuid(ctx, "media_assets", link.motion_media_asset_id);
+    const motion = link.motion_media_asset_id !== undefined ? (assetById.get(link.motion_media_asset_id) ?? null) : null;
     // A clip shows only with its photo, so a moderator who hides the photo hides the clip too.
     const playableMotion =
       visibleLink &&
@@ -1050,11 +1106,6 @@ async function buildMemoryRow(ctx: ReaderCtx, userId: string, memory: Doc<"memor
       updated_at: updatedAt,
     });
   }
-  const thread = await ctx.db
-    .query("memory_threads")
-    .withIndex("by_memory_id", (q) => q.eq("memory_id", memory.id))
-    .unique();
-  const call = visibleMemory ? await callSummaryOfMemory(ctx, memory, links) : null;
   readBytes += call?.readBytes ?? 0;
 
   const row = {

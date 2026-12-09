@@ -10,7 +10,7 @@ import { alertAdminsOfNewCase } from "./lib/adminAlerts";
 import { isApnsToken, MAX_ACTIVE_DEVICES_PER_USER } from "./lib/apns";
 import { readAccessSnapshot } from "./lib/accessSnapshot";
 import { fetchLinkedSignInProviders } from "./lib/accountDeletionProviders";
-import { activeUserIdForSubject, authProviderFromIdentity, ensureCurrentUser, requireUserId, requireUserIdIncludingDeleted } from "./lib/auth";
+import { activeUserIdForSubject, authProviderFromIdentity, ensureCurrentUser, ensureCurrentUserWithStatus, requireUserId, requireUserIdIncludingDeleted } from "./lib/auth";
 import { consumeGlobalRateLimit, consumeRateLimit } from "./lib/rateLimits";
 import { type ReaderCtx, withTouch } from "./lib/db";
 import { checkViolation, fail, uniqueViolation } from "./lib/errors";
@@ -60,9 +60,12 @@ export const ensure_current_user = mutation({
 export const launch = mutation({
   args: {},
   handler: async (ctx) => {
-    const userId = await ensureCurrentUser(ctx);
+    const { userId, isBanned } = await ensureCurrentUserWithStatus(ctx);
     const profile = await findProfile(ctx, userId);
-    return { profile: profile ? profileRow(profile) : null, access: await readAccessSnapshot(ctx) };
+    return {
+      profile: profile ? profileRow(profile) : null,
+      access: await readAccessSnapshot(ctx, { userId, isBanned, ownProfile: profile }),
+    };
   },
 });
 

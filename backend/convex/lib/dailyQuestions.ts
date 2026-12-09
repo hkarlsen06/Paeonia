@@ -95,33 +95,37 @@ export type QuestionRowContent = {
 
 /** Looks question versions up once per call. Returns null when a locale is missing, like the SQL inner joins. */
 export class QuestionContentReader {
-  private cache = new Map<string, QuestionContent | null>();
+  private cache = new Map<string, Promise<QuestionContent | null>>();
 
   constructor(private ctx: ReaderCtx) {}
 
-  async get(versionId: string): Promise<QuestionContent | null> {
-    const cached = this.cache.get(versionId);
-    if (cached !== undefined) return cached;
-    const content = await this.load(versionId);
-    this.cache.set(versionId, content);
-    return content;
+  get(versionId: string): Promise<QuestionContent | null> {
+    let pending = this.cache.get(versionId);
+    if (!pending) {
+      pending = this.load(versionId);
+      this.cache.set(versionId, pending);
+    }
+    return pending;
   }
 
   private async load(versionId: string): Promise<QuestionContent | null> {
-    const version = await getByUuid(this.ctx, "question_versions", versionId);
-    const question = version ? await getByUuid(this.ctx, "questions", version.question_id) : null;
-    if (!version || !question) return null;
-    const localizations = await this.ctx.db
-      .query("question_version_localizations")
-      .withIndex("by_question_version_id_locale", (q) => q.eq("question_version_id", versionId))
-      .collect();
+    const [version, localizations, kinds] = await Promise.all([
+      getByUuid(this.ctx, "question_versions", versionId),
+      this.ctx.db
+        .query("question_version_localizations")
+        .withIndex("by_question_version_id_locale", (q) => q.eq("question_version_id", versionId))
+        .collect(),
+      this.ctx.db
+        .query("question_answer_kinds")
+        .withIndex("by_question_version_id_answer_kind", (q) => q.eq("question_version_id", versionId))
+        .collect(),
+    ]);
+    if (!version) return null;
     const en = localizations.find((row) => row.locale === "en");
     const nb = localizations.find((row) => row.locale === "nb");
     if (!en || !nb) return null;
-    const kinds = await this.ctx.db
-      .query("question_answer_kinds")
-      .withIndex("by_question_version_id_answer_kind", (q) => q.eq("question_version_id", versionId))
-      .collect();
+    const question = await getByUuid(this.ctx, "questions", version.question_id);
+    if (!question) return null;
     return { question, version, en, nb, answer_kinds: kinds.map((row) => row.answer_kind).sort() };
   }
 }
@@ -177,19 +181,21 @@ export function questionRow(
 
 /** Fills in who has seen whose answer. Only an exchange both people answered can have been seen. */
 export async function addSeenStates(ctx: ReaderCtx, currentUserId: string, rows: DailyQuestionRow[]): Promise<void> {
-  for (const row of rows) {
-    row.partner_answer_seen_at = null;
-    row.own_answer_seen_by_partner_at = null;
-    if (row.own_answer_id === null || row.partner_answer_id === null) continue;
-    const states = await ctx.db
-      .query("daily_answer_seen_states")
-      .withIndex("by_instance_id_user_id", (q) => q.eq("instance_id", row.instance_id))
-      .collect();
-    for (const state of states) {
-      if (state.user_id === currentUserId) row.partner_answer_seen_at = state.seen_at;
-      else row.own_answer_seen_by_partner_at = state.seen_at;
-    }
-  }
+  await Promise.all(
+    rows.map(async (row) => {
+      row.partner_answer_seen_at = null;
+      row.own_answer_seen_by_partner_at = null;
+      if (row.own_answer_id === null || row.partner_answer_id === null) return;
+      const states = await ctx.db
+        .query("daily_answer_seen_states")
+        .withIndex("by_instance_id_user_id", (q) => q.eq("instance_id", row.instance_id))
+        .collect();
+      for (const state of states) {
+        if (state.user_id === currentUserId) row.partner_answer_seen_at = state.seen_at;
+        else row.own_answer_seen_by_partner_at = state.seen_at;
+      }
+    }),
+  );
 }
 
 function compareStrings(a: string, b: string): number {
@@ -200,6 +206,16 @@ export async function instancesOfDay(ctx: ReaderCtx, coupleDayId: string): Promi
   return await ctx.db
     .query("daily_question_instances")
     .withIndex("by_couple_day_id_status", (q) => q.eq("couple_day_id", coupleDayId))
+    .collect();
+}
+
+export async function activeInstancesOfDay(
+  ctx: ReaderCtx,
+  coupleDayId: string,
+): Promise<Doc<"daily_question_instances">[]> {
+  return await ctx.db
+    .query("daily_question_instances")
+    .withIndex("by_couple_day_id_status", (q) => q.eq("couple_day_id", coupleDayId).eq("status", "active"))
     .collect();
 }
 
@@ -254,34 +270,54 @@ export async function readDailyQuestionsForFrame(
   const selected: Selected[] = [];
   const loaded: LoadedDailyQuestion[] = [];
 
-  if (currentDay) {
-    for (const instance of await instancesOfDay(ctx, currentDay.id)) {
-      if (isLive(instance)) {
-        const item = { day: currentDay, instance, answers: await visibleAnswersOf(ctx, instance.id) };
-        loaded.push(item);
-        selected.push({ ...item, isCurrentDay: true });
-      }
-    }
-  }
-
   const upperBound = currentDay?.starts_at ?? now;
-  const earlierDays = await ctx.db
-    .query("couple_days")
-    .withIndex("by_couple_id_starts_at", (q) =>
-      q
-        .eq("couple_id", coupleId)
-        .gte("starts_at", addDaysToInstant(now, -CARRY_OVER_LOOKBACK_DAYS))
-        .lt("starts_at", upperBound),
-    )
-    .collect();
-  for (const day of earlierDays) {
-    if (day.id === currentDay?.id) continue;
-    for (const instance of await instancesOfDay(ctx, day.id)) {
-      if (!isLive(instance)) continue;
-      const answers = await visibleAnswersOf(ctx, instance.id);
-      loaded.push({ day, instance, answers });
-      const viewerAnswer = answers.find((answer) => answer.user_id === currentUserId);
-      const otherAnswer = answers.find((answer) => answer.user_id !== currentUserId);
+  const [currentInstances, earlierDays] = await Promise.all([
+    currentDay ? activeInstancesOfDay(ctx, currentDay.id) : Promise.resolve([]),
+    ctx.db
+      .query("couple_days")
+      .withIndex("by_couple_id_starts_at", (q) =>
+        q
+          .eq("couple_id", coupleId)
+          .gte("starts_at", addDaysToInstant(now, -CARRY_OVER_LOOKBACK_DAYS))
+          .lt("starts_at", upperBound),
+      )
+      .collect(),
+  ]);
+
+  const filteredEarlierDays = earlierDays.filter((day) => day.id !== currentDay?.id);
+  const [currentItems, earlierDayGroups] = await Promise.all([
+    currentDay
+      ? Promise.all(
+          currentInstances.map(async (instance) => ({
+            day: currentDay,
+            instance,
+            answers: await visibleAnswersOf(ctx, instance.id),
+          })),
+        )
+      : Promise.resolve([]),
+    Promise.all(
+      filteredEarlierDays.map(async (day) => {
+        const instances = await activeInstancesOfDay(ctx, day.id);
+        return await Promise.all(
+          instances.map(async (instance) => ({
+            day,
+            instance,
+            answers: await visibleAnswersOf(ctx, instance.id),
+          })),
+        );
+      }),
+    ),
+  ]);
+
+  for (const item of currentItems) {
+    loaded.push(item);
+    selected.push({ ...item, isCurrentDay: true });
+  }
+  for (const group of earlierDayGroups) {
+    for (const item of group) {
+      loaded.push(item);
+      const viewerAnswer = item.answers.find((answer) => answer.user_id === currentUserId);
+      const otherAnswer = item.answers.find((answer) => answer.user_id !== currentUserId);
       const latest = [viewerAnswer?.created_at, otherAnswer?.created_at]
         .filter((value): value is string => value !== undefined)
         .sort()
@@ -290,29 +326,34 @@ export async function readDailyQuestionsForFrame(
       const waiting = (viewerAnswer === undefined) !== (otherAnswer === undefined);
       const finishedToday = latest !== undefined && localDateOf(latest, frame.anchorTimeZoneId) === todayLocalDate;
       if (waiting || finishedToday) {
-        selected.push({ day, instance, isCurrentDay: false, answers });
+        selected.push({ ...item, isCurrentDay: false });
       }
     }
   }
 
   const reader = new QuestionContentReader(ctx);
-  const rows: { row: DailyQuestionRow; day: Doc<"couple_days">; instance: Doc<"daily_question_instances"> }[] = [];
-  for (const item of selected) {
-    const content = await reader.get(item.instance.question_version_id);
-    if (!content) continue;
-    const ownAnswer = item.answers.find((answer) => answer.user_id === currentUserId) ?? null;
-    const partnerAnswer = item.answers.find((answer) => answer.user_id !== currentUserId) ?? null;
-    const row = questionRow(
-      item.day,
-      item.instance,
-      content,
-      ownAnswer,
-      partnerAnswer,
-      partnerAnswer !== null && ownAnswer !== null,
-      item.isCurrentDay,
-    );
-    rows.push({ row, day: item.day, instance: item.instance });
-  }
+  const maybeRows = await Promise.all(
+    selected.map(async (item) => {
+      const content = await reader.get(item.instance.question_version_id);
+      if (!content) return null;
+      const ownAnswer = item.answers.find((answer) => answer.user_id === currentUserId) ?? null;
+      const partnerAnswer = item.answers.find((answer) => answer.user_id !== currentUserId) ?? null;
+      const row = questionRow(
+        item.day,
+        item.instance,
+        content,
+        ownAnswer,
+        partnerAnswer,
+        partnerAnswer !== null && ownAnswer !== null,
+        item.isCurrentDay,
+      );
+      return { row, day: item.day, instance: item.instance };
+    }),
+  );
+  const rows = maybeRows.filter(
+    (entry): entry is { row: DailyQuestionRow; day: Doc<"couple_days">; instance: Doc<"daily_question_instances"> } =>
+      entry !== null,
+  );
 
   rows.sort((a, b) => {
     if (a.row.is_current_day !== b.row.is_current_day) return a.row.is_current_day ? -1 : 1;
@@ -371,24 +412,31 @@ export async function getDailyQuestionsHistory(
   // The caller passes the viewer's entitled couple, so can_access_couple_content holds for every row.
   const { answers: ownAnswers, nextBefore } = await ownAnswerPage(ctx, currentUserId, before);
   const reader = new QuestionContentReader(ctx);
-  const rows: { row: DailyQuestionRow; instance: Doc<"daily_question_instances"> }[] = [];
-  for (const ownAnswer of ownAnswers) {
-    if (!isVisibleAnswer(ownAnswer)) continue;
-    const instance = await getByUuid(ctx, "daily_question_instances", ownAnswer.instance_id);
-    // Topic answers live only in their topic.
-    if (!instance || !isLive(instance) || isTopicInstance(instance)) continue;
-    const day = await getByUuid(ctx, "couple_days", instance.couple_day_id);
-    if (!day || day.couple_id !== coupleId) continue;
-    const content = await reader.get(instance.question_version_id);
-    if (!content) continue;
-    const partnerAnswer = (await visibleAnswersOf(ctx, instance.id)).find((answer) => answer.user_id !== currentUserId) ?? null;
-    const latest = partnerAnswer && partnerAnswer.created_at > ownAnswer.created_at ? partnerAnswer.created_at : ownAnswer.created_at;
-    const row = questionRow(day, instance, content, ownAnswer, partnerAnswer, partnerAnswer !== null, false);
-    // Use the zone that anchored the question's day. The couple's current anchor moves when a
-    // partner changes time zone, and would move old exchanges to another day in the history.
-    row.effective_local_date = localDateOf(latest, day.anchor_time_zone_id);
-    rows.push({ row, instance });
-  }
+  const maybeRows = await Promise.all(
+    ownAnswers.map(async (ownAnswer) => {
+      if (!isVisibleAnswer(ownAnswer)) return null;
+      const instance = await getByUuid(ctx, "daily_question_instances", ownAnswer.instance_id);
+      // Topic answers live only in their topic.
+      if (!instance || !isLive(instance) || isTopicInstance(instance)) return null;
+      const [day, content, visibleAnswers] = await Promise.all([
+        getByUuid(ctx, "couple_days", instance.couple_day_id),
+        reader.get(instance.question_version_id),
+        visibleAnswersOf(ctx, instance.id),
+      ]);
+      if (!day || day.couple_id !== coupleId || !content) return null;
+      const partnerAnswer = visibleAnswers.find((answer) => answer.user_id !== currentUserId) ?? null;
+      const latest =
+        partnerAnswer && partnerAnswer.created_at > ownAnswer.created_at ? partnerAnswer.created_at : ownAnswer.created_at;
+      const row = questionRow(day, instance, content, ownAnswer, partnerAnswer, partnerAnswer !== null, false);
+      // Use the zone that anchored the question's day. The couple's current anchor moves when a
+      // partner changes time zone, and would move old exchanges to another day in the history.
+      row.effective_local_date = localDateOf(latest, day.anchor_time_zone_id);
+      return { row, instance };
+    }),
+  );
+  const rows = maybeRows.filter(
+    (entry): entry is { row: DailyQuestionRow; instance: Doc<"daily_question_instances"> } => entry !== null,
+  );
   rows.sort(
     (a, b) =>
       compareStrings(b.row.effective_local_date!, a.row.effective_local_date!) ||
@@ -514,7 +562,16 @@ export async function pickQuestionVersion(
 ): Promise<string> {
   const { coupleId, excludedQuestionIds, history, acceptsKinds } = options;
   const now = nowIso();
-  const collection = await activeSystemCollection(ctx);
+  const [collection, activeShuffles] = await Promise.all([
+    activeSystemCollection(ctx),
+    coupleId !== null
+      ? ctx.db
+          .query("daily_question_shuffles")
+          .withIndex("by_couple_id_exclude_until", (q) => q.eq("couple_id", coupleId).gt("exclude_until", now))
+          .collect()
+      : Promise.resolve([]),
+  ]);
+  const skippedQuestionIds = new Set(activeShuffles.map((row) => row.question_id));
   const questions = collection
     ? await ctx.db
         .query("questions")
@@ -524,16 +581,7 @@ export async function pickQuestionVersion(
 
   const usedBefore: { questionId: string; lastUsedAt: string }[] = [];
   for (const question of shuffled(questions)) {
-    if (excludedQuestionIds.has(question.id)) continue;
-    const skipped =
-      coupleId !== null &&
-      (await ctx.db
-        .query("daily_question_shuffles")
-        .withIndex("by_couple_id_question_id_exclude_until", (q) =>
-          q.eq("couple_id", coupleId).eq("question_id", question.id).gt("exclude_until", now),
-        )
-        .first());
-    if (skipped) continue;
+    if (excludedQuestionIds.has(question.id) || skippedQuestionIds.has(question.id)) continue;
     const lastUsedAt = history.get(question.id);
     if (
       lastUsedAt !== undefined &&

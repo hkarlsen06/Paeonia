@@ -83,6 +83,63 @@ function grantRow(grant: Doc<"entitlement_grants">, now: string): EntitlementRow
 const LIVE_STATUSES = ["active", "grace"] as const;
 const OTHER_STATUSES = ["billing_retry", "expired", "revoked", "refunded"] as const;
 
+async function listLiveGrantingRows(
+  ctx: ReaderCtx,
+  userId: string,
+  now: string,
+): Promise<EntitlementRow[]> {
+  const [activeTxs, graceTxs, activeGrants] = await Promise.all([
+    ctx.db
+      .query("storekit_transactions")
+      .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", "active"))
+      .order("desc")
+      .take(2),
+    ctx.db
+      .query("storekit_transactions")
+      .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", "grace"))
+      .order("desc")
+      .take(2),
+    ctx.db
+      .query("entitlement_grants")
+      .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", "active"))
+      .collect(),
+  ]);
+  return [
+    ...activeTxs.map(storekitRow),
+    ...graceTxs.map(storekitRow),
+    ...activeGrants.map((grant) => grantRow(grant, now)),
+  ];
+}
+
+async function listNonLiveRows(
+  ctx: ReaderCtx,
+  userId: string,
+  now: string,
+): Promise<EntitlementRow[]> {
+  const [otherTxLists, expiredGrants, revokedGrants] = await Promise.all([
+    Promise.all(
+      OTHER_STATUSES.map((status) =>
+        ctx.db
+          .query("storekit_transactions")
+          .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", status))
+          .order("desc")
+          .take(1),
+      ),
+    ),
+    ctx.db
+      .query("entitlement_grants")
+      .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", "expired"))
+      .collect(),
+    ctx.db
+      .query("entitlement_grants")
+      .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", "revoked"))
+      .collect(),
+  ]);
+  const transactions = otherTxLists.flat();
+  const grants = [...expiredGrants, ...revokedGrants];
+  return [...transactions.map(storekitRow), ...grants.map((grant) => grantRow(grant, now))];
+}
+
 /**
  * The rows of the SQL `user_entitlements` view that can decide `resolveUserEntitlement`, for one user:
  * the newest StoreKit transactions of each status plus the entitlement grants. A renewal is a new
@@ -94,26 +151,11 @@ export async function listUserEntitlements(
   userId: string,
   now: string = nowIso(),
 ): Promise<EntitlementRow[]> {
-  const transactions: Doc<"storekit_transactions">[] = [];
-  for (const [statuses, count] of [
-    [LIVE_STATUSES, 2],
-    [OTHER_STATUSES, 1],
-  ] as const) {
-    for (const status of statuses) {
-      transactions.push(
-        ...(await ctx.db
-          .query("storekit_transactions")
-          .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", status))
-          .order("desc")
-          .take(count)),
-      );
-    }
-  }
-  const grants = await ctx.db
-    .query("entitlement_grants")
-    .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId))
-    .collect();
-  return [...transactions.map(storekitRow), ...grants.map((grant) => grantRow(grant, now))];
+  const [live, nonLive] = await Promise.all([
+    listLiveGrantingRows(ctx, userId, now),
+    listNonLiveRows(ctx, userId, now),
+  ]);
+  return [...live, ...nonLive];
 }
 
 function grantsAccess(row: EntitlementRow, now: string): boolean {
@@ -156,22 +198,127 @@ export function compareByPeriodAndUpdate(
   return a.updated_at < b.updated_at ? 1 : -1;
 }
 
+function sortEntitlementItems(items: { row: EntitlementRow; grants: boolean }[]): void {
+  items.sort((a, b) => {
+    if (a.grants !== b.grants) return a.grants ? -1 : 1;
+    const rank = statusRank(a.row.status) - statusRank(b.row.status);
+    if (rank !== 0) return rank;
+    return compareByPeriodAndUpdate(a.row, b.row);
+  });
+}
+
+/**
+ * Fast-path access check used by couple authorization gates: reads only statuses that can grant
+ * access (`active`, active grants, and `grace` only as fallback) and skips `subscription_products`.
+ */
+export async function resolveDirectAccess(
+  ctx: ReaderCtx,
+  userId: string,
+  now: string = nowIso(),
+): Promise<{ is_entitled: boolean; current_period_end: string | null }> {
+  const [activeTxs, activeGrants] = await Promise.all([
+    ctx.db
+      .query("storekit_transactions")
+      .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", "active"))
+      .order("desc")
+      .take(2),
+    ctx.db
+      .query("entitlement_grants")
+      .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", "active"))
+      .collect(),
+  ]);
+  const granting = [
+    ...activeTxs.map(storekitRow),
+    ...activeGrants.map((grant) => grantRow(grant, now)),
+  ].filter((row) => grantsAccess(row, now));
+  if (granting.length > 0) {
+    granting.sort((a, b) => {
+      const rank = statusRank(a.status) - statusRank(b.status);
+      if (rank !== 0) return rank;
+      return compareByPeriodAndUpdate(a, b);
+    });
+    return { is_entitled: true, current_period_end: granting[0]!.current_period_end };
+  }
+  const graceTxs = await ctx.db
+    .query("storekit_transactions")
+    .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", "grace"))
+    .order("desc")
+    .take(2);
+  const grantingGrace = graceTxs.map(storekitRow).filter((row) => grantsAccess(row, now));
+  if (grantingGrace.length === 0) {
+    return { is_entitled: false, current_period_end: null };
+  }
+  grantingGrace.sort(compareByPeriodAndUpdate);
+  return { is_entitled: true, current_period_end: grantingGrace[0]!.current_period_end };
+}
+
 /** Port of `internal.resolve_user_entitlement`. */
 export async function resolveUserEntitlement(
   ctx: ReaderCtx,
   userId: string,
   now: string = nowIso(),
 ): Promise<ResolvedEntitlement> {
-  const rows = (await listUserEntitlements(ctx, userId, now)).map((row) => ({
-    row,
-    grants: grantsAccess(row, now),
-  }));
-  rows.sort((a, b) => {
-    if (a.grants !== b.grants) return a.grants ? -1 : 1;
-    const rank = statusRank(a.row.status) - statusRank(b.row.status);
-    if (rank !== 0) return rank;
-    return compareByPeriodAndUpdate(a.row, b.row);
+  // Most users in a couple are either the non-paying partner (zero StoreKit rows) or hold a
+  // lifetime grant (rank 0, beats every StoreKit row). Checking grants + existence of any StoreKit
+  // row in 2 parallel queries resolves those cases without querying all 6 StoreKit statuses.
+  const [grants, anyTx] = await Promise.all([
+    ctx.db
+      .query("entitlement_grants")
+      .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId))
+      .collect(),
+    ctx.db
+      .query("storekit_transactions")
+      .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId))
+      .first(),
+  ]);
+
+  const rows: { row: EntitlementRow; grants: boolean }[] = grants.map((grant) => {
+    const row = grantRow(grant, now);
+    return { row, grants: grantsAccess(row, now) };
   });
+
+  // A granting lifetime grant has rank 0 and no end, so no StoreKit row can outrank it.
+  const hasLifetimeGrant = rows.some((item) => item.grants && item.row.status === "lifetime");
+
+  if (anyTx !== null && !hasLifetimeGrant) {
+    const activeTxs = await ctx.db
+      .query("storekit_transactions")
+      .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", "active"))
+      .order("desc")
+      .take(2);
+    for (const tx of activeTxs) {
+      const row = storekitRow(tx);
+      rows.push({ row, grants: grantsAccess(row, now) });
+    }
+    // `active` (rank 1) beats `grace` (rank 2) and all non-live statuses (rank 3).
+    if (!rows.some((item) => item.grants)) {
+      const graceTxs = await ctx.db
+        .query("storekit_transactions")
+        .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", "grace"))
+        .order("desc")
+        .take(2);
+      for (const tx of graceTxs) {
+        const row = storekitRow(tx);
+        rows.push({ row, grants: grantsAccess(row, now) });
+      }
+      if (!rows.some((item) => item.grants)) {
+        const otherTxLists = await Promise.all(
+          OTHER_STATUSES.map((status) =>
+            ctx.db
+              .query("storekit_transactions")
+              .withIndex("by_user_id_status_expires_at", (q) => q.eq("user_id", userId).eq("status", status))
+              .order("desc")
+              .take(1),
+          ),
+        );
+        for (const tx of otherTxLists.flat()) {
+          rows.push({ row: storekitRow(tx), grants: false });
+        }
+      }
+    }
+  }
+
+  sortEntitlementItems(rows);
   const best = rows[0]?.row;
   const product = best?.product_id ? await getByUuid(ctx, "subscription_products", best.product_id) : null;
   return {
@@ -205,7 +352,7 @@ export function accessEndsAt(entitlements: ResolvedEntitlement[]): string | null
 
 /** Port of `internal.user_has_direct_entitlement`. */
 export async function userHasDirectEntitlement(ctx: ReaderCtx, userId: string): Promise<boolean> {
-  return (await resolveUserEntitlement(ctx, userId)).is_entitled;
+  return (await resolveDirectAccess(ctx, userId)).is_entitled;
 }
 
 /** Revokes a grant. Returns false when it was already revoked, so a repeated revoke keeps the first reason and time. */

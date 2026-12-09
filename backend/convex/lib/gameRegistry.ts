@@ -114,10 +114,14 @@ export async function gamePushStillWanted(
 async function gameWaits(
   ctx: ReaderCtx, coupleId: string, userId: string, kinds: readonly GameKind[] = GAME_KINDS,
 ): Promise<GameWait[]> {
-  const waits = await openGameInvitesFor(ctx, coupleId, userId);
-  for (const backend of new Set(kinds.map((kind) => GAME_BACKENDS[kind]))) {
-    if (backend) waits.push(...((await backend.waitingFor?.(ctx, coupleId, userId)) ?? []));
-  }
+  const uniqueBackends = [...new Set(kinds.map((kind) => GAME_BACKENDS[kind]))].filter(
+    (backend): backend is NonNullable<typeof backend> => backend !== null && backend !== undefined,
+  );
+  const [invites, ...backendWaits] = await Promise.all([
+    openGameInvitesFor(ctx, coupleId, userId),
+    ...uniqueBackends.map(async (backend) => (await backend.waitingFor?.(ctx, coupleId, userId)) ?? []),
+  ]);
+  const waits = [...invites, ...backendWaits.flat()];
   return waits.filter((wait) => kinds.includes(wait.kind));
 }
 

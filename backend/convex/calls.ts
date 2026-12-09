@@ -82,9 +82,12 @@ export const start_call = mutation({
     const callId = uuidArg(args.p_call_id);
     const deviceId = uuidArg(args.p_device_id);
     // An ended call left its row in the chat under its own id, so a late retry never rings or joins again.
-    if (await getByUuid(ctx, "thread_messages", callId)) return fail("P0002", CALL_NOT_RINGING);
     // A call in progress finishes even if the subscription lapses, so a member rejoins it without one.
-    const couple = await findCurrentCouple(ctx, userId);
+    const [endedMsg, couple] = await Promise.all([
+      getByUuid(ctx, "thread_messages", callId),
+      findCurrentCouple(ctx, userId),
+    ]);
+    if (endedMsg) return fail("P0002", CALL_NOT_RINGING);
     const running = couple ? await liveCallOfCouple(ctx, couple.id) : null;
     if (running?.state === "active" && isCallMember(running, userId)) {
       await consumeRateLimit(ctx, "callJoin", userId);
@@ -92,16 +95,20 @@ export const start_call = mutation({
     }
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
 
-    const live = await liveCallOfCouple(ctx, coupleId);
+    const live = couple?.id === coupleId ? running : await liveCallOfCouple(ctx, coupleId);
     if (live) {
       if (!isCallMember(live, userId)) return fail("42501", "live call access is required");
       await consumeRateLimit(ctx, "callJoin", userId);
       return await joinLiveCall(ctx, live, userId, deviceId);
     }
     // Another couple's call keeps its id.
-    if (await getByUuid(ctx, "calls", callId)) return fail("P0002", CALL_NOT_RINGING);
+    const [existingCall, members] = await Promise.all([
+      getByUuid(ctx, "calls", callId),
+      listActiveMembers(ctx, coupleId),
+    ]);
+    if (existingCall) return fail("P0002", CALL_NOT_RINGING);
     await consumeRateLimit(ctx, "callRing", userId);
-    const partner = (await listActiveMembers(ctx, coupleId)).find((member) => member.user_id !== userId);
+    const partner = members.find((member) => member.user_id !== userId);
     if (!partner) return fail("42501", "active entitled couple access is required");
 
     const now = nowIso();
@@ -599,24 +606,27 @@ export const finished_calls_since = internalQuery({
   handler: async (ctx, args) => {
     const threads = await ctx.db
       .query("conversation_threads")
-      .filter((q) => q.eq(q.field("kind"), "couple"))
+      .withIndex("by_kind_updated_at", (q) => q.eq("kind", "couple").gte("updated_at", args.since))
       .collect();
-    const calls = [];
-    for (const thread of threads) {
-      const rows = await ctx.db
-        .query("thread_messages")
-        .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id).gte("created_at", args.since))
-        .collect();
-      for (const row of rows) {
-        if (!row.call) continue;
-        const reports = await ctx.db
-          .query("call_reports")
-          .withIndex("by_call_id_user_id", (q) => q.eq("call_id", row.id))
+    const perThread = await Promise.all(
+      threads.map(async (thread) => {
+        const rows = await ctx.db
+          .query("thread_messages")
+          .withIndex("by_thread_id_created_at_id", (q) => q.eq("thread_id", thread.id).gte("created_at", args.since))
           .collect();
-        calls.push({ call_id: row.id, outcome: row.call.outcome, reports: reports.length, ended_at: row.created_at });
-      }
-    }
-    return calls;
+        const callRows = rows.filter((row) => row.call !== undefined);
+        return await Promise.all(
+          callRows.map(async (row) => {
+            const reports = await ctx.db
+              .query("call_reports")
+              .withIndex("by_call_id_user_id", (q) => q.eq("call_id", row.id))
+              .collect();
+            return { call_id: row.id, outcome: row.call!.outcome, reports: reports.length, ended_at: row.created_at };
+          }),
+        );
+      }),
+    );
+    return perThread.flat();
   },
 });
 
@@ -890,18 +900,20 @@ async function revokeTurnUsernames(usernames: string[]): Promise<void> {
   const keyId = process.env.CLOUDFLARE_TURN_KEY_ID;
   const token = process.env.CLOUDFLARE_TURN_API_TOKEN;
   if (!keyId || !token) return;
-  for (const username of new Set(usernames)) {
-    try {
-      const response = await fetch(
-        `${CLOUDFLARE_TURN_API}/${keyId}/credentials/${encodeURIComponent(username)}/revoke`,
-        { method: "POST", headers: { Authorization: `Bearer ${token}` } },
-      );
-      if (!response.ok) console.error("TURN revoke failed", { status: response.status });
-    } catch (error) {
-      // The credentials still expire after `TURN_TTL_SECONDS`.
-      console.error("TURN revoke failed", { error: String(error) });
-    }
-  }
+  await Promise.all(
+    [...new Set(usernames)].map(async (username) => {
+      try {
+        const response = await fetch(
+          `${CLOUDFLARE_TURN_API}/${keyId}/credentials/${encodeURIComponent(username)}/revoke`,
+          { method: "POST", headers: { Authorization: `Bearer ${token}` } },
+        );
+        if (!response.ok) console.error("TURN revoke failed", { status: response.status });
+      } catch (error) {
+        // The credentials still expire after `TURN_TTL_SECONDS`.
+        console.error("TURN revoke failed", { error: String(error) });
+      }
+    }),
+  );
 }
 
 /** Revokes the TURN credentials of a call that ended. Scheduled by `endCall`. */
