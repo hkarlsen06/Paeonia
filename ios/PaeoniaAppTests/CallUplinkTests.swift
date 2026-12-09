@@ -180,7 +180,31 @@ struct CallUplinkTests {
         feed.add(estimate: nil, times: 10)
         #expect(feed.plan == .full)
         feed.lossShare = 0.2
+        feed.add(estimate: nil)
+        feed.lossShare = 0
+        feed.add(estimate: nil)
+        #expect(feed.plan == .full, "one lossy sample")
+        feed.lossShare = 0.2
         feed.add(estimate: nil, times: CallUplink.pauseAfterSamples)
+        #expect(feed.plan == Self.paused)
+        #expect(feed.uplink.pausesVideo && !feed.uplink.isUploadWeak && feed.uplink.isForPartner)
+    }
+
+    @Test func lossCountsOnlyWhileThePartnersUploadIsWeak() {
+        var feed = Feed(lossShare: 0.2)
+        feed.add(estimate: 2_000_000, times: 10)
+        #expect(feed.plan == .full)
+        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples)
+        #expect(feed.plan == Self.paused)
+        #expect(feed.uplink.isUploadWeak && !feed.uplink.isForPartner)
+    }
+
+    @Test func whileThePartnersUploadIsWeakALossyTrialFailsWhateverTheEstimate() {
+        var feed = Feed(partnerUploadIsWeak: true, lossShare: 0.2)
+        feed.add(estimate: 2_000_000)
+        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples + 5)
+        #expect(feed.plan == Self.mainOnly)
+        feed.add(estimate: 400_000, times: CallUplink.trialSamples)
         #expect(feed.plan == Self.paused)
     }
 

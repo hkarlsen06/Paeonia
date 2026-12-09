@@ -65,7 +65,7 @@ nonisolated struct CallSignal: Equatable, Sendable {
         /// From the answering phone: what it sends changed (`CallSendPlan`), so the caller should offer again on the
         /// same network path, without RED while `leanAudio`. Sent as `"type": "renegotiate", "lean_audio": true`.
         case renegotiate(leanAudio: Bool)
-        /// Whether the sender's upload is weak (`CallUplink.isWeak`), so this phone sends it less video
+        /// Whether the sender's upload is weak (`CallUplink.isUploadWeak`), so this phone sends it less video
         /// (`CallVideoLimits.partnerWeakUpload`). Sent as `"type": "upload", "weak": true`.
         case upload(isWeak: Bool)
     }

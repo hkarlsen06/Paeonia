@@ -73,7 +73,7 @@ final class CallMediaSession {
     var onScreenShare: ((CallScreenShare, CallShareNotice?) -> Void)?
     /// Whose end of the call is weak, or nil while both are fine (`CallConnectionHealth`).
     var onWeakConnection: ((CallWeakSide?) -> Void)?
-    /// Whether this phone's upload is too weak for its video, which pauses (`CallUplink`).
+    /// Whose connection paused this phone's video, or nil while it sends (`CallUplink`).
     var onVideoPaused: ((CallWeakSide?) -> Void)?
     /// Each `CallStatsLog` sample while the phones are connected.
     var onStatsSample: ((CallStatsSample) -> Void)?
@@ -135,8 +135,8 @@ final class CallMediaSession {
     /// Each change of whether it is weak goes to the partner's phone.
     var uplink = CallUplink() {
         didSet {
-            if uplink.isWeak != oldValue.isWeak {
-                send(.upload(isWeak: uplink.isWeak))
+            if uplink.isUploadWeak != oldValue.isUploadWeak {
+                send(.upload(isWeak: uplink.isUploadWeak))
             }
         }
     }
@@ -412,7 +412,7 @@ final class CallMediaSession {
         send(.shown(camerasShown.partner))
         send(.thermalCap(sendsThermalCap))
         send(.muted(isMuted))
-        send(.upload(isWeak: uplink.isWeak))
+        send(.upload(isWeak: uplink.isUploadWeak))
     }
 
     /// Every message to the relay goes through here, so a ringing phone sends nothing.

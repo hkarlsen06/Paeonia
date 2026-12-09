@@ -874,7 +874,8 @@ extension CallMediaProbe {
             let weakChanged = CallMediaProbe.follow(&weak, samples.weak, sendsVideo: sendsVideo, at: label)
             let strongChanged = CallMediaProbe.follow(&strong, samples.strong, sendsVideo: sendsVideo, at: label)
             // Each phone hears what the other says of its upload before its next sample, as over the relay.
-            (weak.partnerUploadIsWeak, strong.partnerUploadIsWeak) = (strong.uplink.isWeak, weak.uplink.isWeak)
+            (weak.partnerUploadIsWeak, strong.partnerUploadIsWeak) =
+                (strong.uplink.isUploadWeak, weak.uplink.isUploadWeak)
             CallMediaProbe.limit(&weak, at: label)
             CallMediaProbe.limit(&strong, at: label)
             switch (before, weak.uplink.phase) {
@@ -1141,12 +1142,12 @@ extension CallMediaProbe {
             Check("the held phone's path stays on UDP ports the pipe holds", .always, holds: run.escapes.isEmpty),
         ]
         if let download = run.call.downloadBitsPerSecond {
-            let heard = settled.compactMap(\.heard).sorted()
+            let heard = settled.compactMap(\.heard)
             checks.append(Check(
                 "with its download held to \(download / 1_000) kbps, the held phone makes up under 20% of the other "
-                    + "phone's voice in the median \(Int(weakUplinkTick)) s from \(Int(weakUplinkSettle)) s in",
+                    + "phone's voice in every \(Int(weakUplinkTick)) s from \(Int(weakUplinkSettle)) s in",
                 .always,
-                holds: !heard.isEmpty && heard[heard.count / 2] < 0.2
+                holds: !heard.isEmpty && heard.allSatisfy { $0 < 0.2 }
             ))
         } else {
             checks.append(Check(
@@ -1449,7 +1450,7 @@ enum Dummynet {
     }
 
     static func pipeStats() -> String {
-        sudo("/usr/sbin/dnctl", "pipe", "show", pipe).output
+        [pipe, downloadPipe].map { sudo("/usr/sbin/dnctl", "pipe", "show", $0).output }.joined()
     }
 
     private nonisolated static func releaseOnExit() {

@@ -6,8 +6,10 @@ import Foundation
 /// When the upload falls to next to nothing, WebRTC keeps sending video the network can't carry, most of it
 /// resent, and it crowds out the voice. In a call on cellular the partner heard almost none of the caller's voice
 /// for 100 s. So the videos stop then and the voice goes lean, and a trial brings them back, because WebRTC's
-/// estimate grows only with what the phone sends. A call with no video to send leans its voice alone.
-/// `scripts/call-media-probe --weak-uplink` checks it on a 40 kbps upload.
+/// estimate grows only with what the phone sends. A call with no video to send leans its voice alone. While the
+/// partner's upload is weak, the loss the partner reports stops the video too, because that phone's download is
+/// often weak as well. `scripts/call-media-probe --weak-uplink` checks it on a 40 kbps upload, and
+/// `--weak-coverage` with the download held too.
 nonisolated struct CallUplink: Sendable {
     nonisolated enum Phase: Equatable, Sendable {
         case open
@@ -54,11 +56,11 @@ nonisolated struct CallUplink: Sendable {
     /// Samples in a row with room for the full voice, about 10 s, before a voice trial counts as passed.
     static let clearSamples = 5
     /// The share of what this phone sends that the partner's reports count as lost, while the partner's upload is
-    /// weak, at which the video stops, and under which a trial passes. That upload holds the reports in its queue, so
-    /// the estimate and the round trip say nothing of this phone's sending then, but the loss the reports count stays
-    /// true. On a phone whose download was held to 200 kbps as well as its upload, the partner's phone kept sending
-    /// its video, and the held phone made up 24 to 61% of the partner's voice for 18 s (`--weak-coverage`). The
-    /// same as `CallConnectionHealth`'s bad and good loss.
+    /// weak, at which the video stops and a trial fails, and under which a trial passes. That upload holds the
+    /// reports in its queue, so the estimate and the round trip say nothing of this phone's sending then, but the
+    /// loss the reports count stays true. On a phone whose download was held to 200 kbps as well as its upload, the
+    /// partner's phone kept sending its video, and the held phone made up 24 to 61% of the partner's voice for 18 s
+    /// (`--weak-coverage`). The same as `CallConnectionHealth`'s bad and good loss.
     static let partnerLossShare = 0.10
     static let partnerClearLossShare = 0.04
     /// Below this many packets sent since the previous sample, the loss says nothing.
@@ -83,10 +85,21 @@ nonisolated struct CallUplink: Sendable {
     private var passedAt: Double?
     /// The previous sample, which each one's rates are measured from.
     private var last: CallStatsSample?
+    /// The sample the newest trial began at, which its loss is measured from.
+    private var trialFrom: CallStatsSample?
+    /// The video paused for the loss the partner's reports counted while its upload was weak, not for this phone's
+    /// own upload, until a trial passes.
+    private(set) var isForPartner = false
 
     /// The upload has not yet proved it carries everything again, so the call does not lift the estimate.
     var isWeak: Bool {
         phase != .open
+    }
+
+    /// What the partner's phone is told of this phone's upload (`CallSignal.Message.upload`). A pause for the
+    /// partner's loss says nothing of it.
+    var isUploadWeak: Bool {
+        isWeak && !isForPartner
     }
 
     /// The person's video is held back, which the call tells them and the partner.
@@ -131,6 +144,9 @@ nonisolated struct CallUplink: Sendable {
         } else {
             stepVoice(sample)
         }
+        if phase == .trying, before.0 != .trying {
+            trialFrom = sample
+        }
         return (phase, self.sendsVideo) != before
     }
 
@@ -152,14 +168,15 @@ nonisolated struct CallUplink: Sendable {
             // camera iOS interrupted, keeps the estimate low on any network. The partner's weak upload holds its
             // feedback in its queue, which WebRTC takes for this phone's: on the probe a free upload's estimate went
             // missing for 4 s as the partner's upload was held, and its video paused for 16 s.
-            let isShort = !gotOut(CallVideoRole.allCases, sample) && estimate.map { estimate in
+            let isOwnShort = !gotOut(CallVideoRole.allCases, sample) && estimate.map { estimate in
                 estimate < Self.floorBitsPerSecond && CallVideoRole.allCases.contains { role in
                     grew(role) && sample.video[role].qualityLimitation == "bandwidth"
                 }
             } ?? !partnerUploadIsWeak
-                || partnerUploadIsWeak && (lossAtPartner(sample) ?? 0) >= Self.partnerLossShare
-            streak = isShort ? streak + 1 : 0
-            if streak >= Self.pauseAfterSamples { pause(at: sample.seconds) }
+            let isLostAtPartner = partnerUploadIsWeak
+                && (lossAtPartner(sample, since: last) ?? 0) >= Self.partnerLossShare
+            streak = isOwnShort || isLostAtPartner ? streak + 1 : 0
+            if streak >= Self.pauseAfterSamples { pause(at: sample.seconds, forPartner: !isOwnShort) }
         case .paused:
             stepPausedVideo(sample)
         // A sample in which the main video sent nothing, such as while its camera starts, the new offer travels or a
@@ -171,8 +188,12 @@ nonisolated struct CallUplink: Sendable {
             guard grew(main) else { return }
             streak += 1
             guard streak >= Self.trialSamples else { return }
-            let isClear = partnerUploadIsWeak && lossAtPartner(sample).map { $0 < Self.partnerClearLossShare } == true
-            if (estimate ?? 0) >= Self.floorBitsPerSecond || gotOut([main], sample) || isClear {
+            // While the partner's upload is weak, the trial's loss judges it whatever the estimate reads.
+            let loss = partnerUploadIsWeak ? lossAtPartner(sample, since: trialFrom) : nil
+            if let loss, loss >= Self.partnerLossShare {
+                fail(at: sample.seconds)
+            } else if (estimate ?? 0) >= Self.floorBitsPerSecond || gotOut([main], sample)
+                || loss.map({ $0 < Self.partnerClearLossShare }) == true {
                 pass(at: sample.seconds)
             } else {
                 fail(at: sample.seconds)
@@ -248,11 +269,11 @@ nonisolated struct CallUplink: Sendable {
         return newBitsPerSecond >= Self.floorBitsPerSecond && resent * 10 < sent
     }
 
-    /// The share of the packets this phone sent since the previous sample that the partner's reports count as lost,
-    /// nil when it sent too few to tell or a section's counters started again. The reports lag what it sends by up to
-    /// their interval.
-    private func lossAtPartner(_ sample: CallStatsSample) -> Double? {
-        guard let last else { return nil }
+    /// The share of the packets this phone sent since `earlier` that the partner's reports count as lost, nil when it
+    /// sent too few to tell or a section's counters started again. The reports lag what it sends by up to their
+    /// interval.
+    private func lossAtPartner(_ sample: CallStatsSample, since earlier: CallStatsSample?) -> Double? {
+        guard let last = earlier else { return nil }
         let packets = { (sample: CallStatsSample) in
             CallVideoRole.allCases.reduce(sample.audio.packetsSent) { $0 + sample.video[$1].sent.packetsSent }
         }
@@ -270,10 +291,11 @@ nonisolated struct CallUplink: Sendable {
     private mutating func pass(at seconds: Double) {
         enter(.open, at: seconds)
         passedAt = seconds
-        (sawQueue, drainStarted) = (false, false)
+        (sawQueue, drainStarted, isForPartner) = (false, false, false)
     }
 
-    private mutating func pause(at seconds: Double) {
+    private mutating func pause(at seconds: Double, forPartner: Bool = false) {
+        isForPartner = forPartner
         if passedAt != nil {
             (passedAt, backoff) = (nil, min(backoff * 2, Self.maxBackoffSeconds))
         }
