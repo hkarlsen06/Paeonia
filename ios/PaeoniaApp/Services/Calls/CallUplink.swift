@@ -9,7 +9,8 @@ import Foundation
 /// estimate grows only with what the phone sends. A call with no video to send leans its voice alone. While the
 /// partner's upload is weak, the loss the partner reports stops the video too, because that phone's download is
 /// often weak as well. `scripts/call-media-probe --weak-uplink` checks it on a 40 kbps upload, and
-/// `--weak-coverage` with the download held too.
+/// `--weak-coverage` with the download held too. Whose network a pause is for goes by where a queue stands
+/// (`isPartners`), and without one by what the partner says of its upload.
 nonisolated struct CallUplink: Sendable {
     nonisolated enum Phase: Equatable, Sendable {
         case open
@@ -76,8 +77,11 @@ nonisolated struct CallUplink: Sendable {
     private var sawQueue = false
     /// The newest trial began as the queue drained, not on the backoff (`stepPausedVideo`).
     private var drainStarted = false
-    /// The connection's least round trip yet.
+    /// The connection's least round trip yet, and the relay's.
     private var leastRoundTrip: Double?
+    private var leastRelayRoundTrip: Double?
+    /// This phone's newest round trip to the call's relay.
+    private var relayRoundTrip: Double?
     /// When the phase began, by the samples' clock.
     private var since = 0.0
     private var backoff = Self.firstBackoffSeconds
@@ -87,8 +91,8 @@ nonisolated struct CallUplink: Sendable {
     private var last: CallStatsSample?
     /// The sample before the newest trial's main video first sent, which its loss is measured from.
     private var trialFrom: CallStatsSample?
-    /// The video paused while the partner's upload was weak, so not for this phone's own upload as far as it can tell,
-    /// until a trial passes or one this phone's own estimate judged fails.
+    /// The video paused for the partner's network (`isPartners`), until a trial passes, or one fails once the partner's
+    /// upload is fine.
     private(set) var isForPartner = false
 
     /// The upload has not yet proved it carries everything again, so the call does not lift the estimate.
@@ -120,16 +124,21 @@ nonisolated struct CallUplink: Sendable {
 
     /// Adds this phone's newest sample. `sendsVideo` says whether a camera or the screen has video to send, because
     /// with sound alone the estimate tells nothing of video. `main` is the video a trial sends. `partnerUploadIsWeak`
-    /// is what the partner's phone last said of its upload (`CallSignal.Message.upload`). Returns true when `phase`
-    /// or `sendsVideo` changed.
+    /// is what the partner's phone last said of its upload (`CallSignal.Message.upload`). `relayRoundTrip` is this
+    /// phone's round trip to the call's relay, nil while it has none. Returns true when `phase` or `sendsVideo` changed.
     mutating func add(
-        _ sample: CallStatsSample, sendsVideo: Bool, main: CallVideoRole, partnerUploadIsWeak: Bool
+        _ sample: CallStatsSample, sendsVideo: Bool, main: CallVideoRole, partnerUploadIsWeak: Bool,
+        relayRoundTrip: Double? = nil
     ) -> Bool {
         let before = (phase, self.sendsVideo)
         defer { last = sample }
         // A round trip of 0 is one WebRTC has not measured yet.
         if let roundTrip = sample.roundTripSeconds, roundTrip > 0 {
             leastRoundTrip = min(leastRoundTrip ?? roundTrip, roundTrip)
+        }
+        self.relayRoundTrip = relayRoundTrip
+        if let relayRoundTrip {
+            leastRelayRoundTrip = min(leastRelayRoundTrip ?? relayRoundTrip, relayRoundTrip)
         }
         if let passedAt, sample.seconds - passedAt >= Self.steadySeconds {
             (self.passedAt, backoff) = (nil, Self.firstBackoffSeconds)
@@ -173,8 +182,9 @@ nonisolated struct CallUplink: Sendable {
             let isLostAtPartner = partnerUploadIsWeak
                 && (lossAtPartner(sentFrom: last, to: sample, lostBy: sample) ?? 0) >= Self.partnerLossShare
             streak = isOwnShort || isLostAtPartner ? streak + 1 : 0
-            // While the partner's upload is weak, no pause can tell whose network is at fault.
-            if streak >= Self.pauseAfterSamples { pause(at: sample.seconds, forPartner: partnerUploadIsWeak) }
+            if streak >= Self.pauseAfterSamples {
+                pause(at: sample.seconds, forPartner: isPartners(sample, partnerUploadIsWeak: partnerUploadIsWeak))
+            }
         case .paused:
             stepPausedVideo(sample)
         // A sample in which the main video sent nothing, such as while its camera starts, the new offer travels or a
@@ -188,8 +198,8 @@ nonisolated struct CallUplink: Sendable {
             streak += 1
             guard streak >= Self.trialSamples else { return }
             // While the partner's upload is weak, the trial's loss judges it whatever the estimate reads. Its reports
-            // lag what it sends, so what was sent counts up to the previous sample. Once the partner's upload is fine,
-            // a trial judged by this phone's own estimate that fails says its own upload is weak.
+            // lag what it sends, so what was sent counts up to the previous sample. A trial sends too little to stand a
+            // queue that says whose network it is, so once the partner's upload is fine, a failed one is this phone's.
             isForPartner = isForPartner && partnerUploadIsWeak
             let loss = partnerUploadIsWeak ? lossAtPartner(sentFrom: trialFrom, to: last, lostBy: sample) : nil
             if let loss, loss >= Self.partnerLossShare {
@@ -287,9 +297,24 @@ nonisolated struct CallUplink: Sendable {
     }
 
     private func isQueued(_ sample: CallStatsSample) -> Bool {
-        guard let roundTrip = sample.roundTripSeconds else { return false }
-        let distance = min(leastRoundTrip ?? 0, Self.longestDistanceSeconds)
-        return roundTrip - distance >= Self.queuedRoundTripSeconds
+        Self.isQueued(sample.roundTripSeconds, least: leastRoundTrip)
+    }
+
+    /// Whether the video pauses for the partner's network. The call's round trip alone can't tell
+    /// whose network holds a queue: with one phone's upload and download held by Network Link Conditioner, the other
+    /// phone's video paused first, and its phone said its own upload was weak. The round trip to the relay crosses only
+    /// this phone's network, so a queue on it is this phone's, and a queue on the call's but not on it the partner's.
+    /// Without a queue, as when WebRTC's estimate kept up with an upload that slowly fell, a pause while the partner's
+    /// upload is weak is the partner's.
+    private func isPartners(_ sample: CallStatsSample, partnerUploadIsWeak: Bool) -> Bool {
+        if Self.isQueued(relayRoundTrip, least: leastRelayRoundTrip) { return false }
+        return relayRoundTrip != nil && isQueued(sample) || partnerUploadIsWeak
+    }
+
+    private static func isQueued(_ roundTrip: Double?, least: Double?) -> Bool {
+        guard let roundTrip else { return false }
+        let distance = min(least ?? 0, longestDistanceSeconds)
+        return roundTrip - distance >= queuedRoundTripSeconds
     }
 
     private mutating func pass(at seconds: Double) {

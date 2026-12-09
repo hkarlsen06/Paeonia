@@ -84,6 +84,7 @@ final class CallMediaSession {
 
     let role: Role
     private let relay: CallRelay
+    var relayRoundTrip: Double? { relay.roundTripSeconds }
     private let servers: CallIceServers
     private(set) var peerConnection: LKRTCPeerConnection
     private let observer: PeerConnectionObserver

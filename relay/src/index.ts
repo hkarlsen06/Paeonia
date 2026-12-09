@@ -104,7 +104,8 @@ export default {
 export class CanvasRoom extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    // Every room answers, since only presence sockets ping. The answer's time is a sign of life (`checkLiveness`).
+    // Every room answers: presence sockets ping as a sign of life (`checkLiveness`), and a call's sockets to time
+    // their round trip.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(PING, PONG));
   }
 

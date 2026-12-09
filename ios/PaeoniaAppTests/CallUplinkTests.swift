@@ -23,6 +23,8 @@ struct CallUplinkTests {
         /// The voice's packets in a sample, none of which the partner loses.
         var audioPacketsPerSample = 0
         var audioPackets = 0
+        /// This phone's round trip to the call's relay.
+        var relayRoundTrip: Double?
 
         var plan: CallSendPlan {
             uplink.plan(main: .camera(.first))
@@ -51,7 +53,8 @@ struct CallUplinkTests {
             sample.audio.packetsSent = audioPackets
             sample.packetsLostAtPartner = lost
             _ = uplink.add(
-                sample, sendsVideo: sendsVideo, main: .camera(.first), partnerUploadIsWeak: partnerUploadIsWeak)
+                sample, sendsVideo: sendsVideo, main: .camera(.first), partnerUploadIsWeak: partnerUploadIsWeak,
+                relayRoundTrip: relayRoundTrip)
         }
 
         mutating func add(estimate: Double?, roundTrip: Double? = nil, times: Int) {
@@ -217,6 +220,60 @@ struct CallUplinkTests {
         feed.partnerUploadIsWeak = false
         feed.lossShare = 0
         feed.add(estimate: nil, times: 10 + CallUplink.trialSamples)
+        #expect(feed.plan == Self.paused)
+        #expect(!feed.uplink.isForPartner && feed.uplink.isUploadWeak)
+    }
+
+    /// A weak download on the partner's phone queues this phone's video and its feedback alike, but not its round trip
+    /// to the relay.
+    @Test func aPauseWithAQueueOnTheCallButNotTheRelayIsThePartnersWhileItsUploadIsWeak() {
+        var feed = Feed(relayRoundTrip: 0.05)
+        feed.add(estimate: 2_000_000, roundTrip: 0.05)
+        feed.add(estimate: nil, roundTrip: 1, times: CallUplink.pauseAfterSamples)
+        #expect(feed.plan == Self.paused)
+        #expect(feed.uplink.isForPartner && !feed.uplink.isUploadWeak)
+        (feed.partnerUploadIsWeak, feed.lossShare) = (true, 0.2)
+        feed.add(estimate: 40_000, times: 5 + CallUplink.trialSamples)
+        #expect(feed.plan == Self.paused, "the trial failed")
+        #expect(feed.uplink.isForPartner && !feed.uplink.isUploadWeak)
+    }
+
+    /// WebRTC's estimate can keep up with an upload that falls slowly, so no queue stands anywhere.
+    @Test func aPauseWithoutAQueueGoesByWhatThePartnerSays() {
+        var feed = Feed(relayRoundTrip: 0.05)
+        feed.weaken()
+        #expect(feed.plan == Self.paused)
+        #expect(!feed.uplink.isForPartner && feed.uplink.isUploadWeak)
+    }
+
+    @Test func aPauseWhileTheRelayWaitsIsThisPhonesOwnWhateverThePartnerSays() {
+        var feed = Feed(partnerUploadIsWeak: true, lossShare: 0.2, relayRoundTrip: 0.05)
+        feed.add(estimate: 2_000_000)
+        feed.relayRoundTrip = 1.2
+        feed.add(estimate: nil, times: CallUplink.pauseAfterSamples)
+        #expect(feed.plan == Self.paused)
+        #expect(!feed.uplink.isForPartner && feed.uplink.isUploadWeak)
+    }
+
+    @Test func aPauseForThisPhonesOwnNetworkStaysItsOwnThroughTrialsThatFail() {
+        var feed = Feed(relayRoundTrip: 0.05)
+        feed.add(estimate: 2_000_000, roundTrip: 0.05)
+        feed.relayRoundTrip = 1.2
+        feed.add(estimate: nil, roundTrip: 1, times: CallUplink.pauseAfterSamples)
+        #expect(feed.uplink.isUploadWeak)
+        (feed.relayRoundTrip, feed.partnerUploadIsWeak, feed.lossShare) = (0.05, true, 0.2)
+        feed.add(estimate: nil, roundTrip: 1, times: 5 + CallUplink.trialSamples)
+        #expect(feed.plan == Self.paused, "the trial failed")
+        #expect(feed.uplink.isUploadWeak)
+    }
+
+    /// A trial sends too little to stand a queue on the relay's round trip.
+    @Test func aFailedTrialIsThisPhonesOwnOnceThePartnersUploadIsFine() {
+        var feed = Feed(relayRoundTrip: 0.05)
+        feed.add(estimate: 2_000_000, roundTrip: 0.05)
+        feed.add(estimate: nil, roundTrip: 1, times: CallUplink.pauseAfterSamples)
+        #expect(feed.uplink.isForPartner)
+        feed.add(estimate: 40_000, roundTrip: 1, times: 5 + CallUplink.trialSamples)
         #expect(feed.plan == Self.paused)
         #expect(!feed.uplink.isForPartner && feed.uplink.isUploadWeak)
     }

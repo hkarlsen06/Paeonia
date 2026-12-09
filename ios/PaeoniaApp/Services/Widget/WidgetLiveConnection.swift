@@ -30,18 +30,22 @@ class WidgetLiveConnection {
         /// waking. The room closes a socket that stops pinging, and this side drops one that hears
         /// nothing for 10 seconds, so both phones learn of a lost connection within seconds.
         case presence
+        /// The text `ping` about as often as the call's stats, so `roundTrip` stays fresh. The call keeps its socket
+        /// while a ping waits, because a weak network holds the pong behind the call's video.
+        case call
 
         var interval: Duration {
             switch self {
             case .standard: .seconds(25)
             case .presence: .seconds(4)
+            case .call: .seconds(2)
             }
         }
 
         /// How long the socket may go without hearing anything before this side drops it.
         var silenceLimit: Duration? {
             switch self {
-            case .standard: nil
+            case .standard, .call: nil
             case .presence: .seconds(10)
             }
         }
@@ -69,6 +73,12 @@ class WidgetLiveConnection {
     private let keepAlive: KeepAlive
     /// When the socket last heard anything, for `KeepAlive.silenceLimit`.
     private var lastHeard = ContinuousClock.now
+    /// When each text `ping` this socket has not heard answered yet went out, oldest first. The relay answers them in
+    /// order.
+    private var pingsOut: [ContinuousClock.Instant] = []
+    /// The newest answer's round trip, kept across sockets, because a call's socket connects again when its connection
+    /// does: between the phones the answering one had none from 5 s after the answer, just as its video paused.
+    private var lastPingRoundTrip: Duration?
     private var runTask: Task<Void, Never>?
     private var socket: URLSessionWebSocketTask?
     private let encoder = JSONEncoder()
@@ -90,6 +100,13 @@ class WidgetLiveConnection {
         self.session = session
         self.keepAlive = keepAlive
         backoff = LiveBackoff(base: .seconds(1), cap: maxBackoff)
+    }
+
+    /// How long a text `ping` takes to the relay and back: the newest answer's, or longer while an older ping waits.
+    /// Nil until a socket had an answer.
+    var roundTrip: Duration? {
+        guard let lastPingRoundTrip else { return nil }
+        return max(lastPingRoundTrip, pingsOut.first.map { ContinuousClock.now - $0 } ?? .zero)
     }
 
     func start() {
@@ -207,7 +224,8 @@ class WidgetLiveConnection {
                         socket.sendPing { error in
                             if error != nil { socket.cancel(with: .goingAway, reason: nil) }
                         }
-                    case .presence:
+                    case .presence, .call:
+                        self?.pingsOut.append(.now)
                         socket.send(.string("ping")) { error in
                             if error != nil { socket.cancel(with: .goingAway, reason: nil) }
                         }
@@ -221,6 +239,8 @@ class WidgetLiveConnection {
                 attempt = 0
             }
             pinger.cancel()
+            // A closed socket's pings go unanswered, which would read as a growing round trip.
+            pingsOut = []
             socket.cancel(with: .goingAway, reason: nil)
             guard !Task.isCancelled else {
                 return
@@ -251,6 +271,9 @@ class WidgetLiveConnection {
                 break
             }
             lastHeard = .now
+            if case .string("pong") = message, !pingsOut.isEmpty {
+                lastPingRoundTrip = .now - pingsOut.removeFirst()
+            }
             guard case let .string(text) = message, text != "pong" else {
                 continue
             }

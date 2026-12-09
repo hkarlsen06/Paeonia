@@ -8,12 +8,17 @@ extension CallMediaSession {
     /// A camera iOS interrupted sends nothing, so it is no video to judge the upload by.
     func checkUplink(_ sample: CallStatsSample) {
         let sendsVideo = (cameraPlan.mode != nil && !cameras.isInterrupted) || screen.isSharing
-        if uplink.add(sample, sendsVideo: sendsVideo, main: mainVideo, partnerUploadIsWeak: partnerUploadIsWeak) {
+        let toRelay = relayRoundTrip
+        if uplink.add(
+            sample, sendsVideo: sendsVideo, main: mainVideo, partnerUploadIsWeak: partnerUploadIsWeak,
+            relayRoundTrip: toRelay
+        ) {
             let estimate = sample.availableOutgoingBitsPerSecond.map { "\(Int($0 / 1_000)) kbps" } ?? "none"
-            let roundTrip = sample.roundTripSeconds.map { "\(Int($0 * 1_000)) ms" } ?? "none"
+            let ms = { (seconds: Double?) in seconds.map { "\(Int($0 * 1_000)) ms" } ?? "none" }
             CallStatsLog.note("""
-                upload \(uplink.phase) with \(sendsVideo ? "video" : "voice alone"), estimate \(estimate), \
-                round trip \(roundTrip)
+                upload \(uplink.phase)\(uplink.isForPartner ? " for the partner" : "") with \
+                \(sendsVideo ? "video" : "voice alone"), estimate \(estimate), round trip \(ms(sample.roundTripSeconds)), \
+                to the relay \(ms(toRelay))
                 """)
         }
         // The main video can change during a trial, such as when a share ends.

@@ -420,7 +420,8 @@ final class CallRelay {
         connection = WidgetLiveConnection(
             coupleID: callID,
             ticketProvider: { callID in try await backend.liveTicket(callID: callID) },
-            maxBackoff: Self.maxBackoff
+            maxBackoff: Self.maxBackoff,
+            keepAlive: .call
         )
         connection.onMessage = { [weak self] message in
             self?.receivePresence(message)
@@ -435,6 +436,11 @@ final class CallRelay {
 
     var isPartnerPresent: Bool {
         partnerSockets > 0
+    }
+
+    /// This phone's round trip to the relay (`WidgetLiveConnection.roundTrip`).
+    var roundTripSeconds: Double? {
+        connection.roundTrip.map { Double($0.components.seconds) + Double($0.components.attoseconds) / 1e18 }
     }
 
     func start() {
