@@ -6,7 +6,16 @@ There is one plum-led theme. Do not design separate light and dark appearances u
 
 ## Tokens and cards
 
-Use the semantic colors in `ios/PaeoniaShared/PaeoniaPalette.swift` and the shared spacing, radii, typography, motion, haptics, buttons and cards in `Shared/DesignSystem/`. A one-off spacing value needs a reason and a named local constant.
+Use the semantic colors in `Shared/DesignSystem/PaeoniaColors.swift` and the shared spacing, radii, typography, motion, haptics, buttons and cards in `Shared/DesignSystem/`. A one-off spacing value needs a reason and a named local constant.
+
+Each color has one job:
+
+- The accent marks only what a person can tap, and a card that waits for them. Decoration uses `paeoniaOrnament`, a finished step `paeoniaSuccess`, the person's own avatar, marks and pieces `paeoniaMe`, and the partner's `paeoniaPartner`.
+- Error colors are for errors. Ending a call, declining and deleting use `paeoniaDestructive`, and recording uses `paeoniaRecording`. An error state also says what went wrong in words or with an icon.
+- Inks are drawing pens. An illustration paints with `PaeoniaPalette` hues, so it keeps its look when a role changes.
+- A lighter version of a color is a `PaeoniaShade` step (`.paeoniaShade(.subtle)`), never a new opacity. Shadows use `paeoniaShadow`, not black.
+
+`scripts/check-repo-rules.mjs` enforces the last two points.
 
 Use a card only when the frame means something, such as a distinct repeated item, a modal or a tool. Do not wrap ordinary screen content in cards. Feature cards compose `PaeoniaCard`. A screen that explains something before it asks, such as a permission or a consent, uses `PaeoniaPointsCard`. `LocationSharingPrimerView` is the reference.
 

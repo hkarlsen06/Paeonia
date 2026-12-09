@@ -314,6 +314,9 @@ const isPbxproj = (path) => path.endsWith("/project.pbxproj");
 const isJsTest = (path) => /^(backend|relay|marketing)\/.*\.(test|spec)\.[cm]?[jt]s$/.test(path);
 const isDeveloperScenario = (path) => /^ios\/PaeoniaApp\/App\/DeveloperScenarios\/.*\.swift$/.test(path);
 const lib = (name) => `backend/convex/lib/${name}`;
+const PALETTE_FILE = "ios/PaeoniaShared/PaeoniaPalette.swift";
+const COLORS_FILE = "ios/PaeoniaApp/Shared/DesignSystem/PaeoniaColors.swift";
+const isAppColorCode = (path) => /^ios\/(PaeoniaApp|PaeoniaWidget|PaeoniaShared|PaeoniaNotificationService)\/.*\.swift$/.test(path);
 
 // Each rule bans `line` in the tracked files `files` selects, except in `allow` (a path, or a directory ending in "/").
 // `code` ignores comment lines.
@@ -452,6 +455,32 @@ const LINE_RULES = [
     line: /\battach\(to:|\blocalDrawingDidChange\b/,
     code: true,
     message: "attaches the canvas to WidgetLiveDrawing. The relay's stroke messages would carry the hidden part, so stream the strip messages (docs/games/exquisite-corpse.md).",
+  },
+  {
+    files: isAppColorCode,
+    allow: [PALETTE_FILE, COLORS_FILE],
+    line: /\b(?:paeonia[A-Z]\w*|PaeoniaPalette\.\w+)\.(?:opacity|withAlphaComponent)\((?:[^()\n]|\([^()\n]*\))*?(?<![\w.])0?\.\d|\.paeoniaShade\(\.\w+\)\)*\.opacity\(\s*0?\.\d+\s*\)/,
+    code: true,
+    message:
+      "dims a color with a literal opacity, which invents a shade. Pick a step of its scale with .paeoniaShade(_:) (PaeoniaShade in ios/PaeoniaShared/PaeoniaPalette.swift), or a role such as .paeoniaAccentWell. An animated amount multiplies a step: .paeoniaShade(.medium).opacity(progress).",
+  },
+  {
+    files: isAppColorCode,
+    line: /[Ss]hadow[^\n]*\.black\b|\.shadow\(\s*color:\s*(?:Color|UIColor)?\.black\b/,
+    code: true,
+    message: "casts a black shadow. Shadows pick up the plum around them, so use .paeoniaShadow with a .paeoniaShade(_:) step, or the glow of the tint the shadow belongs to.",
+  },
+  {
+    files: isAppColorCode,
+    allow: [
+      COLORS_FILE,
+      "ios/PaeoniaApp/Features/WidgetDrawing/",
+      "ios/PaeoniaApp/Features/Games/ExquisiteCorpse/Screen/Components/ExquisiteCorpsePreviewDrawings.swift",
+      "ios/PaeoniaApp/App/DeveloperScenarios/",
+    ],
+    line: /\.paeoniaInk(?:Petal|Pink|Green|Gold|Blue|Lavender)\b/,
+    code: true,
+    message: "uses a drawing ink outside drawing. Inks are pen colors. Use the role the color plays (.paeoniaCelebration, .paeoniaPartnerWaiting), or a PaeoniaPalette hue in an illustration.",
   },
 ];
 
@@ -598,6 +627,16 @@ if (identifiers.size) {
   for (const [token, places] of identifiers) {
     if (!used.has(token)) for (const place of places) fail(`${place} names \`${token}\`, which no code uses. Rename it to the current symbol or drop it.`);
   }
+}
+
+// The launch screen and the widget can't read Swift, so their asset catalogs copy the plum background.
+const plumHex = read(PALETTE_FILE).match(/static let plum = Color\(paeoniaHex: 0x([0-9A-F_]+)\)/)?.[1]?.replaceAll("_", "");
+const plumCopies = ["ios/PaeoniaApp/Resources/Assets.xcassets/LaunchBackground.colorset/Contents.json", "ios/PaeoniaWidget/Assets.xcassets/WidgetBackground.colorset/Contents.json"];
+load(plumCopies);
+if (!plumHex) fail(`${PALETTE_FILE}: could not find \`static let plum = Color(paeoniaHex: 0x…)\`.`);
+for (const path of plumHex ? plumCopies : []) {
+  const copies = JSON.parse(read(path)).colors.map(({ color: { components: c } }) => [c.red, c.green, c.blue].map((part) => part.replace(/^0x/i, "").toUpperCase()).join(""));
+  if (copies.some((hex) => hex !== plumHex)) fail(`${path} is #${copies.join(", #")}, but PaeoniaPalette.plum is #${plumHex}. Set the color set to the plum in ${PALETTE_FILE}.`);
 }
 
 const docMentions = spawnSync(
