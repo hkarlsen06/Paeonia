@@ -9,6 +9,9 @@
 #   scripts/call-media-probe --defaults  shows WebRTC's own choices, where each tuned check fails
 #   scripts/call-media-probe --weak-uplink        only holds the caller's upload to 40 kbps a while (dummynet, sudo -n)
 #   scripts/call-media-probe --weak-uplink-voice  the same link with voice alone
+#   scripts/call-media-probe --weak-answerer      holds the answerer's upload instead
+#   scripts/call-media-probe --free-uplink        holds it only to 1 Mbps, where no phone may pause or lean
+#   scripts/call-media-probe --free-uplink-voice  the same with voice alone
 #
 # It needs the macOS slice of the LiveKitWebRTC package that some Xcode build of Paeonia has
 # downloaded at the version Package.resolved pins.

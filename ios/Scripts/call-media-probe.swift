@@ -4,8 +4,10 @@
 // Run it through scripts/call-media-probe, which finds the pinned LiveKitWebRTC build.
 // `--defaults` skips CallCodecs to show WebRTC's own choices. The checks of CallCodecs
 // choices then have to fail, which shows the probe tells the two apart (see `Check.Kind`).
-// `--weak-uplink` runs only a call whose caller's upload dummynet holds to 40 kbps for a while, and
-// `--weak-uplink-voice` the same link with voice alone.
+// `--weak-uplink` runs only a call whose caller's upload dummynet holds to 40 kbps for a while, with
+// the app's CallUplink and send plan on both phones. `--weak-uplink-voice` holds the same link with
+// voice alone, `--weak-answerer` holds the answerer's upload instead, and `--free-uplink` and
+// `--free-uplink-voice` hold it only to 1 Mbps, where neither phone may pause or lean.
 
 import CoreMedia
 import CoreVideo
@@ -26,9 +28,8 @@ enum CallMediaProbe {
         let microphone = FakeMicrophone()
         let encoders = CallVideoEncoderFactory()
         let factory = makeFactory(tuned: tuned, encoders: encoders, microphone: microphone)
-        for (flag, voiceOnly) in [("--weak-uplink", false), ("--weak-uplink-voice", true)]
-        where CommandLine.arguments.contains(flag) {
-            exit(report(await weakUplink(factory: factory, tuned: tuned, voiceOnly: voiceOnly), tuned: tuned) ? 0 : 1)
+        for call in uplinkCalls where CommandLine.arguments.contains(call.flag) {
+            exit(report(await weakUplink(call, factory: factory, tuned: tuned), tuned: tuned) ? 0 : 1)
         }
         let caller = Peer(name: "caller", factory: factory, tuned: tuned)
         let partner = Peer(name: "partner", factory: factory, tuned: tuned)
@@ -770,7 +771,8 @@ extension CallMediaProbe {
 /// WebRTC's estimate and the encoders' targets fell with it, yet each camera lane kept sending 1.5 to
 /// 2.4 Mbps, nearly all of it resent, and the partner heard almost none of the caller's voice.
 /// `--weak-uplink` runs only this call: dummynet holds the caller's upload to `weakUplink` for a
-/// while, then lets it go. `--weak-uplink-voice` runs it with no video, and without the recovery.
+/// while, then lets it go. Each phone follows its own `CallUplink` and sends by its `CallSendPlan`, and
+/// the caller offers again on the same path whenever a plan changes, as `CallMediaSession` does.
 extension CallMediaProbe {
     /// Matches call 9cb9912e (2026-12-08): an iPhone held by Network Link Conditioner to "100 kbps up"
     /// carried 30 to 45 kbps of the call, and its round trip stayed at 1.0 to 2.3 s.
@@ -782,14 +784,34 @@ extension CallMediaProbe {
     static let weakUplinkSettle = 10.0
     /// The longest `CallUplink` waits between trials, and a few seconds for a trial to pass.
     static let weakUplinkReturn = 35.0
+    /// How long a trial's queue takes to drain after it, which the checks count with the trial.
+    static let trialDrain = 8.0
+
+    /// One call of the weak-upload runs, by its flag.
+    struct UplinkCall {
+        let flag: String
+        var voiceOnly = false
+        /// The answering phone's upload is the held one, so it asks the caller for each offer.
+        var weakAnswerer = false
+        var bitsPerSecond = weakUplink
+        var queue = weakUplinkQueue
+
+        /// An upload that carries the call, on which neither phone may lean or pause.
+        var isFree: Bool {
+            Double(bitsPerSecond) > 4 * CallUplink.floorBitsPerSecond
+        }
+    }
+
+    static let uplinkCalls = [
+        UplinkCall(flag: "--weak-uplink"),
+        UplinkCall(flag: "--weak-uplink-voice", voiceOnly: true),
+        UplinkCall(flag: "--weak-answerer", weakAnswerer: true),
+        UplinkCall(flag: "--free-uplink", bitsPerSecond: 1_000_000, queue: "50Kbytes"),
+        UplinkCall(flag: "--free-uplink-voice", voiceOnly: true, bitsPerSecond: 1_000_000, queue: "50Kbytes"),
+    ]
 
     enum UplinkPhase: String, CaseIterable {
         case before, shaped, recovery
-
-        /// A call with no video has nothing to bring back after the hold.
-        static func phases(voiceOnly: Bool) -> [UplinkPhase] {
-            voiceOnly ? [.before, .shaped] : allCases
-        }
 
         var seconds: Double {
             switch self {
@@ -800,169 +822,333 @@ extension CallMediaProbe {
         }
     }
 
-    /// What the weak-upload call recorded, and which ports dummynet held.
-    struct UplinkRun {
-        var intervals: [UplinkInterval] = []
-        var voiceOnly = false
-        var held: Set<Int> = []
-        var path: Int?
-        /// The paths the caller moved to that the pipe did not hold, nil for one that was not UDP.
-        var escapes: Set<Int?> = []
-        var pipe = ""
+    /// One phone of the call, its upload as it judges it, and the plan it sends by.
+    struct UplinkSide {
+        let peer: Peer
+        /// Its main camera's own limits, nil with voice alone.
+        let mainLimits: CallVideoLimits?
+        var uplink = CallUplink()
+        var plan = CallSendPlan.full
+        var leftFull = false
     }
 
-    static func weakUplink(factory: LKRTCPeerConnectionFactory, tuned: Bool, voiceOnly: Bool) async -> [Check] {
-        say((voiceOnly ? "Starting a voice-only call: " : "Starting a call whose caller sends both cameras and whose partner sends one: ")
+    /// Both phones as the call runs, fed their samples every 2 s, as in the app.
+    struct UplinkPhones {
+        var weak: UplinkSide
+        var strong: UplinkSide
+        let weakAnswerer: Bool
+        let sendsVideo: Bool
+        /// The held phone's newest change of plan that the checks judge apart, by the call's clock.
+        var change: (at: Double, window: UplinkWindow)?
+        var offers = 0
+
+        func window(at elapsed: Double) -> UplinkWindow? {
+            if weak.uplink.phase == .trying { return .trial }
+            guard let change, elapsed <= change.at + trialDrain else { return nil }
+            return change.window
+        }
+
+        /// Feeds each phone its sample, and has the caller offer again when either plan changed.
+        mutating func follow(
+            _ samples: (weak: CallStatsSample, strong: CallStatsSample), at elapsed: Double, label: String,
+            factory: LKRTCPeerConnectionFactory
+        ) async {
+            let before = weak.uplink.phase
+            let weakChanged = CallMediaProbe.follow(&weak, samples.weak, sendsVideo: sendsVideo, at: label)
+            let strongChanged = CallMediaProbe.follow(&strong, samples.strong, sendsVideo: sendsVideo, at: label)
+            switch (before, weak.uplink.phase) {
+            case (.trying, .trying): break
+            case (.trying, _): change = (elapsed, .trial)
+            case (.open, .paused): change = (elapsed, .pausing)
+            default: break
+            }
+            guard weakChanged || strongChanged else { return }
+            let (offerer, answerer) = weakAnswerer ? (strong, weak) : (weak, strong)
+            await CallMediaProbe.offerAgain(
+                offerer.peer, answerer.peer, withRED: !offerer.plan.isAudioLean && !answerer.plan.isAudioLean,
+                factory: factory, at: label)
+            offers += 1
+        }
+    }
+
+    /// What the weak-upload call recorded, and which ports dummynet held.
+    struct UplinkRun {
+        let call: UplinkCall
+        var intervals: [UplinkInterval] = []
+        var held: Set<Int> = []
+        var path: Int?
+        /// The paths the held phone moved to that the pipe did not hold, nil for one that was not UDP.
+        var escapes: Set<Int?> = []
+        var pipe = ""
+        var offers = 0
+        var leftFull = (weak: false, strong: false)
+    }
+
+    static func weakUplink(_ call: UplinkCall, factory: LKRTCPeerConnectionFactory, tuned: Bool) async -> [Check] {
+        let held = call.weakAnswerer ? "answering phone's" : "caller's"
+        say((call.voiceOnly ? "Starting a voice-only call: " : "Starting a call whose held phone sends both cameras "
+                + "and whose other phone sends one: ")
             + "\(Int(UplinkPhase.before.seconds)) s as it is, then \(Int(UplinkPhase.shaped.seconds)) s with the "
-            + "caller's upload held to \(weakUplink / 1_000) kbps, then \(Int(UplinkPhase.recovery.seconds)) s after.")
-        let caller = Peer(name: "weak-caller", factory: factory, tuned: tuned)
-        let partner = Peer(name: "weak-partner", factory: factory, tuned: tuned)
+            + "\(held) upload held to \(call.bitsPerSecond / 1_000) kbps, then \(Int(UplinkPhase.recovery.seconds)) "
+            + "s after.")
+        let caller = Peer(name: "caller", factory: factory, tuned: tuned)
+        let partner = Peer(name: "answerer", factory: factory, tuned: tuned)
+        let (weak, strong) = call.weakAnswerer ? (partner, caller) : (caller, partner)
         let source = factory.videoSource()
         let secondCamera = NoiseCamera(source: source, brightness: 112)
-        let secondTrack = factory.videoTrack(with: source, trackId: "camera-second")
         defer {
             secondCamera.stop()
             caller.connection.close()
             partner.connection.close()
         }
-        await connect(
-            caller, partner, factory: tuned ? factory : nil, callerCamera: !voiceOnly, partnerCamera: !voiceOnly)
-        let senders: CallByLane<LKRTCRtpSender> = CallByLane { caller.sender(of: .camera($0)) }
-        if !voiceOnly {
-            senders.second.track = secondTrack
+        await connect(caller, partner, factory: tuned ? factory : nil,
+                      callerCamera: !call.voiceOnly, partnerCamera: !call.voiceOnly)
+        if !call.voiceOnly {
+            let senders: CallByLane<LKRTCRtpSender> = CallByLane { weak.sender(of: .camera($0)) }
+            senders.second.track = factory.videoTrack(with: source, trackId: "camera-second")
             limitCameras(senders, to: bothCameras, tuned: tuned)
-            if tuned { CallCodecs.limitVideo(partner.videoSender, to: CallVideoLimits(heat: .normal, shown: .large)) }
+            if tuned { CallCodecs.limitVideo(strong.videoSender, to: CallVideoLimits(heat: .normal)) }
             secondCamera.start()
         }
-
-        var run = UplinkRun(voiceOnly: voiceOnly)
-        // Fed the caller's samples every 2 s, as in the app.
-        var uplink = CallUplink()
-        let read = { (await CallStatsSample.read(caller.connection), await CallStatsSample.read(partner.connection)) }
+        var phones = UplinkPhones(
+            weak: UplinkSide(peer: weak, mainLimits: call.voiceOnly ? nil : bothCameras.front),
+            strong: UplinkSide(peer: strong, mainLimits: call.voiceOnly ? nil : CallVideoLimits(heat: .normal)),
+            weakAnswerer: call.weakAnswerer, sendsVideo: !call.voiceOnly)
+        var run = UplinkRun(call: call)
+        let read = { (await CallStatsSample.read(weak.connection), await CallStatsSample.read(strong.connection)) }
         var last = await read()
         var tick = ContinuousClock.now
-        for phase in UplinkPhase.phases(voiceOnly: voiceOnly) {
-            await enter(phase, caller, &run)
+        var elapsed = 0.0
+        for phase in UplinkPhase.allCases {
+            await enter(phase, weak, call, &run)
             for step in 1...Int(phase.seconds / weakUplinkTick) {
                 tick += .seconds(weakUplinkTick)
                 try? await Task.sleep(until: tick, clock: .continuous)
+                elapsed += weakUplinkTick
                 let now = await read()
-                let interval = UplinkInterval(
-                    phase, at: Double(step) * weakUplinkTick, caller: (last.0, now.0), partner: (last.1, now.1))
-                say(interval.line("\(phase) \(Int(interval.at)) s"))
+                let label = "\(phase) \(step * Int(weakUplinkTick)) s"
+                var interval = UplinkInterval(
+                    phase, at: Double(step) * weakUplinkTick, weak: (last.0, now.0), strong: (last.1, now.1))
+                (interval.weakPhase, interval.window) = (phones.weak.uplink.phase, phones.window(at: elapsed))
+                say(interval.line(label))
                 run.intervals.append(interval)
                 last = now
-                if tuned, !voiceOnly { follow(&uplink, now.0, senders, at: "\(phase) \(Int(interval.at)) s") }
-                if phase == .shaped { await followPath(caller, &run) }
+                if tuned { await phones.follow(now, at: elapsed, label: label, factory: factory) }
+                if phase == .shaped { await followPath(weak, &run) }
             }
         }
+        (run.offers, run.leftFull) = (phones.offers, (phones.weak.leftFull, phones.strong.leftFull))
         return weakUplinkChecks(run)
     }
 
-    /// Feeds `sample` to `uplink` and lets each camera lane send as it says, as `CallMediaSession` does, with the
-    /// first lane's camera as the main one.
+    /// Feeds `sample` to the phone's `CallUplink` and sets its sections and audio cap to the plan, as
+    /// `CallMediaSession` does, with the first lane's camera as the main video. Returns whether the plan changed.
     static func follow(
-        _ uplink: inout CallUplink,
-        _ sample: CallStatsSample,
-        _ senders: CallByLane<LKRTCRtpSender>,
-        at label: String
-    ) {
-        guard uplink.add(sample, sendsVideo: true, main: .camera(.first)) else { return }
-        let sends = CallByLane<Bool> { [uplink] lane in uplink.sends(.camera(lane), main: .camera(.first)) }
-        for lane in CallCameraLane.allCases {
-            CallCodecs.setVideoActive(senders[lane], sends[lane])
+        _ side: inout UplinkSide, _ sample: CallStatsSample, sendsVideo: Bool, at label: String
+    ) -> Bool {
+        if side.uplink.add(sample, sendsVideo: sendsVideo, main: .camera(.first)) {
+            say("\(label): the \(side.peer.name)'s upload \(side.uplink.phase)")
         }
-        say("\(label): CallUplink \(uplink.phase), the first lane \(sends.first ? "sends" : "pauses"), "
-            + "the second lane \(sends.second ? "sends" : "pauses")")
+        let plan = side.uplink.plan(main: .camera(.first))
+        guard plan != side.plan else { return false }
+        side.plan = plan
+        side.leftFull = side.leftFull || plan != .full
+        if let sections = CallVideoSections(side.peer.connection.transceivers) {
+            CallCodecs.setDirections(sections, plan)
+        }
+        CallCodecs.capAudio(side.peer.audioSender, isLean: plan.isAudioLean)
+        if let limits = side.mainLimits {
+            CallCodecs.limitVideo(side.peer.videoSender, to: plan.videoLimit.map(limits.capped) ?? limits)
+        }
+        let videos = CallVideoRole.allCases.filter { plan.sends[$0] }.map(\.reportKey)
+        say("\(label): the \(side.peer.name) sends \(videos.isEmpty ? "no video" : videos.joined(separator: ", ")) "
+            + "and \(plan.isAudioLean ? "lean" : "full") audio")
+        return true
     }
 
-    static func enter(_ phase: UplinkPhase, _ caller: Peer, _ run: inout UplinkRun) async {
+    /// An offer that keeps the network path, as the caller sends for a new plan.
+    static func offerAgain(
+        _ caller: Peer, _ partner: Peer, withRED: Bool, factory: LKRTCPeerConnectionFactory, at label: String
+    ) async {
+        guard let audio = caller.connection.transceivers.first(where: { $0.mediaType == .audio }) else {
+            fail("the caller has no audio section")
+        }
+        CallCodecs.preferAudio(audio, factory: factory, withRED: withRED)
+        do {
+            let offer = try await CallCodecs.withOpusDTX(caller.connection.offer(for: noConstraints))
+            try await caller.connection.setLocalDescription(offer)
+            try await partner.connection.setRemoteDescription(offer)
+            let answer = try await CallCodecs.withOpusDTX(partner.connection.answer(for: noConstraints))
+            try await partner.connection.setLocalDescription(answer)
+            try await caller.connection.setRemoteDescription(answer)
+        } catch {
+            fail("offering again: \(error)")
+        }
+        say("\(label): the caller offered again on the same path, \(withRED ? "with" : "without") RED")
+    }
+
+    static func enter(_ phase: UplinkPhase, _ weak: Peer, _ call: UplinkCall, _ run: inout UplinkRun) async {
         switch phase {
         case .before:
             break
         case .shaped:
-            let ports = await udpPorts(caller.connection)
-            guard let port = ports.path else { fail("the caller has no UDP path") }
-            Dummynet.hold(udpFromPorts: ports.all, bitsPerSecond: weakUplink, queue: weakUplinkQueue)
+            let ports = await udpPorts(weak.connection)
+            guard let port = ports.path else { fail("the \(weak.name) has no UDP path") }
+            Dummynet.hold(udpFromPorts: ports.all, bitsPerSecond: call.bitsPerSecond, queue: call.queue)
             (run.held, run.path) = (ports.all, port)
-            say("Holding the caller's UDP from ports \(ports.all.sorted()) to \(weakUplink / 1_000) kbps together, "
-                + "\(weakUplinkQueue) queued at most. Its path is on port \(port).")
+            say("Holding the \(weak.name)'s UDP from ports \(ports.all.sorted()) to \(call.bitsPerSecond / 1_000) "
+                + "kbps together, \(call.queue) queued at most. Its path is on port \(port).")
         case .recovery:
             run.pipe = Dummynet.pipeStats()
             Dummynet.release()
-            say("Let the caller's upload go.")
+            say("Let the \(weak.name)'s upload go.")
         }
     }
 
-    /// Notes when ICE moves the caller's path, and whether the pipe still holds it.
-    static func followPath(_ caller: Peer, _ run: inout UplinkRun) async {
-        let port = await udpPorts(caller.connection).path
+    /// Notes when ICE moves the held phone's path, and whether the pipe still holds it.
+    static func followPath(_ weak: Peer, _ run: inout UplinkRun) async {
+        let port = await udpPorts(weak.connection).path
         guard port != run.path else { return }
         run.path = port
         let held = port.map(run.held.contains) ?? false
         if !held {
             run.escapes.insert(port)
         }
-        say("The caller's path moved to \(port.map { "UDP port \($0)" } ?? "a path that is not UDP"), "
+        say("The \(weak.name)'s path moved to \(port.map { "UDP port \($0)" } ?? "a path that is not UDP"), "
             + (held ? "which the pipe holds too." : "which the pipe does not hold."))
     }
 
+    /// What the checks judge of the run.
+    struct UplinkOutcome {
+        /// From `weakUplinkSettle` into the hold.
+        let settled: [UplinkInterval]
+        /// The held phone's audio bytes a packet, the median before the hold, while lean in it, and over the run's
+        /// last `weakUplinkSettle`.
+        let packetBefore: Double
+        let packetLean: Double
+        let packetAtEnd: Double
+        /// What a paused video resent, from its second interval.
+        let resentWhilePaused: [Double]
+        /// When after the hold the held phone sends everything again, and when its video also reaches the partner.
+        let fullAgain: Double?
+        let videoBack: Double?
+
+        init(_ intervals: [UplinkInterval]) {
+            let shaped = intervals.filter { $0.phase == .shaped }
+            settled = shaped.filter { $0.at - weakUplinkTick >= weakUplinkSettle }
+            func median(_ intervals: [UplinkInterval]) -> Double {
+                let sorted = intervals.map(\.audioBytesPerPacket).sorted()
+                return sorted.isEmpty ? 0 : sorted[sorted.count / 2]
+            }
+            packetBefore = median(intervals.filter { $0.phase == .before })
+            packetLean = median(settled.filter { $0.weakPhase == .paused })
+            packetAtEnd = median(intervals.suffix(Int(weakUplinkSettle / weakUplinkTick)))
+            resentWhilePaused = zip(shaped, shaped.dropFirst())
+                .filter { $0.weakPhase == .paused && $1.weakPhase == .paused }
+                .map { $1.lanes.first.resent + $1.lanes.second.resent }
+            let afterHold = intervals.filter { $0.phase == .recovery }
+            fullAgain = afterHold.first { $0.weakPhase == .open }?.at
+            videoBack = afterHold.first { $0.weakPhase == .open && $0.partnerVideo > CallUplink.floorBitsPerSecond
+                && $0.newVideo > CallUplink.floorBitsPerSecond }?.at
+        }
+
+        /// The share of the voice made up in each interval of `window`, or outside every window.
+        func madeUp(in window: UplinkWindow?) -> [Double] {
+            settled.filter { $0.window == window }.map { $0.concealed ?? 1 }
+        }
+
+        func summary(offers: Int) -> String {
+            func seconds(_ value: Double?) -> String { value.map { "\(Int($0)) s" } ?? "never" }
+            return "SUMMARY calm \(spread(madeUp(in: nil))); pausing \(spread(madeUp(in: .pausing))); trials "
+                + "\(spread(madeUp(in: .trial))); audio \(Int(UplinkInterval.median(settled)?.audio ?? 0) / 1_000) "
+                + "kbps; resent while paused max \(Int((resentWhilePaused.max() ?? 0) / 1_000)) kbps; full again "
+                + "\(seconds(fullAgain)) and video back \(seconds(videoBack)) after the hold; offers \(offers); "
+                + "audio packets \(Int(packetBefore)) bytes before, \(Int(packetLean)) lean, "
+                + "\(Int(packetAtEnd)) at the end"
+        }
+
+        /// The median and the worst of a share of made-up voice, over how many intervals.
+        private func spread(_ shares: [Double]) -> String {
+            let sorted = shares.sorted()
+            guard let worst = sorted.last else { return "n=0" }
+            func percent(_ share: Double) -> String { "\(Int((share * 100).rounded()))%" }
+            return "n=\(sorted.count) made-up median \(percent(sorted[sorted.count / 2])) worst \(percent(worst))"
+        }
+    }
+
     static func weakUplinkChecks(_ run: UplinkRun) -> [Check] {
-        let intervals = run.intervals
         say("The pipe as the hold ended:\n" + run.pipe)
         for phase in UplinkPhase.allCases {
-            if let median = UplinkInterval.median(intervals.filter { $0.phase == phase }) {
+            if let median = UplinkInterval.median(run.intervals.filter { $0.phase == phase }) {
                 say(median.line("\(phase) median"))
             }
         }
-        let shaped = intervals.filter { $0.phase == .shaped }
-        let settled = shaped.filter { $0.at - weakUplinkTick >= weakUplinkSettle }
-        let pipeRate = Double(weakUplink)
-        say("shaped: the caller sent \(Int(UplinkInterval.meanSent(shaped) / 1_000)) kbps of audio and video, resent "
-            + "included, into the \(weakUplink / 1_000) kbps pipe; "
-            + String(format: "%.1fx the pipe from %.0f s in", UplinkInterval.meanSent(settled) / pipeRate,
-                     weakUplinkSettle))
-        say(Self.summary(settled))
-        let holding = "with its upload held to \(weakUplink / 1_000) kbps"
-        let afterHold = intervals.filter { $0.phase == .recovery && $0.at <= weakUplinkReturn }
-        let returns = Check(
-            "once the hold lifts, the caller's video reaches the partner again: over "
-                + "\(Int(CallUplink.floorBitsPerSecond / 1_000)) kbps of it, and of new video sent, in some "
-                + "\(Int(weakUplinkTick)) s within \(Int(weakUplinkReturn)) s",
-            .always,
-            holds: afterHold.contains {
-                $0.partnerVideo > CallUplink.floorBitsPerSecond && $0.newVideo > CallUplink.floorBitsPerSecond
-            }
-        )
-        return [
-            Check("the caller's path stays on UDP ports the pipe holds", .always, holds: run.escapes.isEmpty),
+        let outcome = UplinkOutcome(run.intervals)
+        let (settled, calm) = (outcome.settled, outcome.madeUp(in: nil))
+        let pipeRate = Double(run.call.bitsPerSecond)
+        say("shaped: the held phone sent " + String(format: "%.1fx the pipe from %.0f s in",
+            UplinkInterval.meanSent(settled) / pipeRate, weakUplinkSettle))
+        say(outcome.summary(offers: run.offers))
+        let holding = "with its upload held to \(run.call.bitsPerSecond / 1_000) kbps"
+        var checks = [
+            Check("the held phone's path stays on UDP ports the pipe holds", .always, holds: run.escapes.isEmpty),
             Check(
-                "\(holding), the caller's voice reaches the partner: under 20% of it made up in every "
-                    + "\(Int(weakUplinkTick)) s from \(Int(weakUplinkSettle)) s in",
+                "the phone whose upload is free never pauses its video or leans its voice", .always,
+                holds: !run.leftFull.strong),
+        ]
+        if run.call.isFree {
+            return checks + [
+                Check("\(holding), the held phone never pauses its video or leans its voice", .always,
+                      holds: !run.leftFull.weak),
+            ]
+        }
+        checks += [
+            Check(
+                "\(holding), the held phone's lean voice sends one Opus frame a packet, under 60 bytes, and two "
+                    + "(RED), over 120, before and after",
                 .always,
-                holds: !settled.isEmpty && settled.allSatisfy { ($0.concealed ?? 1) < 0.2 }
+                holds: outcome.packetLean < 60 && min(outcome.packetBefore, outcome.packetAtEnd) > 120
             ),
             Check(
-                "\(holding), the caller sends under twice that from \(Int(weakUplinkSettle)) s in, resent video "
-                    + "included",
+                "\(holding), the held phone's voice reaches the partner: under 20% of it made up in every "
+                    + "\(Int(weakUplinkTick)) s from \(Int(weakUplinkSettle)) s in, outside a change and the "
+                    + "\(Int(trialDrain)) s after it",
+                .always,
+                holds: !calm.isEmpty && calm.allSatisfy { $0 < 0.2 }
+            ),
+            Check(
+                "\(holding), the held phone sends under twice that from \(Int(weakUplinkSettle)) s in, resent "
+                    + "video included",
                 .always,
                 holds: !settled.isEmpty && UplinkInterval.meanSent(settled) < 2 * pipeRate
             ),
-        ] + (run.voiceOnly ? [] : [returns])
-    }
-
-    /// One line of the held phase's figures from `weakUplinkSettle` in, for comparing runs.
-    static func summary(_ settled: [UplinkInterval]) -> String {
-        func median(_ values: [Double]) -> Double { values.sorted()[values.count / 2] }
-        let made = settled.compactMap(\.concealed)
-        guard !settled.isEmpty, !made.isEmpty else { return "SUMMARY no settled intervals" }
-        let resent = settled.map { $0.lanes.first.resent + $0.lanes.second.resent }
-        return String(
-            format: "SUMMARY n=%d audio_kbps=%.1f audio_pps=%.1f resent_video_kbps=%.1f partner_audio_kbps=%.1f "
-                + "made_up_median=%.0f%% made_up_worst=%.0f%% rtt_ms=%.0f",
-            settled.count, median(settled.map(\.audio)) / 1_000, median(settled.map(\.audioPackets)),
-            median(resent) / 1_000, median(settled.map(\.partnerAudio)) / 1_000, median(made) * 100,
-            (made.max() ?? 0) * 100, (median(settled.compactMap(\.roundTrip)) * 1_000))
+        ]
+        guard !run.call.voiceOnly else {
+            return checks + [
+                Check("once the hold lifts, the held phone's voice goes full again within \(Int(weakUplinkReturn)) s",
+                      .always, holds: (outcome.fullAgain ?? .infinity) <= weakUplinkReturn),
+            ]
+        }
+        let trials = outcome.madeUp(in: .trial).sorted()
+        return checks + [
+            // A trial sends video into the full queue, so the partner's phone makes up some of the voice for the
+            // trial and the `trialDrain` after it. Under half leaves most words, and the trials measured 11 to 38%.
+            Check(
+                "\(holding), the partner's phone makes up under half of the held phone's voice in the median "
+                    + "\(Int(weakUplinkTick)) s of a trial and the \(Int(trialDrain)) s after it",
+                .always,
+                holds: !trials.isEmpty && trials[trials.count / 2] < 0.5
+            ),
+            Check("\(holding), paused video resends nothing", .always,
+                  holds: !outcome.resentWhilePaused.isEmpty && outcome.resentWhilePaused.allSatisfy { $0 == 0 }),
+            Check(
+                "once the hold lifts, the held phone sends every video again and its video reaches the partner: "
+                    + "over \(Int(CallUplink.floorBitsPerSecond / 1_000)) kbps of it, and of new video sent, in some "
+                    + "\(Int(weakUplinkTick)) s within \(Int(weakUplinkReturn)) s",
+                .always,
+                holds: (outcome.videoBack ?? .infinity) <= weakUplinkReturn
+            ),
+        ]
     }
 
     /// The local UDP port of the path the connection uses, nil before it picks one or when the path is
@@ -984,6 +1170,14 @@ extension CallMediaProbe {
     }
 }
 
+/// A change of what the held phone sends, and the drain after it, which the checks judge apart from the steady
+/// weak upload.
+enum UplinkWindow {
+    /// The upload's first pause, as the held phone finds it weak and the queue it built empties.
+    case pausing
+    case trial
+}
+
 /// What the weak-upload call sent and received over one `weakUplinkTick`, in bits per second.
 struct UplinkInterval {
     struct Lane {
@@ -996,24 +1190,34 @@ struct UplinkInterval {
     /// Seconds from the phase's start to the interval's end.
     var at: Double
     var seconds: Double
-    /// The caller's.
+    /// The held phone's.
     var audio: Double
     var audioPackets: Double
     var lanes: CallByLane<Lane>
     var estimate: Double?
     var roundTrip: Double?
-    /// The partner's.
+    /// The other phone's.
     var partnerAudio: Double
-    /// The share of the caller's voice the partner's phone made up to hide what did not arrive.
+    /// The share of the held phone's voice the other phone made up to hide what did not arrive.
     var concealed: Double?
     var partnerVideo: Double
+    var partnerRoundTrip: Double?
+    var partnerEstimate: Double?
+    /// The held phone's `CallUplink` through the interval.
+    var weakPhase = CallUplink.Phase.open
+    var window: UplinkWindow?
+
+    /// RED carries two Opus frames in each packet, so its packets are twice the size at the same rate.
+    var audioBytesPerPacket: Double {
+        audioPackets > 0 ? audio / 8 / audioPackets : 0
+    }
 
     /// Video counts what it resends in what it sends.
     var sent: Double {
         audio + lanes.first.sent + lanes.second.sent
     }
 
-    /// After a weak spot the caller resends its backlog for a while, which the partner receives as video too.
+    /// After a weak spot the held phone resends its backlog for a while, which the partner receives as video too.
     var newVideo: Double {
         CallCameraLane.allCases.reduce(0) { $0 + lanes[$1].sent - lanes[$1].resent }
     }
@@ -1022,14 +1226,18 @@ struct UplinkInterval {
         func kbps(_ bits: Double?) -> String {
             bits.map { "\(Int(($0 / 1_000).rounded()))" } ?? "-"
         }
+        func milliseconds(_ seconds: Double?) -> String {
+            seconds.map { "\(Int($0 * 1_000)) ms" } ?? "-"
+        }
         let lanes = CallCameraLane.allCases.map { lane in
             "\(lane.rawValue) lane \(kbps(self.lanes[lane].sent)) (resent \(kbps(self.lanes[lane].resent)), "
                 + "target \(kbps(self.lanes[lane].target)))"
         }
         let made = concealed.map { "\(Int(($0 * 100).rounded()))%" } ?? "-"
-        return "\(label): caller sends audio \(kbps(audio)), \(lanes.joined(separator: ", ")), estimate "
-            + "\(kbps(estimate)), rtt \(roundTrip.map { "\(Int($0 * 1_000)) ms" } ?? "-"); partner gets audio "
-            + "\(kbps(partnerAudio)) with \(made) made up, video \(kbps(partnerVideo)) (kbps)"
+        return "\(label): held phone \(weakPhase)\(window.map { " (\($0))" } ?? "") sends audio \(kbps(audio)), "
+            + "\(lanes.joined(separator: ", ")), estimate \(kbps(estimate)), rtt \(milliseconds(roundTrip)); "
+            + "other phone gets audio \(kbps(partnerAudio)) with \(made) made up, video \(kbps(partnerVideo)), rtt "
+            + "\(milliseconds(partnerRoundTrip)), estimate \(kbps(partnerEstimate)) (kbps)"
     }
 
     /// Each figure's median over intervals of one phase.
@@ -1057,11 +1265,13 @@ struct UplinkInterval {
             roundTrip: median(intervals.map(\.roundTrip)),
             partnerAudio: median(intervals.map(\.partnerAudio)) ?? 0,
             concealed: median(intervals.map(\.concealed)),
-            partnerVideo: median(intervals.map(\.partnerVideo)) ?? 0
+            partnerVideo: median(intervals.map(\.partnerVideo)) ?? 0,
+            partnerRoundTrip: median(intervals.map(\.partnerRoundTrip)),
+            partnerEstimate: median(intervals.map(\.partnerEstimate))
         )
     }
 
-    /// What the caller sent on average over the intervals, weighted by their lengths.
+    /// What the held phone sent on average over the intervals, weighted by their lengths.
     static func meanSent(_ intervals: [UplinkInterval]) -> Double {
         let seconds = intervals.reduce(0) { $0 + $1.seconds }
         return seconds > 0 ? intervals.reduce(0) { $0 + $1.sent * $1.seconds } / seconds : 0
@@ -1072,18 +1282,19 @@ extension UplinkInterval {
     init(
         _ phase: CallMediaProbe.UplinkPhase,
         at: Double,
-        caller: (CallStatsSample, CallStatsSample),
-        partner: (CallStatsSample, CallStatsSample)
+        weak: (CallStatsSample, CallStatsSample),
+        strong: (CallStatsSample, CallStatsSample)
     ) {
-        let (from, to) = caller
+        let (from, to) = weak
         let seconds = max(to.seconds - from.seconds, 0.001)
-        let partnerSeconds = max(partner.1.seconds - partner.0.seconds, 0.001)
+        let partnerSeconds = max(strong.1.seconds - strong.0.seconds, 0.001)
+        // A section that stopped sending and sends again starts its counters from zero.
         func rate(_ bytes: Int, over seconds: Double) -> Double {
-            Double(bytes) * 8 / seconds
+            Double(max(bytes, 0)) * 8 / seconds
         }
         let heard = (
-            samples: partner.1.partnerAudio.samples - partner.0.partnerAudio.samples,
-            concealed: partner.1.partnerAudio.samplesConcealed - partner.0.partnerAudio.samplesConcealed
+            samples: strong.1.partnerAudio.samples - strong.0.partnerAudio.samples,
+            concealed: strong.1.partnerAudio.samplesConcealed - strong.0.partnerAudio.samplesConcealed
         )
         self.init(
             phase: phase,
@@ -1101,11 +1312,13 @@ extension UplinkInterval {
             },
             estimate: to.availableOutgoingBitsPerSecond,
             roundTrip: to.roundTripSeconds,
-            partnerAudio: rate(partner.1.audioReceived.bytesReceived - partner.0.audioReceived.bytesReceived,
+            partnerAudio: rate(strong.1.audioReceived.bytesReceived - strong.0.audioReceived.bytesReceived,
                                over: partnerSeconds),
             concealed: heard.samples > 0 ? Double(heard.concealed) / Double(heard.samples) : nil,
-            partnerVideo: rate(partner.1.videoReceived.bytesReceived - partner.0.videoReceived.bytesReceived,
-                               over: partnerSeconds)
+            partnerVideo: rate(strong.1.videoReceived.bytesReceived - strong.0.videoReceived.bytesReceived,
+                               over: partnerSeconds),
+            partnerRoundTrip: strong.1.roundTripSeconds,
+            partnerEstimate: strong.1.availableOutgoingBitsPerSecond
         )
     }
 }
