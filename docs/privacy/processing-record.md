@@ -1,6 +1,6 @@
 # Record of processing activities
 
-GDPR Art. 30(1). Version 3, 22 November 2026, adds the widget photo, the partner's battery and the weather where they are. Version 4, 25 November 2026, has the server look the weather up. Version 5, the same day, adds when the person last left the app, and problem reports sent from the app (row 16). Version 6, {{CUTOVER_DATE}}, moves the server from one.com in Leipzig to Gigahost in Sandefjord.
+GDPR Art. 30(1). Version 3, 22 November 2026, adds the widget photo, the partner's battery and the weather where they are. Version 4, 25 November 2026, has the server look the weather up. Version 5, the same day, adds when the person last left the app, and problem reports sent from the app (row 16). Version 6, 10 December 2026, moves the server from one.com in Leipzig to Gigahost in Sandefjord.
 
 - **Controller.** Hjalmar Karlsen, Storgata 61, 0182 Oslo, Norway, a private person. Email contact@paeonia.no.
 - **Data protection officer and EU representative.** None. Neither is required.
