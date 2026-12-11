@@ -52,16 +52,7 @@ struct SettingsSubscriptionHelpSection: View {
         } footer: {
             VStack(spacing: 0) {
                 PaeoniaLegalLinksView()
-                if let versionLine {
-                    versionLine
-                        .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextTertiary)
-                }
-                if let gitCommit {
-                    Text(verbatim: gitCommit)
-                        .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextTertiary)
-                }
+                SettingsVersionFooter()
             }
             .frame(maxWidth: .infinity)
             .padding(.top, PaeoniaSpacing.space16)
@@ -74,21 +65,6 @@ struct SettingsSubscriptionHelpSection: View {
             return nil
         }
         return Text(details.status.title)
-    }
-
-    private var gitCommit: String? {
-        let commit = Bundle.main.infoDictionary?["PaeoniaGitCommit"] as? String
-        return commit?.isEmpty == false ? commit : nil
-    }
-
-    private var versionLine: Text? {
-        let info = Bundle.main.infoDictionary
-        guard let version = info?["CFBundleShortVersionString"] as? String,
-              let build = info?["CFBundleVersion"] as? String
-        else {
-            return nil
-        }
-        return Text(.settingsVersion(version, build))
     }
 
     private var licencesRow: some View {

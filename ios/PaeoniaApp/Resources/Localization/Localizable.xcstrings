@@ -50588,20 +50588,74 @@
         }
       }
     },
-    "settings.version" : {
-      "comment" : "Small line under the legal links at the bottom of the You tab. The first %@ is the app version, such as 1.2. The second %@ is the build number, such as 345.",
+    "settings.version.build" : {
+      "comment" : "Second of three small lines under the legal links at the bottom of the You tab. %@ is the build number, such as 20261211.0234.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Version %@ (%@)"
+            "value" : "Build %@"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Versjon %@ (%@)"
+            "value" : "Bygg %@"
+          }
+        }
+      }
+    },
+    "settings.version.copied" : {
+      "comment" : "VoiceOver announcement after the version, build and commit are copied to the clipboard.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version info copied"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versjonsinfo er kopiert"
+          }
+        }
+      }
+    },
+    "settings.version.copy" : {
+      "comment" : "VoiceOver label for the button next to the version lines at the bottom of the You tab. It copies the version, build and commit for a support message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy version info"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopier versjonsinfo"
+          }
+        }
+      }
+    },
+    "settings.version.number" : {
+      "comment" : "First of three small lines under the legal links at the bottom of the You tab. %@ is the app version, such as 1.2.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versjon %@"
           }
         }
       }
