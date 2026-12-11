@@ -4,7 +4,7 @@
 // Environment:
 //   CONVEX_SELF_HOSTED_URL          defaults to https://api.paeonia.no
 //   CONVEX_SELF_HOSTED_ADMIN_KEY    the admin key. When unset, the helper reads
-//                                   /srv/paeonia/convex/admin-key over `ssh one-s`.
+//                                   /srv/paeonia/convex/admin-key over `ssh down-south`.
 //
 // The Convex CLI needs Node 22 or later on PATH. Never write the admin key to a
 // file in this repository.
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const BACKEND_DIR = fileURLToPath(new URL("../../backend/", import.meta.url));
 const DEFAULT_URL = "https://api.paeonia.no";
-const ADMIN_KEY_SSH_HOST = "one-s";
+const ADMIN_KEY_SSH_HOST = "down-south";
 const ADMIN_KEY_PATH = "/srv/paeonia/convex/admin-key";
 
 let cachedTarget;

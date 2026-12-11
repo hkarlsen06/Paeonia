@@ -17,7 +17,7 @@ async function isBackedUp(ctx: QueryCtx, storageId: Id<"_storage">): Promise<boo
 }
 
 /**
- * Lists stored files for the nightly backup on one-s (`/srv/backup/paeonia-backup.sh`). Its
+ * Lists stored files for the nightly backup on down-south (`/srv/backup/paeonia-backup.sh`). Its
  * export leaves files out, and this list goes into the export as `_storage/documents.jsonl`, in the
  * shape a full export writes there. `internalId` is the id in the file's `/api/storage/` URL, which
  * the script downloads a file from the first time it sees its sha256. A file that nothing holds,

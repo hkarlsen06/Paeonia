@@ -4,9 +4,9 @@ Work that does not block a release. What blocks one is in [the release checklist
 
 ## Convex runtime and capacity
 
-The hosted backend runs the pinned stable `precompiled-2026-11-21-cf39368` release with packaged jemalloc ([hosted deployment](docs/backend/operations.md)). The runtime tools are in `/srv/convex-runtime/source` on `one-s`.
+The hosted backend runs the pinned stable `precompiled-2026-11-21-cf39368` release with packaged jemalloc ([hosted deployment](docs/backend/operations.md)). The runtime tools are in `/srv/convex-runtime/source` on `down-south`.
 
-- [ ] Observe Paeonia on `one-s` for at least 48 hours of normal use, deploys and backup cycles. Record memory without file cache, RSS, swap, OOM events, CPU and request errors, and whether memory settles after bursts.
+- [ ] Observe Paeonia on `down-south` for at least 48 hours of normal use, deploys and backup cycles. Record memory without file cache, RSS, swap, OOM events, CPU and request errors, and whether memory settles after bursts.
 - [ ] Check APNs delivery through the Node action runtime on test devices: foreground, background and terminated app, badges and notification privacy settings.
 - [ ] Profile and reduce the broad reads in `badges:get_badges` and the repeated badge preparation across push targets (`backend/convex/lib/badges.ts`, `backend/convex/pushQueue.ts`). Keep exact counts, access checks and notification privacy.
 - [ ] Trace the `usage_tracking` message `Failed to find component path despite thresholds being exceeded` to the operation that emits it, and check for an upstream fix.

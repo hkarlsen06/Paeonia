@@ -1,6 +1,6 @@
 # Backend operations
 
-Read this before deploying, editing hosted data, touching `one-s`, changing environment variables or sending a breach notice. The scripts named here explain themselves in their headers.
+Read this before deploying, editing hosted data, touching `down-south`, changing environment variables or sending a breach notice. The scripts named here explain themselves in their headers.
 
 ## Local backend
 
@@ -16,13 +16,13 @@ Deploy with `scripts/deploy-backend`. When `backend/.env.local` exists, add `CON
 
 Run operator functions with `npx convex run <module>:<function> '<json args>'` and the two hosted variables. Add `--identity '{"subject":"<clerk user id>"}'` to run a public function as a user.
 
-**Hand-editing rows.** Export the table with `npx convex data <table> --format jsonLines`, and keep that file only until the edit is checked, because it holds people's data. Announce the import with `ssh one-s sudo -n /srv/backup/expect-snapshot paeonia <why>`, or the server emails a security alert. Load the edited file with `npx convex import --table <table> --replace -y <file>.jsonl`. `--replace` swaps the whole table, so the file must hold every row, and a write made after the export is lost. An internal mutation changes only the rows it names, so prefer one. `_system/frontend/patchDocumentsFields` fails on this deployment. After you delete or roll back game rows, set a new `PAEONIA_DATA_EPOCH`, or phones keep their newer copy of the old games.
+**Hand-editing rows.** Export the table with `npx convex data <table> --format jsonLines`, and keep that file only until the edit is checked, because it holds people's data. Announce the import with `ssh down-south sudo -n /srv/backup/expect-snapshot paeonia <why>`, or the server emails a security alert. Load the edited file with `npx convex import --table <table> --replace -y <file>.jsonl`. `--replace` swaps the whole table, so the file must hold every row, and a write made after the export is lost. An internal mutation changes only the rows it names, so prefer one. `_system/frontend/patchDocumentsFields` fails on this deployment. After you delete or roll back game rows, set a new `PAEONIA_DATA_EPOCH`, or phones keep their newer copy of the old games.
 
 **A new field.** Add it with `v.optional`, because rows written before the deploy lack it. To make it required, first deploy code that writes it on every insert, then fill the old rows with an internal mutation that works in pages to stay under Convex's per-mutation limits, and tighten the schema in a later deploy. Before you deploy an older schema without the field, remove its values, or the deploy fails.
 
 ### The server
 
-`one-s` is a KVM virtual server rented from Gigahost (the Value plan: 4 vCPUs, 8 GB RAM, 80 GB of NVMe that Gigahost mirrors) in its DC3 data centre in Sandefjord, Norway. Gigahost runs the hardware, and the developer runs everything from the operating system up. Convex is self-hosted on `one-s` (`ssh one-s`) in `/srv/paeonia/convex`, as a docker compose stack of the backend, Postgres and the dashboard. Use `sudo -n docker ...`, because `administrator` is not in the `docker` group. Read logs with `ssh one-s 'sudo -n docker logs --since 30m convex-backend-1'`. The admin key is in `/srv/paeonia/convex/admin-key`. Never commit or print it. Change the docker stack, Caddy or the server only when the task asks for it.
+`down-south` is a KVM virtual server rented from Gigahost (the Value plan: 4 vCPUs, 8 GB RAM, 80 GB of NVMe that Gigahost mirrors) in its DC3 data centre in Sandefjord, Norway. Its firewall unit and backup key file still carry its old name, `one-s`. Gigahost runs the hardware, and the developer runs everything from the operating system up. Convex is self-hosted on `down-south` (`ssh down-south`) in `/srv/paeonia/convex`, as a docker compose stack of the backend, Postgres and the dashboard. Use `sudo -n docker ...`, because `administrator` is not in the `docker` group. Read logs with `ssh down-south 'sudo -n docker logs --since 30m convex-backend-1'`. The admin key is in `/srv/paeonia/convex/admin-key`. Never commit or print it. Change the docker stack, Caddy or the server only when the task asks for it.
 
 Settings that look odd and must stay:
 
@@ -67,7 +67,7 @@ It also runs `/srv/backup/security-watch.py` (`--dry-run` previews), which email
 
 - A change to a watched file (`/srv/backup/security-watch.conf`: `authorized_keys`, sudoers, sshd config, the stacks' `.env` files, admin keys, the backup key, mail settings, rclone config, Caddy's token) sends an alert. Say so in your summary when a task changes one.
 - A new listening port on a public or wildcard address sends an alert. Bind test servers to `127.0.0.1`.
-- An unannounced snapshot export or import sends an alert. Before any `convex export` or `convex import` against `api.paeonia.no`, run `ssh one-s sudo -n /srv/backup/expect-snapshot paeonia <why>`, with a few plain words and no quotes or brackets. It covers 30 minutes.
+- An unannounced snapshot export or import sends an alert. Before any `convex export` or `convex import` against `api.paeonia.no`, run `ssh down-south sudo -n /srv/backup/expect-snapshot paeonia <why>`, with a few plain words and no quotes or brackets. It covers 30 minutes.
 
 The firewall (`/etc/one-s-guard.nft`) lets only Cloudflare reach ports 80 and 443. SSH and the T3 server are on the tailnet only. `sudo systemctl stop one-s-guard` opens everything.
 
@@ -78,7 +78,7 @@ The firewall (`/etc/one-s-guard.nft`) lets only Cloudflare reach ports 80 and 44
 - `https://convex.paeonia.no`: the dashboard, tailnet only.
 - `wss://relay.paeonia.no/canvas` and `https://relay.paeonia.no/map`: the drawing relay and the map proxy, one Cloudflare Worker (`relay/`).
 
-The relay also decides whether the app opens, because it runs apart from one-s. `scripts/app-status` sets a minimum build and a maintenance screen in the Worker secret `APP_STATUS`, which a deploy leaves alone.
+The relay also decides whether the app opens, because it runs apart from down-south. `scripts/app-status` sets a minimum build and a maintenance screen in the Worker secret `APP_STATUS`, which a deploy leaves alone.
 
 ### PostHog
 

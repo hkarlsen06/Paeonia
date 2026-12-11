@@ -213,7 +213,7 @@ def fixed_id(couple_id: str, name: str) -> str:
 
 def hosted_env_get(name: str) -> str:
     admin_key = os.environ.get("CONVEX_SELF_HOSTED_ADMIN_KEY") or subprocess.check_output(
-        ["ssh", "one-s", "cat", "/srv/paeonia/convex/admin-key"], text=True).strip()
+        ["ssh", "down-south", "cat", "/srv/paeonia/convex/admin-key"], text=True).strip()
     env = {**os.environ, "CONVEX_DEPLOYMENT": "", "CONVEX_SELF_HOSTED_URL": HOSTED_URL,
            "CONVEX_SELF_HOSTED_ADMIN_KEY": admin_key, "PATH": f"{NODE_PATH}:{os.environ['PATH']}"}
     return subprocess.check_output(["npx", "convex", "env", "get", name], cwd=ROOT / "backend", env=env, text=True).strip()

@@ -52,7 +52,7 @@
 #
 # Without --hosted it reads this worktree's local backend (scripts/local-backend),
 # which the CLI reaches through backend/.env.local. --hosted reads api.paeonia.no
-# with the admin key (CONVEX_SELF_HOSTED_ADMIN_KEY, or read from one-s over ssh).
+# with the admin key (CONVEX_SELF_HOSTED_ADMIN_KEY, or read from down-south over ssh).
 # It only reads.
 set -euo pipefail
 
@@ -80,7 +80,7 @@ cd "$root/backend"
 [[ -d node_modules ]] || npm ci --silent
 
 if $hosted; then
-  admin_key=${CONVEX_SELF_HOSTED_ADMIN_KEY:-$(ssh one-s cat /srv/paeonia/convex/admin-key)}
+  admin_key=${CONVEX_SELF_HOSTED_ADMIN_KEY:-$(ssh down-south cat /srv/paeonia/convex/admin-key)}
 fi
 # Runs one internal query on the chosen backend.
 run_query() {

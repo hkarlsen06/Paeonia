@@ -40,7 +40,7 @@ PRIVATE_TOPICS = {"flirt"}
 KEY_RE = re.compile(r"^[a-z][a-z0-9_]{2,120}$")
 VERSION_DIR_RE = re.compile(r"^v(\d{3})$")
 HOSTED_URL = "https://api.paeonia.no"
-HOSTED_ADMIN_KEY_COMMAND = ["ssh", "one-s", "cat", "/srv/paeonia/convex/admin-key"]
+HOSTED_ADMIN_KEY_COMMAND = ["ssh", "down-south", "cat", "/srv/paeonia/convex/admin-key"]
 
 # Lint rules from pstack's unslop skill (rules 13 and 19) and from .agents/skills/paeonia-questions/writing.md.
 # Each pattern matches what its rule forbids.
@@ -440,7 +440,7 @@ def hosted_env(root: Path, *, apply: bool) -> dict[str, str]:
             fail("HEAD is not local main. Merge into main and run the hosted --apply from there.")
     key = subprocess.run(HOSTED_ADMIN_KEY_COMMAND, text=True, capture_output=True)
     if key.returncode != 0 or not key.stdout.strip():
-        fail(f"could not read the admin key from one-s: {key.stderr.strip()}")
+        fail(f"could not read the admin key from down-south: {key.stderr.strip()}")
     # backend/.env.local sets CONVEX_DEPLOYMENT, which the CLI refuses next to the self-hosted URL.
     return {
         **os.environ,

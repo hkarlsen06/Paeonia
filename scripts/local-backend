@@ -23,7 +23,7 @@
 # file. A new backend makes its own invite pepper and media link secret. APNs,
 # Apple and PostHog keys are left out, so a local backend sends no pushes, never
 # talks to Apple and deletes nothing in PostHog. Reading those env vars needs the admin key
-# (CONVEX_SELF_HOSTED_ADMIN_KEY, or read from one-s over ssh).
+# (CONVEX_SELF_HOSTED_ADMIN_KEY, or read from down-south over ssh).
 #
 # A local backend holds only data made from this repository, never rows or files
 # from api.paeonia.no, which hold real people's content. Each run loads the
@@ -77,7 +77,7 @@ cd "$root/backend"
 export PATH="/opt/homebrew/opt/node@$(<"$root/.node-version")/bin:$PATH"
 "$root/scripts/ensure-deps" .
 
-admin_key=${CONVEX_SELF_HOSTED_ADMIN_KEY:-$(ssh one-s cat /srv/paeonia/convex/admin-key)}
+admin_key=${CONVEX_SELF_HOSTED_ADMIN_KEY:-$(ssh down-south cat /srv/paeonia/convex/admin-key)}
 # Every command below except hosted_env goes to the local backend, never to
 # api.paeonia.no, even when the caller's shell points the CLI there. hosted_env
 # reads one env var and nothing else, so no hosted row or file reaches this Mac.

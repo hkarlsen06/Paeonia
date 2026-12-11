@@ -19,7 +19,7 @@ Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scri
 
 ## Before launch
 
-- [ ] Measure mixed traffic from several couples with realistic histories and devices on `one-s`, to set a capacity budget and find the next bottleneck.
+- [ ] Measure mixed traffic from several couples with realistic histories and devices on `down-south`, to set a capacity budget and find the next bottleneck.
 
 ## App Store Connect
 
