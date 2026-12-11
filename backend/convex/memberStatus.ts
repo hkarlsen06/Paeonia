@@ -143,7 +143,7 @@ export const refresh_partner_status = mutation({
       await enqueueNotificationForUser(ctx, {
         recipient_user_id: partnerId,
         kind: "battery_wake",
-        // Nobody is looking any more once it is this late, so APNs drops it.
+        // Nobody is looking any more once it is this late, so a delayed send drops it (and APNs uses expiration 0).
         payload: { type: "battery_wake", couple_id: coupleId, expires_at: addMs(now, BATTERY_WAKE_TTL_MS) },
         dedupe_key: `battery_wake:${coupleId}:${partnerId}:${now}`,
         apns_push_type: "background",

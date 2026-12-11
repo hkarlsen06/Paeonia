@@ -64,6 +64,10 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         let token = deviceToken.paeoniaHexString
         Task {
             await pushRegistration.registerDevice(pushToken: token)
+            #if DEBUG
+            let settings = await NotificationSettingsSnapshot.current()
+            logger.debug("Notification settings: \(settings.logSummary, privacy: .public)")
+            #endif
         }
     }
 

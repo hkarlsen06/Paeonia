@@ -325,4 +325,14 @@ export const problemReportDiagnostics = v.object({
   low_power_mode: v.boolean(),
   /** Whether the app may show notifications: `allowed`, `denied`, `not_asked`, `provisional` or `ephemeral`. */
   notifications: v.string(),
+  /** Granular iOS `UNNotificationSettings` values (optional for Paeonia 1.0 compatibility). */
+  notifications_alert: v.optional(v.string()),
+  notifications_alert_style: v.optional(v.string()),
+  notifications_lock_screen: v.optional(v.string()),
+  notifications_center: v.optional(v.string()),
+  notifications_sound: v.optional(v.string()),
+  notifications_badge: v.optional(v.string()),
+  notifications_scheduled_delivery: v.optional(v.string()),
+  notifications_time_sensitive: v.optional(v.string()),
+  notifications_show_previews: v.optional(v.string()),
 });

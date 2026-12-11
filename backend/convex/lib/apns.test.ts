@@ -77,7 +77,6 @@ describe("payload builders", () => {
       aps: {
         alert: { body: "Open Paeonia to see it.", title: "Alex" },
         sound: "default",
-        "mutable-content": 1,
         "content-available": 1,
         "thread-id": "memories",
         category: "partner",
@@ -91,11 +90,17 @@ describe("payload builders", () => {
     });
   });
 
+  test("only communication alert kinds carry mutable-content for the notification service extension", () => {
+    for (const type of ["thread_message_sent", "widget_updated"]) {
+      expect(buildAppApsPayload({ ...alert, payload: { type } }).aps).toMatchObject({ "mutable-content": 1 });
+    }
+    expect(buildAppApsPayload(alert).aps).not.toHaveProperty("mutable-content");
+  });
+
   test("a quiet alert is passive and has no sound", () => {
     expect(buildAppApsPayload({ ...alert, deliver_quietly: true }).aps).toEqual({
       alert: { body: "Open Paeonia to see it.", title: "Alex" },
       "interruption-level": "passive",
-      "mutable-content": 1,
       "content-available": 1,
       "thread-id": "memories",
       category: "partner",
@@ -126,10 +131,14 @@ describe("payload builders", () => {
     expect(buildAppApsPayload(alert).aps).not.toHaveProperty("badge");
   });
 
-  test("a badge-only push sets the number, zero too, shows nothing, and goes out at low priority", () => {
+  test("a badge-only push sets the number, zero too, shows nothing, goes at low priority, and never stores at APNs", () => {
     const badgeOnly = { ...alert, title: null, body: null, payload: { type: "badge_update" }, badge: 0 };
     expect(buildAppApsPayload(badgeOnly)).toEqual({ aps: { badge: 0, "content-available": 1 }, type: "badge_update" });
-    expect(buildAppRequest(badgeOnly, "no.paeonia.app")).toMatchObject({ pushType: "alert", priority: "5" });
+    expect(buildAppRequest(badgeOnly, "no.paeonia.app")).toMatchObject({
+      pushType: "alert",
+      priority: "5",
+      expiration: "0",
+    });
   });
 
   test("an alert without a title leaves the title out and sends no sender name", () => {
@@ -244,10 +253,28 @@ describe("request builders", () => {
     expect(buildAppRequest(trial, "no.paeonia.app").expiration).toBeUndefined();
   });
 
-  test("background requests use priority 5", () => {
+  test("background requests use priority 5 and expiration 0 so they never overwrite a queued alert", () => {
     expect(buildAppRequest({ ...alert, apns_push_type: "background" }, "no.paeonia.app")).toMatchObject({
       pushType: "background",
       priority: "5",
+      expiration: "0",
+    });
+    const batteryWake: PreparedNotification = {
+      ...alert,
+      apns_push_type: "background",
+      title: null,
+      body: null,
+      payload: { type: "battery_wake", couple_id: "c1", expires_at: "2026-10-10T12:10:00.000Z" },
+    };
+    expect(buildAppRequest(batteryWake, "no.paeonia.app")).toMatchObject({
+      pushType: "background",
+      priority: "5",
+      expiration: "0",
+    });
+    expect(apnsHeaders("jwt", buildAppRequest(batteryWake, "no.paeonia.app"))).toMatchObject({
+      "apns-push-type": "background",
+      "apns-priority": "5",
+      "apns-expiration": "0",
     });
   });
 

@@ -49,3 +49,80 @@ struct PushAuthorizationService: PushAuthorizationProviding {
         await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
     }
 }
+
+/// Granular snapshot of iOS `UNNotificationSettings`, used for problem-report
+/// diagnostics and debug logging when diagnosing missed or silent pushes.
+nonisolated struct NotificationSettingsSnapshot: Equatable, Sendable {
+    let authorization: String
+    let alert: String
+    let alertStyle: String
+    let lockScreen: String
+    let notificationCenter: String
+    let sound: String
+    let badge: String
+    let scheduledDelivery: String
+    let timeSensitive: String
+    let showPreviews: String
+
+    init(_ settings: UNNotificationSettings) {
+        authorization = Self.authorizationValue(settings.authorizationStatus)
+        alert = Self.settingValue(settings.alertSetting)
+        alertStyle = Self.alertStyleValue(settings.alertStyle)
+        lockScreen = Self.settingValue(settings.lockScreenSetting)
+        notificationCenter = Self.settingValue(settings.notificationCenterSetting)
+        sound = Self.settingValue(settings.soundSetting)
+        badge = Self.settingValue(settings.badgeSetting)
+        scheduledDelivery = Self.settingValue(settings.scheduledDeliverySetting)
+        timeSensitive = Self.settingValue(settings.timeSensitiveSetting)
+        showPreviews = Self.showPreviewsValue(settings.showPreviewsSetting)
+    }
+
+    static func current() async -> Self {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        return Self(settings)
+    }
+
+    var logSummary: String {
+        "auth=\(authorization) alert=\(alert) style=\(alertStyle) lockScreen=\(lockScreen) "
+            + "center=\(notificationCenter) sound=\(sound) badge=\(badge) "
+            + "scheduled=\(scheduledDelivery) timeSensitive=\(timeSensitive) previews=\(showPreviews)"
+    }
+
+    private static func authorizationValue(_ status: UNAuthorizationStatus) -> String {
+        switch status {
+        case .authorized: "allowed"
+        case .denied: "denied"
+        case .notDetermined: "not_asked"
+        case .provisional: "provisional"
+        case .ephemeral: "ephemeral"
+        @unknown default: "unknown"
+        }
+    }
+
+    private static func settingValue(_ setting: UNNotificationSetting) -> String {
+        switch setting {
+        case .enabled: "enabled"
+        case .disabled: "disabled"
+        case .notSupported: "not_supported"
+        @unknown default: "unknown"
+        }
+    }
+
+    private static func alertStyleValue(_ style: UNAlertStyle) -> String {
+        switch style {
+        case .none: "none"
+        case .banner: "banner"
+        case .alert: "alert"
+        @unknown default: "unknown"
+        }
+    }
+
+    private static func showPreviewsValue(_ setting: UNShowPreviewsSetting) -> String {
+        switch setting {
+        case .always: "always"
+        case .whenAuthenticated: "when_authenticated"
+        case .never: "never"
+        @unknown default: "unknown"
+        }
+    }
+}
