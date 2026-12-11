@@ -28,6 +28,14 @@ export async function queueAnalyticsDeletion(ctx: MutationCtx, distinctId: strin
   } else {
     await ctx.db.insert("analytics_deletions", { distinct_id: distinctId, status: "queued", created_at: now, updated_at: now });
   }
+  await enqueueAnalyticsDeletion(ctx, distinctId);
+}
+
+/**
+ * Queues the PostHog delete of a row that is already `queued`. Only a restore, which drops every
+ * pool job, calls it directly.
+ */
+export async function enqueueAnalyticsDeletion(ctx: MutationCtx, distinctId: string): Promise<void> {
   await analyticsWorkpool.enqueueAction(
     ctx,
     internal.analytics.delete_analytics_person,

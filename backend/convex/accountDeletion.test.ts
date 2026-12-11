@@ -3,6 +3,7 @@ import type { WorkId } from "@convex-dev/workpool";
 import { api, internal } from "./_generated/api";
 import { newUuid } from "./lib/ids";
 import { rateLimiter } from "./lib/rateLimits";
+import schema from "./schema";
 import {
   addDevice,
   createCouple,
@@ -1064,3 +1065,63 @@ describe("PostHog delete", () => {
   });
 });
 
+describe("after a restore", () => {
+  /**
+   * A fresh backend with every app table of `t`, as `convex import` leaves it: components such as
+   * the workpools start empty, so nothing is queued for the copied rows.
+   */
+  async function restored(t: TestConvex): Promise<TestConvex> {
+    const tables = Object.keys(schema.tables) as (keyof typeof schema.tables)[];
+    const rows = await t.run(async (ctx) =>
+      Promise.all(tables.map(async (table) => ({ table, docs: await ctx.db.query(table).collect() }))),
+    );
+    const fresh = newTest();
+    await fresh.run(async (ctx) => {
+      for (const { table, docs } of rows) {
+        for (const { _id, _creationTime, ...fields } of docs) await ctx.db.insert(table, fields as never);
+      }
+    });
+    // Both backends share the fake timers, so run out the old one's jobs before the test counts calls.
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    return fresh;
+  }
+
+  test("requeue_after_restore finishes the account deletions and PostHog deletes the restore dropped", async () => {
+    const before = newTest();
+    stubNetwork({ noAppleAccount: true });
+    const { first, second } = await createCouple(before);
+    await second.as.mutation(api.analytics.set_usage_sharing, { p_shares: true, p_notice: "2026-10-17" });
+    await second.as.mutation(api.analytics.set_usage_sharing, { p_shares: false, p_notice: "2026-10-17" });
+    await first.as.mutation(api.identity.request_account_deletion, {});
+
+    const t = await restored(before);
+    const calls = stubNetwork({ noAppleAccount: true });
+    const state = () =>
+      t.run(async (ctx) => ({
+        job: (await ctx.db.query("account_deletion_jobs").first())!.status,
+        analytics: (await ctx.db.query("analytics_deletions").collect()).map((row) => row.distinct_id),
+      }));
+
+    // Without the step, nothing runs them.
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await state()).toEqual({ job: "ready_for_auth_delete", analytics: [second.userId] });
+
+    expect(await t.mutation(internal.accountDeletion.requeue_after_restore, {})).toEqual({
+      account_deletion_jobs: 1,
+      analytics_deletions: 1,
+    });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await state()).toEqual({ job: "completed", analytics: [] });
+    expect(calls.filter((call) => call.method === "DELETE" && call.url.startsWith("https://api.clerk.com/"))).toHaveLength(1);
+    const deleted = calls
+      .filter((call) => call.url === POSTHOG_BULK_DELETE)
+      .flatMap((call) => (JSON.parse(call.body) as { distinct_ids: string[] }).distinct_ids);
+    expect(deleted.sort()).toEqual([first.userId, second.userId].sort());
+
+    // A second run finds nothing left to queue.
+    expect(await t.mutation(internal.accountDeletion.requeue_after_restore, {})).toEqual({
+      account_deletion_jobs: 0,
+      analytics_deletions: 0,
+    });
+  });
+});

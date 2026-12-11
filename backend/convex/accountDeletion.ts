@@ -16,7 +16,7 @@ import { revokeEntitlementGrant } from "./lib/entitlements";
 import { deleteFirstDayDraft } from "./lib/firstDay";
 import { deleteMemberStatusForUser } from "./lib/memberStatus";
 import { queueOldMediaAssetIfOrphaned } from "./lib/mediaOrphans";
-import { queueAnalyticsDeletion } from "./lib/analyticsDeletions";
+import { enqueueAnalyticsDeletion, queueAnalyticsDeletion } from "./lib/analyticsDeletions";
 import {
   deleteClerkUser,
   fetchAppleSubjects,
@@ -703,7 +703,7 @@ async function deleteAuthUser(ctx: ActionCtx, jobId: string): Promise<void> {
   await ctx.runMutation(internal.accountDeletion.mark_account_deletion_completed, { p_job_id: jobId });
 }
 
-/** The `backgroundWorkpool` job queued by `requestAccountDeletion` and `retry_account_deletion_job`. */
+/** The `backgroundWorkpool` job queued by `requestAccountDeletion`, `retry_account_deletion_job` and `requeue_after_restore`. */
 export const delete_auth_user = internalAction({
   args: { p_job_id: v.string() },
   handler: async (ctx, args): Promise<null> => {
@@ -713,6 +713,28 @@ export const delete_auth_user = internalAction({
 });
 
 // ---- After a database restore ----
+
+/**
+ * Queues again the Clerk deletes of unfinished account deletions and the queued PostHog deletes,
+ * because a restore drops every pool job and nothing else would run them. Running it when the
+ * jobs still exist sends a repeat request at worst: both deletes are safe to repeat.
+ */
+export const requeue_after_restore = internalMutation({
+  args: {},
+  handler: async (ctx): Promise<{ account_deletion_jobs: number; analytics_deletions: number }> => {
+    const jobs = await ctx.db
+      .query("account_deletion_jobs")
+      .withIndex("by_status_updated_at", (q) => q.eq("status", "ready_for_auth_delete"))
+      .collect();
+    for (const job of jobs) await enqueueAuthDelete(ctx, job.id, 0);
+    const analyticsDeletions = await ctx.db
+      .query("analytics_deletions")
+      .withIndex("by_status_updated_at", (q) => q.eq("status", "queued"))
+      .collect();
+    for (const row of analyticsDeletions) await enqueueAnalyticsDeletion(ctx, row.distinct_id);
+    return { account_deletion_jobs: jobs.length, analytics_deletions: analyticsDeletions.length };
+  },
+});
 
 /** One page of the accounts `reconcile_deleted_clerk_users` checks: every account no deletion has started for. */
 export const list_reconcile_candidates = internalQuery({
