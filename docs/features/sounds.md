@@ -16,7 +16,7 @@ The You tab's Settings, Sounds has two switches, kept on the phone (`SoundGroup`
 
 ## Files
 
-- `PairingGather` and `PairingRelease` are outside the normalizer. They are one piano phrase, so they share one gain and keep their balance. They play at full volume, and Release peaks at the game ceiling, which puts it about 2 dB above an `event` sound on the speaker. Pairing is the app's biggest moment, and only a limiter or a new render could lift it further.
+- Keep `PairingGather` and `PairingRelease` in 16-bit stereo Apple Lossless outside the normalizer. They are one piano phrase, so they share one gain and keep their balance. They play at full volume, and Release peaks at the game ceiling, which puts it about 2 dB above an `event` sound on the speaker. Pairing is the app's biggest moment, and only a limiter or a new render could lift it further.
 - The ring and the ringback are each one whole 2.5-second period. The system call UI loops the ring as the ringtone, and `CallRinger` repeats it every 2.5 seconds in the app. With equal periods, two phones ringing in one room keep the same distance apart instead of drifting (2026-11-22). Change `CallRinger.period` and both cues' lengths together.
 - Call cues sit an octave above most game sounds, because a phone speaker plays little below about 600 Hz. A mono ringback on A4 was barely audible held to the ear.
 
@@ -29,7 +29,7 @@ The You tab's Settings, Sounds has two switches, kept on the phone (`SoundGroup`
 
 ## Checks
 
-After changing a sound file, run `python3 ios/Scripts/normalize-game-sounds.py --write` from the repository root. It encodes the generators' mono 16-bit PCM as Apple Lossless for game sounds. Call sounds stay in stereo PCM. The pre-commit hook and CI run `--check`.
+After changing a game or call sound, run `python3 ios/Scripts/normalize-game-sounds.py --write` from the repository root. It encodes game sounds in mono and call cues in stereo using 16-bit Apple Lossless. The system ringtone, `CallSoundRing.caf`, stays in stereo PCM. The pre-commit hook and CI run `--check`.
 
 ## Making the sounds
 

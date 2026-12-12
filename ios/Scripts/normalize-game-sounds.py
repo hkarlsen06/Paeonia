@@ -70,7 +70,7 @@ def integrated_loudness(path):
     """R128 integrated loudness in LUFS, and the true peak in dBTP."""
     # R128 needs a 400 ms block. Padding is measurement-only; the CAF keeps its duration.
     stderr = subprocess.run([
-        "ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-af",
+        "ffmpeg", "-hide_banner", "-nostats", *DECODE, str(path), "-af",
         "apad=whole_dur=0.4,ebur128=peak=true", "-f", "null", "-",
     ], check=True, capture_output=True, text=True).stderr
     loudness = re.search(r"I:\s*([-\w.]+) LUFS", stderr.rsplit("Summary:", 1)[-1])
@@ -84,7 +84,6 @@ class Library(NamedTuple):
     enum: Path
     prefix: str
     channels: int
-    codec: str
     measure: Callable[[Path], tuple[float, float]]
     unit: str
     target: float
@@ -98,14 +97,19 @@ LIBRARIES = {
     # none is limited, because limiting flattened the struck clicks. A click that can't reach the
     # target peaks at the ceiling instead, so it can never out-shout a payoff.
     "game": Library(RESOURCES / "GameSounds", ROOT / "ios/PaeoniaApp/Features/Games/Shared/Sound/GameSound.swift",
-                    "GameSound", 1, "alac", speaker_loudness, "dB", -17.0, -3.0, limiter=False),
+                    "GameSound", 1, speaker_loudness, "dB", -17.0, -3.0, limiter=False),
     # Call sounds play through the earpiece, AirPods or a car as often as the speaker, and each was
     # set by ear in LUFS. They are stereo with the same sound on both channels, because
     # `AVAudioPlayer` sends a mono file to the first output channel only, which on an iPhone held
     # upright is the earpiece.
     "call": Library(RESOURCES / "CallSounds", ROOT / "ios/PaeoniaApp/Services/Calls/CallSound.swift",
-                    "CallSound", 2, "pcm_s16le", integrated_loudness, "LUFS", -22.0, -1.0, limiter=True),
+                    "CallSound", 2, integrated_loudness, "LUFS", -22.0, -1.0, limiter=True),
 }
+
+
+def bundled_codec(path):
+    # The system call UI and System Sound Services play the ringtone directly.
+    return "pcm_s16le" if path.name == "CallSoundRing.caf" else "alac"
 
 
 def probe(library, path, *, allow_pcm=False):
@@ -117,8 +121,9 @@ def probe(library, path, *, allow_pcm=False):
     codec = stream["codec_name"]
     if stream["sample_rate"] != "44100" or stream["channels"] != library.channels:
         raise ValueError(f"{path.name}: expected {library.channels}-channel 44.1 kHz audio")
-    if codec != library.codec and not (allow_pcm and codec == "pcm_s16le"):
-        raise ValueError(f"{path.name}: expected {library.codec}, got {codec}")
+    expected = bundled_codec(path)
+    if codec != expected and not (allow_pcm and codec == "pcm_s16le"):
+        raise ValueError(f"{path.name}: expected {expected}, got {codec}")
     if codec == "alac" and stream["sample_fmt"] != "s16p":
         raise ValueError(f"{path.name}: expected 16-bit Apple Lossless")
     return stream["duration_ts"], codec
@@ -139,9 +144,10 @@ def conforms(library, path, loudness, peak):
 
 
 def render(library, source, destination, filters, frames):
-    sample_format = "s16p" if library.codec == "alac" else "s16"
+    codec = bundled_codec(destination)
+    sample_format = "s16p" if codec == "alac" else "s16"
     run("ffmpeg", "-v", "error", "-y", *DECODE, str(source), "-af", filters,
-        "-ar", "44100", "-ac", str(library.channels), "-c:a", library.codec,
+        "-ar", "44100", "-ac", str(library.channels), "-c:a", codec,
         "-sample_fmt", sample_format, str(destination))
     if probe(library, destination)[0] != frames:
         raise ValueError(f"{source.name}: normalization changed its frame count")
@@ -260,7 +266,7 @@ def process(library_name, directory, paths, write):
             staged = Path(scratch) / path.name
             if not conforms(library, path, loudness, peak):
                 return path, *normalize(library, path, staged, frames), staged
-            if codec != library.codec:
+            if codec != bundled_codec(path):
                 return path, *render(library, path, staged, "anull", frames), staged
             return path, loudness, peak, None
 
