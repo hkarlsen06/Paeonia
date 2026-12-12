@@ -54,6 +54,7 @@
         <a href={buildLocalizedPath(locale, 'terms')} class="text-text-secondary transition-colors hover:text-text-primary">{footer.terms}</a>
         <a href={buildLocalizedPath(locale, 'accessibility')} class="text-text-secondary transition-colors hover:text-text-primary">{footer.accessibility}</a>
         <a href={buildLocalizedPath(locale, 'support')} class="text-text-secondary transition-colors hover:text-text-primary">{footer.support}</a>
+        <a href="https://status.paeonia.no/" class="text-text-secondary transition-colors hover:text-text-primary">{footer.status}</a>
       </nav>
     </div>
   </footer>

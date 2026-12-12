@@ -270,6 +270,7 @@ export const marketingEn = {
     privacy: 'Privacy',
     terms: 'Terms',
     support: 'Support',
+    status: 'System status',
   },
   join: {
     title: "You've been invited to Paeonia",
