@@ -44,10 +44,15 @@ def true_peak(path, ffmpeg_stderr):
     return float(peak[1])
 
 
+# An ALAC packet can end before its nominal length. FFmpeg otherwise cuts the
+# CAF remainder off that short packet a second time.
+DECODE = ("-flags2", "+skip_manual", "-i")
+
+
 def speaker_loudness(path):
     """The loudest 10 ms on a phone speaker in dB, and the true peak in dBTP."""
     result = subprocess.run([
-        "ffmpeg", "-hide_banner", "-nostats", "-i", str(path), "-filter_complex",
+        "ffmpeg", "-hide_banner", "-nostats", *DECODE, str(path), "-filter_complex",
         f"[0:a]asplit[meter][speaker];[meter]ebur128=peak=true[metered];[metered]anullsink;"
         f"[speaker]{SPEAKER_BAND},aformat=sample_fmts=flt:sample_rates=44100:channel_layouts=mono[out]",
         "-map", "[out]", "-f", "f32le", "-",
@@ -79,6 +84,7 @@ class Library(NamedTuple):
     enum: Path
     prefix: str
     channels: int
+    codec: str
     measure: Callable[[Path], tuple[float, float]]
     unit: str
     target: float
@@ -92,26 +98,30 @@ LIBRARIES = {
     # none is limited, because limiting flattened the struck clicks. A click that can't reach the
     # target peaks at the ceiling instead, so it can never out-shout a payoff.
     "game": Library(RESOURCES / "GameSounds", ROOT / "ios/PaeoniaApp/Features/Games/Shared/Sound/GameSound.swift",
-                    "GameSound", 1, speaker_loudness, "dB", -17.0, -3.0, limiter=False),
+                    "GameSound", 1, "alac", speaker_loudness, "dB", -17.0, -3.0, limiter=False),
     # Call sounds play through the earpiece, AirPods or a car as often as the speaker, and each was
     # set by ear in LUFS. They are stereo with the same sound on both channels, because
     # `AVAudioPlayer` sends a mono file to the first output channel only, which on an iPhone held
     # upright is the earpiece.
     "call": Library(RESOURCES / "CallSounds", ROOT / "ios/PaeoniaApp/Services/Calls/CallSound.swift",
-                    "CallSound", 2, integrated_loudness, "LUFS", -22.0, -1.0, limiter=True),
+                    "CallSound", 2, "pcm_s16le", integrated_loudness, "LUFS", -22.0, -1.0, limiter=True),
 }
 
 
-def probe(library, path):
+def probe(library, path, *, allow_pcm=False):
     info = json.loads(run("ffprobe", "-v", "error", "-show_streams", "-of", "json", str(path)))
     streams = info["streams"]
     if len(streams) != 1:
         raise ValueError(f"{path.name}: expected one audio stream")
     stream = streams[0]
-    channels = library.channels
-    if (stream["codec_name"], stream["sample_rate"], stream["channels"]) != ("pcm_s16le", "44100", channels):
-        raise ValueError(f"{path.name}: expected {channels}-channel 44.1 kHz signed 16-bit PCM")
-    return stream["duration_ts"]
+    codec = stream["codec_name"]
+    if stream["sample_rate"] != "44100" or stream["channels"] != library.channels:
+        raise ValueError(f"{path.name}: expected {library.channels}-channel 44.1 kHz audio")
+    if codec != library.codec and not (allow_pcm and codec == "pcm_s16le"):
+        raise ValueError(f"{path.name}: expected {library.codec}, got {codec}")
+    if codec == "alac" and stream["sample_fmt"] != "s16p":
+        raise ValueError(f"{path.name}: expected 16-bit Apple Lossless")
+    return stream["duration_ts"], codec
 
 
 def target(library, path):
@@ -129,16 +139,17 @@ def conforms(library, path, loudness, peak):
 
 
 def render(library, source, destination, filters, frames):
-    run("ffmpeg", "-v", "error", "-y", "-i", str(source), "-af", filters,
-        "-ar", "44100", "-ac", str(library.channels), "-c:a", "pcm_s16le", str(destination))
-    if probe(library, destination) != frames:
+    sample_format = "s16p" if library.codec == "alac" else "s16"
+    run("ffmpeg", "-v", "error", "-y", *DECODE, str(source), "-af", filters,
+        "-ar", "44100", "-ac", str(library.channels), "-c:a", library.codec,
+        "-sample_fmt", sample_format, str(destination))
+    if probe(library, destination)[0] != frames:
         raise ValueError(f"{source.name}: normalization changed its frame count")
     return library.measure(destination)
 
 
-def normalize(library, source, destination):
+def normalize(library, source, destination, frames):
     goal, ceiling = target(library, source), library.ceiling
-    frames = probe(library, source)
     loudness, peak = library.measure(source)
     if not library.limiter:
         gain = min(goal - loudness, ceiling - LOUDNESS_TOLERANCE / 2 - peak)
@@ -242,11 +253,15 @@ def process(library_name, directory, paths, write):
     staging = tempfile.TemporaryDirectory(prefix="game-audio-", dir=directory) if write else nullcontext()
     with staging as scratch:
         def settle(path):
-            probe(library, path)
+            frames, codec = probe(library, path, allow_pcm=write)
             loudness, peak = library.measure(path)
-            if not conforms(library, path, loudness, peak) and write:
-                staged = Path(scratch) / path.name
-                return path, *normalize(library, path, staged), staged
+            if not write:
+                return path, loudness, peak, None
+            staged = Path(scratch) / path.name
+            if not conforms(library, path, loudness, peak):
+                return path, *normalize(library, path, staged, frames), staged
+            if codec != library.codec:
+                return path, *render(library, path, staged, "anull", frames), staged
             return path, loudness, peak, None
 
         # Each file waits on FFmpeg, so threads overlap them.
