@@ -194,13 +194,8 @@ export async function generateAppleJWT(): Promise<string> {
 }
 
 async function fetchWithTimeout(input: string, init: RequestInit = {}): Promise<Response> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), APPLE_API_TIMEOUT_MS);
-  try {
-    return await fetch(input, { ...init, signal: controller.signal });
-  } finally {
-    clearTimeout(timeoutId);
-  }
+  // Keep the deadline active while the caller reads the response body.
+  return fetch(input, { ...init, signal: AbortSignal.timeout(APPLE_API_TIMEOUT_MS) });
 }
 
 async function safeResponseText(response: Response): Promise<string> {

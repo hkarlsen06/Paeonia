@@ -22,7 +22,7 @@ Run operator functions with `npx convex run <module>:<function> '<json args>'` a
 
 ### The server
 
-`down-south` is a KVM virtual server rented from Gigahost (the Value plan: 4 vCPUs, 8 GB RAM, 80 GB of NVMe that Gigahost mirrors) in its DC3 data centre in Sandefjord, Norway. Its firewall unit and backup key file still carry its old name, `one-s`. Gigahost runs the hardware, and the developer runs everything from the operating system up. Convex is self-hosted on `down-south` (`ssh down-south`) in `/srv/paeonia/convex`, as a docker compose stack of the backend, Postgres and the dashboard. Use `sudo -n docker ...`, because `administrator` is not in the `docker` group. Read logs with `ssh down-south 'sudo -n docker logs --since 30m convex-backend-1'`. The admin key is in `/srv/paeonia/convex/admin-key`. Never commit or print it. Change the docker stack, Caddy or the server only when the task asks for it.
+`down-south` is a KVM virtual server rented from Gigahost (the Value plan: 4 vCPUs, 8 GB RAM, 80 GB of NVMe that Gigahost mirrors) in its DC3 data centre in Sandefjord, Norway. Its firewall unit and backup key file still carry its old name, `one-s`. Gigahost runs the hardware, and the developer runs everything from the operating system up. Convex is self-hosted on `down-south` (`ssh down-south`) in `/srv/paeonia/convex`, as a docker compose stack of the backend, Postgres and the dashboard. Use `sudo -n docker ...` for stack operations. Read logs with `ssh down-south 'sudo -n docker logs --since 30m convex-backend-1'`. The admin key is in `/srv/paeonia/convex/admin-key`. Never commit or print it. Change the docker stack, Caddy or the server only when the task asks for it.
 
 Settings that look odd and must stay:
 
@@ -69,12 +69,12 @@ It also runs `/srv/backup/security-watch.py` (`--dry-run` previews), which email
 - A new listening port on a public or wildcard address sends an alert. Bind test servers to `127.0.0.1`.
 - An unannounced snapshot export or import sends an alert. Before any `convex export` or `convex import` against `api.paeonia.no`, run `ssh down-south sudo -n /srv/backup/expect-snapshot paeonia <why>`, with a few plain words and no quotes or brackets. It covers 30 minutes.
 
-The firewall (`/etc/one-s-guard.nft`) lets only Cloudflare reach ports 80 and 443. SSH and the T3 server are on the tailnet only. `sudo systemctl stop one-s-guard` opens everything.
+Cloudflare Tunnel reaches public Caddy over HTTPS on loopback. Keep both `down-south-tunnel@4` and `down-south-tunnel@6` running. Restart one at a time and check its local readiness before touching the other. Only `caddy-private` waits for Tailscale. SSH, T3 and the dashboard stay on the tailnet. Reload firewall changes with `sudo systemctl reload one-s-guard` after checking them with `sudo nft -c -f /etc/one-s-guard.nft`. Stopping the unit leaves its rules in place.
 
 ### Hosted origins
 
 - `https://api.paeonia.no`: Convex client API. Use it for all hosted client configuration.
-- `https://actions.paeonia.no`: Convex HTTP actions, which serve `GET /media` and `POST /apple/server-notifications`.
+- `https://actions.paeonia.no`: Convex HTTP actions, which serve `GET /media`, `GET /data-export` and `POST /apple/server-notifications`.
 - `https://convex.paeonia.no`: the dashboard, tailnet only.
 - `wss://relay.paeonia.no/canvas` and `https://relay.paeonia.no/map`: the drawing relay and the map proxy, one Cloudflare Worker (`relay/`).
 

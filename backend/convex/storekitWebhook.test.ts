@@ -82,6 +82,21 @@ async function setup() {
 }
 
 describe("POST /apple/server-notifications", () => {
+  test("a failed root download asks Apple to retry without accepting an unverified renewal", async () => {
+    const { t, token } = await setup();
+    const signedPayload = signedNotification(transactionPayload(token));
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      expect((await post(t, { signedPayload })).status).toBe(503);
+      expect(await t.run((ctx) => ctx.db.query("storekit_notification_events").collect())).toEqual([]);
+      vi.setSystemTime(Date.now() + 61_000);
+      expect((await post(t, { signedPayload })).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("records a verified renewal once", async () => {
     const { t, user, token } = await setup();
     const signedPayload = signedNotification(transactionPayload(token));

@@ -51,7 +51,7 @@ export const verify_notification = internalAction({
       roots = await loadAppleRootCertificates();
     } catch (error) {
       console.error("[apple-server-notifications] verification failed", error instanceof Error ? error.message : error);
-      return null;
+      return { unavailable: true } as const;
     }
     const verified = verifyAppleNotificationEnvelope(args.signedPayload, {
       roots,

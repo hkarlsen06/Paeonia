@@ -215,6 +215,14 @@ describe("access", () => {
     try {
       const { t, couple } = await setup();
       const callId = await call(couple);
+      fetchMock
+        .mockRejectedValueOnce(new TypeError("offline"))
+        .mockResolvedValueOnce(Response.json({ iceServers: [{ urls: ["turn:relay"], username: "missing-key" }] }))
+        .mockResolvedValueOnce(new Response(null, { status: 503 }));
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const result = await couple.first.as.action(api.calls.get_call_ice_servers, { p_call_id: callId });
+        expect(result.ice_servers[0].username).toBeUndefined();
+      }
       for (let attempt = 0; attempt < 4; attempt += 1) {
         await couple.first.as.action(api.calls.get_call_ice_servers, { p_call_id: callId });
       }
@@ -812,11 +820,12 @@ describe("call states", () => {
       tick(15);
       await couple.first.as.mutation(api.calls.call_heartbeat, { p_call_id: callId });
     }
-    // The caller's phone still waits for the callee's to come back, so the server waits too.
-    tick(1);
+    // The link failed 24s after the last beat. Even after 60s of reconnecting,
+    // a beat sent on recovery still has time to arrive.
+    tick(24);
     await t.mutation(internal.calls.sweep_calls, {});
     expect(await liveCalls(t)).toHaveLength(1);
-    tick(15);
+    tick(6);
     await t.mutation(internal.calls.sweep_calls, {});
     expect(await liveCalls(t)).toEqual([]);
     const [row] = await callRows(t);
