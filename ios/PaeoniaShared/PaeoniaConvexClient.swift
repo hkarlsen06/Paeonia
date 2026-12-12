@@ -80,7 +80,6 @@ nonisolated final class PaeoniaConvexClient: Sendable {
         let start = ContinuousClock.now
         do {
             var request = URLRequest(url: deploymentURL.appending(path: "api/\(kind)"))
-            request.timeoutInterval = Self.timeoutInterval(forKind: kind)
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             if let token = try await token(for: path) {
@@ -90,7 +89,11 @@ nonisolated final class PaeoniaConvexClient: Sendable {
                 RequestBody(path: path, args: args, format: "json")
             )
 
-            let (body, response) = try await session.data(for: request)
+            request.timeoutInterval = try Self.remainingTime(forKind: kind, since: start)
+            // URLSession resets its idle timer for every chunk. Keep an absolute deadline too.
+            let (body, response) = try await Self.withDeadline(.seconds(request.timeoutInterval)) { [session, request] in
+                try await session.data(for: request)
+            }
             try Self.requireSuccessStatus(response, body: body)
 
             let envelope = try Self.decoder.decode(ResponseEnvelope<Result>.self, from: body)
@@ -125,7 +128,7 @@ nonisolated final class PaeoniaConvexClient: Sendable {
     /// Logs a slow token so a call stuck before it reaches the network shows up.
     private func token(for path: String) async throws -> String? {
         let start = ContinuousClock.now
-        let token = try await tokenProvider()
+        let token = try await Self.withDeadline(.seconds(10), operation: tokenProvider)
         let milliseconds = Self.milliseconds(since: start)
         if milliseconds > 2_000 {
             Self.logger.notice("Token for \(path, privacy: .public) took \(milliseconds, privacy: .public) ms")

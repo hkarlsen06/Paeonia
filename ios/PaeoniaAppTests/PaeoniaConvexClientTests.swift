@@ -5,6 +5,21 @@ import Testing
 /// The stub keeps one shared handler, so these tests run one at a time.
 @Suite(.serialized)
 struct PaeoniaConvexClientTests {
+    @Test func tokenDeadlineDoesNotWaitForSharedRefresh() async throws {
+        let refresh = Task<String?, Error> {
+            try await Task.sleep(for: .seconds(2))
+            return "late"
+        }
+        defer { refresh.cancel() }
+        do {
+            _ = try await PaeoniaConvexClient.withDeadline(.milliseconds(20)) { try await refresh.value }
+            Issue.record("Expected a token timeout")
+        } catch let error as URLError {
+            #expect(error.code == .timedOut)
+        }
+        #expect(!refresh.isCancelled)
+    }
+
     private struct EchoArgs: Encodable {
         let userID: UUID
         let note: String?
