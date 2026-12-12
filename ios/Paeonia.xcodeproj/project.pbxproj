@@ -13,8 +13,8 @@
 		2A2D03652FDD04D100A7BE1A /* PaeoniaNotificationService.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2A2D035E2FDD04D100A7BE1A /* PaeoniaNotificationService.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		2A2D04112FE0000000A7BE1A /* CropViewController in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D04132FE0000000A7BE1A /* CropViewController */; };
 		2A2D04142FE0000000A7BE1A /* TOCropViewController in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D04152FE0000000A7BE1A /* TOCropViewController */; };
-		2A2D06012FE2000000A7BE1A /* ClerkKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D06042FE2000000A7BE1A /* ClerkKit */; };
-		2A2D06022FE2000000A7BE1A /* ClerkKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D06042FE2000000A7BE1A /* ClerkKit */; };
+		2A2D06012FE2000000A7BE1A /* PaeoniaClerk.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2A2D0D022FE9000000A7BE1A /* PaeoniaClerk.framework */; };
+		2A2D06022FE2000000A7BE1A /* PaeoniaClerk.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2A2D0D022FE9000000A7BE1A /* PaeoniaClerk.framework */; };
 		2A2D07012FE3000000A7BE1A /* ConvexMobile in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D07042FE3000000A7BE1A /* ConvexMobile */; };
 		2A2D08012FE4000000A7BE1A /* PostHog in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D08032FE4000000A7BE1A /* PostHog */; };
 		2A2D09012FE5000000A7BE1A /* MapLibre in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D09032FE5000000A7BE1A /* MapLibre */; };
@@ -24,6 +24,8 @@
 		2A2D0B062FE7000000A7BE1A /* VoiceGlowKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D0B072FE7000000A7BE1A /* VoiceGlowKit */; };
 		2A2D0B082FE7000000A7BE1A /* BorderBeamKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D0B092FE7000000A7BE1A /* BorderBeamKit */; };
 		2A2D0C012FE8000000A7BE1A /* PaeoniaSiriCalls.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 2A2D0C032FE8000000A7BE1A /* PaeoniaSiriCalls.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		2A2D0D032FE9000000A7BE1A /* ClerkKit in Frameworks */ = {isa = PBXBuildFile; productRef = 2A2D06042FE2000000A7BE1A /* ClerkKit */; };
+		2A2D0D042FE9000000A7BE1A /* PaeoniaClerk.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 2A2D0D022FE9000000A7BE1A /* PaeoniaClerk.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -62,6 +64,20 @@
 			remoteGlobalIDString = 2A2D0C082FE8000000A7BE1A;
 			remoteInfo = PaeoniaSiriCalls;
 		};
+		2A2D0D112FE9000000A7BE1A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2A2D0D012FE9000000A7BE1A;
+			remoteInfo = PaeoniaClerk;
+		};
+		2A2D0D122FE9000000A7BE1A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000000 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2A2D0D012FE9000000A7BE1A;
+			remoteInfo = PaeoniaClerk;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -75,6 +91,15 @@
 				2A2D03532FDD045F00A7BE1A /* PaeoniaWidgetExtension.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
+		};
+		2A2D0D052FE9000000A7BE1A /* Embed Frameworks */ = {
+			isa = PBXCopyFilesBuildPhase;
+			dstPath = "";
+			dstSubfolder = Frameworks;
+			files = (
+				2A2D0D042FE9000000A7BE1A /* PaeoniaClerk.framework in Embed Frameworks */,
+			);
+			name = "Embed Frameworks";
 		};
 /* End PBXCopyFilesBuildPhase section */
 
@@ -91,6 +116,7 @@
 		2A2D03A12FDE100000A7BE1A /* release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = release.xcconfig; sourceTree = SOURCE_ROOT; };
 		2A2D03A22FDE100000A7BE1A /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = SOURCE_ROOT; };
 		2A2D0C032FE8000000A7BE1A /* PaeoniaSiriCalls.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PaeoniaSiriCalls.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		2A2D0D022FE9000000A7BE1A /* PaeoniaClerk.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = PaeoniaClerk.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -202,7 +228,7 @@
 		000000000000000130000000 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
-				2A2D06012FE2000000A7BE1A /* ClerkKit in Frameworks */,
+				2A2D06012FE2000000A7BE1A /* PaeoniaClerk.framework in Frameworks */,
 				2A2D07012FE3000000A7BE1A /* ConvexMobile in Frameworks */,
 				2A2D08012FE4000000A7BE1A /* PostHog in Frameworks */,
 				2A2D09012FE5000000A7BE1A /* MapLibre in Frameworks */,
@@ -218,7 +244,7 @@
 		2A2D03402FDD045E00A7BE1A /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
-				2A2D06022FE2000000A7BE1A /* ClerkKit in Frameworks */,
+				2A2D06022FE2000000A7BE1A /* PaeoniaClerk.framework in Frameworks */,
 				2A2D03482FDD045E00A7BE1A /* SwiftUI.framework in Frameworks */,
 				2A2D03462FDD045E00A7BE1A /* WidgetKit.framework in Frameworks */,
 			);
@@ -241,6 +267,12 @@
 		2A2D0C072FE8000000A7BE1A /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+			);
+		};
+		2A2D0D062FE9000000A7BE1A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			files = (
+				2A2D0D032FE9000000A7BE1A /* ClerkKit in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -270,6 +302,7 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000120 /* PaeoniaApp.app */,
+				2A2D0D022FE9000000A7BE1A /* PaeoniaClerk.framework */,
 				2A2D03432FDD045E00A7BE1A /* PaeoniaWidgetExtension.appex */,
 				2A2D035E2FDD04D100A7BE1A /* PaeoniaNotificationService.appex */,
 				2A2D0C032FE8000000A7BE1A /* PaeoniaSiriCalls.appex */,
@@ -298,6 +331,7 @@
 				000000000000000120000000 /* Sources */,
 				000000000000000130000000 /* Frameworks */,
 				000000000000000140000000 /* Resources */,
+				2A2D0D052FE9000000A7BE1A /* Embed Frameworks */,
 				2A2D03542FDD045F00A7BE1A /* Embed Foundation Extensions */,
 				2A2D09042FE5000000A7BE1A /* Collect MapLibre dSYMs */,
 				2A2D08042FE4000000A7BE1A /* Upload dSYMs to PostHog */,
@@ -305,6 +339,7 @@
 			buildRules = (
 			);
 			dependencies = (
+				2A2D0D212FE9000000A7BE1A /* PBXTargetDependency */,
 				2A2D03522FDD045F00A7BE1A /* PBXTargetDependency */,
 				2A2D03642FDD04D100A7BE1A /* PBXTargetDependency */,
 				2A2D0C0C2FE8000000A7BE1A /* PBXTargetDependency */,
@@ -317,7 +352,6 @@
 			);
 			name = PaeoniaApp;
 			packageProductDependencies = (
-				2A2D06042FE2000000A7BE1A /* ClerkKit */,
 				2A2D07042FE3000000A7BE1A /* ConvexMobile */,
 				2A2D08032FE4000000A7BE1A /* PostHog */,
 				2A2D09032FE5000000A7BE1A /* MapLibre */,
@@ -343,14 +377,14 @@
 			);
 			buildRules = (
 			);
+			dependencies = (
+				2A2D0D222FE9000000A7BE1A /* PBXTargetDependency */,
+			);
 			fileSystemSynchronizedGroups = (
 				2A2D03492FDD045E00A7BE1A /* PaeoniaWidget */,
 				2A2D06052FE2000000A7BE1A /* PaeoniaShared */,
 			);
 			name = PaeoniaWidgetExtension;
-			packageProductDependencies = (
-				2A2D06042FE2000000A7BE1A /* ClerkKit */,
-			);
 			productName = PaeoniaWidgetExtension;
 			productReference = 2A2D03432FDD045E00A7BE1A /* PaeoniaWidgetExtension.appex */;
 			productType = "com.apple.product-type.app-extension";
@@ -434,6 +468,24 @@
 			productReference = 2A2D0C032FE8000000A7BE1A /* PaeoniaSiriCalls.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		2A2D0D012FE9000000A7BE1A /* PaeoniaClerk */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 2A2D0D072FE9000000A7BE1A /* Build configuration list for PBXNativeTarget "PaeoniaClerk" */;
+			buildPhases = (
+				2A2D0D082FE9000000A7BE1A /* Sources */,
+				2A2D0D062FE9000000A7BE1A /* Frameworks */,
+				2A2D0D092FE9000000A7BE1A /* Resources */,
+			);
+			buildRules = (
+			);
+			name = PaeoniaClerk;
+			packageProductDependencies = (
+				2A2D06042FE2000000A7BE1A /* ClerkKit */,
+			);
+			productName = PaeoniaClerk;
+			productReference = 2A2D0D022FE9000000A7BE1A /* PaeoniaClerk.framework */;
+			productType = "com.apple.product-type.framework";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -491,6 +543,7 @@
 			projectRoot = "";
 			targets = (
 				000000000000000100000000 /* PaeoniaApp */,
+				2A2D0D012FE9000000A7BE1A /* PaeoniaClerk */,
 				2A2D03422FDD045E00A7BE1A /* PaeoniaWidgetExtension */,
 				2A2D035D2FDD04D100A7BE1A /* PaeoniaNotificationService */,
 				2A2D0C082FE8000000A7BE1A /* PaeoniaSiriCalls */,
@@ -527,6 +580,11 @@
 			);
 		};
 		2A2D0C0B2FE8000000A7BE1A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			files = (
+			);
+		};
+		2A2D0D092FE9000000A7BE1A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
 			);
@@ -601,6 +659,11 @@
 			files = (
 			);
 		};
+		2A2D0D082FE9000000A7BE1A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			files = (
+			);
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -628,6 +691,16 @@
 			isa = PBXTargetDependency;
 			target = 2A2D0C082FE8000000A7BE1A /* PaeoniaSiriCalls */;
 			targetProxy = 2A2D0C022FE8000000A7BE1A /* PBXContainerItemProxy */;
+		};
+		2A2D0D212FE9000000A7BE1A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2A2D0D012FE9000000A7BE1A /* PaeoniaClerk */;
+			targetProxy = 2A2D0D112FE9000000A7BE1A /* PBXContainerItemProxy */;
+		};
+		2A2D0D222FE9000000A7BE1A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2A2D0D012FE9000000A7BE1A /* PaeoniaClerk */;
+			targetProxy = 2A2D0D122FE9000000A7BE1A /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1110,6 +1183,36 @@
 			};
 			name = Release;
 		};
+		2A2D0D302FE9000000A7BE1A /* Debug configuration for PBXNativeTarget "PaeoniaClerk" */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2A2D03A22FDE100000A7BE1A /* Version.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = no.paeonia.app.PaeoniaClerk;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		2A2D0D312FE9000000A7BE1A /* Release configuration for PBXNativeTarget "PaeoniaClerk" */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 2A2D03A22FDE100000A7BE1A /* Version.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = no.paeonia.app.PaeoniaClerk;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -1167,6 +1270,15 @@
 				2A2D0C0D2FE8000000A7BE1A /* Debug configuration for PBXNativeTarget "PaeoniaSiriCalls" */,
 				2A2D0C0E2FE8000000A7BE1A /* Release configuration for PBXNativeTarget "PaeoniaSiriCalls" */,
 			);
+			defaultConfigurationName = Release;
+		};
+		2A2D0D072FE9000000A7BE1A /* Build configuration list for PBXNativeTarget "PaeoniaClerk" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2A2D0D302FE9000000A7BE1A /* Debug configuration for PBXNativeTarget "PaeoniaClerk" */,
+				2A2D0D312FE9000000A7BE1A /* Release configuration for PBXNativeTarget "PaeoniaClerk" */,
+			);
+			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
