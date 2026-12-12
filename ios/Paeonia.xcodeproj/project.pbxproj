@@ -884,6 +884,7 @@
 			baseConfigurationReference = 2A2D03A12FDE100000A7BE1A /* release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = paeonia_app;
+				ASSETCATALOG_COMPILER_OPTIMIZATION = space;
 				CODE_SIGN_ENTITLEMENTS = PaeoniaApp/Supporting/PaeoniaApp.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_APP_SANDBOX = YES;
@@ -908,6 +909,7 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_LTO = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Osize";
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 6.0;
@@ -1312,6 +1314,9 @@
 		2A2D08022FE4000000A7BE1A /* XCRemoteSwiftPackageReference "posthog-ios" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/PostHog/posthog-ios";
+			traits = (
+				CrashReporting,
+			);
 			requirement = {
 				kind = upToNextMajorVersion;
 				minimumVersion = 4.2.9;
