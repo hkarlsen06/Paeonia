@@ -12,6 +12,7 @@ struct AdminBanReasonSheet: View {
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @State private var reason = ""
     @State private var isConfirming = false
+    @FocusState private var isReasonFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -20,6 +21,7 @@ struct AdminBanReasonSheet: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
+            .keyboardDoneBar(isFocused: isReasonFocused)
             .paeoniaScreenBackground()
             .paeoniaBottomBar {
                 continueButton
@@ -70,13 +72,16 @@ struct AdminBanReasonSheet: View {
                     label: .adminBanReasonLabel,
                     placeholder: .adminBanReasonPlaceholder,
                     lineLimit: 4...9,
-                    characterLimit: AdminUserDetailViewModel.reasonLengthLimit
+                    characterLimit: AdminUserDetailViewModel.reasonLengthLimit,
+                    isFocused: $isReasonFocused
                 )
+                .disabled(isWorking)
             }
         }
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.screenTopSpacing)
         .padding(.bottom, PaeoniaSpacing.space24)
+        .paeoniaReadableWidth(alignment: .leading)
     }
 
     private var cancelButton: some View {
@@ -94,11 +99,12 @@ struct AdminBanReasonSheet: View {
         } label: {
             Text(.adminBanContinue)
         }
-        .buttonStyle(PaeoniaPrimaryButtonStyle())
+        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isWorking))
         .disabled(!AdminUserDetailViewModel.isValidReason(reason) || isWorking)
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space12)
-        .background(.paeoniaBackgroundPrimary)
+        .paeoniaReadableWidth()
+        .onboardingBottomBarFade()
     }
 
     private func ban() {

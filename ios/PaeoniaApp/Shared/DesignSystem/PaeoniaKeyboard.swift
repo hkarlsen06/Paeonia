@@ -1,19 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Centralized keyboard dismissal for text-entry surfaces.
-///
-/// Paeonia standardizes on two complementary affordances, both routed through here so
-/// every screen behaves the same:
-///
-/// - a "Done" button pinned above the keyboard (`keyboardDoneToolbar`), the
-///   platform-standard way to put the keyboard away from anywhere; and
-/// - tapping empty space to dismiss (`dismissesKeyboardOnBackgroundTap`).
-///
-/// Both resign the first responder globally, so a screen adopts them with one modifier
-/// and never has to thread a `FocusState` through just to offer dismissal. `FocusState`
-/// bound to a field still updates to `false` when the responder resigns, so focus-driven
-/// chrome keeps working.
+/// The keyboard bar and background taps both resign the current responder, so the
+/// focused field also clears its focus ring.
 enum PaeoniaKeyboard {
     /// Resigns whatever is currently first responder, putting the keyboard away.
     static func dismiss() {
@@ -27,21 +16,12 @@ enum PaeoniaKeyboard {
 }
 
 extension View {
-    /// Shows a "Done" button at the trailing edge above the keyboard that dismisses it.
-    /// The system shows the bar above the software keyboard and at the bottom of the
-    /// screen when a hardware keyboard is connected. On a screen whose edit is finished
-    /// when the person taps Done, pass the save as `onDone`, so Done never leaves a
-    /// second Save to tap.
-    func keyboardDoneToolbar(onDone: @escaping () -> Void = {}) -> some View {
-        modifier(KeyboardDoneButtonModifier(onDone: onDone))
-    }
-
     /// Dismisses the keyboard when the user taps anywhere on this view that isn't an
     /// interactive control. A convenience for sighted users, not an accessibility
     /// control, so it intentionally carries no button trait — VoiceOver dismisses the
     /// keyboard through its own affordances. Interactive subviews keep their own taps,
     /// except button rows in a `Form` or `List`: the gesture swallows those, so don't
-    /// put it on one. Use `keyboardDoneToolbar` and `scrollDismissesKeyboard` there.
+    /// put it on one. Use `keyboardDoneBar` and `scrollDismissesKeyboard` there.
     func dismissesKeyboardOnBackgroundTap() -> some View {
         contentShape(Rectangle())
             .onTapGesture {
@@ -49,12 +29,41 @@ extension View {
             }
     }
 
-    /// The standard Paeonia treatment for a text-entry surface: a "Done" button above
-    /// the keyboard plus tap-empty-space-to-dismiss. Apply to the screen or form
-    /// container that holds the text fields.
-    func keyboardDismissable() -> some View {
-        dismissesKeyboardOnBackgroundTap()
-            .keyboardDoneToolbar()
+    /// Reserve space for dismissal while a field is focused. A floating keyboard toolbar
+    /// can cover the last calendar row or the control directly below the field.
+    func keyboardDoneBar(
+        isFocused: Bool, surface: Color = .paeoniaBackgroundPrimary, onDone: (() -> Void)? = nil
+    ) -> some View {
+        safeAreaBar(edge: .bottom, spacing: 0) {
+            if isFocused {
+                HStack {
+                    Spacer()
+                    if let onDone {
+                        Button {
+                            PaeoniaKeyboard.dismiss()
+                            onDone()
+                        } label: {
+                            Text(.commonDone).fontWeight(.semibold)
+                        }
+                        .buttonStyle(.glass)
+                        .tint(.paeoniaTextPrimary)
+                        .controlSize(.large)
+                    } else {
+                        Button(action: PaeoniaKeyboard.dismiss) {
+                            Image(systemName: "keyboard.chevron.compact.down")
+                                .font(.title3.weight(.medium))
+                                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                        }
+                        .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
+                        .accessibilityLabel(Text(.commonHideKeyboard))
+                    }
+                }
+                .contentMargins(for: .container, edges: .horizontal)
+                .padding(.vertical, PaeoniaSpacing.space4)
+                .background(surface)
+                .transition(.opacity)
+            }
+        }
     }
 }
 
@@ -112,27 +121,6 @@ private struct PaeoniaBottomBarModifier<Bar: View>: ViewModifier {
                 }
             }
             .onDockedKeyboardChange { isKeyboardDocked = $0 }
-    }
-}
-
-private struct KeyboardDoneButtonModifier: ViewModifier {
-    let onDone: () -> Void
-
-    func body(content: Content) -> some View {
-        content
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button {
-                        PaeoniaKeyboard.dismiss()
-                        onDone()
-                    } label: {
-                        Text(.commonDone)
-                            .fontWeight(.semibold)
-                    }
-                    .tint(.paeoniaAccentPrimary)
-                }
-            }
     }
 }
 

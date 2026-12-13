@@ -140,13 +140,14 @@ struct MediaAlternativeEditor: View {
     var isDrawing = false
     var titleOverride: LocalizedStringResource?
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @FocusState private var isEditingText: Bool
 
     var body: some View {
         NavigationStack {
             Form { editorContents.listRowBackground(Color.paeoniaSurfacePrimary) }
             .paeoniaGroupedList()
             .scrollDismissesKeyboard(.interactively)
-            .keyboardDoneToolbar()
+            .keyboardDoneBar(isFocused: isEditingText)
             .navigationTitle(Text(title))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { editorToolbar }
@@ -173,6 +174,7 @@ struct MediaAlternativeEditor: View {
                     Button(.commonTryAgain) { Task { await model.reloadPending() } }
                 }
                 PaeoniaMultilineTextField(text: $model.text, label: title)
+                    .focused($isEditingText)
                     .lineLimit(4...12)
                     .accessibilityIdentifier("media.alternative.text")
                 if model.isTooLong { Text(model.lengthError).foregroundStyle(.paeoniaErrorText) }
@@ -198,11 +200,14 @@ struct MediaAlternativeEditor: View {
             Button(model.isEditable ? LocalizedStringResource.commonCancel : .commonDone) { model.isPresented = false }
                 .disabled(model.isSaving)
                 .accessibilityIdentifier("media.alternative.cancel")
+                .tint(.paeoniaTextPrimary)
         }
         if model.isEditable {
             ToolbarItem(placement: .confirmationAction) {
-                Button(.mediaAccessibilitySave, role: .confirm) { Task { await model.save() } }
-                    .disabled(!model.canEdit || model.isTooLong || model.isSaving)
+                PaeoniaToolbarConfirmation(.mediaAccessibilitySave, isLoading: model.isSaving) {
+                    Task { await model.save() }
+                }
+                    .disabled(!model.canEdit || model.isTooLong)
                     .accessibilityIdentifier("media.alternative.save")
             }
         }

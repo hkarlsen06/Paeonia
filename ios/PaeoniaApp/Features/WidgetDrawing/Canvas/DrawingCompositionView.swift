@@ -64,6 +64,7 @@ private struct DrawingCompositionView: View {
     @State private var colorID = WidgetDrawingColorChoice.palette[0].id
     @State private var selected: Int?
     @State private var undo: [PKDrawing] = []
+    @FocusState private var isEditingDescription: Bool
     @Environment(\.dismiss) private var dismiss
     @AccessibilityPresentation(.media) private var showsMedia
 
@@ -72,20 +73,7 @@ private struct DrawingCompositionView: View {
             Form {
                 Group {
                     compositionSection
-                    if let description, showsMedia || description.wrappedValue.unicodeScalars.count > 500 {
-                        Section {
-                            PaeoniaMultilineTextField(text: description, label: .drawingDescriptionTitle)
-                                .accessibilityIdentifier("drawing.description")
-                            if description.wrappedValue.unicodeScalars.count > 500 {
-                                Text(.drawingDescriptionTooLong)
-                                    .foregroundStyle(.paeoniaErrorText)
-                            }
-                        } footer: {
-                            Text(.drawingDescriptionHint)
-                                .font(PaeoniaTypography.body)
-                                .foregroundStyle(.paeoniaTextSecondary)
-                        }
-                    }
+                    descriptionSection
                     Section {
                         DrawingGeometryReadout(drawing: drawing, side: side)
                     }
@@ -103,16 +91,36 @@ private struct DrawingCompositionView: View {
                 undo.removeAll()
             }
             .paeoniaGroupedList()
-            .keyboardDoneToolbar()
+            .keyboardDoneBar(isFocused: isEditingDescription, surface: .paeoniaBackgroundPrimary)
+            .scrollDismissesKeyboard(.interactively)
             .navigationTitle(Text(.drawingComposeTitle))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(.commonDone, role: .confirm) { dismiss() }
+                    PaeoniaToolbarConfirmation(.commonDone) { dismiss() }
                         .accessibilityIdentifier("drawing.compose.done")
                 }
             }
         }
         .preferredColorScheme(.dark)
+    }
+
+    @ViewBuilder
+    private var descriptionSection: some View {
+        if let description, showsMedia || description.wrappedValue.unicodeScalars.count > 500 {
+            Section {
+                PaeoniaMultilineTextField(text: description, label: .drawingDescriptionTitle)
+                    .focused($isEditingDescription)
+                    .accessibilityIdentifier("drawing.description")
+                if description.wrappedValue.unicodeScalars.count > 500 {
+                    Text(.drawingDescriptionTooLong)
+                        .foregroundStyle(.paeoniaErrorText)
+                }
+            } footer: {
+                Text(.drawingDescriptionHint)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextSecondary)
+            }
+        }
     }
 
     private var compositionSection: some View {
@@ -127,9 +135,9 @@ private struct DrawingCompositionView: View {
             Picker(selection: $shape) {
                 ForEach(DrawingComposition.Shape.allCases) { Text($0.label).tag($0) }
             } label: { Text(.drawingComposeShape) }
-            Stepper(value: $x, in: 5...95, step: 5) { Text(.drawingComposeX(Int32(x))) }
-            Stepper(value: $y, in: 5...95, step: 5) { Text(.drawingComposeY(Int32(y))) }
-            Stepper(value: $size, in: 5...90, step: 5) { Text(.drawingComposeSize(Int32(size))) }
+            Stepper(value: $x, in: 5...95, step: 5) { Text(.drawingComposeX(Int32(x))).monospacedDigit() }
+            Stepper(value: $y, in: 5...95, step: 5) { Text(.drawingComposeY(Int32(y))).monospacedDigit() }
+            Stepper(value: $size, in: 5...90, step: 5) { Text(.drawingComposeSize(Int32(size))).monospacedDigit() }
             if fixedInkColor == nil {
                 Picker(selection: $colorID) {
                     ForEach(WidgetDrawingColorChoice.palette) { Text($0.accessibilityLabel).tag($0.id) }

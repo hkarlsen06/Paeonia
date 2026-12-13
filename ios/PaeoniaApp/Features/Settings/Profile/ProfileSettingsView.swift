@@ -16,11 +16,12 @@ struct ProfileSettingsView: View {
     /// Nil when the build has no sign-in service, so the section is hidden.
     let signInMethods: SignInMethodsViewModel?
     let accountSection: SettingsAccountSection
+    @FocusState private var isNameFocused: Bool
 
     var body: some View {
         Form {
             Section {
-                ProfileHeaderEditorView(editor: editor, onSave: onSave)
+                ProfileHeaderEditorView(editor: editor, onSave: onSave, isNameFocused: $isNameFocused)
                     .padding(.vertical, PaeoniaSpacing.space8)
                     .listRowBackground(Color.clear)
             }
@@ -47,6 +48,7 @@ struct ProfileSettingsView: View {
                         Text(.commonCancel)
                     }
                     .accessibilityIdentifier("settings.profile.cancel")
+                    .tint(.paeoniaTextPrimary)
                 }
             }
         }
@@ -57,7 +59,7 @@ struct ProfileSettingsView: View {
         // Done button and scroll-away dismissal here. Not tap-away: a tap gesture
         // on a Form swallows the taps on its button rows, so the account rows
         // below would never open their confirmations.
-        .keyboardDoneToolbar()
+        .keyboardDoneBar(isFocused: isNameFocused)
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: savedProfile, initial: true) { _, saved in
             editor.updateSavedProfile(

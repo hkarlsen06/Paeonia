@@ -13,9 +13,12 @@ struct MailComposerView: View {
 
     @State private var step: Step
     @State private var isConfirmingDiscard = false
+    @State private var pendingPhoto: PhotosPickerItem?
     @Environment(\.dismiss) private var dismiss
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @FocusState private var isNoteFocused: Bool
 
     init(mail: MailViewModel, partnerName: String, onSent: @escaping () -> Void) {
         self.mail = mail
@@ -30,25 +33,35 @@ struct MailComposerView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space20) {
-                    Text(.mailComposerStep(step.rawValue + 1, Step.allCases.count))
-                        .paeoniaEyebrowStyle(foreground: .paeoniaOrnament)
-                    Text(title)
-                        .font(PaeoniaTypography.title)
-                        .foregroundStyle(.paeoniaTextPrimary)
-                        .accessibilityAddTraits(.isHeader)
+                    VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+                        Text(.mailComposerStep(step.rawValue + 1, Step.allCases.count))
+                            .paeoniaEyebrowStyle(foreground: .paeoniaOrnament)
+                            .paeoniaRollingNumber(Double(step.rawValue + 1))
+                        Text(title)
+                            .font(PaeoniaTypography.collectionHeroTitle)
+                            .foregroundStyle(.paeoniaTextPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .contentTransition(.opacity)
+                            .accessibilityAddTraits(.isHeader)
+                    }
                     content
                         .disabled(composer.isSending)
+                        .transition(.opacity)
                 }
                 .contentMargins(for: .container, edges: .horizontal)
                 .padding(.vertical, PaeoniaSpacing.screenTopSpacing)
                 .paeoniaReadableWidth(PaeoniaSpacing.readableContentWidth)
             }
             .scrollDismissesKeyboard(.interactively)
+            .scrollBounceBehavior(.basedOnSize)
             if step != .template {
                 actions
+                    .paeoniaReadableWidth()
+                    .paeoniaBannerBottomEdge()
             }
         }
-        .background(Color.paeoniaBackgroundPrimary)
+        .paeoniaScreenBackground()
+        .keyboardDoneBar(isFocused: isNoteFocused)
         .navigationTitle(Text(isChange ? .mailChangeTitle : .mailComposerTitle))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -84,7 +97,7 @@ struct MailComposerView: View {
             if bannerCenter.content?.style == .error { bannerCenter.dismiss() }
             onSent()
         }
-        .animation(PaeoniaMotion.stateChange, value: step)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: step)
         .onChange(of: step) { composer.updateStep(step) }
         // The stored draft can arrive after this screen, as when Mail opens while the app starts.
         .onChange(of: composer.draft == nil) { _, hasNoDraft in
@@ -129,14 +142,16 @@ struct MailComposerView: View {
         case .note:
             MailNoteEditor(
                 text: Binding(get: { composer.draft?.content.body ?? "" }, set: { composer.updateBody($0) }),
-                partnerName: partnerName
+                partnerName: partnerName,
+                isFocused: $isNoteFocused
             )
         case .photo:
             MailPhotoStep(
                 photo: composer.photo,
                 storedPhotoID: composer.draft?.content.storedPhotoID,
                 isMissing: composer.isPhotoMissing,
-                isPreparing: composer.isPreparingPhoto,
+                isPreparing: composer.isPreparingPhoto || pendingPhoto != nil,
+                item: $pendingPhoto,
                 onPick: { await mail.pickPhoto($0) },
                 onRemove: composer.removePhoto
             )
@@ -167,13 +182,23 @@ struct MailComposerView: View {
             ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space12))
             : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
         return layout {
+            // The navigation bar leaves the draft. This button moves within it.
             Button {
                 step = Step(rawValue: step.rawValue - 1) ?? .template
             } label: {
-                Text(.mailComposerBack)
+                Label {
+                    Text(.mailComposerStep(step.rawValue, Step.allCases.count))
+                        .monospacedDigit()
+                } icon: {
+                    Image(systemName: "chevron.backward")
+                        .imageScale(.small)
+                        .accessibilityHidden(true)
+                }
             }
             .buttonStyle(PaeoniaSecondaryButtonStyle())
             .disabled(composer.isSending)
+            .accessibilityLabel(Text(.mailComposerBack))
+            .accessibilityValue(Text(.mailComposerStep(step.rawValue, Step.allCases.count)))
             .accessibilityIdentifier("mail.composer.back")
             forward
         }
@@ -211,7 +236,7 @@ struct MailComposerView: View {
             .buttonStyle(PaeoniaPrimaryButtonStyle())
             .disabled(
                 (step == .note && composer.draft?.content.canSend != true)
-                    || (step == .photo && (composer.isPhotoMissing || composer.isPreparingPhoto))
+                    || (step == .photo && (composer.isPhotoMissing || composer.isPreparingPhoto || pendingPhoto != nil))
             )
             .accessibilityIdentifier("mail.composer.next")
         }

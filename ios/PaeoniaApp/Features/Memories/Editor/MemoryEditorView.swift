@@ -88,23 +88,11 @@ struct MemoryEditorView: View {
             form
                 .paeoniaScreenBackground()
                 .scrollDismissesKeyboard(.interactively)
-                .keyboardDismissable()
-                .navigationTitle(navigationTitle)
+                .dismissesKeyboardOnBackgroundTap()
+                .keyboardDoneBar(isFocused: focusedField != nil, surface: .paeoniaBackgroundPrimary)
+                .navigationTitle(dynamicTypeSize.isAccessibilitySize ? Text(verbatim: "") : navigationTitle)
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    if !dynamicTypeSize.isAccessibilitySize {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(role: .cancel) { cancel() } label: {
-                                Text(.commonCancel)
-                            }
-                            .disabled(isSaving)
-                            .accessibilityIdentifier("memories.editor.cancel")
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            saveButton
-                        }
-                    }
-                }
+                .toolbar { editorToolbar }
                 .alert(Text(.memoriesEditorDiscardTitle), isPresented: $isConfirmingDiscard) {
                     Button(role: .cancel) {} label: { Text(.memoriesEditorDiscardKeepEditing) }
                     Button(role: .destructive) {
@@ -156,14 +144,19 @@ struct MemoryEditorView: View {
     private var form: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
+                if dynamicTypeSize.isAccessibilitySize {
+                    navigationTitle
+                        .font(PaeoniaTypography.title)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 if draftFailure == .read {
                     Text(.memoriesDraftLoadFailed)
                         .font(PaeoniaTypography.body)
                         .foregroundStyle(.paeoniaTextPrimary)
                     draftRetryButton
-                    if dynamicTypeSize.isAccessibilitySize { accessibleActions }
                 } else {
-                    editorFields
+                    editorFields.disabled(isSaving)
                 }
             }
             .contentMargins(for: .container, edges: .horizontal)
@@ -183,23 +176,18 @@ struct MemoryEditorView: View {
                     .foregroundStyle(.paeoniaTextPrimary)
                 draftRetryButton
             }
-            if dynamicTypeSize.isAccessibilitySize {
-                navigationTitle
-                    .font(PaeoniaTypography.title)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-            }
             if isMemoryRemoved {
                 MemoryRemovedNotice(copyableText: draft.copyableText)
             }
             photoFields
             titleField
             noteField
-            dateField
-            MemoryPlaceField(place: $draft.place, media: draft.media, knownPlaces: knownPlaces)
-                .disabled(isSaving)
-            if dynamicTypeSize.isAccessibilitySize {
-                accessibleActions
+            PaeoniaCard(padding: PaeoniaSpacing.space16, surface: .raised) {
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+                    dateField.frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+                    Divider()
+                    MemoryPlaceField(place: $draft.place, media: draft.media, knownPlaces: knownPlaces)
+                }
             }
         }
     }
@@ -285,36 +273,30 @@ struct MemoryEditorView: View {
         }
         .animation(PaeoniaMotion.stateChange, value: isClearingExistingNote)
     }
+}
 
-    private var saveButton: some View {
-        Button(role: .confirm) {
-            Task { await save() }
-        } label: {
-            if isSaving {
-                ProgressView()
-            } else {
-                Text(.memoriesEditorSave)
+extension MemoryEditorView {
+    @ToolbarContentBuilder
+    private var editorToolbar: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button(role: .cancel) { cancel() } label: {
+                if dynamicTypeSize.isAccessibilitySize {
+                    Image(systemName: "xmark")
+                } else {
+                    Text(.commonCancel)
+                }
             }
+            .tint(.paeoniaTextPrimary)
+            .disabled(isSaving)
+            .accessibilityLabel(Text(.commonCancel))
+            .accessibilityIdentifier("memories.editor.cancel")
         }
-        .disabled(!canSave || isSaving)
-        .accessibilityIdentifier("memories.editor.save")
-    }
-
-    /// Native navigation bars stay compact. These actions grow with the form at accessibility sizes.
-    private var accessibleActions: some View {
-        VStack(spacing: PaeoniaSpacing.space12) {
-            Button {
+        ToolbarItem(placement: .confirmationAction) {
+            PaeoniaToolbarConfirmation(.memoriesEditorSave, isLoading: isSaving) {
                 Task { await save() }
-            } label: {
-                Text(.memoriesEditorSave)
             }
-            .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isSaving))
-            .disabled(!canSave || isSaving)
+            .disabled(!canSave)
             .accessibilityIdentifier("memories.editor.save")
-            Button(role: .cancel) { cancel() } label: { Text(.commonCancel) }
-                .buttonStyle(PaeoniaSecondaryButtonStyle())
-                .disabled(isSaving)
-                .accessibilityIdentifier("memories.editor.cancel")
         }
     }
 
@@ -347,7 +329,7 @@ struct MemoryEditorView: View {
     }
 
     private var hasUnsavedEdits: Bool {
-        guard mode == .edit, !isMemoryRemoved, let initialDraft else { return false }
+        guard mode == .edit, let initialDraft else { return false }
         return draft.existingDescriptions != initialDraft.existingDescriptions
             || draft.title != initialDraft.title
             || draft.note != initialDraft.note
@@ -462,42 +444,5 @@ private extension MemoryEditorView {
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextPrimary)
         }
-    }
-}
-
-/// Shown in the edit form when the partner deleted the memory. Explains why it can't be
-/// saved and offers to copy the typed text first.
-private struct MemoryRemovedNotice: View {
-    let copyableText: String
-
-    @State private var didCopyText = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-            Text(.memoriesEditorRemovedTitle)
-                .font(PaeoniaTypography.body.weight(.semibold))
-                .foregroundStyle(.paeoniaTextPrimary)
-            Text(.memoriesEditorRemovedMessage)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-            if !copyableText.isEmpty {
-                Button {
-                    UIPasteboard.general.string = copyableText
-                    didCopyText = true
-                } label: {
-                    Label {
-                        Text(didCopyText ? .memoriesEditorRemovedCopied : .memoriesEditorRemovedCopy)
-                    } icon: {
-                        Image(systemName: didCopyText ? "checkmark" : "doc.on.doc").accessibilityHidden(true)
-                    }
-                }
-                .buttonStyle(PaeoniaQuietButtonStyle())
-            }
-        }
-        .padding(PaeoniaSpacing.space12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.paeoniaBackgroundSecondary)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
-        .accessibilityElement(children: .contain)
     }
 }

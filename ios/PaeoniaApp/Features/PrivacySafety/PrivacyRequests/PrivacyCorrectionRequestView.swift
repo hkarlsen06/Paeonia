@@ -13,6 +13,7 @@ struct PrivacyCorrectionRequestView: View {
     private var isSubmitting: Bool {
         viewModel.isSubmitting(.correction)
     }
+    @FocusState private var isDetailsFocused: Bool
 
     var body: some View {
         NavigationStack {
@@ -31,6 +32,7 @@ struct PrivacyCorrectionRequestView: View {
         .scrollBounceBehavior(.basedOnSize)
         .paeoniaScreenBackground()
         .scrollDismissesKeyboard(.interactively)
+        .keyboardDoneBar(isFocused: isDetailsFocused)
         .paeoniaBottomBar {
             submitButton
         }
@@ -45,6 +47,7 @@ struct PrivacyCorrectionRequestView: View {
                 }
                 .disabled(isSubmitting)
                 .accessibilityIdentifier("privacy.correction.cancel")
+                .tint(.paeoniaTextPrimary)
             }
         }
     }
@@ -56,6 +59,7 @@ struct PrivacyCorrectionRequestView: View {
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.screenTopSpacing)
         .padding(.bottom, PaeoniaSpacing.space24)
+        .paeoniaReadableWidth(alignment: .leading)
     }
 
     private var detailsField: some View {
@@ -70,7 +74,8 @@ struct PrivacyCorrectionRequestView: View {
                 label: .privacySafetyCorrectionDetailsLabel,
                 placeholder: .privacySafetyCorrectionDetailsPlaceholder,
                 lineLimit: 4...9,
-                focusesOnAppear: true
+                focusesOnAppear: true,
+                isFocused: $isDetailsFocused
             )
             .accessibilityIdentifier("privacy.correction.details")
             .disabled(isSubmitting)
@@ -89,14 +94,16 @@ struct PrivacyCorrectionRequestView: View {
                 }
             }
         } label: {
-            Text(submitButtonTitle)
+            Text(.privacySafetyCorrectionSubmit)
         }
-        .buttonStyle(PaeoniaPrimaryButtonStyle())
+        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isSubmitting))
         .disabled(!viewModel.canSubmitCorrection(details: viewModel.correctionDraft))
+        .accessibilityLabel(Text(submitButtonTitle))
         .accessibilityIdentifier("privacy.correction.submit")
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space12)
-        .background(.paeoniaBackgroundPrimary)
+        .paeoniaReadableWidth()
+        .onboardingBottomBarFade()
     }
 
     private var submitButtonTitle: LocalizedStringResource {
