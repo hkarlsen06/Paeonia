@@ -92,13 +92,13 @@ final class TopicRoundModel: Identifiable {
         }
     }
 
-    func select(_ option: DailyAnswerOption) {
+    func select(_ option: DailyAnswerOption?) {
         guard let question, phase == .answering else { return }
         useRoundComposer(for: question)
         dailyChallenge.setOptionChoice(option, for: question.id)
     }
 
-    func select(person userID: UUID) {
+    func select(person userID: UUID?) {
         guard let question, phase == .answering else { return }
         useRoundComposer(for: question)
         dailyChallenge.setPartnerChoice(userID, for: question.id)

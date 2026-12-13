@@ -14617,6 +14617,24 @@
         }
       }
     },
+    "dailyChallenge.pick.clearHint" : {
+      "comment" : "VoiceOver hint for an answer option the user has already picked.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap again to clear your choice."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trykk igjen for å fjerne valget."
+          }
+        }
+      }
+    },
     "dailyChallenge.pick.optionPosition" : {
       "comment" : "VoiceOver value on one of the two options of a pick-one-of-two question. 1: position, 2: number of options",
       "extractionState" : "manual",
@@ -14829,6 +14847,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Se svaret ditt"
+          }
+        }
+      }
+    },
+    "dailyChallenge.shuffle.forBoth" : {
+      "comment" : "Button that replaces today's question for both partners.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New question for both"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nytt spørsmål for begge"
           }
         }
       }

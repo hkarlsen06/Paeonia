@@ -83,7 +83,9 @@ extension DailyChallengeAnswerStep {
                     .accessibilityLabel(Text(.dailyChallengeVoiceReRecord))
                     .accessibilityIdentifier("daily.answer.voice.remove")
                 }
-                mediaAccessibilityField(isVoice: true)
+                VoiceTranscriptEntry(text: viewModel.mediaAccessibilityText(for: question.id)) {
+                    mediaAccessibilityField(isVoice: true)
+                }
             }
         } else {
             DailyVoiceRecorderView(
@@ -100,7 +102,7 @@ extension DailyChallengeAnswerStep {
     private func mediaAccessibilityField(isVoice: Bool) -> some View {
         let isTooLong = PhotoDescription.isTooLong(viewModel.mediaAccessibilityText(for: question.id))
         return Group {
-            if showsMediaAlternatives || isTooLong {
+            if isVoice || showsMediaAlternatives || isTooLong {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                     DailyMediaDescriptionField(
                         text: Binding(

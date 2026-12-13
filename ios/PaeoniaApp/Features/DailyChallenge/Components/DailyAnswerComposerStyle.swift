@@ -91,9 +91,7 @@ struct DailyAnswerFlowHeader: View {
                 partnerBadge.layoutPriority(1)
             }
 
-            if canSkip {
-                skipButton.layoutPriority(1)
-            }
+            if canSkip { skipButton.layoutPriority(1) }
         }
         .contentMargins(for: .container, edges: .horizontal)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isSkipping)
@@ -101,25 +99,21 @@ struct DailyAnswerFlowHeader: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: canSkip)
     }
 
+    @ViewBuilder
     private var skipButton: some View {
-        Group {
-            if let skipTitle {
-                Button(action: onSkip) { Text(skipTitle) }
-                    .buttonStyle(PaeoniaQuietButtonStyle(isLoading: isSkipping))
-            } else {
-                Button(action: onSkip) {
-                    Image(systemName: "shuffle")
-                        .font(.system(size: 17, weight: .semibold))
-                        .modifier(PaeoniaButtonLoadingModifier(
-                            isLoading: isSkipping, spinnerColor: .paeoniaTextPrimary
-                        ))
-                }
-                .buttonStyle(PaeoniaGlassCircleButtonStyle(face: 40))
+        if skipTitle == nil, question?.partnerHasDraft == true {
+            Text(.dailyChallengeShuffleBlockedMessage(participants.partnerName))
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            Button(action: onSkip) {
+                Text(skipTitle ?? .dailyChallengeShuffleForBoth)
             }
+            .buttonStyle(PaeoniaQuietButtonStyle(isLoading: isSkipping))
+            .disabled(isSkipDisabled || isSkipping)
+            .accessibilityIdentifier("daily.flow.skip")
         }
-        .disabled(isSkipDisabled || isSkipping)
-        .accessibilityLabel(Text(.dailyChallengeSkipButton))
-        .accessibilityIdentifier("daily.flow.skip")
     }
 
     /// One line beside Skip. A name too long for the line leaves the avatar on its own.

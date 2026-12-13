@@ -215,10 +215,12 @@ extension MainTabView {
     /// started kicks off that one-time setup; the flow shows a brief loading state until
     /// the question arrives.
     func openAnswerFlow(source: DailyFlowSource) {
-        // A link to today's question keeps the first day's cover if it is up.
-        if !isAnswerFlowPresented {
-            firstDayQuestionOpenedAt = nil
+        if case .loadFailed = dailyChallengeViewModel.homeCardState.kind {
+            Task { await dailyChallengeViewModel.reload() }
+            return
         }
+        // A link to today's question keeps the first day's cover if it is up.
+        if !isAnswerFlowPresented { firstDayQuestionOpenedAt = nil }
         recordTodaysQuestionOpening()
         if dailyChallengeViewModel.homeCardState.kind == .noChallenge {
             Task { await dailyChallengeViewModel.startToday() }

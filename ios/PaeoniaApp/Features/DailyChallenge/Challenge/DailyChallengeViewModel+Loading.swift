@@ -126,6 +126,9 @@ extension DailyChallengeViewModel {
             return DailyChallengeCardState(kind: .loading)
         }
         var state = snapshot.homeCardState
+        if let todayLoadFailure, snapshot.todayQuestion == nil {
+            state.kind = isLoading ? .loading : .loadFailed(todayLoadFailure)
+        }
         // A persisted answer completes our part while it sends in the background.
         if let today = snapshot.todayQuestion, isSending(today.id) {
             state.kind = .complete

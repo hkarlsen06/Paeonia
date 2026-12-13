@@ -5,7 +5,7 @@ import SwiftUI
 struct DailyOptionChoicePicker: View {
     let options: DailyAnswerOptions
     let selection: DailyAnswerOption?
-    let onSelect: (DailyAnswerOption) -> Void
+    let onSelect: (DailyAnswerOption?) -> Void
 
     @Environment(\.dailyAnswerComposerColors) private var colors
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -32,8 +32,8 @@ struct DailyOptionChoicePicker: View {
         let isSelected = selection == option
         let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
         return Button {
-            if !isSelected { PaeoniaHaptics.selection() }
-            onSelect(option)
+            PaeoniaHaptics.selection()
+            onSelect(isSelected ? nil : option)
         } label: {
             HStack(spacing: PaeoniaSpacing.space8) {
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
@@ -62,6 +62,7 @@ struct DailyOptionChoicePicker: View {
         .buttonStyle(.paeoniaPressableCard)
         .animation(reduceMotion ? nil : PaeoniaMotion.buttonPress, value: isSelected)
         .accessibilityValue(Text(.dailyChallengePickOptionPosition(position, DailyAnswerOption.allCases.count)))
+        .accessibilityHint(Text(.dailyChallengePickClearHint), isEnabled: isSelected)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

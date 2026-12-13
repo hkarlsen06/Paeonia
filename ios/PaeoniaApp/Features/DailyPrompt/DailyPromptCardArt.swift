@@ -38,7 +38,7 @@ nonisolated struct DailyPromptCardArt: Equatable, Sendable {
         seal = state.hasPartnerAnsweredToday || state.hasEarlierQuestionsToAnswer ? .lavender : .pink
         isEnvelopeOpen = Self.partnerAnswersAreReadable(state)
         switch state.kind {
-        case .loading:
+        case .loading, .loadFailed:
             shape = .hero
             glows = false
         case .noChallenge, .active:
@@ -64,7 +64,7 @@ nonisolated struct DailyPromptCardHold: Equatable, Sendable {
         switch state.kind {
         case .active:
             lastActive = state
-        case .noChallenge:
+        case .noChallenge, .loadFailed:
             // A new day started, so the old picture is out of date.
             lastActive = nil
         case .loading, .complete:

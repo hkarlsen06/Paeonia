@@ -230,7 +230,7 @@ struct DailyChallengeAnswerStep: View {
         visualHold?.voiceDurationMs ?? viewModel.stagedVoiceDurationMs(for: question.id)
     }
 
-    func setOptionChoice(_ option: DailyAnswerOption) {
+    func setOptionChoice(_ option: DailyAnswerOption?) {
         guard visualHold == nil else { return }
         viewModel.setOptionChoice(option, for: question.id)
     }

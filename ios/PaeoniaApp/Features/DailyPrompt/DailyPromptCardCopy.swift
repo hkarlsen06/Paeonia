@@ -13,6 +13,8 @@ struct DailyPromptCardCopy {
 
     var title: LocalizedStringResource {
         switch state.kind {
+        case .loadFailed:
+            .dailyChallengeLoadFailedTitle
         case .loading, .noChallenge:
             .dailyChallengeHomeNoChallengeTitle
         case .active:
@@ -29,6 +31,8 @@ struct DailyPromptCardCopy {
         switch state.kind {
         case .loading:
             nil
+        case .loadFailed(let failure):
+            String(localized: DailyChallengeViewModel.Notice.loadFailed(failure).message)
         case .noChallenge:
             String(localized: .dailyChallengeHomeNoChallengeMessage)
         case let .active(prompt):
@@ -53,6 +57,8 @@ struct DailyPromptCardCopy {
 
     var actionTitle: LocalizedStringResource {
         switch state.kind {
+        case .loadFailed:
+            .commonTryAgain
         case .loading, .active:
             .dailyChallengeOpenButton
         case .noChallenge:

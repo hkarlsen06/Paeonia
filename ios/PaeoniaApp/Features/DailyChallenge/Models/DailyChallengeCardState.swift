@@ -3,6 +3,7 @@ import Foundation
 nonisolated struct DailyChallengeCardState: Equatable, Sendable {
     enum Kind: Equatable, Sendable {
         case loading
+        case loadFailed(PaeoniaFailure)
         case noChallenge
         /// Today's question waits for the user's answer.
         case active(prompt: String)

@@ -257,7 +257,7 @@ extension MainTabView {
         switch model.homeCardState.kind {
         case .loading, .active:
             return
-        case .complete:
+        case .complete, .loadFailed:
             break
         case .noChallenge:
             if case .startFailed = model.notice { model.dismissNotice() }
@@ -300,7 +300,7 @@ extension MainTabView {
             // After a night away the card shows yesterday's question until the day-end
             // wake-up or a refresh rolls it over.
             guard let endsAt = model.snapshot.currentDayEndsAt, endsAt > model.now() else { return nil }
-        case .loading, .complete:
+        case .loading, .complete, .loadFailed:
             return nil
         }
         return TodaysQuestionCheck.Openable(day: todaysQuestionDay, partnerHasAnswered: state.hasPartnerAnsweredToday)

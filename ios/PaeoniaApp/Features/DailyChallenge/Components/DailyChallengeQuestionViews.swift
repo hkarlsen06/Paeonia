@@ -92,12 +92,12 @@ private struct DailyChosenPersonView: View {
 
 /// The two-person picker for a partner-choice question: tap your avatar or your
 /// partner's. The chosen person's photo (or initials) gets a green ring and a
-/// checkmark; exactly one is selected at a time. The Send/Save action lives in the
+/// checkmark. Tap again to clear the choice. The Send/Save action lives in the
 /// flow's bottom bar like the text composer.
 struct DailyPartnerChoicePicker: View {
     let options: [DailyChallengeParticipants.Option]
     let selection: UUID?
-    let onSelect: (UUID) -> Void
+    let onSelect: (UUID?) -> Void
 
     @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 64
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -119,8 +119,8 @@ struct DailyPartnerChoicePicker: View {
     private func avatarOption(_ option: DailyChallengeParticipants.Option) -> some View {
         let isSelected = option.id == selection
         return Button {
-            if !isSelected { PaeoniaHaptics.selection() }
-            onSelect(option.id)
+            PaeoniaHaptics.selection()
+            onSelect(isSelected ? nil : option.id)
         } label: {
             VStack(spacing: PaeoniaSpacing.space12) {
                 PaeoniaCoupleAvatar(
@@ -153,6 +153,7 @@ struct DailyPartnerChoicePicker: View {
         .buttonStyle(.paeoniaPressableCard)
         .animation(PaeoniaMotion.buttonPress, value: isSelected)
         .accessibilityLabel(Text(option.label))
+        .accessibilityHint(Text(.dailyChallengePickClearHint), isEnabled: isSelected)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 

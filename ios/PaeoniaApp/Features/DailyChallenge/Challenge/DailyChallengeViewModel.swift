@@ -51,6 +51,7 @@ final class DailyChallengeViewModel {
     /// real, last-known state through later refreshes instead of dropping back to
     /// loading. Reset when the signed-in user changes.
     var hasResolvedTodayState = false
+    private(set) var todayLoadFailure: PaeoniaFailure?
     var liveUpdatesTask: Task<Void, Never>?
     /// Wakes when the active couple day ends, so it stops showing as today even when
     /// no live update or reload arrives (for example offline at midnight).
@@ -216,6 +217,7 @@ final class DailyChallengeViewModel {
         // A new user hasn't resolved today's state yet, so the card returns to its
         // loading state until this user's first load settles.
         hasResolvedTodayState = false
+        todayLoadFailure = nil
         streak = .none
         hasLoadedStreak = false
         // Restore any drafts this person saved earlier so reopening — or relaunching
@@ -269,6 +271,9 @@ final class DailyChallengeViewModel {
         self.participants = participants
     }
 
+}
+
+extension DailyChallengeViewModel {
     func reload() async {
         guard let currentUserID else { return }
         if let reloadTask, reloadTaskUserID == currentUserID {
@@ -309,14 +314,18 @@ final class DailyChallengeViewModel {
             guard !Task.isCancelled, self.currentUserID == currentUserID else { return }
             if !error.isCancellation {
                 logFailure("Loading today's challenge failed", error)
-                if shouldSurfaceLoadFailureNotice {
-                    notice = .loadFailed(PaeoniaFailure(error))
+                let failure = PaeoniaFailure(error)
+                if snapshot.todayQuestion == nil {
+                    // The card owns the error and retry. Avoid repeating it in a banner.
+                    todayLoadFailure = failure
+                } else if shouldSurfaceLoadFailureNotice {
+                    notice = .loadFailed(failure)
                 }
             }
         }
         guard !Task.isCancelled, self.currentUserID == currentUserID else { return }
         // The first load for this user has now settled — either it applied a result
-        // above or it failed (with the banner shown). Either way today's state is
+        // above or it failed. Either way today's state is
         // resolved, so the home card stops showing loading and won't drop back to it
         // on later refreshes. A cancelled/superseded load returns before here and
         // lets the load that replaced it resolve instead.
@@ -389,6 +398,7 @@ final class DailyChallengeViewModel {
     /// `fromCache` is true for the copy saved on this phone. Its questions may be
     /// from an earlier day, so first day text waits for the server's answer.
     func apply(_ result: DailyChallengeLoadResult, fromCache: Bool = false) {
+        todayLoadFailure = nil
         // A cached day, or a response from just before the couple's day ended, must
         // not show as today.
         snapshot = result.snapshot.endingCurrentDay(ifEndedBy: now())

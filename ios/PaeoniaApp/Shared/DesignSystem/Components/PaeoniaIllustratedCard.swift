@@ -184,6 +184,8 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
                     Text(title)
                         .font(PaeoniaTypography.collectionHeroTitle)
                         .foregroundStyle(.paeoniaTextPrimary)
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.center)
                         .contentTransition(.opacity)
                         .accessibilityLabel(loadingLabel.map { Text($0) } ?? Text(title))

@@ -406,3 +406,32 @@ private actor GatedReadPendingStore: PendingSyncOperationPersisting {
         try await base.resetInFlight(ownerUserID: ownerUserID)
     }
 }
+
+extension DailyChallengeDayBoundaryAndSendingTests {
+    @Test func anExpiredCacheKeepsHistoryAndOffersARetryUntilTodayLoads() async {
+        let cache = LockedSnapshotCache()
+        let earlier = dailyQuestionRow(
+            endsAt: dayEnd, partnerAnswerID: UUID(), partnerAnsweredAt: TestDailyChallengeIDs.answerDate
+        )
+        cache.save(DailyChallengeRemoteSnapshotRow(
+            questions: [earlier], answerDetails: [], streak: nil, generatedAt: dayEnd.addingTimeInterval(-60)
+        ), ownerUserID: user)
+        let service = RecordingDailyChallengeService(
+            snapshots: [.empty(currentUserID: user)],
+            loadErrorsByAttempt: [1: URLError(.notConnectedToInternet)]
+        )
+        let now = dayEnd.addingTimeInterval(1)
+        let model = DailyChallengeViewModel(
+            service: service, operationProvider: FixedDailyChallengeOperationProvider(),
+            snapshotCache: cache, now: { now }
+        )
+
+        await model.configure(currentUserID: user)
+        model.dismissNotice()
+        #expect(model.homeCardState.kind == .loadFailed(.offline))
+        #expect(model.homeCardState.lockedPartnerQuestions.map(\.id) == [earlier.instanceID])
+
+        await model.reload()
+        #expect(model.homeCardState.kind == .noChallenge)
+    }
+}
