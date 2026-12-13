@@ -37,7 +37,7 @@ struct ThreadChatScreen: View {
                 chat
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button(role: .close) { onClose?() }
+                            PaeoniaToolbarClose { onClose?() }
                                 .accessibilityIdentifier("chat.sheet.close")
                         }
                     }
@@ -51,6 +51,7 @@ struct ThreadChatScreen: View {
                     .overlay(alignment: .topTrailing) {
                         closeButton
                             .font(PaeoniaTypography.caption.weight(.semibold))
+                            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                             .buttonStyle(PaeoniaGlassCircleButtonStyle())
                             .padding(PaeoniaSpacing.space4)
                     }
@@ -97,6 +98,7 @@ struct ThreadChatScreen: View {
             onClose: onClose,
             onOpenHeader: onOpenHeader
         )
+        .environment(\.threadChatUsesPartialHeight, presentation == .panel || presentation == .sheet)
         .toolbar {
             // "Just us" calls the partner from its top bar.
             if viewModel.subject == .couple {
@@ -128,4 +130,8 @@ struct ThreadChatScreen: View {
         else { return nil }
         return ThreadChatHeader(memory: record)
     }
+}
+
+extension EnvironmentValues {
+    @Entry var threadChatUsesPartialHeight = false
 }

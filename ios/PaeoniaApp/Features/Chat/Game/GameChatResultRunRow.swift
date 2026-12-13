@@ -13,7 +13,7 @@ struct GameChatResultRunRow: View {
                 timeSpan
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityValue(
             Text(run.isExpanded ? .gamesConversationResultExpanded : .gamesConversationResultCollapsed)
         )

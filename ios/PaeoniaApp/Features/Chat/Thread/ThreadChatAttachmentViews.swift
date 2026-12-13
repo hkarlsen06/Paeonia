@@ -174,13 +174,13 @@ struct ThreadChatAttachmentCard: View {
                 .scaledToFill()
                 .frame(width: size.width, height: size.height)
                 .accessibilityHidden(true)
-        } else if let key, load.hasFailed(for: key) {
+        } else if key.map({ load.hasFailed(for: $0) }) ?? true {
             Image(systemName: attachment.kind == .video ? "video" : "photo")
                 .font(.title3)
                 .foregroundStyle(.paeoniaTextTertiary)
                 .accessibilityHidden(true)
         } else {
-            ProgressView()
+            PaeoniaLoadingState { ProgressView() }
         }
     }
 
@@ -287,11 +287,13 @@ struct ThreadChatAttachmentThumbnails: View {
                 .overlay {
                     if overflow > 0, index == shown.count - 1 {
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(Color.black.opacity(0.45))
+                            .fill(Color.black.opacity(0.65))
                             .overlay {
                                 Text(verbatim: "+\(overflow)")
-                                    .font(PaeoniaTypography.caption.weight(.semibold))
+                                    .font(PaeoniaTypography.caption.monospacedDigit().weight(.semibold))
                                     .foregroundStyle(.white)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.5)
                             }
                     }
                 }

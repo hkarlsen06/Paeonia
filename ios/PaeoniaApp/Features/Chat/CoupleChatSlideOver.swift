@@ -106,7 +106,7 @@ private struct CoupleChatSlideOver: ViewModifier {
     @State private var steppedAside: CoupleChatWindowAbove?
 
     private var slide: Animation? {
-        reduceMotion ? nil : .spring(duration: PaeoniaMotion.motionDefault, bounce: 0)
+        reduceMotion ? nil : PaeoniaMotion.panelSlide
     }
 
     private var draggingEdge: CoupleChatEdgeSwipe.Edge? {
@@ -136,17 +136,15 @@ private struct CoupleChatSlideOver: ViewModifier {
             to: content
                 .environment(\.keyboardBelongsElsewhere, keyboardIsChats)
                 .ignoresSafeArea(.keyboard, edges: keyboardIsChats ? .bottom : [])
-                .accessibilityHidden(position == .shown)
+                .accessibilityHidden(true, isEnabled: position == .shown)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .background { edgeSwipes }
                 .overlay { if isMounted { slideOver } }
         )
     }
 
-    /// What starts and ends the peeks and the lesson, and follows the keyboard and the couple.
     private func reacting(to view: some View) -> some View {
-        view
-            .task(id: peeks && isEnabled && chatContext.isAvailable) { await peek(teaches: true) }
+        watchingPeeks(view)
             .task(id: PrewarmKey(
                 isEnabled: isEnabled, isAvailable: chatContext.isAvailable, coupleID: chatContext.coupleID
             )) {
@@ -366,6 +364,17 @@ private struct CoupleChatSlideOver: ViewModifier {
 }
 
 extension CoupleChatSlideOver {
+    private func watchingPeeks(_ view: some View) -> some View {
+        view
+            .task(id: peeks && isEnabled && chatContext.isAvailable && !reduceMotion) {
+                await peek(teaches: true)
+            }
+            .onDisappear { stopPeeks() }
+            .onChange(of: reduceMotion) { _, reduced in
+                if reduced { stopPeeks() }
+            }
+    }
+
     /// A swipe can open the chat now.
     private var opens: Bool {
         isEnabled && chatContext.isAvailable && !isMounted
@@ -443,22 +452,27 @@ extension CoupleChatSlideOver {
         isMounted = true
         await Self.waitUntilMounted()
         guard !Task.isCancelled, position == .hidden else { return }
-        // Enough bounce to pass the strip's place by about a fifth of its width.
-        withAnimation(.spring(duration: 0.55, bounce: 0.5)) { position = .peeking }
+        withAnimation(PaeoniaMotion.illustrationEntrance) { position = .peeking }
         let pulsesStart = Date.now.addingTimeInterval(0.55)
-        withAnimation(.easeOut(duration: 0.3)) { lessonHintStart = pulsesStart }
+        withAnimation(PaeoniaMotion.stateChange) { lessonHintStart = pulsesStart }
         do {
             try await Task.sleep(for: .milliseconds(550))
             for _ in 0..<CoupleChatSwipeHint.cycles {
                 withAnimation(.easeInOut(duration: 0.5)) { lessonTug = Self.lessonTugDistance }
                 try await Task.sleep(for: .milliseconds(500))
-                withAnimation(.spring(duration: 0.5, bounce: 0.35)) { lessonTug = 0 }
+                withAnimation(PaeoniaMotion.squishRelease) { lessonTug = 0 }
                 try await Task.sleep(for: .seconds(CoupleChatSwipeHint.cycle - 0.5))
             }
             try await Task.sleep(for: .seconds(2.2))
         } catch {
             return
         }
+        endLesson()
+    }
+
+    private func stopPeeks() {
+        partnerPeek?.cancel()
+        partnerPeek = nil
         endLesson()
     }
 
@@ -471,7 +485,7 @@ extension CoupleChatSlideOver {
     private func stopLesson() {
         lessonTask?.cancel()
         lessonTask = nil
-        withAnimation(.easeOut(duration: 0.2)) { lessonHintStart = nil }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.buttonPress) { lessonHintStart = nil }
         lessonTug = 0
     }
 }

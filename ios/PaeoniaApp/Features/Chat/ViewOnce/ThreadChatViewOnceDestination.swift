@@ -23,6 +23,8 @@ final class ThreadChatViewOnceDestination: StoryComposerDestination {
         .chatViewOnceComposerSend(partnerName)
     }
 
+    var compactShareLabel: LocalizedStringResource { .dailyChatComposerSend }
+
     /// The viewer shows the whole picture (`ThreadChatViewOnceViewer`).
     var mediaMayFill: Bool { false }
 

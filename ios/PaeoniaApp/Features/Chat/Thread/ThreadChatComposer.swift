@@ -31,6 +31,9 @@ struct ThreadChatComposer: View {
     var onOpenViewOnceCamera: (() -> Void)?
 
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
+    @Environment(\.threadChatUsesPartialHeight) private var usesPartialHeight
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @Environment(PaeoniaBannerCenter.self) var bannerCenter
@@ -54,9 +57,25 @@ struct ThreadChatComposer: View {
     static let controlHeight = PaeoniaSpacing.buttonHeight
     static let cornerRadius = PaeoniaRadius.radius24
 
-    var body: some View {
-        // Rows above the field sit outside the scroll view. A row appearing inside it
-        // would shift the field for a frame before it settles.
+    /// A tall draft and its attachments must share the space left by the keyboard, even
+    /// in a chat that occupies only the lower part of the screen.
+    private var scrollsAllRows: Bool {
+        usesPartialHeight || dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
+    }
+
+    @ViewBuilder
+    private var composer: some View {
+        if scrollsAllRows {
+            PaeoniaFittingScroll { rows }
+                .defaultScrollAnchor(.bottom)
+                .scrollDismissesKeyboard(.interactively)
+        } else {
+            // Keep the field still when a reply, edit or attachment row appears above it.
+            rows.fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var rows: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             if editingMessage != nil {
                 ThreadChatEditBanner(onCancel: cancelEdit)
@@ -86,86 +105,88 @@ struct ThreadChatComposer: View {
                 ThreadChatStagedAttachmentsRow(staging: staging)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9, anchor: .bottom)))
             }
-            fieldScrollView
+            if scrollsAllRows { fieldAndDrawer } else { fieldScrollView }
         }
         .padding(.horizontal, PaeoniaSpacing.space12)
         .padding(.top, PaeoniaSpacing.space4)
         .padding(.bottom, PaeoniaSpacing.space8)
-        .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: replyPreview)
-        .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: editingMessage?.id)
-        .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: mode)
-        .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: staging.staged)
-        .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: staging.isDrawerOpen)
-        // Size every row to its content. The chat offers the composer the full screen height.
-        .fixedSize(horizontal: false, vertical: true)
-        .onChange(of: focusRequest) { isFocused = true }
-        .onChange(of: editingMessage?.id) { oldID, newID in
-            guard newID != nil, let editingMessage else { return }
-            if oldID == nil { draftBeforeEdit = text.wrappedValue }
-            staging.isDrawerOpen = false
-            text.wrappedValue = editingMessage.body
-        }
-        .onChange(of: text.wrappedValue) { _, newText in
-            onTextChanged(newText)
-            saveAttachmentDraftCaption()
-        }
-        // Typing closes the drawer. Opening the drawer puts the keyboard away.
-        .onChange(of: isFocused) { _, focused in if focused { staging.isDrawerOpen = false } }
-        .onChange(of: staging.isDrawerOpen) { _, isOpen in if isOpen { isFocused = false } }
-        .photosPicker(
-            isPresented: $staging.isShowingLibrary,
-            selection: $staging.pickerItems,
-            maxSelectionCount: staging.librarySelectionLimit,
-            matching: .any(of: [.images, .videos]),
-            photoLibrary: .shared()
-        )
-        .fullScreenCover(isPresented: $staging.isShowingCamera) {
-            DailyCameraPicker(onCapture: staging.addCameraPhoto)
-                .ignoresSafeArea()
-        }
-        .onChange(of: recorder.setback) { _, setback in
-            switch setback {
-            case .startFailed:
-                bannerCenter.show(.error(message: String(localized: .dailyVoiceErrorStartFailed)))
-            case .takeTooShort:
-                AccessibilityNotification.Announcement(String(localized: .dailyChallengeVoiceTooShort)).post()
-            case .permissionDenied, nil:
-                break
+    }
+
+    var body: some View {
+        composer
+            .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: replyPreview)
+            .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: editingMessage?.id)
+            .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: mode)
+            .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: staging.staged.map(\.id))
+            .animation(reduceMotion ? nil : PaeoniaMotion.composerBar, value: staging.isDrawerOpen)
+            .onChange(of: focusRequest) { isFocused = true }
+            .onChange(of: editingMessage?.id) { oldID, newID in
+                guard newID != nil, let editingMessage else { return }
+                if oldID == nil { draftBeforeEdit = text.wrappedValue }
+                staging.isDrawerOpen = false
+                text.wrappedValue = editingMessage.body
             }
-        }
-        .onAppear {
-            restoreRecording()
-            restoreAttachmentDraft()
-        }
-        .task(id: callRecordHint) {
-            guard callRecordHint != nil else { return }
-            try? await Task.sleep(for: .seconds(3))
-            guard !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { callRecordHint = nil }
-        }
-        .onChange(of: voiceTranscript) { _, _ in saveRecordingDraft() }
-        .onChange(of: recorder.phase) { _, phase in
-            if phase == .recorded {
-                refreshRecordedPreviewData()
+            .onChange(of: text.wrappedValue) { _, newText in
+                onTextChanged(newText)
+                saveAttachmentDraftCaption()
+            }
+            // Typing closes the drawer. Opening the drawer puts the keyboard away.
+            .onChange(of: isFocused) { _, focused in if focused { staging.isDrawerOpen = false } }
+            .onChange(of: staging.isDrawerOpen) { _, isOpen in if isOpen { isFocused = false } }
+            .photosPicker(
+                isPresented: $staging.isShowingLibrary,
+                selection: $staging.pickerItems,
+                maxSelectionCount: staging.librarySelectionLimit,
+                matching: .any(of: [.images, .videos]),
+                photoLibrary: .shared()
+            )
+            .fullScreenCover(isPresented: $staging.isShowingCamera) {
+                DailyCameraPicker(onCapture: staging.addCameraPhoto)
+                    .ignoresSafeArea()
+            }
+            .onChange(of: recorder.setback) { _, setback in
+                switch setback {
+                case .startFailed:
+                    bannerCenter.show(.error(message: String(localized: .dailyVoiceErrorStartFailed)))
+                case .takeTooShort:
+                    AccessibilityNotification.Announcement(String(localized: .dailyChallengeVoiceTooShort)).post()
+                case .permissionDenied, nil:
+                    break
+                }
+            }
+            .onAppear {
+                restoreRecording()
+                restoreAttachmentDraft()
+            }
+            .task(id: callRecordHint) {
+                guard callRecordHint != nil else { return }
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled else { return }
+                withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { callRecordHint = nil }
+            }
+            .onChange(of: voiceTranscript) { _, _ in saveRecordingDraft() }
+            .onChange(of: recorder.phase) { _, phase in
+                if phase == .recorded {
+                    refreshRecordedPreviewData()
+                    saveRecordingDraft()
+                } else {
+                    recordedPreviewData = nil
+                }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active {
+                    staging.flushPendingDraft()
+                }
+            }
+            .onDisappear {
+                recorder.finishForDisappear()
                 saveRecordingDraft()
-            } else {
-                recordedPreviewData = nil
+                if !staging.staged.isEmpty || !text.wrappedValue.isEmpty {
+                    saveAttachmentDraftCaption(immediately: true)
+                } else {
+                    staging.flushPendingDraft()
+                }
             }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase != .active {
-                staging.flushPendingDraft()
-            }
-        }
-        .onDisappear {
-            recorder.finishForDisappear()
-            saveRecordingDraft()
-            if !staging.staged.isEmpty || !text.wrappedValue.isEmpty {
-                saveAttachmentDraftCaption(immediately: true)
-            } else {
-                staging.flushPendingDraft()
-            }
-        }
     }
 
     private enum Mode: Equatable {
@@ -193,23 +214,31 @@ struct ThreadChatComposer: View {
         }
     }
 
+    var isRecordingBlockedByCall: Bool { callCenter?.isInCall == true }
+}
+
+// MARK: - Field
+
+extension ThreadChatComposer {
+    private var fieldAndDrawer: some View {
+        VStack(spacing: PaeoniaSpacing.space8) {
+            GlassEffectContainer {
+                // The modes overlap while they change, so the field's glass turns into the
+                // recorder's in place.
+                ZStack(alignment: .bottom) { field }
+            }
+            if staging.isDrawerOpen, mode == .text {
+                ThreadChatAttachmentDrawer(staging: staging)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
+            }
+        }
+    }
+
     /// A drag down on the composer dismisses the keyboard the same way a drag on the
     /// list does. The scroll itself is cancelled, so only the keyboard follows the finger.
-    var isRecordingBlockedByCall: Bool { callCenter?.isInCall == true }
-
     private var fieldScrollView: some View {
         ScrollView {
-            VStack(spacing: PaeoniaSpacing.space8) {
-                GlassEffectContainer {
-                    // The modes overlap while they change, so the field's glass turns into the
-                    // recorder's in place.
-                    ZStack(alignment: .bottom) { field }
-                }
-                if staging.isDrawerOpen, mode == .text {
-                    ThreadChatAttachmentDrawer(staging: staging)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
-                }
-            }
+            fieldAndDrawer
                 .fixedSize(horizontal: false, vertical: true)
                 .visualEffect { content, proxy in
                     content.offset(y: -proxy.frame(in: .scrollView).minY)
@@ -237,13 +266,17 @@ struct ThreadChatComposer: View {
         HStack(alignment: .bottom, spacing: PaeoniaSpacing.space8) {
             // An edit only changes text, so there is nothing to attach.
             if editingMessage == nil {
-                Button { staging.isDrawerOpen.toggle() } label: {
+                Button {
+                    staging.isDrawerOpen.toggle()
+                    PaeoniaHaptics.selection()
+                } label: {
                     Image(systemName: staging.isDrawerOpen ? "xmark" : "plus")
                         .font(.system(size: 16, weight: .bold))
+                        .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 }
                 .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
                 .glassEffectID(Self.attachGlass, in: glassNamespace)
-                .accessibilityLabel(Text(.dailyChatComposerAddPhoto))
+                .accessibilityLabel(Text(staging.isDrawerOpen ? .commonClose : .dailyChatComposerAddPhoto))
                 .padding(.bottom, 4)
             }
             composerCapsule
@@ -255,12 +288,12 @@ struct ThreadChatComposer: View {
             PaeoniaMultilineTextField(
                 text: text,
                 label: .dailyChatComposerPlaceholder,
-                prompt: Text(.dailyChatComposerPlaceholder)
+                prompt: Text(.dailyChatComposerPlaceholder).foregroundStyle(.paeoniaTextSecondary)
             )
             .textFieldStyle(.plain)
             .font(PaeoniaTypography.body)
             .foregroundStyle(.paeoniaTextPrimary)
-            .lineLimit(1...7)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 1...3 : 1...7)
             .focused($isFocused)
             .accessibilityIdentifier("chat.composer.field")
             .pastingAttachments(into: staging, isEnabled: editingMessage == nil)
@@ -276,33 +309,18 @@ struct ThreadChatComposer: View {
         .padding(.trailing, PaeoniaSpacing.space4)
         .frame(minHeight: Self.controlHeight)
         .background { capsuleTapArea }
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        .paeoniaGlassEffect(.regular, in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
         .glassEffectID(Self.fieldGlass, in: glassNamespace)
         .overlay {
             RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                .stroke(Color.paeoniaAccentPrimary.paeoniaShade(.strong).opacity(isFocused ? 1 : 0), lineWidth: 1)
+                .strokeBorder(Color.paeoniaAccentPrimary.paeoniaShade(.strong), lineWidth: PaeoniaRadius.strokeDefault)
+                .animation(PaeoniaMotion.buttonPress) { $0.opacity(isFocused ? 1 : 0) }
                 .allowsHitTesting(false)
         }
     }
-
-    // MARK: - Pieces
-
-    func roundButton(
-        systemImage: String,
-        label: LocalizedStringResource,
-        isProminent: Bool,
-        tint: Color = .paeoniaAccentPrimary,
-        isBusy: Bool = false,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-        }
-        .buttonStyle(PaeoniaCircularButtonStyle(isProminent: isProminent, tint: tint, isLoading: isBusy))
-        .disabled(isBusy)
-        .accessibilityLabel(Text(label))
-    }
 }
+
+// MARK: - Pieces
 
 extension ThreadChatComposer {
     /// The capsule, the recording bar and the take share one glass, so each grows out of the last.
@@ -345,10 +363,10 @@ extension ThreadChatComposer {
                 .disabled(trimmedText.isEmpty || isTooLong)
             } else if trimmedText.isEmpty, staging.staged.isEmpty, !staging.isProcessing {
                 microphoneAndCamera
-                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                    .transition(reduceMotion ? .opacity : .paeoniaPop)
             } else {
                 sendButton
-                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                    .transition(reduceMotion ? .opacity : .paeoniaPop)
             }
         }
         .frame(height: Self.controlHeight)
@@ -448,21 +466,9 @@ extension ThreadChatComposer {
         .padding(.vertical, PaeoniaSpacing.space8)
         .padding(.trailing, PaeoniaSpacing.space32)
         .fixedSize(horizontal: false, vertical: true)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+        .paeoniaGlassEffect(.regular, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
         .overlay(alignment: .topTrailing) {
-            Button(action: onCancelReply) {
-                Image(systemName: "xmark")
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .frame(width: 28, height: 28)
-                    .background(Color.paeoniaTextPrimary.paeoniaShade(.faint), in: Circle())
-                    // The circle stays small. The tap area is at least 44pt.
-                    .contentShape(Rectangle().inset(by: -8))
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.cancelAction)
-            .accessibilityLabel(Text(.dailyChatReplyCancel))
-            .padding(PaeoniaSpacing.space8)
+            ThreadChatBannerCloseButton(label: .dailyChatReplyCancel, action: onCancelReply)
         }
     }
 }

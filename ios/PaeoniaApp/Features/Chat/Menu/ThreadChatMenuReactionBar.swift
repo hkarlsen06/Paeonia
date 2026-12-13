@@ -32,32 +32,40 @@ struct ThreadChatMenuReactionBar: View {
     }
 
     private var buttons: some View {
-        HStack(spacing: 16) {
+        let target = PaeoniaSpacing.compactButtonHeight
+        return HStack(spacing: 0) {
             ForEach(emojis, id: \.self) { emoji in
                 let isCurrent = emoji == reactions.current
                 Button { onPick(emoji) } label: {
                     Text(verbatim: emoji)
                         .font(.title3)
+                        .padding(PaeoniaSpacing.space4)
                         .background {
                             if isCurrent {
-                                Circle().fill(Color.paeoniaOutgoingMessage).padding(-6)
+                                Circle()
+                                    .fill(ThreadChatBubbleMetrics.outgoing)
+                                    .strokeBorder(.paeoniaAccentPrimary, lineWidth: PaeoniaRadius.strokeEmphasis)
                             }
                         }
+                        .frame(minWidth: target, minHeight: target)
+                        .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableIcon)
                 .accessibilityLabel(Text(isCurrent ? .reactionsRemove : .reactionsAdd(emoji)))
                 .accessibilityAddTraits(isCurrent ? .isSelected : [])
             }
             Button { isSearching = true } label: {
                 Image(systemName: "face.smiling")
                     .imageScale(.large)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .frame(minWidth: target, minHeight: target)
+                    .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableIcon)
             .accessibilityLabel(Text(.chatMenuMoreEmoji))
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
+        .padding(.horizontal, PaeoniaSpacing.space8)
+        .padding(.vertical, PaeoniaSpacing.space4)
         .fixedSize()
     }
 }

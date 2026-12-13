@@ -20,21 +20,31 @@ struct ThreadChatEditBanner: View {
         .padding(.vertical, PaeoniaSpacing.space8)
         .padding(.trailing, PaeoniaSpacing.space32)
         .frame(minHeight: 44)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+        .paeoniaGlassEffect(.regular, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
         .overlay(alignment: .trailing) {
-            Button(action: onCancel) {
-                Image(systemName: "xmark")
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .frame(width: 28, height: 28)
-                    .background(Color.paeoniaTextPrimary.paeoniaShade(.faint), in: Circle())
-                    // The circle stays small. The tap area is at least 44pt.
-                    .contentShape(Rectangle().inset(by: -8))
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.cancelAction)
-            .accessibilityLabel(Text(.dailyChatComposerCancelEdit))
-            .padding(.trailing, PaeoniaSpacing.space8)
+            ThreadChatBannerCloseButton(label: .dailyChatComposerCancelEdit, action: onCancel)
         }
+    }
+}
+
+struct ThreadChatBannerCloseButton: View {
+    let label: LocalizedStringResource
+    let action: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.paeoniaTextSecondary)
+                .frame(width: 28, height: 28)
+                .background(Color.paeoniaTextPrimary.paeoniaShade(.faint), in: Circle())
+                .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+                .contentShape(Rectangle())
+                .opacity(isEnabled ? 1 : 0.5)
+        }
+        .buttonStyle(.paeoniaPressableIcon)
+        .keyboardShortcut(.cancelAction)
+        .accessibilityLabel(Text(label))
     }
 }

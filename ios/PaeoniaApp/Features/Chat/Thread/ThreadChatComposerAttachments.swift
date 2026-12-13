@@ -268,6 +268,7 @@ final class ThreadChatAttachmentStaging {
 /// whole library and the camera. Like Tidex's attachment drawer.
 struct ThreadChatAttachmentDrawer: View {
     @Bindable var staging: ThreadChatAttachmentStaging
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private static let pickerHeight: CGFloat = 168
 
@@ -288,23 +289,26 @@ struct ThreadChatAttachmentDrawer: View {
             .frame(height: Self.pickerHeight)
             .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
 
-            HStack(spacing: PaeoniaSpacing.space8) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space8))
+                : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
+            layout {
                 tile(systemImage: "photo.on.rectangle", title: .dailyChatComposerLibrary) {
                     staging.isShowingLibrary = true
                 }
-                tile(systemImage: "camera", title: .dailyChatComposerCamera) {
+                tile(systemImage: "camera", title: .dailyChatComposerCamera, isEnabled: staging.canAddAttachments) {
                     staging.isShowingCamera = true
                 }
-                .disabled(!staging.canAddAttachments)
             }
         }
         .padding(PaeoniaSpacing.space8)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous))
+        .paeoniaGlassEffect(.regular, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous))
     }
 
     private func tile(
         systemImage: String,
         title: LocalizedStringResource,
+        isEnabled: Bool = true,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
@@ -314,14 +318,18 @@ struct ThreadChatAttachmentDrawer: View {
                 Image(systemName: systemImage)
             }
             .font(PaeoniaTypography.caption.weight(.semibold))
-            .foregroundStyle(.paeoniaTextPrimary)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .foregroundStyle(isEnabled ? Color.paeoniaTextPrimary : .paeoniaTextTertiary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, PaeoniaSpacing.space8)
+            .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight)
             .background(
                 Color.paeoniaTextPrimary.paeoniaShade(.faint),
                 in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
+        .disabled(!isEnabled)
     }
 }
 
@@ -329,13 +337,21 @@ struct ThreadChatAttachmentDrawer: View {
 struct ThreadChatStagedAttachmentsRow: View {
     let staging: ThreadChatAttachmentStaging
 
+    /// Two attachment rows stay visible above the field while the rest scroll.
+    private static let descriptionWindow: CGFloat = 184
     @AccessibilityPresentation(.media) private var showsMedia
 
     var body: some View {
         if showsMedia || staging.staged.contains(where: {
             PhotoDescription.isTooLong($0.attachment.accessibilityText)
         }) {
-            describedAttachments
+            ScrollView {
+                describedAttachments
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
+            .frame(maxHeight: Self.descriptionWindow)
+            .fixedSize(horizontal: false, vertical: true)
         } else {
             ScrollView(.horizontal) {
                 HStack(spacing: PaeoniaSpacing.space8) {
@@ -364,6 +380,7 @@ struct ThreadChatStagedAttachmentsRow: View {
                             ),
                             label: isVideo ? .dailyChatComposerVideoDescription : .mediaAccessibilityPhotoDescription,
                             prompt: Text(isVideo ? .dailyChatComposerVideoHint : .mediaAccessibilityPhotoHint)
+                                .foregroundStyle(.paeoniaTextSecondary)
                         )
                         .lineLimit(1...3)
                         .textFieldStyle(.roundedBorder)
@@ -410,14 +427,14 @@ struct ThreadChatStagedAttachmentsRow: View {
                 Image(systemName: "xmark")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(.white)
+                    .accessibilityHidden(true)
                     .frame(width: 24, height: 24)
-                    .background(Color.black.opacity(0.46), in: Circle())
+                    .background(Color.black.opacity(0.65), in: Circle())
                     .overlay { Circle().strokeBorder(Color.white.opacity(0.16), lineWidth: 1) }
-                    // The circle stays small. The tap area is 44pt.
-                    .contentShape(Rectangle().inset(by: -10))
+                    .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .padding(6)
+            .buttonStyle(.paeoniaPressableIcon)
             .accessibilityLabel(Text(Self.removeLabel(for: item.attachment.kind)))
         }
     }
