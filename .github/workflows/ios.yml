@@ -51,21 +51,23 @@ jobs:
       - name: Build the app and the test targets
         run: XCODE_BUILD_AGENT_ACTION=build-for-testing XCODE_BUILD_AGENT_FAIL_ON_WARNINGS=1 ./scripts/xcode-build-agent.sh
 
-      # Shared iPhone belongs to the developer's Mac. Hosted runners have
-      # their own preinstalled simulators, which need no shared simulator lock.
-      - name: Select an installed iOS 27 simulator
+      # simctl also lists installed runtimes below the app's deployment target.
+      - name: Select an iOS 27 iPhone compatible with the App scheme
         run: |
-          destination="$(xcrun simctl list devices available --json | python3 -c '
-          import json, sys
-          for runtime, devices in json.load(sys.stdin)["devices"].items():
-              if not runtime.startswith("com.apple.CoreSimulator.SimRuntime.iOS-27-"):
+          set -o pipefail
+          destination="$(xcodebuild -project ios/Paeonia.xcodeproj -scheme App -showdestinations | python3 -c '
+          import re, sys
+          for line in sys.stdin.read().splitlines():
+              if "platform:iOS Simulator," not in line or "error:" in line:
                   continue
-              for device in devices:
-                  if device["deviceTypeIdentifier"].startswith("com.apple.CoreSimulator.SimDeviceType.iPhone-"):
-                      print("platform=iOS Simulator,id=" + device["udid"])
-                      sys.exit(0)
-          sys.exit("No installed iOS 27 iPhone simulator is available.")
+              match = re.search(r"id:([0-9A-Fa-f-]+), OS:27\.[^,]+, name:iPhone ", line)
+              if match:
+                  print("platform=iOS Simulator,id=" + match[1])
+                  break
+          else:
+              sys.exit("No iOS 27 iPhone simulator is compatible with the App scheme.")
           ')"
+          echo "Testing on $destination"
           echo "XCODE_TEST_AGENT_DESTINATION=$destination" >> "$GITHUB_ENV"
 
       # The wrapper prints only a summary. It keeps the xcodebuild log and the
