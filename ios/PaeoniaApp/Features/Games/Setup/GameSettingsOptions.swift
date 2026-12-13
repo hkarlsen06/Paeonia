@@ -16,7 +16,7 @@ struct GameSettingsOptions: View {
     private var playStyleSection: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             Text(.gamesSetupPlayStyleTitle)
-                .font(PaeoniaTypography.sectionTitle)
+                .font(PaeoniaTypography.collectionTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .accessibilityAddTraits(.isHeader)
 
@@ -36,7 +36,7 @@ struct GameSettingsOptions: View {
     private var languageSection: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             Text(.gamesSetupLanguageTitle)
-                .font(PaeoniaTypography.sectionTitle)
+                .font(PaeoniaTypography.collectionTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .accessibilityAddTraits(.isHeader)
 
@@ -56,14 +56,19 @@ struct GameOptionRow: View {
     let detail: LocalizedStringResource?
     let isSelected: Bool
     let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            if !isSelected { PaeoniaHaptics.selection() }
+            action()
+        } label: {
             HStack(spacing: PaeoniaSpacing.space12) {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                     Text(title)
                         .font(PaeoniaTypography.bodyEmphasis)
                         .foregroundStyle(.paeoniaTextPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
                     if let detail {
                         Text(detail)
                             .font(PaeoniaTypography.caption)
@@ -72,10 +77,13 @@ struct GameOptionRow: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.leading)
 
                 Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
+                    .imageScale(.medium)
                     .foregroundStyle(isSelected ? .paeoniaAccentPrimary : .paeoniaTextTertiary)
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                     .accessibilityHidden(true)
             }
             .padding(PaeoniaSpacing.cardContentPadding)
@@ -86,9 +94,9 @@ struct GameOptionRow: View {
                 borderWidth: isSelected ? PaeoniaRadius.strokeEmphasis : PaeoniaRadius.strokeHairline
             )
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .animation(PaeoniaMotion.stateChange, value: isSelected)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isSelected)
     }
 }
 

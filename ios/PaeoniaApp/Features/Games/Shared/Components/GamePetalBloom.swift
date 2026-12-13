@@ -44,8 +44,9 @@ struct GamePetalBloom: View {
         let reach = min(size.width, size.height) * 0.55 * intensity
         let eased = 1 - pow(1 - progress, 2.4)
         let count = Int(Double(Self.petalCount) * Double(intensity).squareRoot())
+        let offset = seedOffset
         for index in 0..<count {
-            let seed = Double(index) + seedOffset
+            let seed = Double(index) + offset
             let angle = rand(seed, 3.1) * 2 * .pi
             let distance = reach * (0.35 + rand(seed, 7.7) * 0.65) * eased
             // The burst fans out wider than it rises, then the petals sink a little.

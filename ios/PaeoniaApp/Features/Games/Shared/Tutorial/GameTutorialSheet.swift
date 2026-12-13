@@ -44,10 +44,15 @@ struct GameTutorialSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selection = 0
-    @State private var pageHeight: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var pageHeight: CGFloat?
     @State private var sheetHeight: CGFloat = 0
 
     private var isLastPage: Bool { selection == tutorial.pages.count - 1 }
+    private var detent: PresentationDetent {
+        guard let pageHeight, sheetHeight > pageHeight, !dynamicTypeSize.isAccessibilitySize else { return .large }
+        return .height(sheetHeight)
+    }
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
@@ -84,7 +89,7 @@ struct GameTutorialSheet: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .preferredColorScheme(.dark)
-        .presentationDetents(sheetHeight > pageHeight && pageHeight > 0 ? [.height(sheetHeight)] : [.large])
+        .presentationDetents([detent])
         .presentationDragIndicator(.visible)
     }
 
@@ -108,7 +113,7 @@ struct GameTutorialSheet: View {
 
             VStack(spacing: PaeoniaSpacing.space8) {
                 Text(page.title)
-                    .font(PaeoniaTypography.heroTitle)
+                    .font(PaeoniaTypography.collectionHeroTitle)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .accessibilityAddTraits(.isHeader)
                 Text(page.message)
@@ -131,7 +136,7 @@ struct GameTutorialSheet: View {
             dismiss()
             return
         }
-        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.panelSlide) {
             selection += 1
         }
     }

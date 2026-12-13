@@ -23,7 +23,9 @@ struct GameHubFluidBackdrop: View {
         let meshColors = Self.colors(palette).map(Color.init)
         let phase = phase
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !isMoving)) { context in
-            let time = isMoving ? context.date.timeIntervalSinceReferenceDate : 0
+            // The timeline holds its last sample when paused. Never jump back to
+            // the beginning of the drift when a call covers or uncovers a card.
+            let time = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
             ZStack {
                 MeshGradient(
                     width: 3, height: 3,

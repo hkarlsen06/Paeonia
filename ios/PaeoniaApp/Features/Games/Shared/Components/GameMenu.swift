@@ -49,8 +49,11 @@ struct GameMenu<Extra: View>: View {
             extra()
         } label: {
             Image(systemName: "ellipsis")
+                .paeoniaToolbarIconFrame(widestSymbol: "ellipsis")
+                .contentShape(.rect)
                 .accessibilityLabel(Text(.gamesMenuA11Y))
         }
+        .tint(.paeoniaTextPrimary)
         .accessibilityIdentifier("games.menu")
     }
 }

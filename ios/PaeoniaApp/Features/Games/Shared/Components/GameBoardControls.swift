@@ -19,7 +19,7 @@ struct GameBoardControls<Controls: View>: View {
                 Button { isPresented = true } label: {
                     Label(.gamesBoardControls, systemImage: "hand.tap")
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(PaeoniaGlassPillButtonStyle())
                 .accessibilityIdentifier("games.board.controls")
             }
         }
@@ -30,7 +30,7 @@ struct GameBoardControls<Controls: View>: View {
                     .navigationTitle(Text(.gamesBoardControls))
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button(role: .close) { isPresented = false }
+                            PaeoniaToolbarClose { isPresented = false }
                                 .accessibilityIdentifier("games.board.controls.close")
                         }
                     }

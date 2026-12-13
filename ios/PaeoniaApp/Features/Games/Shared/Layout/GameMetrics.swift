@@ -18,6 +18,11 @@ nonisolated enum GameMetrics {
         size.width >= wideMinWidth && size.width > size.height
     }
 
+    /// Above this share the board and results need to scroll together with their actions.
+    static func scrollsActions(_ actionsHeight: CGFloat, in height: CGFloat) -> Bool {
+        actionsHeight > height * 0.55
+    }
+
     /// Leaves most of a smaller window for the board or canvas.
     static func sideColumnWidth(in proxy: GeometryProxy) -> CGFloat {
         let available = proxy.widthInsideMargins - PaeoniaSpacing.space32

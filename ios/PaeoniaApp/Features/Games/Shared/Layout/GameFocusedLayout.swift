@@ -11,23 +11,38 @@ struct GameFocusedLayout<Content: View, Bottom: View>: View {
     var fillsHeight = false
     var contentWidth = PaeoniaSpacing.focusedContentWidth
     var barRidesKeyboard = false
+    var barBackground = Color.paeoniaBackgroundSecondary
     @ViewBuilder var content: Content
     @ViewBuilder var bottom: Bottom
 
     @State private var barHeight: CGFloat = 0
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         GeometryReader { proxy in
+            // A tall stack of result actions should never crowd the cards out of view.
+            let scrollsBottom = !barRidesKeyboard && (
+                dynamicTypeSize.isAccessibilitySize || GameMetrics.scrollsActions(barHeight, in: proxy.size.height)
+            )
             ScrollView {
-                content
-                    .contentMargins(for: .container, edges: .horizontal)
-                    .padding(.vertical, PaeoniaSpacing.space16)
-                    .frame(minHeight: fillsHeight ? max(0, proxy.size.height - barHeight) : 0, alignment: .top)
-                    .paeoniaReadableWidth(contentWidth)
+                VStack(spacing: 0) {
+                    content
+                        .contentMargins(for: .container, edges: .horizontal)
+                        .padding(.vertical, PaeoniaSpacing.space16)
+                        .frame(minHeight: fillsHeight ? max(0, proxy.size.height - barHeight) : 0, alignment: .top)
+                        .paeoniaReadableWidth(contentWidth)
+                    if scrollsBottom, Bottom.self != EmptyView.self { bar }
+                }
             }
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
-            .modifier(BottomBar(ridesKeyboard: barRidesKeyboard) { bar })
+            .modifier(BottomBar(ridesKeyboard: barRidesKeyboard) {
+                if !scrollsBottom, Bottom.self != EmptyView.self {
+                    bar
+                        .background(barBackground)
+                        .paeoniaBannerBottomEdge()
+                }
+            })
         }
     }
 
@@ -38,8 +53,6 @@ struct GameFocusedLayout<Content: View, Bottom: View>: View {
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space8)
         .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-        .background(.paeoniaBackgroundSecondary)
-        .paeoniaBannerBottomEdge()
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
     }
 }

@@ -6,161 +6,139 @@ struct GamesSetupView: View {
     @Bindable var viewModel: GamesViewModel
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
-                header
-                GamesCallTip()
-                GameSettingsOptions(playStyle: $viewModel.draftPlayStyle, language: $viewModel.draftLanguage)
-            }
-            .contentMargins(for: .container, edges: .horizontal)
-            .padding(.top, PaeoniaSpacing.screenTopSpacing)
-            .padding(.bottom, PaeoniaSpacing.space24)
-            .paeoniaReadableWidth()
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .background(.paeoniaBackgroundPrimary)
-        .safeAreaInset(edge: .bottom) {
-            Button {
-                PaeoniaHaptics.gameContinued()
-                Task { await viewModel.finishSetup() }
-            } label: {
-                Text(.gamesSetupContinue)
-            }
-            .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: viewModel.isSavingSettings))
-            .accessibilityIdentifier("games.setup.continue")
-            .contentMargins(for: .container, edges: .horizontal)
-            .padding(.vertical, PaeoniaSpacing.space12)
-            .paeoniaReadableWidth()
-            .background(.paeoniaBackgroundPrimary)
-            .paeoniaBannerBottomEdge()
-        }
-        .navigationTitle(Text(.mainTabGames))
-        .navigationBarTitleDisplayMode(.inline)
-        .accessibilityIdentifier("games.setup")
-    }
-
-    private var header: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-            GamesBadge(systemImage: "gamecontroller.fill")
-            Text(.gamesSetupTitle)
-                .font(PaeoniaTypography.largeTitle)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .accessibilityAddTraits(.isHeader)
+        GamesIntroPage(
+            symbol: "gamecontroller.fill",
+            title: .gamesSetupTitle,
+            nextTitle: .gamesSetupContinue,
+            identifier: "games.setup",
+            next: viewModel.finishSetup
+        ) {
+            GameSettingsOptions(playStyle: $viewModel.draftPlayStyle, language: $viewModel.draftLanguage)
         }
     }
 }
 
-/// Asks the couple to call each other while they play. Both first-time screens
-/// show it, so each partner sees it once.
-struct GamesCallTip: View {
-    var body: some View {
-        HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
-            Image(systemName: "phone.fill")
-                .font(.title3)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-                Text(.gamesSetupCallTipTitle)
-                    .font(PaeoniaTypography.bodyEmphasis)
-                    .foregroundStyle(.paeoniaTextPrimary)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(PaeoniaSpacing.cardContentPadding)
-        .background(.paeoniaSurfaceSecondary)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// A round accent badge with a symbol, used at the top of the Games screens.
-struct GamesBadge: View {
-    let systemImage: String
-    @ScaledMetric(relativeTo: .title) private var size: CGFloat = 56
-
-    var body: some View {
-        Image(systemName: systemImage)
-            .font(.system(size: size * 0.42, weight: .semibold))
-            .foregroundStyle(.paeoniaTextInverse)
-            .frame(width: size, height: size)
-            .background(.paeoniaOrnament, in: Circle())
-            .accessibilityHidden(true)
-    }
-}
-
-/// Shown once, before the first game, to the partner who opens one after the
-/// other set up Games.
+/// A partner can keep or change the other person's choices before the mark editor opens.
 struct GamesPartnerPickedView: View {
     let viewModel: GamesViewModel
     let settings: RemoteGameSettings
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-                    GamesBadge(systemImage: "heart.fill")
-                    Text(.gamesPartnerPickedTitle(viewModel.partnerName))
-                        .font(PaeoniaTypography.largeTitle)
-                        .foregroundStyle(.paeoniaTextPrimary)
-                        .accessibilityAddTraits(.isHeader)
-                }
-
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-                    summaryRow(title: .gamesSetupPlayStyleTitle, value: settings.playStyle.title)
-                    summaryRow(title: .gamesSetupLanguageTitle, value: settings.language.title)
-                }
-
-                GamesCallTip()
+        GamesIntroPage(
+            symbol: "heart.fill",
+            title: .gamesPartnerPickedTitle(viewModel.partnerName),
+            nextTitle: .gamesPartnerPickedContinue,
+            identifier: "games.partnerPicked",
+            next: viewModel.acknowledgePartnerPicked,
+            change: viewModel.changePartnerPicked
+        ) {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+                summaryRow(title: .gamesSetupPlayStyleTitle, value: settings.playStyle.title)
+                summaryRow(title: .gamesSetupLanguageTitle, value: settings.language.title)
             }
-            .contentMargins(for: .container, edges: .horizontal)
-            .padding(.top, PaeoniaSpacing.screenTopSpacing)
-            .paeoniaReadableWidth()
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .background(.paeoniaBackgroundPrimary)
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: PaeoniaSpacing.space8) {
-                Button {
-                    PaeoniaHaptics.gameContinued()
-                    Task { await viewModel.acknowledgePartnerPicked() }
-                } label: {
-                    Text(.gamesPartnerPickedContinue)
-                }
-                .buttonStyle(PaeoniaPrimaryButtonStyle())
-                .accessibilityIdentifier("games.partnerPicked.continue")
-
-                Button {
-                    viewModel.changePartnerPicked()
-                } label: {
-                    Text(.gamesPartnerPickedChange)
-                }
-                .buttonStyle(PaeoniaSecondaryButtonStyle())
-            }
-            .contentMargins(for: .container, edges: .horizontal)
-            .padding(.vertical, PaeoniaSpacing.space12)
-            .paeoniaReadableWidth()
-            .background(.paeoniaBackgroundPrimary)
-            .paeoniaBannerBottomEdge()
-        }
-        .navigationTitle(Text(.mainTabGames))
-        .navigationBarTitleDisplayMode(.inline)
-        .accessibilityIdentifier("games.partnerPicked")
     }
 
     private func summaryRow(title: LocalizedStringResource, value: LocalizedStringResource) -> some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
             Text(title)
                 .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextTertiary)
+                .foregroundStyle(.paeoniaTextSecondary)
             Text(value)
                 .font(PaeoniaTypography.bodyEmphasis)
                 .foregroundStyle(.paeoniaTextPrimary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(PaeoniaSpacing.cardContentPadding)
-        .background(.paeoniaSurfaceSecondary)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+        .fixedSize(horizontal: false, vertical: true)
+        .gameRowSurface(
+            fill: .paeoniaSurfaceSecondary, border: .paeoniaBorder, borderWidth: PaeoniaRadius.strokeHairline
+        )
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Both settings steps share a header and keep their actions available while the next step loads.
+private struct GamesIntroPage<Content: View>: View {
+    let symbol: String
+    let title: LocalizedStringResource
+    let nextTitle: LocalizedStringResource
+    let identifier: String
+    let next: () async -> Void
+    var change: (() -> Void)?
+    @ViewBuilder let content: Content
+
+    @State private var isContinuing = false
+    @ScaledMetric(relativeTo: .title) private var badgeSize: CGFloat = 52
+
+    var body: some View {
+        GameFocusedLayout(barBackground: .paeoniaBackgroundPrimary) {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
+                header
+                content.disabled(isContinuing)
+            }
+            .padding(.vertical, PaeoniaSpacing.space8)
+        } bottom: {
+            Button {
+                guard !isContinuing else { return }
+                PaeoniaHaptics.gameContinued()
+                isContinuing = true
+                Task {
+                    await next()
+                    isContinuing = false
+                }
+            } label: {
+                Text(nextTitle)
+            }
+            .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isContinuing))
+            .disabled(isContinuing)
+            .accessibilityIdentifier("\(identifier).continue")
+            if let change {
+                Button(action: change) { Text(.gamesPartnerPickedChange) }
+                    .buttonStyle(PaeoniaSecondaryButtonStyle())
+                    .disabled(isContinuing)
+            }
+        }
+        .background(.paeoniaBackgroundPrimary)
+        .navigationTitle(Text(.mainTabGames))
+        .navigationBarTitleDisplayMode(.inline)
+        .accessibilityIdentifier(identifier)
+    }
+
+    private var header: some View {
+        let diameter = min(badgeSize, 72)
+        let badge = Image(systemName: symbol)
+            .font(.system(size: diameter * 0.42, weight: .semibold))
+            .foregroundStyle(.paeoniaTextInverse)
+            .frame(width: diameter, height: diameter)
+            .background(.paeoniaOrnament, in: Circle())
+            .accessibilityHidden(true)
+        let heading = Text(title)
+            .font(PaeoniaTypography.collectionHeroTitle)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+        return VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: PaeoniaSpacing.space12) {
+                    badge
+                    heading.fixedSize()
+                }
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+                    badge
+                    heading
+                }
+            }
+            HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8) {
+                Image(systemName: "phone.fill")
+                    .foregroundStyle(.paeoniaOrnament)
+                    .accessibilityHidden(true)
+                Text(.gamesSetupCallTipTitle)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(PaeoniaTypography.body)
+        }
     }
 }
 
@@ -184,9 +162,10 @@ struct GamesSettingsSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
                     GameSettingsOptions(playStyle: $playStyle, language: $language)
+                        .disabled(viewModel.isSavingSettings)
                     Text(.gamesSettingsLanguageNote)
                         .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextTertiary)
+                        .foregroundStyle(.paeoniaTextSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     GameMarkSettingsRow(viewModel: viewModel)
                 }
@@ -195,6 +174,7 @@ struct GamesSettingsSheet: View {
                 .padding(.bottom, PaeoniaSpacing.space24)
                 .paeoniaReadableWidth()
             }
+            .scrollBounceBehavior(.basedOnSize)
             .background(.paeoniaBackgroundPrimary)
             .navigationTitle(Text(.gamesSettingsTitle))
             .navigationBarTitleDisplayMode(.inline)
@@ -218,19 +198,18 @@ struct GamesSettingsSheet: View {
             } label: {
                 Text(.commonCancel)
             }
+            .tint(.paeoniaTextPrimary)
         }
         ToolbarItem(placement: .confirmationAction) {
-            Button(role: .confirm) {
+            PaeoniaToolbarConfirmation(.gamesSettingsSave, isLoading: viewModel.isSavingSettings) {
                 Task {
                     if await viewModel.saveSettings(playStyle: playStyle, language: language) {
                         PaeoniaHaptics.gameContinued()
                         dismiss()
                     }
                 }
-            } label: {
-                Text(.gamesSettingsSave)
             }
-            .disabled(viewModel.isSavingSettings || !hasChanges)
+            .disabled(!hasChanges)
             .accessibilityIdentifier("games.settings.save")
         }
     }

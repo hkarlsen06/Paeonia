@@ -66,9 +66,7 @@ struct GamesRootView: View {
     private var content: some View {
         switch viewModel.screen {
         case .loading:
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            GamesHubPlaceholder()
                 .navigationTitle(Text(.mainTabGames))
                 .navigationBarTitleDisplayMode(.inline)
         case .unavailable(let failure):
@@ -80,30 +78,68 @@ struct GamesRootView: View {
 
     /// Centered, and it scrolls when large text makes it taller than the screen.
     private func unavailable(_ failure: PaeoniaFailure) -> some View {
-        GeometryReader { proxy in
-            ScrollView {
-                PaeoniaLoadFailureView(
-                    failure: failure,
-                    offlineTitle: .gamesUnavailableTitle,
-                    offlineMessage: .gamesUnavailableMessage,
-                    failedMessage: .gamesUnavailableFailedMessage
-                ) {
-                    Button {
-                        Task { await viewModel.refresh() }
-                    } label: {
-                        Text(.commonTryAgain)
-                    }
-                    .buttonStyle(PaeoniaSecondaryButtonStyle())
-                    .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
+        PaeoniaScreenScroll {
+            PaeoniaLoadFailureView(
+                failure: failure,
+                offlineTitle: .gamesUnavailableTitle,
+                offlineMessage: .gamesUnavailableMessage,
+                failedMessage: .gamesUnavailableFailedMessage
+            ) {
+                Button {
+                    Task { await viewModel.refresh() }
+                } label: {
+                    Text(.commonTryAgain)
                 }
-                .padding(.vertical, PaeoniaSpacing.space20)
-                .contentMargins(for: .container, edges: .horizontal)
-                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+                .buttonStyle(PaeoniaSecondaryButtonStyle())
+                .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .contentMargins(for: .container, edges: .horizontal)
         }
         .navigationTitle(Text(.mainTabGames))
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct GamesHubPlaceholder: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        PaeoniaLoadingState {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
+                section(compact: false)
+                section(compact: true)
+            }
+            .contentMargins(for: .container, edges: .horizontal)
+            .padding(.top, PaeoniaSpacing.space16)
+            .paeoniaReadableWidth()
+            .frame(maxHeight: .infinity, alignment: .top)
+            .clipped()
+        }
+    }
+
+    private func section(compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+            PaeoniaSkeletonLine(width: compact ? 124 : 96, height: PaeoniaSpacing.space20)
+            HStack(spacing: PaeoniaSpacing.space16) {
+                card(compact: compact)
+                if compact, !dynamicTypeSize.isAccessibilitySize { card(compact: true) }
+            }
+        }
+    }
+
+    private func card(compact: Bool) -> some View {
+        let scene: PaeoniaIllustratedCardLayout.Scene = compact ? .full : .hubBanner
+        return VStack(spacing: PaeoniaSpacing.space12) {
+            Color.clear.aspectRatio(1 / scene.share, contentMode: .fit)
+            PaeoniaSkeletonLine(width: compact ? 100 : 160, height: PaeoniaSpacing.space20)
+            PaeoniaSkeletonLine(width: compact ? 80 : 120)
+            if !compact {
+                PaeoniaSkeletonLine(width: .infinity, height: PaeoniaSpacing.buttonHeight)
+                    .padding(.horizontal, PaeoniaSpacing.space20)
+            }
+        }
+        .padding(.bottom, PaeoniaSpacing.space20)
+        .paeoniaTileSurface()
     }
 }
 
