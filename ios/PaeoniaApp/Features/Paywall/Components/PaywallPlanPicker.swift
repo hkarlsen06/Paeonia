@@ -36,6 +36,7 @@ private struct PaywallPlanCard: View {
     let isLoading: Bool
     let onSelect: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.compactPaywall) private var compact
 
     private var metrics = PaywallRowMetrics()
 
@@ -46,7 +47,8 @@ private struct PaywallPlanCard: View {
     var body: some View {
         Button(action: onSelect) {
             label
-                .padding(PaeoniaSpacing.space16)
+                .padding(.horizontal, PaeoniaSpacing.space16)
+                .padding(.vertical, compact ? PaeoniaSpacing.space12 : PaeoniaSpacing.space16)
                 .background(isSelected ? Color.paeoniaSurfacePrimary : Color.paeoniaSurfaceSecondary, in: shape)
                 .overlay {
                     shape.strokeBorder(

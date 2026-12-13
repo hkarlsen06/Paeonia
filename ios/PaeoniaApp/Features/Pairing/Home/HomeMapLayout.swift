@@ -156,7 +156,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         // Like a navigation bar: no glass at rest over the map, glass as soon as Home scrolls.
         .scrollEdgeEffectHidden(isAtTop, for: .top)
         .safeAreaBar(edge: .top) {
-            topBar(couple)
+            topBar(couple, topInset: screen.topInset)
         }
         .homeMapCreditLine(isMapShown: creditsMap(couple), explorer: explorer)
     }

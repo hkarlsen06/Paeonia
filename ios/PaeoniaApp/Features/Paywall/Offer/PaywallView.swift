@@ -46,6 +46,10 @@ struct PaywallView: View {
     /// The scroll view's height above the buy button.
     @State private var visibleHeight: CGFloat = 0
     @State private var bottomBarHeight: CGFloat = 0
+    /// Room for the header, four features, two prices, purchase links and actions
+    /// with the regular gaps. Pick the spacing before the entrance starts.
+    private static let minimumRegularHeight: CGFloat = 720
+    @ScaledMetric(relativeTo: .body) private var fullOfferHeight = PaywallView.minimumRegularHeight
     /// The offer drops in once the prices are in, so they don't swap in halfway
     /// through the drop. A slow App Store only holds it for a moment.
     @State private var isEntranceReady = false
@@ -94,7 +98,10 @@ struct PaywallView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            offer(scrollsActions: dynamicTypeSize.isAccessibilitySize || bottomBarHeight > proxy.size.height / 2)
+            let scrollsActions = dynamicTypeSize.isAccessibilitySize || bottomBarHeight > proxy.size.height / 2
+            let shortScreen = proxy.size.height < max(Self.minimumRegularHeight, fullOfferHeight)
+            offer(scrollsActions: scrollsActions)
+                .environment(\.compactPaywall, shortScreen && !scrollsActions)
         }
         // Someone asked to update their payment sees no prices, so they load
         // only if the paywall turns into an offer.

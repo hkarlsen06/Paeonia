@@ -1,5 +1,9 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var compactPaywall = false
+}
+
 /// The scrolling part of the paywall: what Paeonia is, what you get, and the plans.
 /// It cascades in like the profile screen before it, once
 /// `isEntranceReady` says the prices are in or have taken too long.
@@ -14,9 +18,10 @@ struct PaywallContentView: View {
     @Binding var billingPeriod: PaeoniaBillingPeriod
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.compactPaywall) private var compact
 
     var body: some View {
-        VStack(spacing: PaeoniaSpacing.space24) {
+        VStack(spacing: compact ? PaeoniaSpacing.space16 : PaeoniaSpacing.space24) {
             PaywallHeader(
                 audience: audience,
                 drawing: drawing,
@@ -37,7 +42,7 @@ struct PaywallContentView: View {
     }
 
     private var plansSection: some View {
-        VStack(spacing: PaeoniaSpacing.space12) {
+        VStack(spacing: compact ? PaeoniaSpacing.space8 : PaeoniaSpacing.space12) {
             PaywallPlanPicker(plans: plans, isLoading: isLoadingPlans, selection: $billingPeriod)
 
             if let trialReminder {
@@ -83,12 +88,13 @@ private struct PaywallFeatureList: View {
     let features: [PaywallFeature]
 
     private var metrics = PaywallRowMetrics()
-    private var iconSize: CGFloat { metrics.selectionWidth + PaeoniaSpacing.space8 }
+    @Environment(\.compactPaywall) private var compact
+    private var iconSize: CGFloat { metrics.selectionWidth + (compact ? 0 : PaeoniaSpacing.space8) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+        VStack(alignment: .leading, spacing: compact ? PaeoniaSpacing.space4 : PaeoniaSpacing.space8) {
             ForEach(features, id: \.self) { feature in
-                HStack(spacing: PaeoniaSpacing.space8) {
+                HStack(spacing: compact ? PaeoniaSpacing.space12 : PaeoniaSpacing.space8) {
                     Image(systemName: feature.systemImage)
                         .resizable()
                         .scaledToFit()
@@ -107,7 +113,7 @@ private struct PaywallFeatureList: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, PaeoniaSpacing.space12)
+        .padding(.horizontal, compact ? PaeoniaSpacing.space16 : PaeoniaSpacing.space12)
     }
 }
 

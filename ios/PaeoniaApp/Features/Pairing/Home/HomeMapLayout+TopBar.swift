@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension HomeMapLayout {
-    func topBar(_ couple: HomeMapCouple?) -> some View {
+    func topBar(_ couple: HomeMapCouple?, topInset: CGFloat = PaeoniaSpacing.space8) -> some View {
         // A day-old place stops reading as together while the screen stays open.
         TimelineView(.everyMinute) { context in
             let hasTitle = hasTitle(couple, at: context.date)
@@ -17,6 +17,8 @@ extension HomeMapLayout {
             }
         }
         .contentMargins(for: .container, edges: .horizontal)
+        // A side status bar leaves no inset above the controls.
+        .padding(.top, max(0, PaeoniaSpacing.space8 - topInset))
         // Leave room below the pill for the bar's glass.
         .padding(.bottom, PaeoniaSpacing.space12)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topBarHeight = $0 }
