@@ -76,11 +76,15 @@ struct CoupleMapCard: View {
             )
         case let .sharingPaused(until):
             emptyCard(pausedState(until: until))
-        case .locationAccessOff:
+        case .removingLocation:
+            emptyCard(MapEmptyState(message: .settingsLocationRemovalPending, systemImage: "location.slash.fill"))
+        case .locationUpdatesStopped, .locationAccessOff:
             emptyCard(
                 MapEmptyState(
                     title: .homeMapAccessOffTitle,
-                    message: .homeMapAccessOffMessage(partnerName),
+                    message: state == .locationUpdatesStopped
+                        ? .homeMapUpdatesStopped(partnerName)
+                        : .homeMapAccessOffMessage(partnerName),
                     systemImage: "location.slash.fill",
                     actionTitle: .commonOpenSettings,
                     actionSystemImage: "gear",

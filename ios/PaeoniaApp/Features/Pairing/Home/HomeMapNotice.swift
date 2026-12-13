@@ -36,6 +36,8 @@ struct HomeMapNotice {
         case .currentLocationMissing: "currentLocationMissing"
         case .sharingPaused: "sharingPaused"
         case .locationAccessOff: "locationAccessOff"
+        case .locationUpdatesStopped: "locationUpdatesStopped"
+        case .removingLocation: "removingLocation"
         case .waitingForPartnerLocation: "waitingForPartnerLocation"
         case let .partnerUnknown(reason): "partnerUnknown.\(reason)"
         case .ready: "ready"
@@ -82,10 +84,14 @@ struct HomeMapNotice {
                 actionSystemImage: "play.fill",
                 action: .promptCurrentLocation(onPromptCurrentLocation)
             )
-        case .locationAccessOff:
+        case .removingLocation:
+            self.init(title: nil, message: .settingsLocationRemovalPending, systemImage: "location.slash.fill")
+        case .locationUpdatesStopped, .locationAccessOff:
             self.init(
                 title: .homeMapAccessOffTitle,
-                message: .homeMapAccessOffMessage(partnerName),
+                message: state == .locationUpdatesStopped
+                    ? .homeMapUpdatesStopped(partnerName)
+                    : .homeMapAccessOffMessage(partnerName),
                 systemImage: "location.slash.fill",
                 actionTitle: .commonOpenSettings,
                 actionSystemImage: "gear",

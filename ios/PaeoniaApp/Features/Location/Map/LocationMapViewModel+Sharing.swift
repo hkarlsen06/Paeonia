@@ -5,6 +5,32 @@ private extension LocationMapViewModel {
 }
 
 extension LocationMapViewModel {
+    enum RemovalStatus {
+        case pending
+        case confirmed
+    }
+
+    /// A relaunch forgets the in-memory choice, but the unsent request survives it.
+    /// Neither an empty cache nor the switch moving to off confirms a deletion.
+    func removalStatus(for snapshot: LocationVisibilitySnapshot?) async -> RemovalStatus? {
+        guard let snapshot, !snapshot.viewerSharingEnabled else { return nil }
+        let userID = snapshot.ownerUserID
+        if await visibilityStore.hasPendingRemoval(ownerUserID: userID, coupleID: snapshot.coupleID) {
+            return .pending
+        }
+        guard let operations = try? await pendingOperationStore.inFlightOperations(
+            ownerUserID: userID,
+            kind: .updateLocationSharingPreference
+        ) else { return locationRemoval }
+        for operation in operations {
+            guard let data = operation.requestData,
+                  let payload = try? JSONDecoder().decodeQueuedPayload(LocationSharingOperationPayload.self, from: data)
+            else { return .pending }
+            if payload.coupleID == snapshot.coupleID, !payload.isEnabled { return .pending }
+        }
+        return locationRemoval == nil ? nil : .confirmed
+    }
+
     func setSharingEnabled(_ enabled: Bool) async {
         refreshAuthorizationState()
         guard enabled != sharingEnabled,

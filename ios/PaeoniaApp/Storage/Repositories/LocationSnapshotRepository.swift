@@ -4,6 +4,9 @@ import SwiftData
 protocol LocationVisibilitySnapshotPersisting: Actor {
     func load(ownerUserID: UUID, coupleID: UUID) async throws -> LocationVisibilitySnapshot?
 
+    /// A local off choice that has not been confirmed in this app session.
+    func hasPendingRemoval(ownerUserID: UUID, coupleID: UUID) async -> Bool
+
     /// Stores a snapshot that came from the server. If the user made a sharing
     /// choice that the server has not confirmed, the local choice stays. The
     /// check and the write happen in one step, so a choice made at any point
@@ -241,6 +244,11 @@ actor SwiftDataLocationVisibilityRepository: LocationVisibilitySnapshotPersistin
             choices[key] = merged.pendingChoice
         }
         LocalStoreChanges.post(.locationVisibility, ownerUserID: snapshot.ownerUserID)
+    }
+
+    func hasPendingRemoval(ownerUserID: UUID, coupleID: UUID) -> Bool {
+        let key = LocalLocationVisibilitySnapshot.storageKey(ownerUserID: ownerUserID, coupleID: coupleID)
+        return ledger.withChoices { $0[key]?.isEnabled == false }
     }
 
     func load(ownerUserID: UUID, coupleID: UUID) throws -> LocationVisibilitySnapshot? {

@@ -16,10 +16,8 @@ extension LocationMapViewModel {
         partnerLocationDue: Date? = nil,
         now: Date = Date()
     ) -> CoupleMapState {
-        // Nothing can be shared while iOS location access is off, so that is
-        // the one thing worth telling the user, whatever else is stored.
         if authorization == .denied {
-            return .locationAccessOff
+            return visibility?.viewerSharingEnabled == true ? .locationUpdatesStopped : .locationAccessOff
         }
         // No snapshot means the server has not answered yet: a first pairing,
         // or a return from the paywall, which clears the cached location. The

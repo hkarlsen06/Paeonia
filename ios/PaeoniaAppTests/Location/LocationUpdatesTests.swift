@@ -297,6 +297,8 @@ private actor UnreadableVisibilityStore: LocationVisibilitySnapshotPersisting {
 
     func saveRemote(_: LocationVisibilitySnapshot, preservingLocalSharingChoiceIf _: Bool) throws {}
 
+    func hasPendingRemoval(ownerUserID _: UUID, coupleID _: UUID) -> Bool { false }
+
     func setViewerSharing(
         ownerUserID _: UUID,
         coupleID _: UUID,

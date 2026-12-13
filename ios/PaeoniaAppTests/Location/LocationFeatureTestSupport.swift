@@ -64,6 +64,8 @@ actor IdentitySwitchVisibilityStore: LocationVisibilitySnapshotPersisting {
         }
     }
 
+    func hasPendingRemoval(ownerUserID _: UUID, coupleID _: UUID) -> Bool { false }
+
     func setViewerSharing(
         ownerUserID: UUID,
         coupleID: UUID,

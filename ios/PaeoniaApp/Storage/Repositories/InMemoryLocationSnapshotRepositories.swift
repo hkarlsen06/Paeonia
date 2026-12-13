@@ -24,6 +24,10 @@ actor InMemoryLocationVisibilityRepository: LocationVisibilitySnapshotPersisting
         LocalStoreChanges.post(.locationVisibility, ownerUserID: snapshot.ownerUserID)
     }
 
+    func hasPendingRemoval(ownerUserID: UUID, coupleID: UUID) -> Bool {
+        pendingChoices[key(ownerUserID: ownerUserID, coupleID: coupleID)]?.isEnabled == false
+    }
+
     func load(ownerUserID: UUID, coupleID: UUID) throws -> LocationVisibilitySnapshot? {
         snapshots[key(ownerUserID: ownerUserID, coupleID: coupleID)]
     }

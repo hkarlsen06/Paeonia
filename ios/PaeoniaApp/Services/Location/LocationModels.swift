@@ -194,8 +194,12 @@ nonisolated enum CoupleMapState: Equatable, Sendable {
     /// You paused sharing until this time. Nothing is sent and the partner's
     /// location is hidden meanwhile.
     case sharingPaused(until: Date)
-    /// iOS location access for Paeonia is off, so nothing can be shared.
+    /// iOS location access is off. Sharing is off too.
     case locationAccessOff
+    /// iOS stopped updates but the last location may still be shared.
+    case locationUpdatesStopped
+    /// The user turned off sharing. The server hasn't confirmed removal yet.
+    case removingLocation
     /// Your partner does not share, the relationship ended, or the map cannot
     /// be shown right now (`.unknown`).
     case partnerUnknown(PartnerLocationVisibilityState)

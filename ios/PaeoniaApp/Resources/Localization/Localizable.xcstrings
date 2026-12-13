@@ -27769,6 +27769,24 @@
         }
       }
     },
+    "home.map.updatesStopped" : {
+      "comment" : "Map when iOS access was revoked while sharing. %@ is the partner’s name. You is the last tab.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ may still see your last location. To remove it, turn off Share my location in You."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kan fortsatt se den siste posisjonen din. Slå av «Del posisjonen min» under Deg for å fjerne den."
+          }
+        }
+      }
+    },
     "home.map.yourLocation" : {
       "comment" : "Native Us tab map control or location detail label.",
       "extractionState" : "manual",
@@ -30394,19 +30412,19 @@
       }
     },
     "location.permissionPrimer.footnote" : {
-      "comment" : "Small text at the bottom of the location-sharing explanation. You is the name of the last tab, and Location is a screen there.",
+      "comment" : "Location primer. You is the last tab. Share my location is the name of the switch.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pause or stop sharing anytime in You → Location."
+            "value" : "To stop sharing, turn off Share my location in You. To pause, tap the three dots beside the switch."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du kan sette delingen på pause eller slå den av når som helst under Deg → Posisjon."
+            "value" : "Slå av «Del posisjonen min» under Deg for å stoppe delingen. Trykk på de tre prikkene ved bryteren for å sette den på pause."
           }
         }
       }
@@ -48198,19 +48216,19 @@
       }
     },
     "settings.location.accessOff.message" : {
-      "comment" : "Note in the Share my location popover on the You tab when sharing is on but iOS location access is off. %@ is the partner's name. A button to open Settings follows.",
+      "comment" : "Warning when sharing is on but iOS location access is off. %@ is the partner’s name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ can't see where you are now."
+            "value" : "Updates stopped. %@ may still see your last location."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ ser ikke hvor du er nå."
+            "value" : "Oppdateringene har stoppet. %@ kan fortsatt se den siste posisjonen din."
           }
         }
       }
@@ -48391,6 +48409,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tilgang til posisjon er slått av"
+          }
+        }
+      }
+    },
+    "settings.location.removal.confirmed" : {
+      "comment" : "Sharing off, after Paeonia confirmed removal.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your last location was removed."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Den siste posisjonen din er fjernet."
+          }
+        }
+      }
+    },
+    "settings.location.removal.pending" : {
+      "comment" : "Sharing was turned off locally and the server has not confirmed removal.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removing your location. It may still be visible until Paeonia confirms."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fjerner posisjonen din. Den kan fortsatt være synlig til Paeonia bekrefter at den er fjernet."
+          }
+        }
+      }
+    },
+    "settings.location.remove" : {
+      "comment" : "Button to turn off sharing after iOS location access was revoked.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop sharing and remove my location"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopp deling og fjern posisjonen min"
           }
         }
       }

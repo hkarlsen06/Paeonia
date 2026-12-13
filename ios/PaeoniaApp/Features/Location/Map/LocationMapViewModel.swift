@@ -81,6 +81,7 @@ final class LocationMapViewModel {
     private(set) var mapState: CoupleMapState = .loading
     var isPresentationReady: Bool { readiness != .loading }
     private(set) var sharingEnabled = false
+    private(set) var locationRemoval: RemovalStatus?
     /// When your pause ends, while sharing is on but paused. The partner never gets this time.
     /// Only `trackPause` (in `LocationMapViewModel+Pause.swift`) sets it.
     var pausedUntil: Date?
@@ -154,11 +155,12 @@ final class LocationMapViewModel {
     /// the view model is gone.
     private func observeStoreChanges() {
         guard storeChangesTask == nil else { return }
-        let changes = LocalStoreChanges.changes(in: .locationVisibility, .ownLocation)
+        let changes = LocalStoreChanges.changes(in: .locationVisibility, .ownLocation, .pendingOperations)
         storeChangesTask = Task { [weak self] in
             for await change in changes {
                 guard let self else { return }
                 guard change.ownerUserID == identity.currentUserID else { continue }
+                if change.domain == .pendingOperations, locationRemoval != .pending { continue }
                 await reloadAfterStoreChange()
             }
         }
@@ -204,12 +206,16 @@ final class LocationMapViewModel {
         do {
             let visibility = try await visibilityStore.load(ownerUserID: currentUserID, coupleID: coupleID)
             let ownLocation = try await ownLocationStore.load(ownerUserID: currentUserID, coupleID: coupleID)
+            let removal = await removalStatus(for: visibility)
             guard identity == requestedIdentity,
                   reloadGeneration == activeReloadGeneration
             else {
                 return
             }
 
+            if !isUpdatingSharing || visibility?.viewerSharingEnabled == sharingEnabled {
+                locationRemoval = removal
+            }
             applyLoaded(visibility: visibility, ownLocation: ownLocation)
         } catch {
             guard identity == requestedIdentity,
@@ -237,6 +243,7 @@ final class LocationMapViewModel {
         lastLookupFailed = false
         mapState = .loading
         sharingEnabled = false
+        locationRemoval = nil
         trackPause(until: nil)
         hasResolvedSharingPreference = false
     }
@@ -283,6 +290,10 @@ final class LocationMapViewModel {
 
     private func publishMapState() {
         guard hasLoadedSnapshots else { return }
+        if locationRemoval == .pending, !sharingEnabled {
+            mapState = .removingLocation
+            return
+        }
         let state = Self.resolveMapState(
             visibility: loadedVisibility,
             ownLocation: loadedOwnLocation,
@@ -404,6 +415,7 @@ extension LocationMapViewModel {
     /// Shows a sharing choice before it is saved, so the switch follows the tap.
     func showSharingChoice(_ enabled: Bool) {
         sharingEnabled = enabled
+        locationRemoval = enabled ? nil : .pending
         hasResolvedSharingPreference = true
         if enabled {
             startSharingStart()

@@ -26,11 +26,17 @@ struct LocationSharingRow: View {
         }
     }
 
-    /// Says why a switch that is on shares nothing right now.
     private var status: Text? {
-        guard viewModel.isSharingLoaded, viewModel.sharingEnabled else { return nil }
+        guard viewModel.isSharingLoaded else { return nil }
+        if !viewModel.sharingEnabled {
+            switch viewModel.locationRemoval {
+            case .pending: return Text(.settingsLocationRemovalPending)
+            case .confirmed: return Text(.settingsLocationRemovalConfirmed)
+            case nil: return nil
+            }
+        }
         if viewModel.authorizationState == .denied {
-            return Text(.homeMapAccessOffTitle)
+            return Text(.settingsLocationAccessOffMessage(partnerName))
         }
         if viewModel.isSharingPaused, let end = viewModel.pausedUntil {
             return Text(.settingsLocationPauseStatus(LocationPauseEndText.text(for: end)))
@@ -52,8 +58,20 @@ private struct LocationSharingDetails: View {
         Group {
             Text(.settingsLocationSharingSubtitle)
 
-            if viewModel.authorizationState == .denied {
-                note(title: .homeMapAccessOffTitle, message: .settingsLocationAccessOffMessage(partnerName))
+            if !viewModel.sharingEnabled, let removal = viewModel.locationRemoval {
+                Text(removal == .pending ? .settingsLocationRemovalPending : .settingsLocationRemovalConfirmed)
+            } else if viewModel.authorizationState == .denied {
+                if viewModel.sharingEnabled {
+                    Text(.settingsLocationAccessOffMessage(partnerName))
+                    Button {
+                        Task { await viewModel.setSharingEnabled(false) }
+                    } label: {
+                        Text(.settingsLocationRemove)
+                    }
+                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .disabled(viewModel.isUpdatingSharing)
+                }
+                note(message: .homeMapAccessOffMessage(partnerName))
             } else if viewModel.sharingEnabled {
                 whileClosed
                 pause
@@ -113,14 +131,8 @@ private struct LocationSharingDetails: View {
         .disabled(viewModel.isUpdatingSharing)
     }
 
-    /// A switch can't share anything while iOS holds back the access it needs, so say that
-    /// plainly and offer the way to fix it.
-    private func note(title: LocalizedStringResource? = nil, message: LocalizedStringResource) -> some View {
+    private func note(message: LocalizedStringResource) -> some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            if let title {
-                Text(title)
-                    .font(PaeoniaTypography.bodyEmphasis)
-            }
             Text(message)
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaTextSecondary)

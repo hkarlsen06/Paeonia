@@ -47,6 +47,45 @@ struct LocationSharingFlowTests {
         #expect(viewModel.notice == nil)
     }
 
+    @Test func denyingPermissionLeavesRemovalPendingUntilTheServerConfirmsIt() async throws {
+        let visibility = InMemoryLocationVisibilityRepository()
+        let pending = InMemoryPendingSyncOperationRepository()
+        let capture = ControlledLocationCapture(authorizationState: .denied)
+        try await visibility.setViewerSharingEnabled(
+            ownerUserID: ownerUserID, coupleID: coupleID, isEnabled: true, updatedAt: .now, isPendingConfirmation: false
+        )
+        let model = makeViewModel(visibilityStore: visibility, pendingStore: pending, capture: capture)
+        await model.configure(identity: identity)
+        #expect(model.mapState == .locationUpdatesStopped)
+        #expect(model.sharingEnabled)
+
+        await model.setSharingEnabled(false)
+        #expect(model.mapState == .removingLocation)
+        #expect(model.locationRemoval == .pending)
+
+        // Relaunch with a cached off switch and the persisted request, but no in-memory choice.
+        let cache = InMemoryLocationVisibilityRepository()
+        let saved = try #require(try await visibility.load(ownerUserID: ownerUserID, coupleID: coupleID))
+        try await cache.save(saved)
+        let reopened = makeViewModel(visibilityStore: cache, pendingStore: pending, capture: capture)
+        await reopened.configure(identity: identity)
+        #expect(reopened.locationRemoval == .pending)
+        let removal = try #require(try await pending.inFlightOperations(
+            ownerUserID: ownerUserID, kind: .updateLocationSharingPreference
+        ).first)
+
+        try await cache.confirmViewerSharing(
+            ownerUserID: ownerUserID, coupleID: coupleID, choice: false, updatedAt: .now, otherChoicesPending: false
+        )
+        try await pending.markSucceeded(clientOperationID: removal.operation.id, at: .now)
+        await reopened.reload()
+        #expect(reopened.locationRemoval == .confirmed)
+        #expect(reopened.mapState == .locationAccessOff)
+
+        await reopened.configure(identity: LocationIdentity(currentUserID: UUID(), coupleID: UUID()))
+        #expect(reopened.locationRemoval == nil)
+    }
+
     /// Locations queued while offline used to replay one by one. Only the
     /// latest position matters, so a newer one replaces older queued ones.
     @Test func newerLocationReplacesOlderQueuedOnes() async throws {
