@@ -77,23 +77,20 @@ struct CallTopBarButtons: View {
     }
 
     private var moreMenu: some View {
-        // The circle only draws; the menu's UIKit button over it takes the taps and reads to VoiceOver.
-        Button {} label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(session.isSharingScreen ? Color.paeoniaTextInverse : Color.paeoniaTextPrimary)
-                .callTurned()
-                .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
-                .background {
-                    if session.isSharingScreen { Circle().fill(.white) }
-                }
-        }
-        .buttonStyle(PaeoniaGlassCircleButtonStyle(face: PaeoniaSpacing.compactButtonHeight))
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .overlay {
-            CallMoreMenu(label: String(localized: .callsMore), items: menuItems, setOpen: setMenuOpen)
-        }
+        // The UIKit menu owns the whole touch target and its accessibility label.
+        Image(systemName: "ellipsis")
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(session.isSharingScreen ? Color.paeoniaTextInverse : Color.paeoniaTextPrimary)
+            .callTurned()
+            .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
+            .background {
+                if session.isSharingScreen { Circle().fill(.white) }
+            }
+            .paeoniaGlassEffect(.regular, in: Circle())
+            .accessibilityHidden(true)
+            .overlay {
+                CallMoreMenu(label: String(localized: .callsMore), items: menuItems, setOpen: setMenuOpen)
+            }
     }
 
     private var menuItems: [CallMoreMenu.Item] {

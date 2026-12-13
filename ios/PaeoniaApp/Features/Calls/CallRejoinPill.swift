@@ -30,8 +30,9 @@ struct CallRejoinPill: View {
     private static let buttonSize: CGFloat = 52
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space12) {
+        CallInvitation {
             caller
+        } actions: {
             CallRoundButton(
                 systemImage: "phone.down.fill", label: .callsRejoinEnd, size: Self.buttonSize, symbolSize: 20,
                 fill: .paeoniaDestructive, identifier: "calls.rejoin.end"
@@ -44,12 +45,6 @@ struct CallRejoinPill: View {
             ) {
                 starter?.start(partnerName: participants.partnerName)
             }
-        }
-        .padding(PaeoniaSpacing.space8)
-        .background {
-            Color.clear
-                .glassEffect(.regular.interactive(), in: Capsule())
-                .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 16, y: 6)
         }
     }
 
@@ -69,7 +64,6 @@ struct CallRejoinPill: View {
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
             }
-            .lineLimit(1)
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .ignore)

@@ -15,6 +15,6 @@ private struct CallHUDVisibility: ViewModifier {
         content
             .opacity(isShown ? 1 : 0)
             .allowsHitTesting(isShown)
-            .accessibilityHidden(!isShown)
+            .accessibilityHidden(true, isEnabled: !isShown)
     }
 }

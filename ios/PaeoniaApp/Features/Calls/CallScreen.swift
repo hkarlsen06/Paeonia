@@ -255,6 +255,7 @@ struct CallScreen: View {
 
     var body: some View {
         let chrome = chrome
+        let titleHeight = isTurnedHUD ? nil : measured.title.height
         // The taps only hide and show the controls, except on the person's own big camera, where a tap
         // focuses and the controls stay (`canToggleHUD`). VoiceOver and Switch Control reach the same
         // toggle on the big shared screen, the only place where they hide the controls.
@@ -274,7 +275,7 @@ struct CallScreen: View {
             .gesture(swipeDown, including: swipeMask)
             // A fitted shared screen leaves the bars nothing to darken.
             if hasMainVideo, !isPartnerScreenMain {
-                scrims.callHUD(isShown: showsHUD)
+                CallScrim.edges(topInset: safeArea.top, titleHeight: titleHeight).callHUD(isShown: showsHUD)
             }
             if hasMainVideo {
                 CallHeartPulse(count: session.heartPulses, size: 120)
@@ -303,9 +304,11 @@ struct CallScreen: View {
         // Hides with the controls, as in full-screen video, so the photo button's corner is clear.
         .statusBarHidden(!makesRoomForControls)
         .gesture(TapGesture().onEnded { screenTapped() })
-        .callSleepScreen(
-            session: session, engine: center.engine, partnerName: participants.partnerName,
-            partnerTimeZone: center.partnerTimeZone, minimize: shrink)
+        .callSleepScreen(session: session) {
+            CallSleepScreen(session: session, engine: center.engine, partnerName: participants.partnerName,
+                            partnerTimeZone: center.partnerTimeZone, minimize: shrink,
+                            swipeDown: AnyGesture(swipeDown), swipeMask: swipeMask)
+        }
         .offset(y: dragOffset)
         .onChange(of: isSwipingDown) { _, isSwiping in
             if !isSwiping { swipeDownStopped() }
@@ -381,19 +384,6 @@ struct CallScreen: View {
         CallNotices.showsAny(session, callout: shownCallout, together: together)
     }
 
-    /// Dark edges over the big video, so the name and the buttons stay readable.
-    private var scrims: some View {
-        VStack(spacing: 0) {
-            LinearGradient(colors: [.black.opacity(CallScrim.top), .clear], startPoint: .top, endPoint: .bottom)
-                .frame(height: CallScrim.topHeight)
-            Spacer(minLength: 0)
-            LinearGradient(colors: [.clear, .black.opacity(CallScrim.bottom)], startPoint: .top, endPoint: .bottom)
-                .frame(height: CallScrim.bottomHeight)
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-    }
-
     private func hud(_ chrome: CallOverlayChrome) -> some View {
         VStack(spacing: 0) {
             if !isTurnedHUD { topBar(chrome) }
@@ -428,7 +418,8 @@ struct CallScreen: View {
         CallTurnedHUD(turn: turn, bar: chrome.turnedBar ?? .zero, showsHUD: showsHUD, hasScrim: !isPartnerScreenMain) {
             HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
                 minimizeButton
-                videoTitle
+                // This bar turns into the narrow space beside the previews.
+                videoTitle.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
             .callHUD(isShown: showsHUD)
             .onGeometryChange(for: CGSize.self) { $0.size } action: { measured.title = $0 }
@@ -595,40 +586,9 @@ struct CallScreen: View {
 // MARK: - Over the video
 
 extension CallScreen {
-    /// The partner's name and what the call is doing, over the video.
     private var videoTitle: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-            HStack(spacing: PaeoniaSpacing.space4) {
-                Text(verbatim: participants.partnerName)
-                    .font(PaeoniaTypography.sectionTitle)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(1)
-                if session.isPartnerMuted {
-                    CallPartnerMutedSymbol(partnerName: participants.partnerName)
-                }
-            }
-            .alignmentGuide(.callTitleMiddle) { $0[.bottom] + PaeoniaSpacing.space2 / 2 }
-            // Between the chevron and the bar's buttons a long status, such as "Reconnecting…", and a place don't fit
-            // on one line, so the place goes under the status rather than wrap it and cut itself short.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: PaeoniaSpacing.space8) { videoStatus }
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) { videoStatus }
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("calls.title")
-        .transition(.opacity)
-    }
-
-    @ViewBuilder
-    private var videoStatus: some View {
-        CallStatusLine(
-            phase: session.phase, direction: session.direction, isVideo: session.isVideo,
-            font: PaeoniaTypography.caption, isPaused: session.sleep.isAsleepHere)
-        if showsHUD, let place = shownPlace {
-            CallTitlePlace(content: place, open: openPlace)
-                .transition(.opacity)
-        }
+        CallVideoTitle(session: session, partnerName: participants.partnerName,
+                       place: showsHUD ? shownPlace : nil, openPlace: openPlace)
     }
 
     /// What floats over the videos at its piece (`CallOverlayChrome`): the rotate buttons, the pill, the notices and
@@ -724,7 +684,7 @@ extension CallScreen {
 
     /// In the window's space: the views it is on move down with `dragOffset`, so in their own space the finger
     /// went back up as the screen followed it, and the screen jumped between two places on every frame.
-    private var swipeDown: some Gesture {
+    private var swipeDown: some Gesture<DragGesture.Value> {
         DragGesture(minimumDistance: CallMinimizeSwipe.start, coordinateSpace: .global)
             .updating($isSwipingDown) { _, isSwiping, _ in isSwiping = true }
             .onChanged { value in

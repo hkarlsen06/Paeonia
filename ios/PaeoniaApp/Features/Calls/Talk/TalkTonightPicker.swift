@@ -26,12 +26,11 @@ struct TalkTonightPicker: View {
                     } label: {
                         Text(.commonCancel)
                     }
+                    .tint(.paeoniaTextPrimary)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(role: .confirm) {
+                    PaeoniaToolbarConfirmation(.callsTalkTonightSend) {
                         onSend(TalkTonight.next(time, after: .now, calendar: .current))
-                    } label: {
-                        Text(.callsTalkTonightSend)
                     }
                     .accessibilityIdentifier("calls.talk.tonight.send")
                 }

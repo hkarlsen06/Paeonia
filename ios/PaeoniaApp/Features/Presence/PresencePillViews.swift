@@ -30,7 +30,7 @@ struct PresenceIsland<Content: View, Face: View>: View {
         }
         .background {
             Color.clear
-                .glassEffect(.regular.interactive(), in: Self.glass)
+                .paeoniaGlassEffect(.regular.interactive(), in: Self.glass)
                 .callMorph(.background)
         }
         .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 12, y: 4)
@@ -125,13 +125,15 @@ struct PresenceUnreadBadge: View {
     let count: Int
 
     var body: some View {
-        Text(verbatim: count > 9 ? "9+" : "\(count)")
+        Text(verbatim: count > 9 ? "9+" : count.formatted())
             .font(PaeoniaTypography.caption.weight(.bold))
-            .monospacedDigit()
-            .foregroundStyle(.white)
+            // The button speaks the full count. Keep the visual mark clear of its glyph.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .paeoniaRollingNumber(Double(min(10, count)))
+            .foregroundStyle(.paeoniaTextInverse)
             .padding(.horizontal, PaeoniaSpacing.space4)
             .frame(minWidth: 20, minHeight: 20)
-            .background(.red, in: Capsule())
+            .background(.paeoniaAccentPrimary, in: Capsule())
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -164,7 +166,7 @@ struct PresenceCalloutContent: View {
                 // As wide as the words, up to the room beside the face or the cap. A frame with a
                 // largest width would always take all of it and stretch the capsule.
                 WidthCap(PresenceCalloutContent.textWidthCap) {
-                    VStack(alignment: .leading, spacing: 0) {
+                    VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                         Text(verbatim: callout.title)
                             .font(PaeoniaTypography.caption.weight(.semibold))
                             .foregroundStyle(.paeoniaTextSecondary)
@@ -176,13 +178,15 @@ struct PresenceCalloutContent: View {
                     }
                     .lineLimit(lineLimit)
                     .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.leading)
                 }
             }
             .padding(.horizontal, PaeoniaSpacing.space12)
             .padding(.vertical, PaeoniaSpacing.space4)
+            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
             .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .disabled(!canOpen)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: callout.accessibilityLabel(partnerName: partnerName)))
@@ -203,7 +207,7 @@ struct PresenceCalloutContent: View {
             PaeoniaBannerGameIcon(kind: kind)
                 .frame(width: 28, height: 28)
         case .typing:
-            GameTypingDots()
+            PaeoniaTypingDots()
         case .message, .leftApp:
             EmptyView()
         case let .update(update):
@@ -238,6 +242,7 @@ struct PresenceActions: View {
     let call: () -> Void
     let message: (ThreadChatSubject) -> Void
     let open: (PresenceDestination) -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(spacing: 0) {
@@ -271,7 +276,8 @@ struct PresenceActions: View {
                 Text(verbatim: caption)
                     .font(PaeoniaTypography.caption.weight(.semibold))
                     .foregroundStyle(.paeoniaTextSecondary)
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, PaeoniaSpacing.space8)
@@ -308,6 +314,7 @@ private struct PresenceActionButton<Icon: View>: View {
     var badgeCount = 0
     let action: () -> Void
     @ViewBuilder let icon: Icon
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
@@ -320,15 +327,14 @@ private struct PresenceActionButton<Icon: View>: View {
                     if badgeCount > 0 {
                         PresenceUnreadBadge(count: badgeCount)
                             .offset(x: PaeoniaSpacing.space4, y: -PaeoniaSpacing.space4)
-                            .transition(.paeoniaPop)
+                            .transition(reduceMotion ? .opacity : .paeoniaPop)
                     }
                 }
                 // The touch target stays the size of the capsule's height.
-                .frame(
-                    width: PresenceActions.buttonSize + PaeoniaSpacing.space8, height: PresenceAvatar.outerSize.height)
+                .frame(width: PaeoniaSpacing.compactButtonHeight, height: PresenceAvatar.outerSize.height)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(label))
         .accessibilityAddTraits(.isButton)

@@ -16,7 +16,10 @@ struct CallPartnerTime: View {
                 Text(.callsPartnerTime(CallNightCheck.localTime(at: context.date, in: timeZone), partnerName))
             }
             .font(.footnote.weight(.medium))
-            .foregroundStyle(.paeoniaTextSecondary)
+            .monospacedDigit()
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(.paeoniaTextPrimary)
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
             .paeoniaGlassEffect(.regular, in: Capsule())

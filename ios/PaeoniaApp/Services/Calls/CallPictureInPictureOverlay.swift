@@ -104,8 +104,8 @@ struct CallPictureInPictureOverlay: View, Equatable {
                     .transition(.opacity)
             }
         }
-        .animation(.smooth, value: capture)
-        .animation(.smooth, value: isPartnerMuted)
+        .animation(PaeoniaMotion.buttonPress, value: capture)
+        .animation(PaeoniaMotion.buttonPress, value: isPartnerMuted)
     }
 
     /// The same circle as the place's closed badge.
@@ -215,7 +215,12 @@ private struct CallPictureInPicturePlace: View {
     let place: AppPlace?
     let isAway: Bool
 
-    @State private var isOpen = false
+    private struct Presentation: Equatable {
+        let caption: CallPictureInPictureCaption
+        let staysOpen: Bool
+    }
+
+    @State private var isOpen = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isGame: Bool {
@@ -242,7 +247,7 @@ private struct CallPictureInPicturePlace: View {
                 }
                 .padding(.leading, PaeoniaSpacing.space8)
                 .padding(.trailing, hasPicture ? 0 : PaeoniaSpacing.space8)
-                .transition(Self.wordsTransition)
+                .transition(reduceMotion ? .opacity : Self.wordsTransition)
             }
             // Open, as far from the round end as the words are from the other.
             picture.padding(.trailing, isOpen && hasPicture ? PaeoniaSpacing.space4 : 0)
@@ -252,20 +257,21 @@ private struct CallPictureInPicturePlace: View {
         .background(.paeoniaSurfacePrimary.opacity(isOpen || !isGame ? 1 : 0), in: Capsule())
         // The words show and hide inside the capsule as it grows and shrinks.
         .clipShape(Capsule())
-        .task(id: caption) {
-            withAnimation(reduceMotion ? nil : .smooth) { isOpen = true }
+        .task(id: Presentation(caption: caption, staysOpen: staysOpen)) {
+            withAnimation(reduceMotion ? nil : PaeoniaMotion.panelSlide) { isOpen = true }
             guard !staysOpen else { return }
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
-            withAnimation(reduceMotion ? nil : .smooth) { isOpen = false }
+            withAnimation(reduceMotion ? nil : PaeoniaMotion.panelSlide) { isOpen = false }
         }
     }
 
     /// The words stay put while the picture slides past them, so they come in once the picture is
     /// nearly there and go before it reaches them.
     private static let wordsTransition = AnyTransition.asymmetric(
-        insertion: .opacity.animation(.smooth.delay(0.15)),
-        removal: .opacity.animation(.easeOut(duration: 0.12)))
+        insertion: .opacity.animation(PaeoniaMotion.buttonPress.delay(0.08)),
+        removal: .opacity.animation(PaeoniaMotion.pressDown)
+    )
 
     private func words(_ text: String, shrinks: Bool = false) -> some View {
         Text(text)
