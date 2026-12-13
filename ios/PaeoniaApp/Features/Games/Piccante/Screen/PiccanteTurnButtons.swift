@@ -17,18 +17,44 @@ struct PiccanteTurnButtons: View {
         .disabled(!viewModel.canAct || viewModel.selected == nil)
         .accessibilityIdentifier("piccante.bite")
         if game.mySniff == nil {
-            Button {
-                Task { await viewModel.act(.sniff) }
-            } label: {
-                Label {
+            PiccanteSniffButton(viewModel: viewModel)
+        }
+    }
+}
+
+/// A sniff waits for the private answer from the server. Keep its button in place while it loads.
+struct PiccanteSniffButton: View {
+    let viewModel: PiccanteViewModel
+    var inList = false
+    @State private var isRequesting = false
+
+    var body: some View {
+        Group {
+            if inList {
+                Button(action: sniff) {
                     Text(.piccanteSniffAction)
-                } icon: {
-                    Image(systemName: "nose")
+                        .modifier(PaeoniaButtonLoadingModifier(
+                            isLoading: isRequesting, spinnerColor: .paeoniaTextPrimary
+                        ))
                 }
+                .accessibilityIdentifier("piccante.controls.sniff")
+            } else {
+                Button(action: sniff) {
+                    Label(.piccanteSniffAction, systemImage: "nose")
+                }
+                .buttonStyle(PaeoniaSecondaryButtonStyle(isLoading: isRequesting))
+                .accessibilityIdentifier("piccante.sniff")
             }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
-            .disabled(!viewModel.canSniffSelection)
-            .accessibilityIdentifier("piccante.sniff")
+        }
+        .disabled(isRequesting || !viewModel.canSniffSelection)
+    }
+
+    private func sniff() {
+        guard !isRequesting, viewModel.canSniffSelection else { return }
+        isRequesting = true
+        Task {
+            await viewModel.act(.sniff)
+            isRequesting = false
         }
     }
 }

@@ -20,13 +20,14 @@ struct PiccanteSizeChoices: View {
                             .accessibilityHidden(true)
                         Text(verbatim: "\(size) × \(size)")
                             .font(PaeoniaTypography.bodyEmphasis)
+                            .monospacedDigit()
                     }
                     .padding(.vertical, PaeoniaSpacing.space16)
                     .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight)
                     .paeoniaCardSurface(
                         in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16), fill: Color.paeoniaSurfaceSecondary)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableCard)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .accessibilityLabel(Text(.piccanteBoxSize(size, size)))
                 .accessibilityIdentifier("piccante.size.\(size)")

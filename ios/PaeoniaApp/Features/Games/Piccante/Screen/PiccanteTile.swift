@@ -34,8 +34,8 @@ struct PiccanteTile: View {
                     radius: 5,
                     y: 6
                 )
-                .offset(y: isLifted ? -4 : 0)
-                .scaleEffect(isLifted ? 1.06 : 1)
+                .offset(y: isLifted && !reduceMotion ? -4 : 0)
+                .scaleEffect(isLifted && !reduceMotion ? 1.06 : 1)
                 .overlay(alignment: .topTrailing) { stateSymbol(side: side) }
                 .overlay(alignment: .bottom) { chiliMarkers(side: side) }
                 .overlay(alignment: .topLeading) { sniffMarker(side: side) }
@@ -44,7 +44,7 @@ struct PiccanteTile: View {
                         BoardGameAvatar(player: lastBiter, size: max(20, side * 0.32))
                     }
                 }
-                .phaseAnimator([0.0, -4, 4, -3, 3, 0], trigger: burnShake) { content, offset in
+                .phaseAnimator([0.0, -4, 4, -3, 3, 0], trigger: isBurned ? burnShake : 0) { content, offset in
                     content.offset(x: isBurned && !reduceMotion ? offset : 0)
                 } animation: { _ in .linear(duration: 0.045) }
                 .overlay {
@@ -115,6 +115,13 @@ struct PiccanteTile: View {
                 .foregroundStyle(.paeoniaTextInverse)
                 .frame(width: max(22, side * 0.32), height: max(22, side * 0.32))
                 .background(Color.paeoniaWarning, in: Circle())
+                .accessibilityHidden(true)
+        } else if isLifted && (reduceMotion || differentiateWithoutColor) {
+            Image(systemName: isSelected ? "checkmark.circle.fill" : "hand.tap.fill")
+                .font(.system(size: max(16, side * 0.24), weight: .bold))
+                .foregroundStyle(.paeoniaTextPrimary)
+                .padding(PaeoniaSpacing.space4)
+                .background(.paeoniaBackgroundPrimary, in: Circle())
                 .accessibilityHidden(true)
         }
     }

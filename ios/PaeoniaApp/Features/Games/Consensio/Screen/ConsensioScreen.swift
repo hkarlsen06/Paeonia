@@ -16,7 +16,7 @@ struct ConsensioScreen: View {
         ZStack {
             phaseContent
                 .id(phaseIdentity)
-                .transition(phaseTransition)
+                .transition(.paeoniaPhase(reduceMotion: reduceMotion))
         }
         .animation(reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.meaningfulMoment, value: phaseIdentity)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -47,12 +47,6 @@ struct ConsensioScreen: View {
     }
 
     // MARK: Phases
-
-    private var phaseTransition: AnyTransition {
-        reduceMotion
-            ? .opacity
-            : .asymmetric(insertion: .opacity.combined(with: .offset(y: 12)), removal: .opacity)
-    }
 
     /// Changes when the screen needs a new view, so a reveal starts fresh for
     /// each round. A held reveal and the one it turns into share an identity.
@@ -127,7 +121,7 @@ struct ConsensioPointsLink: View {
                     .foregroundStyle(.paeoniaOrnament)
                     .accessibilityHidden(true)
                 Text(verbatim: "\(points)")
-                    .contentTransition(.numericText(value: Double(points)))
+                    .paeoniaRollingNumber(Double(points))
             }
             .font(PaeoniaTypography.caption.weight(.semibold))
             .monospacedDigit()
@@ -135,13 +129,12 @@ struct ConsensioPointsLink: View {
             .padding(.horizontal, PaeoniaSpacing.space12)
             .padding(.vertical, PaeoniaSpacing.space4)
             .background(.paeoniaSurfaceSecondary, in: Capsule(style: .continuous))
-            .contentShape(Capsule(style: .continuous))
+            .gameScoreLinkTarget()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(.consensioHistoryTitle))
             .accessibilityValue(Text(.consensioPointsTogether(points)))
         }
-        .buttonStyle(.plain)
-        .frame(minWidth: 44, minHeight: 44)
+        .buttonStyle(.paeoniaPressableCard)
         .accessibilityIdentifier("consensio.history.open")
     }
 }
@@ -152,8 +145,6 @@ struct ConsensioPointsLink: View {
 /// before it shows, so a quick start does not flash it.
 private struct ConsensioStatusView: View {
     let viewModel: ConsensioViewModel
-
-    @State private var showsSpinner = false
 
     var body: some View {
         GameFocusedLayout(fillsHeight: true) {
@@ -174,21 +165,12 @@ private struct ConsensioStatusView: View {
                         .accessibilityIdentifier("consensio.retry")
                     }
                 } else {
-                    ProgressView()
-                        .tint(.paeoniaAccentPrimary)
+                    GameLoadingIndicator()
                         .controlSize(.large)
-                        .opacity(showsSpinner ? 1 : 0)
-                        .animation(PaeoniaMotion.stateChange, value: showsSpinner)
-                        .accessibilityHidden(!showsSpinner)
                 }
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity)
-        }
-        .task {
-            try? await Task.sleep(for: .seconds(0.3))
-            guard !Task.isCancelled else { return }
-            showsSpinner = true
         }
     }
 }

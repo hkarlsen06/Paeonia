@@ -20,7 +20,7 @@ struct LudoPlayersRow: View {
     @ScaledMetric(relativeTo: .caption) private var ownerSymbolSide: CGFloat = 10
 
     private static let avatarSize: CGFloat = 44
-    private static let columnWidth: CGFloat = 88
+    private static let minimumColumnWidth: CGFloat = 88
 
     var body: some View {
         Group {
@@ -72,8 +72,10 @@ struct LudoPlayersRow: View {
         VStack(spacing: PaeoniaSpacing.space4) {
             avatar(for: player, isMe: isMe)
             styledName(isMe: isMe)
-                .lineLimit(1)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
                 .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
             if isAway(isMe: isMe) { GamePartnerAwayLabel() }
             winCount(isMe: isMe)
         }
@@ -82,7 +84,7 @@ struct LudoPlayersRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenName(isMe: isMe))
         .accessibilityValue(spokenTurn(isMe: isMe))
-        .frame(width: Self.columnWidth)
+        .frame(minWidth: Self.minimumColumnWidth)
     }
 
     /// Avatar beside name, for accessibility text sizes.
@@ -148,9 +150,8 @@ struct LudoPlayersRow: View {
         .foregroundStyle(active ? Color.paeoniaTextPrimary : .paeoniaTextSecondary)
     }
 
-    /// "[Name] is here" while my partner has the game open, otherwise the name.
     private func spokenName(isMe: Bool) -> Text {
-        !isMe && partnerIsHere == true ? Text(.boardGamesStatusHere(partnerName)) : name(isMe: isMe)
+        GamePlayersRow.spokenName(isMe: isMe, partnerName: partnerName, partnerIsHere: partnerIsHere)
     }
 
     /// "Your turn", "[Name]'s turn", "You won" or "[Name] won" for the active

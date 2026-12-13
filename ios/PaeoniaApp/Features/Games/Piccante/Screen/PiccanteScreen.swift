@@ -10,6 +10,7 @@ struct PiccanteScreen: View {
     @AccessibilityPresentation(.controls) private var showsControls
     @State private var tutorial = false
     @State private var boardControls = false
+    @AccessibilityFocusState private var isSniffFocused: Bool
     /// The scroll view's visible height, which a finished game fits in.
     @State private var visibleHeight: CGFloat = 0
     /// The box's top in the column, and the height of the controls under it.
@@ -19,9 +20,11 @@ struct PiccanteScreen: View {
     var body: some View {
         GeometryReader { proxy in
             ScrollView {
-                content(minimumHeight: viewModel.game?.phase == .choosing ? proxy.size.height : 0)
+                let centers = viewModel.game == nil || viewModel.game?.phase == .choosing
+                content(minimumHeight: centers ? proxy.size.height : 0)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
             .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
                 visibleHeight = height
             }
@@ -51,7 +54,7 @@ struct PiccanteScreen: View {
                 await viewModel.start()
             }
             .onDisappear { viewModel.stop(markResultSeen: !chatContext.preservesGamePresentation(.piccante)) }
-            .onChange(of: reduceMotion) { _, value in viewModel.reduceMotion = value }
+            .onChange(of: reduceMotion) { _, value in viewModel.setReduceMotion(value) }
             .onChange(of: scenePhase) { _, value in
                 if value != .inactive { viewModel.scenePhaseChanged(value == .active) }
             }
@@ -81,7 +84,8 @@ extension PiccanteScreen {
                     .buttonStyle(PaeoniaSecondaryButtonStyle())
                 }
             } else {
-                ProgressView().tint(.paeoniaAccentPrimary)
+                GameLoadingIndicator()
+                    .accessibilityLabel(Text(.piccanteLoading))
             }
         }
         .coordinateSpace(.named(Self.column))
@@ -102,7 +106,7 @@ extension PiccanteScreen {
         ZStack(alignment: .top) {
             phaseContent(game)
                 .id(phaseIdentity)
-                .transition(phaseTransition)
+                .transition(.paeoniaPhase(reduceMotion: reduceMotion))
         }
     }
 
@@ -163,18 +167,14 @@ extension PiccanteScreen {
         viewModel.game.map { "\($0.gameNumber)-\($0.phase == .choosing ? "choosing" : "box")" }
     }
 
-    /// Cross-fade and a 12 point rise. Reduce Motion keeps only the cross-fade.
-    private var phaseTransition: AnyTransition {
-        reduceMotion
-            ? .opacity
-            : .asymmetric(insertion: .opacity.combined(with: .offset(y: 12)), removal: .opacity)
-    }
-
     private var status: some View {
-        Text(viewModel.status)
-            .font(PaeoniaTypography.sectionTitle)
+        let isHeadline = viewModel.game?.phase == .choosing || viewModel.game?.phase == .finished
+        return Text(viewModel.status)
+            .font(isHeadline ? PaeoniaTypography.collectionHeroTitle : PaeoniaTypography.collectionTitle)
             .foregroundStyle(.paeoniaTextPrimary)
             .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("piccante.status")
     }
 
@@ -185,8 +185,9 @@ extension PiccanteScreen {
                 open(.piccante, nil, nil)
             } label: {
                 BoardGameScoreCapsule(score: score, me: viewModel.meInfo, partner: viewModel.partnerInfo)
+                    .paeoniaTapTarget()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableCard)
             .accessibilityHint(Text(.gamesConversationOpen))
             .accessibilityIdentifier("piccante.history.open")
         } else {
@@ -265,13 +266,13 @@ extension PiccanteScreen {
             } label: {
                 Text(.piccanteHideAction)
             }
-            .buttonStyle(PaeoniaPrimaryButtonStyle())
+            .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: viewModel.isSaving))
             .disabled(viewModel.selected == nil || !PiccanteRules.validNote(viewModel.note) || viewModel.isSaving)
             .accessibilityIdentifier("piccante.hide")
         }
     }
     private var noteField: some View {
-        TextField(String(localized: .piccanteNotePlaceholder(viewModel.partnerName)), text: $viewModel.note)
+        TextField(paeoniaPrompt: .piccanteNotePlaceholder(viewModel.partnerName), text: $viewModel.note)
             .textFieldStyle(.plain)
             .font(PaeoniaTypography.body)
             .foregroundStyle(PiccanteNoteColors.ink)
@@ -290,7 +291,7 @@ extension PiccanteScreen {
     }
     private var noteCount: some View {
         Text(verbatim: "\(viewModel.note.unicodeScalars.count)/60")
-            .monospacedDigit()
+            .paeoniaRollingNumber(Double(viewModel.note.unicodeScalars.count))
     }
     @ViewBuilder private func bitingControls(_ game: RemotePiccanteGame) -> some View {
         if viewModel.isMyTurn && viewModel.heldTile == nil {
@@ -319,7 +320,7 @@ extension PiccanteScreen {
             } label: {
                 Text(.piccantePlayAgain)
             }
-            .buttonStyle(PaeoniaPrimaryButtonStyle())
+            .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: viewModel.isSaving))
             .disabled(viewModel.isSaving)
             .accessibilityIdentifier("piccante.rematch")
         }
@@ -346,9 +347,21 @@ extension PiccanteScreen {
         Button {
             viewModel.select(tile)
         } label: {
-            Text(verbatim: box(game).label(tile))
+            HStack(spacing: PaeoniaSpacing.space12) {
+                Text(verbatim: box(game).label(tile))
+                    .monospacedDigit()
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if viewModel.selected == tile {
+                    Spacer(minLength: 0)
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.paeoniaAccentPrimary)
+                        .accessibilityHidden(true)
+                }
+            }
         }
         .disabled(!viewModel.canAct || game.bites.contains { $0.tile == tile })
+        .accessibilityAddTraits(viewModel.selected == tile ? .isSelected : [])
         .accessibilityIdentifier("piccante.controls.tile.\(tile)")
     }
     @ViewBuilder private var nativeBiteButtons: some View {
@@ -362,13 +375,13 @@ extension PiccanteScreen {
         }
         .disabled(viewModel.selected == nil || !viewModel.canAct)
         if viewModel.game?.mySniff == nil {
-            Button {
-                Task { await viewModel.act(.sniff) }
-            } label: {
-                Text(.piccanteSniffAction)
-            }
-            .disabled(!viewModel.canSniffSelection)
-            .accessibilityIdentifier("piccante.controls.sniff")
+            PiccanteSniffButton(viewModel: viewModel, inList: true)
+        } else if let sniff = viewModel.shownSniff {
+            PiccanteSniffResultCard(sniff: sniff, partnerName: viewModel.partnerName)
+                .accessibilityFocused($isSniffFocused)
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .transition(.opacity)
         }
     }
     private var nativeControls: some View {
@@ -376,11 +389,16 @@ extension PiccanteScreen {
             nativeControlList
                 .paeoniaGroupedList()
                 .navigationTitle(Text(.piccanteBoardControls))
+                .onChange(of: viewModel.shownSniff != nil) { _, shown in
+                    if shown, UIAccessibility.isVoiceOverRunning { isSniffFocused = true }
+                }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(role: .close) { boardControls = false }
+                        PaeoniaToolbarClose { boardControls = false }
                     }
                 }
         }
+        .preferredColorScheme(.dark)
+        .paeoniaBanner(banners)
     }
 }

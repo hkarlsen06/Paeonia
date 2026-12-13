@@ -51,11 +51,13 @@ struct ConsensioScale: View {
     /// The pins' size: 1 where a pin is moved, larger on the reveal.
     var pinScale: CGFloat = 1
 
-    @State private var isTouching = false
-    /// Where the editable pin was when the finger came down. The pin moves by
-    /// how far the finger moves, so it never jumps to the finger.
-    @State private var dragStart: Int?
-    @State private var lastTickBucket: Int?
+    @GestureState private var isTouching = false
+    @State private var drag: MarkerDrag?
+
+    private struct MarkerDrag {
+        let start: Int
+        let position: Int
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityPresentation(.controls) private var showsControls
 
@@ -113,6 +115,12 @@ struct ConsensioScale: View {
             .contentShape(Rectangle())
             .keepsVerticalDrags(editable != nil)
             .gesture(editable.map { dragGesture($0, width: width) })
+            .onChange(of: isTouching) { _, touching in
+                // A cancelled gesture has no onEnded. Release the live marker where it was.
+                guard !touching, let drag else { return }
+                self.drag = nil
+                editable?.move(drag.position, false)
+            }
         }
         .frame(height: areaHeight)
     }
@@ -122,7 +130,7 @@ struct ConsensioScale: View {
     @ViewBuilder
     private func trackLayer(width: CGFloat) -> some View {
         Capsule()
-            .fill(.paeoniaSurfacePrimary)
+            .fill(editable == nil ? Color.paeoniaSurfacePrimary : Color.paeoniaTextPrimary.paeoniaShade(.medium))
             .frame(width: max(0, width - 2 * inset), height: Self.trackHeight)
             .opacity(isDimmed ? 0.3 : 1)
             .position(x: width / 2, y: trackY)
@@ -171,15 +179,13 @@ struct ConsensioScale: View {
         Group {
             if let position = editable.position {
                 ConsensioMarker(style: editable.style, isLifted: isTouching)
+                    .animation(reduceMotion ? nil : PaeoniaMotion.dragRelease, value: isTouching)
                     .position(x: x(for: position, width: width), y: pinCenterY)
-                    .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: isTouching)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.6, anchor: .bottom)))
             }
         }
     }
 
-    /// A gold arc from one head to the other, drawn from `from`. Pins whose heads
-    /// touch need no thread.
     /// A gold arc from one head to the other, drawn from `from`. When the heads
     /// touch, a short gold segment on the track joins the two stems instead.
     @ViewBuilder
@@ -227,7 +233,7 @@ struct ConsensioScale: View {
         .font(PaeoniaTypography.bodyEmphasis)
         .foregroundStyle(.paeoniaTextSecondary)
         .opacity(isDimmed ? 0.4 : 1)
-        .lineLimit(3)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: Geometry
@@ -245,32 +251,22 @@ struct ConsensioScale: View {
 
     private func dragGesture(_ editable: Editable, width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
+            .updating($isTouching) { _, touching, _ in touching = true }
             .onChanged { value in
-                let start = dragStart ?? editable.position ?? ConsensioRules.middle
-                dragStart = start
+                let start = drag?.start ?? editable.position ?? ConsensioRules.middle
                 let position = position(from: start, moved: value.translation.width, width: width)
-                if !isTouching {
-                    isTouching = true
+                // A light tick on pickup and when crossing a five-point interval.
+                if drag.map({ $0.position / Self.tickStep }) != position / Self.tickStep {
                     PaeoniaHaptics.selection()
                 }
-                tickIfNeeded(position)
+                drag = MarkerDrag(start: start, position: position)
                 editable.move(position, true)
             }
             .onEnded { value in
-                let start = dragStart ?? editable.position ?? ConsensioRules.middle
-                isTouching = false
-                lastTickBucket = nil
-                dragStart = nil
-                editable.move(position(from: start, moved: value.translation.width, width: width), false)
+                guard let drag else { return }
+                self.drag = nil
+                editable.move(position(from: drag.start, moved: value.translation.width, width: width), false)
             }
-    }
-
-    /// A light tick every 5 positions the pin moves.
-    private func tickIfNeeded(_ position: Int) {
-        let bucket = position / Self.tickStep
-        defer { lastTickBucket = bucket }
-        guard let lastTickBucket, lastTickBucket != bucket else { return }
-        PaeoniaHaptics.selection()
     }
 }
 

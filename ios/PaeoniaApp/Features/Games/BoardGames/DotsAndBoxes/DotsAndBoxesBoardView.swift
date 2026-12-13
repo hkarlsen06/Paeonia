@@ -129,7 +129,7 @@ struct DotsAndBoxesBoardView: View {
                 }
             }
             .task(id: lastMove) { await playMove() }
-            .task(id: outcomeIsShowing) { await playOutcome() }
+            .task(id: [outcomeIsShowing, reduceMotion]) { await playOutcome() }
     }
 
     private func content(_ geometry: DotsAndBoxesBoardGeometry) -> some View {
@@ -291,15 +291,17 @@ struct DotsAndBoxesBoardView: View {
             resetOutcome()
             return
         }
-        guard !outcomePlayed else { return }
-        outcomePlayed = true
-        guard !reduceMotion else {
+        if reduceMotion {
+            outcomePlayed = true
+            bloomStart = nil
             withAnimation(DotsAndBoxesMotion.fade) {
                 reveal = 1
                 losersDimmed = outcome.winner != nil
             }
             return
         }
+        guard !outcomePlayed else { return }
+        outcomePlayed = true
         withAnimation(DotsAndBoxesMotion.lift) { reveal = 1 }
         // The dimming only shows on a plain board. It is set either way, so a photo
         // that disappears later leaves the same board as one that opens finished.
@@ -311,6 +313,7 @@ struct DotsAndBoxesBoardView: View {
         guard !Task.isCancelled, outcome.winner != nil else { return }
         bloomStart = Date()
         try? await Task.sleep(for: .seconds(GamePetalBloom.duration + 0.1))
+        guard !Task.isCancelled else { return }
         bloomStart = nil
     }
 

@@ -27,6 +27,7 @@ struct LudoScreen: View {
     let history: GameHistoryLink?
 
     @State private var roll: LudoRollModel
+    @State private var boardIsReady = false
     /// Sends and receives live rolls while the screen is open.
     @State private var live: LudoLiveLink?
 
@@ -45,6 +46,7 @@ struct LudoScreen: View {
             viewModel: viewModel,
             hint: roll.hint?.text,
             boardBleeds: true,
+            boardIsReady: $boardIsReady,
             history: history
         ) {
             LudoBoardView(
@@ -60,13 +62,14 @@ struct LudoScreen: View {
                 partnerName: viewModel.partnerName,
                 onRoll: roll.roll,
                 onChoose: { choice in Task { await roll.choose(choice) } },
-                onShown: { viewModel.isWaitingForBoard = false },
+                onReadinessChanged: { ready in
+                    boardIsReady = ready
+                    viewModel.isWaitingForBoard = !ready
+                },
                 onDieLanded: roll.dieLanded,
                 onPartnerMoveShown: { viewModel.finishMoveAnimation(number: $0) }
             )
         }
-        // The partner's moves replay once the 3D board shows, not under the loading view.
-        .onAppear { viewModel.isWaitingForBoard = true }
         // The saved roll belongs to the signed-in person, so it is read once
         // they are known, and again if they change.
         .task(id: viewModel.currentUserID) {
@@ -80,6 +83,7 @@ struct LudoScreen: View {
             attachLive(to: viewModel.liveRoom)
         }
         .onDisappear {
+            boardIsReady = false
             roll.stop()
             live?.detach()
             live = nil

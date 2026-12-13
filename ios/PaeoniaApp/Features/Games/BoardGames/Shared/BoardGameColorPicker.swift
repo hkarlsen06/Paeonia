@@ -75,7 +75,7 @@ struct BoardGameColorPicker: View {
                         .frame(width: Self.hitTarget, height: Self.hitTarget)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableIcon)
                 .disabled(option.isTaken)
                 .accessibilityLabel(Text(verbatim: spokenName(of: option)))
                 .accessibilityHint(option.isTaken ? Text(verbatim: "") : Text(.ludoColorHintA11Y(choice.partnerName)))

@@ -79,6 +79,7 @@ final class UltimateTicTacToePlayback {
     /// Takes the screen's newest state. Call it whenever any part changes.
     func update(_ new: Input) {
         let boardChanged = new.board != input.board
+        if new.reduceMotion, !input.reduceMotion { stop() }
         input = new
         if boardChanged {
             setFocus(nil)
@@ -130,6 +131,7 @@ final class UltimateTicTacToePlayback {
     func stop() {
         cancelSequence()
         cancelOutcome()
+        outcomeRequested = false
         hold = .none
         glowHeld = false
         spark = nil

@@ -10,7 +10,7 @@ struct BoardGameHistoryScreen<Board: BoardGameRules>: View {
     var body: some View {
         ScrollView {
             content
-                // The spinner, a failure, the empty state and the list crossfade.
+                // The placeholder, a failure, the empty state and the list crossfade.
                 .animation(PaeoniaMotion.stateChange, value: viewModel.isLoading)
                 .animation(PaeoniaMotion.stateChange, value: viewModel.loadFailure)
                 .animation(PaeoniaMotion.stateChange, value: viewModel.games.isEmpty)
@@ -38,9 +38,7 @@ struct BoardGameHistoryScreen<Board: BoardGameRules>: View {
         if !viewModel.games.isEmpty {
             list
         } else if viewModel.isLoading {
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
-                .frame(maxWidth: .infinity, minHeight: 160)
+            GameHistoryPlaceholder()
         } else if let failure = viewModel.loadFailure {
             failureState(failure)
         } else {
@@ -63,13 +61,12 @@ struct BoardGameHistoryScreen<Board: BoardGameRules>: View {
                         partner: players.partnerInfo
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableRow)
             }
             if viewModel.loadMoreFailed {
                 loadMoreFailedRow
             } else if viewModel.hasMore {
-                ProgressView()
-                    .tint(.paeoniaAccentPrimary)
+                GameLoadingIndicator()
                     .frame(maxWidth: .infinity)
             }
         }
@@ -139,12 +136,13 @@ private struct BoardGameHistoryRow: View {
                     .foregroundStyle(.paeoniaTextPrimary)
                 Text(verbatim: details)
                     .font(PaeoniaTypography.caption)
+                    .monospacedDigit()
                     .foregroundStyle(.paeoniaTextSecondary)
                 if let stake = game.stake {
                     Text(.boardGamesStakePlayingFor(stake))
                         .font(PaeoniaTypography.caption)
                         .foregroundStyle(.paeoniaTextSecondary)
-                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: PaeoniaSpacing.space8)

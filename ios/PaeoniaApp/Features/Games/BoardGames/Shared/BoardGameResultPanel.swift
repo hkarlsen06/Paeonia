@@ -12,9 +12,6 @@ struct BoardGameResultPanel: View {
     @AccessibilityFocusState private var isTitleFocused: Bool
     @State private var hasRisen = false
 
-    private static let riseDistance: CGFloat = 24
-
-    private var isRisen: Bool { hasRisen || reduceMotion }
     private var shape: RoundedRectangle {
         RoundedRectangle(cornerRadius: PaeoniaRadius.radius28, style: .continuous)
     }
@@ -22,9 +19,10 @@ struct BoardGameResultPanel: View {
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
             Text(content.title(partnerName: partner.name))
-                .font(PaeoniaTypography.heroTitle)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($isTitleFocused)
@@ -33,12 +31,11 @@ struct BoardGameResultPanel: View {
         }
         .frame(maxWidth: .infinity)
         .padding(PaeoniaSpacing.space20)
-        .background(.paeoniaSurfacePrimary, in: shape)
-        .overlay {
-            shape.strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeHairline)
+        .paeoniaCardSurface(in: shape, fill: Color.paeoniaSurfacePrimary)
+        .animation(reduceMotion ? nil : PaeoniaMotion.illustrationEntrance) {
+            $0.opacity(hasRisen || reduceMotion ? 1 : 0)
+                .offset(y: hasRisen || reduceMotion ? 0 : PaeoniaMotion.entranceRise)
         }
-        .opacity(isRisen ? 1 : 0)
-        .offset(y: isRisen ? 0 : Self.riseDistance)
         .task { appear() }
     }
 
@@ -59,14 +56,12 @@ struct BoardGameResultPanel: View {
 
     /// Reads the whole result once, moves VoiceOver to the title and rises.
     private func appear() {
+        guard !hasRisen else { return }
+        hasRisen = true
         if UIAccessibility.isVoiceOverRunning {
             isTitleFocused = true
         }
         AccessibilityNotification.Announcement(content.spokenSummary(partnerName: partner.name)).post()
-        guard !reduceMotion else { return }
-        withAnimation(PaeoniaMotion.celebrationReveal) {
-            hasRisen = true
-        }
     }
 }
 

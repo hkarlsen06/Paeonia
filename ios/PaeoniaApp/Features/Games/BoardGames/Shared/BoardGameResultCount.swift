@@ -31,15 +31,16 @@ struct BoardGameResultCount: View {
                 }
                 .alignmentGuide(.trailing) { $0[.leading] - PaeoniaSpacing.space2 }
             }
-            .task { await countUp() }
+            .task(id: reduceMotion) { await countUp() }
     }
 
     private func countUp() async {
+        guard !isCounting else { return }
         if !reduceMotion {
             try? await Task.sleep(for: .seconds(Self.delay))
-            guard !Task.isCancelled else { return }
-            isCounting = true
         }
+        guard !Task.isCancelled else { return }
+        isCounting = true
         if count.added > 0 {
             PaeoniaHaptics.streakTick(intensity: 0.6)
         }

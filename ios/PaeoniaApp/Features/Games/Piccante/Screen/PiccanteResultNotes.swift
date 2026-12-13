@@ -23,14 +23,7 @@ struct PiccanteResultNotes: View {
 
     private func notePaper(_ note: String, chili: PiccanteChili) -> some View {
         return VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-            HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space4) {
-                Text(heading(for: chili))
-                    .fontWeight(.semibold)
-                Text(verbatim: "·")
-                    .accessibilityHidden(true)
-                Text(.piccanteNoteFrom(partnerName))
-            }
-            .font(PaeoniaTypography.caption)
+            author(of: chili)
             Text(verbatim: note)
                 .font(Font.system(.body, design: .serif))
                 .fixedSize(horizontal: false, vertical: true)
@@ -53,6 +46,25 @@ struct PiccanteResultNotes: View {
                 .accessibilityHidden(true)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private func author(of chili: PiccanteChili) -> some View {
+        let title = Text(heading(for: chili)).fontWeight(.semibold)
+        let from = Text(.piccanteNoteFrom(partnerName)).foregroundStyle(.paeoniaTextSecondary)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space4) {
+                title
+                Text(verbatim: "·").accessibilityHidden(true)
+                from
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+                title
+                from
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(PaeoniaTypography.caption)
     }
 
     private func heading(for chili: PiccanteChili) -> LocalizedStringResource {

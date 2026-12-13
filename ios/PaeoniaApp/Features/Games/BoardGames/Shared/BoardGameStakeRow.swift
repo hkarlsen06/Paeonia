@@ -89,7 +89,7 @@ struct BoardGameStakeRow: View {
                         .padding(.vertical, PaeoniaSpacing.space4)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableRow)
                 .accessibilityHint(Text(.boardGamesStakeEditHint))
                 .accessibilityIdentifier("boardGames.stake.edit")
                 hint
@@ -111,7 +111,9 @@ struct BoardGameStakeRow: View {
     private var field: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
             giftIcon
-            TextField(text: $draft, prompt: Text(.boardGamesStakePlaceholder)) {
+            TextField(
+                text: $draft, prompt: Text(.boardGamesStakePlaceholder).foregroundStyle(.paeoniaTextSecondary)
+            ) {
                 Text(.boardGamesStakeButton)
             }
             .font(PaeoniaTypography.body)

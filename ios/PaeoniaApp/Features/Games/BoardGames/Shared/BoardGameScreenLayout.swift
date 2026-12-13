@@ -40,6 +40,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
     /// A board that fills the screen sideways, past the padding, and takes the
     /// height that is left. It fills any space it is given.
     var boardBleeds = false
+    var boardIsReady = true
     /// A tap on one of Ludo's color circles.
     let onPickColor: (LudoColor) -> Void
     @ViewBuilder var board: Board
@@ -98,6 +99,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
                 draft: $stakeDraft,
                 partnerName: content.partner.name
             )
+            .boardControlsReady(boardIsReady)
         }
     }
 
@@ -105,6 +107,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
     private var colorRow: some View {
         if let choice = content.colorChoice {
             BoardGameColorPicker(choice: choice, onPick: onPickColor)
+                .boardControlsReady(boardIsReady)
         }
     }
 
@@ -114,8 +117,10 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
             me: content.me,
             partner: content.partner,
             extraTurnCount: content.extraTurnCount,
-            hint: content.hint
+            hint: content.hint,
+            isOverScene: boardBleeds
         )
+        .boardControlsReady(boardIsReady)
     }
 
     private var scoreHeader: some View {
@@ -184,6 +189,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
                     statusRow
                     colorRow
                     stakeRow
+                    if content.result != nil { bottomStack }
                 }
                 .contentMargins(for: .container, edges: .horizontal)
             }
@@ -195,7 +201,9 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
-        .paeoniaBottomBar { bottomBar }
+        .paeoniaBottomBar {
+            if content.result == nil { bottomBar }
+        }
     }
 
     /// The board in the narrow layouts. A board that bleeds takes the whole width of
@@ -252,7 +260,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
         let side = GameMetrics.squareSide(in: proxy)
         // A tall bottom, such as a result panel on a landscape phone, would leave
         // the rows above it no room. It then scrolls with them.
-        let scrollsBottom = wideBottomHeight > size.height * 0.55
+        let scrollsBottom = GameMetrics.scrollsActions(wideBottomHeight, in: size.height)
         let rowsHeight = wideRowsHeight + (scrollsBottom ? 0 : wideBottomHeight)
         // Keep the players, status and actions together beside the board.
         let columnHeight = min(size.height, rowsHeight > 0 ? rowsHeight : side)
@@ -394,6 +402,17 @@ extension BoardGameScreenLayout {
             }
         }
         .animation(PaeoniaMotion.stateChange, value: content.partnerStatus)
+        .boardControlsReady(boardIsReady)
+    }
+}
+
+private extension View {
+    /// Keep the rows' measured heights so the camera stays still when the table appears.
+    func boardControlsReady(_ ready: Bool) -> some View {
+        opacity(ready ? 1 : 0)
+            .allowsHitTesting(ready)
+            .accessibilityHidden(true, isEnabled: !ready)
+            .animation(PaeoniaMotion.stateChange, value: ready)
     }
 }
 

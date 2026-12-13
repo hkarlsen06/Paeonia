@@ -25,7 +25,7 @@ struct ConsensioRevealScoreLine: View {
                     Text(verbatim: "\(total)")
                         .font(PaeoniaTypography.title.monospacedDigit())
                         .foregroundStyle(.paeoniaTextPrimary)
-                        .contentTransition(.numericText(value: Double(total)))
+                        .paeoniaRollingNumber(Double(total))
                     if points > 0 {
                         Text(.consensioRevealPoints(points))
                             .font(PaeoniaTypography.bodyEmphasis)

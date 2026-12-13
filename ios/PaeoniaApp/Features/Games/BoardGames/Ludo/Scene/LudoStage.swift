@@ -187,6 +187,10 @@ final class LudoStage {
         input = new
         reduceMotion = new.reduceMotion
         guard isBuilt, pawns.count == LudoBoard.pawnsPerPlayer * 2, dieNode != nil else { return Update() }
+        if reduceMotion, old?.reduceMotion == false {
+            finishAllClips()
+            if glide != nil { resetCamera() }
+        }
         var update = Update()
         if let old, old.styles != new.styles || old.colors != new.colors {
             refreshLook(new)

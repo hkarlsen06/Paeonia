@@ -15,7 +15,7 @@ struct ConsensioHistoryScreen: View {
                 records
                 content
             }
-            // The spinner, a failure, the empty state and the list crossfade.
+            // The placeholder, a failure, the empty state and the list crossfade.
             .animation(PaeoniaMotion.stateChange, value: viewModel.isLoading)
             .animation(PaeoniaMotion.stateChange, value: viewModel.loadFailure)
             .animation(PaeoniaMotion.stateChange, value: viewModel.rounds.isEmpty)
@@ -109,9 +109,7 @@ struct ConsensioHistoryScreen: View {
         if !viewModel.rounds.isEmpty {
             list
         } else if viewModel.isLoading {
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
-                .frame(maxWidth: .infinity, minHeight: 160)
+            GameHistoryPlaceholder()
         } else if let failure = viewModel.loadFailure {
             PaeoniaLoadFailureView(
                 failure: failure,
@@ -143,7 +141,7 @@ struct ConsensioHistoryScreen: View {
                 NavigationLink(value: GamesDestination.consensioHistoryDetail(round.id)) {
                     ConsensioHistoryRow(round: round, viewModel: viewModel)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableRow)
             }
             if viewModel.loadMoreFailed {
                 VStack(spacing: PaeoniaSpacing.space8) {
@@ -162,8 +160,7 @@ struct ConsensioHistoryScreen: View {
                 }
                 .frame(maxWidth: .infinity)
             } else if viewModel.hasMore {
-                ProgressView()
-                    .tint(.paeoniaAccentPrimary)
+                GameLoadingIndicator()
                     .frame(maxWidth: .infinity)
             }
         }

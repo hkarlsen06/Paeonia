@@ -17,7 +17,7 @@ struct LudoGestureHints: View {
         }
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space12)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .paeoniaGlassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .allowsHitTesting(false)
         // The moves are for sight. VoiceOver reaches the pieces through its own layer.
         .accessibilityHidden(true)

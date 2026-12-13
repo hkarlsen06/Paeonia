@@ -28,31 +28,31 @@ struct BoardGameReplayHost<Board: BoardGameRules>: View {
             if let game {
                 BoardGameReplayScreen(game: game, players: players, boardView: boardView)
             } else if history.isLoading || isRetrying {
-                ProgressView()
-                    .tint(.paeoniaAccentPrimary)
+                GameLoadingIndicator()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .task { await history.load() }
             } else {
-                PaeoniaLoadFailureView(
-                    failure: history.loadFailure ?? .other,
-                    offlineMessage: .boardGamesHistoryOfflineMessage,
-                    failedMessage: .boardGamesHistoryFailedMessage
-                ) {
-                    Button {
-                        Task {
-                            isRetrying = true
-                            await history.load()
-                            isRetrying = false
+                PaeoniaScreenScroll {
+                    PaeoniaLoadFailureView(
+                        failure: history.loadFailure ?? .other,
+                        offlineMessage: .boardGamesHistoryOfflineMessage,
+                        failedMessage: .boardGamesHistoryFailedMessage
+                    ) {
+                        Button {
+                            Task {
+                                isRetrying = true
+                                await history.load()
+                                isRetrying = false
+                            }
+                        } label: {
+                            Text(.commonTryAgain)
                         }
-                    } label: {
-                        Text(.commonTryAgain)
+                        .buttonStyle(PaeoniaSecondaryButtonStyle())
+                        .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
+                        .accessibilityIdentifier("boardGames.replay.retry")
                     }
-                    .buttonStyle(PaeoniaSecondaryButtonStyle())
-                    .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
-                    .accessibilityIdentifier("boardGames.replay.retry")
+                    .contentMargins(for: .container, edges: .horizontal)
                 }
-                .contentMargins(for: .container, edges: .horizontal)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
@@ -67,6 +67,7 @@ struct BoardGameReplayScreen<Board: BoardGameRules>: View {
     let players: BoardGameViewModel<Board>
     let boardView: (BoardGameReplayBoard<Board>) -> AnyView
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model: BoardGameReplayModel<Board>
 
     init(
@@ -80,38 +81,11 @@ struct BoardGameReplayScreen<Board: BoardGameRules>: View {
     }
 
     var body: some View {
-        VStack(spacing: PaeoniaSpacing.space16) {
-            if players.kind == .ludo {
-                LudoPlayersRow(
-                    me: playerInfo(players.meInfo, as: model.me),
-                    partner: playerInfo(players.partnerInfo, as: model.me.other),
-                    turn: turn, partnerName: players.partnerName, partnerIsHere: nil
-                )
-            } else {
-                GamePlayersRow(
-                    me: playerInfo(players.meInfo, as: model.me),
-                    partner: playerInfo(players.partnerInfo, as: model.me.other),
-                    turn: turn, partnerName: players.partnerName, partnerIsHere: nil, showsMarks: true
-                )
-            }
-            Spacer(minLength: 0)
-            boardView(replayBoard)
-                .frame(maxWidth: .infinity)
-            Spacer(minLength: 0)
-            if let stake = model.game.stake {
-                Text(.boardGamesStakePlayingFor(stake))
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .lineLimit(2)
-                    .padding(.horizontal, PaeoniaSpacing.space12)
-                    .padding(.vertical, PaeoniaSpacing.space4)
-                    .gameCapsuleStyle()
-            }
+        GameFocusedLayout(fillsHeight: true, contentWidth: PaeoniaSpacing.readableContentWidth) {
+            replay
+        } bottom: {
             controls
         }
-        .contentMargins(for: .container, edges: .horizontal)
-        .padding(.vertical, PaeoniaSpacing.space16)
-        .paeoniaReadableWidth()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .navigationTitle(Text(.boardGamesReplayTitle(model.game.gameNumber)))
         .navigationBarTitleDisplayMode(.inline)
@@ -128,6 +102,37 @@ struct BoardGameReplayScreen<Board: BoardGameRules>: View {
     }
 
     // MARK: Board
+
+    private var replay: some View {
+        VStack(spacing: PaeoniaSpacing.space16) {
+            if players.kind == .ludo {
+                LudoPlayersRow(
+                    me: playerInfo(players.meInfo, as: model.me),
+                    partner: playerInfo(players.partnerInfo, as: model.me.other),
+                    turn: turn, partnerName: players.partnerName, partnerIsHere: nil
+                )
+            } else {
+                GamePlayersRow(
+                    me: playerInfo(players.meInfo, as: model.me),
+                    partner: playerInfo(players.partnerInfo, as: model.me.other),
+                    turn: turn, partnerName: players.partnerName, partnerIsHere: nil, showsMarks: true
+                )
+            }
+            Spacer(minLength: 0)
+            boardView(replayBoard)
+                .frame(maxWidth: BoardGameMetrics.maxBoard)
+            Spacer(minLength: 0)
+            if let stake = model.game.stake {
+                Text(.boardGamesStakePlayingFor(stake))
+                    .font(PaeoniaTypography.caption.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, PaeoniaSpacing.space12)
+                    .padding(.vertical, PaeoniaSpacing.space4)
+                    .background(.paeoniaSurfaceSecondary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16))
+            }
+        }
+    }
 
     private func playerInfo(_ player: BoardGamePlayerInfo, as owner: BoardPlayer) -> BoardGamePlayerInfo {
         BoardGamePlayerInfo(name: player.name, photoAssetID: player.photoAssetID, style: styles[owner])
@@ -206,7 +211,7 @@ struct BoardGameReplayScreen<Board: BoardGameRules>: View {
         } label: {
             Image(systemName: playIcon)
                 .font(.system(size: 20, weight: .semibold))
-                .contentTransition(.symbolEffect(.replace))
+                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle(
             face: 52,

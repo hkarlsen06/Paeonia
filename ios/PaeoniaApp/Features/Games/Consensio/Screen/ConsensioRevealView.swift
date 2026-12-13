@@ -82,7 +82,10 @@ struct ConsensioRevealView: View {
             proxy.size.width >= PaeoniaSpacing.readableContentWidth
         } action: { isWide = $0 }
         .onChange(of: plan, initial: true) { beginIfNeeded() }
-        .onChange(of: timeline.pulse) { _, _ in pulse() }
+        .task(id: reduceMotion || timeline.isSettled ? 0 : timeline.pulse) { await pulse() }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced { timeline.stop() }
+        }
         .onChange(of: timeline.verdict) { _, verdict in
             guard verdict != nil else { return }
             announce()
@@ -112,13 +115,15 @@ struct ConsensioRevealView: View {
         Double((myValue ?? 50) + (partnerValue ?? myValue ?? 50)) / 200
     }
 
-    private func pulse() {
-        guard !reduceMotion else { return }
-        withAnimation(.spring(duration: 0.14, bounce: 0)) { pulseScale = 1.16 }
-        Task {
-            try? await Task.sleep(for: .milliseconds(140))
-            withAnimation(.spring(duration: 0.16, bounce: 0)) { pulseScale = 1 }
+    private func pulse() async {
+        guard timeline.pulse > 0, !reduceMotion, !timeline.isSettled else {
+            pulseScale = 1
+            return
         }
+        withAnimation(PaeoniaMotion.pressDown) { pulseScale = 1.16 }
+        try? await Task.sleep(for: .milliseconds(140))
+        guard !Task.isCancelled else { return }
+        withAnimation(PaeoniaMotion.pressRelease) { pulseScale = 1 }
     }
 
     private func announce() {
@@ -191,7 +196,7 @@ struct ConsensioRevealView: View {
             VStack(spacing: PaeoniaSpacing.space16) {
                 VStack(spacing: PaeoniaSpacing.space4) {
                     Text(Self.title(for: plan.verdict))
-                        .font(PaeoniaTypography.largeTitle)
+                        .font(PaeoniaTypography.collectionHeroTitle)
                         .foregroundStyle(.paeoniaTextPrimary)
                         .accessibilityAddTraits(.isHeader)
                     Text(line(for: plan))
