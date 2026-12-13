@@ -1,3 +1,4 @@
+import AVFoundation
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -21,6 +22,7 @@ struct MemoryEditorPhotosField: View {
 
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var soundTracks: [UUID: Bool] = [:]
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var isCameraPresented = false
     @State private var imageViewerSelection: PaeoniaImageViewerSelection?
@@ -78,6 +80,24 @@ struct MemoryEditorPhotosField: View {
     private func stagedMediaEditor(_ item: MemoryDraftMedia) -> some View {
         VStack {
             stagedThumbnail(item)
+            if let clip = item.motion {
+                Label(soundLabel(item), systemImage: "livephoto")
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .accessibilityHidden(true)
+                    .task(id: item.id) {
+                        let asset = AVURLAsset(url: clip.fileURL)
+                        if let tracks = try? await asset.loadTracks(withMediaType: .audio) {
+                            soundTracks[item.id] = !tracks.isEmpty
+                        }
+                    }
+                Button(.memoriesEditorLiveStill) {
+                    useStill(item)
+                }
+                .font(PaeoniaTypography.body)
+                .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+                .disabled(isSaving)
+            }
             PhotoDescriptionField(text: Binding(
                 get: { media.first { $0.id == item.id }?.accessibilityText ?? "" },
                 set: { value in
@@ -121,12 +141,37 @@ struct MemoryEditorPhotosField: View {
 
             removeButton(isVideo: item.video != nil) {
                 animateStrip { media.removeAll { $0.id == item.id } }
-                MemoryDraftMedia.deleteVideoFiles(of: [item])
+                deleteIfUnused(item)
             }
         }
     }
 
+    private func soundLabel(_ item: MemoryDraftMedia) -> LocalizedStringResource {
+        guard let hasSound = soundTracks[item.id] else { return .memoriesEditorLiveUnknown }
+        return hasSound ? .memoriesEditorLiveSound : .memoriesEditorLiveSilent
+    }
+
+    private func useStill(_ item: MemoryDraftMedia) {
+        guard let photo = item.photoData, let index = media.firstIndex(where: { $0.id == item.id }) else { return }
+        // A fresh identity invalidates prepared upload and thumbnail caches.
+        media[index] = MemoryDraftMedia(content: .photo(photo), accessibilityText: item.accessibilityText)
+        deleteIfUnused(item)
+    }
+
+    private func deleteIfUnused(_ item: MemoryDraftMedia) {
+        // If saving the updated draft failed, its old clip still belongs to the
+        // on-disk copy. The outgoing-media sweep handles it after a later save.
+        guard let clip = item.motion ?? item.video,
+              !LocalMemoryDraftStore.shared.videoFileNamesInAllDrafts().contains(clip.fileURL.lastPathComponent)
+        else { return }
+        MemoryDraftMedia.deleteVideoFiles(of: [item])
+    }
+
     private func stagedAccessibilityLabel(_ item: MemoryDraftMedia) -> String {
+        if item.motion != nil {
+            return [String(localized: soundLabel(item)), item.accessibilityText.trimmedNonEmpty]
+                .compactMap { $0 }.joined(separator: ", ")
+        }
         guard let video = item.video else { return PhotoDescription.label(item.accessibilityText) }
         return VideoBadge.accessibilityLabel(durationMs: video.durationMs, description: item.accessibilityText)
     }
@@ -189,13 +234,16 @@ struct MemoryEditorPhotosField: View {
         existingMedia.filter { !removedExistingMediaIDs.contains($0.memoryMediaID) }
     }
 
+}
+
+extension MemoryEditorPhotosField {
     private func loadPickedMedia(_ items: [PhotosPickerItem]) {
         guard !items.isEmpty else { return }
         pickerItems = []
         animateStrip { loadingCount += items.count }
         let ticket = VideoPreparation.ticket()
         Task {
-            let (loaded, failure) = await Self.load(items, ticket: ticket)
+            let (loaded, failures) = await Self.load(items, ticket: ticket)
             guard !isDiscarded, VideoPreparation.isCurrent(ticket) else {
                 MemoryDraftMedia.deleteVideoFiles(of: loaded)
                 loadingCount -= items.count
@@ -206,8 +254,9 @@ struct MemoryEditorPhotosField: View {
                 loadingCount -= items.count
                 media.append(contentsOf: loaded)
             }
-            if let failure {
-                bannerCenter.show(.error(message: String(localized: failure)))
+            if !failures.isEmpty {
+                let message = failures.map { String(localized: $0) }.joined(separator: "\n")
+                bannerCenter.show(.error(message: message))
             }
         }
     }
@@ -218,10 +267,11 @@ struct MemoryEditorPhotosField: View {
     private static func load(
         _ items: [PhotosPickerItem],
         ticket: VideoPreparation.Ticket
-    ) async -> ([MemoryDraftMedia], LocalizedStringResource?) {
+    ) async -> ([MemoryDraftMedia], [LocalizedStringResource]) {
         var loaded: [MemoryDraftMedia] = []
         var videoFailure: (any Error)?
         var photoFailed = false
+        var clipFailed = false
         for item in items {
             if item.isVideo {
                 do {
@@ -234,17 +284,26 @@ struct MemoryEditorPhotosField: View {
                 }
             } else if let data = try? await item.loadTransferable(type: Data.self) {
                 // The picker lists a Live Photo only as a JPEG, so every photo tries for a clip.
-                let motion = try? await VideoPreparation.prepareLivePhotoClip(
-                    item, into: MemoryDraftMedia.videoDirectoryURL(), ticket: ticket
-                )
-                loaded.append(MemoryDraftMedia(content: motion.map { .livePhoto(data, motion: $0) } ?? .photo(data)))
+                do {
+                    let motion = try await VideoPreparation.prepareLivePhotoClip(
+                        item, into: MemoryDraftMedia.videoDirectoryURL(), ticket: ticket
+                    )
+                    let content = motion.map { MemoryDraftMedia.Content.livePhoto(data, motion: $0) } ?? .photo(data)
+                    loaded.append(MemoryDraftMedia(content: content))
+                } catch {
+                    clipFailed = true
+                    loaded.append(MemoryDraftMedia(content: .photo(data)))
+                }
             } else {
                 photoFailed = true
             }
         }
-        let failure = videoFailure.flatMap { VideoLengthCap.threeMinutes.message(for: $0) }
-            ?? (photoFailed ? .memoriesEditorPhotoLoadFailed : nil)
-        return (loaded, failure)
+        let failures: [LocalizedStringResource?] = [
+            videoFailure.flatMap { VideoLengthCap.threeMinutes.message(for: $0) },
+            photoFailed ? .memoriesEditorPhotoLoadFailed : nil,
+            clipFailed ? .memoriesEditorLiveUnavailable : nil
+        ]
+        return (loaded, failures.compactMap { $0 })
     }
 
     private func appendCapturedPhoto(_ data: Data) {

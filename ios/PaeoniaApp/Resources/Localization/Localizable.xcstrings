@@ -34233,6 +34233,42 @@
         }
       }
     },
+    "memories.draft.delete.message" : {
+      "comment" : "Destructive action for unreadable saved memory.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The text, photos and videos in this draft will be deleted. You can’t undo this."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Teksten, bildene og videoene i utkastet blir slettet. Du kan ikke angre."
+          }
+        }
+      }
+    },
+    "memories.draft.delete.title" : {
+      "comment" : "Confirmation after choosing Delete draft when a saved memory cannot be opened.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delete the saved draft?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slette det lagrede utkastet?"
+          }
+        }
+      }
+    },
     "memories.draft.loadFailed" : {
       "comment" : "Failed local draft read. Retrying protects the existing saved draft.",
       "extractionState" : "manual",
@@ -34247,6 +34283,96 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Det lagrede utkastet kunne ikke åpnes. Prøv igjen før du starter et nytt minne."
+          }
+        }
+      }
+    },
+    "memories.draft.partial" : {
+      "comment" : "Some media could not be read. Closing leaves the original untouched.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Some photos or videos couldn’t be opened. Try again, or keep what we could open. A Live Photo without its clip will be a still photo."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noen bilder eller videoer kunne ikke åpnes. Prøv igjen, eller behold det vi fikk åpnet. Et Live Photo-bilde uten videoklipp blir et vanlig bilde."
+          }
+        }
+      }
+    },
+    "memories.draft.recover" : {
+      "comment" : "Offers recovery of readable parts of a saved memory.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep available items"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behold det som kan åpnes"
+          }
+        }
+      }
+    },
+    "memories.draft.recover.message" : {
+      "comment" : "Explains the loss from accepting a partial recovery.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The new draft will leave out anything that couldn’t be opened. Close instead to keep the original."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det nye utkastet får bare med det som kunne åpnes. Lukk hvis du vil beholde originalen."
+          }
+        }
+      }
+    },
+    "memories.draft.recover.title" : {
+      "comment" : "Title of alert before recovering an incomplete memory draft.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Replace the saved draft?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erstatte det lagrede utkastet?"
+          }
+        }
+      }
+    },
+    "memories.draft.resume" : {
+      "comment" : "Reopen the existing new-memory draft.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue draft"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsett på utkastet"
           }
         }
       }
@@ -34553,6 +34679,150 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tittelen din står øverst i notatet ditt."
+          }
+        }
+      }
+    },
+    "memories.editor.live.silent" : {
+      "comment" : "Motion clip does not have an audio track.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Photo without sound"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Photo uten lyd"
+          }
+        }
+      }
+    },
+    "memories.editor.live.sound" : {
+      "comment" : "The motion clip has an audio track shared with the photo.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Photo with sound"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Photo med lyd"
+          }
+        }
+      }
+    },
+    "memories.editor.live.still" : {
+      "comment" : "Discard the motion and audio from a draft Live Photo.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Use still photo"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bruk vanlig bilde"
+          }
+        }
+      }
+    },
+    "memories.editor.live.unavailable" : {
+      "comment" : "A known Live Photo could not be loaded with motion.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t load the video in this Live Photo. Only the still photo was added."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fikk ikke lastet inn videoen i Live Photo-bildet. Bare stillbildet ble lagt til."
+          }
+        }
+      }
+    },
+    "memories.editor.live.unknown" : {
+      "comment" : "Until the motion clip can be checked for sound.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Photo may include sound"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Live Photo kan ha lyd"
+          }
+        }
+      }
+    },
+    "memories.editor.needsContent" : {
+      "comment" : "Required content for a new memory.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a note, photo or video."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legg til et notat, et bilde eller en video."
+          }
+        }
+      }
+    },
+    "memories.editor.needsNote" : {
+      "comment" : "Requirement when attachments are unavailable.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a note."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv et notat."
+          }
+        }
+      }
+    },
+    "memories.editor.needsTitle" : {
+      "comment" : "Requirement before saving a memory.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add a title."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legg til en tittel."
           }
         }
       }

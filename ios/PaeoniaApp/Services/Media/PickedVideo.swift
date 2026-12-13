@@ -112,14 +112,15 @@ nonisolated enum VideoPreparation {
         try await prepare(source: try await copy(item), into: directory, cap: cap, ticket: ticket)
     }
 
-    /// Copies a Live Photo pick's clip out of the picker and prepares it, sound and all. Throws
-    /// for a still.
+    /// Nil for a still. Once the picker identifies a Live Photo, a missing or
+    /// unreadable clip must be reported before the still is shared.
     static func prepareLivePhotoClip(
         _ item: PhotosPickerItem,
         into directory: URL,
         ticket: Ticket
-    ) async throws -> PreparedVideo {
-        let clip = try await copyLivePhotoClip(item)
+    ) async throws -> PreparedVideo? {
+        guard let livePhoto = try await item.loadTransferable(type: PHLivePhoto.self) else { return nil }
+        let clip = try await copyLivePhotoClip(livePhoto)
         return try await prepare(source: clip, into: directory, cap: .threeMinutes, ticket: ticket)
     }
 
@@ -157,9 +158,8 @@ nonisolated enum VideoPreparation {
     }
 
     /// Copies a Live Photo pick's clip out of the picker into the working folder.
-    private static func copyLivePhotoClip(_ item: PhotosPickerItem) async throws -> URL {
-        guard let livePhoto = try await item.loadTransferable(type: PHLivePhoto.self),
-              let clip = PHAssetResource.assetResources(for: livePhoto).first(where: { $0.type == .pairedVideo })
+    private static func copyLivePhotoClip(_ livePhoto: PHLivePhoto) async throws -> URL {
+        guard let clip = PHAssetResource.assetResources(for: livePhoto).first(where: { $0.type == .pairedVideo })
         else { throw VideoTranscodeError.unreadable }
         try FileManager.default.createDirectory(at: workingDirectoryURL(), withIntermediateDirectories: true)
         let file = workingDirectoryURL().appendingPathComponent("\(UUID().uuidString.lowercased()).mov")

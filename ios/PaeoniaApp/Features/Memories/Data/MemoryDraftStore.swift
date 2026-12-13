@@ -11,6 +11,11 @@ protocol MemoryDraftStoring: AnyObject {
     func clearDraft(for userID: UUID)
 }
 
+/// Preserve the original until the person explicitly accepts a partial restore.
+struct IncompleteMemoryDraft: Error {
+    let readable: MemoryDraft
+}
+
 /// Text fields go to `UserDefaults` as one JSON blob per user, like the daily answer
 /// drafts. Picked photos are written as files in a private directory, like the staged
 /// daily answer media, so large images stay out of `UserDefaults`. A picked video is
@@ -19,8 +24,7 @@ protocol MemoryDraftStoring: AnyObject {
 final class LocalMemoryDraftStore: MemoryDraftStoring {
     static let shared = LocalMemoryDraftStore()
 
-    /// Identifies the current development storage shape. Change the storage key
-    /// when that shape changes; development drafts do not need migration.
+    /// Shipped drafts keep this key. New optional fields decode as nil for older drafts.
     private static let schemaVersion = 2
 
     private let defaults: UserDefaults
@@ -48,17 +52,27 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
     func draft(for userID: UUID) throws -> MemoryDraft? {
         guard let data = defaults.data(forKey: key(for: userID)) else { return nil }
         let stored = try decoder.decode(StoredDraft.self, from: data)
-        let media = try stored.media.enumerated().map { index, item in
+        var incomplete = false
+        let media = stored.media.enumerated().compactMap { index, item -> MemoryDraftMedia? in
             let content: MemoryDraftMedia.Content
-            if let video = item.video {
-                content = .video(try video.prepared())
-            } else {
-                content = .photo(try Data(contentsOf: photoURL(userID: userID, index: index)))
+            do {
+                if let video = item.video {
+                    content = .video(try video.prepared())
+                } else {
+                    let photo = try Data(contentsOf: photoURL(userID: userID, index: index))
+                    if let motion = item.motion, let clip = try? motion.prepared() {
+                        content = .livePhoto(photo, motion: clip)
+                    } else {
+                        if item.motion != nil { incomplete = true }
+                        content = .photo(photo)
+                    }
+                }
+            } catch {
+                incomplete = true
+                return nil
             }
             return MemoryDraftMedia(content: content, accessibilityText: item.accessibilityText)
         }
-        // These files are what's on disk now, so typing in a restored draft doesn't rewrite them.
-        writtenMedia[userID] = media.map(\.id)
         let draft = MemoryDraft(
             title: stored.title,
             date: stored.date,
@@ -67,6 +81,8 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
             place: stored.place,
             visitID: stored.visitID
         )
+        guard !incomplete else { throw IncompleteMemoryDraft(readable: draft) }
+        writtenMedia[userID] = media.map(\.id)
         return draft.isEmpty ? nil : draft
     }
 
@@ -83,7 +99,11 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
             date: draft.date,
             note: draft.note,
             media: draft.media.map { item in
-                StoredMedia(accessibilityText: item.accessibilityText, video: item.video.map(StoredVideo.init))
+                StoredMedia(
+                    accessibilityText: item.accessibilityText,
+                    video: item.video.map(StoredVideo.init),
+                    motion: item.motion.map(StoredVideo.init)
+                )
             },
             place: draft.place,
             visitID: draft.visitID
@@ -144,7 +164,7 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
             guard let data = value as? Data,
                   let stored = try? decoder.decode(StoredDraft.self, from: data)
             else { continue }
-            names.formUnion(stored.media.compactMap(\.video?.fileName))
+            names.formUnion(stored.media.compactMap { ($0.video ?? $0.motion)?.fileName })
         }
         return names
     }
@@ -180,6 +200,7 @@ private struct StoredMedia: Codable {
     var accessibilityText: String
     /// Nil for a photo, whose bytes are a file in the user's draft directory.
     var video: StoredVideo?
+    var motion: StoredVideo?
 }
 
 /// A prepared video by file name, since the app's container path can change between launches.
@@ -200,6 +221,9 @@ private struct StoredVideo: Codable {
 
     /// Throws when the file is gone, so the draft fails as a whole instead of losing the video.
     func prepared() throws -> PreparedVideo {
+        guard !fileName.isEmpty, fileName != ".", fileName != "..", !fileName.contains("/") else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
         let fileURL = MemoryDraftMedia.videoDirectoryURL().appendingPathComponent(fileName, isDirectory: false)
         guard FileManager.default.fileExists(atPath: fileURL.path) else { throw CocoaError(.fileReadNoSuchFile) }
         return PreparedVideo(fileURL: fileURL, width: width, height: height, durationMs: durationMs, byteSize: byteSize)

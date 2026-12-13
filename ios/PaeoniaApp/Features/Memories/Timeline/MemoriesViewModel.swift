@@ -40,6 +40,8 @@ final class MemoriesViewModel {
     private(set) var hasLoadedOnce = false
     private(set) var loadFailure: PaeoniaFailure?
     var draftFailure: MemoryDraftFailure?
+    var recoverableDraft: MemoryDraft?
+    var hasDraft: Bool { !draft.isEmpty || draftFailure == .read }
     var draftNeedsSaving = false
     /// True while a new memory or an edit is being saved. A second save is refused
     /// until it finishes, so a double tap (or reopening the form mid-save) can't

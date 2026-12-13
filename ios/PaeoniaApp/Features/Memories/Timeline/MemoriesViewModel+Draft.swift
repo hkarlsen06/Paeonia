@@ -7,7 +7,7 @@ extension MemoriesViewModel {
     /// Typing saves after a short pause, because each save rewrites the stored draft.
     /// Adding or removing a photo or video, and emptying the draft, save right away.
     func updateDraft(_ newDraft: MemoryDraft) {
-        guard newDraft != draft else { return }
+        guard draftFailure != .read, newDraft != draft else { return }
         let changesMediaOrEmpties = newDraft.media != draft.media || newDraft.isEmpty
         draft = newDraft
         draftNeedsSaving = true
@@ -55,6 +55,7 @@ extension MemoriesViewModel {
 
     func restoreDraft() {
         draft = MemoryDraft()
+        recoverableDraft = nil
         draftNeedsSaving = false
         draftFailure = nil
         guard let currentUserID else { return }
@@ -66,9 +67,21 @@ extension MemoriesViewModel {
                 saveDraftNow()
             }
         } catch {
+            if let partial = error as? IncompleteMemoryDraft, !partial.readable.isEmpty {
+                recoverableDraft = partial.readable
+            }
             draftFailure = .read
             logFailure("Restoring a memory draft failed", error)
         }
+    }
+
+    func recoverDraft() {
+        guard draftFailure == .read, let currentUserID, var recovered = recoverableDraft else { return }
+        recovered.media += pendingImportedPhotos.removeValue(forKey: currentUserID) ?? []
+        recoverableDraft = nil
+        draftFailure = nil
+        draft = recovered
+        saveDraftNow()
     }
 
     func discardDraft() {
@@ -76,7 +89,8 @@ extension MemoriesViewModel {
         pendingDraftSave?.cancel()
         pendingDraftSave = nil
         draftStore.clearDraft(for: currentUserID)
-        MemoryDraftMedia.deleteVideoFiles(of: draft.media)
+        MemoryDraftMedia.deleteVideoFiles(of: recoverableDraft?.media ?? draft.media)
+        recoverableDraft = nil
         draft = MemoryDraft()
         draftFailure = nil
         draftNeedsSaving = false

@@ -110,6 +110,35 @@ struct MemoryDraftStoreTests {
         #expect(restored?.media.compactMap(\.photoData) == [Data([1]), Data([2])])
     }
 
+    @Test func preservesLivePhotoUntilItsClipIsLostOrThePersonChoosesAStill() throws {
+        let store = makeIsolatedMemoryDraftStore()
+        let directory = MemoryDraftMedia.videoDirectoryURL()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let url = directory.appendingPathComponent("\(UUID().uuidString).mp4")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Data([8, 9]).write(to: url)
+        let motion = PreparedVideo(fileURL: url, width: 720, height: 960, durationMs: 2_000, byteSize: 2)
+        let item = MemoryDraftMedia(content: .livePhoto(Data([1]), motion: motion), accessibilityText: "A wave")
+        try store.setDraft(MemoryDraft(title: "Lake", media: [item]), for: userID)
+        #expect(try store.draft(for: userID)?.media.first?.motion == motion)
+        #expect(store.videoFileNamesInAllDrafts().contains(url.lastPathComponent))
+
+        try FileManager.default.removeItem(at: url)
+        do {
+            _ = try store.draft(for: userID)
+            Issue.record("A missing clip needs explicit recovery.")
+        } catch let failure as IncompleteMemoryDraft {
+            #expect(failure.readable.title == "Lake")
+            #expect(failure.readable.media.first?.photoData == Data([1]))
+            #expect(failure.readable.media.first?.accessibilityText == "A wave")
+            #expect(failure.readable.media.first?.motion == nil)
+            #expect(store.videoFileNamesInAllDrafts().contains(url.lastPathComponent))
+            try store.setDraft(failure.readable, for: userID)
+        }
+        #expect(try store.draft(for: userID)?.media.first?.motion == nil)
+        #expect(!store.videoFileNamesInAllDrafts().contains(url.lastPathComponent))
+    }
+
     @Test func restoresAPickedVideoByItsFileAndFailsWhenTheFileIsGone() throws {
         let store = makeIsolatedMemoryDraftStore()
         let directory = MemoryDraftMedia.videoDirectoryURL()

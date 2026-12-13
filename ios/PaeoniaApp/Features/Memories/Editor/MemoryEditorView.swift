@@ -49,6 +49,7 @@ struct MemoryEditorView: View {
     var knownPlaces: [MemoryPlace] = []
     var draftFailure: MemoryDraftFailure?
     var draftNeedsSaving = false
+    var onRecoverDraft: (() -> Void)?
     var onRetryDraft: (() -> Void)?
     var onKeepDraft: (() -> Void)?
     var onDiscardDraft: (() -> Void)?
@@ -123,11 +124,12 @@ struct MemoryEditorView: View {
         // Only a persisted new draft can be swiped away, and not while a pick still loads.
         // Edits require an explicit discard, and every form stays open while saving.
         .interactiveDismissDisabled(
-            isSaving || hasUnsavedEdits || draftNeedsSaving || draftFailure != nil || loadingMediaCount > 0
+            isSaving || hasUnsavedEdits || draftNeedsSaving || draftFailure == .write || loadingMediaCount > 0
         )
         .onAppear {
             switch mode {
             case .create:
+                guard draftFailure != .read else { return }
                 if draft.title.isEmpty {
                     focusedField = .title
                 } else if draft.note.isEmpty {
@@ -151,10 +153,11 @@ struct MemoryEditorView: View {
                         .accessibilityAddTraits(.isHeader)
                 }
                 if draftFailure == .read {
-                    Text(.memoriesDraftLoadFailed)
-                        .font(PaeoniaTypography.body)
-                        .foregroundStyle(.paeoniaTextPrimary)
-                    draftRetryButton
+                    UnreadableMemoryDraft(
+                        retry: { onRetryDraft?() },
+                        recover: onRecoverDraft,
+                        delete: discardNewDraft
+                    )
                 } else {
                     editorFields.disabled(isSaving)
                 }
@@ -180,6 +183,13 @@ struct MemoryEditorView: View {
                 MemoryRemovedNotice(copyableText: draft.copyableText)
             }
             photoFields
+            if let requirement {
+                Text(requirement)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("memories.editor.requirement")
+            }
             titleField
             noteField
             PaeoniaCard(padding: PaeoniaSpacing.space16, surface: .raised) {
@@ -283,12 +293,12 @@ extension MemoryEditorView {
                 if dynamicTypeSize.isAccessibilitySize {
                     Image(systemName: "xmark")
                 } else {
-                    Text(.commonCancel)
+                    Text(draftFailure == .read ? .commonClose : .commonCancel)
                 }
             }
             .tint(.paeoniaTextPrimary)
             .disabled(isSaving)
-            .accessibilityLabel(Text(.commonCancel))
+            .accessibilityLabel(Text(draftFailure == .read ? .commonClose : .commonCancel))
             .accessibilityIdentifier("memories.editor.cancel")
         }
         ToolbarItem(placement: .confirmationAction) {
@@ -296,6 +306,7 @@ extension MemoryEditorView {
                 Task { await save() }
             }
             .disabled(!canSave)
+            .accessibilityHint(requirement.map { Text($0) } ?? Text(verbatim: ""))
             .accessibilityIdentifier("memories.editor.save")
         }
     }
@@ -312,20 +323,18 @@ extension MemoryEditorView {
         mode == .edit && hasExistingNote && draft.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private var requirement: LocalizedStringResource? {
+        guard draftFailure != .read, !isMemoryRemoved else { return nil }
+        if draft.title.trimmedNonEmpty == nil { return .memoriesEditorNeedsTitle }
+        guard mode == .create, draft.note.trimmedNonEmpty == nil, draft.media.isEmpty else { return nil }
+        return allowsPhotos ? .memoriesEditorNeedsContent : .memoriesEditorNeedsNote
+    }
+
     private var canSave: Bool {
         guard !isMemoryRemoved, !isNoteTooLong, draftFailure != .read, loadingMediaCount == 0 else { return false }
         guard (draft.media.map(\.accessibilityText) + Array(draft.existingDescriptions.values))
             .allSatisfy({ !PhotoDescription.isTooLong($0) }) else { return false }
-        guard !draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return false
-        }
-
-        switch mode {
-        case .create:
-            return !draft.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !draft.media.isEmpty
-        case .edit:
-            return !isClearingExistingNote
-        }
+        return requirement == nil && !isClearingExistingNote
     }
 
     private var hasUnsavedEdits: Bool {
@@ -350,7 +359,9 @@ extension MemoryEditorView {
     private func cancel() {
         switch mode {
         case .create:
-            if draftFailure != nil {
+            if draftFailure == .read {
+                dismiss()
+            } else if draftFailure == .write {
                 isConfirmingDiscard = true
             } else if !draft.isEmpty || draftNeedsSaving {
                 isConfirmingDraftCancel = true

@@ -67,10 +67,14 @@ struct MemoriesScreen: View {
                         Button {
                             openCreate()
                         } label: {
-                            Image(systemName: "plus")
+                            if viewModel.hasDraft {
+                                Text(.memoriesDraftResume)
+                            } else {
+                                Image(systemName: "plus")
+                            }
                         }
                         .tint(.paeoniaTextPrimary)
-                        .accessibilityLabel(Text(.memoriesAddAccessibility))
+                        .accessibilityLabel(Text(viewModel.hasDraft ? .memoriesDraftResume : .memoriesAddAccessibility))
                     }
                 }
             }
@@ -256,7 +260,7 @@ struct MemoriesScreen: View {
                 Button {
                     openCreate()
                 } label: {
-                    Text(.memoriesEmptyAction)
+                    Text(viewModel.hasDraft ? .memoriesDraftResume : .memoriesEmptyAction)
                 }
                 .buttonStyle(PaeoniaPrimaryButtonStyle())
                 .frame(maxWidth: 280)
@@ -297,6 +301,7 @@ private extension MemoriesScreen {
     /// Opens the new-memory form. A fresh (empty) draft defaults its date to today;
     /// a draft left over from an earlier dismissal is restored untouched.
     func openCreate() {
+        if viewModel.draftFailure == .read { viewModel.restoreDraft() }
         var draft = viewModel.draft
         if draft.isEmpty { draft.date = Date() }
         draft.visitID = nil

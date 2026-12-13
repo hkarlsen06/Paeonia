@@ -20,6 +20,7 @@ struct NewMemoryEditor: View {
             knownPlaces: viewModel.knownPlaces,
             draftFailure: viewModel.draftFailure,
             draftNeedsSaving: viewModel.draftNeedsSaving,
+            onRecoverDraft: viewModel.recoverableDraft == nil ? nil : { viewModel.recoverDraft() },
             onRetryDraft: {
                 if viewModel.draftFailure == .read {
                     viewModel.restoreDraft()
