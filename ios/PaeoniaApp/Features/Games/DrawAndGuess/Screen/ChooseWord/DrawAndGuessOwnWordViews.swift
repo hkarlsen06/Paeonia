@@ -28,7 +28,7 @@ struct DrawAndGuessOwnWordRow: View {
             .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityIdentifier("draw.choose.own")
     }
 }
@@ -49,9 +49,7 @@ struct DrawAndGuessOwnWordField: View {
 
     private var fieldRow: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
-            TextField(text: $viewModel.customWord) {
-                Text(.gamesDrawAndGuessChooseOwnPlaceholder)
-            }
+            TextField(paeoniaPrompt: .gamesDrawAndGuessChooseOwnPlaceholder, text: $viewModel.customWord)
             .font(PaeoniaTypography.title)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()

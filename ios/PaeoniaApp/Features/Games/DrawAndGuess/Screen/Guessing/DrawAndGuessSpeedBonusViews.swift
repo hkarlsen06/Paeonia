@@ -12,7 +12,7 @@ struct DrawAndGuessSpeedBonusLabel: View {
             // The label keeps the last tier while it fades, so it never flashes "+0".
             Label {
                 Text(.gamesDrawAndGuessGuessSpeedBonus(max(tier, 1)))
-                    .contentTransition(.numericText())
+                    .paeoniaRollingNumber(Double(max(tier, 1)))
             } icon: {
                 Image(systemName: "bolt.fill")
                     .accessibilityHidden(true)

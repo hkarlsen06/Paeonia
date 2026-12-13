@@ -9,29 +9,27 @@ struct GuessMySpotPhotoCaption: View {
     var height: CGFloat = 180
 
     var body: some View {
-        // The photo fills a box of fixed height, so the caption sits on the box's edge
-        // and not on the edge of the larger filled image.
-        Color.paeoniaSurfacePrimary
-            .frame(height: height)
-            .frame(maxWidth: .infinity)
-            .overlay {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
-                        // The clip cuts only the drawing. The filled image would still
-                        // take touches past the box and keep them from the map.
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
+        // The caption can make a short photo taller for a long place name.
+        ZStack(alignment: .bottomLeading) {
+            Color.clear.frame(height: height)
+            if placeName != nil || takenOn != nil {
+                caption.fixedSize(horizontal: false, vertical: true)
             }
-            .overlay(alignment: .bottomLeading) {
-                if placeName != nil || takenOn != nil {
-                    caption
-                }
+        }
+        .frame(maxWidth: .infinity)
+        .background {
+            if let image {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .accessibilityIgnoresInvertColors()
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
-            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
-            .accessibilityIdentifier("guessMySpot.photoCaption")
+        }
+        .background(.paeoniaSurfacePrimary)
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
+        .accessibilityIdentifier("guessMySpot.photoCaption")
     }
 
     private var caption: some View {
@@ -39,15 +37,16 @@ struct GuessMySpotPhotoCaption: View {
             if let placeName {
                 Text(verbatim: placeName)
                     .font(PaeoniaTypography.bodyEmphasis)
-                    .lineLimit(2)
             }
             if let date = GuessMySpotText.takenOn(takenOn) {
                 Text(verbatim: date)
                     .font(PaeoniaTypography.caption)
+                    .monospacedDigit()
                     .opacity(0.85)
             }
         }
         .foregroundStyle(.white)
+        .multilineTextAlignment(.leading)
         // A bright sky or sea can sit right behind the words, so they carry their own
         // shadow on top of the scrim.
         .shadow(color: .paeoniaShadow.paeoniaShade(.strong), radius: 3, y: 1)

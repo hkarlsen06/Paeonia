@@ -31,7 +31,7 @@ struct GuessMySpotRecordsCard: View {
         }
         .padding(PaeoniaSpacing.space12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .glassEffect(
+        .paeoniaGlassEffect(
             .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)),
             in: RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
         )

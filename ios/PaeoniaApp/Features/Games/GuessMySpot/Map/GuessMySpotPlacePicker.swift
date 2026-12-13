@@ -25,7 +25,7 @@ struct GuessMySpotPlacePicker: View {
             .navigationTitle(Text(.guessMySpotChoosePlace))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
+                    PaeoniaToolbarClose { dismiss() }
                 }
             }
         }
@@ -33,7 +33,7 @@ struct GuessMySpotPlacePicker: View {
 
     private var searchSection: some View {
         Section {
-            TextField(.guessMySpotPlaceSearch, text: $query)
+            TextField(paeoniaPrompt: .guessMySpotPlaceSearch, text: $query)
                 .onSubmit { Task { await search() } }
                 .accessibilityIdentifier("guessMySpot.place.query")
             Button(.guessMySpotPlaceSearch) { Task { await search() } }
@@ -58,10 +58,10 @@ struct GuessMySpotPlacePicker: View {
 
     private var coordinateSection: some View {
         Section {
-            TextField(.guessMySpotLatitude, text: $latitude)
+            TextField(paeoniaPrompt: .guessMySpotLatitude, text: $latitude)
                 .keyboardType(.numbersAndPunctuation)
                 .accessibilityIdentifier("guessMySpot.place.latitude")
-            TextField(.guessMySpotLongitude, text: $longitude)
+            TextField(paeoniaPrompt: .guessMySpotLongitude, text: $longitude)
                 .keyboardType(.numbersAndPunctuation)
                 .accessibilityIdentifier("guessMySpot.place.longitude")
             Button(.guessMySpotChoosePlace) {

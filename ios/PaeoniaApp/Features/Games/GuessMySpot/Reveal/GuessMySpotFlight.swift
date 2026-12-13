@@ -107,6 +107,17 @@ final class GuessMySpotMapPreloader {
     private var loading: [Stage: Int] = [:]
     private var snapshotters: [MKMapSnapshotter] = []
     private var isCancelled = false
+    private var landingTask: Task<Void, Never>?
+
+    /// Prioritize the zoom out. Stopping a reveal also cancels the queued flight down.
+    func loadFlights(overview: [MapCameraPosition], landing: [MapCameraPosition], size: CGSize) {
+        load(overview, size: size, for: .overview)
+        landingTask = Task { [weak self] in
+            await self?.wait(for: .overview, atMost: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self?.load(landing, size: size, for: .landed)
+        }
+    }
 
     /// Starts drawing `views` for `stage`, each over a whole map of `size` points,
     /// in the reveal's satellite look, with realistic elevation as its map has.
@@ -143,6 +154,8 @@ final class GuessMySpotMapPreloader {
     /// Stops every view still drawing, and any later `load`, once the reveal has gone.
     func cancel() {
         isCancelled = true
+        landingTask?.cancel()
+        landingTask = nil
         snapshotters.forEach { $0.cancel() }
         snapshotters = []
         loading = [:]

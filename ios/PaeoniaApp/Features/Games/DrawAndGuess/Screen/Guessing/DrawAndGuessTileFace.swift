@@ -53,6 +53,10 @@ struct DrawAndGuessTileFlight: ViewModifier {
     let namespace: Namespace.ID
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    static func animation(reduceMotion: Bool) -> Animation {
+        reduceMotion ? PaeoniaMotion.buttonPress : .spring(duration: PaeoniaMotion.motionFast)
+    }
+
     func body(content: Content) -> some View {
         if reduceMotion {
             content.transition(.opacity)
@@ -95,16 +99,17 @@ struct DrawAndGuessLetterPop: ViewModifier {
     let isEnabled: Bool
 
     @State private var scale: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content
-            .scaleEffect(scale)
+            .scaleEffect(isEnabled && !reduceMotion ? scale : 1)
             .onChange(of: isLit) { _, lit in
-                guard lit, isEnabled else { return }
-                withAnimation(.spring(duration: 0.12, bounce: 0)) {
+                guard lit, isEnabled, !reduceMotion else { return }
+                withAnimation(PaeoniaMotion.pressDown) {
                     scale = peak
                 } completion: {
-                    withAnimation(.spring(duration: 0.3, bounce: 0.4)) { scale = 1 }
+                    withAnimation(PaeoniaMotion.squishRelease) { scale = 1 }
                 }
             }
     }

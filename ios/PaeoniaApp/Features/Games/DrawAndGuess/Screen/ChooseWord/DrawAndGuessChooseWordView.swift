@@ -45,6 +45,7 @@ struct DrawAndGuessChooseWordView: View {
                     offline
                 } else {
                     rows
+                        .disabled(isStarting)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -56,7 +57,7 @@ struct DrawAndGuessChooseWordView: View {
                 Text(.gamesDrawAndGuessChooseStart)
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isStarting))
-            .disabled(!isStartEnabled)
+            .disabled(!isStartEnabled || isStarting)
             .accessibilityIdentifier("draw.choose.start")
         }
         .onChange(of: viewModel.choices) { _, new in
@@ -77,8 +78,9 @@ struct DrawAndGuessChooseWordView: View {
     private var heading: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
             Text(.gamesDrawAndGuessChooseTitle)
-                .font(PaeoniaTypography.heroTitle)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(viewModel.isFirstTurn
                 ? .gamesDrawAndGuessChooseSubtitleFirst(viewModel.partnerName)
@@ -113,6 +115,7 @@ struct DrawAndGuessChooseWordView: View {
             if !isWritingOwn {
                 ForEach(shownChoices) { choice in
                     DrawAndGuessWordRow(choice: choice, isSelected: selected == choice.difficulty) {
+                        guard selected != choice.difficulty else { return }
                         PaeoniaHaptics.selection()
                         withAnimation(PaeoniaMotion.buttonPress) { selected = choice.difficulty }
                     }
@@ -168,12 +171,13 @@ struct DrawAndGuessWordRow: View {
     let isSelected: Bool
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: action) {
             rowContent
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(.gamesDrawAndGuessChooseRowA11Y(
             DrawAndGuessAnswer.display(choice.word),
@@ -195,17 +199,22 @@ struct DrawAndGuessWordRow: View {
                     String(localized: .gamesDrawAndGuessPoints(choice.points))
                 ))
                 .font(PaeoniaTypography.caption)
+                .monospacedDigit()
                 .foregroundStyle(.paeoniaTextSecondary)
             }
-            Spacer(minLength: PaeoniaSpacing.space8)
-            if isSelected {
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            ZStack(alignment: .trailing) {
+                if !dynamicTypeSize.isAccessibilitySize {
+                    pips.opacity(isSelected ? 0 : 1)
+                }
                 Image(systemName: "checkmark.circle.fill")
                     .font(.title3)
                     .foregroundStyle(.paeoniaAccentPrimary)
                     .accessibilityHidden(true)
-                    .transition(.paeoniaPop)
-            } else if !dynamicTypeSize.isAccessibilitySize {
-                pips
+                    .opacity(isSelected ? 1 : 0)
+                    .scaleEffect(isSelected || reduceMotion ? 1 : 0.9)
             }
         }
         .padding(PaeoniaSpacing.cardContentPadding)

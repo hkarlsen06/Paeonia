@@ -7,13 +7,13 @@ struct DrawAndGuessGuessView: View {
     @Bindable var viewModel: DrawAndGuessViewModel
 
     @State private var timeline = DrawAndGuessRevealTimeline()
+    @State private var replayFinished = false
     /// The wrong words whose last tile has landed. The shake, the outline, the
     /// haptic and the sound wait for it.
     @State private var landedWrongCount: Int
     @Namespace private var tileNamespace
     @AccessibilityFocusState private var isTitleFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(viewModel: DrawAndGuessViewModel) {
         self.viewModel = viewModel
@@ -22,6 +22,9 @@ struct DrawAndGuessGuessView: View {
 
     private var isRevealed: Bool { viewModel.phase == .reveal }
     private var isLive: Bool { viewModel.phase == .watchingLive }
+    private var canPlayReplay: Bool {
+        viewModel.guessSource == .replay && viewModel.isReplayReady && viewModel.phase.allowsGuessing && !replayFinished
+    }
     private var revealProgress: Int {
         [timeline.titleShown, timeline.panelShown, timeline.actionsShown].count { $0 }
     }
@@ -34,9 +37,7 @@ struct DrawAndGuessGuessView: View {
             // so nothing above or below the square jumps when the guess is right.
             VStack(spacing: PaeoniaSpacing.space8) {
                 liveRow
-                GameLiveReactionButtons(isAvailable: viewModel.canSendLiveReaction, identifierPrefix: "draw") {
-                    viewModel.sendLiveReaction($0)
-                }
+                DrawAndGuessReplayControls(viewModel: viewModel, canPlayReplay: canPlayReplay)
                     .disabled(isRevealed)
             }
                 .opacity(isRevealed ? 0 : 1)
@@ -64,15 +65,20 @@ struct DrawAndGuessGuessView: View {
         .onChange(of: timeline.titleShown) { _, shown in
             if shown, UIAccessibility.isVoiceOverRunning { isTitleFocused = true }
         }
-        .onChange(of: viewModel.wrongGuessCount) { _, count in
-            Task {
-                // With Reduce Motion the last tile cross-fades in at once.
-                if !reduceMotion { try? await Task.sleep(for: DrawAndGuessViewModel.tileFlight) }
-                landedWrongCount = count
-                PaeoniaHaptics.gameWrongGuess()
-                GameSound.wrong.play()
-                AccessibilityNotification.Announcement(String(localized: .gamesDrawAndGuessGuessWrong)).post()
-            }
+        .onChange(of: viewModel.isReplayReady) { _, ready in
+            if !ready { replayFinished = false }
+        }
+        .task(id: pendingWrongGuess) {
+            guard let count = pendingWrongGuess, landedWrongCount != count else { return }
+            if !reduceMotion { try? await Task.sleep(for: DrawAndGuessViewModel.tileFlight) }
+            guard !Task.isCancelled, pendingWrongGuess == count else { return }
+            landedWrongCount = count
+            PaeoniaHaptics.gameWrongGuess()
+            GameSound.wrong.play()
+            AccessibilityNotification.Announcement(String(localized: .gamesDrawAndGuessGuessWrong)).post()
+        }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced { timeline.stop() }
         }
         .onDisappear { timeline.stop() }
         .keepsScreenAwake(isLive)
@@ -84,10 +90,14 @@ struct DrawAndGuessGuessView: View {
         .paeoniaShareToolbar(timeline.actionsShown ? viewModel.shareable : nil, identifier: "draw.reveal.share")
     }
 
+    private var pendingWrongGuess: Int? {
+        viewModel.isShowingWrongGuess && viewModel.phase.allowsGuessing ? viewModel.wrongGuessCount : nil
+    }
+
     // MARK: Square
 
     private func square(side: CGFloat) -> some View {
-        VStack(spacing: PaeoniaSpacing.space4) {
+        VStack(spacing: PaeoniaSpacing.space8) {
             GameSquare(
                 side: side,
                 scale: timeline.canvasShrunk ? 0.8 : 1,
@@ -95,7 +105,10 @@ struct DrawAndGuessGuessView: View {
             ) {
                 ZStack {
                     if !timeline.isSettled {
-                        DrawAndGuessReplayCanvas(viewModel: viewModel, side: side)
+                        DrawAndGuessReplayCanvas(
+                            viewModel: viewModel, side: side, canPlayReplay: canPlayReplay,
+                            onFinished: { replayFinished = true }
+                        )
                     }
                     if showsRevealDrawing {
                         DrawAndGuessRevealDrawing(viewModel: viewModel, side: side)
@@ -103,7 +116,9 @@ struct DrawAndGuessGuessView: View {
                     }
                 }
             }
-            .modifier(DrawAndGuessReplayAccessibility(viewModel: viewModel, isDrawingShown: !showsPlaceholder))
+            .modifier(DrawAndGuessReplayAccessibility(
+                viewModel: viewModel, isDrawingShown: !showsPlaceholder, canPlayReplay: canPlayReplay
+            ))
             if viewModel.settings?.playStyle == .against, !reduceMotion {
                 if viewModel.speedBonus != .hidden {
                     // As wide as the straight part of the square's bottom edge, between the corners.
@@ -150,14 +165,19 @@ struct DrawAndGuessGuessView: View {
                 .animation(PaeoniaMotion.stateChange, value: isRevealed)
                 .accessibilityHidden(isRevealed)
             }
-            if !pinsSlots {
-                slots
-            }
-
             if let round = viewModel.round, round.drawingMediaAssetID != nil {
                 MediaAlternativeReadout(text: round.drawingAccessibilityText, isVoice: false, isDrawing: true)
             }
 
+            // A long answer and its tiles must scroll as one. A pinned grid would cover the
+            // last row once the drawing reaches its minimum size. Keep only the actions pinned.
+            VStack(spacing: PaeoniaSpacing.space12) {
+                slots
+                if !timeline.gridCollapsed {
+                    DrawAndGuessTileGrid(viewModel: viewModel, namespace: tileNamespace)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
+                }
+            }
             if isRevealed {
                 revealSections
             }
@@ -165,16 +185,10 @@ struct DrawAndGuessGuessView: View {
         .frame(maxWidth: .infinity)
     }
 
-    /// At accessibility text sizes the tiles are tall, so the slots join them at the bottom
-    /// while guessing, where they stay in view.
-    private var pinsSlots: Bool {
-        dynamicTypeSize.isAccessibilitySize && !isRevealed
-    }
-
     @ViewBuilder
     private var revealSections: some View {
         if let reveal = viewModel.reveal {
-            let transition = reduceMotion ? AnyTransition.opacity : .opacity.combined(with: .offset(y: 12))
+            let transition = reduceMotion ? AnyTransition.opacity : .paeoniaRise
             VStack(spacing: PaeoniaSpacing.space16) {
                 if timeline.titleShown {
                     DrawAndGuessRevealTitle(
@@ -193,7 +207,7 @@ struct DrawAndGuessGuessView: View {
                         partner: viewModel.partner,
                         isCounting: timeline.scoreCounting,
                         countProgress: timeline.scoreProgress,
-                        animates: !timeline.wasSkipped,
+                        animates: !timeline.wasSkipped && !reduceMotion,
                         isHeldOffline: viewModel.sendState == .heldOnPhone
                     )
                     .transition(transition)
@@ -212,14 +226,8 @@ struct DrawAndGuessGuessView: View {
     @ViewBuilder
     private var bottom: some View {
         if !timeline.gridCollapsed {
-            VStack(spacing: PaeoniaSpacing.space12) {
-                if pinsSlots {
-                    slots
-                }
-                DrawAndGuessTileGrid(viewModel: viewModel, namespace: tileNamespace)
-                DrawAndGuessGuessActions(viewModel: viewModel, isRevealed: isRevealed)
-            }
-            .transition(.opacity.combined(with: .move(edge: .bottom)))
+            DrawAndGuessGuessActions(viewModel: viewModel, isRevealed: isRevealed)
+                .transition(.opacity)
         }
         if isRevealed, timeline.buttonShown {
             Button {
@@ -233,7 +241,7 @@ struct DrawAndGuessGuessView: View {
                 )
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle())
-            .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12)))
+            .transition(reduceMotion ? .opacity : .paeoniaRise)
             .accessibilityIdentifier("draw.reveal.continue")
         }
     }
@@ -289,7 +297,8 @@ extension DrawAndGuessGuessView {
             litsGreen: viewModel.reveal?.isSolved == true,
             wrongGuessCount: landedWrongCount,
             isShowingWrongGuess: viewModel.isShowingWrongGuess && landedWrongCount == viewModel.wrongGuessCount,
-            removeTile: { viewModel.removeTile(atSlot: $0) }
+            removeTile: viewModel.isShowingWrongGuess || viewModel.slots.status == .correct
+                ? nil : { viewModel.removeTile(atSlot: $0) }
         )
         .overlay {
             if let start = timeline.bloomStart {
@@ -339,6 +348,7 @@ extension DrawAndGuessGuessView {
 private struct DrawAndGuessReplayAccessibility: ViewModifier {
     let viewModel: DrawAndGuessViewModel
     let isDrawingShown: Bool
+    let canPlayReplay: Bool
 
     private var geometryDescription: String {
         let drawing = viewModel.guessSource == .live
@@ -350,13 +360,15 @@ private struct DrawAndGuessReplayAccessibility: ViewModifier {
     func body(content: Content) -> some View {
         content
             .drawAndGuessDrawingAccessibility(
-                label: Text(.gamesDrawAndGuessGuessReplayLabel(viewModel.partnerName)),
-                hint: Text(.gamesDrawAndGuessGuessReplayHint),
+                label: canPlayReplay
+                    ? Text(.gamesDrawAndGuessGuessReplayLabel(viewModel.partnerName))
+                    : Text(.gamesDrawAndGuessGuessDrawnBy(viewModel.partnerName)),
+                hint: viewModel.phase.allowsGuessing ? Text(.gamesDrawAndGuessGuessReplayHint) : nil,
                 isDrawingShown: isDrawingShown
             )
             .accessibilityValue(Text(geometryDescription))
             .accessibilityActions {
-                if isDrawingShown {
+                if isDrawingShown, canPlayReplay {
                     Button {
                         viewModel.setFastForward(!viewModel.isFastForwarding)
                     } label: {
@@ -384,9 +396,10 @@ struct DrawAndGuessRevealTitle: View {
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             Text(title)
-                .font(PaeoniaTypography.largeTitle)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused(isFocused)

@@ -46,9 +46,7 @@ struct GuessMySpotRoundDetail: View {
         .toolbar {
             if showsClose {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(role: .close) {
-                        dismiss()
-                    }
+                    PaeoniaToolbarClose { dismiss() }
                     .accessibilityIdentifier("guessMySpot.history.detail.close")
                 }
             }

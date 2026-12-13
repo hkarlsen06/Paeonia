@@ -8,6 +8,7 @@ struct DrawAndGuessTileGrid: View {
 
     @State private var availableWidth: CGFloat = 340
     @ScaledMetric(relativeTo: .title2) private var tileCap: CGFloat = 56
+    @ScaledMetric(relativeTo: .title2) private var compactHeight = PaeoniaSpacing.compactButtonHeight
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -17,10 +18,28 @@ struct DrawAndGuessTileGrid: View {
         return max(1, min(DrawAndGuessTiles.rowSize, Int((availableWidth + Self.gap) / (tileCap + Self.gap))))
     }
 
-    private var side: CGFloat {
+    private var columnGap: CGFloat {
+        // Give up spacing before shrinking a tap target in a very narrow window.
+        let space = availableWidth - CGFloat(columnCount) * PaeoniaSpacing.compactButtonHeight
+        return max(0, min(Self.gap, (space / CGFloat(max(1, columnCount - 1))).rounded(.down)))
+    }
+
+    private var tileWidth: CGFloat {
         let cap = dynamicTypeSize.isAccessibilitySize ? tileCap : min(tileCap, 64)
         let columns = CGFloat(columnCount)
-        return min(cap, ((availableWidth - Self.gap * (columns - 1)) / columns).rounded(.down))
+        let width = ((availableWidth - columnGap * (columns - 1)) / columns).rounded(.down)
+        return max(0, min(max(PaeoniaSpacing.compactButtonHeight, cap), width))
+    }
+
+    /// Four rows otherwise use more space than the drawing. Keep the full column width
+    /// and a 44 pt target, and let accessibility sizes use their naturally larger grid.
+    private var usesCompactRows: Bool {
+        !dynamicTypeSize.isAccessibilitySize && viewModel.tiles.count > DrawAndGuessTiles.maxShortWordTiles
+    }
+
+    private var tileHeight: CGFloat {
+        let height = usesCompactRows ? min(compactHeight, tileWidth) : tileWidth
+        return max(PaeoniaSpacing.compactButtonHeight, height)
     }
 
     private var rows: [[DrawAndGuessTile]] {
@@ -31,9 +50,9 @@ struct DrawAndGuessTileGrid: View {
 
     var body: some View {
         let used = viewModel.slots.placedTileIDs
-        VStack(spacing: Self.gap) {
+        VStack(spacing: usesCompactRows ? PaeoniaSpacing.space4 : Self.gap) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(spacing: Self.gap) {
+                HStack(spacing: columnGap) {
                     ForEach(row) { tile in
                         cell(tile, isUsed: used.contains(tile.id))
                     }
@@ -42,7 +61,7 @@ struct DrawAndGuessTileGrid: View {
         }
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
-        .animation(reduceMotion ? PaeoniaMotion.buttonPress : .spring(duration: 0.16), value: used)
+        .animation(DrawAndGuessTileFlight.animation(reduceMotion: reduceMotion), value: used)
         .accessibilityIdentifier("draw.guess.tiles")
     }
 
@@ -55,18 +74,24 @@ struct DrawAndGuessTileGrid: View {
                     place(tile)
                 } label: {
                     DrawAndGuessTileFace(letter: tile.letter)
-                        .frame(width: side, height: side)
+                        .frame(width: tileWidth, height: tileHeight)
                         .modifier(DrawAndGuessTileFlight(id: tile.id, namespace: namespace))
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableIcon)
+                .disabled(!acceptsTile)
                 .accessibilityLabel(Text(.gamesDrawAndGuessTileLabel(String(tile.letter))))
             }
         }
-        .frame(width: side, height: side)
+        .frame(width: tileWidth, height: tileHeight)
+    }
+
+    private var acceptsTile: Bool {
+        viewModel.phase.allowsGuessing && !viewModel.isShowingWrongGuess && !viewModel.slots.isFull
     }
 
     private func place(_ tile: DrawAndGuessTile) {
-        guard !viewModel.isShowingWrongGuess else { return }
+        guard acceptsTile, !viewModel.slots.placedTileIDs.contains(tile.id) else { return }
         let slot = viewModel.slots.slots.first { !$0.isGap && $0.tile == nil }
         let total = viewModel.slots.slots.count { !$0.isGap }
         let number = slot.map { slot in viewModel.slots.slots.prefix(slot.id + 1).count { !$0.isGap } }

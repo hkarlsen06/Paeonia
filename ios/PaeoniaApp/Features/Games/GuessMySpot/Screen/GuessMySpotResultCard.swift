@@ -63,6 +63,7 @@ struct GuessMySpotResultCard: View {
         .background {
             RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
                 .fill(.paeoniaSurfaceSecondary)
+                .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 16, y: 6)
                 .allowsHitTesting(false)
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { cardFrame = $0 }
@@ -71,7 +72,6 @@ struct GuessMySpotResultCard: View {
         }
         .paeoniaImageViewer(selection: $viewer)
         .accessibilityElement(children: .contain)
-        .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 16, y: 6)
         .accessibilityIdentifier("guessMySpot.reveal.card")
     }
 
@@ -115,9 +115,10 @@ struct GuessMySpotResultCard: View {
 
     private var verdict: some View {
         Text(Self.title(for: plan.verdict, isSender: isSender, partnerName: viewModel.partnerName))
-            .font(PaeoniaTypography.largeTitle)
+            .font(PaeoniaTypography.collectionHeroTitle)
             .foregroundStyle(.paeoniaTextPrimary)
             .accessibilityAddTraits(.isHeader)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .multilineTextAlignment(.leading)
             .accessibilityFocused(isTitleFocused)
@@ -156,6 +157,7 @@ struct GuessMySpotResultCard: View {
                     if let date = GuessMySpotText.takenOn(round?.takenOn) {
                         Text(verbatim: date)
                             .font(PaeoniaTypography.caption)
+                            .monospacedDigit()
                     }
                 }
             }
@@ -182,7 +184,7 @@ struct GuessMySpotResultCard: View {
     /// The space stays while the reveal plays, so the title doesn't rewrap.
     private var collapseButton: some View {
         Text(verbatim: "A")
-            .font(PaeoniaTypography.largeTitle)
+            .font(PaeoniaTypography.collectionHeroTitle)
             .hidden()
             .accessibilityHidden(true)
             .allowsHitTesting(false)
@@ -198,7 +200,6 @@ struct GuessMySpotResultCard: View {
 
     private var collapseButtonBody: some View {
         Button {
-            PaeoniaHaptics.selection()
             onToggle?()
         } label: {
             Image(systemName: "chevron.down")
@@ -247,10 +248,12 @@ struct GuessMySpotDistanceCapsule: View {
                 .contentTransition(.identity)
         }
         .font(PaeoniaTypography.title.monospacedDigit())
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
         .foregroundStyle(.paeoniaTextPrimary)
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space8)
-        .glassEffect(.regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)), in: Capsule())
+        .paeoniaGlassEffect(.regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)), in: Capsule())
         .scaleEffect(scale)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: GuessMySpotText.distance(final)))

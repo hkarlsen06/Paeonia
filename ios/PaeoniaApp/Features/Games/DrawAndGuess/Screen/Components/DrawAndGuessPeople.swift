@@ -8,29 +8,27 @@ struct DrawAndGuessScoreCapsule: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
+        GameScoreRow {
             switch score {
             case let .together(total):
                 Image(systemName: "heart.fill")
                     .gameCapsuleIconStyle()
                     .accessibilityHidden(true)
                 Text(.gamesDrawAndGuessPoints(total))
-                    .contentTransition(.numericText(value: Double(total)))
+                    .paeoniaRollingNumber(Double(total))
             case let .against(mine, theirs):
                 HStack(spacing: PaeoniaSpacing.space4) {
                     GameAvatar(player: me, isMe: true, size: 22)
                     Text(verbatim: "\(mine)")
-                        .contentTransition(.numericText(value: Double(mine)))
+                        .paeoniaRollingNumber(Double(mine))
                 }
                 HStack(spacing: PaeoniaSpacing.space4) {
                     GameAvatar(player: partner, isMe: false, size: 22)
                     Text(verbatim: "\(theirs)")
-                        .contentTransition(.numericText(value: Double(theirs)))
+                        .paeoniaRollingNumber(Double(theirs))
                 }
             }
         }
-        .font(PaeoniaTypography.caption.weight(.semibold))
-        .monospacedDigit()
         .padding(horizontalPadding)
         .padding(.vertical, PaeoniaSpacing.space4)
         .gameCapsuleStyle()

@@ -9,12 +9,14 @@ struct ExquisiteCorpseRevealTitle: View {
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space4) {
             heading
-                .font(PaeoniaTypography.heroTitle)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(.exquisiteCorpseRevealNumber(number))
                 .font(PaeoniaTypography.caption)
+                .monospacedDigit()
                 .foregroundStyle(.paeoniaTextSecondary)
         }
         .frame(maxWidth: .infinity)
@@ -150,7 +152,7 @@ struct ExquisiteCorpseRevealCaption: View {
                     Text(idea)
                         .font(PaeoniaTypography.body)
                         .foregroundStyle(.paeoniaTextSecondary)
-                        .lineLimit(2)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 }
             }
             .multilineTextAlignment(dynamicTypeSize.isAccessibilitySize ? .center : .leading)

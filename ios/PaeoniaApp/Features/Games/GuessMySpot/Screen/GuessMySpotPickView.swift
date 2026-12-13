@@ -16,7 +16,6 @@ struct GuessMySpotPickView: View {
     /// The load of the latest tapped photo. A newer tap cancels it, so a slow photo
     /// from iCloud can't replace the one tapped after it.
     @State private var loadTask: Task<Void, Never>?
-    @State private var showsSpinner = false
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
@@ -89,19 +88,14 @@ struct GuessMySpotPickView: View {
         .ignoresSafeArea(edges: .bottom)
         .overlay {
             if viewModel.isPreparingPhoto {
-                ZStack {
-                    Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)
-                    ProgressView()
-                        .tint(.paeoniaAccentPrimary)
-                        .controlSize(.large)
+                PaeoniaLoadingState {
+                    ZStack {
+                        Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)
+                        ProgressView()
+                            .tint(.paeoniaAccentPrimary)
+                            .controlSize(.large)
+                    }
                 }
-                .opacity(showsSpinner ? 1 : 0)
-                .task {
-                    showsSpinner = false
-                    try? await Task.sleep(for: .seconds(0.3))
-                    showsSpinner = true
-                }
-                .accessibilityHidden(true)
             }
         }
         .disabled(viewModel.isPreparingPhoto)

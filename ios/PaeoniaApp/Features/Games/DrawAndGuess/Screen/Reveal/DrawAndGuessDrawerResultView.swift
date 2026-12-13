@@ -85,7 +85,7 @@ struct DrawAndGuessDrawerResultView: View {
                     )
                 }
                 .buttonStyle(PaeoniaPrimaryButtonStyle())
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12)))
+                .transition(reduceMotion ? .opacity : .paeoniaRise)
                 .accessibilityIdentifier("draw.reveal.continue")
             }
         }
@@ -136,12 +136,26 @@ struct DrawAndGuessDrawerResultView: View {
         .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: visibleWrong.count)
         .animation(PaeoniaMotion.stateChange, value: partnerGuess == nil)
         .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: isRevealed)
+        .onChange(of: reduceMotion) { _, reduced in
+            guard reduced, isRevealed else { return }
+            playbackTask?.cancel()
+            playbackTask = nil
+            shownWrongCount = wrongAttempts.count
+            if timeline.hasBegun {
+                timeline.stop()
+            } else {
+                beginReveal()
+            }
+        }
         .onDisappear {
             playbackTask?.cancel()
+            playbackTask = nil
             timeline.stop()
         }
     }
+}
 
+extension DrawAndGuessDrawerResultView {
     /// Where Done was, so a Done tapped by accident is undone in the same place.
     @ViewBuilder
     private var keepDrawingButton: some View {
@@ -237,7 +251,7 @@ struct DrawAndGuessDrawerResultView: View {
 
     @ViewBuilder
     private func revealSections(_ reveal: DrawAndGuessReveal) -> some View {
-        let transition = reduceMotion ? AnyTransition.opacity : .opacity.combined(with: .offset(y: 12))
+        let transition = reduceMotion ? AnyTransition.opacity : .paeoniaRise
         VStack(spacing: PaeoniaSpacing.space16) {
             if timeline.titleShown {
                 DrawAndGuessRevealTitle(
@@ -258,7 +272,7 @@ struct DrawAndGuessDrawerResultView: View {
                     partner: viewModel.partner,
                     isCounting: timeline.scoreCounting,
                     countProgress: timeline.scoreProgress,
-                    animates: !timeline.wasSkipped,
+                    animates: !timeline.wasSkipped && !reduceMotion,
                     isHeldOffline: viewModel.sendState == .heldOnPhone
                 )
                 .transition(transition)
@@ -294,8 +308,8 @@ extension DrawAndGuessDrawerResultView {
             }
             // The right word gets its own beat after the last wrong one.
             try? await Task.sleep(for: .seconds(gap))
-            guard !Task.isCancelled else { return }
         }
+        guard !Task.isCancelled, isRevealed else { return }
         shownWrongCount = total
         beginReveal()
     }

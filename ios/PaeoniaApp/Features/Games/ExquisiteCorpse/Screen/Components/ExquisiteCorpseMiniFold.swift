@@ -70,34 +70,41 @@ struct ExquisiteCorpseMiniFold: View {
     private static let corner = PaeoniaRadius.radius12
 }
 
-/// A soft band of light that crosses the open part again and again. With Reduce
-/// Motion the part keeps a still tint, so it still reads as the open one.
-private struct ExquisiteCorpseShimmer: View {
+/// The waiting page and the loading reveal share the same moving light.
+/// Keep the tinted paper when motion is off.
+struct ExquisiteCorpseShimmer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isSweeping = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        GeometryReader { proxy in
-            let bandWidth = proxy.size.width * 0.6
-            ZStack {
-                Color.paeoniaAccentWell
-                if !reduceMotion {
-                    LinearGradient(
-                        colors: [.clear, .paeoniaTextPrimary.paeoniaShade(.soft), .clear],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                    .frame(width: bandWidth)
-                    .offset(x: isSweeping ? proxy.size.width : -proxy.size.width)
-                    .animation(Self.sweep, value: isSweeping)
-                }
+        Color.paeoniaAccentWell
+            .overlay {
+                if !reduceMotion, scenePhase == .active { Band() }
             }
-        }
-        .onAppear { isSweeping = true }
-        .accessibilityHidden(true)
+            .clipped()
+            .accessibilityHidden(true)
     }
 
-    private static let sweep = PaeoniaMotion.standardCurve(duration: 2.4).repeatForever(autoreverses: false)
+    private struct Band: View {
+        @State private var isSweeping = false
+
+        var body: some View {
+            GeometryReader { proxy in
+                let width = proxy.size.width
+                let band = width * 0.6
+                LinearGradient(
+                    colors: [.clear, .paeoniaTextPrimary.paeoniaShade(.soft), .clear],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: band)
+                .animation(PaeoniaMotion.standardCurve(duration: 2.4).repeatForever(autoreverses: false)) {
+                    $0.offset(x: isSweeping ? width : -band)
+                }
+            }
+            .onAppear { isSweeping = true }
+        }
+    }
 }
 
 #if DEBUG

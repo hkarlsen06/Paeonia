@@ -17,11 +17,13 @@ struct DrawAndGuessGuessActions: View {
                 hintButton
                 showMeButton
             }
-            VStack(spacing: PaeoniaSpacing.space4) {
+            .fixedSize(horizontal: true, vertical: false)
+            VStack(spacing: PaeoniaSpacing.space8) {
                 hintButton
                 showMeButton
             }
         }
+        .buttonStyle(PaeoniaQuietButtonStyle())
         .opacity(isRevealed ? 0 : 1)
         .animation(PaeoniaMotion.stateChange, value: isRevealed)
         .disabled(isRevealed)
@@ -60,9 +62,9 @@ struct DrawAndGuessGuessActions: View {
                 showLetter()
             }
         } label: {
-            Text(.gamesDrawAndGuessHint)
+            Label(.gamesDrawAndGuessHint, systemImage: "lightbulb")
         }
-        .buttonStyle(PaeoniaQuietButtonStyle())
+        .background(.paeoniaSurfaceSecondary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius24))
         .disabled(!viewModel.canShowLetter)
         .accessibilityIdentifier("draw.hint")
     }
@@ -71,9 +73,9 @@ struct DrawAndGuessGuessActions: View {
         Button {
             isShowMeAlertPresented = true
         } label: {
-            Text(.gamesDrawAndGuessShowMe)
+            Label(.gamesDrawAndGuessShowMe, systemImage: "eye")
         }
-        .buttonStyle(PaeoniaQuietButtonStyle())
+        .background(.paeoniaSurfaceSecondary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius24))
         .disabled(!viewModel.phase.allowsHintsAndShowMe)
         .accessibilityIdentifier("draw.showMe")
     }

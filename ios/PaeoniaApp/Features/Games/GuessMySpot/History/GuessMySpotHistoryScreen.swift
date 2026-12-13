@@ -15,6 +15,7 @@ struct GuessMySpotHistoryScreen: View {
     @State private var hasFramed = false
     @State private var mapSize: CGSize = .zero
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         content
@@ -44,7 +45,7 @@ struct GuessMySpotHistoryScreen: View {
                     rounds: cluster.roundIDs.compactMap { id in viewModel.rounds.first { $0.id == id } },
                     history: viewModel
                 )
-                .presentationDetents([.medium, .large])
+                .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
                 .presentationDragIndicator(.visible)
             }
             .accessibilityIdentifier("guessMySpot.history")
@@ -55,10 +56,20 @@ struct GuessMySpotHistoryScreen: View {
         if !viewModel.rounds.isEmpty {
             map
         } else if viewModel.isLoading {
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
+            GameLoadingIndicator()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let failure = viewModel.loadFailure {
+        } else {
+            PaeoniaScreenScroll {
+                emptyOrFailed
+                    .contentMargins(for: .container, edges: .horizontal)
+                    .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var emptyOrFailed: some View {
+        if let failure = viewModel.loadFailure {
             PaeoniaLoadFailureView(
                 failure: failure,
                 offlineMessage: .guessMySpotHistoryOfflineMessage,
@@ -71,18 +82,12 @@ struct GuessMySpotHistoryScreen: View {
                 }
                 .buttonStyle(PaeoniaSecondaryButtonStyle())
             }
-            .padding(.vertical, PaeoniaSpacing.space20)
-            .contentMargins(for: .container, edges: .horizontal)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             PaeoniaEmptyStateView(
                 title: .guessMySpotHistoryEmptyTitle,
                 message: .guessMySpotHistoryEmptyMessage,
                 systemImage: "map"
             )
-            .padding(.vertical, PaeoniaSpacing.space20)
-            .contentMargins(for: .container, edges: .horizontal)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
