@@ -116,9 +116,7 @@ struct RelationshipTimelineView: View {
         }
 
         ToolbarItem(placement: .confirmationAction) {
-            Button(action: { dismiss() }) {
-                Text(.commonDone)
-            }
+            PaeoniaToolbarConfirmation(.commonDone) { dismiss() }
         }
     }
 
@@ -175,7 +173,7 @@ struct RelationshipTimelineView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .accessibilityHint(Text(.homeMilestoneSetupAccessibilityHint))
         }
     }
@@ -187,7 +185,7 @@ struct RelationshipTimelineView: View {
                 .font(PaeoniaTypography.display)
                 .foregroundStyle(.paeoniaTextPrimary)
                 // Rolls when the start date changes, and at midnight while the sheet stays open.
-                .contentTransition(.numericText(value: Double(days)))
+                .paeoniaRollingNumber(Double(days))
                 .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: days)
 
             if let startDate {

@@ -168,7 +168,6 @@ struct CoupleMapSnapshot: View {
                     }
                 }
         }
-        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: flights.sentCount)
     }
 
     @ViewBuilder

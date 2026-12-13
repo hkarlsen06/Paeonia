@@ -24,7 +24,7 @@ struct PartnerStatusSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
+                    PaeoniaToolbarClose { dismiss() }
                 }
             }
         }
@@ -41,6 +41,7 @@ struct PartnerStatusSheet: View {
                     Section {
                         LabeledContent {
                             Text(verbatim: clock.timeText(at: now))
+                                .monospacedDigit()
                                 .foregroundStyle(.paeoniaTextPrimary)
                         } label: {
                             Label { Text(.homePartnerStatusLocalTime) } icon: { Image(systemName: "clock") }
@@ -112,10 +113,14 @@ struct PartnerStatusSheet: View {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                 title
                     .font(PaeoniaTypography.body)
+                    .monospacedDigit()
+                    .fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(.paeoniaTextPrimary)
                 if let detail {
                     detail
                         .font(PaeoniaTypography.caption)
+                        .monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(.paeoniaTextSecondary)
                 }
             }

@@ -25,7 +25,7 @@ struct VisitEditorView: View {
             ScrollView {
                 editorContent
             }
-            .background(.paeoniaSurfacePrimary)
+            .paeoniaScreenBackground(.paeoniaSurfacePrimary)
             .navigationTitle(Text(visit == nil ? .homeVisitPlanAction : .visitEditorEditTitle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar }
@@ -57,7 +57,7 @@ struct VisitEditorView: View {
                     Text(.visitEditorDelete)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(PaeoniaQuietButtonStyle())
                 .disabled(isWorking)
             }
         }
@@ -73,12 +73,11 @@ struct VisitEditorView: View {
                 Text(.homeMilestoneEditorCancelAction)
             }
             .disabled(isWorking)
+            .tint(.paeoniaTextPrimary)
         }
 
         ToolbarItem(placement: .confirmationAction) {
-            Button(role: .confirm, action: save) {
-                Text(.homeMilestoneEditorSaveAction)
-            }
+            PaeoniaToolbarConfirmation(.homeMilestoneEditorSaveAction, action: save)
             .disabled(!draft.isRangeValid || isWorking || isDeleted)
             .accessibilityIdentifier("visit.editor.save")
         }

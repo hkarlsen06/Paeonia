@@ -36,7 +36,6 @@ struct MapHeartsButton: View {
                 flights.receive(count: burst.flyingCount)
             }
         }
-        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: flights.sentCount)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(.heartsSendAction))
         .accessibilityHint(Text(.heartsSendHint(partnerName)))

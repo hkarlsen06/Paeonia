@@ -57,6 +57,9 @@ struct PartnerStatusBadge: View {
                     bubbleButton {
                         StatusBubble {
                             Text(verbatim: LockScreenWeather.temperatureText(celsius: temperature, locale: .current))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.65)
+                                .frame(maxWidth: 70)
                         }
                     }
                     .accessibilityIdentifier("home.partnerStatus.temperature")
@@ -132,10 +135,11 @@ struct StatusBubble<Content: View>: View {
             content
         }
         .font(.caption2.weight(.semibold))
+        .monospacedDigit()
         .foregroundStyle(.paeoniaTextPrimary)
         .padding(.horizontal, PaeoniaSpacing.space8)
         .padding(.vertical, PaeoniaSpacing.space4)
-        .glassEffect(.regular, in: .capsule)
+        .paeoniaGlassEffect(.regular, in: .capsule)
     }
 }
 
@@ -150,5 +154,8 @@ struct BusyBubble: View {
             // A dot alone reads as a recording light, so it says what it means.
             Text(.homePartnerStatusBusy)
         }
+        // Keep the label inside the space beside either portrait.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .accessibilityShowsLargeContentViewer { Text(.homePartnerStatusBusy) }
     }
 }

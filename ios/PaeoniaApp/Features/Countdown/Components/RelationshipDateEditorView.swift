@@ -55,21 +55,11 @@ struct RelationshipDateEditorView: View {
                 Text(.homeMilestoneEditorCancelAction)
             }
             .disabled(isSaving)
+            .tint(.paeoniaTextPrimary)
         }
 
         ToolbarItem(placement: .confirmationAction) {
-            Button(role: .confirm, action: save) {
-                if isSaving {
-                    ProgressView()
-                        .accessibilityHidden(true)
-                } else {
-                    Text(.homeMilestoneEditorSaveAction)
-                }
-            }
-            .disabled(isSaving)
-            // The spinner fades in over the save label instead of snapping while
-            // the save settles in the background.
-            .animation(PaeoniaMotion.stateChange, value: isSaving)
+            PaeoniaToolbarConfirmation(.homeMilestoneEditorSaveAction, isLoading: isSaving, action: save)
             .accessibilityLabel(
                 Text(isSaving ? .homeMilestoneEditorSavingAction : .homeMilestoneEditorSaveAction)
             )

@@ -89,7 +89,7 @@ struct VisitDetailView: View {
             }
         }
         ToolbarItem(placement: .cancellationAction) {
-            Button(role: .close) { dismiss() }
+            PaeoniaToolbarClose { dismiss() }
                 .accessibilityIdentifier("visit.detail.done")
         }
     }
@@ -130,7 +130,7 @@ struct VisitDetailView: View {
                     .font(PaeoniaTypography.display)
                     .foregroundStyle(.paeoniaTextPrimary)
                     // Rolls at midnight and after an edit of the dates while the screen is open.
-                    .contentTransition(.numericText(value: Double(daysToGo ?? 0)))
+                    .paeoniaRollingNumber(Double(daysToGo ?? 0))
                     .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: daysToGo)
                     .accessibilityIdentifier("visit.detail.countdown")
             }
@@ -232,7 +232,7 @@ struct VisitDetailView: View {
     private var addField: some View {
         ZStack(alignment: .topLeading) {
             Text(.visitListAddPlaceholder)
-                .foregroundStyle(Color(uiColor: .placeholderText))
+                .foregroundStyle(.paeoniaTextTertiary)
                 .fixedSize(horizontal: false, vertical: true)
                 .opacity(visits.itemDraft.isEmpty ? 1 : 0)
                 .accessibilityHidden(true)
@@ -295,7 +295,7 @@ private struct TogetherListRow: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityValue(Text(item.isDone ? .visitListItemDone : .visitListItemNotDone))
         .accessibilityIdentifier("visit.list.item")
     }

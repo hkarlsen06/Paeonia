@@ -96,14 +96,15 @@ struct HomeVisitCard: View {
                     Text(headline)
                         .font(PaeoniaTypography.title)
                         .foregroundStyle(.paeoniaTextPrimary)
-                        .contentTransition(.numericText(value: Double(count ?? 0)))
+                        .paeoniaRollingNumber(Double(count ?? 0))
                         .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: count)
                     if !detail.isEmpty {
                         Text(detail)
                             .font(.subheadline)
                             .foregroundStyle(.paeoniaTextSecondary)
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                            .minimumScaleFactor(0.7)
+                            .monospacedDigit()
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                            .multilineTextAlignment(.leading)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)

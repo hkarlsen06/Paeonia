@@ -8,6 +8,7 @@ struct RecapView: View {
     @State private var page: RecapPage
 
     private static let pageIndicatorClearance: CGFloat = 48
+    private static let peonyWidth: CGFloat = 228
     @State private var sharing: PaeoniaShareable?
 
     init(model: RecapViewModel, recap: AnniversaryRecap, initialPage: RecapPage = .intro) {
@@ -33,7 +34,8 @@ struct RecapView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .contentMargins(for: .container, edges: .horizontal)
                                 .padding(.vertical, PaeoniaSpacing.space24)
-                                .frame(minHeight: proxy.size.height - Self.pageIndicatorClearance)
+                                .frame(minHeight: max(0, proxy.size.height - Self.pageIndicatorClearance))
+                                .paeoniaReadableWidth()
                         }
                         .scrollBounceBehavior(.basedOnSize)
                         // The page ends above the page dots, so no text ever sits under them.
@@ -44,10 +46,10 @@ struct RecapView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .always))
             .indexViewStyle(.page(backgroundDisplayMode: .always))
-            .background(.paeoniaBackgroundPrimary)
+            .background { PaeoniaGlowBackground() }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
+                    PaeoniaToolbarClose { dismiss() }
                         .accessibilityIdentifier("recap.done")
                 }
             }
@@ -78,27 +80,33 @@ struct RecapView: View {
     }
 
     private var intro: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 44, weight: .semibold))
-                .foregroundStyle(.paeoniaOrnament)
+        VStack(spacing: PaeoniaSpacing.space12) {
+            Image(.welcomePeonyPair)
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: Self.peonyWidth)
+                .padding(.bottom, PaeoniaSpacing.space20)
                 .accessibilityHidden(true)
             Text(RecapCopy.yearsTitle(recap.years))
-                .font(PaeoniaTypography.display)
+                .font(.system(.largeTitle, design: .serif, weight: .semibold))
                 .foregroundStyle(.paeoniaTextPrimary)
+                .accessibilityAddTraits(.isHeader)
             Text(RecapCopy.periodLine(recap))
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextSecondary)
         }
         .fixedSize(horizontal: false, vertical: true)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
         .accessibilityIdentifier("recap.page.intro")
     }
 
     private var momentsPage: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
             Text(recap.sinceJoined ? .recapMomentsTitleSinceJoined : .recapMomentsTitle)
-                .font(PaeoniaTypography.heroTitle)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
+                .accessibilityAddTraits(.isHeader)
             ForEach(Array(moments.enumerated()), id: \.offset) { _, item in
                 PaeoniaCard {
                     LookBackContent(
@@ -118,8 +126,9 @@ struct RecapView: View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space24) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                 Text(RecapCopy.yearsTitle(recap.years))
-                    .font(PaeoniaTypography.heroTitle)
+                    .font(PaeoniaTypography.collectionHeroTitle)
                     .foregroundStyle(.paeoniaTextPrimary)
+                    .accessibilityAddTraits(.isHeader)
                 Text(RecapCopy.periodLine(recap))
                     .font(PaeoniaTypography.body)
                     .foregroundStyle(.paeoniaTextSecondary)
@@ -195,23 +204,26 @@ private struct RecapNumberPage: View {
     let isSelected: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var shown = 0
+    @ScaledMetric(relativeTo: .largeTitle) private var countSize: CGFloat = 88
+    @State private var hasRevealed = false
+
+    private var shown: Int { hasRevealed || reduceMotion ? number.value : 0 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+        VStack(spacing: PaeoniaSpacing.space12) {
             Image(systemName: number.symbol)
                 .font(.system(size: 36, weight: .semibold))
                 .foregroundStyle(.paeoniaOrnament)
                 .accessibilityHidden(true)
-            Text((reduceMotion ? number.value : shown).formatted())
-                .font(.system(size: 88, weight: .bold, design: .rounded))
-                .minimumScaleFactor(0.5)
+            Text(shown.formatted())
+                .font(.system(size: min(countSize, 120), weight: .bold, design: .rounded))
+                .minimumScaleFactor(0.35)
                 .lineLimit(1)
                 .foregroundStyle(.paeoniaTextPrimary)
-                .contentTransition(.numericText(value: Double(shown)))
+                .paeoniaRollingNumber(Double(shown))
                 .accessibilityLabel(Text(number.value.formatted()))
             Text(number.label)
-                .font(PaeoniaTypography.heroTitle)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
             if let detail = number.detail(countedOn: countedOn) {
                 Text(detail)
@@ -220,14 +232,14 @@ private struct RecapNumberPage: View {
             }
         }
         .fixedSize(horizontal: false, vertical: true)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("recap.page.\(number.id)")
         .onChange(of: isSelected, initial: true) { _, selected in
-            guard selected, !reduceMotion, shown != number.value else { return }
-            withAnimation(PaeoniaMotion.celebrationReveal) {
-                shown = number.value
-            } completion: {
-                PaeoniaHaptics.selection()
+            guard selected, !hasRevealed else { return }
+            withAnimation(reduceMotion ? nil : PaeoniaMotion.celebrationReveal) {
+                hasRevealed = true
             }
         }
     }
@@ -240,6 +252,7 @@ struct RecapNumberList: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        let widestCount = (numbers.map(\.value).max() ?? 0).formatted()
         // At accessibility sizes the label goes under the number, so the icon never covers it.
         let row = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space4))
@@ -252,27 +265,34 @@ struct RecapNumberList: View {
                             .foregroundStyle(.paeoniaOrnament)
                             .frame(minWidth: 24)
                             .accessibilityHidden(true)
-                        Text(number.value.formatted())
-                            .font(PaeoniaTypography.bodyEmphasis)
-                            .foregroundStyle(.paeoniaTextPrimary)
-                    }
-                    Group {
-                        if number.isAllTime {
-                            let allTime = String(localized: .recapNumberAllTimeShort(RecapCopy.date(countedOn)))
-                            Text(verbatim: "\(String(localized: number.label)) · \(allTime)")
-                        } else if let hoursTalking = number.hoursTalking {
-                            Text(verbatim: "\(String(localized: number.label)) · \(String(localized: hoursTalking))")
-                        } else {
-                            Text(number.label)
+                        ZStack(alignment: .trailing) {
+                            if !dynamicTypeSize.isAccessibilitySize {
+                                Text(widestCount).hidden().accessibilityHidden(true)
+                            }
+                            Text(number.value.formatted())
                         }
+                        .font(PaeoniaTypography.bodyEmphasis.monospacedDigit())
+                        .foregroundStyle(.paeoniaTextPrimary)
                     }
-                    .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    label(for: number)
+                        .font(PaeoniaTypography.body)
+                        .foregroundStyle(.paeoniaTextSecondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
             }
         }
+    }
+
+    private func label(for number: RecapNumber) -> Text {
+        if number.isAllTime {
+            let allTime = String(localized: .recapNumberAllTimeShort(RecapCopy.date(countedOn)))
+            return Text(verbatim: "\(String(localized: number.label)) · \(allTime)")
+        }
+        if let hoursTalking = number.hoursTalking {
+            return Text(verbatim: "\(String(localized: number.label)) · \(String(localized: hoursTalking))")
+        }
+        return Text(number.label)
     }
 }

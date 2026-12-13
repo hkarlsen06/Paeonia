@@ -32,8 +32,9 @@ struct DailyPromptInlineCard: View {
 
     @Environment(\.homeMapExplorer) private var homeMapExplorer
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var isStacked: Bool { dynamicTypeSize.isAccessibilitySize }
+    private var isStacked: Bool { dynamicTypeSize >= .xxxLarge }
     private var isCompact: Bool { art.shape == .compact }
 
     /// The picture card's words sit centered under the envelope at accessibility sizes.
@@ -54,12 +55,13 @@ struct DailyPromptInlineCard: View {
                     // A container that stays, so only the words change and not the button.
                     ZStack {
                         Text(copy.actionTitle)
-                            .paeoniaLoadingReveal(copy.isLoading, delay: 0.16)
-                            .changesWords(String(localized: copy.actionTitle))
+                            .paeoniaLoadingReveal(copy.isLoading, delay: 0.08, showsTextPlaceholder: true)
+                            .changesWords(String(localized: copy.actionTitle), reduceMotion: reduceMotion)
                     }
                 }
                 .buttonStyle(PaeoniaProminenceButtonStyle(isProminent: !copy.isReviewAction))
                 .disabled(copy.isLoading)
+                .accessibilityHidden(copy.isLoading)
                 .accessibilityIdentifier("home.dailyPrompt.action")
             }
 
@@ -136,16 +138,17 @@ struct DailyPromptInlineCard: View {
                 .font(titleFont)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .accessibilityAddTraits(.isHeader)
-                .oneLineBesideEnvelope(!isStacked)
-                .paeoniaLoadingReveal(copy.isLoading)
-                .changesWords(String(localized: copy.title))
+                .oneLineBesideEnvelope(isCompact && !isStacked)
+                .paeoniaLoadingReveal(copy.isLoading, showsTextPlaceholder: true)
+                .changesWords(String(localized: copy.title), reduceMotion: reduceMotion)
             if let message = isCompact ? copy.message : copy.messageOrPlaceholder {
                 ZStack(alignment: .top) {
                     Text(verbatim: message)
                         .foregroundStyle(.paeoniaTextSecondary)
-                        .oneLineBesideEnvelope(!isStacked)
-                        .paeoniaLoadingReveal(copy.isLoading, delay: 0.08)
-                        .changesWords(message)
+                        .oneLineBesideEnvelope(isCompact && !isStacked)
+                        .lineLimit(isStacked || isCompact ? nil : 3)
+                        .paeoniaLoadingReveal(copy.isLoading, delay: 0.04, showsTextPlaceholder: true)
+                        .changesWords(message, reduceMotion: reduceMotion)
                     if copy.isLoading {
                         // Keep the loading height so the card still glides down as it fills.
                         Text(verbatim: message)
@@ -175,7 +178,7 @@ struct DailyPromptInlineCard: View {
     }
 
     private var titleFont: Font {
-        isCompact ? PaeoniaTypography.title : PaeoniaTypography.heroTitle
+        isCompact ? PaeoniaTypography.title : PaeoniaTypography.illustratedTitle
     }
 
     /// The cap height of the short row's title, `PaeoniaTypography.title`, at this text size.
@@ -261,8 +264,9 @@ private extension VerticalAlignment {
 private extension View {
     /// New words blur in where the old ones blur out, instead of the two crossfading on top
     /// of each other.
-    func changesWords(_ words: String) -> some View {
-        transition(.blurReplace).id(words)
+    func changesWords(_ words: String, reduceMotion: Bool) -> some View {
+        let reveal = AnyTransition(BlurReplaceTransition(configuration: .upUp))
+        return transition(reduceMotion ? .opacity : reveal).id(words)
     }
 
     /// Beside the envelope on Home's map the words keep to one line, shrinking a little
