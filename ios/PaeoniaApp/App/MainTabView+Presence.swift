@@ -85,8 +85,7 @@ extension MainTabView {
             }
     }
 
-    /// What the partner has right now, opened from the middle of the avatar's toolbar when it has no
-    /// place to go to.
+    /// The full reading, opened from the info button on the floating avatar's status panel.
     private func presentingPartnerStatus(on content: some View) -> some View {
         content.sheet(isPresented: $isPartnerStatusPresented) {
             PartnerStatusSheet(

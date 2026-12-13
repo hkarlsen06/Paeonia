@@ -42,6 +42,36 @@ final class PresenceJourneyUITests: XCTestCase {
         attach(app, named: "Mind Meld opened from the pill")
     }
 
+    @MainActor
+    func testPartnerStatusCollapsesToTheToolbarAndCanReopenToJoinTheGame() throws {
+        let app = launch(scenario: "local-flow-presence")
+        let elements = app.descendants(matching: .any)
+        let avatar = elements["presence.avatar"].firstMatch
+        XCTAssertTrue(avatar.waitForExistence(timeout: 15), app.debugDescription)
+        avatar.tap()
+
+        let status = app.buttons["presence.status"]
+        XCTAssertTrue(status.waitForExistence(timeout: 5), app.debugDescription)
+        status.tap()
+        let battery = elements["presence.status.battery"].firstMatch
+        XCTAssertTrue(elements["presence.status.clock"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(battery.waitForExistence(timeout: 5), app.debugDescription)
+
+        status.tap()
+        XCTAssertTrue(battery.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["presence.message"].exists, app.debugDescription)
+
+        status.tap()
+        let join = app.buttons["presence.status.join"]
+        XCTAssertTrue(join.waitForExistence(timeout: 5), app.debugDescription)
+        join.tap()
+
+        let tutorial = app.buttons["games.tutorial.next"]
+        for _ in 0..<3 where tutorial.waitForExistence(timeout: 1) { tutorial.tap() }
+        XCTAssertTrue(app.textFields["mindMeld.field"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(battery.waitForNonExistence(timeout: 5), app.debugDescription)
+    }
+
     /// In a game, Message opens the game's chat over the board. With that chat open, Message
     /// opens "Just us".
     @MainActor

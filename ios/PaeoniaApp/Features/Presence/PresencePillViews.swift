@@ -6,17 +6,36 @@ import SwiftUI
 /// A notice that wraps makes the glass taller than the face, toward the middle of the screen, and the
 /// face stays in its row at the `faceRow` end.
 /// The glass is the ring pill's background (`CallMorphPart.background`), so a call grows out of it.
-struct PresenceIsland<Content: View, Face: View>: View {
+struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture>: View {
     let faceEdge: HorizontalEdge
     /// `.bottom` when the glass grows up from the face's row, and `.top` when it grows down.
     let faceRow: VerticalAlignment
     let showsContent: Bool
+    let showsActions: Bool
+    let rowDrag: RowDrag
     @ViewBuilder let content: Content
     @ViewBuilder let face: Face
+    @ViewBuilder let details: Details
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        VStack(alignment: faceEdge == .leading ? .leading : .trailing, spacing: 0) {
+            if faceRow == .bottom { details }
+            // Keep the drag alive when its first movement closes the toolbar.
+            row.gesture(rowDrag)
+            if faceRow == .top { details }
+        }
+        .background {
+            let tint = showsActions ? Color.paeoniaBackgroundSecondary.paeoniaShade(.medium) : nil
+            Color.clear
+                .glassEffect(.regular.tint(tint).interactive(), in: Self.glass)
+                .callMorph(.background)
+        }
+        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 12, y: 4)
+    }
+
+    private var row: some View {
         HStack(alignment: faceRow, spacing: 0) {
             if faceEdge == .leading { face }
             if showsContent {
@@ -28,12 +47,6 @@ struct PresenceIsland<Content: View, Face: View>: View {
             }
             if faceEdge == .trailing { face }
         }
-        .background {
-            Color.clear
-                .glassEffect(.regular.interactive(), in: Self.glass)
-                .callMorph(.background)
-        }
-        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 12, y: 4)
     }
 
     /// A capsule while it is one row tall. Taller, its corners stay round around the face.
@@ -218,18 +231,15 @@ struct PresenceCalloutContent: View {
     }
 }
 
-/// Where the partner is, then Call and Message, as round buttons inside the avatar's capsule. The
-/// place sits next to the face and says where they are, "Here with you" when that is where this
-/// person is, or when they left. A tap on a place this person is not in goes there, as the pill under
-/// the face does. Otherwise it opens the sheet about what the partner has right now. The buttons are
-/// smaller than the face, so they read as the avatar's own controls rather than things beside it.
+/// The name and activity always open status. The separate place pill still goes straight there.
 struct PresenceActions: View {
     static let buttonSize: CGFloat = 32
-    /// Fits "Spiller Prikker og streker" on one line. A narrower phone wraps it onto a second.
-    static let placeWidthCap: CGFloat = 180
 
     let partnerName: String
-    let status: PresencePillStatus?
+    let status: PresencePillStatus
+    let downward: Bool
+    let showsStatus: Bool
+    let toggleStatus: () -> Void
     /// The end of the capsule the face is at, which the place sits next to.
     let faceEdge: HorizontalEdge
     /// The chat Message opens (`PartnerPresenceModel.messageTarget`). Nil hides Message.
@@ -237,7 +247,6 @@ struct PresenceActions: View {
     let unreadChats: Int
     let call: () -> Void
     let message: (ThreadChatSubject) -> Void
-    let open: (PresenceDestination) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
@@ -262,32 +271,54 @@ struct PresenceActions: View {
         .padding(.horizontal, PaeoniaSpacing.space4)
     }
 
-    /// The avatar's own VoiceOver label already says where the partner is, and its actions go there
-    /// or open the sheet.
-    @ViewBuilder
     private var placeCaption: some View {
-        if let caption {
-            WidthCap(Self.placeWidthCap) {
-                Text(verbatim: caption)
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+        Button(action: toggleStatus) {
+            ViewThatFits {
+                captionRow(showsActivity: true)
+                captionRow(showsActivity: false)
+                disclosure
             }
-            .padding(.horizontal, PaeoniaSpacing.space8)
-            // The touch target stays the size of the capsule's height, like the buttons'.
-            .frame(minHeight: PresenceAvatar.outerSize.height)
+            .frame(maxWidth: .infinity)
+            .frame(height: PresenceAvatar.outerSize.height)
             .contentShape(.rect)
-            .onTapGesture { open(status?.pill.map(PresenceDestination.place) ?? .partnerStatus) }
-            .accessibilityHidden(true)
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(showsStatus ? .presenceStatusHide : .presenceStatusShow))
+        .accessibilityValue(Text(verbatim: caption))
+        .accessibilityIdentifier("presence.status")
     }
 
-    private var caption: String? {
-        guard let status else { return nil }
-        if status.isAway { return status.headline }
-        guard let place = status.presence?.place else { return nil }
-        return status.pill == nil ? String(localized: .presenceStatusWithYou) : String(localized: place.status)
+    private func captionRow(showsActivity: Bool) -> some View {
+        HStack(spacing: PaeoniaSpacing.space8) {
+            if faceEdge == .trailing { disclosure }
+            VStack(alignment: faceEdge == .leading ? .leading : .trailing, spacing: 0) {
+                Text(verbatim: partnerName)
+                    .font(PaeoniaTypography.bodyEmphasis)
+                if showsActivity {
+                    Text(verbatim: caption)
+                        .font(PaeoniaTypography.caption)
+                        .foregroundStyle(.paeoniaTextSecondary)
+                }
+            }
+            .foregroundStyle(.paeoniaTextPrimary)
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: faceEdge == .leading ? .leading : .trailing)
+            if faceEdge == .leading { disclosure }
+        }
+        .padding(.horizontal, PaeoniaSpacing.space8)
+    }
+
+    private var disclosure: some View {
+        Image(systemName: "chevron.down")
+            .font(.caption.weight(.bold))
+            .foregroundStyle(.paeoniaTextSecondary)
+            .rotationEffect(.degrees(downward == showsStatus ? 180 : 0))
+            .accessibilityHidden(true)
+    }
+
+    private var caption: String {
+        guard let place = status.presence?.place else { return status.headline }
+        return String(localized: status.pill == nil ? .presenceStatusWithYou : place.status)
     }
 
     private func messageLabel(_ chat: ThreadChatSubject) -> LocalizedStringResource {
@@ -325,7 +356,7 @@ private struct PresenceActionButton<Icon: View>: View {
                 }
                 // The touch target stays the size of the capsule's height.
                 .frame(
-                    width: PresenceActions.buttonSize + PaeoniaSpacing.space8, height: PresenceAvatar.outerSize.height)
+                    width: PaeoniaSpacing.compactButtonHeight, height: PresenceAvatar.outerSize.height)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)

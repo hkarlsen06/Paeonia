@@ -5,7 +5,8 @@
   /// scenario brings a partner who stays where the scenario puts them.
   nonisolated extension DeveloperScenario {
     static let presence: [DeveloperScenario] = [
-      presenceUsTab, presencePlaying, presenceMessage, presenceTyping, presenceTucked, presenceOverCover,
+      presenceUsTab, presenceBusy, presenceLimited, presencePlaying, presenceMessage, presenceTyping,
+      presenceTucked, presenceOverCover,
       presenceInChat, presenceLetter, presenceUnread, presencePillGame, presencePillDrawing, presencePillRound,
       presencePillTodaysQuestion, presenceAway, presenceLeaves, presenceOpenedJustUs, presenceOpenedGameChat,
       presenceMemoryPhoto, localFlowPresence, localFlowPresenceGameChat,
@@ -15,6 +16,15 @@
       "presence-us-tab", "Presence · Robin is here", "Robin's picture over Us while you both have the app open",
       .presence
     ) { _ in DeveloperPresenceFlow(partner: .at(.tab(.us))) }
+
+    static let presenceBusy = DeveloperScenario(
+      "presence-busy", "Presence · Robin is busy", "Robin has Us open and is busy for two hours", .presence
+    ) { _ in DeveloperPresenceFlow(partner: .at(.tab(.us)), reading: DeveloperPartnerStatusFixture.busy) }
+
+    static let presenceLimited = DeveloperScenario(
+      "presence-limited", "Presence · Only Robin's time",
+      "Robin shares neither battery nor weather. Tap the name to see the time", .presence
+    ) { _ in DeveloperPresenceFlow(partner: .at(.tab(.us)), reading: DeveloperPartnerStatusFixture.none) }
 
     static let presencePlaying = DeveloperScenario(
       "presence-playing", "Presence · Robin plays Mind Meld",
@@ -191,14 +201,22 @@
     private let pushNotice: PaeoniaForegroundNotice?
     private let launchLink: String?
     private let partnerWrites: Bool
+    private let reading: PartnerStatusReading
 
     init(
       partner: PartnerState, later: PartnerState? = nil, mode: PresencePillMode = .avatar(notice: nil),
       notice: PresenceNotice? = nil,
       pushNotice: PaeoniaForegroundNotice? = nil, noticeDuration: Duration = .seconds(3_600),
-      launchLink: String? = nil, partnerWrites: Bool = false
+      launchLink: String? = nil, partnerWrites: Bool = false,
+      reading: PartnerStatusReading = DeveloperPartnerStatusFixture.shared
     ) {
       self.partnerWrites = partnerWrites
+      var reading = reading
+      if case .here = partner {
+        reading.partnerInApp = true
+        reading.partnerLastInAppAt = nil
+      }
+      self.reading = reading
       leftAt = if case let .away(since) = partner { since } else { nil }
       _model = State(
         initialValue: DeveloperPresenceFixture.model(
@@ -211,7 +229,7 @@
     var body: some View {
       DeveloperLocalFlowHost(
         seed: .paired, gameConversation: .mindMeldWrite, launchLink: launchLink, avatarStories: .noStory,
-        presence: model, partnerWritesAfter: partnerWrites ? .seconds(1.5) : nil)
+        presence: model, partnerStatus: reading, partnerWritesAfter: partnerWrites ? .seconds(1.5) : nil)
         .task {
           if let leftAt {
             while !model.isShown, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }

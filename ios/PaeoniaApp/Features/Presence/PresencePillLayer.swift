@@ -11,6 +11,8 @@ struct PresencePillLayer: View {
 
     @Environment(CallStarter.self) private var starter: CallStarter?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(PartnerStatusModel.self) private var partnerStatus: PartnerStatusModel?
+    @State private var showsStatus = false
     @State private var dragOffset = CGSize.zero
     /// What a drag on the tab is doing, while one is under way.
     @State private var tabHold: TabHold?
@@ -63,6 +65,9 @@ struct PresencePillLayer: View {
             .opacity(hasEntered || !reduceMotion ? 1 : 0)
         }
         .coordinateSpace(.named(Self.layerSpace))
+        .onChange(of: model.mode.isExpanded) { _, expanded in
+            if !expanded { showsStatus = false }
+        }
         .animation(motion, value: model.mode)
         .animation(motion, value: model.status)
         .animation(motion, value: model.unreadChats.count)
@@ -116,38 +121,51 @@ struct PresencePillLayer: View {
             if !context.isCancelled { model.coversClosed() }
         }
     }
+}
 
-    // MARK: - The avatar, its notice and its toolbar
+// MARK: - The avatar, its notice and its toolbar
+
+extension PresencePillLayer {
+    /// A fling can pick one side while the face lands near the other. Along the top and bottom,
+    /// expand into the space beside the face, even after the window changes width.
+    private func displaySpot(in placement: CallBubblePlacement) -> CallBubbleSpot {
+        var spot = overlay.spot
+        if spot.x != nil {
+            let center = placement.center(of: spot, bubble: PresenceAvatar.outerSize)
+            spot.edge = center.x < placement.area.midX ? .leading : .trailing
+        }
+        return spot
+    }
 
     /// The avatar's capsule against its edge, with the pill that says where the partner is under it,
     /// or over it near the bottom of the screen. A notice or the buttons widen the capsule toward the
     /// middle of the screen, and the face stays where it is. The pill waits while they show, because
     /// the toolbar says the place too.
     private func pill(_ status: PresencePillStatus, in placement: CallBubblePlacement) -> some View {
-        let spot = overlay.spot
-        let rowY = placement.center(of: spot, bubble: PresenceAvatar.outerSize).y
+        let spot = displaySpot(in: placement)
+        let center = placement.center(of: spot, bubble: PresenceAvatar.outerSize)
         let rowHeight = PresenceAvatar.outerSize.height
-        let downward = placement.growsDownward(fromY: rowY, rowHeight: rowHeight)
+        let downward = placement.growsDownward(fromY: center.y, rowHeight: rowHeight)
         let content = islandContent(status)
+        let room = (downward ? placement.area.maxY - center.y : center.y - placement.area.minY) - rowHeight / 2
+        let width = placement.area.width / 2 + abs(center.x - placement.area.midX) + rowHeight / 2
         let island = PresenceIsland(
-            faceEdge: spot.edge,
-            faceRow: downward ? .top : .bottom,
-            showsContent: content != .none
-        ) {
-            islandContent(content)
+            faceEdge: spot.edge, faceRow: downward ? .top : .bottom,
+            showsContent: content != .none, showsActions: content.showsActions,
+            rowDrag: drag(in: placement, holding: .centered)) {
+            islandContent(content, status: status, edge: spot.edge, downward: downward, room: room)
         } face: {
-            face(status, in: placement)
-                .overlay(alignment: .topTrailing) {
-                    // Message carries the count while the buttons show.
-                    if !model.unreadChats.isEmpty, !content.showsActions {
-                        PresenceUnreadBadge(count: model.unreadChats.count)
-                            .offset(x: PaeoniaSpacing.space4, y: -PaeoniaSpacing.space4)
-                            .transition(.paeoniaPop)
-                    }
-                }
+            face(status, in: placement).modifier(PresenceAvailability(
+                isAway: status.isAway, unreadChats: model.unreadChats.count, showsActions: content.showsActions))
+        } details: {
+            if content.showsActions, showsStatus, let partnerStatus {
+                PresenceStatusPanel(
+                    partnerName: partnerName, status: partnerStatus, presence: status,
+                    downward: downward, room: room, open: { open($0) })
+                    .transition(reduceMotion ? .opacity : AnyTransition(PresenceStatusReveal(downward: downward)))
+            }
         }
-        // A drag that starts beside the face closes the capsule and takes the face under the finger.
-        .gesture(drag(in: placement, holding: .centered))
+        .frame(width: content.showsActions ? min(width, PresenceStatusPanel.width) : nil)
         let placePill = content == .none ? placePill(status) : nil
         return VStack(alignment: spot.edge == .leading ? .leading : .trailing, spacing: 0) {
             if !downward, let placePill { placePill }
@@ -162,6 +180,8 @@ struct PresencePillLayer: View {
         .offset(tuckOffset(in: placement))
         .allowsHitTesting(!isTucked)
         .accessibilityHidden(isTucked)
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape) { model.mode.isExpanded ? model.collapse() : model.clearNotice() }
     }
 
     private var isTucked: Bool {
@@ -210,7 +230,9 @@ struct PresencePillLayer: View {
     }
 
     @ViewBuilder
-    private func islandContent(_ content: IslandContent) -> some View {
+    private func islandContent(
+        _ content: IslandContent, status: PresencePillStatus, edge: HorizontalEdge, downward: Bool, room: CGFloat
+    ) -> some View {
         switch content {
         case .none:
             EmptyView()
@@ -223,12 +245,19 @@ struct PresencePillLayer: View {
             }
         case .actions:
             PresenceActions(
-                partnerName: partnerName, status: model.status, faceEdge: overlay.spot.edge,
+                partnerName: partnerName, status: status, downward: downward, showsStatus: showsStatus,
+                toggleStatus: {
+                    if partnerStatus == nil || room < PaeoniaSpacing.buttonHeight {
+                        open(.partnerStatus)
+                    } else {
+                        withAnimation(reduceMotion ? nil : PaeoniaMotion.callOverlay) { showsStatus.toggle() }
+                    }
+                },
+                faceEdge: edge,
                 messageChat: model.messageTarget, unreadChats: model.unreadChats.count,
-                call: call, message: { open(.place(.chat($0))) },
-                open: { open($0, clearingNotice: true) }
+                call: call, message: { open(.place(.chat($0))) }
             )
-            .accessibilityAction(.escape) { model.mode.isExpanded ? model.collapse() : model.clearNotice() }
+            .task { await partnerStatus?.loadWeatherAttribution() }
         case .place:
             Text(verbatim: model.status?.headline ?? "")
                 .font(PaeoniaTypography.caption.weight(.semibold))
@@ -246,9 +275,6 @@ struct PresencePillLayer: View {
             .gesture(drag(in: placement, holding: .whereTaken))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(status.accessibilityLabel(partnerName: partnerName)))
-            .accessibilityValue(
-                model.unreadChats.isEmpty
-                    ? Text(verbatim: "") : Text(.presenceAvatarUnreadChats(model.unreadChats.count)))
             .accessibilityHint(Text(.presenceAvatarAccessibilityHint))
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { model.toggleToolbar() }
@@ -256,7 +282,8 @@ struct PresencePillLayer: View {
             .accessibilityActions {
                 if let pill {
                     Button(.presenceActionGoToPartner(partnerName)) { open(.place(pill)) }
-                } else if !coversHoldUnsavedWork {
+                }
+                if !coversHoldUnsavedWork {
                     Button(.homePartnerStatusTitle(partnerName)) { open(.partnerStatus) }
                 }
             }

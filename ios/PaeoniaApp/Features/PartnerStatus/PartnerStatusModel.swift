@@ -1,5 +1,7 @@
 import Foundation
 import Observation
+import UIKit
+import WeatherKit
 
 /// The partner's battery, weather and time zone for the Us tab, and this person's own "Share my
 /// battery". `MainTabView` owns one, puts it in the environment, and runs it while the app is in the
@@ -131,6 +133,19 @@ final class PartnerStatusModel {
     private func forgetPartnerPresence() {
         reading?.partnerInApp = false
         reading?.partnerLastInAppAt = nil
+    }
+
+    /// The mark and sources link show together. Keep both ready between taps on the avatar.
+    private(set) var weatherCredit: (source: WeatherAttribution, mark: UIImage)?
+
+    func loadWeatherAttribution() async {
+        guard weatherCredit == nil, reading?.weather != nil,
+              let source = try? await WeatherService.shared.attribution,
+              let (data, response) = try? await URLSession.paeonia.data(from: source.combinedMarkDarkURL),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let mark = UIImage(data: data)
+        else { return }
+        weatherCredit = (source, mark)
     }
 
     /// Asks the server to bring the partner's battery and weather up to date when they are old. The

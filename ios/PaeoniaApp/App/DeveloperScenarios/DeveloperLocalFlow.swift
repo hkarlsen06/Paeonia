@@ -30,6 +30,7 @@
          callPartner: DeveloperCallPartner? = nil, launchLink: String? = nil,
          avatarStories: StoryRingState? = nil, mapTiles: DeveloperHomeMapTiles = .live,
          mail: DeveloperMailSeed = .none, presence: PartnerPresenceModel? = nil,
+         partnerStatus: PartnerStatusReading = DeveloperPartnerStatusFixture.shared,
          partnerWritesAfter: Duration? = nil, partnerMovesAfter: Duration? = nil,
          partnerAnswersAfter: Duration? = nil, topics: TopicsViewModel? = nil) {
       self.partnerWritesAfter = partnerWritesAfter
@@ -45,7 +46,8 @@
         initialValue: DeveloperLocalFlowEnvironment(
           seed: seed, homeLaunch: homeLaunch, gameConversation: gameConversation,
           finishedGameRuns: finishedGameRuns, coupleCalls: coupleCalls, callPartner: callPartner,
-          avatarStories: avatarStories, mapTiles: mapTiles, mail: mail, presence: presence, topics: topics))
+          avatarStories: avatarStories, mapTiles: mapTiles, mail: mail, presence: presence,
+          partnerStatus: partnerStatus, topics: topics))
     }
 
     var body: some View {
@@ -172,7 +174,7 @@
          finishedGameRuns: Bool, coupleCalls: DeveloperCallFixture.CoupleChatKind?, callPartner: DeveloperCallPartner?,
          avatarStories: StoryRingState?,
          mapTiles: DeveloperHomeMapTiles, mail: DeveloperMailSeed, presence: PartnerPresenceModel?,
-         topics: TopicsViewModel?) {
+         partnerStatus: PartnerStatusReading, topics: TopicsViewModel?) {
       self.homeLaunch = homeLaunch
       homeDrawing = homeLaunch?.drawing == nil ? nil : DeveloperHomeDrawing()
       let store = DeveloperLocalFlowStore(seed: seed, avatarScenario: avatarStories != nil)
@@ -354,7 +356,7 @@
         storiesViewModel: avatar?.viewModel,
         mailViewModel: DeveloperMailFixture.viewModel(mail, cache: homeLaunch?.mail == nil ? nil : arrivals.mail),
         recapViewModel: seed == .paired ? DeveloperRecapFixture.model(recaps: [DeveloperRecapFixture.localFlow]) : nil,
-        homeMapTiles: mapTiles.makeStatus(), partnerStatusModel: DeveloperPartnerStatusFixture.sharedModel,
+        homeMapTiles: mapTiles.makeStatus(), partnerStatusModel: DeveloperPartnerStatusFixture.model(partnerStatus),
         settingsPrivacyService: nil,
         settingsPrivacyOperationProvider: operationProvider,
         widgetDrawingViewModel: widgetDrawingViewModel,

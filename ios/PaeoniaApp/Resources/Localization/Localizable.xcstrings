@@ -43679,6 +43679,24 @@
         }
       }
     },
+    "presence.status.hide" : {
+      "comment" : "VoiceOver button that folds the status panel back into the avatar toolbar.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide status"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjul status"
+          }
+        }
+      }
+    },
     "presence.status.inTab" : {
       "comment" : "Where the partner is in the app, read by VoiceOver on their floating picture. %@ is the name of a tab, such as Games or Memories.",
       "extractionState" : "manual",
@@ -43873,6 +43891,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Svarer på et tema"
+          }
+        }
+      }
+    },
+    "presence.status.show" : {
+      "comment" : "VoiceOver button that opens the panel on the partner's floating avatar.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show status"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis status"
           }
         }
       }

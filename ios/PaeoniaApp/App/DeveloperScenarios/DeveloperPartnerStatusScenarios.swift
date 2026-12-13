@@ -58,9 +58,6 @@
     }
 
     @MainActor
-    static var sharedModel: PartnerStatusModel { model(shared) }
-
-    @MainActor
     static func model(for scenario: DeveloperScenario) -> PartnerStatusModel {
       switch scenario {
       case .homePartnerStatusNone: model(none)
