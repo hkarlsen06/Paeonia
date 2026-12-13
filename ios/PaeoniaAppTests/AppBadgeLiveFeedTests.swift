@@ -28,9 +28,9 @@ struct AppBadgeLiveFeedTests {
         }
         defer { task.cancel() }
 
-        #expect(await waitUntil { transport.subscriptionCount == 1 })
+        try #require(await waitUntil { transport.subscriptionCount == 1 })
         try transport.send(Badges(nextChangeInMs: 50))
-        #expect(await waitUntil { transport.subscriptionCount == 2 })
+        try #require(await waitUntil { transport.subscriptionCount == 2 })
         #expect(transport.args.value[0]["p_refresh_key"] != transport.args.value[1]["p_refresh_key"])
 
         // A newer value replaces the wait, here with none.

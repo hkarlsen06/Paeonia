@@ -292,6 +292,7 @@ struct HeartsViewModelTests {
         rig.viewModel.setScreenReady(true)
         let played = await waitUntil { rig.viewModel.incomingBurst != nil }
         #expect(played)
+        #expect(await waitUntil { rig.syncCount.sends == 1 })
 
         await rig.cache.save(HeartsFixture.server(total: 17, seen: 0), ownerUserID: HeartsFixture.me)
         // The first mark told the server 14, so the 3 new hearts are still unseen.
@@ -302,6 +303,7 @@ struct HeartsViewModelTests {
         rig.lineGate.release()
         let second = await waitUntil { rig.viewModel.incomingBurst?.count == 3 }
         #expect(second)
+        #expect(await waitUntil { rig.syncCount.sends == 2 })
         #expect(try await seenTotals(in: rig) == [14, 17])
     }
 }

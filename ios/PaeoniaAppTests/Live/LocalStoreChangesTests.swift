@@ -104,9 +104,10 @@ struct LocalStoreChangesTests {
         let owner = UUID()
         let stream = LocalStoreChanges.changes(in: .memories)
 
-        var iterator = stream.filter { $0.ownerUserID == owner }.makeAsyncIterator()
-        try await repository.saveRemote([], ownerUserID: owner, mergePolicy: .preserveLocalChanges)
-        #expect(await iterator.next()?.domain == .memories)
+        let row = MemoryDataLayerTests().remoteRow(
+            ownerUserID: owner, memoryID: UUID(), coupleID: UUID(), title: "First visit", syncUpdatedAt: .now)
+        try await repository.saveRemote([row], ownerUserID: owner, mergePolicy: .preserveLocalChanges)
+        #expect(await next(stream, owner: owner)?.domain == .memories)
     }
 
     @Test func locationWritesPostTheirOwnDomains() async throws {
