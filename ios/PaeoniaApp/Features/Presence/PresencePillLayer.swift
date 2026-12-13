@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 
 /// Places the partner's avatar at the call bubble's spot (`CallBubblePlacement`), or as a tab at its
-/// edge while it is tucked away. A notice or the Call, Message and Join buttons widen the avatar's
-/// capsule toward the middle of the screen (`PresenceIsland`). A drag moves it along any edge of the
+/// edge while it is tucked away. A notice widens the capsule. A tap opens the partner's status
+/// and actions around the face (`PresenceIsland`). A drag moves it along any edge of the
 /// screen, as it moves the call's windows. While a sheet or cover is over the app the avatar waits as
 /// the tab at its side (`PresencePill`).
 struct PresencePillLayer: View {
@@ -12,7 +12,6 @@ struct PresencePillLayer: View {
     @Environment(CallStarter.self) private var starter: CallStarter?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PartnerStatusModel.self) private var partnerStatus: PartnerStatusModel?
-    @State private var showsStatus = false
     @State private var dragOffset = CGSize.zero
     /// What a drag on the tab is doing, while one is under way.
     @State private var tabHold: TabHold?
@@ -65,11 +64,8 @@ struct PresencePillLayer: View {
             .opacity(hasEntered || !reduceMotion ? 1 : 0)
         }
         .coordinateSpace(.named(Self.layerSpace))
-        .onChange(of: model.mode.isExpanded) { _, expanded in
-            if !expanded { showsStatus = false }
-        }
-        .animation(motion, value: model.mode)
-        .animation(motion, value: model.status)
+        .animation(reduceMotion ? nil : motion, value: model.mode)
+        .animation(reduceMotion ? nil : motion, value: model.status)
         .animation(motion, value: model.unreadChats.count)
         // A chat's composer comes on screen, or the keyboard lifts it, and the avatar moves above it.
         .animation(motion, value: overlay.controlsTop)
@@ -147,25 +143,26 @@ extension PresencePillLayer {
         let rowHeight = PresenceAvatar.outerSize.height
         let downward = placement.growsDownward(fromY: center.y, rowHeight: rowHeight)
         let content = islandContent(status)
+        let expanded = model.mode.isExpanded
         let room = (downward ? placement.area.maxY - center.y : center.y - placement.area.minY) - rowHeight / 2
         let width = placement.area.width / 2 + abs(center.x - placement.area.midX) + rowHeight / 2
         let island = PresenceIsland(
-            faceEdge: spot.edge, faceRow: downward ? .top : .bottom,
-            showsContent: content != .none, showsActions: content.showsActions,
+            faceEdge: spot.edge, faceRow: downward ? .top : .bottom, showsContent: content != .none, expanded: expanded,
             rowDrag: drag(in: placement, holding: .centered)) {
-            islandContent(content, status: status, edge: spot.edge, downward: downward, room: room)
+            islandContent(content, status: status, edge: spot.edge, width: width - rowHeight)
         } face: {
-            face(status, in: placement).modifier(PresenceAvailability(
+            face(status, in: placement, room: room).modifier(PresenceAvailability(
                 isAway: status.isAway, unreadChats: model.unreadChats.count, showsActions: content.showsActions))
         } details: {
-            if content.showsActions, showsStatus, let partnerStatus {
+            if expanded, let partnerStatus {
                 PresenceStatusPanel(
                     partnerName: partnerName, status: partnerStatus, presence: status,
-                    downward: downward, room: room, open: { open($0) })
-                    .transition(reduceMotion ? .opacity : AnyTransition(PresenceStatusReveal(downward: downward)))
+                    downward: downward, room: room, open: content.showsActions ? { open($0) } : nil)
+                    .transition(reduceMotion ? .opacity : AnyTransition(
+                        PresenceStatusReveal(faceEdge: spot.edge, downward: downward)))
             }
         }
-        .frame(width: content.showsActions ? min(width, PresenceStatusPanel.width) : nil)
+        .frame(width: expanded ? min(width, PresenceStatusPanel.width) : nil)
         let placePill = content == .none ? placePill(status) : nil
         return VStack(alignment: spot.edge == .leading ? .leading : .trailing, spacing: 0) {
             if !downward, let placePill { placePill }
@@ -231,33 +228,26 @@ extension PresencePillLayer {
 
     @ViewBuilder
     private func islandContent(
-        _ content: IslandContent, status: PresencePillStatus, edge: HorizontalEdge, downward: Bool, room: CGFloat
+        _ content: IslandContent, status: PresencePillStatus, edge: HorizontalEdge, width: CGFloat
     ) -> some View {
         switch content {
         case .none:
             EmptyView()
         case let .callout(callout):
-            PresenceCalloutContent(
-                callout: callout, partnerName: partnerName,
-                canOpen: !coversHoldUnsavedWork && callout.destination != nil
-            ) {
-                if let destination = callout.destination { open(destination, clearingNotice: true) }
+            WidthCap(width) {
+                PresenceCalloutContent(
+                    callout: callout, partnerName: partnerName,
+                    canOpen: !coversHoldUnsavedWork && callout.destination != nil, besideAvatar: true
+                ) {
+                    if let destination = callout.destination { open(destination, clearingNotice: true) }
+                }
             }
         case .actions:
             PresenceActions(
-                partnerName: partnerName, status: status, downward: downward, showsStatus: showsStatus,
-                toggleStatus: {
-                    if partnerStatus == nil || room < PaeoniaSpacing.buttonHeight {
-                        open(.partnerStatus)
-                    } else {
-                        withAnimation(reduceMotion ? nil : PaeoniaMotion.callOverlay) { showsStatus.toggle() }
-                    }
-                },
-                faceEdge: edge,
+                partnerName: partnerName, status: status, faceEdge: edge,
                 messageChat: model.messageTarget, unreadChats: model.unreadChats.count,
                 call: call, message: { open(.place(.chat($0))) }
             )
-            .task { await partnerStatus?.loadWeatherAttribution() }
         case .place:
             Text(verbatim: model.status?.headline ?? "")
                 .font(PaeoniaTypography.caption.weight(.semibold))
@@ -267,17 +257,33 @@ extension PresencePillLayer {
         }
     }
 
-    private func face(_ status: PresencePillStatus, in placement: CallBubblePlacement) -> some View {
+    private func toggleCard(room: CGFloat) {
+        guard !model.mode.isExpanded, room < PaeoniaSpacing.buttonHeight + PaeoniaSpacing.space16 else {
+            model.toggleToolbar()
+            return
+        }
+        // With no room above the keyboard, keep an unsaved editor underneath the status sheet.
+        if coversHoldUnsavedWork, let partnerStatus, let editor = Array(PaeoniaAppWindow.presentedControllers).last {
+            let sheet = PartnerStatusSheet(status: partnerStatus, partnerName: partnerName, locationCapturedAt: nil)
+            let controller = UIHostingController(rootView: sheet)
+            controller.overrideUserInterfaceStyle = .dark
+            editor.present(controller, animated: true)
+        } else {
+            open(.partnerStatus)
+        }
+    }
+
+    private func face(_ status: PresencePillStatus, in placement: CallBubblePlacement, room: CGFloat) -> some View {
         let pill = coversHoldUnsavedWork ? nil : status.pill
         return PresenceAvatar(participants: overlay.participants, isAway: status.isAway)
             .contentShape(Circle())
-            .onTapGesture { model.toggleToolbar() }
+            .onTapGesture { toggleCard(room: room) }
             .gesture(drag(in: placement, holding: .whereTaken))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(status.accessibilityLabel(partnerName: partnerName)))
-            .accessibilityHint(Text(.presenceAvatarAccessibilityHint))
+            .accessibilityHint(Text(model.mode.isExpanded ? .presenceStatusHide : .presenceAvatarAccessibilityHint))
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { model.toggleToolbar() }
+            .accessibilityAction { toggleCard(room: room) }
             .accessibilityAction(named: Text(.presenceActionTuck)) { model.tuck(overlay.spot.edge) }
             .accessibilityActions {
                 if let pill {

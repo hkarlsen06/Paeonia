@@ -3,15 +3,14 @@ import SwiftUI
 /// The partner's avatar as one glass capsule, the way the Dynamic Island holds a notification. On its
 /// own the capsule is as wide as the face, so it is a circle. A notice or the buttons stretch that
 /// same glass toward the middle of the screen, and the face stays where it was at the `faceEdge` end.
-/// A notice that wraps makes the glass taller than the face, toward the middle of the screen, and the
-/// face stays in its row at the `faceRow` end.
+/// Only the status card grows vertically, with the face in the row at the `faceRow` end.
 /// The glass is the ring pill's background (`CallMorphPart.background`), so a call grows out of it.
 struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture>: View {
     let faceEdge: HorizontalEdge
     /// `.bottom` when the glass grows up from the face's row, and `.top` when it grows down.
     let faceRow: VerticalAlignment
     let showsContent: Bool
-    let showsActions: Bool
+    let expanded: Bool
     let rowDrag: RowDrag
     @ViewBuilder let content: Content
     @ViewBuilder let face: Face
@@ -27,7 +26,7 @@ struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture
             if faceRow == .top { details }
         }
         .background {
-            let tint = showsActions ? Color.paeoniaBackgroundSecondary.paeoniaShade(.medium) : nil
+            let tint = expanded ? Color.paeoniaBackgroundSecondary.paeoniaShade(.medium) : nil
             Color.clear
                 .glassEffect(.regular.tint(tint).interactive(), in: Self.glass)
                 .callMorph(.background)
@@ -39,10 +38,8 @@ struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture
         HStack(alignment: faceRow, spacing: 0) {
             if faceEdge == .leading { face }
             if showsContent {
-                // Content shorter than the face sits on the face's middle. Only taller content
-                // follows `faceRow`.
                 content
-                    .frame(minHeight: PresenceAvatar.outerSize.height)
+                    .frame(height: PresenceAvatar.outerSize.height)
                     .transition(reduceMotion ? .opacity : contentTransition)
             }
             if faceEdge == .trailing { face }
@@ -150,9 +147,8 @@ struct PresenceUnreadBadge: View {
     }
 }
 
-/// What the partner just did, or the chat they type in, inside the avatar's capsule: a line that
-/// says what or where, and one with the message or what a tap does. Each wraps instead of cutting
-/// the words off. A tap opens the chat, the game or the screen it is about, unless `canOpen` is false.
+/// Beside the avatar a notice stays one row tall. On a call it has room for more lines.
+/// VoiceOver always reads the full notice.
 struct PresenceCalloutContent: View {
     /// Keeps a notice to a readable width on an iPad. A phone has less room than this beside the face.
     static let textWidthCap: CGFloat = 360
@@ -160,15 +156,10 @@ struct PresenceCalloutContent: View {
     let callout: PresenceCallout
     let partnerName: String
     let canOpen: Bool
+    var besideAvatar = false
     let open: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    /// Two lines each, which fits every notification's words. A chat message can be longer, and the
-    /// chat shows the rest. Large accessibility text gets more lines, because fewer words fit in one.
-    private var lineLimit: Int {
-        dynamicTypeSize.isAccessibilitySize ? 6 : 2
-    }
 
     var body: some View {
         Button(action: open) {
@@ -177,18 +168,20 @@ struct PresenceCalloutContent: View {
                 // As wide as the words, up to the room beside the face or the cap. A frame with a
                 // largest width would always take all of it and stretch the capsule.
                 WidthCap(PresenceCalloutContent.textWidthCap) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(verbatim: callout.title)
-                            .font(PaeoniaTypography.caption.weight(.semibold))
-                            .foregroundStyle(.paeoniaTextSecondary)
-                        if let detail = callout.detail(partnerName: partnerName) {
-                            Text(verbatim: detail)
+                    if besideAvatar {
+                        ViewThatFits(in: .vertical) {
+                            preview
+                            Text(verbatim: callout.detail(partnerName: partnerName) ?? callout.title)
                                 .font(PaeoniaTypography.body)
+                                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                                 .foregroundStyle(.paeoniaTextPrimary)
                         }
+                        .lineLimit(1)
+                    } else {
+                        preview
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 6 : 2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .lineLimit(lineLimit)
-                    .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(.horizontal, PaeoniaSpacing.space12)
@@ -202,6 +195,19 @@ struct PresenceCalloutContent: View {
         .accessibilityHint(canOpen ? Text(hint) : Text(verbatim: ""))
         .accessibilityAddTraits(canOpen ? .isButton : [])
         .accessibilityIdentifier("presence.notice")
+    }
+
+    private var preview: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(verbatim: callout.title)
+                .font(PaeoniaTypography.caption.weight(.semibold))
+                .foregroundStyle(.paeoniaTextSecondary)
+            if let detail = callout.detail(partnerName: partnerName) {
+                Text(verbatim: detail)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextPrimary)
+            }
+        }
     }
 
     private var hint: LocalizedStringResource {
@@ -231,15 +237,12 @@ struct PresenceCalloutContent: View {
     }
 }
 
-/// The name and activity always open status. The separate place pill still goes straight there.
+/// Call and Message stay beside the face, within reach from either end of the card.
 struct PresenceActions: View {
     static let buttonSize: CGFloat = 32
 
     let partnerName: String
     let status: PresencePillStatus
-    let downward: Bool
-    let showsStatus: Bool
-    let toggleStatus: () -> Void
     /// The end of the capsule the face is at, which the place sits next to.
     let faceEdge: HorizontalEdge
     /// The chat Message opens (`PartnerPresenceModel.messageTarget`). Nil hides Message.
@@ -272,48 +275,24 @@ struct PresenceActions: View {
     }
 
     private var placeCaption: some View {
-        Button(action: toggleStatus) {
-            ViewThatFits {
-                captionRow(showsActivity: true)
-                captionRow(showsActivity: false)
-                disclosure
-            }
-            .frame(maxWidth: .infinity)
-            .frame(height: PresenceAvatar.outerSize.height)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(showsStatus ? .presenceStatusHide : .presenceStatusShow))
-        .accessibilityValue(Text(verbatim: caption))
-        .accessibilityIdentifier("presence.status")
-    }
-
-    private func captionRow(showsActivity: Bool) -> some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            if faceEdge == .trailing { disclosure }
-            VStack(alignment: faceEdge == .leading ? .leading : .trailing, spacing: 0) {
+        let alignment: HorizontalAlignment = faceEdge == .leading ? .leading : .trailing
+        return ViewThatFits(in: .vertical) {
+            VStack(alignment: alignment, spacing: 0) {
                 Text(verbatim: partnerName)
                     .font(PaeoniaTypography.bodyEmphasis)
-                if showsActivity {
-                    Text(verbatim: caption)
-                        .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                }
+                Text(verbatim: caption)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
             }
-            .foregroundStyle(.paeoniaTextPrimary)
-            .lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: faceEdge == .leading ? .leading : .trailing)
-            if faceEdge == .leading { disclosure }
+            Text(verbatim: partnerName)
+                .font(PaeoniaTypography.bodyEmphasis)
         }
+        .lineLimit(1)
+        .foregroundStyle(.paeoniaTextPrimary)
+        .frame(maxWidth: .infinity, alignment: faceEdge == .leading ? .leading : .trailing)
+        .frame(height: PresenceAvatar.outerSize.height)
         .padding(.horizontal, PaeoniaSpacing.space8)
-    }
-
-    private var disclosure: some View {
-        Image(systemName: "chevron.down")
-            .font(.caption.weight(.bold))
-            .foregroundStyle(.paeoniaTextSecondary)
-            .rotationEffect(.degrees(downward == showsStatus ? 180 : 0))
-            .accessibilityHidden(true)
+        .accessibilityHidden(true)
     }
 
     private var caption: String {
@@ -437,7 +416,7 @@ struct PresenceTab: View {
 }
 
 /// Lays its content out no wider than `width`, and as narrow as the content wants below it.
-private struct WidthCap: Layout {
+struct WidthCap: Layout {
     let width: CGFloat
 
     init(_ width: CGFloat) {

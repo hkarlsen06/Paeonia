@@ -77,6 +77,7 @@ struct PartnerStatusReadings: View {
     let now: Date
     var locationCapturedAt: Date?
     var currentOnly = false
+    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 28
 
     var body: some View {
         Group {
@@ -114,9 +115,9 @@ struct PartnerStatusReadings: View {
             VStack(alignment: .leading, spacing: 0) {
                 if let credit = status.weatherCredit {
                     ViewThatFits(in: .horizontal) {
-                        HStack(spacing: PaeoniaSpacing.space12) {
+                        HStack(spacing: 0) {
                             currentWeather(temperature: temperature, symbol: symbol, condition: condition, now: now)
-                            Spacer(minLength: 0)
+                            Spacer(minLength: PaeoniaSpacing.space8)
                             attribution(credit, alignment: .trailing)
                         }
                         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
@@ -153,7 +154,11 @@ struct PartnerStatusReadings: View {
     /// A multicolor symbol keeps its own colors, such as a battery's. Another takes the accent, as
     /// the clock does.
     private func row(title: Text, detail: Text?, symbol: String, isMulticolor: Bool = true) -> some View {
-        Label {
+        HStack(spacing: currentOnly ? PaeoniaSpacing.space8 : PaeoniaSpacing.space12) {
+            Image(systemName: symbol)
+                .symbolRenderingMode(isMulticolor ? .multicolor : .monochrome)
+                .frame(width: iconWidth)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                 title
                     .font(PaeoniaTypography.body)
@@ -164,9 +169,6 @@ struct PartnerStatusReadings: View {
                         .foregroundStyle(.paeoniaTextSecondary)
                 }
             }
-        } icon: {
-            Image(systemName: symbol)
-                .symbolRenderingMode(isMulticolor ? .multicolor : .monochrome)
         }
         .accessibilityElement(children: .combine)
     }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The toolbar and its open panel have the same width, so the face stays put as the glass grows.
+/// The readings open above or below the avatar, on the side with more room.
 struct PresenceStatusPanel: View {
     static let width: CGFloat = 300
 
@@ -9,7 +9,8 @@ struct PresenceStatusPanel: View {
     let presence: PresencePillStatus
     let downward: Bool
     let room: CGFloat
-    let open: (PresenceDestination) -> Void
+    /// A sheet with unsaved work may stay open under the card. Hide actions that would close it.
+    let open: ((PresenceDestination) -> Void)?
 
     var body: some View {
         TimelineView(.everyMinute) { context in
@@ -45,7 +46,7 @@ struct PresenceStatusPanel: View {
             }
             PartnerStatusReadings(
                 status: status, partnerName: partnerName, summary: summary, now: now, currentOnly: true)
-            if let place = presence.pill { join(place) }
+            if let place = presence.pill, let open { join(place, open: open) }
             if !downward { Divider() }
         }
         .foregroundStyle(.paeoniaTextPrimary)
@@ -69,19 +70,21 @@ struct PresenceStatusPanel: View {
                     .font(PaeoniaTypography.sectionTitle)
             }
             Spacer(minLength: 0)
-            Button { open(.partnerStatus) } label: {
-                Image(systemName: "info.circle")
-                    .font(.title3)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .paeoniaTapTarget()
+            if let open {
+                Button { open(.partnerStatus) } label: {
+                    Image(systemName: "info.circle")
+                        .font(.title3)
+                        .foregroundStyle(.paeoniaTextPrimary)
+                        .paeoniaTapTarget()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(.homePartnerStatusTitle(partnerName)))
+                .accessibilityIdentifier("presence.status.details")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(.homePartnerStatusTitle(partnerName)))
-            .accessibilityIdentifier("presence.status.details")
         }
     }
 
-    private func join(_ place: AppPlace) -> some View {
+    private func join(_ place: AppPlace, open: @escaping (PresenceDestination) -> Void) -> some View {
         Button { open(.place(place)) } label: {
             HStack(spacing: PaeoniaSpacing.space8) {
                 PresencePlaceIcon(place: place, side: 28)
@@ -103,8 +106,9 @@ struct PresenceStatusPanel: View {
     }
 }
 
-/// Uncover the readings from the toolbar as the glass reaches them.
+/// Uncover the readings from the face as the glass grows in both directions.
 struct PresenceStatusReveal: Transition {
+    let faceEdge: HorizontalEdge
     let downward: Bool
 
     func body(content: Content, phase: TransitionPhase) -> some View {
@@ -112,7 +116,9 @@ struct PresenceStatusReveal: Transition {
             .opacity(phase.isIdentity ? 1 : 0)
             .mask {
                 Rectangle()
-                    .scaleEffect(x: 1, y: phase.isIdentity ? 1 : 0, anchor: downward ? .top : .bottom)
+                    .scaleEffect(
+                        phase.isIdentity ? 1 : 0,
+                        anchor: UnitPoint(x: faceEdge == .leading ? 0 : 1, y: downward ? 0 : 1))
             }
     }
 }

@@ -43122,19 +43122,19 @@
       }
     },
     "presence.avatar.accessibilityHint" : {
-      "comment" : "VoiceOver hint of the partner's floating picture. Tapping it shows buttons to call, write and join a game.",
+      "comment" : "VoiceOver hint on the floating picture when the status card is closed.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shows ways to reach them."
+            "value" : "Shows your partner’s status."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Viser hvordan du kan nå partneren din."
+            "value" : "Viser statusen til partneren din."
           }
         }
       }
@@ -43680,19 +43680,19 @@
       }
     },
     "presence.status.hide" : {
-      "comment" : "VoiceOver button that folds the status panel back into the avatar toolbar.",
+      "comment" : "VoiceOver hint on the floating picture when the status card is open.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hide status"
+            "value" : "Hides your partner’s status."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skjul status"
+            "value" : "Skjuler statusen til partneren din."
           }
         }
       }
@@ -43891,24 +43891,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Svarer på et tema"
-          }
-        }
-      }
-    },
-    "presence.status.show" : {
-      "comment" : "VoiceOver button that opens the panel on the partner's floating avatar.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Show status"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vis status"
           }
         }
       }

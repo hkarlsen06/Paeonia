@@ -26,8 +26,8 @@ final class PartnerStatusModel {
     private var coupleID: UUID?
     private let sendBattery: @MainActor (_ force: Bool) -> Void
     private let followBatteryClosely: @MainActor (Bool) -> Void
-    private let saveWeatherMark: @MainActor () -> Void
-    private var hasSavedWeatherMark = false
+    private let saveWeatherMark: Bool
+    @ObservationIgnored private var weatherCreditTask: Task<Void, Never>?
     private var lastFreshStatusRequest: Date?
     private let outbox: TalkStatusOutbox
     private let accountID: @MainActor () -> String?
@@ -41,7 +41,7 @@ final class PartnerStatusModel {
     /// goes to the background, so the partner sees the level the phone had as it closed. Saving
     /// "Share my battery" on calls it with `force`, so the partner sees the level at once.
     /// `followBatteryClosely` tells the reporter whether the partner is in the app with this person.
-    /// `saveWeatherMark` runs once the partner's weather shows, because the widgets then need Apple's mark.
+    /// Developer scenarios leave the widgets' copy of the Weather mark alone.
     init(
         gateway: any MemberStatusGateway,
         sendBattery: @escaping @MainActor (_ force: Bool) -> Void = { force in
@@ -50,9 +50,7 @@ final class PartnerStatusModel {
         followBatteryClosely: @escaping @MainActor (Bool) -> Void = { closely in
             MemberStatusReporter.shared.follow(closely: closely, because: .partnerInApp)
         },
-        saveWeatherMark: @escaping @MainActor () -> Void = {
-            Task { await WeatherMarkStore.refreshIfNeeded() }
-        },
+        saveWeatherMark: Bool = true,
         outbox: TalkStatusOutbox = .appGroup,
         accountID: @escaping @MainActor () -> String? = { PaeoniaClerk.currentAccountID() }
     ) {
@@ -93,10 +91,7 @@ final class PartnerStatusModel {
             guard !Task.isCancelled else { return }
             if let next {
                 reading = next
-                if next.weather != nil, !hasSavedWeatherMark {
-                    hasSavedWeatherMark = true
-                    saveWeatherMark()
-                }
+                if case .current = LockScreenWeather(next.weather, now: .now) { prepareWeatherCredit() }
                 confirmedSharesBattery = next.sharesBattery
                 if !isSavingSharesBattery { sharesBattery = next.sharesBattery }
             } else {
@@ -138,14 +133,23 @@ final class PartnerStatusModel {
     /// The mark and sources link show together. Keep both ready between taps on the avatar.
     private(set) var weatherCredit: (source: WeatherAttribution, mark: UIImage)?
 
+    private func prepareWeatherCredit() {
+        guard weatherCredit == nil, weatherCreditTask == nil else { return }
+        weatherCreditTask = Task {
+            defer { weatherCreditTask = nil }
+            guard let source = try? await WeatherService.shared.attribution,
+                  let mark = await WeatherMarkStore.mark(for: source, saveForWidgets: saveWeatherMark)
+            else { return }
+            weatherCredit = (source, mark)
+        }
+    }
+
+    /// A visible row can try once more if the first request was still running when it appeared.
     func loadWeatherAttribution() async {
-        guard weatherCredit == nil, reading?.weather != nil,
-              let source = try? await WeatherService.shared.attribution,
-              let (data, response) = try? await URLSession.paeonia.data(from: source.combinedMarkDarkURL),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let mark = UIImage(data: data)
-        else { return }
-        weatherCredit = (source, mark)
+        await weatherCreditTask?.value
+        guard !Task.isCancelled, reading?.weather != nil else { return }
+        prepareWeatherCredit()
+        await weatherCreditTask?.value
     }
 
     /// Asks the server to bring the partner's battery and weather up to date when they are old. The
