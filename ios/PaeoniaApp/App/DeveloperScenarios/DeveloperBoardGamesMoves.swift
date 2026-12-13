@@ -1,9 +1,7 @@
 #if DEBUG
   import Foundation
 
-  /// The games behind the board game scenarios, as move lists. Player one moves
-  /// first. Every list is legal under the real rules, and
-  /// `BoardGameScenarioFixturesTests` replays all of them.
+  /// Move lists for the board game previews. Player one moves first.
   nonisolated enum DeveloperBoardGamesMoves {
     // MARK: Connect Four
 
@@ -70,20 +68,19 @@
     /// The die player one has rolled and kept in that position.
     static let ludoChoiceDie = 3
 
-    /// One whole game of 62 moves that player one wins. Moves 1 to 12 are missed 6s,
+    /// One whole game of 61 moves that player one wins. Moves 1 to 12 are missed 6s,
     /// three for each player in turn.
     /// - Move 19: player two brings a pawn out with a 6.
     /// - Move 39: player one's 6 takes the first pawn from progress 44 to 50, square
     ///   49, where player two's pawn stood on progress 24. It is sent home, and
     ///   player one rolls again.
-    /// - Move 56: a 6 with pawns on 54 and 52 can't move either one, so it passes and
-    ///   player one rolls again.
-    /// - Move 61: a 3 takes the first pawn from 54 to home. Move 62 is a 1 that takes
+    /// - Move 56: a 4 takes the second pawn from 52 to 56.
+    /// - Move 60: a 3 takes the first pawn from 54 to home. Move 61 is a 1 that takes
     ///   the second pawn from 56 to home and wins.
     static let ludoGame = [
       2, 8, 14, 8, 8, 14, 11, 8, 14, 11, 8, 14, 15, 6, 11, 8, 14, 9, 16, 4, 16, 0, 10, 9,
       10, 15, 16, 9, 13, 13, 7, 15, 15, 16, 12, 10, 9, 1, 15, 9, 5, 8, 14, 16, 16, 13, 14, 8,
-      14, 16, 13, 11, 8, 14, 16, 17, 10, 11, 8, 14, 6, 1,
+      14, 16, 13, 11, 8, 14, 16, 10, 11, 8, 14, 6, 1,
     ]
 
     /// Player two is to move, after player one's 5 on the first pawn (move 35).

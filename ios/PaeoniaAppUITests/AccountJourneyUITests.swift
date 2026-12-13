@@ -9,13 +9,17 @@ final class AccountJourneyUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// Sign-in for someone returning, with a way back to the welcome screen.
     @MainActor
-    func testLoggingOutReturnsToSignIn() throws {
+    func testLoggingOutReturnsToWelcomeWithSignInAvailable() throws {
         let app = openProfileInPairedApp()
 
         confirm(app, row: "settings.account.logout", button: "settings.account.logout.confirm")
 
+        XCTAssertTrue(app.buttons["welcome.start"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
+        let returning = app.buttons["welcome.returning"]
+        XCTAssertTrue(returning.isHittable)
+        returning.tap()
         XCTAssertTrue(app.buttons["auth.signIn.apple"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["welcome.signIn.title"].label, "Welcome back")
         app.buttons["welcome.signIn.back"].tap()
