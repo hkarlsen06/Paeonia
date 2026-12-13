@@ -35,8 +35,7 @@ struct ExquisiteCorpseHistoryDetailHost: View {
             ExquisiteCorpseHistoryDetailScreen(viewModel: viewModel)
         case .loading:
             placeholder {
-                ProgressView()
-                    .tint(.paeoniaAccentPrimary)
+                GameLoadingIndicator()
                     .controlSize(.large)
             }
             .task { await loadFigure() }
@@ -62,8 +61,7 @@ struct ExquisiteCorpseHistoryDetailHost: View {
     }
 
     private func placeholder(@ViewBuilder content: () -> some View) -> some View {
-        content()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        PaeoniaScreenScroll { content() }
             .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.paeoniaBackgroundSecondary, for: .navigationBar)
@@ -111,8 +109,15 @@ struct ExquisiteCorpseHistoryDetailScreen: View {
         GeometryReader { proxy in
             ScrollView {
                 VStack(spacing: PaeoniaSpacing.space16) {
-                    figure(side: side(in: proxy))
-                    replayRow
+                    if viewModel.drawingState == .failed {
+                        // Retry uses the full column. The four-part figure can be only 96 pt wide.
+                        GameDrawingPlaceholder(loadFailed: true) {
+                            Task { await viewModel.retryLoading(showsAtOnce: reduceMotion) }
+                        }
+                    } else {
+                        figure(side: side(in: proxy))
+                        replayRow
+                    }
                     details
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
                 }
@@ -130,6 +135,7 @@ struct ExquisiteCorpseHistoryDetailScreen: View {
         .favoriteToolbarItem(.corpseFigure(viewModel.figure.id), identifier: "corpse.history.star")
         .paeoniaShareToolbar(viewModel.content.shareable, identifier: "corpse.history.share")
         .task { await viewModel.load(showsAtOnce: reduceMotion) }
+        .onChange(of: reduceMotion) { _, reduced in viewModel.setReduceMotion(reduced) }
         .onChange(of: viewModel.timeline.stage) { _, stage in
             viewModel.timelineStageChanged(to: stage)
         }
@@ -186,11 +192,6 @@ struct ExquisiteCorpseHistoryDetailScreen: View {
                 }
             }
             .accessibilityIdentifier("corpse.history.figure")
-            if viewModel.drawingState == .failed {
-                GameDrawingPlaceholder(loadFailed: true) {
-                    Task { await viewModel.retryLoading(showsAtOnce: reduceMotion) }
-                }
-            }
         }
         .frame(width: side, height: height)
         .contentShape(Rectangle())
@@ -230,7 +231,7 @@ struct ExquisiteCorpseHistoryDetailScreen: View {
                         Text(.exquisiteCorpseRevealNumber(viewModel.content.number))
                     }
                 }
-                .font(PaeoniaTypography.heroTitle)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
@@ -241,6 +242,7 @@ struct ExquisiteCorpseHistoryDetailScreen: View {
                     Text(verbatim: viewModel.dateText)
                 }
                 .font(PaeoniaTypography.caption)
+                .monospacedDigit()
                 .foregroundStyle(.paeoniaTextSecondary)
             }
             .frame(maxWidth: .infinity)

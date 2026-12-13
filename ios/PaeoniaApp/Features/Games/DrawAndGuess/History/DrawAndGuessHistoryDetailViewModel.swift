@@ -22,7 +22,8 @@ final class DrawAndGuessHistoryDetailViewModel {
     @ObservationIgnored private let drawings: GameHistoryDrawings
     @ObservationIgnored private let monotonicNow: @Sendable () -> TimeInterval
     @ObservationIgnored private var timeline: GameReplayTimeline?
-    @ObservationIgnored private var clock: GameReplayClock?
+    // Replacing the clock must wake the paused canvas even if the speed stays at 1×.
+    private var clock: GameReplayClock?
 
     init(
         round: RemoteDrawAndGuessHistoryRound,
@@ -135,7 +136,9 @@ final class DrawAndGuessHistoryDetailViewModel {
     /// Hold to speed up, release to go back to the drawn pace.
     func setFastForward(_ isOn: Bool) {
         guard var clock, isFastForwarding != isOn else { return }
-        clock.setRate(isOn ? GameReplayClock.fastForwardRate : 1, at: monotonicNow())
+        let now = monotonicNow()
+        guard !isOn || !clock.isFinished(at: now) else { return }
+        clock.setRate(isOn ? GameReplayClock.fastForwardRate : 1, at: now)
         self.clock = clock
         isFastForwarding = isOn
     }
@@ -151,11 +154,11 @@ final class DrawAndGuessHistoryDetailViewModel {
     /// What `GameReplaySurface` draws on each screen frame.
     var frames: GameReplayFrames {
         GameReplayFrames(
-            playback: { [weak self] wall in
-                guard let self, let timeline, let clock else { return nil }
+            playback: { [timeline, clock] wall in
+                guard let timeline, let clock else { return nil }
                 return .init(timeline: timeline, time: clock.replayTime(at: wall))
             },
-            isFinished: { [weak self] wall in self?.clock?.isFinished(at: wall) ?? false }
+            isFinished: { [clock] wall in clock?.isFinished(at: wall) ?? false }
         )
     }
 }

@@ -76,11 +76,11 @@ final class ExquisiteCorpseHistoryDetailViewModel {
         }
         content = Self.content(of: figure, drawings: loaded, participants: participants)
         player.load(loaded)
-        if showsAtOnce {
+        if self.showsAtOnce {
             player.finish()
         }
         drawingState = .ready
-        timeline.begin(reduceMotion: showsAtOnce)
+        timeline.begin(reduceMotion: self.showsAtOnce)
     }
 
     func retryLoading(showsAtOnce: Bool) async {
@@ -107,6 +107,11 @@ final class ExquisiteCorpseHistoryDetailViewModel {
     }
 
     // MARK: - Replay
+
+    func setReduceMotion(_ reduced: Bool) {
+        showsAtOnce = reduced
+        if reduced, drawingState == .ready { stop() }
+    }
 
     /// The timeline has opened a part's fold, so its strokes start.
     func timelineStageChanged(to stage: ExquisiteCorpseRevealTimeline.Stage) {

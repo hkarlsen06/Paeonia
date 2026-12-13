@@ -77,6 +77,34 @@ struct DrawAndGuessFixTests {
 
     // MARK: Drawing downloads
 
+    @Test func closingHistoryOrPurgingDuringADownloadCannotPutTheDrawingBack() async {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let stores: [any GameDrawingStoring] = [
+            InMemoryGameDrawingStore(), FileGameDrawingStore(directoryURL: directory)
+        ]
+        for store in stores {
+            for scope: LocalPrivacyPurgeScope? in [.relationshipAccessHidden, .departingUser, nil] {
+                let asset = UUID()
+                let transfer = GatedDrawingTransfer()
+                let history = GameHistoryDrawings(store: store, transfer: transfer)
+                let pending = Task { await history.data(for: asset) }
+                let started = await waitUntil { transfer.startedCount == 1 }
+                #expect(started)
+                if let scope { store.purge(for: scope) } else { pending.cancel() }
+                transfer.open()
+                let result = await pending.value
+                #expect(result == nil)
+                #expect(store.downloadedDrawing(mediaAssetID: asset) == nil)
+
+                // A new read after the interruption is eligible for offline storage again.
+                let retry = await history.data(for: asset)
+                #expect(retry != nil)
+                #expect(store.downloadedDrawing(mediaAssetID: asset) == retry)
+            }
+        }
+    }
+
     private struct GatedSetup {
         let viewModel: DrawAndGuessViewModel
         let env: GamesTestEnvironment

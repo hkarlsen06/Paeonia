@@ -35,8 +35,7 @@ struct DrawAndGuessHistoryDetailHost: View {
             DrawAndGuessHistoryDetailScreen(viewModel: viewModel)
         case .loading:
             placeholder {
-                ProgressView()
-                    .tint(.paeoniaAccentPrimary)
+                GameLoadingIndicator()
                     .controlSize(.large)
             }
             .task { await loadRound() }
@@ -62,8 +61,7 @@ struct DrawAndGuessHistoryDetailHost: View {
     }
 
     private func placeholder(@ViewBuilder content: () -> some View) -> some View {
-        content()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        PaeoniaScreenScroll { content() }
             .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.paeoniaBackgroundSecondary, for: .navigationBar)
@@ -122,6 +120,9 @@ struct DrawAndGuessHistoryDetailScreen: View {
         .favoriteToolbarItem(.gameRound(viewModel.round.id), identifier: "draw.history.star")
         .paeoniaShareToolbar(viewModel.shareable, identifier: "draw.history.share")
         .task { await viewModel.load(showsAtOnce: reduceMotion) }
+        .onChange(of: reduceMotion && viewModel.drawingState == .ready) { _, finish in
+            if finish { viewModel.showWholeDrawing() }
+        }
         .accessibilityIdentifier("draw.history.detail")
         .gameConversationToolbar(
             .drawAndGuess(viewModel.round.id), result: .drawAndGuess(viewModel.round, guesses: viewModel.round.guesses))
@@ -153,45 +154,32 @@ struct DrawAndGuessHistoryDetailScreen: View {
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                             .accessibilityHidden(true)
                     }
-                case .loading:
-                    ProgressView()
-                        .tint(.paeoniaAccentPrimary)
-                        .accessibilityLabel(Text(.gamesDrawingLoading))
-                case .failed:
-                    failedState
+                case .loading, .failed:
+                    GameDrawingPlaceholder(loadFailed: viewModel.drawingState == .failed) {
+                        Task { await viewModel.retryLoading(showsAtOnce: reduceMotion) }
+                    }
                 }
             }
         }
         .contentShape(Rectangle())
-        .onLongPressGesture(minimumDuration: 0, maximumDistance: .infinity, perform: {}, onPressingChanged: holdChanged)
+        .modifier(GameReplayGesture(
+            isEnabled: viewModel.drawingState == .ready,
+            isFastForwarding: viewModel.isFastForwarding,
+            setFastForward: { active in
+                viewModel.setFastForward(active)
+                if active, viewModel.isFastForwarding { PaeoniaHaptics.selection() }
+            }
+        ))
         .drawAndGuessDrawingAccessibility(
             label: Text(.gamesDrawAndGuessHistoryDetailDrawingA11Y(viewModel.word, viewModel.drawerName)),
             isDrawingShown: viewModel.drawingState == .ready
         )
-        .accessibilityAction(named: Text(.gamesDrawAndGuessHistoryDetailReplay)) { viewModel.replay() }
-        .accessibilityAction(named: Text(.gamesDrawAndGuessGuessReplaySkip)) { viewModel.showWholeDrawing() }
-    }
-
-    private var failedState: some View {
-        PaeoniaEmptyStateView(
-            title: .gamesNoticeDrawingUnavailableTitle,
-            message: .gamesNoticeDrawingUnavailableMessage,
-            systemImage: "exclamationmark.circle"
-        ) {
-            Button {
-                Task { await viewModel.retryLoading(showsAtOnce: reduceMotion) }
-            } label: {
-                Text(.commonTryAgain)
+        .accessibilityActions {
+            if viewModel.drawingState == .ready {
+                Button(.gamesDrawAndGuessHistoryDetailReplay) { viewModel.replay() }
+                Button(.gamesDrawAndGuessGuessReplaySkip) { viewModel.showWholeDrawing() }
             }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
         }
-        .padding(PaeoniaSpacing.space16)
-    }
-
-    private func holdChanged(_ isPressing: Bool) {
-        guard viewModel.drawingState == .ready, viewModel.isFastForwarding != isPressing else { return }
-        if isPressing { PaeoniaHaptics.selection() }
-        viewModel.setFastForward(isPressing)
     }
 
     // MARK: - Below the drawing

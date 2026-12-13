@@ -5,7 +5,7 @@ import SwiftUI
 struct ExquisiteCorpseHistoryScreen: View {
     @Bindable var viewModel: ExquisiteCorpseHistoryViewModel
 
-    @ScaledMetric(relativeTo: .caption) private var columnMinimum: CGFloat = 76
+    @ScaledMetric(relativeTo: .caption) private var columnMinimum: CGFloat = 104
 
     var body: some View {
         ScrollView {
@@ -44,9 +44,8 @@ struct ExquisiteCorpseHistoryScreen: View {
     private var header: some View {
         if viewModel.creatureCount > 0 {
             Text(.exquisiteCorpseHistoryCount(viewModel.creatureCount))
-                .font(PaeoniaTypography.sectionTitle)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .accessibilityAddTraits(.isHeader)
+                .paeoniaCollectionHeading()
+                .monospacedDigit()
                 .accessibilityIdentifier("corpse.history.count")
         }
     }
@@ -68,8 +67,7 @@ struct ExquisiteCorpseHistoryScreen: View {
     private var content: some View {
         switch viewModel.phase {
         case .loading:
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
+            GameLoadingIndicator()
                 .frame(maxWidth: .infinity, minHeight: 160)
         case .failed(let failure):
             failureState(failure)
@@ -99,13 +97,12 @@ struct ExquisiteCorpseHistoryScreen: View {
                             drawings: viewModel.drawings
                         )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.paeoniaPressableCard)
                 }
             }
 
             if viewModel.isLoadingMore {
-                ProgressView()
-                    .tint(.paeoniaAccentPrimary)
+                GameLoadingIndicator()
                     .frame(maxWidth: .infinity)
             }
             if viewModel.loadMoreFailed {

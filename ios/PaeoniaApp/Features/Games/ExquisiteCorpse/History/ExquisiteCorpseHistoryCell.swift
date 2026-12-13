@@ -9,21 +9,22 @@ struct ExquisiteCorpseHistoryCell: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             picture
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                 if let name = figure.name {
-                    // A name gets two lines, so most names show whole in a narrow column.
                     Text(verbatim: name)
+                        .font(PaeoniaTypography.caption.weight(.semibold))
                         .foregroundStyle(.paeoniaTextPrimary)
-                        .lineLimit(2)
                 } else {
                     Text(.exquisiteCorpseRevealNumber(figure.number))
-                        .lineLimit(1)
+                        .monospacedDigit()
                 }
                 Text(shortDate)
-                    .lineLimit(1)
+                    .monospacedDigit()
             }
             .font(PaeoniaTypography.caption)
             .foregroundStyle(.paeoniaTextSecondary)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, PaeoniaSpacing.space4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -48,13 +49,12 @@ struct ExquisiteCorpseHistoryCell: View {
     private var picture: some View {
         VStack(spacing: 0) {
             ForEach(ExquisiteCorpsePartKind.allCases, id: \.self) { kind in
-                ExquisiteCorpseHistoryPartPicture(
+                GameHistoryThumbnail(
                     mediaAssetID: figure.part(at: kind.rawValue)?.drawingMediaAssetID,
                     drawings: drawings
                 )
             }
         }
-        .background(.paeoniaBackgroundPrimary)
         .overlay { folds }
         .overlay(alignment: .topTrailing) {
             if isStarred {
@@ -94,62 +94,5 @@ struct ExquisiteCorpseHistoryCell: View {
         Rectangle()
             .fill(.paeoniaTextTertiary.paeoniaShade(.soft))
             .frame(height: PaeoniaRadius.strokeHairline)
-    }
-}
-
-/// One square of a creature: its drawing, a spinner while it loads, or a quiet
-/// icon when it can't be loaded.
-private struct ExquisiteCorpseHistoryPartPicture: View {
-    let mediaAssetID: UUID?
-    let drawings: GameHistoryDrawings
-
-    @State private var image: UIImage?
-    @State private var didFail = false
-
-    init(mediaAssetID: UUID?, drawings: GameHistoryDrawings) {
-        self.mediaAssetID = mediaAssetID
-        self.drawings = drawings
-        // A picture seen before shows from the first frame, so scrolling back never flashes.
-        _image = State(initialValue: mediaAssetID.flatMap(GameDrawingThumbnails.cachedImage(for:)))
-    }
-
-    var body: some View {
-        Color.clear
-            .aspectRatio(1, contentMode: .fit)
-            .overlay { content }
-            .task(id: mediaAssetID) { await load() }
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if let image {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
-                .accessibilityHidden(true)
-        } else if didFail {
-            Image(systemName: "photo")
-                .font(.caption)
-                .foregroundStyle(.paeoniaTextTertiary)
-                .accessibilityHidden(true)
-        } else {
-            ProgressView()
-                .controlSize(.small)
-                .tint(.paeoniaAccentPrimary)
-        }
-    }
-
-    private func load() async {
-        guard image == nil else { return }
-        guard let mediaAssetID else {
-            didFail = true
-            return
-        }
-        didFail = false
-        let loaded = await drawings.thumbnail(for: mediaAssetID)
-        // A cell that scrolled away says nothing about whether the drawing can load.
-        guard !Task.isCancelled else { return }
-        image = loaded
-        didFail = loaded == nil
     }
 }

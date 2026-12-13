@@ -32,7 +32,9 @@ nonisolated protocol GameDrawingStoring: Sendable {
     func saveRescuedDrawing(_ data: Data, ownerUserID: UUID)
     func removeRescuedDrawing(ownerUserID: UUID)
     func downloadedDrawing(mediaAssetID: UUID) -> Data?
-    func saveDownloadedDrawing(_ data: Data, mediaAssetID: UUID)
+    /// Read before starting a history download. A purge invalidates outstanding downloads.
+    var downloadGeneration: Int { get }
+    func saveDownloadedDrawing(_ data: Data, mediaAssetID: UUID, ifCurrent generation: Int?) -> Bool
     func liveSnapshot(ownerUserID: UUID, roundID: UUID) -> Data?
     /// Keeps one snapshot per person. A new one replaces the one before.
     func saveLiveSnapshot(_ data: Data, ownerUserID: UUID, roundID: UUID)
@@ -45,6 +47,10 @@ nonisolated protocol GameDrawingStoring: Sendable {
 }
 
 nonisolated extension GameDrawingStoring {
+    func saveDownloadedDrawing(_ data: Data, mediaAssetID: UUID) {
+        _ = saveDownloadedDrawing(data, mediaAssetID: mediaAssetID, ifCurrent: nil)
+    }
+
     /// Saves a draft without holding up the main actor. The caller passes a copy
     /// of the drawing as drawn on a canvas of `side` points. Scaling to the
     /// canonical size, encoding and the write happen in the background.
@@ -60,13 +66,13 @@ nonisolated extension GameDrawingStoring {
     /// unsent drawings, like the widget and memory drafts. Signing out and a
     /// permanent loss remove them too.
     func purge(for scope: LocalPrivacyPurgeScope) {
-        // The pictures of "Our drawings" held in memory go with the files.
-        GameDrawingThumbnails.removeAll()
         if scope == .relationshipAccessHidden {
             clearDownloads()
         } else {
             clearAll()
         }
+        // Invalidate renders last, including any started while the files were being cleared.
+        GameDrawingThumbnails.removeAll()
     }
 }
 
@@ -122,6 +128,7 @@ nonisolated final class FileGameDrawingStore: GameDrawingStoring, @unchecked Sen
     private let directoryURL: URL
     private let lock = NSLock()
     private var draftTickets = GameDraftTickets()
+    private var downloadClears = 0
 
     init(directoryURL: URL = FileGameDrawingStore.defaultDirectoryURL()) {
         self.directoryURL = directoryURL
@@ -282,8 +289,14 @@ nonisolated final class FileGameDrawingStore: GameDrawingStoring, @unchecked Sen
         lock.withLock { try? Data(contentsOf: downloadURL(mediaAssetID: mediaAssetID)) }
     }
 
-    func saveDownloadedDrawing(_ data: Data, mediaAssetID: UUID) {
-        lock.withLock { write(data, to: downloadURL(mediaAssetID: mediaAssetID)) }
+    var downloadGeneration: Int { lock.withLock { downloadClears } }
+
+    func saveDownloadedDrawing(_ data: Data, mediaAssetID: UUID, ifCurrent generation: Int?) -> Bool {
+        lock.withLock {
+            if let generation, generation != downloadClears { return false }
+            write(data, to: downloadURL(mediaAssetID: mediaAssetID))
+            return true
+        }
     }
 
     func liveSnapshot(ownerUserID: UUID, roundID: UUID) -> Data? {
@@ -306,6 +319,7 @@ nonisolated final class FileGameDrawingStore: GameDrawingStoring, @unchecked Sen
 
     func clearDownloads() {
         lock.withLock {
+            downloadClears += 1
             for folder in ["downloads", "snapshots"] {
                 try? FileManager.default.removeItem(at: directoryURL.appendingPathComponent(folder, isDirectory: true))
             }
@@ -314,6 +328,7 @@ nonisolated final class FileGameDrawingStore: GameDrawingStoring, @unchecked Sen
 
     func clearAll() {
         lock.withLock {
+            downloadClears += 1
             draftTickets.invalidateAll()
             guard FileManager.default.fileExists(atPath: directoryURL.path) else { return }
             try? FileManager.default.removeItem(at: directoryURL)
