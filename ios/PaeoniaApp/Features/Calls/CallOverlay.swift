@@ -307,13 +307,20 @@ private struct CallOverlayRoot: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var morph
 
+    private var layerAnimation: Animation? {
+        guard !reduceMotion else { return nil }
+        // A spring that overshoots by a few points exposes the app along the opposite edge.
+        return model.shownLayer == .screen || model.previousShownLayer == .screen
+            ? PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionSlow) : PaeoniaMotion.callOverlay
+    }
+
     var body: some View {
         GeometryReader { proxy in
             layers(screenTravel: proxy.size.height + proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom)
         }
         .environment(\.callMorph, morph)
         .environment(\.scenePhase, model.scenePhase)
-        .animation(reduceMotion ? nil : PaeoniaMotion.callOverlay, value: model.shownLayer)
+        .animation(layerAnimation, value: model.shownLayer)
         .preferredColorScheme(.dark)
         .callAnnouncements(model)
         // The window's layer stays the same, so VoiceOver hears of the call's callout only from here.
@@ -368,7 +375,7 @@ private struct CallOverlayRoot: View {
         }
     }
 
-    /// `screenTravel` is the window's whole height. The call screen's background reaches under
+    /// `screenTravel` is the window's whole height. The ready-to-call prompt reaches under
     /// the home indicator, so sliding it by its own height would leave a strip on screen.
     private func layers(screenTravel: CGFloat) -> some View {
         ZStack {
@@ -380,7 +387,7 @@ private struct CallOverlayRoot: View {
                 screenLayer(screenTravel: screenTravel)
             case .bubble, .ring:
                 if let session = model.center.session ?? model.lastSession {
-                    callLayer(session, screenTravel: screenTravel)
+                    callLayer(session)
                 }
             case .rejoin:
                 CallRejoinLayer(model: model)
@@ -399,11 +406,11 @@ private struct CallOverlayRoot: View {
     @ViewBuilder
     private func screenLayer(screenTravel: CGFloat) -> some View {
         if let session = model.center.session, !session.isEnded {
-            callLayer(session, screenTravel: screenTravel)
+            callLayer(session)
         } else if let ready = model.readyToCall {
             readyLayer(ready, screenTravel: screenTravel)
         } else if let session = model.center.session ?? model.lastSession {
-            callLayer(session, screenTravel: screenTravel)
+            callLayer(session)
         }
     }
 
@@ -435,14 +442,9 @@ private struct CallOverlayRoot: View {
     }
 
     @ViewBuilder
-    private func callLayer(_ session: CallSession, screenTravel: CGFloat) -> some View {
-        // While the call rings inside the app, the pill and the call screen morph into each other:
-        // the one leaving fades while their shared parts (`CallMorphPart`) move. The partner's
-        // avatar's photo grows into either, and an ended call shrinks back into it. A view that
-        // leaves keeps the transition of its last update, so the leaving side reads the ring or
-        // the call's end, and the arriving side reads the layer it replaces.
-        let leavesByMorph = reduceMotion || (session.ringsInApp && session.phase == .ringing)
-            || model.endsIntoPresence(session)
+    private func callLayer(_ session: CallSession) -> some View {
+        // The background, photo and videos travel between their actual frames. Everything
+        // else fades in place so the window never moves underneath those shared parts.
         switch model.shownLayer {
         case .screen:
             CallScreen(
@@ -458,17 +460,16 @@ private struct CallOverlayRoot: View {
                 followUp: model.followUp, callAgain: { model.callAgain(with: starter) },
                 declineWithReply: model.declineWithReply,
                 setWritingReply: model.setWritingReply)
-                .transition(.asymmetric(
-                    insertion: arrives(from: .ring) || arrives(from: .presence) ? .opacity : .offset(y: screenTravel),
-                    removal: leavesByMorph ? .opacity : .offset(y: screenTravel)
-                ))
+                .transition(.opacity)
         case .bubble:
             CallBubbleLayer(model: model, session: session)
-                .transition(reduceMotion ? .opacity : .paeoniaPop)
+                .transition(.opacity)
         case .ring:
             // A pill at the avatar never travels in from the top edge.
             let slide: AnyTransition = model.ringAnchor == .top
                 ? .move(edge: .top).combined(with: .opacity) : .opacity
+            let leavesByMorph = reduceMotion || (session.ringsInApp && session.phase == .ringing)
+                || model.endsIntoPresence(session)
             CallRingLayer(model: model, session: session)
                 .transition(.asymmetric(
                     insertion: arrives(from: .screen) || arrives(from: .presence) ? .opacity : slide,

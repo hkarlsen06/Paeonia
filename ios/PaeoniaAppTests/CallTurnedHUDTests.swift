@@ -21,7 +21,7 @@ struct CallTurnedHUDTests {
     func aTurnedHUDIsTheOnlyTurnOfWhatItHolds(turn: CallTurn) {
         let title = Seen(), buttons = Seen()
         let hud = CallTurnedHUD(
-            turn: turn, bar: CGRect(x: 21, y: 21, width: 400, height: 44), showsHUD: true, hasScrim: false,
+            turn: turn, bar: CGRect(x: 21, y: 21, width: 400, height: 44), showsHUD: true,
             title: { Probe(seen: title) }, buttons: { Probe(seen: buttons) }
         )
         .environment(\.callTurn, turn)

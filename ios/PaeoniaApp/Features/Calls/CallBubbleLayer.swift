@@ -87,6 +87,7 @@ struct CallBubbleLayer: View {
                     session: session, engine: model.center.engine, partnerName: partnerName, callout: callout,
                     together: together, openCallout: model.openCallout, openTogether: model.openTogether,
                     dismissTogether: model.presence.clearCallTogether,
+                    turnOffFront: model.center.engine.toggleFrontCamera,
                     alignment: model.spot.isLeading ? .leading : .trailing)
                     .environment(\.callNoticeMaxWidth, placement.area.width)
                 if !below, let placePill { pill(placePill, below: below) }
@@ -148,12 +149,13 @@ struct CallScreenWindow: View {
         let size = Self.size(for: session)
         CallVideoView(engine: engine, source: .partnerScreen)
             .overlay { CallPartnerScreenCover(session: session) }
-            .frame(width: size.width * scale, height: size.height * scale)
             .clipShape(.rect(cornerRadius: PaeoniaRadius.radius20))
             .overlay {
                 RoundedRectangle(cornerRadius: PaeoniaRadius.radius20).strokeBorder(.white.opacity(0.25))
             }
             .background { CallShapeShadow(cornerRadius: PaeoniaRadius.radius20, radius: 16, y: 6) }
+            .callMorph(.video(.partnerScreen))
+            .frame(width: size.width * scale, height: size.height * scale)
             .contentShape(.rect(cornerRadius: PaeoniaRadius.radius20))
             .onTapGesture(perform: open)
             .accessibilityElement()

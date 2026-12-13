@@ -211,7 +211,8 @@ nonisolated extension CallStageLayout {
         guard let mainFrame = cells.first(where: { !$0.isInset })?.frame else { return nil }
         let size = CallCameraControls.buttonSize
         let gap = CallOverlayChrome.buttonGap
-        let blockers = chrome.pieces.map(\.rect) + [cells.first(where: \.isInset)?.frame].compactMap(\.self)
+        let previews = regions.filter { $0.role == .preview }.map(\.rect)
+        let blockers = chrome.pieces.map(\.rect) + cells.filter(\.isInset).map(\.frame) + previews
         if sideways, let topAnchor = chrome.rect(.topButtons) ?? chrome.rect(.photo) {
             let besideTop = CGRect(
                 x: topAnchor.minX - gap - size, y: topAnchor.minY, width: size, height: size)

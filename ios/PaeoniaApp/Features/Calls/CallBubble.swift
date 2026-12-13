@@ -57,6 +57,7 @@ struct CallBubble: View {
                 voice
             }
         }
+        .background { Color.clear.callMorph(.background) }
         .contentShape(.rect)
         .onTapGesture(perform: open)
         .accessibilityAddTraits(.isButton)
@@ -80,6 +81,7 @@ struct CallBubble: View {
             )
         }
         .overlay { CallHeartPulse(count: session.heartPulses, size: 30) }
+        .callMorph(.photo, size: Self.avatarSize)
         // Read first in the voice bubble's one element, before what the call is doing.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(.callsBubbleAccessibilityLabel(participants.partnerName)))
@@ -140,13 +142,14 @@ struct CallBubble: View {
         return CallVideoView(engine: center.engine, source: .partner)
             .overlay { CallPartnerVideoCover(session: session, partnerName: participants.partnerName) }
             .overlay { CallPhotoFlash(count: session.photoFlashes) }
-            .frame(width: size.width * videoScale, height: size.height * videoScale)
             .overlay { CallHeartPulse(count: session.heartPulses, size: 44 * videoScale) }
             .clipShape(.rect(cornerRadius: Self.videoCornerRadius))
             .overlay {
                 RoundedRectangle(cornerRadius: Self.videoCornerRadius).strokeBorder(.white.opacity(0.25))
             }
             .background { CallShapeShadow(cornerRadius: Self.videoCornerRadius, radius: 16, y: 6) }
+            .callMorph(.video(.partner(session.partnerMainLane)))
+            .frame(width: size.width * videoScale, height: size.height * videoScale)
             .accessibilityElement()
             .accessibilityLabel(Text(.callsBubbleAccessibilityLabel(participants.partnerName)))
             .accessibilityValue(

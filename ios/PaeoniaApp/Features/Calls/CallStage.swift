@@ -94,8 +94,10 @@ nonisolated struct CallStageOrder: Equatable {
             ownFillsAlone = source == .local
             return
         }
-        guard let main = stage.main, main != source,
-              let from = order.firstIndex(of: source), let to = order.firstIndex(of: main)
+        // A split always draws the partner first, even if the person's camera was already in
+        // front. Keep that order when the front camera turns off and the split closes.
+        guard let main = stage.main,
+              let from = order.firstIndex(of: source), let to = order.firstIndex(of: main), from > to
         else { return }
         order.swapAt(from, to)
     }

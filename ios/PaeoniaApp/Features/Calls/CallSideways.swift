@@ -235,9 +235,7 @@ struct CallTurnedHUD<Title: View, Buttons: View>: View {
     let turn: CallTurn
     /// Where the bar runs, as seen.
     let bar: CGRect
-    /// The name and the scrim hide with the controls.
     let showsHUD: Bool
-    let hasScrim: Bool
     /// A name over a status line, which marks the gap between them (`VerticalAlignment.callTitleMiddle`).
     @ViewBuilder let title: Title
     /// The photo button and the menu.
@@ -246,26 +244,18 @@ struct CallTurnedHUD<Title: View, Buttons: View>: View {
     var body: some View {
         GeometryReader { proxy in
             let seen = turn.asSeen(proxy.size)
-            ZStack(alignment: .topLeading) {
-                if hasScrim {
-                    CallScrim.top
-                        .frame(width: seen.width, height: min(140, seen.height * 0.4))
-                        .opacity(showsHUD ? 1 : 0)
-                        .allowsHitTesting(false)
-                }
-                HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
-                    title
-                        .opacity(showsHUD ? 1 : 0)
-                        .accessibilityHidden(true, isEnabled: !showsHUD)
-                    Spacer(minLength: 0)
-                    buttons
-                }
-                .frame(
-                    width: bar.width, height: PaeoniaSpacing.compactButtonHeight,
-                    alignment: Alignment(horizontal: .center, vertical: .callTitleMiddle))
-                .padding(.leading, bar.minX)
-                .padding(.top, bar.minY)
+            HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
+                title
+                    .opacity(showsHUD ? 1 : 0)
+                    .accessibilityHidden(true, isEnabled: !showsHUD)
+                Spacer(minLength: 0)
+                buttons
             }
+            .frame(
+                width: bar.width, height: PaeoniaSpacing.compactButtonHeight,
+                alignment: Alignment(horizontal: .center, vertical: .callTitleMiddle))
+            .padding(.leading, bar.minX)
+            .padding(.top, bar.minY)
             .frame(width: seen.width, height: seen.height, alignment: .topLeading)
             .rotationEffect(turn.angle)
             // The rotation above turns everything in it, so a symbol must not turn again (`callTurned()`).
@@ -292,32 +282,6 @@ struct CallChromePlacement: ViewModifier {
             .rotationEffect(turns ? turn.angle : .zero)
             .environment(\.callTurn, turns ? .none : turn)
             .position(x: onScreen.midX, y: onScreen.midY)
-    }
-}
-
-/// Hold the shade through the name and the timer, then fade into the camera image.
-/// Starting the fade at the edge lost the text over a bright sky.
-nonisolated enum CallScrim {
-    private static let stops: [Gradient.Stop] = [
-        .init(color: .black.paeoniaShade(.strong), location: 0),
-        .init(color: .black.paeoniaShade(.strong), location: 0.52),
-        .init(color: .black.paeoniaShade(.subtle), location: 0.82),
-        .init(color: .clear, location: 1),
-    ]
-    static let top = LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
-    static let bottom = LinearGradient(stops: stops, startPoint: .bottom, endPoint: .top)
-
-    /// The fade must clear both lines even at large text sizes. When the bar turns,
-    /// it draws its own shadow, leaving only the status area to cover here.
-    static func edges(topInset: CGFloat, titleHeight: CGFloat?) -> some View {
-        let height = titleHeight.map { max(224, (topInset + PaeoniaSpacing.space8 + $0) / 0.7) } ?? topInset
-        return VStack(spacing: 0) {
-            top.frame(height: height)
-            Spacer(minLength: 0)
-            bottom.frame(height: 172)
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
     }
 }
 

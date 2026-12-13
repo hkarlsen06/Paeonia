@@ -328,11 +328,19 @@ struct CallControlButton: View {
     }
 }
 
+extension View {
+    /// Keep white lettering legible on bright video without shading the picture along either edge.
+    func callTextShadow() -> some View {
+        shadow(color: .paeoniaShadow.paeoniaShade(.dense), radius: 2, y: 1)
+    }
+}
+
 private extension View {
     /// The five icons must stay aligned, including while the picture rotates.
     /// The large content viewer shows the full name at the person's chosen size.
     func callControlCaption() -> some View {
         font(PaeoniaTypography.caption.weight(.medium))
+            .callTextShadow()
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .foregroundStyle(.paeoniaTextPrimary)
             .multilineTextAlignment(.center)

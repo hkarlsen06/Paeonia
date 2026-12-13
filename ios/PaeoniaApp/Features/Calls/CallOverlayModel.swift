@@ -161,8 +161,7 @@ final class CallOverlayModel {
             followCallScreen()
         }
     }
-    /// How long a layer takes to arrive or leave. The full screen slides the whole height, and its
-    /// spring (`PaeoniaMotion.callOverlay`) is still settling at 400 ms.
+    /// Allow the longest overlay transition, including the ring pill’s spring, to settle.
     static let layerSettles = Duration.milliseconds(700)
     /// The call's own full screen has arrived over the whole app and no finger is on it, so nothing
     /// of the app shows. The app's screens stop animating meanwhile (`callScreenCoversApp`), and

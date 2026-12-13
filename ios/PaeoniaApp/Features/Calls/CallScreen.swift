@@ -255,7 +255,6 @@ struct CallScreen: View {
 
     var body: some View {
         let chrome = chrome
-        let titleHeight = isTurnedHUD ? nil : measured.title.height
         // The taps only hide and show the controls, except on the person's own big camera, where a tap
         // focuses and the controls stay (`canToggleHUD`). VoiceOver and Switch Control reach the same
         // toggle on the big shared screen, the only place where they hide the controls.
@@ -269,14 +268,10 @@ struct CallScreen: View {
                 corner: cornerBinding, isTucked: $previewsTucked, sharedScreen: sharedScreen,
                 toggleSharedScreen: isPartnerScreenMain && canToggleHUD ? { toggleHUD() } : nil,
                 bringForward: bringForward, zoom: center.backCamera?.zoom, onPinch: pinchChanged,
-                onCameraTap: cameraTapped(focused:), onCameraDoubleTap: doubleTapped, touched: { hudTouches += 1 },
-                fade: { changeStage(PaeoniaMotion.stateChange, $0) })
+                onCameraTap: cameraTapped(focused:), onCameraDoubleTap: doubleTapped,
+                toggleFrontCamera: toggleFrontCamera, fade: { changeStage(PaeoniaMotion.stateChange, $0) })
             .opacity(stageOpacity)
             .gesture(swipeDown, including: swipeMask)
-            // A fitted shared screen leaves the bars nothing to darken.
-            if hasMainVideo, !isPartnerScreenMain {
-                CallScrim.edges(topInset: safeArea.top, titleHeight: titleHeight).callHUD(isShown: showsHUD)
-            }
             if hasMainVideo {
                 CallHeartPulse(count: session.heartPulses, size: 120)
                     .environment(\.callTurn, turn)
@@ -416,7 +411,7 @@ struct CallScreen: View {
     }
 
     private func turnedHUD(_ chrome: CallOverlayChrome) -> some View {
-        CallTurnedHUD(turn: turn, bar: chrome.turnedBar ?? .zero, showsHUD: showsHUD, hasScrim: !isPartnerScreenMain) {
+        CallTurnedHUD(turn: turn, bar: chrome.turnedBar ?? .zero, showsHUD: showsHUD) {
             HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
                 minimizeButton
                 // This bar turns into the narrow space beside the previews.
@@ -429,9 +424,8 @@ struct CallScreen: View {
         }
     }
 
-    /// Pointing at the charging port, because the call shrinks down the screen there, so on a turned phone it
-    /// turns back against the top bar it sits in. The no-answer screen has no call left to shrink, so there it
-    /// closes the screen, and it waits, dimmed, while a message is recorded or sent (`CallOverlayModel.minimize`).
+    /// The chevron points toward the charging port even when the bar turns. It closes a no-answer
+    /// screen and waits, dimmed, while a message is recorded or sent (`CallOverlayModel.minimize`).
     private var minimizeButton: some View {
         Button(action: shrink) {
             Image(systemName: "chevron.down")
@@ -587,6 +581,7 @@ extension CallScreen {
     private var videoTitle: some View {
         CallVideoTitle(session: session, partnerName: participants.partnerName,
                        place: showsHUD ? shownPlace : nil, openPlace: openPlace)
+            .callTextShadow()
     }
 
     /// What floats over the videos at its piece (`CallOverlayChrome`): the rotate buttons, the pill, the notices and
@@ -634,7 +629,8 @@ extension CallScreen {
         return CallNotices(
             session: session, engine: center.engine, partnerName: participants.partnerName,
             callout: shownCallout, together: together, openCallout: openCallout,
-            openTogether: openTogether, dismissTogether: dismissTogether, measured: { measured.notices = $0 })
+            openTogether: openTogether, dismissTogether: dismissTogether, turnOffFront: toggleFrontCamera,
+            measured: { measured.notices = $0 })
             // A touch on a notice, such as Stop or Not now, starts the controls' wait to hide over.
             .simultaneousGesture(TapGesture().onEnded { hudTouches += 1 })
             .environment(\.callNoticeMaxWidth, width)
@@ -756,6 +752,16 @@ extension CallScreen {
 // MARK: - Moving the videos
 
 extension CallScreen {
+    /// Turning off the front camera leaves the back viewfinder in front, unless the person is
+    /// watching a shared screen. The camera change moves the pictures together in one transition.
+    private func toggleFrontCamera() {
+        if session.shownLocalCameras.sendsBoth, !isPartnerScreenMain {
+            stageOrder.bringForward(.local, in: session)
+        }
+        center.engine.toggleFrontCamera()
+        hudTouches += 1
+    }
+
     private func bringForward(_ source: CallVideoSource) {
         changeStage(.spring(duration: 0.4, bounce: 0.12)) { stageOrder.bringForward(source, in: session) }
         hudTouches += 1

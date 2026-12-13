@@ -14,6 +14,7 @@ struct CallNotices: View {
     let openCallout: (PresenceDestination) -> Void
     let openTogether: (CallTogetherNotice) -> Void
     let dismissTogether: () -> Void
+    let turnOffFront: () -> Void
     /// The side the stack lines up on, the bubble's side over the app.
     var alignment = HorizontalAlignment.center
     /// Told each notice's size, top to bottom, so the call screen can lay them out (`CallOverlayChrome`).
@@ -54,7 +55,7 @@ struct CallNotices: View {
                 if let suggestion = Self.cameraOffSuggestion(in: session) {
                     CallCameraOffNotice(
                         suggestion: suggestion, turnOff: { engine.setCameraOn(false) },
-                        turnOffFront: { engine.toggleFrontCamera() },
+                        turnOffFront: turnOffFront,
                         dismiss: engine.dismissCameraOffSuggestion)
                         .callNoticeFrame()
                         .transition(Self.arrival)

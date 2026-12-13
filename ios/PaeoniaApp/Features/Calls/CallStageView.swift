@@ -41,8 +41,7 @@ struct CallStageView: View {
     let onCameraTap: (Bool) -> Void
     /// A double-tap on a camera's big picture, which flips the person's camera.
     let onCameraDoubleTap: () -> Void
-    /// A tap on the viewfinder's front-camera toggle resets the controls' wait to hide.
-    var touched: () -> Void = {}
+    let toggleFrontCamera: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset = CGSize.zero
@@ -107,17 +106,14 @@ struct CallStageView: View {
             let isHidden = button.isOnPreview && (isTucked || (isOverScreen && sharedScreen.hides(.local)))
             let offset = button.isOnPreview ? dragOffset : .zero
             let isFrontOn = session.camera.mode.isBoth && session.localCameras.plan.bothBlock == nil
-            CallFrontCameraButton(isOn: isFrontOn, size: button.size) {
-                engine.toggleFrontCamera()
-                touched()
-            }
-            .rotationEffect(turn.angle)
-            .position(x: button.center.x + offset.width, y: button.center.y + offset.height)
-            .zIndex(button.isOnPreview ? 2 : 1)
-            .opacity(isHidden ? 0 : 1)
-            .allowsHitTesting(!isHidden)
-            .accessibilityHidden(true, isEnabled: isHidden)
-            .transition(.opacity)
+            CallFrontCameraButton(isOn: isFrontOn, size: button.size, toggle: toggleFrontCamera)
+                .rotationEffect(turn.angle)
+                .position(x: button.center.x + offset.width, y: button.center.y + offset.height)
+                .zIndex(2)
+                .opacity(isHidden ? 0 : 1)
+                .allowsHitTesting(!isHidden)
+                .accessibilityHidden(true, isEnabled: isHidden)
+                .transition(.opacity)
         }
     }
 
@@ -140,6 +136,7 @@ struct CallStageView: View {
         let swapsPictures = isBig && cell.isInset
         return CallStageTile(
             engine: engine, video: video, session: session, partnerName: partnerName, partnerPhoto: partnerPhoto)
+            .callMorph(.video(video))
             // The video view takes no touches, so the tile needs a shape of its own.
             .contentShape(.rect)
             // A camera's big picture takes its own taps, so a double-tap flips without the call screen's tap
