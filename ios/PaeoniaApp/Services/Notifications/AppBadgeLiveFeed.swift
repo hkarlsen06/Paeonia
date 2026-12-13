@@ -9,6 +9,8 @@ import UserNotifications
 /// other phones get the number too. Pushes carry the number while the app is
 /// closed (`backend/convex/lib/badges.ts`).
 nonisolated struct AppBadgeLiveFeed: LiveFeed {
+    var setIconBadge: @Sendable (Int) async -> Void = AppBadgeLiveFeed.setBadge
+
     func run(session: SyncSession, live: LiveQueryService) async {
         guard session.activeCoupleID != nil else {
             // Nothing can wait without a couple.
@@ -62,7 +64,7 @@ nonisolated struct AppBadgeLiveFeed: LiveFeed {
             await AppBadges.shared.update(badges.counts)
             let icon = max(0, badges.counts.icon)
             guard icon != lastIcon else { continue }
-            await Self.setBadge(icon)
+            await setIconBadge(icon)
             if lastIcon != nil {
                 try? await PaeoniaConvexClientProvider.shared.client().mutation("badges:sync_badge")
             }

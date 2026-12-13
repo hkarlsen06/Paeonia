@@ -19,7 +19,8 @@ struct AppBadgeLiveFeedTests {
 
     @Test func asksAgainOnlyWhenTheServerSaysTheClockCanChangeTheCounts() async throws {
         let transport = RecordingLiveTransport()
-        let feed = AppBadgeLiveFeed()
+        let iconWrites = LockedBox<[Int]>([])
+        let feed = AppBadgeLiveFeed(setIconBadge: { count in iconWrites.mutate { $0.append(count) } })
         let task = Task {
             await feed.run(
                 session: SyncSession(userID: UUID(), activeCoupleID: UUID()),
@@ -38,5 +39,6 @@ struct AppBadgeLiveFeedTests {
         try transport.send(Badges(nextChangeInMs: nil))
         try await Task.sleep(for: .milliseconds(300))
         #expect(transport.subscriptionCount == 2)
+        #expect(iconWrites.value == [1])
     }
 }
