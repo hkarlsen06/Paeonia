@@ -9,7 +9,8 @@ final class RecordingLiveTransport: LiveQueryTransport, @unchecked Sendable {
     private let continuations = LockedBox<[AsyncThrowingStream<LiveTransportEvent, any Error>.Continuation]>([])
 
     var subscriptionCount: Int {
-        paths.value.count
+        // A sender can use a subscription only once its continuation is installed.
+        continuations.value.count
     }
 
     func updates(path: String, args: [String: String]) -> AsyncThrowingStream<LiveTransportEvent, any Error> {

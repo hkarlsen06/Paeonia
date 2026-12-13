@@ -102,11 +102,16 @@ struct LocalStoreChangesTests {
         let store = try PaeoniaLocalStore(inMemory: true)
         let repository = SwiftDataMemoryRecordRepository(container: store.container)
         let owner = UUID()
-        let stream = LocalStoreChanges.changes(in: .memories)
+        let stream = LocalStoreChanges.changes(in: .memories, .access)
+        let row = MemoryRemoteRow.fixture(
+            ownerUserID: owner, memoryID: UUID(), coupleID: UUID(), title: "Bergen", syncUpdatedAt: Date()
+        )
+        try await repository.saveRemote([row], ownerUserID: owner, mergePolicy: .preserveLocalChanges)
 
-        var iterator = stream.filter { $0.ownerUserID == owner }.makeAsyncIterator()
-        try await repository.saveRemote([], ownerUserID: owner, mergePolicy: .preserveLocalChanges)
-        #expect(await iterator.next()?.domain == .memories)
+        // A missed write reaches this marker and fails immediately instead of waiting forever.
+        LocalStoreChanges.post(.access, ownerUserID: owner)
+        #expect(await next(stream, owner: owner)?.domain == .memories)
+        #expect(try await repository.load(ownerUserID: owner, memoryID: row.memoryID)?.snapshot.title == row.title)
     }
 
     @Test func locationWritesPostTheirOwnDomains() async throws {
