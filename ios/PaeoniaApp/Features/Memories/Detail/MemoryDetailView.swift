@@ -111,8 +111,7 @@ struct MemoryDetailView: View {
                         photoGallery(
                             for: record,
                             in: MemoryDetailViewport(
-                                size: proxy.size,
-                                topInset: proxy.safeAreaInsets.top,
+                                size: proxy.size, topInset: proxy.safeAreaInsets.top,
                                 margins: proxy.contentMargins(for: .container, edges: .horizontal)
                             )
                         )
@@ -120,6 +119,7 @@ struct MemoryDetailView: View {
                     details(for: record)
                 }
             }
+            .scrollEdgeEffectHidden(hasMedia, for: .top)
         }
         // The photos start at the top of the screen, under the status bar and the bar's buttons.
         .ignoresSafeArea(.container, edges: hasMedia ? .top : [])
