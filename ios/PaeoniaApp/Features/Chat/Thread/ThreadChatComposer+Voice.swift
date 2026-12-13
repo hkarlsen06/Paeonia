@@ -35,15 +35,6 @@ extension ThreadChatComposer {
                     isProminent: false,
                     action: { onOpenCamera(.viewOnce) }
                 )
-                .overlay(alignment: .bottomTrailing) {
-                    Image(systemName: "1.circle.fill")
-                        .font(.caption.bold())
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.paeoniaTextInverse, .paeoniaAccentPrimary)
-                        .padding(PaeoniaSpacing.space4)
-                        .accessibilityHidden(true)
-                        .allowsHitTesting(false)
-                }
                 .accessibilityIdentifier("chat.composer.viewOnceCamera")
             }
         }

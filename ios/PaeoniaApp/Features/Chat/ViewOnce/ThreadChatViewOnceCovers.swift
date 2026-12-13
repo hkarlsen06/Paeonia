@@ -78,30 +78,42 @@ struct ThreadChatViewOnceComposer: View {
 
 struct ThreadChatDeliveryPicker: View {
     @Bindable var camera: ThreadChatViewOnceDestination
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    var body: some View {
-        VStack(spacing: PaeoniaSpacing.space4) {
-            if dynamicTypeSize.isAccessibilitySize {
-                picker.pickerStyle(.menu)
-            } else {
-                picker.pickerStyle(.segmented)
-            }
-            if camera.mode == .viewOnce {
-                Text(.chatViewOnceExplanation)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.white)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
+    private var selection: LocalizedStringResource {
+        camera.mode == .viewOnce ? .chatViewOnceMode : .chatViewOnceKeep
     }
 
-    private var picker: some View {
-        Picker(.chatViewOnceDelivery, selection: $camera.mode) {
-            Text(.chatViewOnceKeep).tag(ThreadChatCameraMode.keep)
-            Text(.chatViewOnceMode).tag(ThreadChatCameraMode.viewOnce)
+    var body: some View {
+        Menu {
+            Picker(.chatViewOnceDelivery, selection: $camera.mode) {
+                Label(.chatViewOnceKeep, systemImage: "bubble.left").tag(ThreadChatCameraMode.keep)
+                Label {
+                    Text(.chatViewOnceMode)
+                    Text(.chatViewOnceExplanation)
+                } icon: {
+                    Image(systemName: "eye")
+                }
+                .tag(ThreadChatCameraMode.viewOnce)
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: PaeoniaSpacing.space8) {
+                Text(selection)
+                    .fixedSize(horizontal: false, vertical: true)
+                Image(systemName: "chevron.down")
+                    .font(PaeoniaTypography.caption.bold())
+                    .accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
         }
+        .menuIndicator(.hidden)
+        .buttonStyle(.glass)
+        .controlSize(.large)
+        .accessibilityLabel(Text(.chatViewOnceDelivery))
+        .accessibilityValue(Text(selection))
+        .accessibilityHint(Text(.chatViewOnceExplanation), isEnabled: camera.mode == .viewOnce)
         .accessibilityIdentifier("chat.camera.delivery")
     }
 }

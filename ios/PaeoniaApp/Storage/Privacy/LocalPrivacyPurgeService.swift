@@ -353,10 +353,10 @@ actor LiveLocalPrivateContentPurger: LocalPrivateContentPurging {
                 UserDefaultsPairingCelebrationStore.shared.clearAll()
             }
             if scope == .departingUser {
-                UserDefaultsPairingInviteStore.shared.clearInvite(
-                    for: ownerUserID.uuidString
-                )
+                UserDefaultsPairingInviteStore.shared.clearInvite(for: ownerUserID.uuidString)
                 UserDefaultsPairingJoinInviteStore.shared.clearInvite()
+                UserDefaults.standard
+                    .removeObject(forKey: ThreadChatViewOnceDestination.hasSentViewOnceKey)
                 PushRegistrationFingerprintStore.resetAll()
                 // A sign-in token for the account that is leaving.
                 ConvexTokenStore.clear()

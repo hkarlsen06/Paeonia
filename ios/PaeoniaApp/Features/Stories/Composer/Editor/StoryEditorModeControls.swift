@@ -15,6 +15,7 @@ struct StoryEditorIdleControls: View {
     @AccessibilityPresentation(.media) private var showsMediaDescriptions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
@@ -30,15 +31,7 @@ struct StoryEditorIdleControls: View {
             }
             Spacer(minLength: 0)
             explanation
-            HStack {
-                StoryEditorButton(
-                    systemImage: "square.and.arrow.down", label: .storiesEditorSave, isWorking: editor.work == .saving
-                ) { Task { await editor.save() } }
-                .accessibilityIdentifier("story.editor.save")
-                Spacer(minLength: PaeoniaSpacing.space16)
-                shareButton
-            }
-            .layoutPriority(1)
+            actions.layoutPriority(1)
         }
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space8)
@@ -46,15 +39,27 @@ struct StoryEditorIdleControls: View {
     }
 
     @ViewBuilder
-    private var explanation: some View {
-        if let camera = destination as? ThreadChatViewOnceDestination {
-            PaeoniaFittingScroll {
+    private var actions: some View {
+        if let camera = destination as? ThreadChatViewOnceDestination, dynamicTypeSize.isAccessibilitySize {
+            ThreadChatDeliveryPicker(camera: camera)
+        }
+        HStack(spacing: PaeoniaSpacing.space8) {
+            StoryEditorButton(
+                systemImage: "square.and.arrow.down", label: .storiesEditorSave, isWorking: editor.work == .saving
+            ) { Task { await editor.save() } }
+            .accessibilityIdentifier("story.editor.save")
+            if let camera = destination as? ThreadChatViewOnceDestination, !dynamicTypeSize.isAccessibilitySize {
                 ThreadChatDeliveryPicker(camera: camera)
+                    .layoutPriority(1)
             }
-            .padding(.vertical, PaeoniaSpacing.space8)
-            .padding(.horizontal, PaeoniaSpacing.space12)
-            .background(.black.opacity(0.62), in: .rect(cornerRadius: PaeoniaRadius.radius16))
-        } else if let explainer {
+            Spacer(minLength: 0)
+            shareButton
+        }
+    }
+
+    @ViewBuilder
+    private var explanation: some View {
+        if let explainer, (destination as? ThreadChatViewOnceDestination)?.mode != .keep {
             let note = Text(explainer)
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.white)

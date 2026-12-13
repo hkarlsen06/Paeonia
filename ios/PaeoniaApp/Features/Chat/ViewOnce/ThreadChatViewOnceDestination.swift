@@ -25,8 +25,12 @@ final class ThreadChatViewOnceDestination: StoryComposerDestination {
 
     func takeComposerDraft() -> StoryDraft? { nil }
 
-    /// The delivery control explains the selected mode.
-    func explainer(partnerName: String) -> LocalizedStringResource? { nil }
+    static let hasSentViewOnceKey = "chat.hasSentViewOnce"
+
+    /// The first send explains saving up front. The menu keeps the same explanation.
+    func explainer(partnerName: String) -> LocalizedStringResource? {
+        UserDefaults.standard.bool(forKey: Self.hasSentViewOnceKey) ? nil : .chatViewOnceExplanation
+    }
 
     func shareLabel(partnerName: String) -> LocalizedStringResource {
         .chatViewOnceComposerSend(partnerName)
@@ -56,7 +60,11 @@ final class ThreadChatViewOnceDestination: StoryComposerDestination {
         case .viewOnce: await chat.sendViewOnce(attachment)
         case .keep: await chat.send("", attachments: [attachment])
         }
-        if !sent { ThreadChatMediaFiles.delete([attachment]) }
+        if !sent {
+            ThreadChatMediaFiles.delete([attachment])
+        } else if mode == .viewOnce {
+            UserDefaults.standard.set(true, forKey: Self.hasSentViewOnceKey)
+        }
         return sent
     }
 
