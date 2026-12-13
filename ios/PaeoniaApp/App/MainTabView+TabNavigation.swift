@@ -23,8 +23,7 @@ extension MainTabView {
                 .accessibilityIdentifier("mainTab.\(tab.rawValue)")
             }
         }
-        // Us keeps the whole bar while scrolling, at the developer's request (2026-12-01).
-        .tabBarMinimizeBehavior(keepsTabBarExpanded ? .never : .onScrollDown)
+        .tabBarMinimizeBehavior(.never)
         .revealedAfterPassThrough(self)
         .paeoniaBanner(
             bannerCenter,
@@ -61,10 +60,6 @@ extension MainTabView {
                 .accessibilityHidden(true)
             }
         }
-    }
-
-    private var keepsTabBarExpanded: Bool {
-        selection.wrappedValue == .us || reduceMotion || voiceOverEnabled || switchControlEnabled
     }
 
     private func finishGameChatReturn(after frame: Date) {
