@@ -178,7 +178,7 @@ struct PaeoniaVideoTransportBar: View {
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .accessibilityLabel(Text(transport.isPlaying ? .videoViewerPause : .videoViewerPlay))
         .accessibilityIdentifier("videoViewer.playPause")
     }

@@ -24,9 +24,10 @@ struct ProfilePhotoFramingSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(.commonCancel) { dismiss() }
                         .accessibilityIdentifier("imageCrop.cancelFraming")
+                        .tint(.paeoniaTextPrimary)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(.imageCropApplyFraming, role: .confirm) {
+                    PaeoniaToolbarConfirmation(.imageCropApplyFraming) {
                         onApply(framing.crop)
                         dismiss()
                     }

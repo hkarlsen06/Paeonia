@@ -44,12 +44,12 @@ struct ReactionPickerRow: View {
     @ViewBuilder
     private func row(own: String?) -> some View {
         if dynamicTypeSize.isAccessibilitySize {
-            ScrollView {
+            PaeoniaFittingScroll(maxHeight: 400) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(minimum: 44)), count: 3)) {
                     choices(own: own)
                 }
             }
-            .frame(idealWidth: 280, idealHeight: 240, maxHeight: 400)
+            .frame(idealWidth: 280)
         } else {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: PaeoniaSpacing.space2) { choices(own: own) }
@@ -105,10 +105,13 @@ struct ReactionPickerRow: View {
 
     private struct PickerFrame: ViewModifier {
         let isFramed: Bool
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
         func body(content: Content) -> some View {
-            if isFramed {
-                content.glassEffect(.regular, in: Capsule())
+            if isFramed, dynamicTypeSize.isAccessibilitySize {
+                content.paeoniaGlassEffect(.regular, in: .rect(cornerRadius: PaeoniaRadius.standard))
+            } else if isFramed {
+                content.paeoniaGlassEffect(.regular, in: Capsule())
             } else {
                 content
             }

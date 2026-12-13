@@ -19,7 +19,7 @@ struct PartnerReactionLine: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, PaeoniaSpacing.space12)
                         .padding(.vertical, PaeoniaSpacing.space8)
-                        .glassEffect(.regular, in: Capsule())
+                        .paeoniaGlassEffect(.regular, in: Capsule())
                         .clearsDeliveredReactions(on: target)
                         .transition(.paeoniaPop)
                 }

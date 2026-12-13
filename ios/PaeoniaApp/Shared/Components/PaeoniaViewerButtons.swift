@@ -17,7 +17,7 @@ struct PaeoniaViewerCloseButton: View {
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(PaeoniaViewerStyle.controlBackground))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .accessibilityLabel(Text(.commonClose))
         .accessibilityIdentifier(accessibilityIdentifier)
         .keyboardShortcut(.cancelAction)
@@ -48,7 +48,7 @@ struct PaeoniaViewerSaveButton: View {
             .frame(width: 44, height: 44)
             .background(Circle().fill(PaeoniaViewerStyle.controlBackground))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .disabled(isSaving || isSaved)
         .accessibilityLabel(Text(isSaved ? .imageViewerSaved : .imageViewerSave))
         .accessibilityIdentifier(accessibilityIdentifier)

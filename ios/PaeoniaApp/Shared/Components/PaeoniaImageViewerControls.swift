@@ -102,7 +102,7 @@ struct PaeoniaImageViewerControls: View {
             .padding(.horizontal, PaeoniaSpacing.space8)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .accessibilityIdentifier("imageViewer.\(id)")
     }
 }

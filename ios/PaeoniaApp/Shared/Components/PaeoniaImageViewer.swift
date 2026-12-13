@@ -436,7 +436,7 @@ private struct ViewerChrome: ViewModifier {
         content
             .opacity(isShown ? 1 - dragProgress : 0)
             .allowsHitTesting(isShown)
-            .accessibilityHidden(!isShown)
+            .accessibilityHidden(true, isEnabled: !isShown)
     }
 }
 

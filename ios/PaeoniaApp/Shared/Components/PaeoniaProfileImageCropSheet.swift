@@ -34,8 +34,8 @@ struct PaeoniaProfileImageCropSheet: View {
                     guard let crop = framingController.cropController?.imageCropFrame else { return }
                     framingDraft = FramingDraft(framing: ProfilePhotoFraming(imageSize: image.size, crop: crop))
                 }
-                .buttonStyle(.borderedProminent)
-                .frame(minHeight: PaeoniaSpacing.buttonHeight)
+                .buttonStyle(PaeoniaPrimaryButtonStyle())
+                .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
                 .padding(PaeoniaSpacing.space12)
                 .accessibilityIdentifier("imageCrop.adjustFraming")
             }

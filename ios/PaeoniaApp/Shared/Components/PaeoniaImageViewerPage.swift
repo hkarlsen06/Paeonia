@@ -74,7 +74,7 @@ struct PaeoniaImageViewerPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityHidden(!isSelected)
+        .accessibilityHidden(true, isEnabled: !isSelected)
         .contentShape(Rectangle())
         .task(id: loadAttempt) { await loadImageIfNeeded() }
         .onChange(of: failure, initial: true) { _, failure in onFailureChanged(failure != nil) }
@@ -154,7 +154,7 @@ struct PaeoniaAnimatedImageViewerPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityHidden(!isSelected)
+        .accessibilityHidden(true, isEnabled: !isSelected)
         .contentShape(Rectangle())
         .task(id: loadAttempt) { await load() }
         .onChange(of: failure, initial: true) { _, failure in onFailureChanged(failure != nil) }

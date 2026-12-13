@@ -31,7 +31,7 @@ struct PaeoniaShareSheet: View {
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
+                    PaeoniaToolbarClose { dismiss() }
                         .accessibilityIdentifier("share.done")
                 }
             }

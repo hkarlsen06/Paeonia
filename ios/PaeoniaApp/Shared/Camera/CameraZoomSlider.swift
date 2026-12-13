@@ -13,8 +13,6 @@ struct CameraZoomSlider: View {
     /// needs.
     var height: CGFloat?
 
-    /// Counts the stops reached, so each one plays the haptic.
-    @State private var stopsReached = 0
     @Environment(\.callTurn) private var turn
     @Environment(\.layoutDirection) private var layoutDirection
 
@@ -55,7 +53,6 @@ struct CameraZoomSlider: View {
         .environment(\.layoutDirection, direction)
         .frame(height: height)
         .paeoniaGlassEffect(.regular, in: Capsule())
-        .sensoryFeedback(.impact(weight: .light), trigger: stopsReached)
         // Flipping to a camera that can't zoom mid-drag removes the slider before the drag can end.
         .onDisappear { onEditingChanged(false) }
     }
@@ -64,7 +61,7 @@ struct CameraZoomSlider: View {
     private func changeZoom(to factor: Double) {
         let old = zoom.factor
         if zoom.stops.contains(where: { (old < $0 && $0 <= factor) || (factor <= $0 && $0 < old) }) {
-            stopsReached += 1
+            PaeoniaHaptics.selection()
         }
         setZoom(factor)
     }
