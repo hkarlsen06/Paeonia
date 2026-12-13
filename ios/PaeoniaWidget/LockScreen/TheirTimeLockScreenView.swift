@@ -28,15 +28,14 @@ struct TheirTimeLockScreenView: View {
             Label { Text(partnerName(partner)) } icon: { Image(systemName: "clock") }
                 .font(.caption.weight(.semibold))
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
                 .widgetAccentable()
             Text(clock.timeText(at: entry.date))
                 .font(.system(size: 26, weight: .bold, design: .rounded))
+                .monospacedDigit()
                 .minimumScaleFactor(0.6)
                 .lineLimit(1)
-            Text(offsetText(clock.offset(at: entry.date, from: .autoupdatingCurrent)))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
+            offsetLabel(clock.offset(at: entry.date, from: .autoupdatingCurrent))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -45,24 +44,39 @@ struct TheirTimeLockScreenView: View {
         partner.shortName ?? String(localized: .widgetLockScreenPartnerFallback)
     }
 
-    private func offsetText(_ offset: LockScreenPartnerClock.Offset) -> String {
+    private func offsetLabel(_ offset: LockScreenPartnerClock.Offset) -> some View {
+        let full = offsetText(offset, compact: false)
+        return ViewThatFits(in: .horizontal) {
+            Text(full).fixedSize()
+            Text(offsetText(offset, compact: true)).minimumScaleFactor(0.8)
+        }
+        .font(.caption)
+        .monospacedDigit()
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .accessibilityLabel(Text(full))
+    }
+
+    private func offsetText(_ offset: LockScreenPartnerClock.Offset, compact: Bool) -> String {
         switch offset {
         case .same:
             return String(localized: .widgetLockScreenTheirTimeSame)
         case let .ahead(minutes):
             return minutes.isMultiple(of: 60)
                 ? String(localized: .widgetLockScreenTheirTimeAheadHours(minutes / 60))
-                : String(localized: .widgetLockScreenTheirTimeAhead(duration(minutes)))
+                : String(localized: .widgetLockScreenTheirTimeAhead(duration(minutes, compact: compact)))
         case let .behind(minutes):
             return minutes.isMultiple(of: 60)
                 ? String(localized: .widgetLockScreenTheirTimeBehindHours(minutes / 60))
-                : String(localized: .widgetLockScreenTheirTimeBehind(duration(minutes)))
+                : String(localized: .widgetLockScreenTheirTimeBehind(duration(minutes, compact: compact)))
         }
     }
 
     /// "3 hours, 30 minutes" in the person's language, for gaps that are not whole hours.
-    private func duration(_ minutes: Int) -> String {
-        Duration.seconds(minutes * 60).formatted(.units(allowed: [.hours, .minutes], width: .wide))
+    private func duration(_ minutes: Int, compact: Bool) -> String {
+        Duration.seconds(minutes * 60).formatted(
+            .units(allowed: [.hours, .minutes], width: compact ? .narrow : .wide)
+        )
     }
 }
 

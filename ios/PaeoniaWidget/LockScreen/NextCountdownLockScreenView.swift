@@ -28,6 +28,7 @@ struct NextCountdownLockScreenView: View {
 
                 Text(countdown.remaining.text)
                     .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .monospacedDigit()
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
 

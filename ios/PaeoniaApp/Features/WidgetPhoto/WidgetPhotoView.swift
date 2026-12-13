@@ -18,6 +18,7 @@ struct WidgetPhotoView: View {
 
     @AppStorage(Self.homeButtonHiddenKey) private var homeButtonHidden = false
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter: PaeoniaBannerCenter?
 
     @State private var pickerItem: PhotosPickerItem?
@@ -25,59 +26,63 @@ struct WidgetPhotoView: View {
     @State private var isCameraPresented = false
     @State private var isRemoveConfirmationPresented = false
     @State private var reportTarget: PrivacyReportTarget?
-    /// The partner's photo once it loaded, for Save.
-    @State private var partnerImage: UIImage?
 
     var body: some View {
-        Group {
-            if viewModel.photos == nil, let failure = viewModel.loadFailure {
-                PaeoniaLoadFailureView(failure: failure, offlineMessage: .widgetPhotoLoadOffline) {
-                    Button(String(localized: .commonTryAgain)) {
-                        Task { await viewModel.refresh() }
+        ScrollView {
+            VStack(spacing: PaeoniaSpacing.space20) {
+                if viewModel.photos != nil || viewModel.choice != nil {
+                    mineSection
+                    theirsSection
+                } else if let failure = viewModel.loadFailure {
+                    PaeoniaLoadFailureView(failure: failure, offlineMessage: .widgetPhotoLoadOffline) {
+                        Button(String(localized: .commonTryAgain)) {
+                            Task { await viewModel.refresh() }
+                        }
+                        .buttonStyle(PaeoniaSecondaryButtonStyle())
                     }
-                    .buttonStyle(PaeoniaSecondaryButtonStyle())
-                }
-            } else {
-                ScrollView {
-                    VStack(spacing: PaeoniaSpacing.space20) {
-                        mineSection
-                        theirsSection
-                    }
-                    .contentMargins(for: .container, edges: .horizontal)
-                    .padding(.vertical, PaeoniaSpacing.space24)
-                    .frame(maxWidth: 560)
-                    .frame(maxWidth: .infinity)
+                } else {
+                    WidgetPhotoLoadingView()
                 }
             }
+            .contentMargins(for: .container, edges: .horizontal)
+            .padding(.vertical, PaeoniaSpacing.screenTopSpacing)
+            .paeoniaReadableWidth(560)
         }
+        .scrollBounceBehavior(.basedOnSize)
         .background(.paeoniaBackgroundPrimary)
         .navigationTitle(Text(.widgetPhotoTitle))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if offersHidingHomeButton {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button(action: hideHomeButton) {
-                        Image(systemName: "xmark")
+                    Menu {
+                        Button(action: hideHomeButton) {
+                            Label(.widgetPhotoHideHomeButton, systemImage: "eye.slash")
+                        }
+                        .accessibilityIdentifier("widgetPhoto.hideHomeButton")
+                    } label: {
+                        Label(.settingsMoreLabel(String(localized: .widgetPhotoTitle)), systemImage: "ellipsis")
+                            .labelStyle(.iconOnly)
                     }
-                    .accessibilityLabel(Text(.widgetPhotoHideHomeButton))
-                    .accessibilityIdentifier("widgetPhoto.hideHomeButton")
+                    .accessibilityIdentifier("widgetPhoto.options")
                 }
             }
         }
         .task { await viewModel.run() }
         .task { await DeliveredNotifications.clear(types: ["widget_photo_updated"]) }
-        .onChange(of: pickerItem) { _, item in choose(item) }
+        .task(id: pickerItem) {
+            guard let item = pickerItem else { return }
+            await viewModel.choose { try? await item.loadTransferable(type: Data.self) }
+            if pickerItem == item { pickerItem = nil }
+        }
         .fullScreenCover(isPresented: $isCameraPresented) {
             DailyCameraPicker { data in
-                Task { await viewModel.choose(data) }
+                Task { await viewModel.choose { data } }
             }
             .ignoresSafeArea()
         }
-        .confirmationDialog(
-            Text(.widgetPhotoRemoveConfirmTitle(partnerName)),
-            isPresented: $isRemoveConfirmationPresented,
-            titleVisibility: .visible
-        ) {
+        .alert(Text(.widgetPhotoRemoveConfirmTitle(partnerName)), isPresented: $isRemoveConfirmationPresented) {
+            Button(role: .cancel) {} label: { Text(.commonCancel) }
             Button(String(localized: .widgetPhotoRemove), role: .destructive) {
                 Task { await viewModel.remove() }
             }
@@ -93,6 +98,12 @@ struct WidgetPhotoView: View {
             }
         }
         .analyticsScreen("widget_photo")
+    }
+
+    private var actionLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space8))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
     }
 
     /// Takes the button off the Us tab, says where the screen is now, and goes back.
@@ -127,18 +138,16 @@ struct WidgetPhotoView: View {
     private func minePhoto(_ mine: RemoteWidgetPhoto) -> some View {
         WidgetPhotoAssetImage(
             mediaAssetID: mine.mediaAssetID,
+            label: Text(.widgetPhotoMineAccessibility(partnerName)),
             sentImage: viewModel.sentImages[mine.mediaAssetID]
-        )
-        .frame(maxWidth: .infinity)
-        .accessibilityElement()
-        .accessibilityLabel(Text(.widgetPhotoMineAccessibility(partnerName)))
-        .accessibilityAddTraits(.isImage)
-        HStack(spacing: PaeoniaSpacing.space12) {
-            pickMenu(title: .widgetPhotoChange)
-            Button(String(localized: .widgetPhotoRemove)) { isRemoveConfirmationPresented = true }
-                .buttonStyle(PaeoniaSecondaryButtonStyle(isLoading: viewModel.activity == .removing))
-                .disabled(viewModel.isBusy)
-                .accessibilityIdentifier("widgetPhoto.remove")
+        ) { _ in
+            actionLayout {
+                pickMenu(title: .widgetPhotoChange)
+                Button(String(localized: .widgetPhotoRemove)) { isRemoveConfirmationPresented = true }
+                    .buttonStyle(PaeoniaSecondaryButtonStyle(isLoading: viewModel.activity == .removing))
+                    .disabled(viewModel.isBusy)
+                    .accessibilityIdentifier("widgetPhoto.remove")
+            }
         }
         if let failure = viewModel.removeFailure {
             WidgetPhotoNote(text: Text(Self.removeFailureText(failure)), isProblem: true)
@@ -197,7 +206,7 @@ struct WidgetPhotoView: View {
             if let theirs = viewModel.photos?.fromPartner {
                 theirPhoto(theirs)
             } else {
-                HStack(spacing: PaeoniaSpacing.space16) {
+                actionLayout {
                     WidgetPhotoPlaceholder(systemImage: "photo", isCompact: true)
                     WidgetPhotoNote(text: Text(.widgetPhotoTheirsEmpty(partnerName)))
                 }
@@ -215,31 +224,35 @@ struct WidgetPhotoView: View {
     /// The photo the partner put on this person's widget, with Save and Report.
     @ViewBuilder
     private func theirPhoto(_ theirs: RemoteWidgetPhoto) -> some View {
-        WidgetPhotoAssetImage(mediaAssetID: theirs.mediaAssetID) { partnerImage = $0 }
-            .frame(maxWidth: .infinity)
-            .accessibilityElement()
-            .accessibilityLabel(Text(.widgetPhotoTheirsAccessibility(theirs.senderName ?? partnerName)))
-            .accessibilityAddTraits(.isImage)
-        HStack(spacing: PaeoniaSpacing.space12) {
-            if let partnerImage {
-                // The images here are the shared item and its preview, not something on screen.
-                // swiftlint:disable accessibility_label_for_image
-                ShareLink(
-                    item: Image(uiImage: partnerImage),
-                    preview: SharePreview(Text(.widgetPhotoTitle), image: Image(uiImage: partnerImage))
-                ) {
-                // swiftlint:enable accessibility_label_for_image
-                    Text(.widgetPhotoSave)
+        WidgetPhotoAssetImage(
+            mediaAssetID: theirs.mediaAssetID,
+            label: Text(.widgetPhotoTheirsAccessibility(theirs.senderName ?? partnerName))
+        ) { image in
+            actionLayout {
+                Group {
+                    if let image {
+                        // Only the share sheet displays these images.
+                        // swiftlint:disable accessibility_label_for_image
+                        ShareLink(
+                            item: Image(uiImage: image),
+                            preview: SharePreview(Text(.widgetPhotoTitle), image: Image(uiImage: image))
+                        ) {
+                        // swiftlint:enable accessibility_label_for_image
+                            Text(.widgetPhotoSave)
+                        }
+                    } else {
+                        Button(String(localized: .widgetPhotoSave)) {}
+                            .disabled(true)
+                    }
                 }
                 .buttonStyle(PaeoniaSecondaryButtonStyle())
+                Button(String(localized: .widgetPhotoReport)) {
+                    reportTarget = .mediaAsset(assetID: theirs.mediaAssetID)
+                }
+                .buttonStyle(PaeoniaQuietButtonStyle())
+                .disabled(partnerUserID == nil)
             }
-            Button(String(localized: .widgetPhotoReport)) {
-                reportTarget = .mediaAsset(assetID: theirs.mediaAssetID)
-            }
-            .buttonStyle(PaeoniaQuietButtonStyle())
-            .disabled(partnerUserID == nil)
         }
-        .frame(maxWidth: .infinity)
     }
 
     // Offline copy only for a phone without a connection (`PaeoniaFailure`).
@@ -254,13 +267,23 @@ struct WidgetPhotoView: View {
     private static func sendTitle(afterFailure: Bool) -> LocalizedStringResource {
         afterFailure ? .commonTryAgain : .widgetPhotoSend
     }
+}
 
-    private func choose(_ item: PhotosPickerItem?) {
-        guard let item else { return }
-        pickerItem = nil
-        Task {
-            guard let data = try? await item.loadTransferable(type: Data.self) else { return }
-            await viewModel.choose(data)
+private struct WidgetPhotoLoadingView: View {
+    var body: some View {
+        PaeoniaLoadingState {
+            VStack(spacing: PaeoniaSpacing.space20) {
+                ForEach(0..<2, id: \.self) { _ in
+                    PaeoniaCard(padding: PaeoniaSpacing.space20, surface: .raised) {
+                        VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
+                            PaeoniaSkeletonLine(width: 160, height: PaeoniaSpacing.space16)
+                            WidgetPhotoFrame(image: nil)
+                                .frame(maxWidth: .infinity)
+                            PaeoniaSkeletonLine(width: 240)
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -41,6 +41,7 @@ struct PaeoniaWidgetEntryView: View {
 
                 if let savedAt = drawingContent?.savedAt {
                     Text(timestampText(savedAt))
+                        .monospacedDigit()
                         .font(PaeoniaWidgetTypography.metadata(family: family))
                         .foregroundStyle(.paeoniaWidgetTextSecondary)
                         .lineLimit(1)
@@ -149,6 +150,7 @@ struct PaeoniaWidgetEntryView: View {
     private var footerDetailLabel: some View {
         if let savedAt = drawingContent?.savedAt {
             Text(timestampText(savedAt))
+                .monospacedDigit()
                 .invalidatableContent()
         } else if family != .systemSmall {
             // The whole widget opens the app, so the small one skips the hint

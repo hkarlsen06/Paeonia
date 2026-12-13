@@ -113,6 +113,7 @@ struct GameLiveActivityLockScreenView: View {
 
 struct GameLiveActivityText: View {
     let content: GameLiveActivityContent
+    var inExpandedIsland = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -121,11 +122,17 @@ struct GameLiveActivityText: View {
                 .foregroundStyle(PaeoniaBrandColors.textPrimary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
-            Text(content.subtitle)
-                .font(.subheadline)
-                .foregroundStyle(PaeoniaBrandColors.textSecondary)
-                .lineLimit(2)
+            // In the expanded island the trailing badge already says “Join”.
+            if !inExpandedIsland || !content.isPlaying || content.turn != .none {
+                Text(content.subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(PaeoniaBrandColors.textSecondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
         }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: content.accessibilityLabel))
     }
 }
 
@@ -139,9 +146,12 @@ struct GameLiveActivityBadge: View {
             Text(badge)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(PaeoniaBrandColors.background)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background(PaeoniaBrandColors.accent, in: Capsule())
+                .accessibilityHidden(content.turn == .none)
         }
     }
 }
@@ -154,9 +164,11 @@ struct GameLiveActivityCompactName: View {
         label
             .font(.caption2.weight(.semibold))
             .foregroundStyle(
-                content.isPlaying ? PaeoniaBrandColors.accent : PaeoniaBrandColors.accent.paeoniaShade(.medium)
+                content.isPlaying ? PaeoniaBrandColors.accent : PaeoniaBrandColors.textSecondary
             )
             .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .allowsTightening(true)
             .frame(maxWidth: 72)
             // The icon beside it already says the whole line.
             .accessibilityHidden(true)

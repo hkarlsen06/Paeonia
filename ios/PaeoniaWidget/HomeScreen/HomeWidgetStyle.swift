@@ -15,6 +15,7 @@ struct HomeWidgetHeader: View {
             .font(.caption.weight(.semibold))
             .foregroundStyle(.paeoniaWidgetAccentPrimary)
             .lineLimit(1)
+            .minimumScaleFactor(0.85)
             .widgetAccentable()
     }
 }
@@ -28,6 +29,7 @@ struct HomeWidgetHeroText: View {
     var body: some View {
         Text(text)
             .font(.system(size: family == .systemSmall ? 44 : 52, weight: .bold, design: .rounded))
+            .monospacedDigit()
             .foregroundStyle(.paeoniaWidgetTextPrimary)
             .lineLimit(1)
             .minimumScaleFactor(0.5)
@@ -58,16 +60,24 @@ struct HomeWidgetProgressBar: View {
 /// is the tap target, so this is not a control of its own.
 struct HomeWidgetActionPill: View {
     let title: LocalizedStringResource
+    @Environment(\.widgetRenderingMode) private var renderingMode
 
     var body: some View {
         Text(title)
             .font(.caption.weight(.semibold))
-            .foregroundStyle(Color.paeoniaWidgetBackground)
+            .foregroundStyle(renderingMode == .fullColor ? Color.paeoniaWidgetBackground : .primary)
             .lineLimit(1)
+            .minimumScaleFactor(0.85)
             .padding(.horizontal, 10)
             .padding(.vertical, 5)
-            .background(Color.paeoniaWidgetAccentPrimary, in: Capsule())
-            .widgetAccentable()
+            .background {
+                if renderingMode == .fullColor {
+                    Capsule().fill(Color.paeoniaWidgetAccentPrimary)
+                } else {
+                    // Tinting a solid fill and its title together erases the title.
+                    Capsule().strokeBorder(.primary, lineWidth: 1).widgetAccentable()
+                }
+            }
     }
 }
 

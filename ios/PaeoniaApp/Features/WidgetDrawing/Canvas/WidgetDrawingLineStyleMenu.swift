@@ -19,7 +19,7 @@ struct WidgetDrawingLineStyleMenu: View {
                 .background(.paeoniaSurfaceSecondary)
                 .clipShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .disabled(!isEnabled)
         .accessibilityLabel(Text(.widgetDrawingLineStyleButton))
         .accessibilityValue(Text(viewModel.selectedLineStyle.title))
@@ -49,7 +49,7 @@ struct WidgetDrawingLineStyleMenu: View {
                         }
                         .contentShape(Capsule(style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableIcon)
                 .accessibilityLabel(Text(style.title))
                 .accessibilityAddTraits(style == viewModel.selectedLineStyle ? .isSelected : [])
             }

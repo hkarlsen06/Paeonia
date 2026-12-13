@@ -87,6 +87,7 @@ struct WidgetDrawingCanvasHeader: View {
             if !isNotSentYet, viewModel.isShowingSavedAttribution, let createdAt = viewModel.savedDrawingCreatedAt {
                 Text(verbatim: Self.attributionTimestamp(createdAt))
                     .font(PaeoniaTypography.caption)
+                    .monospacedDigit()
                     .accessibilityHidden(true)
                     .foregroundStyle(.paeoniaTextSecondary)
             }

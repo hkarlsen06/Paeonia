@@ -45,6 +45,7 @@ struct StreakHomeView: View {
                         .widgetAccentable()
                     Text(streak.count.formatted())
                         .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .monospacedDigit()
                         .foregroundStyle(.paeoniaWidgetTextPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)

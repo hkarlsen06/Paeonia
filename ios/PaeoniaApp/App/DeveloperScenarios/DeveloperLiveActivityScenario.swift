@@ -17,7 +17,7 @@
   struct DeveloperLiveActivityScenarioView: View {
     var body: some View {
       DeveloperPairedScenarioHost(scenario: .gamesHubQuiet)
-        .overlay(alignment: .topLeading) { controls }
+        .safeAreaInset(edge: .top, spacing: 0) { controls }
         .task { await start(.mindMeld) }
     }
 
@@ -27,25 +27,35 @@
         control("Draw & Guess", identifier: "developer.liveActivity.switch") { await show(.drawAndGuess) }
         control("End", identifier: "developer.liveActivity.end") { await endAll() }
       }
-      .padding(.leading, PaeoniaSpacing.space12)
+      .padding(.horizontal, PaeoniaSpacing.space12)
+      .frame(maxWidth: .infinity)
+      .background(.paeoniaBackgroundPrimary)
     }
 
     private func control(_ title: String, identifier: String, action: @escaping () async -> Void) -> some View {
-      Button(title) { Task { await action() } }
-        .font(.caption.weight(.semibold))
-        .padding(.horizontal, PaeoniaSpacing.space8)
-        .padding(.vertical, 6)
-        .background(.paeoniaSurfacePrimary.paeoniaShade(.dense), in: Capsule())
-        .accessibilityIdentifier(identifier)
+      Button { Task { await action() } } label: {
+        Text(title)
+          .font(.caption.weight(.semibold))
+          .padding(.horizontal, PaeoniaSpacing.space8)
+          .padding(.vertical, PaeoniaSpacing.space8)
+          .background(.paeoniaSurfacePrimary, in: Capsule())
+          .frame(minWidth: PaeoniaSpacing.compactButtonHeight, minHeight: PaeoniaSpacing.compactButtonHeight)
+          .contentShape(.rect)
+      }
+      .buttonStyle(.paeoniaPressableRow)
+      .accessibilityIdentifier(identifier)
     }
 
     private func start(_ game: GameLiveActivityAttributes.Game) async {
-      await endAll()
-      _ = try? Activity.request(
+      let touring = DeveloperScenarioLaunch.destination() == .tour
+      if !touring { await endAll() }
+      let activity = try? Activity.request(
         attributes: GameLiveActivityAttributes(activityID: UUID().uuidString, partnerName: "Robin"),
         content: ActivityContent(state: .init(gameKind: game, phase: .playing, turn: .none), staleDate: nil),
         pushType: nil
       )
+      // Leave the Lock Screen as the tour found it.
+      if touring { await activity?.end(nil, dismissalPolicy: .immediate) }
     }
 
     private func show(_ game: GameLiveActivityAttributes.Game) async {

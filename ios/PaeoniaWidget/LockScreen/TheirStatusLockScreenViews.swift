@@ -14,7 +14,7 @@ struct TheirBatteryLockScreenView: View {
             if family == .accessoryInline {
                 inline(battery, partnerName: snapshot.partnerFirstName)
             } else {
-                circular(battery)
+                circular(battery, partnerName: snapshot.partnerFirstName)
             }
         } else {
             LockScreenUnavailableView(symbol: "battery.75percent", title: .widgetLockScreenTheirBatteryName)
@@ -41,9 +41,10 @@ struct TheirBatteryLockScreenView: View {
     }
 
     @ViewBuilder
-    private func circular(_ battery: LockScreenBattery) -> some View {
+    private func circular(_ battery: LockScreenBattery, partnerName: String) -> some View {
         switch battery {
         case let .level(percent, isCharging):
+            let level = LockScreenBattery.percentText(percent, locale: .current)
             Gauge(value: Double(percent), in: 0...100) {
                 Image(systemName: isCharging ? "bolt.fill" : "battery.100percent")
             } currentValueLabel: {
@@ -53,14 +54,17 @@ struct TheirBatteryLockScreenView: View {
                     }
                     Text(percent.formatted())
                         .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .monospacedDigit()
                         .minimumScaleFactor(0.6)
+                        .lineLimit(1)
                 }
             }
             .gaugeStyle(.accessoryCircular)
             .widgetAccentable()
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(.widgetLockScreenTheirBatteryName))
-            .accessibilityValue(Text(verbatim: LockScreenBattery.percentText(percent, locale: .current)))
+            .accessibilityLabel(Text(isCharging
+                ? .widgetLockScreenTheirBatteryCharging(partnerName, level)
+                : .widgetLockScreenTheirBatteryLevel(partnerName, level)))
         case .tooOld:
             TheirStatusPlaceholderCircle(symbol: "battery.0percent", label: .widgetLockScreenTheirBatteryTooOld)
         case .notShared:
@@ -80,6 +84,7 @@ struct TheirWeatherLockScreenView: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: snapshot.partnerFirstName)
                     .font(.headline)
+                    .minimumScaleFactor(0.8)
                     .widgetAccentable()
                 weather(LockScreenWeather(snapshot.weather, now: entry.date))
             }
@@ -96,6 +101,7 @@ struct TheirWeatherLockScreenView: View {
         case let .current(temperature, symbol, _):
             Label {
                 Text(verbatim: LockScreenWeather.temperatureText(celsius: temperature, locale: .current))
+                    .monospacedDigit()
             } icon: {
                 Image(systemName: symbol)
             }

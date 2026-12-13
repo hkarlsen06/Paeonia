@@ -22,6 +22,7 @@ struct FavoriteStarButton: View {
                 Text(title)
             } icon: {
                 Image(systemName: isFavorite ? "star.fill" : "star")
+                    .contentTransition(.symbolEffect(.replace))
             }
         }
         .accessibilityAddTraits(isFavorite ? .isSelected : [])
@@ -44,6 +45,7 @@ struct FavoriteStarOverlayButton: View {
         } label: {
             Image(systemName: isFavorite ? "star.fill" : "star")
                 .font(.footnote.weight(.bold))
+                .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(isFavorite ? Color.paeoniaAccentPrimary : Color.paeoniaTextPrimary)
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle())

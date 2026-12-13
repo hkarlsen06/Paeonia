@@ -226,18 +226,18 @@ struct HomeWidgetCard: View {
                 }
                 Text(Self.timestampText(savedAt))
                     .font(.footnote)
+                    .monospacedDigit()
                     .foregroundStyle(.paeoniaTextSecondary)
                     .lineLimit(1)
                     .layoutPriority(1)
             }
         } else {
-            Text(.homeWidgetCta)
+            Text(model.content.isAwaitingSync ? .widgetDrawingTitle : .homeWidgetCta)
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.paeoniaAccentPrimary)
+                .foregroundStyle(model.content.isAwaitingSync ? Color.paeoniaTextSecondary : .paeoniaAccentPrimary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
                 .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.7)
-                // Keeps the line's height while the drawing is on its way.
-                .opacity(model.content.isAwaitingSync ? 0 : 1)
+                .contentTransition(.opacity)
         }
     }
 
@@ -267,7 +267,7 @@ struct HomeWidgetCard: View {
             }
             return String(localized: .homeWidgetCardDrawnBy(authorName, when))
         }
-        return model.content.isAwaitingSync ? "" : String(localized: .homeWidgetCta)
+        return String(localized: model.content.isAwaitingSync ? .commonLoading : .homeWidgetCta)
     }
 
     private static func timestampText(_ date: Date) -> String {
@@ -296,15 +296,15 @@ struct HomeWidgetCard: View {
                     .transition(.opacity)
             } else if model.content.isRedacted {
                 hiddenDrawing
+            } else if model.content.isAwaitingSync {
+                // A blank sheet of dot paper gives the drawing action a shape. The sample
+                // sketch is reserved for a canvas we know is empty.
+                pendingDrawing
             } else {
-                // The same sample drawing the Home Screen widget shows. The canvas stays empty
-                // until the couple's drawing is fetched, so the sketch never stands in for one
-                // that is on its way.
                 Image(.placeholderSketch)
                     .resizable()
                     .interpolation(.high)
                     .scaledToFit()
-                    .opacity(model.content.isAwaitingSync ? 0 : 1)
                     .accessibilityHidden(true)
                     .transition(.opacity)
             }
@@ -319,6 +319,33 @@ struct HomeWidgetCard: View {
 }
 
 private extension HomeWidgetCard {
+    var pendingDrawing: some View {
+        Canvas { context, size in
+            let step = min(size.width, size.height) / 12
+            let radius = step * 0.08
+            var dots = Path()
+            for row in 1...11 {
+                for column in 1...11 {
+                    let center = CGPoint(x: CGFloat(column) * step, y: CGFloat(row) * step)
+                    if hypot(center.x - size.width / 2, center.y - size.height / 2) < step * 2.4 { continue }
+                    dots.addEllipse(in: CGRect(
+                        x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2
+                    ))
+                }
+            }
+            context.fill(dots, with: .color(Color.paeoniaOrnament.paeoniaShade(.medium)))
+        }
+        .overlay {
+            Image(systemName: "pencil.and.scribble")
+                .resizable()
+                .scaledToFit()
+                .scaleEffect(0.28)
+                .foregroundStyle(.paeoniaOrnament)
+                .accessibilityHidden(true)
+        }
+        .accessibilityHidden(true)
+    }
+
     var hiddenDrawing: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             Image(systemName: "eye.slash.fill")
