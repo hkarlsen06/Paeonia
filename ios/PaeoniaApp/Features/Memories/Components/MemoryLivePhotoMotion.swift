@@ -130,7 +130,7 @@ struct MemoryLivePhotoBadge: View {
             .padding(.vertical, PaeoniaSpacing.space4)
             .background(.black.opacity(0.35), in: .capsule)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         // The photo carries the same play as a VoiceOver action.
         .accessibilityHidden(true)
     }

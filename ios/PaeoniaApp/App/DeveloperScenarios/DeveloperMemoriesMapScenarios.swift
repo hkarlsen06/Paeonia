@@ -174,7 +174,11 @@
       for memory in memories {
         guard let data = photoData(memory.photo) else { continue }
         let file = directory.appendingPathComponent(assetID(memory.photo).uuidString.lowercased())
-        try? data.write(to: file, options: .atomic)
+        // Adjacent map views use the same assets. Keep the existing file while a
+        // pin is reading it and replace it only if the bundled photo changed.
+        if (try? Data(contentsOf: file, options: .mappedIfSafe)) != data {
+          try? data.write(to: file, options: .atomic)
+        }
       }
     }
 

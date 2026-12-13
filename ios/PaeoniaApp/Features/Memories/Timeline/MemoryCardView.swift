@@ -12,11 +12,34 @@ nonisolated enum MemoryDateStyle {
         .year()
 }
 
+/// Memories and Our places share the same picture column. Long labels can use
+/// the whole width without replacing the media view when text size changes.
+struct MemoryCardPreview<Details: View, Picture: View>: View {
+    @ViewBuilder let details: Details
+    @ViewBuilder let picture: Picture
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    static var pictureSide: CGFloat { 132 }
+
+    var body: some View {
+        let stacked = dynamicTypeSize >= .xxLarge
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space16))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: PaeoniaSpacing.space16))
+
+        layout {
+            details.frame(maxWidth: .infinity, alignment: .leading)
+            picture
+                .frame(maxWidth: stacked ? .infinity : Self.pictureSide)
+                .layoutPriority(1)
+        }
+    }
+}
+
 struct MemoryCardView: View {
     let record: MemoryRecord
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(ReactionStore.self) private var reactionStore: ReactionStore?
-    @ScaledMetric(relativeTo: .caption) private var dateShadowFeather = PaeoniaSpacing.space20
 
     var body: some View {
         PaeoniaCard {
@@ -36,60 +59,46 @@ struct MemoryCardView: View {
 
     @ViewBuilder
     private var content: some View {
-        if cover != nil, !dynamicTypeSize.isAccessibilitySize {
-            HStack(alignment: .top, spacing: PaeoniaSpacing.space16) {
-                textContent
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                photo
-                    .frame(maxWidth: .infinity)
-            }
+        if cover != nil {
+            MemoryCardPreview { textContent } picture: { photo }
         } else {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-                textContent
-                if cover != nil { photo }
-            }
+            textContent
         }
     }
 
     private var textContent: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            title
-                .font(PaeoniaTypography.title)
-                .fixedSize(horizontal: false, vertical: true)
-            if notePreview != nil {
-                note
+            Text(dayStartUTC, format: MemoryDateStyle.short)
+                .font(PaeoniaTypography.caption.weight(.medium))
+                .monospacedDigit()
+                .foregroundStyle(.paeoniaTextSecondary)
+
+            if let title = record.snapshot.title?.trimmedNonEmpty {
+                Text(verbatim: title)
+                    .font(PaeoniaTypography.illustratedTitle)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let notePreview {
+                Text(verbatim: notePreview)
+                    .font(.subheadline)
+                    .foregroundStyle(.paeoniaTextSecondary)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : noteLineLimit)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if let place = record.snapshot.place {
-                Text(place.shortName)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaMemory)
-            }
-            if cover == nil {
-                date
-                    .foregroundStyle(.paeoniaMemory)
+                Label {
+                    Text(verbatim: place.shortName)
+                } icon: {
+                    Image(systemName: "mappin.and.ellipse")
+                        .accessibilityHidden(true)
+                }
+                .font(PaeoniaTypography.caption.weight(.medium))
+                .foregroundStyle(.paeoniaMemory)
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
-    }
-
-    private var title: some View {
-        Text(record.snapshot.title ?? "")
-            .foregroundStyle(.paeoniaTextPrimary)
-            .multilineTextAlignment(.leading)
-    }
-
-    private var note: some View {
-        Text(notePreview ?? "")
-            .font(PaeoniaTypography.body)
-            .foregroundStyle(.paeoniaTextSecondary)
-            .multilineTextAlignment(.leading)
-    }
-
-    private var date: some View {
-        Text(dayStartUTC, format: MemoryDateStyle.short)
-            .font(PaeoniaTypography.caption)
-            .multilineTextAlignment(.trailing)
+        .multilineTextAlignment(.leading)
     }
 
     private var photo: some View {
@@ -97,52 +106,34 @@ struct MemoryCardView: View {
             MemoryMediaImageView(
                 media: cover?.media,
                 height: geometry.size.width,
-                cornerRadius: PaeoniaRadius.radius12,
+                cornerRadius: PaeoniaRadius.radius16,
                 allowsViewing: false
             )
         }
         .aspectRatio(1, contentMode: .fit)
-        .overlay(alignment: .topTrailing) {
-            date
-                .foregroundStyle(.white)
-                .padding(PaeoniaSpacing.space8)
-                .background {
-                    // Radial corner scrim instead of live `.blur(radius:)`: keeps the soft top-right
-                    // dark fade behind the white date without an offscreen Gaussian pass per card.
-                    RadialGradient(
-                        stops: [
-                            .init(color: .black.opacity(0.62), location: 0),
-                            .init(color: .black.opacity(0.36), location: 0.55),
-                            .init(color: .black.opacity(0), location: 1),
-                        ],
-                        center: .topTrailing,
-                        startRadius: 0,
-                        endRadius: dateShadowFeather * 4.5
-                    )
-                    .padding([.leading, .bottom], -dateShadowFeather * 1.5)
-                    .padding([.top, .trailing], -dateShadowFeather)
-                }
-        }
         .overlay(alignment: .bottomLeading) {
             StoredReactionBadge(target: reactionTarget, style: .photo)
                 .padding(PaeoniaSpacing.space8)
         }
-        .overlay(alignment: .bottomTrailing) {
+        .overlay(alignment: .topTrailing) {
             if media.count > 1 {
                 Text("+\(media.count - 1)")
                     .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .padding(PaeoniaSpacing.space8)
-                    .background(.black.opacity(0.6), in: Capsule())
+                    .monospacedDigit()
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .padding(.horizontal, PaeoniaSpacing.space8)
+                    .padding(.vertical, PaeoniaSpacing.space4)
+                    .background(Color.paeoniaShadow.paeoniaShade(.dense), in: Capsule())
                     .padding(PaeoniaSpacing.space8)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
         .accessibilityHidden(true)
     }
 
     private var contentAccessibilityLabel: String {
-        var parts = [record.snapshot.title ?? "", dayStartUTC.formatted(MemoryDateStyle.short)]
+        var parts = [record.snapshot.title?.trimmedNonEmpty, dayStartUTC.formatted(MemoryDateStyle.short)]
+            .compactMap { $0 }
         if let preview = notePreview {
             parts.append(preview)
         }

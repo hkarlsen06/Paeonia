@@ -17,5 +17,6 @@ struct MemoryCelebration: ViewModifier {
                 // Lets the screen slide in first.
                 petalShower(seed: "memory.\(memoryID)", after: 0.35)
             }
+            .onDisappear { petalShower.cancel(seed: "memory.\(memoryID)") }
     }
 }
