@@ -11,6 +11,44 @@ final class WelcomeDoodleJourneyUITests: XCTestCase {
     }
 
     @MainActor
+    func testWelcomeRejectsExtraPastedTextAndKeepsTheSavedCodeEditable() {
+        let app = XCUIApplication()
+        app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-fresh"
+        app.launchArguments = ["-paeonia-scenario-hide-controls", "YES"]
+        UIPasteboard.general.string = "ABCDEF extra"
+        defer { UIPasteboard.general.items = [] }
+        app.launch()
+        let invited = app.buttons["welcome.invited"]
+        XCTAssertTrue(invited.waitForExistence(timeout: 10))
+        invited.tap()
+        let paste = app.buttons["pairing.codeEntry.paste"]
+        XCTAssertTrue(paste.waitForExistence(timeout: 5))
+        paste.tap()
+        XCTAssertTrue(app.staticTexts["pairing.codeEntry.invalid"].waitForExistence(timeout: 3))
+        let submit = app.buttons["pairing.codeEntry.submit"]
+        XCTAssertFalse(submit.isEnabled)
+        XCTAssertTrue(paste.isEnabled)
+
+        UIPasteboard.general.string = "ABC-DEF"
+        paste.tap()
+        let change = app.buttons["welcome.signIn.changeCode"]
+        XCTAssertTrue(change.waitForExistence(timeout: 5))
+        change.tap()
+        let field = app.textFields["pairing.codeEntry.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "ABCDEF")
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        app.typeText(XCUIKeyboardKey.delete.rawValue + "G")
+        XCTAssertEqual(field.value as? String, "ABCDEG")
+        field.typeText("\n")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(change.waitForExistence(timeout: 5))
+        change.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "ABCDEG")
+    }
+
+    @MainActor
     func testWelcomeDoodleCarriesIntoTheFirstDrawingAndUndoes() throws {
         let app = XCUIApplication()
         app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-fresh"

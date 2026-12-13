@@ -14,15 +14,15 @@ nonisolated struct PostPairingContext: Equatable, Sendable {
 /// someone who joined with the partner's code: unwrap the drawing the partner made,
 /// draw one back, see it land on a Home Screen, and add the widget when it is missing. Someone who already drew
 /// before joining has sent their drawing, so the gift offers Continue in place of the
-/// drawing back, and the sequence ends there. It always ends on today's
-/// question, which the root opens next and which must be answered. The person who
+/// drawing back. Continuing or drawing back leads to today's question. A message
+/// opens Just us and Reply later leads straight to Us instead. The person who
 /// started the couple made their gifts before the paywall (`InviterSetupModel`) and
 /// has no sequence.
 ///
 /// `prepare` starts loading the partner's drawing while the celebration still plays.
 /// `start` then decides from what loaded and from this phone's progress for the couple
 /// (`PostPairingProgress`). A gift that was opened but has no drawing back yet shows
-/// again already open, so the drawing back is never skipped. Once a drawing went back
+/// again already open until a reply option is chosen. Once a drawing went back
 /// the gift never shows again. A gift that fails to load or takes too long ends the
 /// sequence at once.
 @Observable
@@ -77,7 +77,8 @@ final class PostPairingFlowModel {
     private(set) var isDrawing = false
     /// The partner's drawing did not load. The view shows the banner and clears it.
     private(set) var giftFailure: PaeoniaFailure?
-    /// The sequence is over, and today's question opens next.
+    /// Today's question opens next unless the person chose another way to reply.
+    private(set) var destination: PaeoniaDeepLink = .firstDayAnswer
     private(set) var isFinished = false
 
     private(set) var context: PostPairingContext?
@@ -139,6 +140,7 @@ final class PostPairingFlowModel {
         isDrawing = false
         giftFailure = nil
         isFinished = false
+        destination = .firstDayAnswer
         pendingGiftFailure = nil
         hasStarted = false
         isLoaded = false
@@ -264,6 +266,18 @@ extension PostPairingFlowModel {
         finish()
     }
 
+    /// Only an unwrapped gift can be answered later or in Just us. Neither path
+    /// should open a required question on the way to the tabs.
+    func leaveGift(openChat: Bool) {
+        guard !isFinished, screen == .gift, !isDrawing, let gift,
+              gift.phase == .finished, !gift.drewBeforeJoining else { return }
+        if !openChat {
+            saveProgress { $0.deferredGiftRevisionID = gift.revisionID }
+        }
+        destination = openChat ? .coupleChat : .us
+        finish()
+    }
+
     /// Opens the drawing screen over the gift.
     func drawBack(authorName: String?) {
         guard let context, screen == .gift, !isDrawing else {
@@ -273,8 +287,7 @@ extension PostPairingFlowModel {
             drawingViewModel = injectedDrawingViewModel ?? WidgetDrawingViewModel(
                 ownerUserID: context.currentUserID,
                 coupleID: context.coupleID,
-                authorName: authorName,
-                live: WidgetLiveDrawing(coupleID: context.coupleID, spot: .anyPlace)
+                authorName: authorName
             )
         }
         isDrawing = true

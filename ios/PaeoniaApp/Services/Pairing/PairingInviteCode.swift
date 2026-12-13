@@ -53,37 +53,34 @@ nonisolated enum PairingInviteCode {
         return normalized
     }
 
-    /// Turns whatever the user typed or pasted into the characters a code field should
-    /// show. A Paeonia join link (alone or inside a shared message) gives its code.
-    /// Anything else is uppercased, mapped like `normalized` (I and L become 1, O
-    /// becomes 0), stripped of characters outside the code alphabet, and cut to `length`.
-    static func entryText(_ raw: String) -> String {
+    /// Partial input is valid while typing. Reject the entire edit on an extra or
+    /// unknown character so a paste can never submit just its first six characters.
+    static func entryText(_ raw: String) -> String? {
         if let code = joinLinkCode(in: raw) {
             return code
         }
 
         var text = ""
-        for character in raw.uppercased() {
-            let mapped = canonicalCharacter(character)
-            if allowedCharacters.contains(mapped) {
-                text.append(mapped)
-            }
-            if text.count == length {
-                break
-            }
+        for scalar in raw.unicodeScalars where !separatorCharacters.contains(scalar) {
+            guard scalar.isASCII, text.count < length else { return nil }
+            let mapped = canonicalCharacter(Character(Character(scalar).uppercased()))
+            guard allowedCharacters.contains(mapped) else { return nil }
+            text.append(mapped)
         }
         return text
     }
 
-    /// The code from the first Paeonia join link in `text`, or `nil` when there is none.
+    /// A shared message may contain a link, but two different invites are ambiguous.
     static func joinLinkCode(in text: String) -> String? {
+        var result: String?
         for token in text.split(whereSeparator: \.isWhitespace) {
             let trimmed = token.trimmingCharacters(in: .punctuationCharacters)
             if let url = URL(string: trimmed), let code = PairingJoinURL.inviteCode(from: url) {
-                return code
+                guard result == nil || result == code else { return nil }
+                result = code
             }
         }
-        return nil
+        return result
     }
 
     private static func canonicalCharacter(_ character: Character) -> Character {

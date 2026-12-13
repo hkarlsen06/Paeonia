@@ -9,6 +9,17 @@ struct PairingJoinViewModelTests {
 
     // MARK: - Checking a code
 
+    @Test func replacingACodeCannotReusePermissionToShareTheFirstDrawing() async throws {
+        let service = JoinFlowPairingService(preview: makePreview())
+        let model = makeViewModel(service: service)
+        #expect(await model.checkCode(partnerCode, currentUserID: userID))
+        let consent = try #require(model.drawingConsent(for: partnerCode, restore: false))
+        #expect(await model.checkCode("ABCDEF", currentUserID: userID))
+        #expect(model.drawingConsent(for: partnerCode, restore: false) == nil)
+        #expect(model.drawingConsent(for: "ABCDEF", restore: false) != consent)
+        #expect(await service.acceptedJoins.isEmpty)
+    }
+
     @Test func checkThenAcceptJoinsTheCheckedCodeWithoutAStartDate() async throws {
         let preview = makePreview()
         let service = JoinFlowPairingService(preview: preview)

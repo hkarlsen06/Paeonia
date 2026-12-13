@@ -128,6 +128,8 @@ struct HomeWidgetCard: View {
     let onOpen: () -> Void
 
     @State private var model = HomeWidgetPreviewModel()
+    @State private var showsWaiting = false
+    @State private var pendingPublication: UUID?
     /// Shows the partner's canvas while they draw on it. Nil without a couple.
     /// Built when the card first appears, since `init` runs on every Home update.
     @State private var live: WidgetLiveDrawing?
@@ -161,6 +163,14 @@ struct HomeWidgetCard: View {
         // Before the first frame, so a saved drawing doesn't fade in over an empty canvas.
         .onAppear {
             model.reload(using: loader)
+            refreshPending()
+        }
+        .task(id: pendingPublication) {
+            showsWaiting = false
+            guard let pendingPublication else { return }
+            try? await Task.sleep(for: WidgetDrawingViewModel.waitingDelay)
+            guard !Task.isCancelled else { return }
+            showsWaiting = WidgetPendingUploadStore.shared.pendingSnapshot?.publicationID == pendingPublication
         }
         .task {
             if live == nil, let coupleID {
@@ -177,11 +187,16 @@ struct HomeWidgetCard: View {
         // screen).
         .onReceive(NotificationCenter.default.publisher(for: .paeoniaWidgetCanvasDidUpdate)) { _ in
             model.reload(using: loader)
+            refreshPending()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .paeoniaWidgetUploadDidFinish)) { _ in
+            refreshPending()
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
                 model.reload(using: loader)
+                refreshPending()
                 live?.start()
             case .background:
                 live?.stop()
@@ -189,6 +204,11 @@ struct HomeWidgetCard: View {
                 break
             }
         }
+    }
+
+    private func refreshPending() {
+        pendingPublication = WidgetPendingUploadStore.shared.pendingSnapshot?.publicationID
+        if pendingPublication == nil { showsWaiting = false }
     }
 
     /// Laid out like the calendar tile beside it: the drawing as an object with no tile around
@@ -217,7 +237,9 @@ struct HomeWidgetCard: View {
     /// itself already says what it is.
     @ViewBuilder
     private var header: some View {
-        if isPartnerDrawing, let partnerName {
+        if showsWaiting {
+            headerTitle(Text(.widgetDrawingQueuedShort))
+        } else if isPartnerDrawing, let partnerName {
             headerTitle(Text(.homeWidgetPartnerDrawing(partnerName)))
         } else if let savedAt = model.content.savedAt {
             HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space4) {
@@ -257,6 +279,7 @@ struct HomeWidgetCard: View {
 
     /// What the line under the drawing says, for VoiceOver.
     private var accessibilityStatus: String {
+        if showsWaiting { return String(localized: .widgetDrawingQueued) }
         if isPartnerDrawing, let partnerName {
             return String(localized: .homeWidgetPartnerDrawing(partnerName))
         }

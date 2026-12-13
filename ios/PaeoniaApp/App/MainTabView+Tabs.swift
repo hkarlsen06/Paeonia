@@ -163,28 +163,10 @@ extension MainTabView {
                 .analyticsScreen("us")
                 .navigationBarTitleDisplayMode(.inline)
                 .navigationDestination(isPresented: widgetDrawingPresented) {
-                    WidgetDrawingView(
-                        ownerUserID: identity.currentUserID,
-                        coupleID: identity.coupleID,
-                        authorName: identity.currentDisplayName,
-                        viewModel: dependencies.widgetDrawingViewModel,
-                        historyViewModel: dependencies.widgetHistoryViewModel,
-                        historyThumbnailLoader: dependencies.widgetHistoryThumbnailLoader,
-                        onSentDrawing: { didSendWidgetDrawing = true }
-                    )
-                    .analyticsScreen("widget_drawing")
+                    widgetDrawingScreen
                 }
                 .navigationDestination(isPresented: $isWidgetPhotoPresented) {
-                    WidgetPhotoView(
-                        viewModel: WidgetPhotoViewModel(
-                            ownerUserID: identity.currentUserID,
-                            coupleID: identity.coupleID
-                        ),
-                        partnerName: dailyChallengeParticipants.partnerName,
-                        partnerUserID: identity.partnerUserID,
-                        onReportedAndLeft: actions.leftRelationship,
-                        offersHidingHomeButton: true
-                    )
+                    widgetPhotoScreen
                 }
                 .lookBackDrawingHistory(
                     isPresented: $isLookBackDrawingHistoryPresented,
@@ -205,6 +187,36 @@ extension MainTabView {
                     }
                 }
         }
+    }
+
+    private var widgetDrawingScreen: some View {
+        WidgetDrawingView(
+            ownerUserID: identity.currentUserID,
+            coupleID: identity.coupleID,
+            authorName: identity.currentDisplayName,
+            partnerDisplayName: dailyChallengeParticipants.partnerName,
+            viewModel: dependencies.widgetDrawingViewModel,
+            historyViewModel: dependencies.widgetHistoryViewModel,
+            historyThumbnailLoader: dependencies.widgetHistoryThumbnailLoader,
+            onSentDrawing: {
+                didSendWidgetDrawing = true
+                firstStepsModel.clearGiftReminder(sentDrawing: true)
+            }
+        )
+        .analyticsScreen("widget_drawing")
+    }
+
+    private var widgetPhotoScreen: some View {
+        WidgetPhotoView(
+            viewModel: WidgetPhotoViewModel(
+                ownerUserID: identity.currentUserID,
+                coupleID: identity.coupleID
+            ),
+            partnerName: dailyChallengeParticipants.partnerName,
+            partnerUserID: identity.partnerUserID,
+            onReportedAndLeft: actions.leftRelationship,
+            offersHidingHomeButton: true
+        )
     }
 
     private var pairedHome: some View {
@@ -270,7 +282,20 @@ extension MainTabView {
                 await refreshDailyChallenge()
                 await actions.refreshHome()
             }
-        ).onOpenSavedMemory(openSavedVisitMemory)
+        )
+        .onOpenSavedMemory(openSavedVisitMemory)
+        .environment(\.deferredGift, deferredGift)
+    }
+
+    private var deferredGift: HomeDeferredGift? {
+        guard let revisionID = firstStepsModel.deferredGiftRevisionID else { return nil }
+        return HomeDeferredGift(
+            review: {
+                lookBackDrawingRevisionID = revisionID
+                isLookBackDrawingHistoryPresented = true
+            },
+            dismiss: { firstStepsModel.clearGiftReminder(sentDrawing: false) }
+        )
     }
 
     private var questionsTab: some View {

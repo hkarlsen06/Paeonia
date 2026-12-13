@@ -10,6 +10,7 @@ extension RootView {
         case .relationshipEnded:
             RelationshipEndedNoticeView(
                 isWorking: viewModel.isWorking,
+                reportablePartner: ReportablePartner(viewModel.route.accessResolution?.snapshot.relationshipState),
                 onAcknowledge: acknowledgeRelationshipEnded
             )
         case .accountClosed:
@@ -44,7 +45,8 @@ extension RootView {
                 welcomeFlow: viewModel.welcomeFlow,
                 ownerUserID: userID,
                 authorName: viewModel.currentSession?.displayName,
-                firstDay: featureDependencies.inviterFirstDayModel
+                firstDay: featureDependencies.inviterFirstDayModel,
+                joinCodeSubmission: joinCodeSubmission
             )
         }
     }
@@ -53,6 +55,7 @@ extension RootView {
         PaywallView(
             session: viewModel.currentSession,
             audience: paywallAudience,
+            reportablePartner: ReportablePartner(viewModel.route.accessResolution?.snapshot.relationshipState),
             isCheckingAccess: viewModel.route.isResolvingAccess,
             arrival: paywallArrival.cue,
             loadFirstDrawing: { await viewModel.welcomeFlow.firstDrawingImage() },
@@ -110,7 +113,9 @@ extension RootView {
             onRefused: joinInviteRefused,
             onForgetCode: { pendingJoinInvite = nil },
             onSignOut: signOut,
-            onDeleteAccount: deleteAccount
+            onDeleteAccount: deleteAccount,
+            hasInterruptedSetup: viewModel.welcomeFlow.interruptedByInvite,
+            hasWaitingDrawing: { viewModel.welcomeFlow.hasWaitingDrawing }
         )
     }
 }

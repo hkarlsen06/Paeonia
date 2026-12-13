@@ -90,7 +90,8 @@
           welcomeFlow: welcomeFlow,
           ownerUserID: ownerUserID,
           authorName: "Alex",
-          firstDay: DeveloperInviterFixture.firstDayModel(answered: false)
+          firstDay: DeveloperInviterFixture.firstDayModel(answered: false),
+          joinCodeSubmission: PairingCodeSubmission(accept: { _ in welcomeFlow.finishInviterSetup() })
         )
         .id(run)
       } else {

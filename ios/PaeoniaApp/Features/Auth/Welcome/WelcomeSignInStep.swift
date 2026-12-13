@@ -24,6 +24,7 @@ struct WelcomeSignInStep: View {
     let onVerifyEmailCode: (String) async -> EmailSignInError?
     /// Saves a replacement invite code.
     let onSubmitInviteCode: (String) -> Void
+    var pendingInviteCode: String?
     /// The first drawing that waits, for `.start`.
     var drawing: UIImage?
     var arrival: DrawingArrival = .landed
@@ -58,7 +59,8 @@ struct WelcomeSignInStep: View {
             PairingCodeEntrySheet(
                 title: .welcomeInviteCodeTitle,
                 submitTitle: .welcomeInviteCodeContinue,
-                submission: PairingCodeSubmission(accept: onSubmitInviteCode)
+                submission: PairingCodeSubmission(accept: onSubmitInviteCode),
+                savedCode: pendingInviteCode
             )
         }
         .sheet(isPresented: $isEmailSheetPresented) {
@@ -285,31 +287,16 @@ private extension WelcomeSignInStep {
     // MARK: Invite code
 
     var inviteCodeSavedRow: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: PaeoniaSpacing.space4) {
-                inviteSavedLabel
-                changeInviteCodeButton
-            }
-
-            VStack(spacing: 0) {
-                inviteSavedLabel
-                changeInviteCodeButton
-            }
+        VStack(spacing: 0) {
+            Text(.welcomeInviteCodeSavedTitle)
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("welcome.signIn.inviteSaved")
+            changeInviteCodeButton
         }
         .frame(maxWidth: .infinity)
-    }
-
-    var inviteSavedLabel: some View {
-        Label {
-            Text(.welcomeInviteCodeSavedTitle)
-        } icon: {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.paeoniaSuccess)
-                .accessibilityHidden(true)
-        }
-        .font(PaeoniaTypography.bodyEmphasis)
-        .foregroundStyle(.paeoniaTextPrimary)
-        .accessibilityIdentifier("welcome.signIn.inviteSaved")
     }
 
     var changeInviteCodeButton: some View {
@@ -320,6 +307,7 @@ private extension WelcomeSignInStep {
         }
         .buttonStyle(PaeoniaQuietButtonStyle())
         .disabled(isWorking)
+        .accessibilityIdentifier("welcome.signIn.changeCode")
     }
 }
 

@@ -60,7 +60,17 @@ extension MainTabView {
     }
 
     func closeFirstSteps() {
+        let offersUndo = firstSteps?.isComplete == false
         firstStepsModel.close()
+        guard offersUndo, let coupleID = identity.coupleID else { return }
+        bannerCenter.show(PaeoniaBannerContent(
+            style: .info,
+            title: String(localized: .homeFirstStepsHidden),
+            message: String(localized: .homeFirstStepsUndo),
+            systemImage: "arrow.uturn.backward",
+            action: { [weak firstStepsModel] in firstStepsModel?.undoClose(for: coupleID) },
+            timing: .fixed(.seconds(8))
+        ))
     }
 
     private var firstStepsLoadKey: FirstStepsLoadKey {

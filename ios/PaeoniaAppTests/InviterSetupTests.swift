@@ -99,6 +99,16 @@ struct InviterSetupModelTests {
         #expect(started.welcome.inviterSetup?.finishedSteps == [.drawing])
     }
 
+    @Test func deferringTheQuestionFinishesSetupWithoutInventingAnAnswer() async throws {
+        let owner = firstDayUUID(108)
+        let started = try await startedSetup(owner: owner, widgetInstalled: true)
+        await started.setup.drawingSent(nil)
+        #expect(started.setup.screen == .question)
+        await started.setup.questionStepFinished()
+        #expect(!started.welcome.inviterSetupIsDue(for: owner.uuidString))
+        #expect(started.setup.firstDay?.hasAnsweredQuestion == false)
+    }
+
     @Test func aResumeWithoutTheSavedDrawingSkipsTheWidget() async throws {
         let owner = firstDayUUID(107)
         let store = InMemoryWelcomeFlowStore()

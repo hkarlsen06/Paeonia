@@ -1,3 +1,4 @@
+import AVFoundation
 import PhotosUI
 import SwiftUI
 
@@ -25,6 +26,7 @@ struct AuthOnboardingPhotoNudge: Equatable {
 /// and fades the callout in, without the shake or the glow.
 struct AuthOnboardingPhotoField: View {
     @Binding var selection: PhotosPickerItem?
+    let onCapture: (Data) -> Void
     let image: Image?
     let savedPhotoAssetID: UUID?
     let name: String
@@ -35,6 +37,12 @@ struct AuthOnboardingPhotoField: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var shakes = 0
+    @State private var showsSourceMenu = false
+    @State private var showsLibrary = false
+    @State private var showsCamera = false
+    @State private var showsCameraDenied = false
+    @State private var capturedPhoto: Data?
+    @Environment(\.openURL) private var openURL
 
     private var hasPhoto: Bool {
         image != nil || savedPhotoAssetID != nil
@@ -51,30 +59,72 @@ struct AuthOnboardingPhotoField: View {
             if showsCallout {
                 callout
                     .transition(calloutTransition)
+            } else if !hasPhoto {
+                Text(.authOnboardingProfilePhotoExplanation)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
-        // Full width with or without the callout, so the photo stays put sideways
-        // while the callout grows in.
         .frame(maxWidth: .infinity)
+        .confirmationDialog(Text(.authOnboardingProfilePhotoAdd), isPresented: $showsSourceMenu) {
+            Button { showsLibrary = true } label: { Text(.widgetPhotoChooseFromLibrary) }
+                .accessibilityIdentifier("auth.onboarding.photoLibrary")
+            Button {
+                Task {
+                    if await AVCaptureDevice.requestAccess(for: .video) {
+                        showsCamera = true
+                    } else {
+                        showsCameraDenied = true
+                    }
+                }
+            } label: { Text(.widgetPhotoTakePhoto) }
+        }
+        .photosPicker(isPresented: $showsLibrary, selection: $selection, matching: .images)
+        .fullScreenCover(isPresented: $showsCamera, onDismiss: cameraClosed) {
+            DailyCameraPicker { capturedPhoto = $0 }.ignoresSafeArea()
+        }
+        .alert(Text(.storiesComposerCameraDenied), isPresented: $showsCameraDenied) {
+            Button {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            } label: { Text(.commonOpenSettings) }
+            Button { showsLibrary = true } label: { Text(.widgetPhotoChooseFromLibrary) }
+                .accessibilityIdentifier("auth.onboarding.photoLibrary")
+            Button(role: .cancel) {} label: { Text(.commonCancel) }
+        }
+    }
+
+    private func choosePhoto() {
+        if DailyCameraPicker.isAvailable {
+            showsSourceMenu = true
+        } else {
+            showsLibrary = true
+        }
+    }
+
+    /// The crop sheet can present once the camera has dismissed.
+    private func cameraClosed() {
+        guard let capturedPhoto else { return }
+        self.capturedPhoto = nil
+        onCapture(capturedPhoto)
     }
 
     private var picker: some View {
-        // The picker's label closure is not on the main actor, so it gets a ready-made view.
-        let preview = AuthOnboardingPhotoPreview(
-            image: image,
-            savedPhotoAssetID: savedPhotoAssetID,
-            name: name,
-            isWarm: showsCallout
-        )
-        return PhotosPicker(selection: $selection, matching: .images, photoLibrary: .shared()) {
-            preview
-                .overlay {
-                    if isLoading {
-                        Circle()
-                            .fill(Color.paeoniaBackgroundPrimary.paeoniaShade(.strong))
-                            .overlay { ProgressView().tint(.white) }
-                    }
+        Button(action: choosePhoto) {
+            AuthOnboardingPhotoPreview(
+                image: image,
+                savedPhotoAssetID: savedPhotoAssetID,
+                name: name,
+                isWarm: showsCallout
+            )
+            .overlay {
+                if isLoading {
+                    Circle()
+                        .fill(Color.paeoniaBackgroundPrimary.paeoniaShade(.strong))
+                        .overlay { ProgressView().tint(.white) }
                 }
+            }
         }
         .buttonStyle(.paeoniaPressableCard)
         .disabled(isDisabled || isLoading)
@@ -120,7 +170,7 @@ struct AuthOnboardingPhotoField: View {
     }
 
     private var callout: some View {
-        PhotosPicker(selection: $selection, matching: .images, photoLibrary: .shared()) {
+        Button(action: choosePhoto) {
             AuthOnboardingPhotoCallout()
         }
         .buttonStyle(.paeoniaPressableRow)

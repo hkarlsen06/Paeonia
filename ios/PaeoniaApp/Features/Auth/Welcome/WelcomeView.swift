@@ -99,6 +99,14 @@ struct WelcomeView: View {
                 // Narrower than the column, so the lines come out close in length.
                 .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 300)
                 .launchEntrance(order: 1)
+
+            Text(.paywallOneSubscription)
+                .font(PaeoniaTypography.body)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, PaeoniaSpacing.space8)
+                .launchEntrance(order: 1)
         }
         .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         .contentMargins(for: .container, edges: .horizontal)

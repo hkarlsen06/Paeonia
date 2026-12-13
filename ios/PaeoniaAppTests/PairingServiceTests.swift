@@ -87,10 +87,17 @@ struct PairingInviteCodeTests {
 
     @Test func entryTextCleansTypedText() {
         #expect(PairingInviteCode.entryText("o1-abcd") == "01ABCD")
-        #expect(PairingInviteCode.entryText("lIoU u!") == "110")
-        #expect(PairingInviteCode.entryText("0123456789") == "012345")
-        #expect(PairingInviteCode.entryText("  ").isEmpty)
-        #expect(PairingInviteCode.entryText(PairingInviteCode.entryText("zz zz zz zz")) == "ZZZZZZ")
+        #expect(PairingInviteCode.entryText("lIo") == "110")
+        #expect(PairingInviteCode.entryText("  ")?.isEmpty == true)
+        #expect(PairingInviteCode.entryText("zz zz zz") == "ZZZZZZ")
+    }
+
+    @Test(arguments: [
+        "ABCDEF extra", "lIoU u!", "0123456789", "zz zz zz zz", "A!BCDEF",
+        "https://paeonia.no/join/01ABCD https://paeonia.no/join/ZYXWVT"
+    ])
+    func rejectsAmbiguousPastesInsteadOfSubmittingAPrefix(_ text: String) {
+        #expect(PairingInviteCode.entryText(text) == nil)
     }
 
     @Test func pendingJoinInviteStoreDropsCodesOlderThanAnInviteCanLive() throws {

@@ -134,6 +134,23 @@ struct InviterFirstDayModelTests {
         )
     }
 
+    @Test func setupKeepsTheQuestionFailureUntilARetryLoadsThePrompt() async throws {
+        let gateway = FirstDayGatewaySpy()
+        let model = makeModel(gateway: gateway, defaults: try firstDayTestDefaults())
+        await gateway.fail("start")
+        await model.loadQuestion()
+        #expect(model.hasLoaded)
+        #expect(model.loadFailure == .offline)
+        await model.loadQuestion()
+        #expect(model.loadFailure == .offline)
+        #expect(model.draft == nil)
+
+        await gateway.fail("none")
+        await model.loadQuestion()
+        #expect(model.loadFailure == nil)
+        #expect(model.draft?.question != nil)
+    }
+
     @Test func loadSavesTheNameTheWidgetShowsForTheFirstDrawing() async throws {
         let defaults = try firstDayTestDefaults()
         let model = makeModel(gateway: FirstDayGatewaySpy(), defaults: defaults)

@@ -157,10 +157,10 @@ extension WidgetDrawingViewModel {
     /// Connects once the saved drawing or draft is on the canvas, so the
     /// partner's strokes never land on a canvas that is still loading.
     func startLive() {
-        guard hasLoadedSavedDrawing else {
+        guard hasFinishedLoading, sharesLive else {
             return
         }
-        live?.start(drawing: drawing)
+        live?.start(drawing: latestDrawing())
     }
 
     func stopLive() {

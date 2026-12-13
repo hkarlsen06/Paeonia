@@ -23,8 +23,7 @@ final class InviterFirstDayModel {
     /// iOS allows notifications, so the person hears when their partner joins.
     private(set) var notificationsAllowed = false
     private(set) var completion: Completion?
-    /// Set when opening the question could not load it. The view shows it and then
-    /// clears it.
+    /// Setup shows this inline until a retry succeeds. The invite screen uses a banner.
     private(set) var loadFailure: PaeoniaFailure?
 
     let ownerUserID: UUID?
@@ -92,7 +91,12 @@ final class InviterFirstDayModel {
     /// Loads only the draft and its question, for the step before the paywall, where the
     /// first drawing can't go out yet.
     func loadQuestion() async {
-        await loadDraft()
+        await loadDraft(reportingFailure: true)
+        if draft?.question != nil {
+            loadFailure = nil
+        } else if loadFailure == nil {
+            loadFailure = .other
+        }
         hasLoaded = true
     }
 
@@ -138,8 +142,8 @@ final class InviterFirstDayModel {
     /// The model for the answer flow, loading the draft first when the screen could
     /// not. Nil when that fails too, with `loadFailure` set.
     func makeQuestionsModel() async -> FirstDayQuestionsModel? {
-        if draft == nil {
-            await loadDraft(reportingFailure: true)
+        if draft?.question == nil {
+            await loadQuestion()
         }
         guard let draft, let question = draft.question, let ownerUserID, let gateway else {
             if loadFailure == nil {

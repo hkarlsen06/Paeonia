@@ -114,17 +114,17 @@ extension RootView {
         }
     }
 
-    /// The first day sequence ended. Today's question comes next, which `MainTabView`
-    /// opens in place for the deep link. The sequence stays over the tabs until then
-    /// (`showsFirstDay`). The first day is over once the question closes
-    /// (`MainTabActions.firstDayQuestionClosed`).
+    /// A written or deferred reply goes straight to the tabs, where today's
+    /// question remains available. Otherwise the question closes the first day.
     func endFirstDaySequence() {
-        // The first answer, its ending and the things to try come next, so the Just us
-        // swipe waits for another day.
         SwipeLessons[.justUs].holdPeeks(on: .now)
-        deepLink = .firstDayAnswer
+        let destination = postPairingFlow.destination
+        deepLink = destination
         withAnimation(pairedScreenAnimation) {
             viewModel.endFirstDaySequence()
+            if destination != .firstDayAnswer {
+                viewModel.firstDayQuestionClosed()
+            }
         }
     }
 

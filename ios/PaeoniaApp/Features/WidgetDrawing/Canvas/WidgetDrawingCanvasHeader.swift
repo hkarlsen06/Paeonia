@@ -1,15 +1,11 @@
 import PencilKit
 import SwiftUI
 
-/// The row above the canvas: what the widgets show right now (who drew it, and
-/// when) and whether the canvas holds something not sent yet. At accessibility
-/// text sizes, the status follows the attribution in a separate row.
+/// Shows who can watch this canvas before the first stroke, separately from
+/// the attribution of the drawing already on the widgets.
 struct WidgetDrawingCanvasHeader: View {
     let viewModel: WidgetDrawingViewModel
     let partnerName: String
-    /// Whether the "Not sent yet" pill can show. Off before an account exists, when
-    /// there is no one to send to yet.
-    var showsSendStatus = true
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -25,7 +21,7 @@ struct WidgetDrawingCanvasHeader: View {
         .padding(.horizontal, PaeoniaSpacing.space8)
         .accessibilityElement(children: .contain)
         .accessibilityHidden(!viewModel.partnerSentWhileEditing && livePresenceText == nil
-            && !viewModel.isShowingSavedAttribution && !(showsSendStatus && isNotSentYet))
+            && !viewModel.isShowingSavedAttribution && viewModel.live == nil)
     }
 
     private var headerLayout: AnyLayout {
@@ -59,6 +55,13 @@ struct WidgetDrawingCanvasHeader: View {
                     .accessibilityLabel(attributionLabel)
                     .accessibilityHidden(!viewModel.isShowingSavedAttribution)
                     .foregroundStyle(.paeoniaTextPrimary)
+                if viewModel.isShowingSavedAttribution, let createdAt = viewModel.savedDrawingCreatedAt {
+                    Text(verbatim: Self.attributionTimestamp(createdAt))
+                        .font(PaeoniaTypography.caption)
+                        .monospacedDigit()
+                        .accessibilityHidden(true)
+                        .foregroundStyle(.paeoniaTextSecondary)
+                }
                 if viewModel.isShowingSavedAttribution {
                     // What the partner reacted with, or what the user did to the partner's drawing.
                     WidgetDrawingReactionControl(
@@ -70,27 +73,35 @@ struct WidgetDrawingCanvasHeader: View {
         }
     }
 
-    /// The pill is always laid out, only hidden, so the row keeps its height.
-    /// On iPad the canvas fills the height that is left, and a row that grows
-    /// and shrinks would resize the canvas each time the status changes.
+    @ViewBuilder
     private var headerTrailing: some View {
-        ZStack(alignment: .trailing) {
-            Text(.widgetDrawingNotSent)
+        if viewModel.live != nil {
+            Menu {
+                if viewModel.sharesLive {
+                    Button(.widgetDrawingVisibilityStop, systemImage: "eye.slash") {
+                        viewModel.setLiveSharing(false)
+                    }
+                } else {
+                    Button(.widgetDrawingVisibilityShare(partnerName), systemImage: "eye") {
+                        viewModel.setLiveSharing(true)
+                    }
+                }
+            } label: {
+                HStack(spacing: PaeoniaSpacing.space4) {
+                    Image(systemName: viewModel.sharesLive ? "eye" : "lock")
+                        .accessibilityHidden(true)
+                    Text(viewModel.sharesLive
+                        ? .widgetDrawingVisibilityLive(partnerName)
+                        : .widgetDrawingVisibilityPrivate)
+                    Image(systemName: "chevron.down")
+                        .accessibilityHidden(true)
+                }
                 .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaTextPrimary)
-                .padding(.horizontal, PaeoniaSpacing.space8)
-                .padding(.vertical, PaeoniaSpacing.space4)
-                .background(.paeoniaSurfacePrimary, in: Capsule(style: .continuous))
-                .opacity(showsSendStatus && isNotSentYet ? 1 : 0)
-                .accessibilityHidden(!showsSendStatus || !isNotSentYet)
-
-            if !isNotSentYet, viewModel.isShowingSavedAttribution, let createdAt = viewModel.savedDrawingCreatedAt {
-                Text(verbatim: Self.attributionTimestamp(createdAt))
-                    .font(PaeoniaTypography.caption)
-                    .monospacedDigit()
-                    .accessibilityHidden(true)
-                    .foregroundStyle(.paeoniaTextSecondary)
+                .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+                .contentShape(Rectangle())
             }
+            .tint(.paeoniaAccentPrimary)
+            .accessibilityIdentifier("widgetDrawing.visibility")
         }
     }
 
@@ -106,12 +117,6 @@ struct WidgetDrawingCanvasHeader: View {
             // The widget canvas never meets the game-only roles.
             nil
         }
-    }
-
-    /// The canvas has strokes that the person has not chosen to send yet.
-    /// An empty canvas cannot be sent.
-    private var isNotSentYet: Bool {
-        viewModel.hasUnsavedEdits && !viewModel.drawing.strokes.isEmpty && !viewModel.isPublishing
     }
 
     private var attributionLabel: Text {

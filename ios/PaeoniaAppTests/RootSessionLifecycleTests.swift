@@ -254,9 +254,9 @@ struct RootSessionLifecycleTests {
 /// The first drawing made before sign-in, when someone else's data is still on the phone.
 @MainActor
 struct RootAccountSwitchFirstDrawingTests {
-    private let userID = UUID()
+    let userID = UUID()
     private let previousOwner = UUID()
-    private let previousDrawing = Data("previous person's drawing".utf8)
+    let previousDrawing = Data("previous person's drawing".utf8)
 
     /// The phone still holds the data of someone whose session ended without a sign-out.
     /// A new person starts a couple, makes the first drawing and signs in. The previous
@@ -297,7 +297,7 @@ struct RootAccountSwitchFirstDrawingTests {
     }
 
     /// Tap I'm inviting, skip the date, draw and send. Returns the drawing as saved.
-    private func makeFirstDrawing(in welcome: WelcomeFlowModel, phone: PhoneWithAnotherAccount) async throws -> Data {
+    func makeFirstDrawing(in welcome: WelcomeFlowModel, phone: PhoneWithAnotherAccount) async throws -> Data {
         welcome.chooseStart(carrying: nil)
         welcome.skipStartDate()
         #expect(welcome.step == .drawing)
@@ -315,11 +315,14 @@ struct RootAccountSwitchFirstDrawingTests {
 /// The widget's canvas and marker still hold the previous person's unsent drawing, and
 /// the welcome flow has a canvas and marker of its own.
 @MainActor
-private struct PhoneWithAnotherAccount {
+struct PhoneWithAnotherAccount {
     let widgetCanvas: FirstDayCanvasFake
     let widgetPending: WidgetPendingUploadStore
     let welcomeCanvas = FirstDayCanvasFake()
     let welcomePending: WidgetPendingUploadStore
+    let store = InMemoryWelcomeFlowStore()
+    let queue = InMemoryPendingSyncOperationRepository()
+    let drafts = InMemoryWidgetDrawingDraftStore()
 
     init(previousDrawing: Data) throws {
         let defaults = try firstDayTestDefaults()
@@ -334,13 +337,13 @@ private struct PhoneWithAnotherAccount {
 
     func makeWelcomeFlow() -> WelcomeFlowModel {
         WelcomeFlowModel(
-            store: InMemoryWelcomeFlowStore(),
+            store: store,
             canvas: welcomeCanvas,
             pendingUploads: welcomePending,
             widgetCanvas: widgetCanvas,
             widgetPendingUploads: widgetPending,
-            startDateQueue: FirstDayStartedOnQueue(pendingOperationStore: InMemoryPendingSyncOperationRepository()),
-            drawingDrafts: InMemoryWidgetDrawingDraftStore()
+            startDateQueue: FirstDayStartedOnQueue(pendingOperationStore: queue),
+            drawingDrafts: drafts
         )
     }
 }

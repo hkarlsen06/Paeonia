@@ -3439,6 +3439,24 @@
         }
       }
     },
+    "auth.onboarding.profilePhoto.explanation" : {
+      "comment" : "Shown before picking a photo. Your partner can see your profile photo.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A photo is required so your partner can recognize you."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du må ha et bilde så partneren din kjenner deg igjen."
+          }
+        }
+      }
+    },
     "auth.onboarding.profilePhoto.required" : {
       "comment" : "Callout bubble under the empty profile photo during profile setup, shown when the user taps Continue without a photo. Tapping it opens the photo picker. Also read aloud by VoiceOver.",
       "extractionState" : "manual",
@@ -27085,6 +27103,42 @@
         }
       }
     },
+    "home.firstSteps.hidden" : {
+      "comment" : "Confirmation after hiding the checklist on Us.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Things to try hidden"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ting å prøve er skjult"
+          }
+        }
+      }
+    },
+    "home.firstSteps.hide" : {
+      "comment" : "Visible action to hide Things to try on Us.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjul"
+          }
+        }
+      }
+    },
     "home.firstSteps.memory" : {
       "comment" : "Row on the Us tab card with things to try together. Opens the Memories tab.",
       "extractionState" : "manual",
@@ -27189,6 +27243,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prøv et temaspørsmål"
+          }
+        }
+      }
+    },
+    "home.firstSteps.undo" : {
+      "comment" : "Tap this banner to put Things to try back.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Undo"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Angre"
+          }
+        }
+      }
+    },
+    "home.gift.dismiss" : {
+      "comment" : "Accessibility label for the close button of the reminder to draw back. The drawing stays in history.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dismiss gift reminder"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjul påminnelsen om gaven"
+          }
+        }
+      }
+    },
+    "home.gift.review" : {
+      "comment" : "Opens the original drawing again from Us, even if the current widget has changed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "See your gift"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se gaven din"
           }
         }
       }
@@ -30587,6 +30695,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Besvart"
+          }
+        }
+      }
+    },
+    "inviter.setup.question.later" : {
+      "comment" : "Lets someone continue after the first question could not load. They can answer from the invite screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer later"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svar senere"
           }
         }
       }
@@ -38946,19 +39072,19 @@
       }
     },
     "onboarding.firstDay.gift.button" : {
-      "comment" : "Last button of the pairing celebration when the partner made a drawing while waiting. %@ is the partner's name. Tapping it opens the drawing.",
+      "comment" : "Last button of the pairing celebration. Shows a wrapped envelope from the partner, whose name replaces %@.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open gift from %@"
+            "value" : "See your gift from %@"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Åpne gave fra %@"
+            "value" : "Se gaven fra %@"
           }
         }
       }
@@ -39089,6 +39215,24 @@
         }
       }
     },
+    "onboarding.firstDay.gift.later" : {
+      "comment" : "Leaves the opened drawing and goes to Us, where the recipient can draw back later or send a message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reply later"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svar senere"
+          }
+        }
+      }
+    },
     "onboarding.firstDay.gift.open.accessibility" : {
       "comment" : "VoiceOver label for the sealed envelope that holds the partner's first drawing. Activating it opens the envelope. %@ is the partner's name.",
       "extractionState" : "manual",
@@ -39107,6 +39251,24 @@
         }
       }
     },
+    "onboarding.firstDay.gift.openHint" : {
+      "comment" : "Hint shown below the wrapped gift. It opens only when tapped.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap the envelope to open it"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trykk på konvolutten for å åpne den"
+          }
+        }
+      }
+    },
     "onboarding.firstDay.gift.replay.accessibility" : {
       "comment" : "VoiceOver label for the partner's drawing while it plays back line by line, and after. %@ is the partner's name.",
       "extractionState" : "manual",
@@ -39121,6 +39283,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En tegning fra %@, vist slik den ble tegnet"
+          }
+        }
+      }
+    },
+    "onboarding.firstDay.gift.replyHint" : {
+      "comment" : "Shown after opening a gift. The recipient can return to the drawing on the Us tab.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your gift will be on the Us tab."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du finner gaven under Oss."
           }
         }
       }
@@ -39881,6 +40061,24 @@
         }
       }
     },
+    "pairing.codeEntry.invalid" : {
+      "comment" : "Shown when a pasted message is ambiguous or a character is not part of a valid invite code.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter six characters or paste your invite link."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv inn seks tegn eller lim inn invitasjonslenken."
+          }
+        }
+      }
+    },
     "pairing.codeEntry.submit" : {
       "comment" : "Button in the code entry sheet. The next step is a confirmation that shows who the code belongs to.",
       "extractionState" : "manual",
@@ -40331,6 +40529,78 @@
         }
       }
     },
+    "pairing.join.drawingConfirm" : {
+      "comment" : "Confirms both joining the partner in the preview and sharing a first drawing with that partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Join and send drawing"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bli med og send tegningen"
+          }
+        }
+      }
+    },
+    "pairing.join.drawingFallback" : {
+      "comment" : "Confirmation before accepting an invite when the inviter’s display name is unavailable.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share your drawing with this partner?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vil du dele tegningen med denne partneren?"
+          }
+        }
+      }
+    },
+    "pairing.join.drawingNote" : {
+      "comment" : "Alert shown before joining when this person has a first drawing waiting. They can cancel and keep their work private.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joining will send the drawing you made for your own invite."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blir du med, sendes tegningen du laget til din egen invitasjon."
+          }
+        }
+      }
+    },
+    "pairing.join.drawingTitle" : {
+      "comment" : "Confirmation before accepting an invite. %@ is the checked inviter’s display name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share your drawing with %@?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vil du dele tegningen med %@?"
+          }
+        }
+      }
+    },
     "pairing.join.error.checkFailed" : {
       "comment" : "Top banner shown when the app could not look up a partner's code, usually because the connection failed",
       "extractionState" : "manual",
@@ -40651,6 +40921,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Det har tidligere vært en bekymring knyttet til denne personen. Bli bare med hvis du føler deg trygg."
+          }
+        }
+      }
+    },
+    "pairing.join.savedWork" : {
+      "comment" : "Disclosure above Join. %@ is the inviter. Drawings and first answers on the account are shared, and the inviter’s existing date takes priority.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joining shares any drawing and first answer saved to your account with %@. Your start date is used if theirs is missing."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Har du lagret en tegning eller et første svar på kontoen, deles det med %@ når du blir med. Startdatoen din brukes hvis partneren din ikke har valgt en."
+          }
+        }
+      }
+    },
+    "pairing.join.savedWorkFallback" : {
+      "comment" : "Join disclosure when the inviter has no display name. Refers to items saved to the account, separate from any work kept on the phone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joining shares any drawing and first answer saved to your account with this partner. Your start date is used if theirs is missing."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Har du lagret en tegning eller et første svar på kontoen, deles det med denne partneren når du blir med. Startdatoen din brukes hvis partneren din ikke har valgt en."
           }
         }
       }
@@ -60257,19 +60563,19 @@
       }
     },
     "welcome.inviteCode.saved.title" : {
-      "comment" : "Welcome sign-in status confirming that the partner invite code will continue through authentication.",
+      "comment" : "Status shown before signing in, when the code is saved locally and has not been checked yet.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Invite code saved"
+            "value" : "We’ll check your code after you sign in."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Invitasjonskoden er lagret"
+            "value" : "Vi sjekker koden når du har logget inn."
           }
         }
       }
@@ -60324,6 +60630,132 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fikk du en invitasjon?"
+          }
+        }
+      }
+    },
+    "welcome.resume.discard" : {
+      "comment" : "Destructive action that clears an unfinished local invitation and starts over.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard setup"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Slett oppsettet"
+          }
+        }
+      }
+    },
+    "welcome.resume.failure" : {
+      "comment" : "Shown if transferring a saved drawing from the welcome screen to this account failed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your setup is still on this phone. Try restoring it again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oppsettet er fortsatt på denne telefonen. Prøv å hente det igjen."
+          }
+        }
+      }
+    },
+    "welcome.resume.joinWarning" : {
+      "comment" : "Disclosure before the person explicitly joins this partner. The interrupted setup on this phone is kept separate from anything already saved to their account.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Joining discards the setup saved only on this phone. It stays private."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Blir du med, slettes oppsettet som bare er lagret på denne telefonen. Det deles ikke."
+          }
+        }
+      }
+    },
+    "welcome.resume.message" : {
+      "comment" : "Restores the date, drawing or both when a person leaves a partner’s invite to invite instead.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The work you did before opening the invite is still on this phone."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Det du gjorde før du åpnet invitasjonen, er fortsatt på denne telefonen."
+          }
+        }
+      }
+    },
+    "welcome.resume.restore" : {
+      "comment" : "Button to resume preparing a personal invitation from a saved date or drawing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore setup"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fortsett oppsettet"
+          }
+        }
+      }
+    },
+    "welcome.resume.return" : {
+      "comment" : "Action offered on a partner’s invitation screen when a setup was interrupted, even for an expired code.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back to my setup"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tilbake til oppsettet mitt"
+          }
+        }
+      }
+    },
+    "welcome.resume.title" : {
+      "comment" : "Someone started setting up their own invite before opening a partner’s code. They can resume or discard that local work.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Restore your setup?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vil du fortsette der du slapp?"
           }
         }
       }
@@ -60781,6 +61213,60 @@
         }
       }
     },
+    "widgetDrawing.invite.save" : {
+      "comment" : "Primary action for the first drawing, kept locally until the invitation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Save for invite"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagre til invitasjonen"
+          }
+        }
+      }
+    },
+    "widgetDrawing.invite.saved" : {
+      "comment" : "Confirms the first drawing was saved locally.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagret"
+          }
+        }
+      }
+    },
+    "widgetDrawing.invite.saving" : {
+      "comment" : "VoiceOver while saving an invitation drawing on this phone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saving…"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagrer …"
+          }
+        }
+      }
+    },
     "widgetDrawing.lineStyle.button" : {
       "comment" : "Accessibility label for the button in the drawing screens that opens a menu of line styles (solid, dashed, dotted) for the pen and pencil.",
       "extractionState" : "manual",
@@ -60889,20 +61375,20 @@
         }
       }
     },
-    "widgetDrawing.notSent" : {
-      "comment" : "Small label above the drawing canvas when the canvas has changes that have not been sent yet.",
+    "widgetDrawing.more" : {
+      "comment" : "More menu for a drawing description and reverting changes.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Not sent yet"
+            "value" : "Drawing options"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ikke sendt ennå"
+            "value" : "Tegnevalg"
           }
         }
       }
@@ -60943,6 +61429,42 @@
         }
       }
     },
+    "widgetDrawing.queued" : {
+      "comment" : "Drawing saved locally, still pending after a delay. Retry is automatic.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved on this phone. We’ll try sending again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lagret på telefonen. Vi prøver å sende på nytt."
+          }
+        }
+      }
+    },
+    "widgetDrawing.queued.short" : {
+      "comment" : "Short label under the saved widget on Us while awaiting upload.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting to send"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Venter på å bli sendt"
+          }
+        }
+      }
+    },
     "widgetDrawing.redo.button" : {
       "comment" : "Accessibility label for the redo button in the widget drawing screen.",
       "extractionState" : "manual",
@@ -60957,6 +61479,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Gjør om"
+          }
+        }
+      }
+    },
+    "widgetDrawing.reply" : {
+      "comment" : "Publishes the reply to the first drawing after pairing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send reply"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send svar"
           }
         }
       }
@@ -60980,19 +61520,19 @@
       }
     },
     "widgetDrawing.save.button" : {
-      "comment" : "Primary button on the drawing screen that sends the drawing to both partners' widgets.",
+      "comment" : "Publishes the current drawing on both widgets, separate from sharing live strokes.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Send"
+            "value" : "Update widget"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Send"
+            "value" : "Oppdater widgeten"
           }
         }
       }
@@ -61335,6 +61875,78 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Angre"
+          }
+        }
+      }
+    },
+    "widgetDrawing.visibility.live" : {
+      "comment" : "Current mode of the shared canvas. The partner named by %@ can watch in real time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ can watch"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ kan se deg tegne"
+          }
+        }
+      }
+    },
+    "widgetDrawing.visibility.private" : {
+      "comment" : "Partner cannot see the draft before publication.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Private draft"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Privat utkast"
+          }
+        }
+      }
+    },
+    "widgetDrawing.visibility.share" : {
+      "comment" : "Opt in to sharing the entire current sketch, including existing strokes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share drawing live with %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Del tegningen med %@ i sanntid"
+          }
+        }
+      }
+    },
+    "widgetDrawing.visibility.stop" : {
+      "comment" : "Prevent further live sharing on the widget canvas.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop live sharing"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stopp direktedeling"
           }
         }
       }

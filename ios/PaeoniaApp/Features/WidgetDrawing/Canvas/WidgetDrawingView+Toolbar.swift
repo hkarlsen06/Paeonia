@@ -25,15 +25,23 @@ extension WidgetDrawingView {
             }
         }
         ToolbarItem(placement: .topBarTrailing) {
-            Button {
-                viewModel.revertToSavedDrawing()
+            Menu {
+                Button {
+                    isDescriptionPresented = true
+                } label: {
+                    Label(.drawingDescriptionTitle, systemImage: "text.bubble")
+                }
+                .accessibilityIdentifier("widgetDrawing.description.menu")
+                Button {
+                    viewModel.revertToSavedDrawing()
+                } label: {
+                    Label(.widgetDrawingRevertButton, systemImage: "arrow.counterclockwise")
+                }
+                .disabled(!viewModel.canRevertToSavedDrawing)
             } label: {
-                Image(systemName: "arrow.counterclockwise")
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
+                Label(.widgetDrawingMore, systemImage: "ellipsis")
             }
-            .disabled(!viewModel.canRevertToSavedDrawing)
-            .accessibilityLabel(Text(.widgetDrawingRevertButton))
+            .accessibilityIdentifier("widgetDrawing.options")
         }
         if showsHistory {
             ToolbarItem(placement: .topBarTrailing) {

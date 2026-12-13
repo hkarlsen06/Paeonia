@@ -31,6 +31,8 @@ struct WelcomeCarriedDoodle: Codable, Equatable {
 /// unsent welcome drawing is kept under, a welcome doodle that has not reached the
 /// drawing screen yet, and the steps that follow profile setup for a new account.
 protocol WelcomeFlowStoring: AnyObject {
+    /// While true, work stays on the welcome canvas even after sign-in.
+    var interruptedByInvite: Bool { get set }
     var startDate: PairingStartDate? { get set }
     /// Stands in for the person and the couple in the drawing draft key, since neither
     /// exists before sign-in. Random, and never sent anywhere.
@@ -44,6 +46,7 @@ protocol WelcomeFlowStoring: AnyObject {
 
 final class UserDefaultsWelcomeFlowStore: WelcomeFlowStoring {
     private let defaults: UserDefaults
+    private let interruptedKey = "paeonia.welcome.interruptedByInvite"
     private let startDateKey = "paeonia.welcome.startDate"
     private let drawingDraftIDKey = "paeonia.welcome.drawingDraftID"
     private let carriedDoodleKey = "paeonia.welcome.carriedDoodle"
@@ -51,6 +54,11 @@ final class UserDefaultsWelcomeFlowStore: WelcomeFlowStoring {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+    }
+
+    var interruptedByInvite: Bool {
+        get { defaults.bool(forKey: interruptedKey) }
+        set { defaults.set(newValue, forKey: interruptedKey) }
     }
 
     var startDate: PairingStartDate? {
@@ -83,6 +91,7 @@ final class UserDefaultsWelcomeFlowStore: WelcomeFlowStoring {
 }
 
 final class InMemoryWelcomeFlowStore: WelcomeFlowStoring {
+    var interruptedByInvite = false
     var startDate: PairingStartDate?
     var drawingDraftID: UUID?
     var carriedDoodle: WelcomeCarriedDoodle?

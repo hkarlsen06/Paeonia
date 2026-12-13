@@ -5,6 +5,7 @@ import PencilKit
 /// game canvas size, which is what the replay plays at.
 nonisolated struct PostPairingGift: Sendable {
     let drawing: PKDrawing
+    var revisionID: UUID?
     var accessibilityText: String?
     /// This person made a first drawing before joining. It sits above the partner's on
     /// the canvas, or waits on this phone for the couple's widget sync to send it. Either
@@ -73,6 +74,7 @@ nonisolated struct LivePostPairingDataLoader: PostPairingDataLoading {
             let side = revision.bounds?.canvasSide ?? Double(WidgetDrawingViewModel.fallbackCanvasSide)
             return .ready(PostPairingGift(
                 drawing: drawing.scaled(fromSide: CGFloat(side), toSide: GameCanvas.canonicalSide),
+                revisionID: revision.revisionID,
                 accessibilityText: revision.bounds?.accessibilityText,
                 drewBeforeJoining: drewBeforeJoining
             ))

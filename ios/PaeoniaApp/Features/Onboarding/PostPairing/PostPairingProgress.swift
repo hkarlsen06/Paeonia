@@ -9,4 +9,7 @@ nonisolated struct PostPairingProgress: Codable, Equatable, Sendable {
     var drewBack = false
     /// The sequence is over and never shows again for this couple.
     var isFinished = false
+    /// The gift the person chose to answer later. Kept by ID so Us can still
+    /// show the original after a newer drawing replaces it on the widget.
+    var deferredGiftRevisionID: UUID?
 }

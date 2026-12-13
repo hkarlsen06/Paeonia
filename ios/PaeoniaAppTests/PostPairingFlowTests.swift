@@ -80,9 +80,8 @@ struct PostPairingCelebrationStateTests {
         #expect(!relaunched.isFirstDayPresented)
     }
 
-    /// Today's question must be answered before the first day is over, so an app kill
-    /// while it is open brings the sequence back, which ends on the question again. An
-    /// access check meanwhile leaves the open question alone.
+    /// On the answer path an app kill brings the question back. An access check
+    /// meanwhile leaves the open question alone.
     @Test func firstDayIsNotFinishedWhileItsQuestionIsOpen() throws {
         let store = TestPairingCelebrationStore(seenCoupleIDs: [coupleID])
         store.savePostPairingProgress(PostPairingProgress(), forCoupleID: coupleID)
@@ -205,7 +204,7 @@ struct PostPairingFlowModelTests {
     }
 
     /// An app kill after the gift was opened but before a drawing went back shows the
-    /// gift again, open and without its replay, so the drawing back is not skipped.
+    /// gift again, open and without its replay, with the same choices available.
     @Test func anOpenedGiftWithoutADrawingBackResumesOpen() async throws {
         let store = TestPairingCelebrationStore()
         store.savePostPairingProgress(PostPairingProgress(), forCoupleID: context.coupleID)
@@ -221,6 +220,29 @@ struct PostPairingFlowModelTests {
         await restarted.start()
         #expect(restarted.screen == .gift)
         #expect(restarted.gift?.phase == .finished)
+    }
+
+    @Test(arguments: [false, true])
+    func anOpenedGiftCanWaitOrBeAnsweredInChat(openChat: Bool) async throws {
+        let store = TestPairingCelebrationStore()
+        let gift = PostPairingGift(drawing: PKDrawing(), revisionID: UUID())
+        let loader = PostPairingFakeLoader(gift: .ready(gift))
+        let model = makeModel(store: store, loader: loader)
+        model.prepare(context)
+        await model.start()
+        model.leaveGift(openChat: openChat)
+        #expect(!model.isFinished)
+
+        model.giftOpened()
+        let reopened = makeModel(store: store, loader: loader)
+        reopened.prepare(context)
+        await reopened.start()
+        reopened.leaveGift(openChat: openChat)
+        #expect(reopened.isFinished)
+        #expect(reopened.destination == (openChat ? .coupleChat : .us))
+        let progress = try #require(store.postPairingProgress(forCoupleID: context.coupleID))
+        #expect(!progress.drewBack)
+        #expect(progress.deferredGiftRevisionID == (openChat ? nil : gift.revisionID))
     }
 
     @Test func aGiftThatIsTooSlowEndsTheSequence() async {
@@ -337,7 +359,7 @@ struct PostPairingFlowModelTests {
         #expect(restarted.isFinished)
     }
 
-    /// Someone who did not draw before joining has no way past the gift but drawing back.
+    /// Continue is reserved for someone who already drew before joining.
     @Test func continuingIsRefusedWithoutADrawingBeforeJoining() async throws {
         let store = TestPairingCelebrationStore()
         store.savePostPairingProgress(PostPairingProgress(), forCoupleID: context.coupleID)
@@ -353,8 +375,7 @@ struct PostPairingFlowModelTests {
         #expect(try !#require(store.postPairingProgress(forCoupleID: context.coupleID)).drewBack)
     }
 
-    /// Drawing back is the only way past the gift, so closing the drawing screen without
-    /// a send lands on the open gift again.
+    /// Closing the drawing screen without sending returns to the open gift.
     @Test func closingTheDrawingScreenWithoutSendingStaysOnTheGift() async throws {
         let store = TestPairingCelebrationStore()
         store.savePostPairingProgress(PostPairingProgress(), forCoupleID: context.coupleID)

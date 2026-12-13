@@ -28,8 +28,8 @@ nonisolated struct InviterSetupProgress: Codable, Equatable, Sendable {
 /// answer the first question. The partner unwraps the drawing and the answer when they
 /// join. A step that doesn't apply is passed over: a first drawing already waits
 /// (someone who made it before sign-in), the widget is on the Home Screen already or its
-/// drawing doesn't load, or the question is answered. The widget can wait until later,
-/// and the drawing and the question can't. When none is left, the welcome flow marks the
+/// drawing doesn't load, or the question is answered. The widget and first question
+/// can wait until later. When no step is left, the welcome flow marks the
 /// steps finished and the root moves on to the paywall or the invite screen.
 ///
 /// The drawing and the widget are one `SentDrawing` screen after the send, so the Home
@@ -223,8 +223,8 @@ final class InviterSetupModel {
         await moveOn()
     }
 
-    /// The first answer is saved. Saves `.question` as finished.
-    func questionAnswered() async {
+    /// The answer is saved or deferred. The invite screen still offers an unfinished question.
+    func questionStepFinished() async {
         guard screen == .question, !isAdvancing else {
             return
         }

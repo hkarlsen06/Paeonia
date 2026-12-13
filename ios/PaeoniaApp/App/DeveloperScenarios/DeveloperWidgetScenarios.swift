@@ -53,12 +53,19 @@
       default:
         NavigationStack {
           WidgetDrawingView(
+            partnerDisplayName: "Robin",
             viewModel: WidgetDrawingViewModel(
               authorName: "Alex",
               service: DeveloperWidgetCanvasService(
                 snapshot: scenario == .widgetDrawingColors ? DeveloperColorfulDrawing.snapshot() : nil
               ),
-              uploader: DeveloperWidgetCanvasUploader()
+              uploader: DeveloperWidgetCanvasUploader(),
+              live: WidgetLiveDrawing(
+                connection: WidgetLiveConnection(
+                  coupleID: DeveloperScenarioFixture.coupleID, ticketProvider: { _ in nil }
+                ),
+                spot: .anyPlace
+              )
             ),
             historyViewModel: WidgetDrawingHistoryViewModel(
               gateway: NoOpWidgetCanvasGateway(),

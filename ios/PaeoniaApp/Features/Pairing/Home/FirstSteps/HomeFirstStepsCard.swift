@@ -123,9 +123,22 @@ struct HomeFirstStepsCard: View {
 
     private var list: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-            header
-                .opacity(isListCleared ? 0 : 1)
-                .animation(clearing(order: 0), value: isListCleared)
+            HStack(spacing: PaeoniaSpacing.space8) {
+                header
+                if !steps.isComplete {
+                    Button(action: onFinished) {
+                        Text(.homeFirstStepsHide)
+                            .font(PaeoniaTypography.body)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .tint(.paeoniaAccentPrimary)
+                    .accessibilityLabel(Text(.homeFirstStepsClose))
+                    .accessibilityIdentifier("home.firstSteps.hide")
+                }
+            }
+            .opacity(isListCleared ? 0 : 1)
+            .animation(clearing(order: 0), value: isListCleared)
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(HomeFirstStep.allCases.enumerated()), id: \.element) { index, step in
                     Button {

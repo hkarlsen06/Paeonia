@@ -188,6 +188,7 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
                 }
                 .buttonStyle(PaeoniaQuietButtonStyle(isLoading: secondary.isLoading))
                 .disabled(!secondary.isEnabled || secondary.isLoading || !isReady)
+                .accessibilityIdentifier(secondary.identifier ?? "")
                 .frame(maxWidth: .infinity)
                 .transition(buttonTransition)
             }

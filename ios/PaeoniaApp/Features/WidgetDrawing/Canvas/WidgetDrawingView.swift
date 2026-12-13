@@ -15,8 +15,7 @@ struct WidgetDrawingView: View {
     private let title: LocalizedStringResource?
     let showsHistory: Bool
     private let showsShareButton: Bool
-    /// The "Not sent yet" pill above the canvas.
-    private let showsSendStatus: Bool
+    private let firstDrawing: FirstDrawingPurpose?
     private let emptyCanvasHint: LocalizedStringResource?
     /// Runs once a send has saved the drawing and its wave is over, so a flow that moves
     /// on then, such as onboarding, does not change the screen under the wave's picture.
@@ -28,7 +27,7 @@ struct WidgetDrawingView: View {
     private let isRisenIn: Bool
     @State var isHistoryPresented = false
     @State private var isCompositionPresented = false
-    @State private var isDescriptionPresented = false
+    @State var isDescriptionPresented = false
     /// The width of the controls column beside the canvas, or nil while they sit below it.
     @State private var sideColumnWidth: CGFloat?
     @State private var sendButtonFrame: CGRect = .zero
@@ -48,13 +47,14 @@ struct WidgetDrawingView: View {
         ownerUserID: UUID? = nil,
         coupleID: UUID? = nil,
         authorName: String? = nil,
+        partnerDisplayName: String? = nil,
         viewModel: WidgetDrawingViewModel? = nil,
         historyViewModel: WidgetDrawingHistoryViewModel? = nil,
         historyThumbnailLoader: (any WidgetRevisionThumbnailLoading)? = nil,
         title: LocalizedStringResource? = .widgetDrawingTitle,
         showsHistory: Bool = true,
         showsShareButton: Bool = true,
-        showsSendStatus: Bool = true,
+        firstDrawing: FirstDrawingPurpose? = nil,
         emptyCanvasHint: LocalizedStringResource? = nil,
         isRisenIn: Bool = true,
         onSentDrawing: (() -> Void)? = nil,
@@ -73,12 +73,13 @@ struct WidgetDrawingView: View {
         self.title = title
         self.showsHistory = showsHistory
         self.showsShareButton = showsShareButton
-        self.showsSendStatus = showsSendStatus
+        self.firstDrawing = firstDrawing
         self.emptyCanvasHint = emptyCanvasHint
         self.onSentDrawing = onSentDrawing
         self.onCanvasFrameChange = onCanvasFrameChange
         self.isRisenIn = isRisenIn
-        partnerName = WidgetSyncIdentityStore.shared.load().partnerDisplayName?.trimmedNonEmpty
+        partnerName = partnerDisplayName?.trimmedNonEmpty
+            ?? WidgetSyncIdentityStore.shared.load().partnerDisplayName?.trimmedNonEmpty
             ?? String(localized: .pairingCelebrationPartnerName)
     }
 
@@ -183,7 +184,7 @@ struct WidgetDrawingView: View {
             case .sent:
                 if !sendWavePlayed { PaeoniaHaptics.drawingSaved() }
             case .waiting:
-                if !sendWavePlayed { PaeoniaHaptics.drawingSent() }
+                break
             case .sending:
                 // Only a send that starts plays the wave. A drawing too big to send
                 // fails before this, and its error banner must not sit under a wave.
@@ -284,7 +285,7 @@ private extension WidgetDrawingView {
 
     var canvasContent: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
-            WidgetDrawingCanvasHeader(viewModel: viewModel, partnerName: partnerName, showsSendStatus: showsSendStatus)
+            WidgetDrawingCanvasHeader(viewModel: viewModel, partnerName: partnerName)
 
             if dynamicTypeSize.isAccessibilitySize { compositionButton }
 
@@ -320,7 +321,7 @@ private extension WidgetDrawingView {
 
     var sideColumn: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
-            WidgetDrawingCanvasHeader(viewModel: viewModel, partnerName: partnerName, showsSendStatus: showsSendStatus)
+            WidgetDrawingCanvasHeader(viewModel: viewModel, partnerName: partnerName)
             toolControls
             compositionButton
             controlsBelowTools
@@ -362,7 +363,13 @@ private extension WidgetDrawingView {
                 .buttonStyle(PaeoniaQuietButtonStyle())
                 .accessibilityIdentifier("widgetDrawing.draft.retry")
         }
-        WidgetDrawingActions(viewModel: viewModel, sendButtonFrame: $sendButtonFrame) {
+        if viewModel.showsWaiting, firstDrawing == nil {
+            Text(.widgetDrawingQueued)
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        WidgetDrawingActions(viewModel: viewModel, sendButtonFrame: $sendButtonFrame, purpose: firstDrawing) {
             Task {
                 guard await viewModel.save() else { return }
                 // Finish the wave on this canvas before handing off to the next screen.

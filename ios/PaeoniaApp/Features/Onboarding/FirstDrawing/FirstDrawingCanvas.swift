@@ -85,7 +85,7 @@ struct FirstDrawingCanvas: View {
                 // Nothing can be shared before there is a couple, and the send only
                 // marks the drawing to go out from the invite screen.
                 showsShareButton: false,
-                showsSendStatus: false,
+                firstDrawing: purpose,
                 emptyCanvasHint: purpose.hint,
                 isRisenIn: isShown,
                 onSentDrawing: drawingSaved,

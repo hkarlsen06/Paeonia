@@ -38,6 +38,7 @@ struct WelcomeFlowView: View {
     /// brought back the start date step that was still fading out, as it was: with its
     /// days count gone and no calendar.
     @State private var backCount = 0
+    @State private var showsRestoreSetup = false
 
     var body: some View {
         DrawingFlightStage(
@@ -76,9 +77,21 @@ struct WelcomeFlowView: View {
         }
         // A code from the welcome step, the sign-in step, or an invite link.
         .onAppear {
+            // The preceding session may have expired while the app was closed.
+            if model.interruptedByInvite, model.inviterSetup != nil { model.sessionEnded() }
             if pendingInviteCode != nil {
                 model.inviteCodeSaved()
             }
+        }
+        .alert(Text(.welcomeResumeTitle), isPresented: $showsRestoreSetup) {
+            Button(action: goBack) { Text(.welcomeResumeRestore) }
+            Button(role: .destructive) {
+                model.discardInterruptedSetup()
+                goBack()
+            } label: { Text(.welcomeResumeDiscard) }
+            Button(role: .cancel) {} label: { Text(.commonCancel) }
+        } message: {
+            Text(.welcomeResumeMessage)
         }
         .onChange(of: pendingInviteCode) { _, code in
             if code != nil {
@@ -119,6 +132,7 @@ struct WelcomeFlowView: View {
                 onSendEmailCode: onSendEmailCode,
                 onVerifyEmailCode: onVerifyEmailCode,
                 onSubmitInviteCode: onSubmitInviteCode,
+                pendingInviteCode: pendingInviteCode,
                 drawing: flight.drawing,
                 arrival: flight.arrival
             )
@@ -132,6 +146,8 @@ struct WelcomeFlowView: View {
         switch model.step {
         case .signIn(.start):
             preparingFrom = .signIn(.start)
+        case .signIn(.joining) where model.interruptedByInvite:
+            showsRestoreSetup = true
         default:
             goBack()
         }

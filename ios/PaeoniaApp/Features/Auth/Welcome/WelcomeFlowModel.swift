@@ -1,4 +1,5 @@
 import Observation
+import PencilKit
 import UIKit
 
 /// A screen of the signed-out flow.
@@ -36,8 +37,8 @@ enum WelcomeSignInMode: Equatable {
 ///
 /// A doodle on the welcome widget comes along on the start path. It waits in `store`
 /// until the drawing screen has loaded, which adds it to the draft one stroke at a time,
-/// so undo takes it off like strokes drawn there. Choosing to join or to sign in to an
-/// existing account drops it with the first drawing.
+/// so undo takes it off like strokes drawn there. A partner's invite keeps this
+/// work separate until the person restores it, discards it or joins their partner.
 ///
 /// Signing in on the start path, or finishing profile setup for a new account, makes
 /// the steps after profile setup due for that account (`inviterSetup`, run by
@@ -46,6 +47,9 @@ enum WelcomeSignInMode: Equatable {
 @Observable
 final class WelcomeFlowModel {
     private(set) var step: WelcomeStep
+    private(set) var interruptedByInvite: Bool {
+        didSet { store.interruptedByInvite = interruptedByInvite }
+    }
     /// The steps before the paywall for a new account that has no partner yet.
     private(set) var inviterSetup: InviterSetupProgress? {
         didSet { store.inviterSetup = inviterSetup }
@@ -86,6 +90,7 @@ final class WelcomeFlowModel {
         // A saved invite code moves on to sign-in for joining (`inviteCodeSaved`).
         step = .welcome
         inviterSetup = store.inviterSetup
+        interruptedByInvite = store.interruptedByInvite
     }
 
     // MARK: Welcome
@@ -94,6 +99,7 @@ final class WelcomeFlowModel {
     /// top of a doodle still waiting from an earlier visit.
     func chooseStart(carrying doodle: WelcomeCarriedDoodle?) {
         PaeoniaHaptics.selection()
+        interruptedByInvite = false
         if let doodle {
             store.carriedDoodle = store.carriedDoodle?.adding(doodle) ?? doodle
         }
@@ -101,16 +107,29 @@ final class WelcomeFlowModel {
     }
 
     func chooseReturning() {
-        store.startDate = nil
-        forgetDrawing()
+        discardInterruptedSetup()
         step = .signIn(.returning)
     }
 
     /// A partner's code was saved, from the welcome step, the sign-in step or a link.
     func inviteCodeSaved() {
+        if drawingScreen?.hasUnsavedEdits == true { drawingScreen?.persistDraftIfNeeded() }
+        if store.startDate != nil || pendingUploads.hasPending || store.carriedDoodle != nil || welcomeDraft != nil {
+            interruptedByInvite = true
+        }
+        step = .signIn(.joining)
+    }
+
+    private var welcomeDraft: WidgetDrawingDraftKey? {
+        guard let id = store.drawingDraftID else { return nil }
+        let key = WidgetDrawingDraftKey(ownerUserID: id, coupleID: id)
+        return drawingDrafts.draft(for: key) != nil ? key : nil
+    }
+
+    func discardInterruptedSetup() {
         store.startDate = nil
         forgetDrawing()
-        step = .signIn(.joining)
+        interruptedByInvite = false
     }
 
     // MARK: Start date
@@ -142,7 +161,10 @@ final class WelcomeFlowModel {
     /// only for the draft key and the purge count. A waiting welcome doodle goes on
     /// its canvas once it has loaded.
     func drawingViewModel() -> WidgetDrawingViewModel {
-        let viewModel = drawingScreen ?? makeDrawingViewModel()
+        addingWelcomeDoodle(to: drawingScreen ?? makeDrawingViewModel())
+    }
+
+    private func addingWelcomeDoodle(to viewModel: WidgetDrawingViewModel) -> WidgetDrawingViewModel {
         if let doodle = store.carriedDoodle {
             viewModel.addStrokesOnceLoaded(doodle.drawing, side: doodle.canvasSide) { [weak self] in
                 self?.store.carriedDoodle = nil
@@ -206,6 +228,7 @@ final class WelcomeFlowModel {
         guard route == .paired || route == .pairedPaywalled, inviterSetup?.ownerUserID == ownerUserID else {
             return
         }
+        if interruptedByInvite { discardInterruptedSetup() }
         finishInviterSetup()
     }
 
@@ -220,7 +243,7 @@ final class WelcomeFlowModel {
     /// canvas and marker, where `sessionStarted` puts a drawing made before sign-in, so
     /// the invite screen sends either one the same way.
     func setupDrawingViewModel(ownerUserID: UUID, authorName: String?) -> WidgetDrawingViewModel {
-        WidgetDrawingViewModel(
+        let model = WidgetDrawingViewModel(
             ownerUserID: ownerUserID,
             coupleID: ownerUserID,
             authorName: authorName,
@@ -229,6 +252,7 @@ final class WelcomeFlowModel {
             draftStore: drawingDrafts,
             live: nil
         )
+        return addingWelcomeDoodle(to: model)
     }
 
     /// The steps before the paywall wait for `userID`.
@@ -247,9 +271,11 @@ final class WelcomeFlowModel {
     func finishInviterSetup() {
         inviterSetup?.isFinished = true
     }
+}
 
-    // MARK: Sign-in
+// MARK: - Sign-in
 
+extension WelcomeFlowModel {
     /// The previous step. Leaving joining forgets the saved code, through `onForgetInviteCode`.
     func back(onForgetInviteCode: () -> Void) {
         switch step {
@@ -263,7 +289,12 @@ final class WelcomeFlowModel {
             step = .drawing
         case .signIn(.joining):
             onForgetInviteCode()
-            step = .welcome
+            if interruptedByInvite {
+                interruptedByInvite = false
+                step = store.drawingDraftID != nil || pendingUploads.hasPending ? .drawing : .startDate
+            } else {
+                step = .welcome
+            }
         case .signIn(.returning):
             step = .welcome
         }
@@ -278,11 +309,25 @@ final class WelcomeFlowModel {
     /// Also removes the unsent welcome drawing, which no screen can reach once someone
     /// is signed in.
     func sessionStarted(ownerUserID: String) async {
+        if interruptedByInvite {
+            if let owner = inviterSetup?.ownerUserID, owner != ownerUserID {
+                sessionEnded()
+                return
+            }
+            // The join screen takes priority. If the person goes back to inviting,
+            // setup asks before transferring anything to this account.
+            startInviterSetup(for: ownerUserID)
+            return
+        }
         if case .signIn(.start) = step {
             startInviterSetup(for: ownerUserID)
         }
         await handOverSentDrawing()
         forgetUnsentDrawing()
+        await handOverStartDate(ownerUserID: ownerUserID)
+    }
+
+    private func handOverStartDate(ownerUserID: String) async {
         guard let startDate = store.startDate, let ownerUserID = UUID(uuidString: ownerUserID) else {
             return
         }
@@ -298,10 +343,35 @@ final class WelcomeFlowModel {
     /// date or first drawing that could not be handed to that account is dropped, so it never
     /// reaches whoever signs in next.
     func sessionEnded() {
-        store.startDate = nil
+        discardInterruptedSetup()
         inviterSetup = nil
-        forgetDrawing()
         step = .welcome
+    }
+
+    /// Called only from the unpaired setup screen, after an explicit Restore.
+    /// A newer unsent edit takes priority over a previously finished drawing.
+    func restoreInterruptedSetup(ownerUserID: String) async throws {
+        guard interruptedByInvite, inviterSetupIsDue(for: ownerUserID),
+              let owner = UUID(uuidString: ownerUserID) else { return }
+        if let key = welcomeDraft, let strokes = drawingDrafts.draft(for: key) {
+            try drawingDrafts.saveDraft(
+                strokes, base: PKDrawing().paeoniaStrokeFingerprint,
+                description: drawingDrafts.description(for: key) ?? "",
+                for: WidgetDrawingDraftKey(ownerUserID: owner, coupleID: owner)
+            )
+            await clearSentDrawing()
+        } else {
+            await handOverSentDrawing()
+            guard !pendingUploads.hasPending else { throw RestoreError.drawing }
+        }
+        guard interruptedByInvite, inviterSetupIsDue(for: ownerUserID) else { return }
+        forgetUnsentDrawing(keepingDoodle: true)
+        interruptedByInvite = false
+        await handOverStartDate(ownerUserID: ownerUserID)
+    }
+
+    private enum RestoreError: Error {
+        case drawing
     }
 
     /// Puts the sent first drawing on the widget's canvas with the first-day marker, so
@@ -357,8 +427,8 @@ final class WelcomeFlowModel {
     }
 
     /// Clearing by owner also stops an open drawing screen from writing the draft back.
-    private func forgetUnsentDrawing() {
-        store.carriedDoodle = nil
+    private func forgetUnsentDrawing(keepingDoodle: Bool = false) {
+        if !keepingDoodle { store.carriedDoodle = nil }
         guard let draftID = store.drawingDraftID else {
             return
         }

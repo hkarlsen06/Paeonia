@@ -20,11 +20,15 @@ final class AccessibilitySettingsJourneyUITests: XCTestCase {
         set("controls", isOn: false, in: app)
         set("media", isOn: false, in: app)
         openDrawing(app)
-        XCTAssertFalse(app.buttons["drawing.compose"].exists)
-        XCTAssertFalse(app.staticTexts["widgetDrawing.description"].exists)
-        capture(app, "Default drawing without additional controls")
+        checkDescriptionMenu(in: app)
         app.navigationBars.buttons.firstMatch.tap()
 
+        checkIndependentPreferences(in: app)
+        checkRestoringPreferences(in: app)
+    }
+
+    @MainActor
+    private func checkIndependentPreferences(in app: XCUIApplication) {
         openSettings(app)
         set("media", isOn: true, in: app)
         openDrawing(app)
@@ -61,6 +65,10 @@ final class AccessibilitySettingsJourneyUITests: XCTestCase {
         app.buttons["drawing.compose.done"].tap()
         app.navigationBars.buttons.firstMatch.tap()
 
+    }
+
+    @MainActor
+    private func checkRestoringPreferences(in app: XCUIApplication) {
         openSettings(app)
         set("media", isOn: true, in: app)
         openDrawing(app)
@@ -109,6 +117,23 @@ final class AccessibilitySettingsJourneyUITests: XCTestCase {
         XCTAssertTrue(app.buttons["drawing.compose"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["widgetDrawing.description.edit"].exists)
         capture(app, "Automatic with a simulated active assistive technology")
+    }
+
+    @MainActor
+    private func checkDescriptionMenu(in app: XCUIApplication) {
+        XCTAssertFalse(app.buttons["drawing.compose"].exists)
+        XCTAssertFalse(app.staticTexts["widgetDrawing.description"].exists)
+        capture(app, "Default drawing without additional controls")
+        XCTAssertFalse(app.buttons["widgetDrawing.description.edit"].exists)
+        app.buttons["widgetDrawing.options"].tap()
+        let menuAction = app.buttons["widgetDrawing.description.menu"]
+        XCTAssertTrue(menuAction.waitForExistence(timeout: 4))
+        menuAction.tap()
+        let done = app.buttons["widgetDrawing.description.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 4))
+        done.tap()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 4))
+        XCTAssertFalse(app.staticTexts["widgetDrawing.description"].exists)
     }
 
     @MainActor

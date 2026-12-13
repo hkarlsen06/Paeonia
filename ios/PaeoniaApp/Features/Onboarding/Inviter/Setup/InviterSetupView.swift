@@ -11,8 +11,44 @@ struct InviterSetupView: View {
     let authorName: String?
     /// The first question's model. Nil builds the real one.
     let firstDay: InviterFirstDayModel?
+    let joinCodeSubmission: PairingCodeSubmission
+
+    @State private var isRestoring = false
+    @State private var restoreFailed = false
 
     var body: some View {
+        if welcomeFlow.interruptedByInvite {
+            OnboardingStepScaffold(
+                title: .welcomeResumeTitle,
+                message: restoreFailed ? .welcomeResumeFailure : .welcomeResumeMessage,
+                primary: OnboardingStepAction(
+                    title: .welcomeResumeRestore, isLoading: isRestoring, action: restoreSetup
+                ),
+                secondary: OnboardingStepAction(
+                    title: .welcomeResumeDiscard, isEnabled: !isRestoring, action: welcomeFlow.discardInterruptedSetup
+                )
+            ) {
+                EmptyView()
+            }
+        } else {
+            setup
+        }
+    }
+
+    private func restoreSetup() {
+        guard !isRestoring else { return }
+        isRestoring = true
+        Task {
+            defer { isRestoring = false }
+            do {
+                try await welcomeFlow.restoreInterruptedSetup(ownerUserID: ownerUserID)
+            } catch {
+                restoreFailed = true
+            }
+        }
+    }
+
+    private var setup: some View {
         ZStack {
             switch model.screen {
             case .drawing:
@@ -29,8 +65,8 @@ struct InviterSetupView: View {
                 .transition(.opacity)
             case .question:
                 if let firstDay = model.firstDay {
-                    InviterSetupQuestionStep(model: firstDay) {
-                        Task { await model.questionAnswered() }
+                    InviterSetupQuestionStep(model: firstDay, joinCodeSubmission: joinCodeSubmission) {
+                        Task { await model.questionStepFinished() }
                     }
                     .transition(.opacity)
                 }
@@ -94,11 +130,11 @@ struct InviterSetupDrawingStage<Frame: View>: View {
 /// The first question before the paywall. It shows the question, and Answer opens the
 /// answer flow as a full-screen cover that zooms out of the question's card, as Home
 /// opens today's question. Reduce Motion keeps the cover's own transition. Once the
-/// answer is saved and the flow closes, the step is over. It has no Later: the answer
-/// is the gift the partner unwraps, and it takes a moment. Closing the flow comes back
-/// here.
+/// answer is saved and the flow closes, the step is over. The inviter can also answer
+/// later on the invite screen or use their partner's code to join instead.
 struct InviterSetupQuestionStep: View {
     let model: InviterFirstDayModel
+    let joinCodeSubmission: PairingCodeSubmission
     let onFinish: () -> Void
 
     @State private var questionsModel: FirstDayQuestionsModel?
@@ -106,21 +142,42 @@ struct InviterSetupQuestionStep: View {
     @State private var closedQuestion: FirstDayQuestion?
     @State private var isOpeningQuestions = false
     @State private var hasFinished = false
+    @State private var isEnteringCode = false
     @Namespace private var questionZoom
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        Group {
+            if let failure = model.loadFailure {
+                failedQuestion(failure)
+            } else {
+                question
+            }
+        }
+        .sheet(isPresented: $isEnteringCode) {
+            PairingCodeEntrySheet(
+                title: .pairingCodeEntryTitle,
+                message: .paywallInviteSheetMessage,
+                submitTitle: .pairingCodeEntrySubmit,
+                submission: joinCodeSubmission
+            )
+        }
+        .onChange(of: model.hasAnsweredQuestion, initial: true) { _, answered in
+            if answered, questionsModel == nil { finish() }
+        }
+    }
+
+    private var question: some View {
         OnboardingStepScaffold(
             title: .inviterSetupQuestionTitle,
             message: .inviterSetupQuestionMessage,
-            primary: isAnswered
-                ? OnboardingStepAction(title: .inviterSetupQuestionAnsweredButton, isEnabled: false) {}
-                : OnboardingStepAction(title: .inviterSetupQuestionAnswerButton, isLoading: isOpeningQuestions) {
-                    openQuestions()
-                },
-            isReady: model.hasLoaded
+            primary: primaryAction,
+            secondary: laterAction
         ) {
+            if !model.hasLoaded {
+                ProgressView().tint(.paeoniaAccentPrimary)
+            }
             if let question = model.draft?.question {
                 DailyQuestionCard(prompt: question.prompt(for: .current)) {
                     EmptyView()
@@ -137,21 +194,7 @@ struct InviterSetupQuestionStep: View {
                 }
                 .zoomSource(Self.zoomID, in: reduceMotion ? nil : questionZoom, cornerRadius: PaeoniaRadius.standard)
             }
-        }
-        .accessibilityIdentifier("inviter.setup.question")
-        .onChange(of: model.loadFailure) { _, failure in
-            guard let failure else {
-                return
-            }
-            bannerCenter.show(.error(
-                title: String(localized: .inviterQuestionsLoadFailedTitle),
-                message: String(
-                    localized: failure == .offline
-                        ? .inviterQuestionsLoadFailedOfflineMessage
-                        : .commonActionFailedMessage
-                )
-            ))
-            model.clearLoadFailure()
+            if !isAnswered { joinButton }
         }
         .fullScreenCover(item: $questionsModel, onDismiss: questionsClosed) { questionsModel in
             FirstDayQuestionsFlow(model: questionsModel) { question in
@@ -164,12 +207,64 @@ struct InviterSetupQuestionStep: View {
         }
     }
 
+    private func failedQuestion(_ failure: PaeoniaFailure) -> some View {
+        PaeoniaScreenScroll {
+            PaeoniaLoadFailureView(
+                failure: failure,
+                offlineTitle: .inviterQuestionsLoadFailedTitle,
+                offlineMessage: .inviterQuestionsLoadFailedOfflineMessage,
+                failedMessage: .commonActionFailedMessage
+            ) {
+                VStack(spacing: PaeoniaSpacing.space8) {
+                    Button(action: retry) { Text(.commonTryAgain) }
+                        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isOpeningQuestions))
+                        .disabled(isOpeningQuestions)
+                    Button(action: finish) { Text(.inviterSetupQuestionLater) }
+                        .buttonStyle(PaeoniaQuietButtonStyle())
+                        .accessibilityIdentifier("inviter.setup.question.later")
+                    joinButton
+                }
+            }
+        }
+    }
+
+    private var joinButton: some View {
+        Button { isEnteringCode = true } label: { Text(.pairingInviteJoinButton) }
+            .buttonStyle(PaeoniaQuietButtonStyle())
+            .accessibilityIdentifier("inviter.setup.question.join")
+    }
+
+    private func retry() {
+        isOpeningQuestions = true
+        Task {
+            await model.loadQuestion()
+            isOpeningQuestions = false
+        }
+    }
+
+    private var primaryAction: OnboardingStepAction? {
+        guard model.hasLoaded else { return nil }
+        if isAnswered {
+            return OnboardingStepAction(title: .inviterSetupQuestionAnsweredButton, isEnabled: false) {}
+        }
+        return OnboardingStepAction(
+            title: .inviterSetupQuestionAnswerButton, isLoading: isOpeningQuestions, action: openQuestions
+        )
+    }
+
+    private var laterAction: OnboardingStepAction? {
+        guard !isAnswered else { return nil }
+        return OnboardingStepAction(
+            title: .inviterSetupQuestionLater, identifier: "inviter.setup.question.later", action: finish
+        )
+    }
+
     private static let zoomID = "inviterSetup.question"
 
     /// The flow closed with an answer, so the step only waits to move on. The step shows
     /// again while the flow zooms back into the card, before the next step comes in.
     private var isAnswered: Bool {
-        hasFinished || closedQuestion?.answerText != nil
+        model.hasAnsweredQuestion || closedQuestion?.answerText != nil
     }
 
     private func openQuestions() {

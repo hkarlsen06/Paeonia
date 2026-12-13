@@ -9,10 +9,7 @@ extension WidgetDrawingViewModel {
             return
         }
         hasLoadedSavedDrawing = true
-        defer {
-            hasFinishedLoading = true
-            addWaitingStrokes()
-        }
+        defer { finishLoading() }
         refreshDraftSaveFailure()
         setAsideDrawing = setAsideKey
             .flatMap { draftStore.draft(for: $0) }
@@ -52,6 +49,13 @@ extension WidgetDrawingViewModel {
         restoreDraftOrBaseline()
         drawingCanvasSide = targetSide
         fitDrawingToCanvas()
+    }
+
+    private func finishLoading() {
+        hasFinishedLoading = true
+        addWaitingStrokes()
+        // Never stream an unsent sketch just because the canvas reopened.
+        if !drawing.strokes.isEmpty && hasUnsavedEdits { setLiveSharing(false) }
     }
 
     /// Strokes waiting for the canvas to load, in a square `side` points wide.
@@ -285,7 +289,8 @@ extension WidgetDrawingViewModel {
         if currentHasUnsentWork {
             setAside(current)
         }
-        live?.localDrawingDidChange(aside, side: currentCanvasSide())
+        // The other sketch may have been set aside while sharing was off.
+        setLiveSharing(false)
         accessibilityText = asideDescription
         replaceDrawing(with: aside)
         partnerSentWhileEditing = false

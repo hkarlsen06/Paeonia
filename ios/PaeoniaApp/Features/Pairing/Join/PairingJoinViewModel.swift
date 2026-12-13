@@ -52,6 +52,25 @@ final class PairingJoinViewModel {
         return invitePreview
     }
 
+    /// An invite link can replace the code while the sharing alert is up. Consent
+    /// applies only to the account and partner the person saw in that preview.
+    struct DrawingConsent: Equatable {
+        let code: String
+        let ownerID: String?
+        let inviteID: UUID
+        let partnerID: UUID
+        let partnerName: String?
+        let restore: Bool
+    }
+
+    func drawingConsent(for code: String?, restore: Bool) -> DrawingConsent? {
+        guard let preview = preview(for: code), let checkedCode, !isBusy else { return nil }
+        return DrawingConsent(
+            code: checkedCode, ownerID: checkedUserID, inviteID: preview.inviteID, partnerID: preview.inviterUserID,
+            partnerName: preview.inviterDisplayName?.trimmedNonEmpty, restore: restore
+        )
+    }
+
     /// The last check could not finish, and trying again may work.
     var checkFailure: PaeoniaFailure? {
         if case let .checkFailed(failure) = lastError {

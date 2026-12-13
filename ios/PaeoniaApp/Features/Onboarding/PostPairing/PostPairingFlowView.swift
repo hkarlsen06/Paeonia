@@ -4,12 +4,12 @@ import SwiftUI
 /// the partner's code: unwrap what the partner made, draw one back, see it fly into the
 /// widget on a Home Screen, and add the widget when it is missing. Someone who drew
 /// before joining skips the drawing back and the widget. Each step crossfades into the
-/// next. The drawing back has no way past it, and the widget can wait until later. The
+/// next. Both the drawing back and the widget can wait until later. The
 /// drawing screen sits over the steps, so after a send it can stay while the drawing
 /// leaves it, and the landed drawing and the widget step are one screen, so the Home
 /// Screen stays while the how-to comes in around it. The onboarding progress bar stays
 /// above the steps and fills as each one passes. The root shows this in place of the
-/// tabs until `onFinish`, and then opens today's question in place. The steps fade out
+/// tabs until `onFinish`, then opens the chosen destination. The steps fade out
 /// over the glow first, the background the question opens on, so the question seems
 /// to fade in on the same screen.
 struct PostPairingFlowView: View {
@@ -118,13 +118,16 @@ struct PostPairingFlowView: View {
                     partnerName: partnerName,
                     onOpen: { model.giftOpened() },
                     onDrawBack: { model.drawBack(authorName: currentDisplayName) },
-                    onContinue: model.giftContinued
+                    onContinue: model.giftContinued,
+                    onMessage: { model.leaveGift(openChat: true) },
+                    onReplyLater: { model.leaveGift(openChat: false) }
                 )
             }
         case let .sentDrawing(sent):
             SentDrawingStep(
                 sent: sent,
                 purpose: .drawsBack(partnerName: partnerName),
+                upload: model.drawingViewModel,
                 arrival: flight.arrival,
                 authorName: currentDisplayName,
                 placement: .standalone,

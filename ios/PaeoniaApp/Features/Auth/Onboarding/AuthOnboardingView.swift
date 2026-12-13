@@ -252,6 +252,7 @@ extension AuthOnboardingView {
     private var profilePhotoField: some View {
         AuthOnboardingPhotoField(
             selection: $selectedProfilePhotoItem,
+            onCapture: { data in Task { await loadProfilePhoto(capture: data) } },
             image: selectedProfilePhotoImage,
             savedPhotoAssetID: savedPhotoAssetID,
             name: displayName,
@@ -266,17 +267,17 @@ extension AuthOnboardingView {
     /// cancels an older load through `.task(id:)`. The selection is that id, so clearing
     /// it while this load still awaits cancels the load before the crop sheet opens. It is
     /// cleared after the last await, so the same photo can be picked again.
-    private func loadProfilePhoto(from item: PhotosPickerItem?) async {
-        guard let item else {
-            return
-        }
-
+    private func loadProfilePhoto(from item: PhotosPickerItem? = nil, capture: Data? = nil) async {
+        guard item != nil || capture != nil else { return }
         isLoadingPhoto = true
         defer { isLoadingPhoto = false }
 
-        let data = try? await item.loadTransferable(type: Data.self)
-        guard !Task.isCancelled else {
-            return
+        let data: Data?
+        if let item {
+            data = try? await item.loadTransferable(type: Data.self)
+            guard !Task.isCancelled else { return }
+        } else {
+            data = capture
         }
 
         let image: UIImage? = if let data {

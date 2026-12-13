@@ -150,6 +150,9 @@ final class PaeoniaAppUITests: XCTestCase {
         let photoButton = app.buttons["auth.onboarding.profilePhoto"]
         XCTAssertTrue(photoButton.waitForExistence(timeout: 10))
         photoButton.tap()
+        // Devices with a camera offer a choice. Others go straight to Photos.
+        let library = app.buttons["auth.onboarding.photoLibrary"].firstMatch
+        if library.waitForExistence(timeout: 2) { library.tap() }
         let firstPhoto = app.images.matching(identifier: "PXGGridLayout-Info").firstMatch
         // At AX5, Photos places its privacy explanation before the virtualized grid.
         for _ in 0..<12 where !firstPhoto.exists || !firstPhoto.isHittable { app.swipeUp() }
@@ -178,17 +181,19 @@ final class PaeoniaAppUITests: XCTestCase {
         nameField.typeText("Alex\n")
     }
 
-    /// Before the paywall: Later on the widget with the drawing on it, which shows once
-    /// the how-to has played through, then an answer to the first question.
+    /// Later is available without waiting for the widget demo, and the first
+    /// question offers both a way back to joining and a way to answer later.
     @MainActor
     private func skipTheWidgetAndAnswerTheFirstQuestion(_ app: XCUIApplication) {
         XCTAssertTrue(app.staticTexts["Add the widget"].waitForExistence(timeout: 5))
         let later = app.buttons["Later"].firstMatch
-        XCTAssertTrue(later.waitForExistence(timeout: 20))
+        XCTAssertTrue(later.waitForExistence(timeout: 3))
         later.tap()
 
         let answerNow = app.buttons["Answer now"]
         XCTAssertTrue(answerNow.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["inviter.setup.question.later"].exists)
+        XCTAssertTrue(app.buttons["inviter.setup.question.join"].exists)
         answerNow.tap()
         let answer = app.descendants(matching: .any)["daily.answer.text"]
         XCTAssertTrue(answer.waitForExistence(timeout: 5))

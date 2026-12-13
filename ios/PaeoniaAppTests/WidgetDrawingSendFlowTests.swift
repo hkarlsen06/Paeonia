@@ -108,11 +108,47 @@ struct WidgetDrawingSendFlowTests {
 
         #expect(viewModel.delivery == .waiting)
         #expect(viewModel.delivery != .sent)
+        #expect(!viewModel.showsWaiting)
+        await viewModel.checkWaitingUpload()
+        #expect(viewModel.showsWaiting)
         #expect(!viewModel.canSave)
 
         uploader.pendingUpload = false
         await viewModel.refreshDelivery()
         #expect(viewModel.delivery == .sent)
+    }
+
+    @Test func quickRetryNeverShowsWaiting() async {
+        let uploader = FlowUploadSpy()
+        uploader.outcome = .waiting
+        let model = WidgetDrawingViewModel(service: GatedLoadCanvasService(), uploader: uploader)
+        model.updateDrawing(flowDrawing(at: 61))
+        await model.save()
+        #expect(!model.confirmedSend)
+        #expect(!model.showsWaiting)
+        uploader.pendingUpload = false
+        await model.checkWaitingUpload()
+        #expect(!model.showsWaiting)
+        #expect(model.confirmedSend)
+        #expect(model.delivery == .sent)
+    }
+
+    @Test func privateDrawingStaysOffTheLiveConnectionWhenReturning() async {
+        let connection = DrawingConnection()
+        let live = WidgetLiveDrawing(connection: connection, spot: .anyPlace, front: PresenceFront())
+        let model = WidgetDrawingViewModel(service: GatedLoadCanvasService(), uploader: FlowUploadSpy(), live: live)
+        await model.loadSavedDrawingIfNeeded()
+        model.startLive()
+        #expect(connection.started)
+        model.setLiveSharing(false)
+        model.updateDrawing(flowDrawing(at: 60))
+        model.startLive()
+        #expect(!connection.started)
+        #expect(live.currentDrawing?().strokes.isEmpty == true)
+        model.setLiveSharing(true)
+        #expect(connection.started)
+        #expect(live.currentDrawing?().strokes.count == 1)
+        model.stopLive()
     }
 
     /// The drawing is marked as not sent before it is shown locally, so a sync
@@ -130,6 +166,30 @@ struct WidgetDrawingSendFlowTests {
     }
 
     // MARK: - Drafts
+
+    @Test func restoredDraftWaitsForPermissionToShareEvenIfThePartnerArrives() async throws {
+        let userID = UUID()
+        let coupleID = UUID()
+        let store = InMemoryWidgetDrawingDraftStore()
+        let connection = DrawingConnection()
+        let live = WidgetLiveDrawing(connection: connection, spot: .anyPlace, front: PresenceFront())
+        let drawing = flowDrawing(at: 45)
+        let draftKey = WidgetDrawingDraftKey(ownerUserID: userID, coupleID: coupleID)
+        try store.saveDraft(
+            drawing.dataRepresentation(), base: PKDrawing().paeoniaStrokeFingerprint,
+            description: "The sun", for: draftKey
+        )
+        let model = WidgetDrawingViewModel(
+            ownerUserID: userID, coupleID: coupleID, service: GatedLoadCanvasService(),
+            uploader: FlowUploadSpy(), draftStore: store, live: live
+        )
+        await model.loadSavedDrawingIfNeeded()
+        model.startLive()
+        #expect(model.drawing.paeoniaContentSignature == drawing.paeoniaContentSignature)
+        #expect(!model.sharesLive)
+        #expect(!connection.started)
+        #expect(live.currentDrawing?().strokes.isEmpty == true)
+    }
 
     /// A draft holds whatever was on the canvas, which can include an
     /// ex-partner's strokes. It must never show up for another couple.
@@ -261,6 +321,18 @@ private final class FlowUploadSpy: WidgetCanvasUploading, @unchecked Sendable {
     }
 
     func uploadPending(_: WidgetDrawingUploadPayload) async throws {}
+}
+
+@MainActor
+private final class DrawingConnection: WidgetLiveConnection {
+    var started = false
+
+    init() {
+        super.init(coupleID: UUID(), ticketProvider: { _ in nil })
+    }
+
+    override func start() { started = true }
+    override func stop() { started = false }
 }
 
 /// A canvas service whose load can be held open by the test.

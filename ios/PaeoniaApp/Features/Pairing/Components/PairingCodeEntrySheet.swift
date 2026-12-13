@@ -39,6 +39,7 @@ struct PairingCodeEntrySheet: View {
     var message: LocalizedStringResource?
     let submitTitle: LocalizedStringResource
     let submission: PairingCodeSubmission
+    var savedCode: String?
 
     /// How long the lit cells stay on screen before the sheet closes. Long enough for
     /// the wave to reach the last cell and settle.
@@ -51,6 +52,7 @@ struct PairingCodeEntrySheet: View {
     @State private var state = PairingCodeEntryState.editing
     @State private var submittedCode: String?
     @State private var refusals = 0
+    @State private var invalidEntry = false
     @FocusState private var fieldFocused: Bool
 
     private var isComplete: Bool {
@@ -63,23 +65,12 @@ struct PairingCodeEntrySheet: View {
             ScrollViewReader { scroller in
                 ScrollView {
                     VStack(spacing: PaeoniaSpacing.space24) {
-                        VStack(spacing: PaeoniaSpacing.space8) {
-                            Text(title)
-                                .font(PaeoniaTypography.title)
-                                .foregroundStyle(.paeoniaTextPrimary)
-                                .multilineTextAlignment(.center)
-                                .accessibilityAddTraits(.isHeader)
-
-                            if let message {
-                                Text(message)
-                                    .font(PaeoniaTypography.body)
-                                    .foregroundStyle(.paeoniaTextSecondary)
-                                    .multilineTextAlignment(.center)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
+                        heading
+                        if savedCode == nil {
+                            codeField
+                        } else {
+                            savedCodeField
                         }
-
-                        codeField
 
                         pasteButton
 
@@ -104,9 +95,18 @@ struct PairingCodeEntrySheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(state == .accepted)
-        .onAppear { fieldFocused = true }
+        .onAppear {
+            if let savedCode { code = savedCode }
+            fieldFocused = true
+        }
         .task(id: state) {
             guard state == .accepted else { return }
+            // Signed-out entry only stores the code. Reserve the success feedback
+            // for a code the server actually checked.
+            guard submission.check != nil else {
+                dismiss()
+                return
+            }
             async let feedback: Void = PaeoniaHaptics.pairingCodeAccepted(
                 cells: PairingInviteCode.length, every: PairingCodeCell.waveStep, reduceMotion: reduceMotion
             )
@@ -120,6 +120,43 @@ struct PairingCodeEntrySheet: View {
                 submission.accept(submittedCode)
             }
         }
+    }
+
+    private var heading: some View {
+        VStack(spacing: PaeoniaSpacing.space8) {
+            Text(title)
+                .font(PaeoniaTypography.title)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+
+            if let detail = invalidEntry ? .pairingCodeEntryInvalid : message {
+                Text(detail)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(invalidEntry ? .paeoniaErrorText : .paeoniaTextSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier(invalidEntry ? "pairing.codeEntry.invalid" : "pairing.codeEntry.message")
+            }
+        }
+    }
+
+    /// A native insertion point lets someone fix one character in a saved code.
+    private var savedCodeField: some View {
+        TextField("", text: Binding(get: { code }, set: codeChanged))
+            .focused($fieldFocused)
+            .keyboardType(.asciiCapable)
+            .textInputAutocapitalization(.characters)
+            .autocorrectionDisabled()
+            .font(.title2.monospaced())
+            .multilineTextAlignment(.center)
+            .padding(PaeoniaSpacing.space16)
+            .background(.paeoniaBackgroundElevated, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12))
+            .id(PairingCodeCellLayoutID.cells)
+            .submitLabel(.go)
+            .onSubmit(submit)
+            .accessibilityLabel(Text(.pairingInviteCodeLabel))
+            .accessibilityIdentifier("pairing.codeEntry.field")
     }
 
     private var codeField: some View {
@@ -143,7 +180,7 @@ struct PairingCodeEntrySheet: View {
         .accessibilityHidden(true)
         .id(PairingCodeCellLayoutID.cells)
         .background {
-            TextField("", text: $code)
+            TextField("", text: Binding(get: { code }, set: codeChanged))
                 .focused($fieldFocused)
                 .keyboardType(.asciiCapable)
                 .textInputAutocapitalization(.characters)
@@ -154,7 +191,6 @@ struct PairingCodeEntrySheet: View {
                 .tint(.clear)
                 .opacity(0.01)
                 .allowsHitTesting(false)
-                .onChange(of: code, codeChanged)
                 .onSubmit(submit)
                 .codeFieldAccessibility(
                     label: .pairingInviteCodeLabel,
@@ -168,7 +204,7 @@ struct PairingCodeEntrySheet: View {
 
     private var pasteButton: some View {
         PasteButton(payloadType: String.self) { strings in
-            code = PairingInviteCode.entryText(strings.joined(separator: " "))
+            codeChanged(strings.joined(separator: " "))
         }
         .paeoniaPasteStyle()
         .disabled(state.locksCode)
@@ -179,37 +215,31 @@ struct PairingCodeEntrySheet: View {
         Button(action: submit) {
             Text(submitTitle)
         }
-        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: state == .checking, isComplete: state == .accepted))
+        .buttonStyle(PaeoniaPrimaryButtonStyle(
+            isLoading: state == .checking, isComplete: state == .accepted && submission.check != nil
+        ))
         .disabled(!isComplete || state.locksCode)
         .accessibilityIdentifier("pairing.codeEntry.submit")
     }
 
-    private func codeChanged(from oldValue: String, to newValue: String) {
-        if state.locksCode {
-            if let submittedCode, newValue != submittedCode {
-                code = submittedCode
-            }
+    private func codeChanged(_ input: String) {
+        guard !state.locksCode else { return }
+        guard let cleaned = PairingInviteCode.entryText(input) else {
+            refuse()
+            invalidEntry = true
             return
         }
-
-        let cleaned = PairingInviteCode.entryText(newValue)
-        // A paste or an autocorrected last letter can complete the code in this
-        // update. The normalized write is ignored below on the following update.
-        if cleaned != newValue { code = cleaned }
-        // A seventh character is trimmed back to the same six. That is no edit, so it
-        // must not send a code that was just turned down again.
-        let previous = PairingInviteCode.entryText(oldValue)
-        guard cleaned != previous else {
-            return
-        }
-
+        invalidEntry = false
+        let previous = code
+        guard cleaned != previous else { return }
+        code = cleaned
         if state == .refused {
             state = .editing
         }
         if cleaned.count < PairingInviteCode.length, cleaned.count > previous.count {
             PaeoniaHaptics.codeCharacterEntered()
         }
-        if cleaned.count == PairingInviteCode.length, cleaned != submittedCode {
+        if savedCode == nil, cleaned.count == PairingInviteCode.length, cleaned != submittedCode {
             submit()
         }
     }
@@ -219,7 +249,7 @@ struct PairingCodeEntrySheet: View {
             return
         }
 
-        let entry = PairingInviteCode.entryText(code)
+        let entry = code
         guard entry.count == PairingInviteCode.length else {
             fieldFocused = true
             return

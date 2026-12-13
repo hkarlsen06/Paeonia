@@ -25,6 +25,8 @@ struct PairingJoinView: View {
     let onForgetCode: () -> Void
     let onSignOut: () -> Void
     let onDeleteAccount: () -> Void
+    var hasInterruptedSetup = false
+    var hasWaitingDrawing: () -> Bool = { false }
 
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     /// The preview on screen. It only ever moves to a newer preview, so the content
@@ -34,6 +36,7 @@ struct PairingJoinView: View {
     @State private var isConfirmingDelete = false
     @State private var isConfirmingSignOut = false
     @State private var isConfirmingStartFresh = false
+    @State private var drawingConsent: PairingJoinViewModel.DrawingConsent?
     /// The join went through. The button keeps its spinner until the next screen
     /// arrives.
     @State private var didJoin = false
@@ -73,6 +76,7 @@ struct PairingJoinView: View {
             }
         }
         .task(id: invite) {
+            drawingConsent = nil
             // A different code, from a new link, must not keep showing who the
             // last one belonged to.
             if code != nil, viewModel.preview(for: code) == nil {
@@ -94,6 +98,16 @@ struct PairingJoinView: View {
         }
         .deleteAccountConfirmation(isPresented: $isConfirmingDelete, onDeleteAccount: onDeleteAccount)
         .signOutConfirmation(isPresented: $isConfirmingSignOut, onSignOut: onSignOut)
+        .alert(Text(drawingTitle), isPresented: drawingAlert, presenting: drawingConsent) { consent in
+            Button {
+                guard consent == viewModel.drawingConsent(for: code, restore: consent.restore) else { return }
+                accept(restore: consent.restore)
+            } label: { Text(.pairingJoinDrawingConfirm) }
+            .accessibilityIdentifier("pairing.join.confirmDrawing")
+            Button(role: .cancel) {} label: { Text(.commonCancel) }
+        } message: { _ in
+            Text(.pairingJoinDrawingNote)
+        }
         .alert(Text(.pairingRestoreStartFreshConfirmTitle), isPresented: $isConfirmingStartFresh) {
             Button(role: .destructive) {
                 join(restore: false)
@@ -166,14 +180,7 @@ struct PairingJoinView: View {
     /// because that link also asks the person to join only their real partner.
     private var actions: some View {
         VStack(spacing: PaeoniaSpacing.space4) {
-            if replacesPaywall, !showsWaiting, invite?.refusal == nil {
-                Text(.pairingJoinCovered)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, PaeoniaSpacing.space8)
-            }
+            joinNotes
 
             if invite?.refusal != nil {
                 otherCodeButton
@@ -194,9 +201,38 @@ struct PairingJoinView: View {
                 .buttonStyle(PaeoniaQuietButtonStyle())
             }
 
+            if hasInterruptedSetup, !showsWaiting {
+                Button(action: onForgetCode) { Text(.welcomeResumeReturn) }
+                    .buttonStyle(PaeoniaQuietButtonStyle())
+                    .accessibilityIdentifier("pairing.join.resumeSetup")
+            }
+
             moreOptionsMenu
         }
         .disabled(viewModel.isAccepting || didJoin)
+    }
+
+    private var joinNotes: some View {
+        Group {
+            if replacesPaywall, !showsWaiting, invite?.refusal == nil {
+                Text(.pairingJoinCovered)
+            }
+            if !showsWaiting, let preview = viewModel.preview(for: code) {
+                Text(
+                    preview.inviterDisplayName?.trimmedNonEmpty.map { .pairingJoinSavedWork($0) }
+                        ?? .pairingJoinSavedWorkFallback
+                )
+                .accessibilityIdentifier("pairing.join.savedWork")
+                if hasInterruptedSetup {
+                    Text(.welcomeResumeJoinWarning)
+                }
+            }
+        }
+        .font(PaeoniaTypography.caption)
+        .foregroundStyle(.paeoniaTextSecondary)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.bottom, PaeoniaSpacing.space8)
     }
 
     /// The way on when the saved code does not work.
@@ -228,9 +264,11 @@ struct PairingJoinView: View {
     private var canJoin: Bool {
         viewModel.preview(for: code) != nil && !viewModel.isChecking
     }
+}
 
-    // MARK: - Actions
+// MARK: - Checking and accepting an invite
 
+extension PairingJoinView {
     /// A refused code is never checked again. A code the server turns down is saved
     /// as refused, and the screen says why.
     private func checkCode() async {
@@ -244,9 +282,25 @@ struct PairingJoinView: View {
         onRefused(invite.refused(refusal))
     }
 
+    private var drawingAlert: Binding<Bool> {
+        Binding(get: { drawingConsent != nil }, set: { if !$0 { drawingConsent = nil } })
+    }
+
+    private var drawingTitle: LocalizedStringResource {
+        drawingConsent?.partnerName.map { .pairingJoinDrawingTitle($0) } ?? .pairingJoinDrawingFallback
+    }
+
+    private func join(restore: Bool) {
+        if hasWaitingDrawing() {
+            drawingConsent = viewModel.drawingConsent(for: code, restore: restore)
+        } else {
+            accept(restore: restore)
+        }
+    }
+
     /// With `restore`, asks the inviter to bring back what the two had. The screen then
     /// waits for their answer, and either answer pairs the two.
-    private func join(restore: Bool) {
+    private func accept(restore: Bool) {
         guard !viewModel.isBusy, !didJoin else {
             return
         }
@@ -309,7 +363,7 @@ extension PairingJoinView {
     /// in for it. While the inviter decides, only the account actions.
     @ViewBuilder
     private var moreOptionsMenu: some View {
-        if !showsWaiting || replacesPaywall {
+        if (!showsWaiting && (!hasInterruptedSetup || isRestoreOffer)) || replacesPaywall {
             Menu {
                 if isRestoreOffer, !showsWaiting {
                     Button {
@@ -319,7 +373,7 @@ extension PairingJoinView {
                     }
                 }
 
-                if !showsWaiting {
+                if !showsWaiting, !hasInterruptedSetup {
                     Button(action: onForgetCode) {
                         Label { Text(.pairingJoinNoCode) } icon: { Image(systemName: "person.badge.plus") }
                     }

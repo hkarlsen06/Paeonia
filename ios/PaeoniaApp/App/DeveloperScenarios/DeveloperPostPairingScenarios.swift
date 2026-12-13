@@ -138,9 +138,17 @@
       isCelebrating = false
     }
 
+    private var destination: String {
+      switch model.destination {
+      case .us: "Us"
+      case .coupleChat: "Just us"
+      default: "today's question"
+      }
+    }
+
     private var finished: some View {
       VStack(spacing: PaeoniaSpacing.space16) {
-        Text(verbatim: "Done · opens today's question")
+        Text(verbatim: "Done · opens \(destination)")
           .font(PaeoniaTypography.title)
           .foregroundStyle(.paeoniaTextPrimary)
         Button(action: onRestart) {

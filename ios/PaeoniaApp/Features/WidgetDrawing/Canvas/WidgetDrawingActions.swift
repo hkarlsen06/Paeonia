@@ -3,58 +3,72 @@ import SwiftUI
 struct WidgetDrawingActions: View {
     let viewModel: WidgetDrawingViewModel
     @Binding var sendButtonFrame: CGRect
+    let purpose: FirstDrawingPurpose?
     let send: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.screenWave) private var screenWave
 
-    private enum SendLabel { case send, sending, sent }
-
-    // A new edit can replace the drawing that is still uploading. The wave snapshots
-    // the label when the send starts, so it needs the checkmark immediately.
-    private var label: SendLabel {
-        if viewModel.canSave { return .send }
-        switch viewModel.delivery {
-        case .sending: return screenWave.isAvailable ? .sent : .sending
-        case .sent: return .sent
-        case .waiting, .idle: return .send
+    private var actionTitle: LocalizedStringResource {
+        switch purpose {
+        case .waitsForPartner: .widgetDrawingInviteSave
+        case .drawsBack: .widgetDrawingReply
+        case nil: .widgetDrawingSaveButton
         }
     }
 
-    var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space8))
-            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
-        let label = self.label
-        let snapshotting = viewModel.delivery == .sending && label == .sent
-        layout {
-            Button {
-                // Undo takes a clear back.
-                viewModel.clearCanvas()
-                PaeoniaHaptics.destructiveActionConfirmed()
-            } label: {
-                Text(.widgetDrawingClearButton)
-            }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
-            .disabled(!viewModel.canClear)
+    private var savesLocally: Bool {
+        if case .waitsForPartner = purpose { return true }
+        return false
+    }
 
-            Button(action: send) {
-                if label == .sent {
-                    Label {
-                        Text(.widgetDrawingSaved)
-                    } icon: {
-                        Image(systemName: "checkmark").accessibilityHidden(true)
-                    }
-                } else {
-                    Text(.widgetDrawingSaveButton)
-                        .accessibilityLabel(Text(.widgetDrawingSaving), isEnabled: label == .sending)
-                }
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(spacing: PaeoniaSpacing.space8) {
+                sendButton
+                clearButton
             }
-            .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: label == .sending, isComplete: label == .sent))
-            .disabled(!viewModel.canSave)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { sendButtonFrame = $0 }
-            .accessibilityIdentifier("widgetDrawing.send")
-            .animation(snapshotting ? nil : PaeoniaMotion.stateChange, value: label)
+        } else {
+            HStack(spacing: PaeoniaSpacing.space8) {
+                clearButton
+                sendButton
+            }
         }
+    }
+
+    private var clearButton: some View {
+        Button {
+            viewModel.clearCanvas()
+            PaeoniaHaptics.destructiveActionConfirmed()
+        } label: {
+            Text(.widgetDrawingClearButton)
+        }
+        .buttonStyle(PaeoniaSecondaryButtonStyle())
+        .disabled(!viewModel.canClear)
+    }
+
+    private var sendButton: some View {
+        // The wave snapshots this button as soon as a save starts. Only a
+        // completed operation can put a checkmark in that snapshot.
+        let confirmed = viewModel.delivery == .sent && !viewModel.canSave
+        return Button(action: send) {
+            if confirmed {
+                Label {
+                    Text(savesLocally ? .widgetDrawingInviteSaved : .widgetDrawingSaved)
+                } icon: {
+                    Image(systemName: "checkmark").accessibilityHidden(true)
+                }
+            } else {
+                Text(actionTitle)
+                    .accessibilityLabel(
+                        Text(savesLocally ? .widgetDrawingInviteSaving : .widgetDrawingSaving),
+                        isEnabled: viewModel.isPublishing
+                    )
+            }
+        }
+        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: viewModel.isPublishing, isComplete: confirmed))
+        .disabled(!viewModel.canSave)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { sendButtonFrame = $0 }
+        .accessibilityIdentifier("widgetDrawing.send")
+        .animation(PaeoniaMotion.stateChange, value: confirmed)
     }
 }

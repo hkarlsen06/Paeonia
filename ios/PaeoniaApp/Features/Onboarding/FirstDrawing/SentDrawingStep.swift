@@ -17,17 +17,13 @@ private struct SentDrawingLanding {
 /// Continue, so the picture the drawing flies to holds still. The how-to's room is
 /// kept, unseen, when it follows. At the how-to it looks for the widget when it appears
 /// and each time the app comes back to the front. Once it finds it, the step celebrates
-/// and offers Continue. Before that the only choice is the quiet Later, which waits
-/// until the person has left the app once, the how-to has played through, or they
-/// tapped the screen a few times, so the first thing they see is how to add it, not a
-/// way past it. Later is available immediately for a stationary demo or someone
-/// using assistive controls. The owner moves the same
-/// view from the landing to the how-to, so the picture stays. To skip the step for
-/// someone who already has the widget, check `WidgetNudgeModel.isWidgetInstalled()`
-/// first.
+/// and offers Continue. Until then, Later stays available while the demo plays.
+/// The same picture stays in place from the landing to the how-to. To skip it
+/// when the widget is installed, check `WidgetNudgeModel.isWidgetInstalled()` first.
 struct SentDrawingStep: View {
     let sent: SentDrawing
     let purpose: FirstDrawingPurpose
+    let upload: WidgetDrawingViewModel?
     let arrival: DrawingArrival
     let authorName: String?
     let placement: OnboardingStepPlacement
@@ -41,19 +37,15 @@ struct SentDrawingStep: View {
     @State private var activeStep = 0
     @State private var bloomStart: Date?
     @State private var hasFinished = false
-    @State private var offersLater = false
-    @State private var screenTaps = 0
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AccessibilityPresentation(.controls) private var showsControls
 
     private static let stepInterval: Duration = .seconds(2.4)
-    /// Taps on the how-to that bring Later in early, for someone tapping to get past it.
-    private static let tapsThatOfferLater = 3
 
     init(
         sent: SentDrawing,
         purpose: FirstDrawingPurpose,
+        upload: WidgetDrawingViewModel? = nil,
         arrival: DrawingArrival,
         authorName: String?,
         placement: OnboardingStepPlacement = .screenFrame,
@@ -63,6 +55,7 @@ struct SentDrawingStep: View {
     ) {
         self.sent = sent
         self.purpose = purpose
+        self.upload = upload
         self.arrival = arrival
         self.authorName = authorName
         self.placement = placement
@@ -79,7 +72,7 @@ struct SentDrawingStep: View {
         }
         return SentDrawingLanding(
             arrival: arrival,
-            title: purpose.landedTitle,
+            title: upload?.confirmedSend == false ? .widgetDrawingInviteSaved : purpose.landedTitle,
             leadsToNudge: next == .widgetNudge,
             identifier: purpose.landedContinueIdentifier,
             onContinue: onLandedContinue
@@ -108,10 +101,10 @@ struct SentDrawingStep: View {
     var body: some View {
         OnboardingStepScaffold(
             title: title,
-            message: landing == nil && model.isAdded ? .onboardingWidgetNudgeAddedMessage : nil,
+            message: message,
             placement: placement,
             primary: primaryAction,
-            secondary: model.isAdded || !offersLater || !isNudging
+            secondary: model.isAdded || !isNudging
                 ? nil
                 : OnboardingStepAction(title: .onboardingWidgetNudgeLaterButton) { finish(added: false) },
             isReady: landing.map { $0.arrival >= .settling } ?? true,
@@ -139,8 +132,6 @@ struct SentDrawingStep: View {
                     .transition(.opacity)
             }
         }
-        .contentShape(.rect)
-        .simultaneousGesture(TapGesture().onEnded { tappedScreen() }, isEnabled: isNudging && !offersLater)
         .animation(PaeoniaMotion.meaningfulMoment, value: model.isAdded)
         .animation(PaeoniaMotion.meaningfulMoment, value: isNudging)
         // Runs on appear and again each time the app comes back, since adding the
@@ -155,17 +146,20 @@ struct SentDrawingStep: View {
             }
             celebrate()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .paeoniaWidgetUploadDidFinish)) { _ in
+            Task { await upload?.refreshDelivery() }
+        }
+        .task(id: scenePhase) {
+            if scenePhase == .active { await upload?.refreshDelivery() }
+        }
         .task(id: playsSteps) {
             await playSteps()
         }
-        .onChange(of: isNudging && (reduceMotion || showsControls), initial: true) { _, immediate in
-            if immediate { offersLater = true }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .background {
-                offersLater = true
-            }
-        }
+    }
+
+    private var message: LocalizedStringResource? {
+        if landing != nil { return upload?.showsWaiting == true ? .widgetDrawingQueued : nil }
+        return model.isAdded ? .onboardingWidgetNudgeAddedMessage : nil
     }
 
     private var title: LocalizedStringResource {
@@ -198,14 +192,6 @@ struct SentDrawingStep: View {
                 return
             }
             activeStep = (activeStep + 1) % WidgetNudgeHowTo.stepCount
-            if activeStep == 0 { offersLater = true }
-        }
-    }
-
-    private func tappedScreen() {
-        screenTaps += 1
-        if screenTaps >= Self.tapsThatOfferLater {
-            offersLater = true
         }
     }
 

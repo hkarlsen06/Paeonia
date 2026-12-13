@@ -4,7 +4,7 @@ import SwiftUI
 /// person taps it. The envelope jumps, the flap folds back, and the drawing slides out
 /// and plays back stroke by stroke, the way the partner drew it. Holding anywhere on
 /// the screen speeds it up. When the last stroke lands, petals burst and the step
-/// offers to draw one back, which is the only way on. Someone who drew before joining
+/// offers to draw back, send a message or reply later. Someone who drew before joining
 /// has already sent their drawing, so the step says so and offers Continue in its place.
 /// A gift opened before an app kill shows the whole drawing at once.
 ///
@@ -16,6 +16,8 @@ struct PostPairingGiftStep: View {
     let onOpen: () -> Void
     let onDrawBack: () -> Void
     let onContinue: () -> Void
+    let onMessage: () -> Void
+    let onReplyLater: () -> Void
 
     @State private var stage: PostPairingEnvelopeStage
     /// The envelope's idle float, from 0 to 1.
@@ -37,13 +39,17 @@ struct PostPairingGiftStep: View {
         partnerName: String,
         onOpen: @escaping () -> Void,
         onDrawBack: @escaping () -> Void,
-        onContinue: @escaping () -> Void
+        onContinue: @escaping () -> Void,
+        onMessage: @escaping () -> Void,
+        onReplyLater: @escaping () -> Void
     ) {
         self.model = model
         self.partnerName = partnerName
         self.onOpen = onOpen
         self.onDrawBack = onDrawBack
         self.onContinue = onContinue
+        self.onMessage = onMessage
+        self.onReplyLater = onReplyLater
         let isOpen = model.phase == .finished
         _stage = State(initialValue: isOpen ? .cardFull : .sealed)
         _glow = State(initialValue: isOpen ? Self.restingGlow : 0)
@@ -54,7 +60,10 @@ struct PostPairingGiftStep: View {
             title: title,
             message: message,
             placement: .standalone,
-            primary: primaryAction
+            primary: primaryAction,
+            secondary: offersReply ? OnboardingStepAction(
+                title: .onboardingFirstDayGiftLater, identifier: "firstDay.gift.later", action: onReplyLater
+            ) : nil
         ) {
             Color.clear
                 .aspectRatio(1, contentMode: .fit)
@@ -62,7 +71,13 @@ struct PostPairingGiftStep: View {
                 .overlay { GeometryReader { proxy in stageView(side: proxy.size.width) } }
                 .frame(maxWidth: .infinity)
         } content: {
-            EmptyView()
+            if offersReply {
+                Button(action: onMessage) {
+                    Label { Text(.chatsCoupleChatEmpty(partnerName)) } icon: { Image(systemName: "bubble.left") }
+                }
+                .buttonStyle(PaeoniaQuietButtonStyle())
+                .accessibilityIdentifier("firstDay.gift.message")
+            }
         }
         .animation(PaeoniaMotion.stateChange, value: model.phase)
         // Hold anywhere to fast-forward. A clear layer over the whole step catches the
@@ -116,11 +131,17 @@ struct PostPairingGiftStep: View {
             : .onboardingFirstDayGiftTitle(partnerName)
     }
 
+    private var offersReply: Bool {
+        model.phase == .finished && !model.drewBeforeJoining
+    }
+
     private var message: LocalizedStringResource? {
         switch model.phase {
-        case .wrapped, .opening: nil
+        case .wrapped: .onboardingFirstDayGiftOpenHint
+        case .opening: nil
         case .replaying: .onboardingFirstDayGiftHoldHint
-        case .finished: model.drewBeforeJoining ? .onboardingFirstDayGiftSentHint(partnerName) : nil
+        case .finished:
+            model.drewBeforeJoining ? .onboardingFirstDayGiftSentHint(partnerName) : .onboardingFirstDayGiftReplyHint
         }
     }
 
@@ -196,9 +217,11 @@ struct PostPairingGiftStep: View {
                 .padding(-PaeoniaSpacing.space40)
         }
     }
+}
 
-    // MARK: Script
+// MARK: - Envelope and replay
 
+extension PostPairingGiftStep {
     private func open() {
         guard model.beginOpening() else {
             return
@@ -321,7 +344,7 @@ private struct GiftAccessibility: ViewModifier {
             .accessibilityAddTraits(isWrapped ? .isButton : [])
             .accessibilityValue(
                 model.phase == .wrapped || model.phase == .opening
-                    ? "" : PhotoDescription.label(model.accessibilityText)
+                    ? "" : (model.accessibilityText?.trimmedNonEmpty ?? String(localized: .drawingGeometryMissing))
             )
             .accessibilityAction {
                 if isWrapped {
@@ -349,7 +372,9 @@ private struct GiftAccessibility: ViewModifier {
         partnerName: "Hjalmar",
         onOpen: {},
         onDrawBack: {},
-        onContinue: {}
+        onContinue: {},
+        onMessage: {},
+        onReplyLater: {}
     )
     .preferredColorScheme(.dark)
 }

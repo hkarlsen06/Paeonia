@@ -13,6 +13,7 @@ final class HomeFirstStepsModel {
     private(set) var progress: HomeFirstStepsProgress?
     /// This person saved a memory that is on this phone. Nil until read.
     private(set) var hasOwnMemory: Bool?
+    private(set) var deferredGiftRevisionID: UUID?
 
     @ObservationIgnored private let store: any PairingCelebrationStoring
     @ObservationIgnored private let memoryService: any MemoryDataServicing
@@ -29,7 +30,9 @@ final class HomeFirstStepsModel {
         self.coupleID = coupleID
         progress = nil
         hasOwnMemory = nil
-        guard let coupleID, store.postPairingProgress(forCoupleID: coupleID)?.isFinished == true else { return }
+        deferredGiftRevisionID = nil
+        guard let coupleID, let day = store.postPairingProgress(forCoupleID: coupleID), day.isFinished else { return }
+        deferredGiftRevisionID = day.deferredGiftRevisionID
         let saved = store.homeFirstSteps(forCoupleID: coupleID)
         progress = saved
         guard !saved.isClosed, !saved.doneSteps.contains(.memory), let ownerUserID else { return }
@@ -38,10 +41,20 @@ final class HomeFirstStepsModel {
         let changes = LocalStoreChanges.changes(in: .memories)
         await readOwnMemory(ownerUserID: ownerUserID)
         for await change in changes {
-            guard !Task.isCancelled, hasOwnMemory != true, progress?.isClosed == false else { return }
+            guard !Task.isCancelled, hasOwnMemory != true else { return }
             guard change.ownerUserID == nil || change.ownerUserID == ownerUserID else { continue }
             await readOwnMemory(ownerUserID: ownerUserID)
         }
+    }
+
+    /// The gift remains in drawing history when the reminder is dismissed.
+    func clearGiftReminder(sentDrawing: Bool) {
+        guard let coupleID, let deferredGiftRevisionID, var day = store.postPairingProgress(forCoupleID: coupleID),
+              day.deferredGiftRevisionID == deferredGiftRevisionID else { return }
+        day.deferredGiftRevisionID = nil
+        if sentDrawing { day.drewBack = true }
+        store.savePostPairingProgress(day, forCoupleID: coupleID)
+        self.deferredGiftRevisionID = nil
     }
 
     /// Ticks the rows seen done, for good.
@@ -55,6 +68,12 @@ final class HomeFirstStepsModel {
         guard let coupleID, var progress else { return }
         progress.isClosed = true
         save(progress, coupleID: coupleID)
+    }
+
+    func undoClose(for id: UUID) {
+        guard coupleID == id, var progress, progress.isClosed else { return }
+        progress.isClosed = false
+        save(progress, coupleID: id)
     }
 
     private func save(_ progress: HomeFirstStepsProgress, coupleID: UUID) {

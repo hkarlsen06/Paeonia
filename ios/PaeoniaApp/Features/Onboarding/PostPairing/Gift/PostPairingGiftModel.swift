@@ -37,6 +37,7 @@ final class PostPairingGiftModel {
 
     private(set) var phase: Phase = .wrapped
     private(set) var isFastForwarding = false
+    let revisionID: UUID?
     let accessibilityText: String?
     /// The person drew before joining, so the opened gift offers Continue in place of
     /// drawing back.
@@ -62,6 +63,7 @@ final class PostPairingGiftModel {
         monotonicNow: @escaping @Sendable () -> TimeInterval = { CACurrentMediaTime() }
     ) {
         timeline = GameReplayTimeline(drawing: gift.drawing)
+        revisionID = gift.revisionID
         accessibilityText = gift.accessibilityText
         drewBeforeJoining = gift.drewBeforeJoining
         self.effects = effects

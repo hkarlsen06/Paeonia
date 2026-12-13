@@ -74,7 +74,34 @@ final class WidgetDrawingViewModel {
         selectedTool.width(forFraction: toolWidthFraction)
     }
 
-    var delivery: Delivery = .idle
+    var delivery: Delivery = .idle {
+        didSet {
+            guard delivery != oldValue else { return }
+            waitingTask?.cancel()
+            showsWaiting = false
+            if delivery == .sending { confirmedSend = false }
+            if delivery == .sent { confirmedSend = true }
+            if delivery == .waiting {
+                waitingTask = Task { [weak self] in
+                    try? await Task.sleep(for: Self.waitingDelay)
+                    guard !Task.isCancelled else { return }
+                    await self?.checkWaitingUpload()
+                }
+            }
+        }
+    }
+    /// A sync can finish between loading the pending marker and presenting the canvas.
+    nonisolated static let waitingDelay: Duration = .seconds(2)
+    @ObservationIgnored private var waitingTask: Task<Void, Never>?
+    private(set) var showsWaiting = false
+    private(set) var confirmedSend = false
+
+    func checkWaitingUpload() async {
+        await refreshDelivery()
+        guard !Task.isCancelled, delivery == .waiting else { return }
+        showsWaiting = true
+    }
+
     /// A send is running. Sending another drawing waits for it.
     var isPublishing: Bool { delivery == .sending }
     private(set) var saveFailure: WidgetDrawingSaveFailure?
@@ -116,6 +143,17 @@ final class WidgetDrawingViewModel {
     @ObservationIgnored let authorName: String?
     /// Drawing together while the partner has the canvas open. Nil without a couple.
     let live: WidgetLiveDrawing?
+    private(set) var sharesLive: Bool
+
+    func setLiveSharing(_ enabled: Bool) {
+        guard live != nil, sharesLive != enabled else { return }
+        sharesLive = enabled
+        if enabled {
+            startLive()
+        } else {
+            stopLive()
+        }
+    }
     @ObservationIgnored var hasLoadedSavedDrawing = false
     /// The first load is done, so strokes added from code land on top of it.
     @ObservationIgnored var hasFinishedLoading = false
@@ -161,14 +199,18 @@ final class WidgetDrawingViewModel {
         self.uploader = uploader
         self.draftStore = draftStore
         self.live = live
+        sharesLive = live != nil
         live?.applyRemoteDrawing = { [weak self] drawing in
-            self?.applyPartnerLiveDrawing(drawing)
+            guard let self, self.sharesLive else { return }
+            self.applyPartnerLiveDrawing(drawing)
         }
         live?.currentDrawing = { [weak self] in
-            self?.latestDrawing() ?? PKDrawing()
+            guard let self, self.sharesLive else { return PKDrawing() }
+            return self.latestDrawing()
         }
         live?.setAsideDrawing = { [weak self] drawing in
-            self?.setAside(drawing)
+            guard let self, self.sharesLive else { return }
+            self.setAside(drawing)
         }
         live?.savedStrokeKeys = { [weak self] in
             Set(self?.savedBaseline?.strokes.map(WidgetLiveStrokeSync.key(for:)) ?? [])
