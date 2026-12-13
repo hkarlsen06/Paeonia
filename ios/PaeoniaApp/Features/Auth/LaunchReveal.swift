@@ -50,26 +50,14 @@ extension View {
     /// whose content is still loading can hold the drop with `isReady`. Once true,
     /// it must stay true.
     func screenEntrance(order: Int, isReady: Bool = true) -> some View {
-        modifier(ScreenEntranceModifier(order: order, isReady: isReady))
+        launchEntrance(order: order)
+            .screenEntranceGroup(isReady: isReady)
     }
-}
 
-/// Shared feel of the entrance cascade, so launch-cued and appearance-cued screens
-/// drop their content in identically.
-private enum EntranceCascade {
-    /// How far above its resting place each element starts before dropping in.
-    static let rise: CGFloat = 26
-    /// Gap between each element's entrance, so the cascade flows down the screen.
-    static let stagger: TimeInterval = 0.08
-
-    static func entrance(order: Int, reduceMotion: Bool) -> Animation {
-        guard !reduceMotion else {
-            // No positional motion under Reduce Motion — just a gentle fade in.
-            return PaeoniaMotion.easeOut(duration: PaeoniaMotion.motionDefault)
-        }
-
-        return .spring(response: 0.5, dampingFraction: 0.68)
-            .delay(Double(order) * stagger)
+    /// Keep the first layout cue on the screen when its children move between a fixed
+    /// layout and a scroll view. Each child uses launchEntrance for its place in the cascade.
+    func screenEntranceGroup(isReady: Bool = true) -> some View {
+        modifier(ScreenEntranceGroup(isReady: isReady))
     }
 }
 
@@ -80,10 +68,10 @@ private extension View {
     /// starts its entrance, so each element would glide from where the empty first
     /// pass put it, each with its own delay, and the screen would grow out of a corner.
     func entranceDrop(revealed: Bool, order: Int, reduceMotion: Bool) -> some View {
-        animation(EntranceCascade.entrance(order: order, reduceMotion: reduceMotion)) {
+        animation(PaeoniaMotion.entrance(order: order, reduceMotion: reduceMotion)) {
             $0
                 .opacity(revealed ? 1 : 0)
-                .offset(y: revealed || reduceMotion ? 0 : -EntranceCascade.rise)
+                .offset(y: revealed || reduceMotion ? 0 : -PaeoniaMotion.entranceRise)
         }
     }
 }
@@ -103,12 +91,10 @@ private struct LaunchEntranceModifier: ViewModifier {
     }
 }
 
-private struct ScreenEntranceModifier: ViewModifier {
-    let order: Int
+private struct ScreenEntranceGroup: ViewModifier {
     let isReady: Bool
 
     @Environment(\.launchContentRevealed) private var launchRevealed
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var isLaidOut = false
 
     /// During a cold launch the intro's cue gates the drop-in; mid-session the first
@@ -121,10 +107,7 @@ private struct ScreenEntranceModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // Moves the subtree as one, so views inserted mid-drop (like plan prices
-            // arriving from the App Store) drop with it instead of appearing at the end spot.
-            .geometryGroup()
-            .entranceDrop(revealed: revealed, order: order, reduceMotion: reduceMotion)
+            .environment(\.launchContentRevealed, revealed)
             .onGeometryChange(for: Bool.self) { $0.size.width > 0 } action: { hasWidth in
                 if hasWidth {
                     isLaidOut = true

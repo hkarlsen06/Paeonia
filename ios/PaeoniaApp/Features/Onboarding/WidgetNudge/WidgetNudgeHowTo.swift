@@ -15,7 +15,9 @@ struct WidgetNudgeHowTo: View {
 
     var activeStep: Int?
 
-    @ScaledMetric(relativeTo: .body) private var badgeSize: CGFloat = 28
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var scaledBadgeSize: CGFloat = 28
+    private var badgeSize: CGFloat { min(scaledBadgeSize, PaeoniaSpacing.buttonHeight) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
@@ -37,13 +39,14 @@ struct WidgetNudgeHowTo: View {
         return HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space12) {
             Text(index + 1, format: .number)
                 .font(PaeoniaTypography.caption.weight(.bold))
+                .monospacedDigit()
                 .foregroundStyle(activeStep == index ? .paeoniaTextInverse : .paeoniaTextPrimary)
                 .frame(width: badgeSize, height: badgeSize)
                 .background(
                     activeStep == index ? Color.paeoniaOrnament : Color.paeoniaSurfaceSecondary,
                     in: Circle()
                 )
-                .scaleEffect(activeStep == index ? 1.08 : 1)
+                .scaleEffect(activeStep == index && !reduceMotion ? 1.08 : 1)
 
             Text(Self.steps[index])
                 .font(PaeoniaTypography.body)
@@ -51,7 +54,7 @@ struct WidgetNudgeHowTo: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .animation(PaeoniaMotion.stateChange, value: activeStep)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: activeStep)
         .accessibilityElement(children: .combine)
     }
 }

@@ -91,7 +91,6 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         // and Home came back from a sheet's keyboard with that inset gone and its last cards
         // under the tab bar.
         .ignoresSafeArea(isNoteOpen ? .keyboard : [])
-        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: flights.sentCount)
         .onPreferenceChange(HomeNoteIsOpenKey.self) { isNoteOpen = $0 }
         .onChange(of: hearts?.incomingBurst) { _, burst in
             // Hearts fly between the avatars wherever they can be sent. Otherwise only the

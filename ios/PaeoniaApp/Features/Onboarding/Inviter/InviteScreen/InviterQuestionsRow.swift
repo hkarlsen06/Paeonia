@@ -33,6 +33,8 @@ struct InviterQuestionsRow: View {
             InviterFirstDayCheck(isDone: model.hasAnsweredQuestion, isLoading: isOpeningQuestions)
         }
         .zoomSource(Self.zoomID, in: reduceMotion ? nil : questionZoom, cornerRadius: PaeoniaRadius.radius16)
+        .disabled(isOpeningQuestions || !model.hasLoaded)
+        .accessibilityValue(isOpeningQuestions ? Text(.commonLoading) : Text(verbatim: ""))
         .accessibilityIdentifier("inviter.questions")
         .screenEntrance(order: 1, isReady: model.hasLoaded)
         .task {

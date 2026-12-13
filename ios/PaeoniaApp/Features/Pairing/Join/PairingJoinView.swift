@@ -43,19 +43,25 @@ struct PairingJoinView: View {
     @State private var showsWaiting = false
 
     var body: some View {
-        ZStack {
-            PaeoniaScreenScroll {
+        OnboardingPage {
+            ZStack {
                 // Waiting for the inviter is a new step, so the screen fades to it whole
                 // instead of reflowing text in place.
                 content
                     .id(showsWaiting)
                     .transition(.opacity)
-            }
+                    .accessibilityHidden(true, isEnabled: shownPreview == nil)
 
-            if shownPreview == nil {
-                loadingOrFailure
-                    .transition(.opacity)
+                if shownPreview == nil {
+                    loadingOrFailure
+                        .transition(.opacity)
+                }
             }
+        } actions: {
+            actions
+                .id(showsWaiting)
+                .transition(.opacity)
+                .screenEntrance(order: 4)
         }
         // A fade only, so Reduce Motion needs no branch.
         .animation(PaeoniaMotion.meaningfulMoment, value: shownPreview == nil)
@@ -65,14 +71,6 @@ struct PairingJoinView: View {
             withAnimation(PaeoniaMotion.stateChange) {
                 showsWaiting = waiting
             }
-        }
-        .paeoniaBottomBar(spacing: 0) {
-            actions
-                .id(showsWaiting)
-                .transition(.opacity)
-                .padding(.top, PaeoniaSpacing.space12)
-                .onboardingBottomBarFade()
-                .screenEntrance(order: 4)
         }
         .task(id: invite) {
             // A different code, from a new link, must not keep showing who the
@@ -143,7 +141,6 @@ struct PairingJoinView: View {
     private var loadingOrFailure: some View {
         if let refusal = invite?.refusal {
             PaeoniaEmptyStateView(title: .pairingJoinRefusedTitle, message: refusal.message, systemImage: "number")
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if let failure = viewModel.checkFailure, !viewModel.isChecking {
             PaeoniaLoadFailureView(
                 failure: failure,
@@ -157,11 +154,10 @@ struct PairingJoinView: View {
                 }
                 .buttonStyle(PaeoniaSecondaryButtonStyle())
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            PaeoniaLoadingState {
+                ProgressView().tint(.paeoniaAccentPrimary)
+            }
         }
     }
 
@@ -193,8 +189,7 @@ struct PairingJoinView: View {
                 } label: {
                     Text(.pairingJoinNotYourPartner)
                         .font(.subheadline)
-                        .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight)
-                        .contentShape(Rectangle())
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PaeoniaQuietButtonStyle())
             }
@@ -350,12 +345,12 @@ extension PairingJoinView {
             } label: {
                 Text(.pairingRestoreMoreOptions)
                     .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextTertiary)
+                    .foregroundStyle(.paeoniaTextSecondary)
                     .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight)
                     .contentShape(Rectangle())
             }
             .menuStyle(.button)
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .accessibilityIdentifier("pairing.join.moreOptions")
         }
     }

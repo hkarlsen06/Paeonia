@@ -9,12 +9,11 @@ struct AppGateScreen: View {
     private static let appStoreURL = URL(string: "https://apps.apple.com/app/id6779833892")!
 
     var body: some View {
-        ZStack {
-            Color.paeoniaBackgroundPrimary.ignoresSafeArea()
+        PaeoniaScreenScroll {
             content
-                .padding(.vertical, PaeoniaSpacing.space20)
                 .contentMargins(for: .container, edges: .horizontal)
         }
+        .paeoniaScreenBackground()
         .accessibilityIdentifier("appGate.screen")
     }
 

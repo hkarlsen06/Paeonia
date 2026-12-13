@@ -9,8 +9,8 @@ struct PairingInviteCodeBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             Text(.pairingInviteCodeLabel)
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextTertiary)
+                .font(PaeoniaTypography.caption.weight(.semibold))
+                .foregroundStyle(.paeoniaTextSecondary)
                 .accessibilityHidden(true)
 
             let characters = Array(invite.code)
@@ -18,7 +18,6 @@ struct PairingInviteCodeBlock: View {
                 if index < characters.count {
                     PairingInviteCodeCharacterTile(
                         character: characters[index],
-                        inviteID: invite.id,
                         index: index
                     )
                     .id("\(invite.id)-\(index)")
@@ -28,14 +27,21 @@ struct PairingInviteCodeBlock: View {
             .accessibilityLabel(Text(.pairingInviteCodeLabel))
             .accessibilityValue(Text(invite.code).speechSpellsOutCharacters())
 
-            HStack(spacing: PaeoniaSpacing.space4) {
-                Text(.pairingInviteExpiresLabel)
-                Text(invite.expiresAt, format: .dateTime.month().day().hour().minute())
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: PaeoniaSpacing.space4) { expiry }
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) { expiry }
             }
             .font(PaeoniaTypography.caption)
             .foregroundStyle(.paeoniaTextTertiary)
             .accessibilityElement(children: .combine)
         }
+    }
+
+    @ViewBuilder
+    private var expiry: some View {
+        Text(.pairingInviteExpiresLabel)
+        Text(invite.expiresAt, format: .dateTime.month().day().hour().minute())
+            .monospacedDigit()
     }
 }
 
@@ -45,7 +51,6 @@ private struct PairingInviteCodeCharacterTile: View {
     @State private var isSettled = false
 
     let character: Character
-    let inviteID: UUID
     let index: Int
 
     var body: some View {
@@ -55,32 +60,16 @@ private struct PairingInviteCodeCharacterTile: View {
             .foregroundStyle(.paeoniaTextPrimary)
             .frame(maxWidth: .infinity)
             .frame(minHeight: inviteCodeTileHeight)
-            .background(.paeoniaBackgroundElevated)
-            .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
-            .scaleEffect(isSettled ? 1 : 0.72)
-            .offset(y: isSettled ? 0 : 12)
-            .opacity(isSettled ? 1 : 0)
-            .onAppear(perform: bounceIntoPlace)
-            .onChange(of: inviteID) { _, _ in
-                isSettled = false
-                bounceIntoPlace()
+            .paeoniaCardSurface(
+                in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous),
+                fill: Color.paeoniaBackgroundElevated
+            )
+            .animation(PaeoniaMotion.entrance(order: index, reduceMotion: reduceMotion)) {
+                $0.scaleEffect(isSettled || reduceMotion ? 1 : 0.92)
+                    .offset(y: isSettled || reduceMotion ? 0 : PaeoniaSpacing.space8)
+                    .opacity(isSettled ? 1 : 0)
             }
-    }
-
-    private func bounceIntoPlace() {
-        guard !reduceMotion else {
-            isSettled = true
-            return
-        }
-
-        // Silent: the sound engine is cold when this screen appears, so six clicks
-        // 35 ms apart queued behind its start and played as one glitchy burst.
-        withAnimation(
-            .spring(response: 0.42, dampingFraction: 0.58)
-            .delay(Double(index) * 0.035)
-        ) {
-            isSettled = true
-        }
+            .onAppear { isSettled = true }
     }
 }
 

@@ -106,6 +106,7 @@ struct PaywallView: View {
         }
         .task {
             try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
             isEntranceReady = true
         }
         .task(id: audience == .unpairedWithDrawing) {
@@ -129,8 +130,8 @@ struct PaywallView: View {
                 isOpening = false
             }
         }
-        .sensoryFeedback(.success, trigger: viewModel.purchaseSucceeded) { _, succeeded in
-            succeeded
+        .onChange(of: viewModel.isPurchasing) { _, purchasing in
+            if purchasing { PaeoniaHaptics.purchaseStarted() }
         }
         .sheet(isPresented: $isEnteringInviteCode) {
             PairingCodeEntrySheet(
@@ -162,31 +163,28 @@ struct PaywallView: View {
 private extension PaywallView {
     // MARK: - Offer
 
+    var actionInProgress: Bool {
+        viewModel.runningAction != nil || isOpening || isCheckingLinkCode
+    }
+
     func offer(scrollsActions: Bool) -> some View {
         ScrollView {
             VStack(spacing: 0) {
                 FirstScreenOffer(height: scrollsActions || visibleHeight == 0 ? nil : visibleHeight) {
                     VStack(spacing: 0) {
                         offerMargin
-                        PaywallContentView(
-                            audience: audience,
-                            drawing: headerDrawing,
-                            hidesHeaderMark: arrival.hidesHeaderMark,
-                            plans: plans,
-                            isLoadingPlans: selectedPresentation.isLoading,
-                            trialReminder: selectedPresentation.trialReminder(startingAt: .now, calendar: .current),
-                            isEntranceReady: isEntranceReady && arrival.releasesEntrance,
-                            billingPeriod: $viewModel.billingPeriod
-                        )
+                        offerContent
+                        if !scrollsActions {
+                            purchaseLinks
+                        }
                         offerMargin
                     }
                 }
-                // The offer fills the first screen, so restore, legal links and
-                // account actions only show once someone scrolls to them.
                 .paeoniaOpticallyCentered(in: scrollsActions ? 0 : visibleHeight)
 
                 if scrollsActions {
                     measuredBottomBar
+                    purchaseLinks
                 }
 
                 footerActions
@@ -195,7 +193,7 @@ private extension PaywallView {
             }
             .padding(.bottom, PaeoniaSpacing.space16)
         }
-        .scrollIndicators(.hidden)
+        .scrollIndicatorsFlash(trigger: isEntranceReady && arrival.releasesEntrance)
         .scrollBounceBehavior(.basedOnSize)
         // The container already stops at the top of the bottom bar, even though
         // the content insets also count the bar.
@@ -211,6 +209,22 @@ private extension PaywallView {
         }
     }
 
+    var offerContent: some View {
+        let isVisible = isEntranceReady && arrival.releasesEntrance
+        return PaywallContentView(
+            audience: audience,
+            drawing: headerDrawing,
+            hidesHeaderMark: arrival.hidesHeaderMark,
+            plans: plans,
+            isLoadingPlans: selectedPresentation.isLoading,
+            trialReminder: selectedPresentation.trialReminder(startingAt: .now, calendar: .current),
+            isEntranceReady: isVisible,
+            billingPeriod: $viewModel.billingPeriod
+        )
+        .disabled(actionInProgress || !isVisible)
+        .accessibilityHidden(true, isEnabled: !isVisible)
+    }
+
     var offerMargin: some View {
         Color.clear.frame(
             minHeight: PaeoniaSpacing.space12, idealHeight: PaeoniaSpacing.space24, maxHeight: PaeoniaSpacing.space24
@@ -219,6 +233,7 @@ private extension PaywallView {
 
     var measuredBottomBar: some View {
         bottomBar
+            .disabled(actionInProgress)
             .fixedSize(horizontal: false, vertical: true)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomBarHeight = $0 }
             .paywallArrivalHold(!arrival.releasesEntrance)
@@ -281,7 +296,8 @@ private extension PaywallView {
             title: title,
             caption: selected.billingDisclosure,
             isEnabled: isEnabled,
-            isBusy: hasOffer ? selected.isPurchasing : selected.isLoading,
+            isPurchasing: hasOffer && selected.isPurchasing,
+            isLoadingPrices: !hasOffer && selected.isLoading,
             isDone: isOpening,
             onPrimaryAction: {
                 if hasOffer {
@@ -302,18 +318,26 @@ private extension PaywallView {
             title: .paywallPairedPaymentFailedButton,
             caption: nil,
             isEnabled: !viewModel.isBusyWithStore,
-            isBusy: false,
+            isPurchasing: false,
+            isLoadingPrices: false,
             isDone: isOpening,
             onPrimaryAction: { isManagingSubscription = true },
             invite: nil
         )
     }
 
+    var purchaseLinks: some View {
+        PaywallPurchaseLinks(
+            isBusy: actionInProgress,
+            isRestoring: viewModel.isRestoring,
+            onRestorePurchases: restorePurchases
+        )
+        .paywallArrivalHold(!isEntranceReady || arrival != .none)
+    }
+
     var footerActions: some View {
         PaywallFooterActionsView(
-            isBusy: viewModel.runningAction != nil || isOpening,
-            isRestoring: viewModel.isRestoring,
-            onRestorePurchases: restorePurchases,
+            isBusy: actionInProgress,
             onManageSubscription: audience.offersManageSubscription ? { isManagingSubscription = true } : nil,
             onRequestUnpair: audience.isPaired ? { isConfirmingUnpair = true } : nil,
             onRequestPrivacy: audience.isPaired || usageToggle != nil ? { isShowingPrivacy = true } : nil,
@@ -380,6 +404,7 @@ private extension PaywallView {
     }
 
     func startOpening(then next: () -> Void) {
+        PaeoniaHaptics.confirmed()
         isOpening = true
         next()
     }

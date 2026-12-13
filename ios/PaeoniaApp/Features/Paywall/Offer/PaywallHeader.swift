@@ -48,7 +48,12 @@ struct PaywallHeader: View {
 
     private var drawingSquare: some View {
         ZStack {
-            if case let .loaded(image) = drawing {
+            if drawing == .loading {
+                PaeoniaLoadingState {
+                    DrawingCanvasShape().fill(.paeoniaSurfaceSecondary)
+                }
+                .transition(.opacity)
+            } else if case let .loaded(image) = drawing {
                 Image(uiImage: image)
                     .resizable()
                     .interpolation(.high)
@@ -74,7 +79,7 @@ struct PaywallHeader: View {
     private var text: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             Text(audience.headline)
-                .font(PaeoniaTypography.title)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .accessibilityAddTraits(.isHeader)
 

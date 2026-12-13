@@ -51,7 +51,7 @@ struct HomeMapDistanceLine: View {
                 .accessibilityHidden(true)
             // Rolls up when the partner moves away and down when they come closer.
             Text(distance)
-                .contentTransition(.numericText(value: meters))
+                .paeoniaRollingNumber(meters)
         }
         // The distance changes on its own as either phone moves.
         .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: distance)

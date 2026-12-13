@@ -21,13 +21,18 @@ struct PartnerLastInApp: View {
             if context.date.timeIntervalSince(lastInAppAt) >= Self.shownAfter {
                 Text(lastInAppAt, format: .relative(presentation: .numeric, unitsStyle: .abbreviated))
                     .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextSecondary)
+                    .foregroundStyle(.paeoniaTextPrimary)
                     // One line runs off the screen at accessibility sizes, since the portrait can sit
                     // near its edge.
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
-                    .frame(width: dynamicTypeSize.isAccessibilitySize ? accessibleWidth : nil)
-                    .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 3, y: 1)
+                    .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? accessibleWidth : nil)
+                    .padding(.horizontal, PaeoniaSpacing.space8)
+                    .padding(.vertical, PaeoniaSpacing.space4)
+                    .background(
+                        Color.paeoniaBackgroundSecondary.paeoniaShade(.strong),
+                        in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                    )
                     .accessibilityLabel(Text(.homePartnerLastInAppAccessibility(
                         lastInAppAt.formatted(.relative(presentation: .named, unitsStyle: .wide))
                     )))
@@ -35,8 +40,8 @@ struct PartnerLastInApp: View {
                     .allowsHitTesting(false)
             }
         }
+        // Covering Home with a story leaves this measurement valid. On return
+        // the size may be identical, so there would be no new geometry change.
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { onHeight($0) }
-        // Gone while the partner is in the app, so the pill does not keep its room.
-        .onDisappear { onHeight(0) }
     }
 }

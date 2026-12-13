@@ -42,6 +42,10 @@ struct PaywallContentView: View {
 
             if let trialReminder {
                 trialReminderLine(trialReminder)
+            } else if isLoadingPlans {
+                trialReminderLine(.undated)
+                    .redacted(reason: .placeholder)
+                    .accessibilityHidden(true)
             }
         }
         // Prices that come in after the drop grow the cards instead of jumping.
@@ -62,6 +66,7 @@ struct PaywallContentView: View {
         }
         .font(PaeoniaTypography.caption)
         .foregroundStyle(.paeoniaTextSecondary)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, PaeoniaSpacing.space4)
     }
@@ -77,27 +82,38 @@ struct PaywallContentView: View {
 private struct PaywallFeatureList: View {
     let features: [PaywallFeature]
 
-    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 32
+    private var metrics = PaywallRowMetrics()
+    private var iconSize: CGFloat { metrics.selectionWidth + PaeoniaSpacing.space8 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             ForEach(features, id: \.self) { feature in
-                HStack(spacing: PaeoniaSpacing.space12) {
+                HStack(spacing: PaeoniaSpacing.space8) {
                     Image(systemName: feature.systemImage)
-                        .font(.subheadline.weight(.semibold))
+                        .resizable()
+                        .scaledToFit()
+                        .fontWeight(.semibold)
                         .foregroundStyle(.paeoniaOrnament)
+                        .frame(width: iconSize * 0.56, height: iconSize * 0.56)
                         .frame(width: iconSize, height: iconSize)
                         .background(Color.paeoniaOrnament.paeoniaShade(.subtle), in: Circle())
                         .accessibilityHidden(true)
 
                     Text(feature.title)
-                        .font(PaeoniaTypography.bodyEmphasis)
+                        .font(PaeoniaTypography.body.weight(.medium))
                         .foregroundStyle(.paeoniaTextPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, PaeoniaSpacing.space4)
+        .padding(.horizontal, PaeoniaSpacing.space12)
     }
+}
+
+/// Feature titles and plan names start on the same edge, including at larger sizes.
+struct PaywallRowMetrics: DynamicProperty {
+    @ScaledMetric(relativeTo: .body) private var symbolWidth: CGFloat = 24
+
+    var selectionWidth: CGFloat { min(symbolWidth, PaeoniaSpacing.space32) }
 }

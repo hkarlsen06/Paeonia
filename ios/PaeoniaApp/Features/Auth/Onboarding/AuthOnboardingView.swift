@@ -74,9 +74,19 @@ struct AuthOnboardingView: View {
 
     private var profilePage: some View {
         ScrollViewReader { proxy in
-            PaeoniaScreenScroll {
+            OnboardingPage {
                 onboardingContent
+            } actions: {
+                VStack(spacing: PaeoniaSpacing.space4) {
+                    completeButton
+                    AccountActionLinks(signOutTitle: .authOnboardingSignOutButton, onSignOut: onSignOut) {
+                        isConfirmingDelete = true
+                    }
+                    .disabled(isWorking)
+                }
+                .launchEntrance(order: 4)
             }
+            .screenEntranceGroup()
             .scrollDismissesKeyboard(.interactively)
             // The photo can be scrolled off at large text sizes. Bring it back so the
             // nudge and the callout are seen.
@@ -86,30 +96,21 @@ struct AuthOnboardingView: View {
                 }
             }
         }
-        .paeoniaBottomBar(spacing: 0) {
-            VStack(spacing: PaeoniaSpacing.space4) {
-                completeButton
-                accountActions
-            }
-            .padding(.top, PaeoniaSpacing.space12)
-            .onboardingBottomBarFade()
-            .screenEntrance(order: 4)
-        }
     }
 
     private var onboardingContent: some View {
         VStack(spacing: PaeoniaSpacing.space24) {
             profilePhotoField
                 .id(Self.photoFieldID)
-                .screenEntrance(order: 1)
+                .launchEntrance(order: 1)
 
             Text(.authOnboardingTitle)
-                .font(PaeoniaTypography.title)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .accessibilityAddTraits(.isHeader)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
-                .screenEntrance(order: 2)
+                .launchEntrance(order: 2)
 
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
                 displayNameField
@@ -122,8 +123,8 @@ struct AuthOnboardingView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .animation(PaeoniaMotion.stateChange, value: showsFirstNameHint)
-            .screenEntrance(order: 3)
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: showsFirstNameHint)
+            .launchEntrance(order: 3)
         }
         .frame(maxWidth: .infinity)
     }
@@ -149,7 +150,7 @@ struct AuthOnboardingView: View {
     private var displayNameField: some View {
         TextField(
             text: $displayName,
-            prompt: Text(.authOnboardingDisplayNamePlaceholder)
+            prompt: Text(.authOnboardingDisplayNamePlaceholder).foregroundStyle(.paeoniaTextTertiary)
         ) {
             Text(.authOnboardingDisplayNameLabel)
         }
@@ -173,36 +174,8 @@ struct AuthOnboardingView: View {
         .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isSaving))
         // Stays tappable while something is missing, so a tap can point at it.
         // A photo that is still loading waits.
-        .disabled((isWorking && !isSaving) || isLoadingPhoto)
+        .disabled(isWorking || isLoadingPhoto)
         .accessibilityIdentifier("auth.onboarding.complete")
-    }
-
-    /// Quiet links under Continue, like the paywall's footer.
-    private var accountActions: some View {
-        HStack(spacing: PaeoniaSpacing.space12) {
-            Button(action: onSignOut) {
-                accountActionLabel(.authOnboardingSignOutButton)
-            }
-
-            Text(verbatim: "·")
-                .accessibilityHidden(true)
-
-            Button {
-                isConfirmingDelete = true
-            } label: {
-                accountActionLabel(.authDeleteAccountButton)
-            }
-        }
-        .buttonStyle(.plain)
-        .font(PaeoniaTypography.caption)
-        .foregroundStyle(.paeoniaTextTertiary)
-        .disabled(isWorking)
-    }
-
-    private func accountActionLabel(_ title: LocalizedStringResource) -> some View {
-        Text(title)
-            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
-            .contentShape(Rectangle())
     }
 
     private func complete(isFromButton: Bool) {

@@ -25,6 +25,7 @@ struct PostPairingGiftStep: View {
     @State private var glow: Double
     @GestureState private var isPressing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     /// The square stops growing here, like the widget canvas, so strokes keep their weight.
     private static let maxSide: CGFloat = 340
@@ -82,13 +83,18 @@ struct PostPairingGiftStep: View {
         .onChange(of: isPressing) { _, pressing in
             holdChanged(pressing)
         }
-        .onAppear {
-            guard !reduceMotion, model.phase == .wrapped else {
-                return
+        .onChange(of: shouldFloat, initial: true) { _, floats in
+            let drift = PaeoniaMotion.standardCurve(duration: 2.4).repeatForever(autoreverses: true)
+            withAnimation(floats ? drift : (reduceMotion ? nil : PaeoniaMotion.stateChange)) {
+                float = floats ? 1 : 0
             }
-            withAnimation(PaeoniaMotion.standardCurve(duration: 2.4).repeatForever(autoreverses: true)) {
-                float = 1
-            }
+        }
+        .task(id: model.phase) {
+            guard !Task.isCancelled, model.phase == .opening else { return }
+            await openEnvelope()
+        }
+        .onChange(of: reduceMotion) { _, enabled in
+            if enabled { settle() }
         }
         .onChange(of: model.phase) { _, phase in
             if phase == .finished {
@@ -98,6 +104,10 @@ struct PostPairingGiftStep: View {
         .onDisappear {
             model.stop()
         }
+    }
+
+    private var shouldFloat: Bool {
+        model.phase == .wrapped && !reduceMotion && scenePhase == .active
     }
 
     private var title: LocalizedStringResource {
@@ -129,17 +139,28 @@ struct PostPairingGiftStep: View {
         // `GiftAccessibility` adds the button trait while a tap still opens it,
         // which the rule cannot see.
         // swiftlint:disable:next accessibility_trait_for_button
-        PostPairingEnvelope(side: side, stage: stage, float: float) {
-            GameSquare(side: side, glow: glow) {
-                squareContent(side: side)
+        ZStack {
+            if reduceMotion && model.phase != .wrapped {
+                drawing(side: side).transition(.opacity)
+            } else {
+                PostPairingEnvelope(side: side, stage: stage, float: reduceMotion ? 0 : float) {
+                    drawing(side: side)
+                }
+                .transition(.opacity)
             }
         }
-        .overlay { blooms }
-        .contentShape(Rectangle())
-        .onTapGesture {
-            Task { await open() }
+        .overlay {
+            if !reduceMotion { blooms }
         }
-        .modifier(GiftAccessibility(model: model, partnerName: partnerName, open: { Task { await open() } }))
+        .contentShape(Rectangle())
+        .onTapGesture(perform: open)
+        .modifier(GiftAccessibility(model: model, partnerName: partnerName, open: open))
+    }
+
+    private func drawing(side: CGFloat) -> some View {
+        GameSquare(side: side, glow: glow) {
+            squareContent(side: side)
+        }
     }
 
     private func squareContent(side: CGFloat) -> some View {
@@ -178,22 +199,18 @@ struct PostPairingGiftStep: View {
 
     // MARK: Script
 
-    private func open() async {
+    private func open() {
         guard model.beginOpening() else {
             return
         }
         onOpen()
         PaeoniaHaptics.giftUnwrapped()
         GameSound.fold.play(in: .app)
-        withAnimation(PaeoniaMotion.stateChange) {
-            float = 0
-        }
+    }
 
+    private func openEnvelope() async {
         if reduceMotion {
-            withAnimation(PaeoniaMotion.easeOut(duration: PaeoniaMotion.motionSlow)) {
-                stage = .cardFull
-            }
-            model.startReplay(showsAtOnce: true)
+            settle()
             return
         }
 
@@ -202,6 +219,19 @@ struct PostPairingGiftStep: View {
         AccessibilityNotification.Announcement(
             String(localized: .onboardingFirstDayGiftReplayAccessibility(partnerName))
         ).post()
+    }
+
+    private func settle() {
+        sealBloomStart = nil
+        finishBloomStart = nil
+        switch model.phase {
+        case .wrapped: break
+        case .opening:
+            stage = .cardFull
+            model.startReplay(showsAtOnce: true)
+        case .replaying: model.showWholeDrawing()
+        case .finished: glow = Self.restingGlow
+        }
     }
 
     /// The envelope jumps, the flap folds back, and the card slides out and grows.
@@ -213,11 +243,10 @@ struct PostPairingGiftStep: View {
         sealBloomStart = Date()
         guard await sleep(0.15) else { return false }
 
-        withAnimation(.spring(duration: 0.5, bounce: 0.12)) {
+        withAnimation(PaeoniaMotion.envelopeFlap) {
             stage = .flapOpening
         }
-        // The flap is past upright, so it can go behind the card.
-        guard await sleep(0.22) else { return false }
+        guard await sleep(PaeoniaMotion.flapClearance) else { return false }
         withAnimation(PaeoniaMotion.easeOut(duration: PaeoniaMotion.motionFast)) {
             stage = .cardInside
         }
@@ -237,14 +266,16 @@ struct PostPairingGiftStep: View {
     }
 
     private func payoff() {
-        if !reduceMotion {
-            finishBloomStart = Date()
-        }
-        withAnimation(PaeoniaMotion.easeOut(duration: PaeoniaMotion.motionFast)) {
-            glow = 0.55
-        }
-        withAnimation(PaeoniaMotion.standardCurve(duration: 1.2).delay(PaeoniaMotion.motionFast)) {
+        if reduceMotion {
             glow = Self.restingGlow
+        } else {
+            finishBloomStart = Date()
+            withAnimation(PaeoniaMotion.easeOut(duration: PaeoniaMotion.motionFast)) {
+                glow = 0.55
+            }
+            withAnimation(PaeoniaMotion.standardCurve(duration: 1.2).delay(PaeoniaMotion.motionFast)) {
+                glow = Self.restingGlow
+            }
         }
         AccessibilityNotification.Announcement(
             String(localized: .onboardingFirstDayGiftFinishedTitle(partnerName))
@@ -264,7 +295,7 @@ struct PostPairingGiftStep: View {
     /// Sleeps for `seconds`, returning false if the step went away meanwhile.
     private func sleep(_ seconds: TimeInterval) async -> Bool {
         try? await Task.sleep(for: .seconds(seconds))
-        return !Task.isCancelled
+        return !Task.isCancelled && model.phase == .opening && !reduceMotion
     }
 }
 

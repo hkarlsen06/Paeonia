@@ -20,7 +20,8 @@ private struct SentDrawingLanding {
 /// and offers Continue. Before that the only choice is the quiet Later, which waits
 /// until the person has left the app once, the how-to has played through, or they
 /// tapped the screen a few times, so the first thing they see is how to add it, not a
-/// way past it. The owner moves the same
+/// way past it. Later is available immediately for a stationary demo or someone
+/// using assistive controls. The owner moves the same
 /// view from the landing to the how-to, so the picture stays. To skip the step for
 /// someone who already has the widget, check `WidgetNudgeModel.isWidgetInstalled()`
 /// first.
@@ -44,6 +45,7 @@ struct SentDrawingStep: View {
     @State private var screenTaps = 0
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AccessibilityPresentation(.controls) private var showsControls
 
     private static let stepInterval: Duration = .seconds(2.4)
     /// Taps on the how-to that bring Later in early, for someone tapping to get past it.
@@ -91,7 +93,7 @@ struct SentDrawingStep: View {
 
     /// The how-to plays on a loop until the widget is found. Reduce Motion keeps it still.
     private var playsSteps: Bool {
-        !reduceMotion && !model.isAdded && isNudging
+        !reduceMotion && !model.isAdded && isNudging && scenePhase == .active
     }
 
     private var showsHowTo: Bool {
@@ -124,7 +126,7 @@ struct SentDrawingStep: View {
             )
             .frame(maxWidth: 230)
             .overlay {
-                if let bloomStart {
+                if let bloomStart, !reduceMotion {
                     GamePetalBloom(start: bloomStart, seed: "onboarding.widgetAdded", origin: UnitPoint(x: 0.5, y: 0.4))
                         .padding(-PaeoniaSpacing.space40)
                 }
@@ -133,7 +135,7 @@ struct SentDrawingStep: View {
             if showsHowTo {
                 WidgetNudgeHowTo(activeStep: playsSteps ? activeStep : nil)
                     .opacity(isNudging ? 1 : 0)
-                    .accessibilityHidden(!isNudging)
+                    .accessibilityHidden(true, isEnabled: !isNudging)
                     .transition(.opacity)
             }
         }
@@ -156,12 +158,8 @@ struct SentDrawingStep: View {
         .task(id: playsSteps) {
             await playSteps()
         }
-        .task(id: isNudging) {
-            guard isNudging else {
-                return
-            }
-            try? await Task.sleep(for: Self.stepInterval * WidgetNudgeHowTo.stepCount)
-            offersLater = true
+        .onChange(of: isNudging && (reduceMotion || showsControls), initial: true) { _, immediate in
+            if immediate { offersLater = true }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
@@ -200,6 +198,7 @@ struct SentDrawingStep: View {
                 return
             }
             activeStep = (activeStep + 1) % WidgetNudgeHowTo.stepCount
+            if activeStep == 0 { offersLater = true }
         }
     }
 

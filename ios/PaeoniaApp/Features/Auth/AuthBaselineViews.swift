@@ -45,12 +45,12 @@ struct RelationshipEndedNoticeView: View {
 
     @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 48
     @State private var isShowingDataExport = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        PaeoniaScreenScroll {
+        OnboardingPage {
             notice
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        } actions: {
             VStack(spacing: PaeoniaSpacing.space8) {
                 Button(action: onAcknowledge) {
                     Text(.authRelationshipEndedAcknowledgeButton)
@@ -65,11 +65,9 @@ struct RelationshipEndedNoticeView: View {
                     Text(.privacySafetyDataExportTitle)
                 }
                 .buttonStyle(PaeoniaSecondaryButtonStyle())
-                .disabled(isWorking)
                 .accessibilityIdentifier("relationshipEnded.dataExport")
             }
-            .padding(.top, PaeoniaSpacing.space12)
-            .paeoniaBannerBottomEdge()
+            .disabled(isWorking)
         }
         .sheet(isPresented: $isShowingDataExport) {
             DataExportScreen()
@@ -79,7 +77,7 @@ struct RelationshipEndedNoticeView: View {
     private var notice: some View {
         VStack(spacing: PaeoniaSpacing.space20) {
             Image(systemName: "heart.slash.fill")
-                .font(.system(size: iconSize, weight: .semibold))
+                .font(.system(size: min(iconSize, 56), weight: .semibold))
                 .foregroundStyle(.paeoniaOrnament)
                 .accessibilityHidden(true)
 
@@ -95,7 +93,7 @@ struct RelationshipEndedNoticeView: View {
                     // Keep the supporting copy a touch narrower than the title so
                     // the two wrapped lines stay balanced instead of a long line
                     // followed by a short orphan.
-                    .padding(.horizontal, PaeoniaSpacing.space24)
+                    .padding(.horizontal, dynamicTypeSize.isAccessibilitySize ? 0 : PaeoniaSpacing.space24)
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)

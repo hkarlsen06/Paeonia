@@ -17,6 +17,8 @@ struct PairingCelebrationView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.petalShower) private var petalShower
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     @State private var timeline: PairingCelebrationTimeline
     @State private var currentPhoto = PairingProfilePhoto()
@@ -80,23 +82,28 @@ struct PairingCelebrationView: View {
         partnerDisplayName?.trimmedNonEmpty != nil
     }
 
+    private var stacksNames: Bool {
+        dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
+    }
+
     var body: some View {
-        GeometryReader { proxy in
-            let heartCenter = CGPoint(
-                x: proxy.size.width / 2,
-                y: proxy.size.height * PairingCelebrationTiming.centerYRatio
-            )
-            let slotTarget = partnerSlot == .zero
-                ? heartCenter
-                : CGPoint(x: partnerSlot.midX, y: partnerSlot.midY)
+        // The gesture that skips the intro ends above Continue. Give the button
+        // its final space from the first frame, including while it fades in.
+        VStack(spacing: PaeoniaSpacing.space16) {
+            GeometryReader { proxy in
+                let heartCenter = CGPoint(
+                    x: proxy.size.width / 2,
+                    y: proxy.size.height * PairingCelebrationTiming.centerYRatio
+                )
+                let slotTarget = partnerSlot == .zero
+                    ? heartCenter
+                    : CGPoint(x: partnerSlot.midX, y: partnerSlot.midY)
 
-            ZStack {
-                stage(size: proxy.size, heartCenter: heartCenter, slotTarget: slotTarget)
-
-                dismissButton
+                stage(heartCenter: heartCenter, slotTarget: slotTarget)
+                    .coordinateSpace(.named(Self.coordinateSpace))
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .coordinateSpace(.named(Self.coordinateSpace))
+
+            dismissButton
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
@@ -134,6 +141,7 @@ struct PairingCelebrationView: View {
             await partnerPhoto.load(assetID: partnerProfilePhotoAssetID, provider: profilePhotoProvider)
         }
         .onDisappear {
+            petalShower.cancel(seed: "pairing")
             timeline.stop()
         }
     }
@@ -146,7 +154,7 @@ struct PairingCelebrationView: View {
 
     /// Everything except the button. VoiceOver reads it as one element, and a tap
     /// on it ends the intro early.
-    private func stage(size: CGSize, heartCenter: CGPoint, slotTarget: CGPoint) -> some View {
+    private func stage(heartCenter: CGPoint, slotTarget: CGPoint) -> some View {
         // The button trait applies only while a tap still does something, which
         // the rule cannot see.
         // swiftlint:disable:next accessibility_trait_for_button
@@ -161,24 +169,22 @@ struct PairingCelebrationView: View {
                 partnerSlotIsPlaceholder: timeline.mode != .settled,
                 surroundingsOpacity: timeline.surroundingsShown ? 1 : 0,
                 slotCoordinateSpace: Self.coordinateSpace,
+                stacksNames: stacksNames,
                 onPartnerSlotChange: { partnerSlot = $0 }
             )
-            .position(x: size.width / 2, y: size.height * 0.5)
 
             partnerHero(heartCenter: heartCenter, slotTarget: slotTarget)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .contentShape(Rectangle())
-        .onTapGesture {
-            timeline.skip()
-        }
+        .gesture(TapGesture().onEnded { skipIntro() }, isEnabled: timeline.canSkip)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(connectedText))
         .accessibilityAddTraits(timeline.canSkip ? .isButton : [])
         .accessibilityActions {
             if timeline.canSkip {
                 Button {
-                    timeline.skip()
+                    skipIntro()
                 } label: {
                     Text(.pairingCelebrationSkipAnimationAction)
                 }
@@ -231,30 +237,30 @@ struct PairingCelebrationView: View {
     private var dismissButton: some View {
         let isVisible = timeline.dismissButtonShown
 
-        return VStack {
-            Spacer()
-
-            Button(action: dismiss) {
-                Text(dismissTitle)
-                    .contentTransition(.opacity)
-            }
-            .buttonStyle(PaeoniaPrimaryButtonStyle())
-            .accessibilityIdentifier("pairingCelebration.continue")
-            // The gift can finish loading after the button is up.
-            .animation(PaeoniaMotion.stateChange, value: String(localized: dismissTitle))
-            .opacity(isVisible ? 1 : 0)
-            .offset(y: isVisible ? 0 : 18)
-            .allowsHitTesting(isVisible)
-            .disabled(!isVisible)
-            .accessibilityHidden(!isVisible)
-            // Phone-sized on an iPad, like the pairing screens before it. The host only
-            // pads the celebration, because its animation spans the whole screen.
-            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+        return Button(action: dismiss) {
+            Text(dismissTitle)
+                .contentTransition(.opacity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .buttonStyle(PaeoniaPrimaryButtonStyle())
+        .accessibilityIdentifier("pairingCelebration.continue")
+        // The gift can finish loading after the button is up.
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: String(localized: dismissTitle))
+        .opacity(isVisible ? 1 : 0)
+        .allowsHitTesting(isVisible)
+        .disabled(!isVisible)
+        .accessibilityHidden(true, isEnabled: !isVisible)
+        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+        .layoutPriority(1)
+    }
+
+    private func skipIntro() {
+        guard timeline.canSkip else { return }
+        petalShower.cancel(seed: "pairing")
+        timeline.skip()
     }
 
     private func dismiss() {
+        petalShower.cancel(seed: "pairing")
         PaeoniaHaptics.pairingCelebrationDismissed()
         onDismiss()
     }

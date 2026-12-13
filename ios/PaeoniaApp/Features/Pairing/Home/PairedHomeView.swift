@@ -263,13 +263,13 @@ extension PairedHomeView {
                 mapHeaderContent
                     .opacity(usesMapHeader ? 1 : 0)
                     .allowsHitTesting(usesMapHeader)
-                    .accessibilityHidden(!usesMapHeader)
+                    .accessibilityHidden(true, isEnabled: !usesMapHeader)
             }
             if !usesMapHeader || isSwitchingLayout {
                 classicContent
                     .opacity(usesMapHeader ? 0 : 1)
                     .allowsHitTesting(!usesMapHeader)
-                    .accessibilityHidden(usesMapHeader)
+                    .accessibilityHidden(true, isEnabled: usesMapHeader)
             }
         }
     }

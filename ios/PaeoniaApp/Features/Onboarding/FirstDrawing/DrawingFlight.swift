@@ -92,6 +92,12 @@ final class DrawingFlight {
         trip = nil
     }
 
+    /// The canvas still needs its fade and cleanup when motion changes mid-flight.
+    fileprivate func land() {
+        guard let trip else { return }
+        advance(trip.id, to: .landed)
+    }
+
     /// Moves the current flight on, unless it went further or a newer launch replaced it.
     private func advance(_ id: UUID, to arrival: DrawingArrival) {
         guard let trip, trip.id == id, trip.arrival < arrival else {
@@ -141,23 +147,26 @@ struct DrawingFlightStage<Steps: View, Canvas: View>: View {
     /// Keeps a closed canvas while it fades out. True at once when the canvas opens, and
     /// false `motionSlow` after it closes.
     @State private var keepsClosedCanvas = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
+            // Setting hidden to false on a whole screen exposes its decorative
+            // children, including the full-window glow. Hide only the covered step.
             steps()
-                .accessibilityHidden(isCanvasOpen)
+                .accessibilityHidden(true, isEnabled: isCanvasOpen)
 
             if isCanvasPresent {
                 canvas(isShown)
                     .opacity(isCanvasOpen || flight.canvasExit == .holding ? 1 : 0)
                     .allowsHitTesting(isCanvasOpen)
-                    .accessibilityHidden(!isCanvasOpen)
+                    .accessibilityHidden(true, isEnabled: !isCanvasOpen)
                     .transition(.opacity)
             }
         }
         .overlayPreferenceValue(WidgetHomeScreenMockDrawingSlot.self) { slot in
             GeometryReader { proxy in
-                if let trip = flight.trip, trip.arrival < .landed {
+                if let trip = flight.trip, trip.arrival < .landed, !reduceMotion {
                     let frame = flightFrame(of: trip, slot: slot.map { proxy[$0] }, in: proxy.frame(in: .global))
                     FlyingDrawing(drawing: trip.drawing, showsBorder: trip.arrival == .onCanvas)
                         .frame(width: frame.width, height: frame.height)
@@ -166,6 +175,9 @@ struct DrawingFlightStage<Steps: View, Canvas: View>: View {
             }
             .ignoresSafeArea()
             .allowsHitTesting(false)
+        }
+        .onChange(of: reduceMotion) { _, enabled in
+            if enabled { flight.land() }
         }
         .task(id: isCanvasOpen) {
             if isCanvasOpen {

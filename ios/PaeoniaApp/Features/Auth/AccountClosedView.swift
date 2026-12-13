@@ -11,18 +11,16 @@ struct AccountClosedView: View {
 
     @State private var isManagingSubscription = false
     @State private var isConfirmingDelete = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 48
 
     private static let supportEmail = URL(string: "mailto:support@paeonia.no")
 
     var body: some View {
-        PaeoniaScreenScroll {
+        OnboardingPage {
             notice
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        } actions: {
             actions
-                .padding(.top, PaeoniaSpacing.space12)
-                .paeoniaBannerBottomEdge()
         }
         .manageSubscriptionsSheet(isPresented: $isManagingSubscription)
         .deleteAccountConfirmation(isPresented: $isConfirmingDelete, onDeleteAccount: onDeleteAccount)
@@ -32,7 +30,7 @@ struct AccountClosedView: View {
     private var notice: some View {
         VStack(spacing: PaeoniaSpacing.space20) {
             Image(systemName: "lock.fill")
-                .font(.system(size: iconSize, weight: .semibold))
+                .font(.system(size: min(iconSize, 56), weight: .semibold))
                 .foregroundStyle(.paeoniaOrnament)
                 .accessibilityHidden(true)
 
@@ -45,7 +43,7 @@ struct AccountClosedView: View {
                 Text(.authAccountClosedMessage)
                     .font(PaeoniaTypography.body)
                     .foregroundStyle(.paeoniaTextSecondary)
-                    .padding(.horizontal, PaeoniaSpacing.space24)
+                    .padding(.horizontal, dynamicTypeSize.isAccessibilitySize ? 0 : PaeoniaSpacing.space24)
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
@@ -69,30 +67,54 @@ struct AccountClosedView: View {
             }
             .buttonStyle(PaeoniaSecondaryButtonStyle())
 
-            HStack(spacing: PaeoniaSpacing.space12) {
-                Button(action: onSignOut) {
-                    accountActionLabel(.settingsAccountLogoutButton)
-                }
-
-                Text(verbatim: "·")
-                    .accessibilityHidden(true)
-
-                Button {
-                    isConfirmingDelete = true
-                } label: {
-                    accountActionLabel(.authDeleteAccountButton)
-                }
+            AccountActionLinks(signOutTitle: .settingsAccountLogoutButton, onSignOut: onSignOut) {
+                isConfirmingDelete = true
             }
-            .buttonStyle(.plain)
-            .font(PaeoniaTypography.caption)
-            .foregroundStyle(.paeoniaTextTertiary)
         }
         .disabled(isWorking)
     }
+}
 
-    private func accountActionLabel(_ title: LocalizedStringResource) -> some View {
+struct AccountActionLinks: View {
+    let signOutTitle: LocalizedStringResource
+    let onSignOut: () -> Void
+    let onDeleteAccount: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: PaeoniaSpacing.space12) {
+                signOut
+                Text(verbatim: "·").accessibilityHidden(true)
+                deleteAccount
+            }
+            .fixedSize()
+            VStack(spacing: PaeoniaSpacing.space4) {
+                signOut
+                deleteAccount
+            }
+        }
+        .buttonStyle(.paeoniaPressableRow)
+        .font(PaeoniaTypography.caption)
+        .foregroundStyle(.paeoniaTextSecondary)
+        .multilineTextAlignment(.center)
+    }
+
+    private var signOut: some View {
+        Button(action: onSignOut) {
+            label(signOutTitle)
+        }
+    }
+
+    private var deleteAccount: some View {
+        Button(action: onDeleteAccount) {
+            label(.authDeleteAccountButton)
+        }
+    }
+
+    private func label(_ title: LocalizedStringResource) -> some View {
         Text(title)
-            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minWidth: PaeoniaSpacing.compactButtonHeight, minHeight: PaeoniaSpacing.compactButtonHeight)
             .contentShape(Rectangle())
     }
 }

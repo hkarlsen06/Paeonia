@@ -36,7 +36,7 @@ extension PairedHomeView {
             }
             .environment(\.toolbarIconRoom, PaeoniaSpacing.space12)
             .padding(.horizontal, PaeoniaSpacing.space4)
-            .glassEffect(.regular.interactive(), in: Capsule())
+            .paeoniaGlassEffect(.regular.interactive(), in: Capsule())
         }
         .frame(height: Self.headerBarHeight)
         // The system margin is where the other tabs' navigation bars put their items.

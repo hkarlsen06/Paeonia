@@ -16,6 +16,7 @@ struct QuestionTimeStep: View {
     @State private var hasFinished = false
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiateWithoutColor
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .largeTitle) private var bellSize: CGFloat = 46
     @ScaledMetric(relativeTo: .body) private var choiceIconWidth: CGFloat = 28
@@ -51,7 +52,7 @@ struct QuestionTimeStep: View {
             scrollTarget: model.choice == .custom ? Self.customPickerID : nil
         ) {
             Image(systemName: "bell.fill")
-                .font(.system(size: bellSize, weight: .semibold))
+                .font(.system(size: min(bellSize, 64), weight: .semibold))
                 .foregroundStyle(.paeoniaOrnament)
                 .symbolEffect(.bounce, value: model.choice)
                 .accessibilityHidden(true)
@@ -67,7 +68,7 @@ struct QuestionTimeStep: View {
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
                 }
             }
-            .animation(PaeoniaMotion.stateChange, value: model.choice)
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.choice)
             .disabled(model.isSaving)
         }
         .onChange(of: model.saveFailure) { _, failure in
@@ -109,8 +110,8 @@ struct QuestionTimeStep: View {
                 .background(isSelected ? Color.paeoniaSurfacePrimary : Color.paeoniaSurfaceSecondary, in: shape)
                 .overlay {
                     shape.strokeBorder(
-                        isSelected ? Color.paeoniaAccentPrimary : .clear,
-                        lineWidth: PaeoniaRadius.strokeEmphasis
+                        isSelected ? Color.paeoniaAccentPrimary : .paeoniaBorder,
+                        lineWidth: isSelected ? PaeoniaRadius.strokeEmphasis : PaeoniaRadius.strokeDefault
                     )
                 }
                 .contentShape(shape)
@@ -127,10 +128,12 @@ struct QuestionTimeStep: View {
             : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
 
         return layout {
-            Image(systemName: Self.symbol(for: choice))
+            let checksChoice = differentiateWithoutColor && isSelected
+            Image(systemName: checksChoice ? "checkmark.circle.fill" : Self.symbol(for: choice))
                 .font(.title3.weight(.semibold))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(isSelected ? .paeoniaAccentPrimary : .paeoniaTextSecondary)
-                .frame(width: choiceIconWidth)
+                .frame(width: min(choiceIconWidth, PaeoniaSpacing.space40))
                 .accessibilityHidden(true)
 
             Text(Self.title(for: choice))
@@ -143,9 +146,8 @@ struct QuestionTimeStep: View {
             if let minutes = choice.presetMinutes ?? (isSelected ? model.customMinutes : nil) {
                 Text(Self.timeText(minutes))
                     .font(PaeoniaTypography.bodyEmphasis)
-                    .monospacedDigit()
                     .foregroundStyle(isSelected ? .paeoniaAccentPrimary : .paeoniaTextPrimary)
-                    .contentTransition(.numericText())
+                    .paeoniaRollingNumber(Double(minutes))
             }
         }
     }

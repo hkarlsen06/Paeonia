@@ -33,13 +33,16 @@ struct WelcomeFlowView: View {
     @State private var flight = DrawingFlight()
     /// The drawing screen is built out of sight, ahead of the drawing step.
     @State private var isCanvasPrepared = false
+    @State private var preparingFrom: WelcomeStep?
     /// Each Back shows its step as a new screen. Back from the drawing while it faded in
     /// brought back the start date step that was still fading out, as it was: with its
     /// days count gone and no calendar.
     @State private var backCount = 0
 
     var body: some View {
-        DrawingFlightStage(flight: flight, isCanvasOpen: isDrawingStep, isCanvasPrepared: isCanvasPrepared) {
+        DrawingFlightStage(
+            flight: flight, isCanvasOpen: isDrawingStep, isCanvasPrepared: isCanvasPrepared || preparingFrom != nil
+        ) {
             if model.step == .welcome {
                 WelcomeView(model: model, onSubmitInviteCode: onSubmitInviteCode)
                     .transition(.opacity)
@@ -63,8 +66,10 @@ struct WelcomeFlowView: View {
             )
         }
         .animation(isDrawingStep ? Self.drawingFade : PaeoniaMotion.meaningfulMoment, value: model.step)
+        .task(id: preparingFrom) { await moveToPreparedCanvas() }
         .onChange(of: model.step) { _, step in
             isCanvasPrepared = false
+            preparingFrom = nil
             if step != .signIn(.start) {
                 flight.reset()
             }
@@ -96,7 +101,7 @@ struct WelcomeFlowView: View {
                 savedDate: model.savedStartDate,
                 onBack: back,
                 onSave: model.saveStartDate,
-                onSkip: { prepareCanvas(then: model.skipStartDate) },
+                onSkip: { preparingFrom = .startDate },
                 onCountHeld: { isCanvasPrepared = true },
                 onFinish: model.finishStartDate
             )
@@ -126,7 +131,7 @@ struct WelcomeFlowView: View {
     private func back() {
         switch model.step {
         case .signIn(.start):
-            prepareCanvas(then: goBack)
+            preparingFrom = .signIn(.start)
         default:
             goBack()
         }
@@ -137,13 +142,16 @@ struct WelcomeFlowView: View {
         model.back(onForgetInviteCode: onForgetInviteCode)
     }
 
-    /// Builds the drawing screen out of sight, then moves on. The sleep ends only once
-    /// the build has let go of the main thread.
-    private func prepareCanvas(then moveOn: @escaping () -> Void) {
-        isCanvasPrepared = true
-        Task {
-            try? await Task.sleep(for: .milliseconds(50))
-            moveOn()
+    /// Wait for the canvas to build once. A second tap can't queue another Back, and
+    /// an incoming invite can replace the step while the canvas is getting ready.
+    private func moveToPreparedCanvas() async {
+        guard let source = preparingFrom else { return }
+        try? await Task.sleep(for: .milliseconds(50))
+        guard !Task.isCancelled, model.step == source else { return }
+        switch source {
+        case .startDate: model.skipStartDate()
+        case .signIn(.start): goBack()
+        default: break
         }
     }
 }

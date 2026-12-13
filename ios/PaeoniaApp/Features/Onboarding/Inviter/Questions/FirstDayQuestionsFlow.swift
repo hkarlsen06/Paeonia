@@ -175,23 +175,21 @@ private struct FirstDayQuestionsFinish: View {
     @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 64
 
     var body: some View {
-        VStack(spacing: PaeoniaSpacing.space24) {
-            Spacer(minLength: 0)
-
+        OnboardingPage(placement: .standalone) {
             Image(systemName: "text.bubble.fill")
-                .font(.system(size: iconSize, weight: .semibold))
+                .font(.system(size: min(iconSize, 80), weight: .semibold))
                 .foregroundStyle(.paeoniaOrnament)
                 .symbolEffect(.bounce, value: hasLanded)
                 .background {
-                    if hasLanded {
-                        MilestoneHeartBurst(unit: iconSize * 1.6)
+                    if hasLanded && !reduceMotion {
+                        MilestoneHeartBurst(unit: min(iconSize, 80) * 1.6)
                     }
                 }
                 .accessibilityHidden(true)
 
             VStack(spacing: PaeoniaSpacing.space8) {
                 Text(.firstDayQuestionsDoneTitle)
-                    .font(PaeoniaTypography.title)
+                    .font(PaeoniaTypography.collectionHeroTitle)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .accessibilityAddTraits(.isHeader)
 
@@ -201,25 +199,16 @@ private struct FirstDayQuestionsFinish: View {
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-
-            Spacer(minLength: 0)
-        }
-        .contentMargins(for: .container, edges: .horizontal)
-        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-        .paeoniaBottomBar(spacing: 0) {
+        } actions: {
             Button(action: onDone) {
                 Text(.dailyChallengeFlowDoneButton)
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle())
-            .contentMargins(for: .container, edges: .horizontal)
-            .padding(.top, PaeoniaSpacing.space12)
-            .padding(.bottom, PaeoniaSpacing.space16)
-            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         }
         .task {
             // A beat after the page arrives, so the burst lands on a still screen.
             try? await Task.sleep(for: .seconds(reduceMotion ? 0 : 0.25))
-            guard !Task.isCancelled else {
+            guard !Task.isCancelled, !hasLanded else {
                 return
             }
             hasLanded = true

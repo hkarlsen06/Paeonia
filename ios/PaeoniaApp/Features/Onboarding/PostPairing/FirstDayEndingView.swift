@@ -27,7 +27,7 @@ struct FirstDayEndingView: View {
                 primary: OnboardingStepAction(title: .onboardingFirstDayDoneButton) { onFinish(false) }
             ) {
                 Image(systemName: "heart.fill")
-                    .font(.system(size: heartSize, weight: .semibold))
+                    .font(.system(size: min(heartSize, 64), weight: .semibold))
                     .foregroundStyle(.paeoniaOrnament)
                     .accessibilityHidden(true)
             } content: {

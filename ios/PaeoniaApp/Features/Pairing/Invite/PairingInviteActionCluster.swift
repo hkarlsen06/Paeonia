@@ -41,8 +41,7 @@ struct PairingInviteActionCluster: View {
 
             enterCodeButton
         }
-        .padding(.top, PaeoniaSpacing.space12)
-        .background(.paeoniaBackgroundPrimary)
+        .animation(PaeoniaMotion.stateChange, value: didCopyCode)
     }
 
     private var shareButton: some View {
@@ -71,12 +70,13 @@ struct PairingInviteActionCluster: View {
         Button(action: action) {
             Label {
                 Text(title)
+                    .contentTransition(.opacity)
             } icon: {
                 Image(systemName: systemImage)
+                    .contentTransition(.symbolEffect(.replace))
                     .accessibilityHidden(true)
             }
-            .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight)
-            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(PaeoniaQuietButtonStyle())
         .disabled(isBusy)
@@ -85,8 +85,7 @@ struct PairingInviteActionCluster: View {
     private var enterCodeButton: some View {
         Button(action: onEnterCode) {
             Text(.pairingInviteJoinButton)
-                .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight)
-                .contentShape(Rectangle())
+                .frame(maxWidth: .infinity)
         }
         .buttonStyle(PaeoniaQuietButtonStyle())
         .disabled(isBusy)

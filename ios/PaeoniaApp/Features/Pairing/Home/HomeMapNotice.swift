@@ -167,7 +167,7 @@ struct HomeMapNoticeView: View {
                     .padding(.horizontal, PaeoniaSpacing.space16)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -195,7 +195,7 @@ struct HomeMapNoticeView: View {
                 .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                 .background(.paeoniaAccentPrimary, in: Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .accessibilityValue(notice.actionIsBusy ? Text(.homeMapLocatingTitle) : Text(verbatim: ""))
             .padding(.top, PaeoniaSpacing.space8)
         }

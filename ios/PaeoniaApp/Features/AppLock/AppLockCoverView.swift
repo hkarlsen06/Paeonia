@@ -6,19 +6,34 @@ import SwiftUI
 /// switcher is the mark alone.
 struct AppLockCoverView: View {
     let model: AppLockModel
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    private var scrollsControls: Bool {
+        model.isLocked && (dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact)
+    }
 
     var body: some View {
         ZStack {
             // Centered on the full screen like the system launch screen.
             ZStack {
                 Color.paeoniaBackgroundPrimary
-                Image(.paeoniaLaunchPetalMark)
-                    .accessibilityHidden(true)
+                if !scrollsControls { mark }
             }
             .ignoresSafeArea()
 
-            if model.isLocked {
+            if scrollsControls {
+                PaeoniaScreenScroll {
+                    VStack(spacing: PaeoniaSpacing.space24) {
+                        mark
+                        controls
+                    }
+                }
+                .transition(.opacity)
+            } else if model.isLocked {
                 controls
+                    .padding(.bottom, PaeoniaSpacing.space24)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
                     .transition(.opacity)
             }
         }
@@ -31,10 +46,12 @@ struct AppLockCoverView: View {
         .preferredColorScheme(.dark)
     }
 
+    private var mark: some View {
+        Image(.paeoniaLaunchPetalMark).accessibilityHidden(true)
+    }
+
     private var controls: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
-            Spacer()
-
             VStack(spacing: PaeoniaSpacing.space8) {
                 Text(.appLockTitle)
                     .font(PaeoniaTypography.title)
@@ -48,6 +65,7 @@ struct AppLockCoverView: View {
                 }
             }
             .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
 
             Button {
                 Task { await model.unlock() }
@@ -59,9 +77,10 @@ struct AppLockCoverView: View {
                 }
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: model.isAuthenticating))
+            .disabled(model.isAuthenticating)
         }
         .contentMargins(for: .container, edges: .horizontal)
-        .padding(.bottom, PaeoniaSpacing.space24)
+        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
     }
 }
 

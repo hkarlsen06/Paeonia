@@ -30,7 +30,9 @@ struct PaeoniaApp: App {
         self.usesClerk = usesClerk
         // A ring or a significant move can start the app before the first unlock after a restart,
         // when the local store cannot open. Calls ring without it, so the root waits for the unlock.
-        if PaeoniaLocalStore.isReadable {
+        // Developer scenarios supply their own models. Returning to the app
+        // from the catalog creates the real root in launchRootIfReadable().
+        if Self.opensProductionRoot, PaeoniaLocalStore.isReadable {
             _root = State(initialValue: LaunchedRoot(usesClerk: usesClerk))
         }
     }
@@ -38,7 +40,7 @@ struct PaeoniaApp: App {
     var body: some Scene {
         WindowGroup {
             gatedContent
-            .modifier(PaeoniaSymbolMotionPreferences())
+            .modifier(PaeoniaInterfacePreferences())
             .modifier(PaeoniaPetalShowerHost())
             .modifier(PaeoniaScreenWaveHost())
             .modifier(PaeoniaContrastPreference())
@@ -218,11 +220,13 @@ private struct LaunchedRoot {
     }
 }
 
-/// Applies to feature controls and their presented sheets, including future symbol effects.
-private struct PaeoniaSymbolMotionPreferences: ViewModifier {
+/// Also covers native controls presented from sheets and full-screen covers.
+private struct PaeoniaInterfacePreferences: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        content.symbolEffectsRemoved(reduceMotion)
+        content
+            .tint(.paeoniaAccentPrimary)
+            .symbolEffectsRemoved(reduceMotion)
     }
 }

@@ -126,7 +126,7 @@ struct HomeFirstStepsCard: View {
             header
                 .opacity(isListCleared ? 0 : 1)
                 .animation(clearing(order: 0), value: isListCleared)
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+            VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(HomeFirstStep.allCases.enumerated()), id: \.element) { index, step in
                     Button {
                         onOpen(step)
@@ -143,7 +143,7 @@ struct HomeFirstStepsCard: View {
         }
         .scaleEffect(isListCleared && !reduceMotion ? 0.86 : 1)
         .allowsHitTesting(!isListCleared)
-        .accessibilityHidden(isListCleared)
+        .accessibilityHidden(true, isEnabled: isListCleared)
     }
 
     /// Each part of the list fades a beat after the one above it.
@@ -166,7 +166,7 @@ struct HomeFirstStepsCard: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(PaeoniaSpacing.cardContentPadding)
-        .scaleEffect(isChecked || reduceMotion ? 1 : 0.4)
+        .scaleEffect(isChecked || reduceMotion ? 1 : 0.9)
         .opacity(isChecked ? 1 : 0)
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
@@ -202,7 +202,7 @@ struct HomeFirstStepsCard: View {
             try? await Task.sleep(for: .milliseconds(320))
             guard !Task.isCancelled else { return }
         }
-        withAnimation(reduceMotion ? PaeoniaMotion.meaningfulMoment : .spring(duration: 0.5, bounce: 0.35)) {
+        withAnimation(reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.celebrationReveal) {
             phase = .checked
         }
         petalShower(seed: "homeFirstSteps")
@@ -256,12 +256,12 @@ struct HomeFirstStepsCard: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
             Text(.homeFirstStepsTitle)
-                .font(PaeoniaTypography.sectionTitle)
+                .font(PaeoniaTypography.collectionTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
             Text(.homeFirstStepsProgress(steps.doneCount, steps.totalCount))
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaTextSecondary)
-                .contentTransition(.numericText())
+                .paeoniaRollingNumber(Double(steps.doneCount))
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -291,6 +291,7 @@ struct HomeFirstStepsCard: View {
         }
         .narrowsToHomeTiles(.trailing)
         .padding(.vertical, PaeoniaSpacing.space8)
+        .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
         .contentShape(Rectangle())
     }
 

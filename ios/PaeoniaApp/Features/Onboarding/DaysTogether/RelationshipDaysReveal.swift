@@ -19,11 +19,14 @@ struct RelationshipDaysReveal: View {
     @State private var isShown = false
     @State private var countStart: Date?
     @State private var hasLanded = false
+    /// Once interrupted, the count never restarts, even if motion comes back.
+    @State private var skipsCount = false
     @State private var burstID: Int?
     @State private var popCount = 0
     @State private var isLeaving = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 88
+    @ScaledMetric(relativeTo: .largeTitle) private var scaledNumberSize: CGFloat = 88
+    private var numberSize: CGFloat { min(scaledNumberSize, 144) }
 
     /// `startedOn` is the couple's start date as `yyyy-MM-dd`, the stored format.
     init(
@@ -43,7 +46,7 @@ struct RelationshipDaysReveal: View {
 
     var body: some View {
         // Read here, since the keyframe closure can't read view state.
-        let pops = !reduceMotion
+        let pops = !reduceMotion && !skipsCount
 
         VStack(spacing: PaeoniaSpacing.space4) {
             if days == 0 {
@@ -52,7 +55,7 @@ struct RelationshipDaysReveal: View {
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                TimelineView(.animation(paused: countStart == nil || hasLanded)) { context in
+                TimelineView(.animation(paused: countStart == nil || hasLanded || !pops)) { context in
                     Text(shownDays(at: context.date), format: .number)
                 }
                 .font(.system(size: numberSize, weight: .semibold, design: .serif))
@@ -68,7 +71,7 @@ struct RelationshipDaysReveal: View {
         .foregroundStyle(.paeoniaTextPrimary)
         // Behind the number, so the hearts come out from under it.
         .background {
-            if let burstID {
+            if let burstID, pops {
                 MilestoneHeartBurst(unit: numberSize)
                     .id(burstID)
             }
@@ -79,8 +82,8 @@ struct RelationshipDaysReveal: View {
             SpringKeyframe(1.12, duration: 0.18, spring: .snappy)
             SpringKeyframe(1, duration: 0.5, spring: .bouncy)
         }
-        .scaleEffect(isShown || reduceMotion ? 1 : 0.85)
-        .offset(y: isLeaving && !reduceMotion ? -PaeoniaSpacing.space16 : 0)
+        .scaleEffect(isShown || !pops ? 1 : 0.85)
+        .offset(y: isLeaving && pops ? -PaeoniaSpacing.space16 : 0)
         .opacity(isShown && !isLeaving ? 1 : 0)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
@@ -88,13 +91,18 @@ struct RelationshipDaysReveal: View {
                 ? Text(.onboardingDaysTogetherDayOne)
                 : Text(.onboardingDaysTogetherAccessibility(days))
         )
-        .task {
+        .onChange(of: reduceMotion) { _, enabled in
+            guard enabled else { return }
+            burstID = nil
+            if !hasLanded { skipsCount = true }
+        }
+        .task(id: skipsCount) {
             await run()
         }
     }
 
     private func shownDays(at date: Date) -> Int {
-        if hasLanded {
+        if hasLanded || skipsCount || reduceMotion {
             return days
         }
         guard let countStart else {
@@ -106,17 +114,17 @@ struct RelationshipDaysReveal: View {
     // MARK: Script
 
     private func run() async {
-        guard !isShown else {
+        guard !Task.isCancelled, !hasLanded else {
             return
         }
 
-        if reduceMotion {
+        if reduceMotion || skipsCount {
             hasLanded = true
             withAnimation(PaeoniaMotion.easeOut(duration: PaeoniaMotion.motionSlow)) {
                 isShown = true
             }
             guard await sleep(PaeoniaMotion.motionSlow) else { return }
-            payoff()
+            payoff(celebrates: false)
             guard await sleep(0.6) else { return }
             await leave()
             return
@@ -134,7 +142,7 @@ struct RelationshipDaysReveal: View {
         }
 
         hasLanded = true
-        payoff()
+        payoff(celebrates: true)
         // Lets the hearts finish before what comes next.
         guard await sleep(1.3) else { return }
         await leave()
@@ -168,9 +176,11 @@ struct RelationshipDaysReveal: View {
         _ = await sleep(countUp.duration - elapsed)
     }
 
-    private func payoff() {
-        popCount += 1
-        burstID = popCount
+    private func payoff(celebrates: Bool) {
+        if celebrates {
+            popCount += 1
+            burstID = popCount
+        }
         PaeoniaHaptics.milestoneReached()
         // Tick's own level, which the ticks rise to. At the event level Win jumped out of
         // the quiet count (2026-11-26).

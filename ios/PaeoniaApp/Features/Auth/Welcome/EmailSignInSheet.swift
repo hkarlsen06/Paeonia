@@ -28,6 +28,8 @@ struct EmailSignInSheet: View {
     }
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var step = Step.email
     @State private var status = Status.idle
     @State private var email = ""
@@ -60,6 +62,7 @@ struct EmailSignInSheet: View {
                             codeStep(sentTo: sentTo)
                         }
                     }
+                    .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
                     .contentMargins(for: .container, edges: .horizontal)
                     .padding(.top, PaeoniaSpacing.space32 + PaeoniaSpacing.space40)
                     .padding(.bottom, PaeoniaSpacing.space16)
@@ -71,7 +74,7 @@ struct EmailSignInSheet: View {
         }
         .paeoniaScreenBackground()
         .preferredColorScheme(.dark)
-        .presentationDetents([.medium, .large])
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
         .presentationDragIndicator(.visible)
         // VoiceOver does not read new text under the field on its own.
         .onChange(of: status) { _, newStatus in
@@ -94,9 +97,7 @@ struct EmailSignInSheet: View {
         header(title: .authEmailTitle, message: Text(.authEmailMessage))
 
         VStack(spacing: PaeoniaSpacing.space8) {
-            TextField(text: $email, prompt: Text(.authEmailFieldLabel)) {
-                Text(.authEmailFieldLabel)
-            }
+            TextField(paeoniaPrompt: .authEmailFieldLabel, text: $email)
             .focused($focusedField, equals: .email)
             .textContentType(.emailAddress)
             .keyboardType(.emailAddress)
@@ -120,7 +121,7 @@ struct EmailSignInSheet: View {
             Text(.authEmailSend)
         }
         .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isWorking))
-        .disabled(!typedEmail.contains("@"))
+        .disabled(isWorking || !typedEmail.contains("@"))
         .accessibilityIdentifier("auth.email.send")
     }
 
@@ -170,7 +171,7 @@ struct EmailSignInSheet: View {
                 guard resendSecondsLeft > 0 else { return }
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { return }
-                withAnimation(PaeoniaMotion.stateChange) { resendSecondsLeft -= 1 }
+                withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { resendSecondsLeft -= 1 }
             }
 
             Button(action: changeEmail) {
@@ -187,7 +188,7 @@ struct EmailSignInSheet: View {
         if resendSecondsLeft > 0 {
             let wait = Duration.seconds(resendSecondsLeft).formatted(.time(pattern: .minuteSecond))
             Text(.authEmailResendWait(wait))
-                .contentTransition(.numericText(countsDown: true))
+                .paeoniaRollingNumber(Double(resendSecondsLeft))
         } else {
             Text(.authEmailResend)
         }
@@ -198,9 +199,7 @@ struct EmailSignInSheet: View {
         PasteButton(payloadType: String.self) { strings in
             code = Self.codeDigits(strings.joined())
         }
-        .labelStyle(.titleAndIcon)
-        .buttonBorderShape(.capsule)
-        .tint(.paeoniaAccentPrimary)
+        .paeoniaPasteStyle()
         .disabled(isWorking)
         .accessibilityIdentifier("auth.email.paste")
     }
@@ -319,6 +318,7 @@ extension EmailSignInSheet {
             if case .code = step {
                 ProgressView()
                     .tint(.paeoniaTextSecondary)
+                    .accessibilityLabel(Text(.commonLoading))
             }
         case let .failed(error):
             statusText(error.message, color: .paeoniaErrorText)

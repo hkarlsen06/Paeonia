@@ -34,6 +34,7 @@ struct AuthOnboardingPhotoField: View {
     let isFocused: AccessibilityFocusState<Bool>.Binding
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var shakes = 0
 
     private var hasPhoto: Bool {
         image != nil || savedPhotoAssetID != nil
@@ -70,17 +71,19 @@ struct AuthOnboardingPhotoField: View {
                 .overlay {
                     if isLoading {
                         Circle()
-                            .fill(.black.opacity(0.45))
+                            .fill(Color.paeoniaBackgroundPrimary.paeoniaShade(.strong))
                             .overlay { ProgressView().tint(.white) }
                     }
                 }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableCard)
         .disabled(isDisabled || isLoading)
+        .onChange(of: nudge.shakes) { _, _ in
+            if !reduceMotion { shakes += 1 }
+        }
         .keyframeAnimator(
             initialValue: NudgeFrame(),
-            // Reduce Motion never starts the keyframes.
-            trigger: reduceMotion ? 0 : nudge.shakes
+            trigger: shakes
         ) { [reduceMotion] content, frame in
             content
                 .background {
@@ -110,6 +113,7 @@ struct AuthOnboardingPhotoField: View {
             }
         }
         .accessibilityLabel(Text(hasPhoto ? .authOnboardingProfilePhotoChange : .authOnboardingProfilePhotoAdd))
+        .accessibilityValue(isLoading ? Text(.settingsProfilePhotoLoading) : Text(verbatim: ""))
         .accessibilityHint(showsCallout ? Text(.authOnboardingProfilePhotoRequired) : Text(verbatim: ""))
         .accessibilityFocused(isFocused)
         .accessibilityIdentifier("auth.onboarding.profilePhoto")
@@ -119,8 +123,8 @@ struct AuthOnboardingPhotoField: View {
         PhotosPicker(selection: $selection, matching: .images, photoLibrary: .shared()) {
             AuthOnboardingPhotoCallout()
         }
-        .buttonStyle(.plain)
-        .disabled(isDisabled)
+        .buttonStyle(.paeoniaPressableRow)
+        .disabled(isDisabled || isLoading)
         .accessibilityIdentifier("auth.onboarding.profilePhotoCallout")
     }
 

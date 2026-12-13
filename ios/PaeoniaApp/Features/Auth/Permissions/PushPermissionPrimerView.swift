@@ -103,9 +103,9 @@ struct PushPermissionPrimerView: View {
 
             Button(action: onNotNow) {
                 Text(.notificationsPermissionPrimerNotNow)
+                    .frame(maxWidth: .infinity)
             }
             .buttonStyle(PaeoniaQuietButtonStyle())
-            .frame(maxWidth: .infinity)
         }
     }
 }

@@ -59,7 +59,7 @@ final class MeasuredAppleIDButton: UIView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        button.cornerRadius = PaeoniaRadius.radius16
+        button.cornerRadius = PaeoniaRadius.standard
         button.accessibilityIdentifier = "auth.signIn.apple"
         button.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         button.frame = bounds
