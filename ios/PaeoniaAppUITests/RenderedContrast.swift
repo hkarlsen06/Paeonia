@@ -9,6 +9,7 @@ enum RenderedContrast {
     /// WCAG's minimum for body text. Large text needs only 3:1, but the frame doesn't say the size.
     static let minimum = 4.5
 
+    @MainActor
     static func ratio(in frame: CGRect, of screenshot: XCUIScreenshot) -> Double? {
         let image = screenshot.image
         guard let cgImage = image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
