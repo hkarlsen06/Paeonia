@@ -26,12 +26,15 @@ nonisolated struct PaywallPrice: Equatable, Sendable {
     }
 }
 
-/// When a free trial ends and when the server reminds the person about it.
+/// The estimated renewal date and, for a long enough trial, when a reminder could arrive.
 nonisolated enum PaywallTrialReminder: Equatable, Sendable {
-    /// A trial counted in days that lasts longer than the reminder's lead time.
-    case dated(trialEnd: Date, reminder: Date)
-    /// A trial counted in months or years, or one too short to name a reminder day.
+    case dated(trialEnd: Date, reminder: Date?)
     case undated
+
+    /// Permission is local to this device. It doesn't guarantee a registered device or delivery.
+    static func alertStatus() async -> LocalizedStringResource {
+        await PushAuthorizationService().alertsEnabled() ? .paywallTrialAlertsOn : .paywallTrialAlertsOff
+    }
 }
 
 struct PaywallPresentation {
@@ -69,15 +72,9 @@ struct PaywallPresentation {
         guard let freeTrial else {
             return nil
         }
-        let reminderDays = PaeoniaFreeTrial.reminderDaysBeforeEnd
-        guard let days = freeTrial.wholeDays,
-              days > reminderDays,
-              let trialEnd = calendar.date(byAdding: .day, value: days, to: start),
-              let reminder = calendar.date(byAdding: .day, value: -reminderDays, to: trialEnd)
-        else {
-            return .undated
-        }
-        return .dated(trialEnd: trialEnd, reminder: reminder)
+        guard let trialEnd = freeTrial.end(startingAt: start, calendar: calendar) else { return .undated }
+        let reminder = calendar.date(byAdding: .day, value: -PaeoniaFreeTrial.reminderDaysBeforeEnd, to: trialEnd)
+        return .dated(trialEnd: trialEnd, reminder: reminder.flatMap { $0 > start ? $0 : nil })
     }
 
     var primaryButtonTitle: LocalizedStringResource {

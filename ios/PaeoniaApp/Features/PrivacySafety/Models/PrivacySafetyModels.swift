@@ -77,11 +77,11 @@ nonisolated enum PrivacyReportReason: String, CaseIterable, Codable, Hashable, S
 /// flow while preserving the specific content the user reported.
 nonisolated enum PrivacyReportTarget: Hashable, Sendable {
     case conduct(userID: UUID)
-    case dailyAnswer(answerID: UUID)
-    case threadMessage(messageID: UUID)
-    case letter(letterID: UUID)
+    case dailyAnswer(answerID: UUID, sentAt: Date, hasMedia: Bool)
+    case threadMessage(messageID: UUID, sentAt: Date, hasMedia: Bool)
+    case letter(letterID: UUID, sentAt: Date?, hasMedia: Bool)
     /// A file the partner uploaded, such as the photo they put on this person's widget.
-    case mediaAsset(assetID: UUID)
+    case mediaAsset(assetID: UUID, sentAt: Date)
 
     var kind: String {
         switch self {
@@ -102,13 +102,13 @@ nonisolated enum PrivacyReportTarget: Hashable, Sendable {
         switch self {
         case let .conduct(userID):
             userID
-        case let .dailyAnswer(answerID):
+        case let .dailyAnswer(answerID, _, _):
             answerID
-        case let .threadMessage(messageID):
+        case let .threadMessage(messageID, _, _):
             messageID
-        case let .letter(letterID):
+        case let .letter(letterID, _, _):
             letterID
-        case let .mediaAsset(assetID):
+        case let .mediaAsset(assetID, _):
             assetID
         }
     }

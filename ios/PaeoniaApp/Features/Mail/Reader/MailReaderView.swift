@@ -175,7 +175,11 @@ struct MailReaderView: View {
     private func reportMenu(_ letter: Letter) -> some View {
         Menu {
             Button(role: .destructive) {
-                reportTarget = .letter(letterID: letter.id)
+                reportTarget = .letter(
+                    letterID: letter.id,
+                    sentAt: letter.createdAt ?? letter.deliveredAt,
+                    hasMedia: letter.mediaAssetID != nil
+                )
             } label: {
                 Label {
                     Text(.mailReaderReport)

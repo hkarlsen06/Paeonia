@@ -54,17 +54,14 @@ nonisolated struct PaeoniaFreeTrial: Equatable, Sendable {
         "\(value) \(String(localized: unitLabel))"
     }
 
-    /// The trial's length in days, or nil when it is counted in months or years,
-    /// whose length depends on the start date.
-    var wholeDays: Int? {
-        switch unit {
-        case .day:
-            value
-        case .week:
-            value * 7
-        case .month, .year:
-            nil
+    func end(startingAt start: Date, calendar: Calendar) -> Date? {
+        let component: Calendar.Component = switch unit {
+        case .day: .day
+        case .week: .weekOfYear
+        case .month: .month
+        case .year: .year
         }
+        return calendar.date(byAdding: component, value: value, to: start)
     }
 
     private var unitLabel: LocalizedStringResource {

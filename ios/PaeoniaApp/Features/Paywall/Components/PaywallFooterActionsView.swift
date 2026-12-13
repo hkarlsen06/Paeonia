@@ -3,6 +3,9 @@ import SwiftUI
 struct PaywallFooterActionsView: View {
     /// A purchase, a restore or leaving the relationship is running.
     let isBusy: Bool
+    let reportablePartner: ReportablePartner?
+    let privacySafetyService: (any PrivacySafetyServicing)?
+    let onReported: () -> Void
     /// Opens Apple's subscription sheet. Only someone whose own subscription
     /// ended gets it, so nil hides the link.
     let onManageSubscription: (() -> Void)?
@@ -21,6 +24,10 @@ struct PaywallFooterActionsView: View {
                 .padding(.bottom, PaeoniaSpacing.space4)
             if let onManageSubscription {
                 manageSubscriptionButton(onManageSubscription)
+            }
+            if let reportablePartner {
+                PartnerSafetyButton(partner: reportablePartner, service: privacySafetyService, onReported: onReported)
+                    .disabled(isBusy)
             }
             AccountFooterLinks(
                 onRequestPrivacy: onRequestPrivacy,

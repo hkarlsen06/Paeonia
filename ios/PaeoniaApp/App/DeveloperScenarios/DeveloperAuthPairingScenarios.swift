@@ -38,7 +38,14 @@
         case .onboardingUsage:
           UsageSharingQuestionView { _ in }
         case .relationshipEnded:
-          RelationshipEndedNoticeView(isWorking: false, onAcknowledge: {})
+          RelationshipEndedNoticeView(
+            isWorking: false,
+            reportablePartner: ReportablePartner(
+              id: DeveloperScenarioFixture.partnerUserID, name: "Robin", isFormer: true
+            ),
+            privacySafetyService: DeveloperScenarioPrivacySafetyService(),
+            onAcknowledge: {}
+          )
         case .accountClosed:
           AccountClosedView(isWorking: false, onSignOut: {}, onDeleteAccount: {})
         default:
@@ -287,6 +294,8 @@
         PaywallView(
           session: DeveloperScenarioFixture.completeSession,
           audience: audience,
+          reportablePartner: audience.isPaired
+            ? ReportablePartner(id: DeveloperScenarioFixture.partnerUserID, name: "Robin", isFormer: false) : nil,
           arrival: arrival?.cue ?? .none,
           loadFirstDrawing: { UIImage(resource: .placeholderSketch) },
           onPurchaseConfirmed: {},

@@ -5,6 +5,8 @@ struct ReportAndLeaveView: View {
     let onReportedAndLeft: () -> Void
 
     private let reportTarget: PrivacyReportTarget
+    private let isFormerPartner: Bool
+    private let onClose: (() -> Void)?
 
     @State private var viewModel: ReportAndLeaveViewModel
     @State private var isConfirmingSubmission = false
@@ -18,11 +20,15 @@ struct ReportAndLeaveView: View {
         partnerUserID: UUID,
         partnerName: String,
         reportTarget: PrivacyReportTarget? = nil,
+        isFormerPartner: Bool = false,
+        onClose: (() -> Void)? = nil,
         service: (any PrivacySafetyServicing)? = PrivacySafetyServiceFactory.makeDefault(),
         operationProvider: (any SyncClientOperationProviding)? = nil,
         onReportedAndLeft: @escaping () -> Void = {}
     ) {
         self.partnerName = partnerName
+        self.isFormerPartner = isFormerPartner
+        self.onClose = onClose
         self.reportTarget = reportTarget ?? .conduct(userID: partnerUserID)
         self.onReportedAndLeft = onReportedAndLeft
         _viewModel = State(
@@ -38,10 +44,7 @@ struct ReportAndLeaveView: View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
-                Text(.reportAndLeaveIntroduction(partnerName))
-                    .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                reportScope
 
                 reportDetailsCard(
                     selectedReason: $viewModel.selectedReason,
@@ -55,9 +58,9 @@ struct ReportAndLeaveView: View {
                     }
                 } label: {
                     Label {
-                        Text(.reportAndLeaveSubmitButton(partnerName))
+                        Text(isFormerPartner ? .reportFormerSubmit : .reportAndLeaveSubmitButton(partnerName))
                     } icon: {
-                        Image(systemName: "heart.slash.fill")
+                        Image(systemName: isFormerPartner ? "flag.fill" : "heart.slash.fill")
                             .accessibilityHidden(true)
                     }
                 }
@@ -80,7 +83,16 @@ struct ReportAndLeaveView: View {
         .scrollDismissesKeyboard(.interactively)
         .keyboardDoneBar(isFocused: isNoteFocused)
         .paeoniaScreenBackground()
-        .navigationTitle(Text(.reportAndLeaveTitle))
+        .navigationTitle(Text(isFormerPartner ? .reportFormerTitle : .reportAndLeaveTitle))
+        .toolbar {
+            if let onClose {
+                ToolbarItem(placement: .cancellationAction) {
+                    PaeoniaToolbarClose(action: onClose)
+                        .disabled(viewModel.isSubmitting)
+                }
+            }
+        }
+        .interactiveDismissDisabled(viewModel.isSubmitting)
         .navigationBarTitleDisplayMode(.inline)
         // Going back mid-send would leave the app unaware that the relationship
         // ended. This also turns off the swipe-back gesture.
@@ -93,21 +105,40 @@ struct ReportAndLeaveView: View {
             viewModel.dismissNotice()
         }
         .alert(
-            Text(.reportAndLeaveConfirmTitle(partnerName)),
+            Text(isFormerPartner ? .reportFormerConfirmTitle(partnerName) : .reportAndLeaveConfirmTitle(partnerName)),
             isPresented: $isConfirmingSubmission
         ) {
             Button(role: .destructive) {
                 submit()
             } label: {
-                Text(.reportAndLeaveConfirmAction)
+                Text(isFormerPartner ? .reportFormerSubmit : .reportAndLeaveConfirmAction)
             }
 
             Button(role: .cancel, action: {}) {
                 Text(.commonCancel)
             }
         } message: {
-            Text(confirmMessage)
+            Text(verbatim: [
+                reportTarget.summary,
+                String(localized: reportTarget.evidence),
+                String(localized: confirmMessage),
+            ].joined(separator: "\n\n"))
         }
+    }
+
+    private var reportScope: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+            Text(reportTarget.summary)
+                .font(PaeoniaTypography.bodyEmphasis)
+                .foregroundStyle(.paeoniaTextPrimary)
+            Text(reportTarget.evidence)
+            Text(isFormerPartner
+                ? .reportFormerIntroduction(partnerName)
+                : .reportAndLeaveIntroduction(partnerName))
+        }
+        .font(PaeoniaTypography.body)
+        .foregroundStyle(.paeoniaTextSecondary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private func reportDetailsCard(
@@ -166,6 +197,11 @@ struct ReportAndLeaveView: View {
     }
 
     private var confirmMessage: LocalizedStringResource {
+        if isFormerPartner {
+            return viewModel.blockPartner
+                ? .reportFormerConfirmBlockMessage(partnerName)
+                : .reportFormerIntroduction(partnerName)
+        }
         if viewModel.blockPartner {
             return .reportAndLeaveConfirmBlockMessage(partnerName)
         }
@@ -180,6 +216,9 @@ struct ReportAndLeaveView: View {
         let target = reportTarget
         let bannerCenter = self.bannerCenter
         let onReportedAndLeft = self.onReportedAndLeft
+        let successMessage: LocalizedStringResource = isFormerPartner
+            ? .reportFormerSubmitted
+            : .reportAndLeaveSubmittedMessage
 
         Task {
             guard await viewModel.submit(target: target) else {
@@ -188,7 +227,7 @@ struct ReportAndLeaveView: View {
             bannerCenter.show(
                 .info(
                     title: String(localized: .reportAndLeaveSubmittedTitle),
-                    message: String(localized: .reportAndLeaveSubmittedMessage)
+                    message: String(localized: successMessage)
                 )
             )
             onReportedAndLeft()

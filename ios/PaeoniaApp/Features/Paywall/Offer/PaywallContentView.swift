@@ -60,8 +60,10 @@ struct PaywallContentView: View {
     private func trialReminderLine(_ reminder: PaywallTrialReminder) -> some View {
         Label {
             switch reminder {
-            case let .dated(trialEnd, reminderDay):
+            case let .dated(trialEnd, reminderDay?):
                 Text(.paywallTrialReminderDated(Self.dayText(trialEnd), Self.dayText(reminderDay)))
+            case let .dated(trialEnd, nil):
+                Text(.paywallTrialEnds(Self.dayText(trialEnd)))
             case .undated:
                 Text(.paywallTrialReminder)
             }
@@ -78,7 +80,9 @@ struct PaywallContentView: View {
 
     /// "7 November", or "7. november" in Norwegian.
     private static func dayText(_ date: Date) -> String {
-        date.formatted(.dateTime.day().month(.wide))
+        let format = Date.FormatStyle.dateTime.day().month(.wide)
+        let thisYear = Calendar.current.isDate(date, equalTo: .now, toGranularity: .year)
+        return date.formatted(thisYear ? format : format.year())
     }
 }
 

@@ -41,6 +41,8 @@ struct AuthDeletingAccountView: View {
 
 struct RelationshipEndedNoticeView: View {
     let isWorking: Bool
+    var reportablePartner: ReportablePartner?
+    var privacySafetyService: (any PrivacySafetyServicing)? = PrivacySafetyServiceFactory.makeDefault()
     let onAcknowledge: () -> Void
 
     @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 48
@@ -66,6 +68,14 @@ struct RelationshipEndedNoticeView: View {
                 }
                 .buttonStyle(PaeoniaSecondaryButtonStyle())
                 .accessibilityIdentifier("relationshipEnded.dataExport")
+
+                if let reportablePartner {
+                    PartnerSafetyButton(
+                        partner: reportablePartner,
+                        service: privacySafetyService,
+                        onReported: onAcknowledge
+                    )
+                }
             }
             .disabled(isWorking)
         }

@@ -45,6 +45,11 @@ struct PushAuthorizationService: PushAuthorizationProviding {
         return await center.notificationSettings().authorizationStatus != .notDetermined
     }
 
+    func alertsEnabled() async -> Bool {
+        let settings = await UNUserNotificationCenter.current().notificationSettings()
+        return settings.authorizationStatus == .authorized && settings.alertSetting == .enabled
+    }
+
     func isDenied() async -> Bool {
         await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied
     }

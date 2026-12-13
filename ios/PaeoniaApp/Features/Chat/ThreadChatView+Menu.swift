@@ -81,9 +81,13 @@ extension ThreadChatView {
     private func report(_ row: ThreadChatRow) {
         switch row.kind {
         case let .answer(answer, _):
-            onReport?(.dailyAnswer(answerID: answer.answerID))
+            onReport?(.dailyAnswer(answerID: answer.answerID, sentAt: answer.answeredAt, hasMedia: answer.hasMedia))
         case let .message(target):
-            onReport?(.threadMessage(messageID: target.id))
+            onReport?(.threadMessage(
+                messageID: target.id,
+                sentAt: target.createdAt,
+                hasMedia: target.hasMedia
+            ))
         case .question, .partnerChoiceMatch, .waiting, .subjectHeader, .note, .typing, .pendingAnswer, .gameResult,
              .gameResultRun:
             break

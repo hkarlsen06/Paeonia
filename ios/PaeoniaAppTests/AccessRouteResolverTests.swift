@@ -164,6 +164,19 @@ struct AccessRouteResolverTests {
         #expect(route.appState == .relationshipEndedNotice)
     }
 
+    @Test func reportingFollowsThePartnerAndTheRetentionDeadlineWithoutCheckingPayment() throws {
+        let active = RemoteRelationshipState.active()
+        let ended = RemoteRelationshipState.endedNoticePending()
+        let deadline = try #require(ended.deleteAfter)
+
+        #expect(ReportablePartner(active)?.id == active.partnerUserID)
+        let former = try #require(ReportablePartner(ended, now: deadline.addingTimeInterval(-1)))
+        #expect(former.isFormer)
+        #expect(former.id == ended.partnerUserID)
+        #expect(ReportablePartner(ended, now: deadline) == nil)
+        #expect(ReportablePartner(nil) == nil)
+    }
+
     @Test func ownAccessSeparatesAnAppStoreSubscriptionFromAGrantAndFromNothing() {
         let review = RemoteUserEntitlement(
             userID: UUID(),

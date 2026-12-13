@@ -10,6 +10,8 @@ struct PurchaseSettingsView: View {
     let onPurchasesRestored: @MainActor @Sendable () async -> Void
 
     @State private var isManagingSubscription = false
+    @State private var alertStatus: LocalizedStringResource?
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -116,13 +118,22 @@ struct PurchaseSettingsView: View {
         return name ?? String(localized: .settingsPurchasesDetailsPaidByPartnerFallback)
     }
 
-    @ViewBuilder
-    private func detailRows(_ details: SubscriptionDetails) -> some View {
+    private func statusRow(_ status: SubscriptionDetails.Status) -> some View {
         LabeledContent {
-            Text(details.status.title)
+            Text(status.title)
         } label: {
             Text(.settingsPurchasesDetailsStatus)
         }
+        .task(id: scenePhase) {
+            if status == .freeTrial, scenePhase == .active {
+                alertStatus = await PaywallTrialReminder.alertStatus()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func detailRows(_ details: SubscriptionDetails) -> some View {
+        statusRow(details.status)
 
         if let billingPeriod = details.billingPeriod {
             LabeledContent {
@@ -139,6 +150,11 @@ struct PurchaseSettingsView: View {
             } label: {
                 Text(periodEndLabel(status: details.status, periodEnd: periodEnd))
             }
+        }
+
+        if details.status == .freeTrial, let alertStatus {
+            Text(alertStatus)
+                .foregroundStyle(.paeoniaTextSecondary)
         }
 
         if let payer = details.payer {

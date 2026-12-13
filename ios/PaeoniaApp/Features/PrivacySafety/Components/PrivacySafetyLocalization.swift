@@ -68,3 +68,41 @@ extension PrivacyReportReason {
         }
     }
 }
+
+extension PrivacyReportTarget {
+    /// Identify the selected item without putting its contents on the form or in the alert.
+    var summary: String {
+        let title: LocalizedStringResource
+        let sentAt: Date?
+        switch self {
+        case .conduct:
+            return String(localized: .reportTargetConduct)
+        case let .dailyAnswer(_, date, _):
+            title = .reportTargetAnswer
+            sentAt = date
+        case let .threadMessage(_, date, _):
+            title = .reportTargetMessage
+            sentAt = date
+        case let .letter(_, date, _):
+            title = .reportTargetLetter
+            sentAt = date
+        case let .mediaAsset(_, date):
+            title = .reportTargetPhoto
+            sentAt = date
+        }
+        let name = String(localized: title)
+        guard let sentAt else { return name }
+        return "\(name) · \(sentAt.formatted(date: .abbreviated, time: .shortened))"
+    }
+
+    var evidence: LocalizedStringResource {
+        switch self {
+        case .conduct:
+            .reportEvidenceConduct
+        case .mediaAsset:
+            .reportEvidencePhoto
+        case let .dailyAnswer(_, _, hasMedia), let .threadMessage(_, _, hasMedia), let .letter(_, _, hasMedia):
+            hasMedia ? .reportEvidenceAttachments : .reportEvidenceText
+        }
+    }
+}

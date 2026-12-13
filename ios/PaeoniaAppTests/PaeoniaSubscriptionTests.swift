@@ -35,7 +35,7 @@ struct PaywallPresentationTests {
         #expect(PaywallPlanOption.savingsPercent(monthly: 0, yearly: 399) == nil)
     }
 
-    @Test func trialReminderNamesTheEndAndReminderDaysOnlyForTrialsCountedInDays() throws {
+    @Test func trialEndUsesTheOfferUnitAndSkipsReminderDatesThatAreAlreadyDue() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try #require(TimeZone(identifier: "Europe/Oslo"))
         // 24 October 2026, 12:00 in Oslo. The trial crosses the end of summer time.
@@ -51,9 +51,11 @@ struct PaywallPresentationTests {
             .trialReminder(startingAt: start, calendar: calendar)
             == .dated(trialEnd: try noon(10, 31), reminder: try noon(10, 29)))
         #expect(presentation(trial: PaeoniaFreeTrial(value: 1, unit: .month))
-            .trialReminder(startingAt: start, calendar: calendar) == .undated)
+            .trialReminder(startingAt: start, calendar: calendar)
+            == .dated(trialEnd: try noon(11, 24), reminder: try noon(11, 22)))
         #expect(presentation(trial: PaeoniaFreeTrial(value: 2, unit: .day))
-            .trialReminder(startingAt: start, calendar: calendar) == .undated)
+            .trialReminder(startingAt: start, calendar: calendar)
+            == .dated(trialEnd: try noon(10, 26), reminder: nil))
         #expect(presentation(trial: nil).trialReminder(startingAt: start, calendar: calendar) == nil)
     }
 

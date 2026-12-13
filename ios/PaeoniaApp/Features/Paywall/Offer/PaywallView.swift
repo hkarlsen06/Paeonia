@@ -18,6 +18,8 @@ struct PaywallView: View {
     @Environment(UsageSharingModel.self) private var usageSharing: UsageSharingModel?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    private let reportablePartner: ReportablePartner?
+    private let privacySafetyService: (any PrivacySafetyServicing)?
     let onPurchaseConfirmed: () -> Void
     /// Checks a partner's code typed in the code sheet or pasted as a join link. If it
     /// works the root saves it and shows the join screen.
@@ -58,6 +60,7 @@ struct PaywallView: View {
     init(
         session: AuthSession?,
         audience: PaywallAudience,
+        reportablePartner: ReportablePartner? = nil,
         isCheckingAccess: Bool = false,
         arrival: PaywallArrivalCue = .none,
         loadFirstDrawing: @escaping @MainActor () async -> UIImage? = { nil },
@@ -85,6 +88,8 @@ struct PaywallView: View {
         self.arrival = arrival
         self.loadFirstDrawing = loadFirstDrawing
         self.audience = audience
+        self.reportablePartner = reportablePartner
+        self.privacySafetyService = privacySafetyService
         self.onPurchaseConfirmed = onPurchaseConfirmed
         self.joinCodeSubmission = joinCodeSubmission
         self.onSignOut = onSignOut
@@ -345,6 +350,9 @@ private extension PaywallView {
     var footerActions: some View {
         PaywallFooterActionsView(
             isBusy: actionInProgress,
+            reportablePartner: reportablePartner,
+            privacySafetyService: privacySafetyService,
+            onReported: onUnpaired,
             onManageSubscription: audience.offersManageSubscription ? { isManagingSubscription = true } : nil,
             onRequestUnpair: audience.isPaired ? { isConfirmingUnpair = true } : nil,
             onRequestPrivacy: audience.isPaired || usageToggle != nil ? { isShowingPrivacy = true } : nil,
@@ -365,6 +373,7 @@ private extension PaywallView {
 
     func purchase() {
         Task {
+            let offeredTrial = selectedPresentation.freeTrial != nil
             let didPurchase: Bool
             if let presentationOverride {
                 didPurchase = await presentationOverride.onPurchase()
@@ -373,6 +382,10 @@ private extension PaywallView {
             }
             if didPurchase {
                 startOpening(then: onPurchaseConfirmed)
+                if offeredTrial, presentationOverride == nil {
+                    let status = await PaywallTrialReminder.alertStatus()
+                    bannerCenter.showNews(.info(message: String(localized: status)))
+                }
             }
         }
     }

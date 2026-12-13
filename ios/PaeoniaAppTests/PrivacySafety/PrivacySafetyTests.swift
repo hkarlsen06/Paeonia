@@ -23,7 +23,7 @@ struct PrivacySafetyServiceTests {
     @Test func partnerAnswerReportEncodesTheAnswerAsItsSnapshotTarget() throws {
         let answerID = UUID()
         let request = SubmitReportAndLeaveRequest(
-            target: .dailyAnswer(answerID: answerID),
+            target: .dailyAnswer(answerID: answerID, sentAt: .now, hasMedia: true),
             reason: .harassment,
             note: nil,
             blockPartner: true,

@@ -247,7 +247,7 @@ struct WidgetPhotoView: View {
                 }
                 .buttonStyle(PaeoniaSecondaryButtonStyle())
                 Button(String(localized: .widgetPhotoReport)) {
-                    reportTarget = .mediaAsset(assetID: theirs.mediaAssetID)
+                    reportTarget = .mediaAsset(assetID: theirs.mediaAssetID, sentAt: theirs.sentAt)
                 }
                 .buttonStyle(PaeoniaQuietButtonStyle())
                 .disabled(partnerUserID == nil)

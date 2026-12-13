@@ -42221,38 +42221,92 @@
         }
       }
     },
-    "paywall.trial.reminder" : {
-      "comment" : "Paywall note shown when the selected plan has a free trial but no exact dates can be named, because the trial is counted in months or years or is 2 days or shorter. The server sends the reminder 2 days before the trial ends.",
+    "paywall.trial.alertsOff" : {
+      "comment" : "After starting a trial and in subscription details, including when iOS has not asked yet.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "We'll remind you 2 days before the trial ends."
+            "value" : "Alerts are off on this device. You may miss the trial reminder."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vi varsler deg 2 dager før prøveperioden slutter."
+            "value" : "Varsler er slått av på denne enheten. Du kan gå glipp av påminnelsen om prøveperioden."
+          }
+        }
+      }
+    },
+    "paywall.trial.alertsOn" : {
+      "comment" : "After starting a trial and in subscription details. Does not guarantee push delivery.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia alerts are enabled on this device."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Varsler fra Paeonia er slått på for denne enheten."
+          }
+        }
+      }
+    },
+    "paywall.trial.ends" : {
+      "comment" : "When the estimated reminder would already be due. %@ is the renewal date.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Free until %@. Trial reminders require notifications."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gratis til %@. Du må ha varsler på for å få en påminnelse."
+          }
+        }
+      }
+    },
+    "paywall.trial.reminder" : {
+      "comment" : "Paywall if the renewal date cannot be calculated. No reminder is guaranteed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trial reminders require notifications."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Du må ha varsler på for å få en påminnelse om prøveperioden."
           }
         }
       }
     },
     "paywall.trial.reminder.dated" : {
-      "comment" : "Paywall note shown when the selected plan has a free trial. %1$@ is the day the free trial ends and %2$@ is the day the reminder notification comes, both written as day and month, for example '7 November'.",
+      "comment" : "Paywall. %1$@ is the end of the free trial, %2$@ the expected reminder day if push is available.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Free until %1$@. Reminder on %2$@."
+            "value" : "Free until %1$@. For a reminder on %2$@, notifications must be on."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Gratis til %1$@. Varsel %2$@."
+            "value" : "Gratis til %1$@. Du må ha varsler på for å få en påminnelse %2$@."
           }
         }
       }
@@ -45569,6 +45623,24 @@
         }
       }
     },
+    "privacySafety.reportOrBlock" : {
+      "comment" : "Safety link on the paywall and after the relationship ends. Opens reporting with an optional block.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report and block options"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapportering og blokkering"
+          }
+        }
+      }
+    },
     "privacySafety.request.active" : {
       "comment" : "Disabled button label when the same privacy request is already active",
       "extractionState" : "manual",
@@ -47178,13 +47250,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your report will be sent, your relationship with %@ will end, and they will be blocked from pairing with you again. Shared content will no longer be available in the app. This can't be undone."
+            "value" : "You’ll both lose access to shared content and can’t pair again. %@ will see that the relationship ended, but won’t see the report, reason or block."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rapporten din blir sendt, forholdet med %@ avsluttes, og personen blokkeres fra å koble seg til deg igjen. Delt innhold vil ikke lenger være tilgjengelig i appen. Dette kan ikke angres."
+            "value" : "Dere mister tilgangen til det dere har delt, og kan ikke koble dere sammen igjen. %@ får vite at forholdet er avsluttet, men får ikke se rapporten, grunnen eller blokkeringen."
           }
         }
       }
@@ -47196,13 +47268,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your report will be sent and your relationship with %@ will end. Shared content will no longer be available in the app. This can't be undone."
+            "value" : "You’ll both lose access to shared content. %@ will see that the relationship ended, but won’t see your report or the reason."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Rapporten din blir sendt, og forholdet med %@ avsluttes. Delt innhold vil ikke lenger være tilgjengelig i appen. Dette kan ikke angres."
+            "value" : "Dere mister begge tilgangen til det dere har delt. %@ får vite at forholdet er avsluttet, men får ikke se rapporten eller grunnen."
           }
         }
       }
@@ -47280,19 +47352,19 @@
       }
     },
     "reportAndLeave.introduction" : {
-      "comment" : "Introductory report copy. The placeholder is the partner name.",
+      "comment" : "What the partner sees when someone reports them. %@ is the name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tell us what happened with %@. We never show your report to them."
+            "value" : "%@ will see that the relationship ended. They won’t see your report or the reason."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Fortell oss hva som skjedde med %@. Vi viser aldri rapporten din til personen."
+            "value" : "%@ får vite at forholdet er avsluttet, men får ikke se rapporten eller grunnen."
           }
         }
       }
@@ -47653,6 +47725,294 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rapporter og forlat forholdet"
+          }
+        }
+      }
+    },
+    "reportEvidence.attachments" : {
+      "comment" : "Scope of reported content with audio, photos or video.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia’s team may keep a copy of the text and available attachments to review your report."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia kan lagre en kopi av teksten og tilgjengelige vedlegg for å vurdere rapporten din."
+          }
+        }
+      }
+    },
+    "reportEvidence.conduct" : {
+      "comment" : "Report about conduct, with no selected messages.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia’s team reviews your report and may keep a copy of the profile name and photo. No chats are included."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia vurderer rapporten din og kan lagre en kopi av profilnavnet og profilbildet. Ingen samtaler følger med."
+          }
+        }
+      }
+    },
+    "reportEvidence.photo" : {
+      "comment" : "Scope of a reported widget photo.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia’s team may keep a copy of this photo to review your report."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia kan lagre en kopi av dette bildet for å vurdere rapporten din."
+          }
+        }
+      }
+    },
+    "reportEvidence.text" : {
+      "comment" : "Scope of reported content without media.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia’s team may keep a copy of any text to review your report."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia kan lagre en kopi av eventuell tekst for å vurdere rapporten din."
+          }
+        }
+      }
+    },
+    "reportFormer.confirm.blockMessage" : {
+      "comment" : "Optional block in a former partner report. %@ is the name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ won’t see your report or the reason. You won’t be able to pair with each other again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ får ikke se rapporten eller grunnen. Dere kan ikke koble dere sammen igjen."
+          }
+        }
+      }
+    },
+    "reportFormer.confirm.title" : {
+      "comment" : "Confirmation before reporting a former partner. %@ is the name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report %@?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapportere %@?"
+          }
+        }
+      }
+    },
+    "reportFormer.fallback" : {
+      "comment" : "In place of a former partner’s name in the report flow.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "your former partner"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "den tidligere partneren din"
+          }
+        }
+      }
+    },
+    "reportFormer.introduction" : {
+      "comment" : "In the former partner report. %@ is the name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ won’t see your report or the reason. You’ll stay unpaired."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ får ikke se rapporten eller grunnen. Dere blir ikke koblet sammen igjen."
+          }
+        }
+      }
+    },
+    "reportFormer.submit" : {
+      "comment" : "Submits a report after the relationship has ended.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send report"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send rapport"
+          }
+        }
+      }
+    },
+    "reportFormer.submitted" : {
+      "comment" : "Confirmation after reporting a former partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia will review your report within three working days."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia ser på rapporten din innen tre virkedager."
+          }
+        }
+      }
+    },
+    "reportFormer.title" : {
+      "comment" : "Report form title after the relationship has ended.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Report a former partner"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapporter en tidligere partner"
+          }
+        }
+      }
+    },
+    "reportTarget.answer" : {
+      "comment" : "Type of reported item. Followed by the date and time of the answer.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Answer"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Svar"
+          }
+        }
+      }
+    },
+    "reportTarget.conduct" : {
+      "comment" : "Report about the person, with no selected item.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partner’s behavior"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partnerens oppførsel"
+          }
+        }
+      }
+    },
+    "reportTarget.letter" : {
+      "comment" : "Type of reported item. Followed by the date and time it was written.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letter"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brev"
+          }
+        }
+      }
+    },
+    "reportTarget.message" : {
+      "comment" : "Type of reported item. Followed by the date and time it was sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chat message"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chatmelding"
+          }
+        }
+      }
+    },
+    "reportTarget.photo" : {
+      "comment" : "Type of reported item. Followed by the date and time it was sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widget photo"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Widgetbilde"
           }
         }
       }
