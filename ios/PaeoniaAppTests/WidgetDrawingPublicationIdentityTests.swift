@@ -312,18 +312,12 @@ private struct PublicationEnvironment {
 
     init() throws {
         defaults = try #require(UserDefaults(suiteName: "WidgetPublication-\(UUID().uuidString)"))
-        service = WidgetCanvasService(
-            appGroupContainerURL: files.containerURL, canonicalDrawingURL: files.canonicalURL,
-            reloader: files.reloader, sharedDefaults: defaults
-        )
+        service = files.makeService(sharedDefaults: defaults)
         pending = WidgetPendingUploadStore(defaults: defaults, retryDelay: 0)
     }
 
     func makeService() -> WidgetCanvasService {
-        WidgetCanvasService(
-            appGroupContainerURL: files.containerURL, canonicalDrawingURL: files.canonicalURL,
-            reloader: files.reloader, sharedDefaults: defaults
-        )
+        files.makeService(sharedDefaults: defaults)
     }
 
     func uploader(gateway: WidgetCanvasGatewaySpy) -> WidgetCanvasUploadService {

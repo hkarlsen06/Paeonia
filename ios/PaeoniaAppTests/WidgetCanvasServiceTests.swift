@@ -7,7 +7,7 @@ import UIKit
 struct WidgetCanvasServiceTests {
     @Test func saveWritesCanonicalDrawingPreviewsAndPayload() async throws {
         let environment = WidgetCanvasTestEnvironment()
-        let service = environment.makeService()
+        let service = environment.makeService(rasterizer: WidgetDrawingRasterizer())
         let drawing = makeNonEmptyDrawing()
 
         try await service.saveDrawing(
@@ -246,13 +246,15 @@ struct WidgetCanvasTestEnvironment {
     }
 
     func makeService(
-        rasterizer: any WidgetDrawingRasterizing = WidgetDrawingRasterizer()
+        rasterizer: any WidgetDrawingRasterizing = StubWidgetRasterizer(),
+        sharedDefaults: UserDefaults? = UserDefaults(suiteName: PaeoniaAppGroup.identifier)
     ) -> WidgetCanvasService {
         WidgetCanvasService(
             appGroupContainerURL: containerURL,
             canonicalDrawingURL: canonicalURL,
             rasterizer: rasterizer,
-            reloader: reloader
+            reloader: reloader,
+            sharedDefaults: sharedDefaults
         )
     }
 
@@ -281,6 +283,22 @@ struct WidgetCanvasTestEnvironment {
 
     func loadedDrawingIsNil(_ service: WidgetCanvasService) async -> Bool {
         await service.loadSavedDrawing() == nil
+    }
+}
+
+/// Avoids PencilKit's Metal renderer in tests that only exercise persistence,
+/// metadata, or live-feed logic; parallel `PKDrawing.image` calls can drop the
+/// `SimMetalHost` XPC connection on headless CI simulators.
+nonisolated struct StubWidgetRasterizer: WidgetDrawingRasterizing {
+    func renderPNG(
+        fromDrawingData drawingData: Data,
+        canvasSide: CGFloat,
+        pixelWidth: CGFloat
+    ) -> Data? {
+        guard canvasSide > 0, pixelWidth > 0, (try? PKDrawing(data: drawingData)) != nil else {
+            return nil
+        }
+        return Data([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
     }
 }
 
