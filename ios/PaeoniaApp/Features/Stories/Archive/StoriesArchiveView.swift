@@ -11,9 +11,15 @@ struct StoriesArchiveView: View {
     @Environment(\.threadChatContext) private var chatContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(ReactionStore.self) private var reactionStore: ReactionStore?
 
-    private static let tileHeight: CGFloat = 180
-    private let columns = [GridItem(.adaptive(minimum: 104), spacing: PaeoniaSpacing.space8)]
+    private static let tileHeight: CGFloat = 216
+    private var columns: [GridItem] {
+        // The top corners hold up to two reactions and the mark for replies.
+        if dynamicTypeSize.isAccessibilitySize { return [GridItem(.flexible())] }
+        return [GridItem(.adaptive(minimum: 148), spacing: PaeoniaSpacing.space12)]
+    }
 
     var body: some View {
         content
@@ -34,25 +40,22 @@ struct StoriesArchiveView: View {
     @ViewBuilder
     private var content: some View {
         if viewModel.stories.isEmpty {
-            PaeoniaEmptyStateView(
-                title: .storiesArchiveEmptyTitle,
-                message: .storiesArchiveEmptyMessage(people.partnerName),
-                systemImage: "circle.dashed"
-            )
-            .contentMargins(for: .container, edges: .horizontal)
+            ScrollView {
+                PaeoniaEmptyStateView(
+                    title: .storiesArchiveEmptyTitle,
+                    message: .storiesArchiveEmptyMessage(people.partnerName),
+                    systemImage: "circle.dashed"
+                )
+                .contentMargins(for: .container, edges: .horizontal)
+            }
+            .defaultScrollAnchor(.center, for: .alignment)
+            .scrollBounceBehavior(.basedOnSize)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
-                LazyVGrid(columns: columns, spacing: PaeoniaSpacing.space8) {
+                LazyVGrid(columns: columns, alignment: .leading, spacing: PaeoniaSpacing.space20) {
                     ForEach(Array(viewModel.stories.enumerated()), id: \.element.id) { position, story in
-                        StoryArchiveTileButton { frame in
-                            open(at: position, from: frame)
-                        } label: {
-                            tile(story)
-                        }
-                        .contextMenu {
-                            shareButton(for: story)
-                        }
+                        tile(story, at: position)
                     }
                 }
                 .contentMargins(for: .container, edges: .horizontal)
@@ -94,34 +97,38 @@ struct StoriesArchiveView: View {
         }
     }
 
-    private func tile(_ story: Story) -> some View {
-        MemoryMediaImageView(
-            media: story.media,
-            height: Self.tileHeight,
-            cornerRadius: PaeoniaRadius.radius12,
-            allowsViewing: false
-        )
-        // A video's badge takes the bottom corner, so who and when move to the top.
-        .overlay(alignment: story.isVideo ? .topLeading : .bottomLeading) {
-            HStack(spacing: PaeoniaSpacing.space4) {
+    private func tile(_ story: Story, at position: Int) -> some View {
+        StoryArchiveTileButton { frame in
+            open(at: position, from: frame)
+        } media: {
+            MemoryMediaImageView(
+                media: story.media,
+                height: Self.tileHeight,
+                cornerRadius: PaeoniaRadius.radius12,
+                allowsViewing: false
+            )
+            .overlay(alignment: .topLeading) {
+                StoredReactionBadge(target: .story(story.id), style: .photo)
+                    .padding(PaeoniaSpacing.space8)
+            }
+            .overlay(alignment: .topTrailing) { repliesMark(for: story) }
+        } caption: {
+            HStack(spacing: PaeoniaSpacing.space8) {
                 PaeoniaProfilePhotoAvatar(
                     mediaAssetID: people.photoAssetID(of: story),
                     name: people.name(of: story),
                     tint: people.tint(of: story),
-                    size: 20
+                    size: 24
                 )
                 Text(story.createdAt, format: .dateTime.day().month(.abbreviated))
                     .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 2)
+                    .monospacedDigit()
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(PaeoniaSpacing.space8)
+            .padding(.horizontal, PaeoniaSpacing.space4)
         }
-        .overlay(alignment: .bottomTrailing) {
-            StoredReactionBadge(target: .story(story.id))
-                .padding(PaeoniaSpacing.space4)
-        }
-        .overlay(alignment: .topTrailing) { repliesMark(for: story) }
+        .contextMenu { shareButton(for: story) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             Text(.storiesArchiveTileAccessibility(
@@ -135,15 +142,22 @@ struct StoriesArchiveView: View {
 }
 
 extension StoriesArchiveView {
-    /// "Video, 12 seconds" for a video, and whether the story has replies.
+    /// The contents of the photo and any marks on it are spoken as a single button.
     fileprivate func tileValue(for story: Story) -> Text {
-        let parts = [
-            story.isVideo ? VideoBadge.accessibilityLabel(durationMs: story.durationMs) : nil,
-            chatContext.summaries?.summary(for: .story(story.id)) != nil
-                ? String(localized: .storiesArchiveTileReplies)
-                : nil,
-        ]
-        return Text(verbatim: parts.compactMap(\.self).joined(separator: ", "))
+        var parts = [String]()
+        if story.isVideo { parts.append(VideoBadge.accessibilityLabel(durationMs: story.durationMs)) }
+        if let description = story.accessibilityText?.trimmedNonEmpty { parts.append(description) }
+        if let summaries = chatContext.summaries, summaries.summary(for: .story(story.id)) != nil {
+            let unread = summaries.isUnread(.story(story.id))
+            parts.append(String(localized: unread ? .storiesViewerRepliesUnread : .storiesArchiveTileReplies))
+        }
+        if let reactionStore {
+            let reactions = reactionStore.reactions(on: .story(story.id))
+            if !reactions.isEmpty {
+                parts.append(ReactionBadge.spokenDescription(of: reactions, participants: reactionStore.participants))
+            }
+        }
+        return Text(verbatim: parts.joined(separator: ", "))
     }
 
     /// A story with replies says so, with a dot when the partner wrote one not read yet.
@@ -158,8 +172,8 @@ extension StoriesArchiveView {
         Image(systemName: "bubble.left.fill")
             .font(.caption.weight(.semibold))
             .foregroundStyle(.white)
-            .padding(PaeoniaSpacing.space8)
-            .background(.black.opacity(0.45), in: Circle())
+            .frame(minWidth: 32, minHeight: 32)
+            .background(.black.opacity(0.6), in: Circle())
             .overlay(alignment: .topTrailing) {
                 if isUnread {
                     Circle()
@@ -167,15 +181,16 @@ extension StoriesArchiveView {
                         .frame(width: 10, height: 10)
                 }
             }
-            .padding(PaeoniaSpacing.space4)
+            .padding(PaeoniaSpacing.space8)
             .accessibilityHidden(true)
     }
 }
 
 /// A tile that knows where it is on screen, so the story it opens can grow out of it.
-private struct StoryArchiveTileButton<Label: View>: View {
+private struct StoryArchiveTileButton<Media: View, Caption: View>: View {
     let action: (CGRect) -> Void
-    @ViewBuilder let label: Label
+    @ViewBuilder let media: Media
+    @ViewBuilder let caption: Caption
 
     /// Not observed, since only a tap reads it. A `@State` rect would redraw every tile on every
     /// scroll frame.
@@ -189,9 +204,13 @@ private struct StoryArchiveTileButton<Label: View>: View {
         Button {
             action(frame.rect)
         } label: {
-            label.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame.rect = $0 }
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+                media.onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame.rect = $0 }
+                caption
+            }
+            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableCard)
     }
 }
 
@@ -200,19 +219,28 @@ struct MemoriesStoriesRow: View {
     let stories: [Story]
     let action: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private static let thumbnailSize: CGFloat = 40
 
     var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space8))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
         Button(action: action) {
             HStack(spacing: PaeoniaSpacing.space12) {
-                thumbnails
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-                    Text(.storiesArchiveTitle)
-                        .font(PaeoniaTypography.bodyEmphasis)
-                        .foregroundStyle(.paeoniaTextPrimary)
-                    Text(.storiesArchiveRowCount(stories.count))
-                        .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextSecondary)
+                layout {
+                    thumbnails
+                    VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+                        Text(.storiesArchiveTitle)
+                            .font(PaeoniaTypography.bodyEmphasis)
+                            .foregroundStyle(.paeoniaTextPrimary)
+                        Text(.storiesArchiveRowCount(stories.count))
+                            .font(PaeoniaTypography.caption)
+                            .foregroundStyle(.paeoniaTextSecondary)
+                            .paeoniaRollingNumber(Double(stories.count))
+                    }
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
@@ -246,6 +274,7 @@ struct MemoriesStoriesRow: View {
                 .overlay(Circle().strokeBorder(.paeoniaBackgroundPrimary, lineWidth: 2))
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
         .accessibilityHidden(true)
     }
 }

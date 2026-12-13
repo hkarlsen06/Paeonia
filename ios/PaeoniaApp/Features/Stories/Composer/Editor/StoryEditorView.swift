@@ -84,7 +84,7 @@ struct StoryEditorView: View {
                 .animation(reduceMotion ? nil : PaeoniaMotion.stateChange) { $0.opacity(wordsStart == nil ? 1 : 0) }
             if movingID != nil {
                 bin
-                    .transition(.opacity.combined(with: .scale(scale: 0.6)))
+                    .transition(reduceMotion ? .opacity : .paeoniaPop)
             }
         }
         .background(Color.black.ignoresSafeArea())
@@ -99,8 +99,12 @@ struct StoryEditorView: View {
             Text(.storiesComposerDiscardMessage(partnerName))
         }
         .onAppear { editor.didAppear() }
-        .sensoryFeedback(.impact(weight: .medium), trigger: isPastDismissal) { _, isPast in isPast }
-        .sensoryFeedback(.impact(weight: .light), trigger: isOverBin) { _, isOver in isOver }
+        .onChange(of: isPastDismissal) { _, isPast in
+            if isPast { PaeoniaHaptics.crossedActionThreshold() }
+        }
+        .onChange(of: isOverBin) { _, isOver in
+            if isOver { PaeoniaHaptics.selection() }
+        }
         // A stroke, a crop handle or the color row may start at the left edge, a story that
         // renders can't be thrown away, and a gesture on the canvas finishes first.
         .preference(key: StoryComposerAllowsEdgeSwipeKey.self, value: isAtRest)
@@ -155,7 +159,7 @@ struct StoryEditorView: View {
         }
         .onGeometryChange(for: CGSize.self) { $0.size } action: { editor.screenDidChange($0) }
         .overlay { dismissFeedback }
-        .scaleEffect(1 - progress * 0.2)
+        .scaleEffect(reduceMotion ? 1 : 1 - progress * 0.2)
         .offset(y: dismissal)
     }
 
@@ -166,11 +170,11 @@ struct StoryEditorView: View {
         return ZStack {
             Color.black.opacity(0.35 * pull)
             Image(systemName: "xmark")
-                .font(.title2.weight(.semibold))
+                .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: 64, height: 64)
-                .glassEffect(.regular, in: Circle())
-                .scaleEffect(isPastDismissal ? 1.15 : 0.7 + 0.2 * pull)
+                .paeoniaGlassEffect(.regular, in: Circle())
+                .scaleEffect(reduceMotion ? 1 : (isPastDismissal ? 1.15 : 0.7 + 0.2 * pull))
                 .opacity(pull)
                 .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isPastDismissal)
         }
@@ -223,7 +227,7 @@ struct StoryEditorView: View {
                 let isBinned = isOverBin && movingID == item.id
                 StoryTextLabel(item: item, frameWidth: editor.edits.frameSize.width, inset: PaeoniaSpacing.space12)
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { wordFrames[item.id] = $0 }
-                    .scaleEffect(isBinned ? 0.5 : 1)
+                    .scaleEffect(isBinned && !reduceMotion ? 0.5 : 1)
                     .opacity(isBinned ? 0.6 : 1)
                     .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isBinned)
                     .matchedGeometryEffect(id: item.id, in: textSpace, properties: .position)
@@ -459,11 +463,11 @@ extension StoryEditorView {
     /// Where moving words go to be removed. It grows while they are over it.
     private var bin: some View {
         Image(systemName: "trash")
-            .font(.title3.weight(.semibold))
+            .font(.system(size: 20, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: 56, height: 56)
             .glassEffect(.regular.tint(isOverBin ? Color.paeoniaDestructive.paeoniaShade(.strong) : nil), in: Circle())
-            .scaleEffect(isOverBin ? 1.2 : 1)
+            .scaleEffect(isOverBin && !reduceMotion ? 1.2 : 1)
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isOverBin)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { binFrame = $0 }
             .frame(maxHeight: .infinity, alignment: .bottom)

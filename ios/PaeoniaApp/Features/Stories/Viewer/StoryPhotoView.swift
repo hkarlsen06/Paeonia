@@ -11,6 +11,12 @@ struct StoryPhotoView: View {
 
     @State private var load = ImageLoad<UUID>.loading
     @State private var frameSize = CGSize.zero
+    @State private var retry = 0
+
+    private struct Request: Equatable {
+        let assetID: UUID
+        let retry: Int
+    }
 
     /// The longest side a story photo is decoded at for the screen.
     static let maxPixelSize = 2_048
@@ -38,23 +44,9 @@ struct StoryPhotoView: View {
                     .accessibilityHidden(true)
                     .onAppear(perform: onLoaded)
             } else if load.hasFailed(for: mediaAssetID) {
-                Button {
-                    Task { await loadPhoto() }
-                } label: {
-                    VStack(spacing: PaeoniaSpacing.space8) {
-                        Image(systemName: "photo")
-                            .font(.largeTitle)
-                            .accessibilityHidden(true)
-                        Text(.storiesViewerPhotoFailed)
-                            .font(PaeoniaTypography.caption)
-                    }
-                    .foregroundStyle(.white.opacity(0.7))
-                }
-                .buttonStyle(.plain)
+                StoryMediaRetry(message: .storiesViewerPhotoFailed) { retry += 1 }
             } else {
-                ProgressView()
-                    .tint(.white)
-                    .allowsHitTesting(false)
+                PaeoniaLoadingState { ProgressView().tint(.white) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -72,7 +64,7 @@ struct StoryPhotoView: View {
                     .accessibilityHidden(true)
             }
         }
-        .task(id: mediaAssetID) { await loadPhoto() }
+        .task(id: Request(assetID: mediaAssetID, retry: retry)) { await loadPhoto() }
     }
 
     private func loadPhoto() async {

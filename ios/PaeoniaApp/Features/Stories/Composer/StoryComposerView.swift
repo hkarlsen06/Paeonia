@@ -27,6 +27,7 @@ struct StoryComposerView: View {
     @State private var swipeOffset: CGFloat = 0
     /// False until it has slid in.
     @State private var isEntered = false
+    @State private var isClosing = false
     @State private var width: CGFloat = 0
     @State private var allowsEdgeSwipe = true
     @State private var wordAreas: [CGRect] = []
@@ -57,13 +58,17 @@ struct StoryComposerView: View {
         .paeoniaBanner(bannerCenter)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .offset(x: swipeOffset)
+        .allowsHitTesting(isEntered && !isClosing)
+        .accessibilityHidden(true, isEnabled: !isEntered || isClosing)
         // Off the right edge until it enters, measured as it draws so the first frame is right.
-        .visualEffect { [isEntered] content, proxy in
-            content.offset(x: isEntered ? 0 : proxy.size.width)
+        .visualEffect { [isEntered, reduceMotion] content, proxy in
+            content.offset(x: isEntered || reduceMotion ? 0 : proxy.size.width)
+                .opacity(!isEntered && reduceMotion ? 0 : 1)
         }
         // After the cover's own appearance, so the two never move together.
         .background(AfterAppearance {
-            withAnimation(reduceMotion ? nil : Self.slide) { isEntered = true }
+            guard !isClosing else { return }
+            withAnimation(reduceMotion ? PaeoniaMotion.buttonPress : Self.slide) { isEntered = true }
         })
         .gesture(swipe(startsAnywhere: false))
         .onPreferenceChange(StoryComposerAllowsEdgeSwipeKey.self) { allowsEdgeSwipe = $0 }
@@ -80,6 +85,7 @@ struct StoryComposerView: View {
         .task {
             model.onMessage = { bannerCenter.show($0) }
             await model.open()
+            guard !Task.isCancelled, !isClosing else { return }
             if let draft = destination.takeComposerDraft() {
                 model.restore(draft.media)
                 model.restoredCaption = draft.caption
@@ -95,28 +101,30 @@ struct StoryComposerView: View {
     private func swipe(startsAnywhere: Bool) -> StoryComposerSwipe {
         StoryComposerSwipe(
             startsAnywhere: startsAnywhere,
-            isEnabled: allowsEdgeSwipe && !destination.isPosting,
+            isEnabled: allowsEdgeSwipe && !destination.isPosting && !isClosing,
             wordAreas: wordAreas,
-            onChange: { swipeOffset = $0 },
+            onChange: { if !isClosing { swipeOffset = $0 } },
             onEnd: swipeEnded
         )
     }
 
     /// A photo, a video, a recording or a running post can't be thrown away by accident.
     private func requestClose() {
-        guard !destination.isPosting else { return }
+        guard !destination.isPosting, !isClosing else { return }
         if model.holdsMedia { isConfirmingDiscard = true } else { close() }
     }
 
     private static let slide = PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionSlow)
 
     /// Slides off to the right, the way the edge swipe takes it, and only then closes the cover.
-    private func close() {
+    private func close(afterSwipe: Bool = false) {
+        guard !isClosing else { return }
+        isClosing = true
         guard !reduceMotion, width > 0 else {
             withoutCoverSlide { dismiss() }
             return
         }
-        withAnimation(Self.slide, completionCriteria: .removed) {
+        withAnimation(afterSwipe ? PaeoniaMotion.dragRelease : Self.slide, completionCriteria: .removed) {
             swipeOffset = width
         } completion: {
             withoutCoverSlide { dismiss() }
@@ -126,22 +134,14 @@ struct StoryComposerView: View {
     /// Closes past a third of the screen or on a fast fling, sliding the rest of the way.
     /// Otherwise, or when the composer holds a photo or video, it springs back.
     private func swipeEnded(translation: CGFloat, velocity: CGFloat) {
+        guard !isClosing else { return }
         let closes = translation > 0 && (translation > width / 3 || velocity > Self.closingSpeed)
         guard closes, !model.holdsMedia, !destination.isPosting else {
             withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { swipeOffset = 0 }
             if closes { requestClose() }
             return
         }
-        guard !reduceMotion else {
-            withoutCoverSlide { dismiss() }
-            return
-        }
-        // A spring is logically done while it still shows, so the cover waits until it is gone.
-        withAnimation(PaeoniaMotion.dragRelease, completionCriteria: .removed) {
-            swipeOffset = width
-        } completion: {
-            withoutCoverSlide { dismiss() }
-        }
+        close(afterSwipe: true)
     }
 }
 

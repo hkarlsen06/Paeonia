@@ -16,7 +16,7 @@ extension StoryViewer {
         StoryReplyBar(
             partnerName: people.partnerName,
             hasUnreadReply: hasUnreadReply(for: story),
-            isEnabled: replies.chat != nil,
+            isEnabled: replies.chat?.subject == .story(story.id),
             action: { openReplies(writing: true) }
         )
     }
@@ -33,8 +33,10 @@ extension StoryViewer {
     /// Opens the chat of the story on screen. The first story of a push about a reply opens
     /// its replies too.
     func loadReplies(for story: Story) async {
+        guard !isClosing, self.story?.id == story.id else { return }
         await replies.load(for: story, header: .story(story, people: people), context: chatContext)
-        if content.showsReplies, !didOpenRequestedReplies, replies.chat != nil {
+        if !Task.isCancelled, content.showsReplies, !didOpenRequestedReplies, !isClosing,
+           self.story?.id == story.id, replies.chat?.subject == .story(story.id) {
             didOpenRequestedReplies = true
             repliesOpenedWithStory = true
             isShowingReplies = true
@@ -43,7 +45,7 @@ extension StoryViewer {
 
     /// Opens the chat of the story on screen. `writing` puts the cursor in its composer as it opens.
     func openReplies(writing: Bool = false) {
-        guard replies.chat != nil, !isShowingReplies else { return }
+        guard let story, replies.chat?.subject == .story(story.id), !isShowingReplies, !isClosing else { return }
         focusesComposerOnOpen = writing
         repliesOpenedWithStory = false
         isShowingReplies = true
@@ -53,7 +55,10 @@ extension StoryViewer {
     private func focusComposerIfAsked(_ chat: ThreadChatViewModel) {
         guard focusesComposerOnOpen else { return }
         focusesComposerOnOpen = false
-        DispatchQueue.main.async { chat.composerFocusRequest += 1 }
+        DispatchQueue.main.async {
+            guard isShowingReplies, !isClosing, replies.chat === chat else { return }
+            chat.composerFocusRequest += 1
+        }
     }
 
     /// The close button, a swipe right and VoiceOver's escape go back to where the person was
@@ -92,7 +97,7 @@ extension StoryViewer {
     }
 
     private var slide: Animation? {
-        reduceMotion ? nil : .spring(duration: PaeoniaMotion.motionDefault, bounce: 0)
+        reduceMotion ? nil : PaeoniaMotion.panelSlide
     }
 
     /// The panel at the bottom of the whole screen, where it keeps its place when the
@@ -136,7 +141,7 @@ extension StoryViewer {
         storyShrink = panelShrink
         panelChat = chat
         DispatchQueue.main.async {
-            guard isShowingReplies, isPanel else { return }
+            guard isShowingReplies, isPanel, !isClosing, panelChat === chat else { return }
             withAnimation(slide) { isPanelRaised = true }
             AccessibilityNotification.ScreenChanged().post()
         }
@@ -153,7 +158,7 @@ extension StoryViewer {
         withAnimation(slide, completionCriteria: .removed) {
             isPanelRaised = false
         } completion: {
-            guard !isPanelRaised else { return }
+            guard !isPanelRaised, !(isShowingReplies && isPanel) else { return }
             panelChat = nil
             AccessibilityNotification.ScreenChanged().post()
         }

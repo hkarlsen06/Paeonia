@@ -19,13 +19,17 @@ final class StoryReplies {
     /// A story still sending gets no chat, because a reply would name a story the server does
     /// not have.
     func load(for story: Story, header: ThreadChatHeader, context: ThreadChatContext) async {
-        guard story.id != storyID else { return }
+        guard context.isAvailable, !story.isSending else {
+            storyID = nil
+            chat = nil
+            return
+        }
+        guard story.id != storyID || chat == nil else { return }
         storyID = story.id
         chat = nil
-        guard context.isAvailable, !story.isSending else { return }
         let session = privacySession
         let loaded = await context.makeViewModel(subject: .story(story.id), header: header)
-        guard storyID == story.id, privacySession == session else { return }
+        guard !Task.isCancelled, storyID == story.id, privacySession == session else { return }
         chat = loaded
     }
 }

@@ -1,5 +1,33 @@
 import SwiftUI
 
+/// One retry target in the middle of a failed photo or video. The story's tap zones
+/// remain available around it to move on.
+struct StoryMediaRetry: View {
+    let message: LocalizedStringResource
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: PaeoniaSpacing.space8) {
+                Image(systemName: "arrow.clockwise")
+                    .font(.title2.weight(.semibold))
+                    .accessibilityHidden(true)
+                Text(message)
+                    .font(PaeoniaTypography.bodyEmphasis)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(.white)
+            .padding(PaeoniaSpacing.space16)
+            .background(.black.opacity(0.62), in: .rect(cornerRadius: PaeoniaRadius.radius16))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.paeoniaPressableCard)
+        .padding(.horizontal, PaeoniaSpacing.space24)
+        .paeoniaReadableWidth()
+    }
+}
+
 /// A round glass button on the story viewer.
 struct StoryViewerIconButton: View {
     let systemImage: String
@@ -9,7 +37,7 @@ struct StoryViewerIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.body.weight(.semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.white)
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle(face: 40))
@@ -106,6 +134,7 @@ struct StoryViewerHeader: View {
     let mode: StoryViewerContent.Mode
     let onShare: () -> Void
     let onClose: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
@@ -117,18 +146,9 @@ struct StoryViewerHeader: View {
             )
             .overlay(Circle().strokeBorder(.white.opacity(0.9), lineWidth: 1.5))
             .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(people.name(of: story))
-                    .font(PaeoniaTypography.bodyEmphasis)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(subtitle)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.white.opacity(0.85))
-                    .fixedSize(horizontal: false, vertical: true)
+            if !dynamicTypeSize.isAccessibilitySize {
+                StoryViewerByline(story: story, people: people, mode: mode)
             }
-            .foregroundStyle(.white)
-            .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 3, y: 1)
-            .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
             shareButton
             StoryViewerIconButton(systemImage: "xmark", label: .commonClose, action: onClose)
@@ -147,6 +167,27 @@ struct StoryViewerHeader: View {
         )
         .accessibilityIdentifier("story.share")
     }
+}
+
+struct StoryViewerByline: View {
+    let story: Story
+    let people: StoryPeople
+    let mode: StoryViewerContent.Mode
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+            Text(people.name(of: story))
+                .font(PaeoniaTypography.bodyEmphasis)
+            Text(subtitle)
+                .font(PaeoniaTypography.caption)
+                .monospacedDigit()
+                .foregroundStyle(.white.opacity(0.94))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .foregroundStyle(.white)
+        .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 3, y: 1)
+        .accessibilityElement(children: .combine)
+    }
 
     /// On Home: when it was shared and how long it stays. In the archive: the date.
     private var subtitle: String {
@@ -162,18 +203,92 @@ struct StoryViewerHeader: View {
     }
 }
 
-/// Darkens the top or bottom of the story, so the white bars and text on it read on any photo.
-struct StoryScrim: View {
+/// The gradient starts beyond the last line of the controls, even as they grow or wrap.
+private struct StoryScrim: View {
     let edge: VerticalEdge
+    private static let fadeLength: CGFloat = 80
 
     var body: some View {
-        LinearGradient(
-            colors: [.black.opacity(0.55), .black.opacity(0)],
-            startPoint: edge == .top ? .top : .bottom,
-            endPoint: edge == .top ? .bottom : .top
-        )
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        let shade = Color.black.opacity(0.62)
+        shade
+            .overlay(alignment: edge == .top ? .bottom : .top) {
+                LinearGradient(
+                    colors: [shade, .black.opacity(0)],
+                    startPoint: edge == .top ? .top : .bottom,
+                    endPoint: edge == .top ? .bottom : .top
+                )
+                .frame(height: Self.fadeLength)
+                .offset(y: edge == .top ? Self.fadeLength : -Self.fadeLength)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The photo can run under the sensor housing in landscape. Its controls stay inside the safe area.
+struct StoryChromeLayout<Header: View, Reactions: View>: View {
+    let insets: EdgeInsets
+    @ViewBuilder let header: Header
+    @ViewBuilder let reactions: Reactions
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: PaeoniaSpacing.space12) { header }
+                .padding(.top, insets.top)
+                .storyScrim(edge: .top, insets: insets)
+            Spacer(minLength: 0)
+            VStack(spacing: 0) { reactions }
+                .padding(.bottom, insets.bottom + PaeoniaSpacing.space12)
+                .storyScrim(edge: .bottom, insets: insets)
+        }
+    }
+}
+
+private extension View {
+    func storyScrim(edge: VerticalEdge, insets: EdgeInsets) -> some View {
+        frame(maxWidth: .infinity)
+            .padding(.leading, insets.leading + PaeoniaSpacing.space12)
+            .padding(.trailing, insets.trailing + PaeoniaSpacing.space12)
+            .background(StoryScrim(edge: edge))
+    }
+}
+
+/// On your own story, whether the partner has opened it, with actions for that story.
+struct StoryViewerOwnFooter<Actions: View>: View {
+    let story: Story
+    let partnerName: String
+    let statusHeight: CGFloat
+    @ViewBuilder let actions: Actions
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space8))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
+        let status = self.status
+        layout {
+            PaeoniaFittingScroll(maxHeight: statusHeight) {
+                Label {
+                    Text(status.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: status.symbol)
+                        .accessibilityHidden(true)
+                }
+                .font(dynamicTypeSize.isAccessibilitySize ? PaeoniaTypography.caption : PaeoniaTypography.body)
+                .foregroundStyle(.white)
+                .padding(.leading, PaeoniaSpacing.space4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            HStack(spacing: PaeoniaSpacing.space8) { actions }
+                .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil, alignment: .trailing)
+        }
+    }
+
+    private var status: (text: LocalizedStringResource, symbol: String) {
+        if story.isSending { return (.dailyChatStatusSending, "arrow.up.circle") }
+        if story.seenAt == nil { return (.storiesViewerNotSeen(partnerName), "eye.slash") }
+        return (.storiesViewerSeen(partnerName), "eye")
     }
 }
 

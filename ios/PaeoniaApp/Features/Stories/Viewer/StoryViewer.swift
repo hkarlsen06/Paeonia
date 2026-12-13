@@ -1,25 +1,5 @@
 import SwiftUI
 
-/// What a story viewer shows: one person's stories from Home, or the archive in Memories.
-struct StoryViewerContent: Identifiable {
-    enum Mode {
-        /// Stories still on Home. They play on their own and say how long they have left.
-        case home
-        /// Every story, from Memories. They move only on a tap and show their date.
-        case archive
-    }
-
-    let id = UUID()
-    let stories: [Story]
-    let startIndex: Int
-    let mode: Mode
-    /// Opens the replies to the first story at once, for a push about a reply.
-    var showsReplies = false
-    /// What the person tapped to open the stories. The viewer grows out of it and closes back
-    /// into it. Nil, as for a push or under Reduce Motion, keeps the cover's own transition.
-    var source: StoryViewerSource?
-}
-
 /// Full-screen stories. A tap on the right goes forward, a tap on the left goes back,
 /// a swipe up opens the story's chat, and a swipe down closes. Opening the partner's story
 /// marks it seen. On your own story you can see whether your partner opened it, add
@@ -57,10 +37,10 @@ struct StoryViewer: View {
     @State var openedScreen: CGSize?
     /// Resets to false when the touch ends or the system cancels it, so a cancelled
     /// drag still unpauses the story and springs back.
-    @GestureState private var isTouching = false
+    @GestureState var isTouching = false
     /// When the finger came down on the story, while it is down.
-    @State private var touchStart: Date?
-    @State private var isHolding = false
+    @State var touchStart: Date?
+    @State var isHolding = false
     @State private var isConfirmingDelete = false
     @State private var isDeleting = false
     @State private var isReadingDescription = false
@@ -94,6 +74,7 @@ struct StoryViewer: View {
     @Environment(\.accessibilityEnabled) private var assistiveTechnologyEnabled
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) var voiceOverEnabled
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @Environment(\.verticalSizeClass) var verticalSizeClass
     @Environment(\.scenePhase) private var scenePhase
@@ -122,8 +103,14 @@ struct StoryViewer: View {
         _index = State(initialValue: min(max(content.startIndex, 0), max(content.stories.count - 1, 0)))
     }
 
-    private var story: Story? {
+    var story: Story? {
         stories.indices.contains(index) ? stories[index] : nil
+    }
+
+    /// Upload completion keeps the story ID. Only its conversation needs to start again.
+    private var replyTarget: UUID? {
+        guard let story, !story.isSending, chatContext.isAvailable else { return nil }
+        return story.id
     }
 
     /// The current story's photo or video is on screen. A video that failed, or is
@@ -140,20 +127,16 @@ struct StoryViewer: View {
             || isReadingDescription || isGrowing || isClosing
     }
 
-    /// A touch held at least this long is a hold, not a tap, so letting go doesn't move on.
-    private static let holdDuration: TimeInterval = 0.25
-    /// A touch that moved less than this is still a tap or a hold, not a drag.
-    private static let touchSlop: CGFloat = 10
-    /// Dragging the story down this far closes it.
-    private static let closeDistance: CGFloat = 120
-    /// Swiping up this far opens the story's chat, as it does on a game.
-    private static let chatDistance: CGFloat = 40
     private static let backdropFadeDistance: CGFloat = 360
 
     /// The photo on screen, once it shows. Nil for a video.
     private var shownPhoto: UUID? {
         guard let story, !story.isVideo, shownPhotoID == story.id else { return nil }
         return story.mediaAssetID
+    }
+
+    private var dragScale: CGFloat {
+        reduceMotion ? 1 : 1 - min(dragOffset, Self.backdropFadeDistance) / 3_000
     }
 
     private var backdropOpacity: Double {
@@ -174,12 +157,17 @@ struct StoryViewer: View {
                 .ignoresSafeArea()
             if let story {
                 page(for: story)
-                    .scaleEffect(1 - min(dragOffset, Self.backdropFadeDistance) / 3_000, anchor: .top)
+                    .scaleEffect(dragScale, anchor: .top)
                     .offset(y: dragOffset)
                     .allowsHitTesting(panelChat == nil && isOpen && !isClosing)
                     .accessibilityHidden(panelChat != nil)
             }
             repliesPanel
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
+        .accessibilityAction(.escape) {
+            if isShowingReplies { closeReplies() } else { close() }
         }
         .overlay {
             Color.clear
@@ -201,6 +189,9 @@ struct StoryViewer: View {
             safeFrame = measuredFrame
             if isPanelRaised { storyShrink = panelShrink }
             growFromSource()
+        }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced { settleFlight() }
         }
         // The keyboard opens inside the chat panel. It would otherwise lift the panel.
         .ignoresSafeArea(.keyboard, edges: panelChat == nil ? [] : .bottom)
@@ -237,10 +228,10 @@ struct StoryViewer: View {
             } else {
                 videoPlayback.stop()
             }
-            if let story {
-                viewModel.markSeen(story)
-                Task { await loadReplies(for: story) }
-            }
+            if let story { viewModel.markSeen(story) }
+        }
+        .task(id: replyTarget) {
+            if let story { await loadReplies(for: story) }
         }
         .onChange(of: viewModel.stories) { _, latest in
             // Metadata correction keeps the same story and timer position.
@@ -271,9 +262,11 @@ struct StoryViewer: View {
         // The cover hides the app's banner, so show it here too.
         .paeoniaBanner(bannerCenter)
     }
+}
 
-    // MARK: - Layout
+// MARK: - Layout
 
+extension StoryViewer {
     /// The story fills the screen, under the status bar and the reply field. Its size comes
     /// from the whole screen and the safe area without a keyboard, so the chat's keyboard
     /// doesn't move it. The reply field fades out while the chat is open.
@@ -313,10 +306,11 @@ struct StoryViewer: View {
     /// the home indicator at the bottom. They sit right on the safe area's top edge: below a
     /// Dynamic Island that edge already leaves about the gap between the bars and the header.
     private var chromeInsets: EdgeInsets {
-        EdgeInsets(
-            top: safeFrame.minY, leading: 0,
-            bottom: max(0, screen.height - safeFrame.maxY) + bottomBarHeight + 2 * PaeoniaSpacing.space8,
-            trailing: 0
+        let safe = safeFrame.isEmpty ? cardFrame : safeFrame
+        return EdgeInsets(
+            top: safe.minY, leading: max(0, safe.minX),
+            bottom: max(0, screen.height - safe.maxY) + bottomBarHeight + 2 * PaeoniaSpacing.space8,
+            trailing: max(0, screen.width - safe.maxX)
         )
     }
 
@@ -357,39 +351,10 @@ struct StoryViewer: View {
         }
     }
 
-    /// One touch layer for the whole story. A tap on the left third goes back and anywhere
-    /// else goes forward. Holding pauses the story until the finger lifts. Dragging down or
-    /// swiping right closes it and swiping up opens its chat. One gesture tells these apart, because
-    /// separate tap, hold and drag gestures compete for the same touch.
-    private func tapZones(for story: Story) -> some View {
-        GeometryReader { proxy in
-            Color.clear
-                .contentShape(Rectangle())
-                .gesture(touchGesture(width: proxy.size.width))
-        }
-        // One VoiceOver element with next and previous actions stands in for the gesture.
-        .accessibilityElement()
-        .accessibilityLabel(Text(.storiesViewerPhotoAccessibility(people.name(of: story))))
-        .accessibilityValue(Text(verbatim: mediaDescription(of: story)))
-        .accessibilityAction(named: Text(.storiesViewerNext)) { goForward() }
-        .accessibilityAction(named: Text(.storiesViewerPrevious)) { goBack() }
-        // VoiceOver can't swipe up, so the chat opens from here too.
-        .accessibilityAction(named: Text(.storiesViewerRepliesOpenAccessibility)) { openReplies() }
-    }
-
-    /// The story's words come first. They are part of the picture, so VoiceOver reads them here.
-    private func mediaDescription(of story: Story) -> String {
-        let media = story.isVideo
-            ? VideoBadge.accessibilityLabel(durationMs: story.durationMs, description: story.accessibilityText)
-            : PhotoDescription.label(story.accessibilityText)
-        guard let caption = story.caption?.trimmedNonEmpty else { return media }
-        return "\(caption)\n\(media)"
-    }
-
     /// The bars and header at the top of the card, and the reactions at its bottom, each over
     /// a shade that keeps the white on it readable on any photo.
     private func overlay(for story: Story) -> some View {
-        VStack(spacing: PaeoniaSpacing.space12) {
+        StoryChromeLayout(insets: chromeInsets) {
             StoryViewerTopBar(
                 story: story, people: people, mode: content.mode,
                 count: stories.count, index: index, progress: playsOnItsOwn ? progress : 1,
@@ -397,26 +362,30 @@ struct StoryViewer: View {
                 onClose: { close() }
             )
             if showsControls { navigationControls }
-            MediaAlternativeReadout(
-                text: story.accessibilityText, isVoice: false,
-                // A story still sending is not on the server, so its description can't change yet.
-                editingTarget: people.isOwn(story) && !story.isSending ? .story(storyID: story.id) : nil,
-                isCompact: true, onPresentationChanged: { isReadingDescription = $0 }
-            )
-            .padding(.horizontal, PaeoniaSpacing.space12)
-            .background(.black.opacity(0.6), in: Capsule())
-            Spacer(minLength: 0)
+            PaeoniaFittingScroll(maxHeight: metadataHeight) {
+                VStack(spacing: PaeoniaSpacing.space8) {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        StoryViewerByline(story: story, people: people, mode: content.mode)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    MediaAlternativeReadout(
+                        text: story.accessibilityText, isVoice: false,
+                        // A story still sending is not on the server, so its description can't change yet.
+                        editingTarget: people.isOwn(story) && !story.isSending ? .story(storyID: story.id) : nil,
+                        isCompact: true, onPresentationChanged: { isReadingDescription = $0 }
+                    )
+                    .padding(.horizontal, PaeoniaSpacing.space12)
+                    .background(.black.opacity(0.6), in: Capsule())
+                }
+            }
+        } reactions: {
             StoryReactionBar(story: story, people: people)
         }
-        .padding([.horizontal, .bottom], PaeoniaSpacing.space12)
-        .padding(chromeInsets)
-        .background {
-            VStack(spacing: 0) {
-                StoryScrim(edge: .top).frame(height: 140 + chromeInsets.top)
-                Spacer(minLength: 0)
-                StoryScrim(edge: .bottom).frame(height: 220 + chromeInsets.bottom)
-            }
-        }
+    }
+
+    /// Leave room for the close and navigation buttons, the reactions and the story itself.
+    private var metadataHeight: CGFloat {
+        max(PaeoniaSpacing.compactButtonHeight, safeFrame.height * (dynamicTypeSize.isAccessibilitySize ? 0.4 : 1 / 3))
     }
 
     private var navigationControls: some View {
@@ -429,20 +398,10 @@ struct StoryViewer: View {
     }
 
     private func ownFooter(for story: Story) -> some View {
-        let status = ownStatus(of: story)
-        return HStack(spacing: PaeoniaSpacing.space8) {
-            Label {
-                Text(status.text)
-            } icon: {
-                Image(systemName: status.symbol)
-                    .accessibilityHidden(true)
-            }
-            .font(PaeoniaTypography.body)
-            .foregroundStyle(.white.opacity(0.85))
-            .padding(.leading, PaeoniaSpacing.space4)
-            Spacer(minLength: 0)
+        StoryViewerOwnFooter(story: story, partnerName: people.partnerName, statusHeight: safeFrame.height / 4) {
             if hasConversation(for: story) {
                 StoryRepliesButton(isUnread: hasUnreadReply(for: story)) { openReplies() }
+                    .disabled(replies.chat?.subject != .story(story.id))
             }
             if let onAddStory, content.mode == .home {
                 StoryViewerIconButton(systemImage: "plus", label: .storiesHomeAddAccessibility) {
@@ -455,67 +414,6 @@ struct StoryViewer: View {
             }
             .disabled(isDeleting)
         }
-    }
-
-    /// Whether the partner opened your story, or that it is still on its way to the server.
-    private func ownStatus(of story: Story) -> (text: LocalizedStringResource, symbol: String) {
-        if story.isSending { return (.dailyChatStatusSending, "arrow.up.circle") }
-        if story.seenAt == nil { return (.storiesViewerNotSeen(people.partnerName), "eye.slash") }
-        return (.storiesViewerSeen(people.partnerName), "eye")
-    }
-
-    private func touchGesture(width: CGFloat) -> some Gesture {
-        // The viewer moves with the drag, so measure outside its moving coordinate space.
-        DragGesture(minimumDistance: 0, coordinateSpace: .global)
-            .updating($isTouching) { _, state, _ in state = true }
-            .onChanged { value in
-                if touchStart == nil { touchStart = .now }
-                if dragOffset == 0, opensChat(value, ended: false) {
-                    openReplies()
-                } else if dragOffset > 0 {
-                    dragOffset = max(0, value.translation.height)
-                } else if value.translation.height > Self.touchSlop,
-                          value.translation.height > abs(value.translation.width) {
-                    dragOffset = value.translation.height
-                }
-            }
-            .onEnded { touchEnded($0, width: width) }
-    }
-
-    /// A drag far or fast enough down or right closes the story, as a swipe right closes a chat,
-    /// and one up opens its chat. A tap goes back on the left third and forward anywhere else.
-    private func touchEnded(_ value: DragGesture.Value, width: CGFloat) {
-        let heldFor = touchStart.map { Date.now.timeIntervalSince($0) } ?? 0
-        touchStart = nil
-        if value.translation.height > Self.closeDistance
-            || value.predictedEndTranslation.height > Self.closeDistance * 2
-            || (value.translation.width > Self.touchSlop
-                && ThreadChatPanGestureResolver.shouldTriggerNavigationBack(
-                    translation: value.translation, velocity: value.velocity
-                )) {
-            close()
-            return
-        }
-        withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
-        if opensChat(value, ended: true) {
-            openReplies()
-            return
-        }
-        let moved = hypot(value.translation.width, value.translation.height)
-        guard moved < Self.touchSlop, heldFor < Self.holdDuration else { return }
-        if value.startLocation.x < width / 3 {
-            goBack()
-        } else {
-            goForward()
-        }
-    }
-
-    /// The finger moved mostly up, past the slop of a tap, and far enough to open the chat. A quick
-    /// flick up can end before it has gone the distance, so at the end its speed counts too.
-    private func opensChat(_ value: DragGesture.Value, ended: Bool) -> Bool {
-        let up = -value.translation.height
-        guard up > Self.touchSlop, up > abs(value.translation.width) * 1.5 else { return false }
-        return ended ? -value.predictedEndTranslation.height >= Self.chatDistance * 2 : up >= Self.chatDistance
     }
 
     // MARK: - Actions
@@ -537,10 +435,10 @@ struct StoryViewer: View {
             await runVideo()
             return
         }
-        guard playsOnItsOwn, !isPaused else { return }
+        guard playsOnItsOwn, !isPaused, scenePhase == .active else { return }
         while progress < 1 {
             try? await Task.sleep(for: .seconds(Self.tick))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, self.story?.id == story.id, !isPaused else { return }
             progress = min(progress + Self.tick / Self.storyDuration, 1)
         }
         goForward()
@@ -556,7 +454,7 @@ struct StoryViewer: View {
         }
     }
 
-    private func goForward() {
+    func goForward() {
         if index + 1 < stories.count {
             index += 1
         } else {
@@ -564,7 +462,7 @@ struct StoryViewer: View {
         }
     }
 
-    private func goBack() {
+    func goBack() {
         if index > 0 {
             index -= 1
         } else {
@@ -592,27 +490,11 @@ struct StoryViewer: View {
     }
 }
 
-// MARK: - Holding and the next story
+// MARK: - The next story
 
 private extension StoryViewer {
     var nextStory: Story? {
         stories.indices.contains(index + 1) ? stories[index + 1] : nil
-    }
-
-    /// A finger held still on the story clears the bars off the photo until it lifts.
-    func trackHold() async {
-        guard touchStart != nil else {
-            setHolding(false)
-            return
-        }
-        try? await Task.sleep(for: .seconds(Self.holdDuration))
-        guard !Task.isCancelled, dragOffset == 0 else { return }
-        setHolding(true)
-    }
-
-    func setHolding(_ holding: Bool) {
-        guard isHolding != holding else { return }
-        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { isHolding = holding }
     }
 
     /// Downloads a story ahead of time, so a tap forward finds it ready instead of a spinner.

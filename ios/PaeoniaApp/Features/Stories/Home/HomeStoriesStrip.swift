@@ -60,7 +60,7 @@ struct HomeStoriesStrip: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
     /// A marker's width in the row at accessibility sizes, so its name and the add button fit
     /// on one line. 66 points at the default size is about 220 at the largest.
     @ScaledMetric(relativeTo: .caption) private var accessibleRowMarkerWidth: CGFloat = 66
@@ -226,6 +226,7 @@ struct HomeStoriesStrip: View {
                     sideBySide(ownView, partnerView)
                     VStack(spacing: PaeoniaSpacing.space24) {
                         ownView
+                        if let middle { middle }
                         partnerView
                     }
                 }
@@ -265,7 +266,7 @@ extension HomeStoriesStrip {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { ownNoteHeight = $0 }
             ownAvatarButton(stories)
                 .overlay(alignment: .top) {
-                    statusSlot(height: ownStatusHeight, decoration: decoration) {
+                    statusSlot(decoration: decoration) {
                         OwnBusyBadge { ownStatusHeight = $0 }
                     }
                 }
@@ -274,9 +275,9 @@ extension HomeStoriesStrip {
                     Button {
                         showNote(.edit(current: note), from: ownAvatarFrame)
                     } label: {
-                        StoryNoteBubble(text: note?.text)
+                        StoryNoteBubble(text: note?.text, width: markerWidth(decoration))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.paeoniaPressableRow)
                     .accessibilityLabel(Text(ownNoteLabel(note)))
                 }
             addButton
@@ -291,7 +292,7 @@ extension HomeStoriesStrip {
         .onGeometryChange(for: CGSize.self) { $0.size } action: { ownSize = $0 }
     }
 
-    private func markerWidth(_ decoration: AvatarDecoration) -> CGFloat {
+    func markerWidth(_ decoration: AvatarDecoration) -> CGFloat {
         let width = max(
             StoryNoteBubble.maxWidth, avatarSize + 2 * max(StoryRingAvatar.ringGap, avatarSize * decoration.outset)
         )
@@ -346,7 +347,7 @@ extension HomeStoriesStrip {
                 )
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .accessibilityLabel(Text(.storiesHomeAddAccessibility))
         .accessibilityIdentifier("stories.add")
     }
@@ -369,9 +370,9 @@ extension HomeStoriesStrip {
                         Button {
                             showNote(.read(note), from: partnerAvatarFrame)
                         } label: {
-                            StoryNoteBubble(text: note.text)
+                            StoryNoteBubble(text: note.text, width: markerWidth(decoration))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.paeoniaPressableRow)
                         .accessibilityLabel(Text(.storiesNotePartnerAccessibility(people.partnerName, note.text)))
                     }
                 }
@@ -445,13 +446,12 @@ extension HomeStoriesStrip {
         }
     }
 
-    /// One line, shrinking for a long name, so a name never breaks in the middle of a word.
     private func name(_ text: Text) -> some View {
         text
             .font(PaeoniaTypography.caption)
             .foregroundStyle(.paeoniaTextSecondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.center)
             .accessibilityHidden(true)
     }
 

@@ -194,23 +194,9 @@ struct StoryVideoView: View {
                     .accessibilityHidden(true)
                     .onAppear(perform: onLoaded)
             } else if playback.hasFailed(mediaAssetID) {
-                Button {
-                    playback.load(mediaAssetID)
-                } label: {
-                    VStack(spacing: PaeoniaSpacing.space8) {
-                        Image(systemName: "video")
-                            .font(.largeTitle)
-                            .accessibilityHidden(true)
-                        Text(.storiesViewerVideoFailed)
-                            .font(PaeoniaTypography.caption)
-                    }
-                    .foregroundStyle(.white.opacity(0.7))
-                }
-                .buttonStyle(.plain)
+                StoryMediaRetry(message: .storiesViewerVideoFailed) { playback.load(mediaAssetID) }
             } else {
-                ProgressView()
-                    .tint(.white)
-                    .allowsHitTesting(false)
+                PaeoniaLoadingState { ProgressView().tint(.white) }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -1,5 +1,25 @@
 import SwiftUI
 
+/// What a story viewer shows: one person's stories from Home, or the archive in Memories.
+struct StoryViewerContent: Identifiable {
+    enum Mode {
+        /// Stories still on Home. They play on their own and say how long they have left.
+        case home
+        /// Every story, from Memories. They move only on a tap and show their date.
+        case archive
+    }
+
+    let id = UUID()
+    let stories: [Story]
+    let startIndex: Int
+    let mode: Mode
+    /// Opens the replies to the first story at once, for a push about a reply.
+    var showsReplies = false
+    /// What the person tapped to open the stories. The viewer grows out of it and closes back
+    /// into it. Nil, as for a push or under Reduce Motion, keeps the cover's own transition.
+    var source: StoryViewerSource?
+}
+
 /// Where a story viewer grows from: an avatar on Home or a tile in the archive.
 struct StoryViewerSource {
     /// In global coordinates.
@@ -23,7 +43,19 @@ func withoutCoverSlide(_ change: () -> Void) {
 }
 
 extension StoryViewer {
-    private var flightMotion: Animation { PaeoniaMotion.heroMorph }
+    private var flightMotion: Animation? { reduceMotion || voiceOverEnabled ? nil : PaeoniaMotion.heroMorph }
+
+    /// A preference change can arrive with a growth queued or a close in progress.
+    func settleFlight() {
+        if isClosing, isLanding {
+            removeCover?()
+        } else if isGrowing, !isClosing {
+            withoutCoverSlide {
+                isGrowing = false
+                isOpen = true
+            }
+        }
+    }
 
     /// Grows the story out of its source once the screen has been measured.
     func growFromSource() {
@@ -40,12 +72,12 @@ extension StoryViewer {
     /// Every way out of the story. One that grew from a source shrinks back into it from
     /// wherever a drag left it, and only then goes, so the cover's slide never plays.
     func close() {
+        guard !isClosing else { return }
         guard content.source != nil, let removeCover, openedScreen == screen, !reduceMotion, !voiceOverEnabled else {
             isClosing = true
             dismiss()
             return
         }
-        guard !isClosing else { return }
         isClosing = true
         withAnimation(flightMotion) {
             isOpen = false
@@ -106,5 +138,120 @@ struct StoryFlight: ViewModifier {
                 // Before the screen is measured there is no size to grow from.
                 .opacity(isMeasured && !isLanding ? 1 : 0)
         }
+    }
+}
+
+// MARK: - Touch and hold
+
+extension StoryViewer {
+    /// A touch held at least this long is a hold, not a tap, so letting go doesn't move on.
+    private static let holdDuration: TimeInterval = 0.25
+    /// A touch that moved less than this is still a tap or a hold, not a drag.
+    private static let touchSlop: CGFloat = 10
+    /// Dragging the story down this far closes it.
+    private static let closeDistance: CGFloat = 120
+    /// Swiping up this far opens the story's chat, as it does on a game.
+    private static let chatDistance: CGFloat = 40
+
+    /// One touch layer for the whole story. A tap on the left third goes back and anywhere
+    /// else goes forward. Holding pauses the story until the finger lifts. Dragging down or
+    /// swiping right closes it and swiping up opens its chat. One gesture tells these apart, because
+    /// separate tap, hold and drag gestures compete for the same touch.
+    func tapZones(for story: Story) -> some View {
+        GeometryReader { proxy in
+            Color.clear
+                .contentShape(Rectangle())
+                .gesture(touchGesture(width: proxy.size.width))
+        }
+        // One VoiceOver element with next and previous actions stands in for the gesture.
+        .accessibilityElement()
+        .accessibilityLabel(Text(.storiesViewerPhotoAccessibility(people.name(of: story))))
+        .accessibilityValue(Text(verbatim: mediaDescription(of: story)))
+        .accessibilityAction(named: Text(.storiesViewerNext)) { goForward() }
+        .accessibilityAction(named: Text(.storiesViewerPrevious)) { goBack() }
+        .accessibilityActions {
+            if replies.chat?.subject == .story(story.id) {
+                Button(.storiesViewerRepliesOpenAccessibility) { openReplies() }
+            }
+        }
+    }
+
+    /// The story's words come first. They are part of the picture, so VoiceOver reads them here.
+    private func mediaDescription(of story: Story) -> String {
+        let media = story.isVideo
+            ? VideoBadge.accessibilityLabel(durationMs: story.durationMs, description: story.accessibilityText)
+            : PhotoDescription.label(story.accessibilityText)
+        guard let caption = story.caption?.trimmedNonEmpty else { return media }
+        return "\(caption)\n\(media)"
+    }
+
+    private func touchGesture(width: CGFloat) -> some Gesture {
+        // The viewer moves with the drag, so measure outside its moving coordinate space.
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($isTouching) { _, state, _ in state = true }
+            .onChanged { value in
+                if touchStart == nil { touchStart = .now }
+                if dragOffset == 0, opensChat(value, ended: false) {
+                    openReplies()
+                } else if dragOffset > 0 {
+                    dragOffset = max(0, value.translation.height)
+                } else if value.translation.height > Self.touchSlop,
+                          value.translation.height > abs(value.translation.width) {
+                    dragOffset = value.translation.height
+                }
+            }
+            .onEnded { touchEnded($0, width: width) }
+    }
+
+    /// A drag far or fast enough down or right closes the story, as a swipe right closes a chat,
+    /// and one up opens its chat. A tap goes back on the left third and forward anywhere else.
+    private func touchEnded(_ value: DragGesture.Value, width: CGFloat) {
+        let heldFor = touchStart.map { Date.now.timeIntervalSince($0) } ?? 0
+        touchStart = nil
+        if value.translation.height > Self.closeDistance
+            || value.predictedEndTranslation.height > Self.closeDistance * 2
+            || (value.translation.width > Self.touchSlop
+                && ThreadChatPanGestureResolver.shouldTriggerNavigationBack(
+                    translation: value.translation, velocity: value.velocity
+                )) {
+            close()
+            return
+        }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) { dragOffset = 0 }
+        if opensChat(value, ended: true) {
+            openReplies()
+            return
+        }
+        let moved = hypot(value.translation.width, value.translation.height)
+        guard moved < Self.touchSlop, heldFor < Self.holdDuration else { return }
+        if value.startLocation.x < width / 3 {
+            goBack()
+        } else {
+            goForward()
+        }
+    }
+
+    /// The finger moved mostly up, past the slop of a tap, and far enough to open the chat. A quick
+    /// flick up can end before it has gone the distance, so at the end its speed counts too.
+    private func opensChat(_ value: DragGesture.Value, ended: Bool) -> Bool {
+        let up = -value.translation.height
+        guard up > Self.touchSlop, up > abs(value.translation.width) * 1.5 else { return false }
+        return ended ? -value.predictedEndTranslation.height >= Self.chatDistance * 2 : up >= Self.chatDistance
+    }
+
+    /// A finger held still on the story clears the bars off the photo until it lifts.
+    func trackHold() async {
+        guard touchStart != nil else {
+            setHolding(false)
+            return
+        }
+        try? await Task.sleep(for: .seconds(Self.holdDuration))
+        guard !Task.isCancelled, dragOffset == 0 else { return }
+        setHolding(true)
+    }
+
+    func setHolding(_ holding: Bool) {
+        guard isHolding != holding else { return }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { isHolding = holding }
     }
 }
