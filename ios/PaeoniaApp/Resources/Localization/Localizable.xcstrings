@@ -38301,78 +38301,6 @@
         }
       }
     },
-    "notifications.permissionPrimer.answer.detail" : {
-      "comment" : "Detail under 'When %@ answers a question' in the notification explanation shown before iOS asks.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Read their answer while it's fresh."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les svaret mens det er ferskt."
-          }
-        }
-      }
-    },
-    "notifications.permissionPrimer.answer.title" : {
-      "comment" : "Row title in the notification explanation shown before iOS asks. %@ is the partner's name. Refers to the partner answering a question.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "When %@ answers a question"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Når %@ svarer på et spørsmål"
-          }
-        }
-      }
-    },
-    "notifications.permissionPrimer.drawing.detail" : {
-      "comment" : "Detail under 'When %@ sends a drawing' in the notification explanation shown before iOS asks.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "See it the moment it arrives."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Se den med en gang den kommer."
-          }
-        }
-      }
-    },
-    "notifications.permissionPrimer.drawing.title" : {
-      "comment" : "Row title in the notification explanation shown before iOS asks. %@ is the partner's name.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "When %@ sends a drawing"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Når %@ sender en tegning"
-          }
-        }
-      }
-    },
     "notifications.permissionPrimer.enable" : {
       "comment" : "Primary action that continues from the primer to the iOS notification permission dialog",
       "extractionState" : "manual",
@@ -38380,49 +38308,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turn on notifications"
+            "value" : "Continue"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Slå på varsler"
-          }
-        }
-      }
-    },
-    "notifications.permissionPrimer.messages.detail" : {
-      "comment" : "Detail under 'When %@ messages you' in the notification explanation shown before iOS asks.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Write back while you're both around."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Svar mens dere begge er der."
-          }
-        }
-      }
-    },
-    "notifications.permissionPrimer.messages.title" : {
-      "comment" : "Row title in the notification explanation shown before iOS asks. %@ is the partner's name.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "When %@ messages you"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Når %@ skriver til deg"
+            "value" : "Fortsett"
           }
         }
       }
@@ -38445,20 +38337,38 @@
         }
       }
     },
-    "notifications.permissionPrimer.title" : {
-      "comment" : "Title of the notification permission primer shown after pairing",
+    "notifications.permissionPrimer.system" : {
+      "comment" : "Explains the system prompt after Continue, in an optional reminder card.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Turn on notifications?"
+            "value" : "iOS will ask for permission to send notifications."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Slå på varsler?"
+            "value" : "iOS ber om tillatelse til å sende varsler."
+          }
+        }
+      }
+    },
+    "notifications.permissionPrimer.title" : {
+      "comment" : "Optional notification offer after the first share, naming the partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get alerts when %@ writes or sends a drawing?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vil du få varsel når %@ skriver eller sender en tegning?"
           }
         }
       }

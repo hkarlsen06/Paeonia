@@ -128,14 +128,23 @@ extension RootView {
         }
     }
 
+    /// A notification offer stays with the screen where the person shared.
+    /// Only choosing Continue asks iOS for permission.
+    var notificationOffer: RootPairingPermissionPrimerCoordinator.Primer? {
+        switch permissionPrimerCoordinator.presentedPrimer {
+        case .notifications, .notificationsWhileWaiting: permissionPrimerCoordinator.presentedPrimer
+        default: nil
+        }
+    }
+
     var pairingPermissionPrimerBinding: Binding<RootPairingPermissionPrimerCoordinator.Primer?> {
         Binding(
-            get: { permissionPrimerCoordinator.presentedPrimer },
+            get: { notificationOffer == nil ? permissionPrimerCoordinator.presentedPrimer : nil },
             set: { primer in
                 // The sheets disable swipe-to-dismiss, so this only runs when the
                 // system closes one. Nothing is recorded; the primer stays eligible.
                 // The ending still hands over to Us.
-                if primer == nil {
+                if primer == nil, notificationOffer == nil {
                     if permissionPrimerCoordinator.presentedPrimer?.isFirstDayEnding == true {
                         viewModel.selectMainTab(.us)
                     }

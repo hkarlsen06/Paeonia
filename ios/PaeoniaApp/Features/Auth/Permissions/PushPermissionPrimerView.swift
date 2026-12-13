@@ -16,86 +16,49 @@ struct PushPermissionPrimerView: View {
     let onEnable: () -> Void
     let onNotNow: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
-        GeometryReader { proxy in
-            primerContent(minHeight: proxy.size.height)
+        ViewThatFits(in: .vertical) {
+            offer
+            ScrollView { offer }
         }
+        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+        .contentMargins(for: .container, edges: .horizontal)
+        .padding(.vertical, PaeoniaSpacing.space8)
         .background(.paeoniaBackgroundPrimary)
-        .preferredColorScheme(.dark)
-        .presentationDetents([.large])
-        .presentationDragIndicator(.hidden)
-        .interactiveDismissDisabled()
     }
 
-    private func primerContent(minHeight: CGFloat) -> some View {
-        ScrollView {
-            VStack(spacing: PaeoniaSpacing.space24) {
-                Spacer(minLength: PaeoniaSpacing.space24)
-                primerMessage
-                Spacer(minLength: PaeoniaSpacing.space32)
+    private var offer: some View {
+        PaeoniaCard {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+                Text(title)
+                    .font(PaeoniaTypography.sectionTitle)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text(.notificationsPermissionPrimerSystem)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
                 actions
             }
-            // Phone-sized on an iPad, like the onboarding steps.
-            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-            .contentMargins(for: .container, edges: .horizontal)
-            .padding(.vertical, PaeoniaSpacing.space24)
-            .frame(minHeight: minHeight)
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.basedOnSize)
-    }
-
-    private var primerMessage: some View {
-        VStack(spacing: PaeoniaSpacing.space24) {
-            VStack(spacing: PaeoniaSpacing.space16) {
-                PaeoniaSymbolBadge(systemName: "bell.fill")
-
-                Text(title)
-                    .font(PaeoniaTypography.title)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
-            }
-
-            if ask == .afterSharing {
-                PaeoniaPointsCard(points: points)
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var title: LocalizedStringResource {
         switch ask {
         case .afterSharing:
-            .notificationsPermissionPrimerTitle
+            .notificationsPermissionPrimerTitle(partnerName)
         case .whileWaitingForPartner:
             .notificationsPermissionPrimerWaitingTitle(partnerName)
         }
     }
 
-    /// What the partner does that a notification tells this person about.
-    private var points: [PaeoniaPoint] {
-        [
-            PaeoniaPoint(
-                symbol: "scribble.variable",
-                title: .notificationsPermissionPrimerDrawingTitle(partnerName),
-                detail: .notificationsPermissionPrimerDrawingDetail
-            ),
-            PaeoniaPoint(
-                symbol: "text.bubble.fill",
-                title: .notificationsPermissionPrimerAnswerTitle(partnerName),
-                detail: .notificationsPermissionPrimerAnswerDetail
-            ),
-            PaeoniaPoint(
-                symbol: "message.fill",
-                title: .notificationsPermissionPrimerMessagesTitle(partnerName),
-                detail: .notificationsPermissionPrimerMessagesDetail
-            ),
-        ]
-    }
-
     private var actions: some View {
-        VStack(spacing: PaeoniaSpacing.space12) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space4))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
+        return layout {
             Button(action: onEnable) {
                 Text(.notificationsPermissionPrimerEnable)
             }
