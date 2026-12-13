@@ -8,6 +8,48 @@ enum OnboardingStepPlacement {
     case standalone
 }
 
+/// Keep the next action under the thumb, unless doing so could leave too little
+/// space for the step. In that case the actions follow the content in the scroll.
+struct OnboardingPage<Content: View, Actions: View>: View {
+    var placement: OnboardingStepPlacement = .screenFrame
+    @ViewBuilder let content: Content
+    @ViewBuilder let actions: Actions
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    private var scrollsActions: Bool {
+        dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
+    }
+
+    var body: some View {
+        PaeoniaScreenScroll {
+            VStack(spacing: PaeoniaSpacing.sectionSpacing) {
+                content
+                if scrollsActions {
+                    actions
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .modifier(OnboardingStepColumn(placement: placement))
+        }
+        .paeoniaBottomBar(spacing: 0) {
+            if !scrollsActions {
+                actions
+                    .padding(.top, PaeoniaSpacing.space12)
+                    .padding(.bottom, placement == .standalone ? PaeoniaSpacing.space16 : 0)
+                    .modifier(OnboardingStepColumn(placement: placement))
+                    .onboardingBottomBarFade()
+            }
+        }
+        .background {
+            if placement == .standalone {
+                PaeoniaGlowBackground()
+            }
+        }
+    }
+}
+
 /// A button in an onboarding step's bottom bar.
 struct OnboardingStepAction {
     let title: LocalizedStringResource
@@ -24,7 +66,7 @@ struct OnboardingStepAction {
 /// a quiet second choice under it. Everything drops in with the screen entrance
 /// cascade (art, text, content, then the bar). Either button can come and go, for a
 /// step whose choices change, and the bar animates the change. A step shorter than
-/// the screen sits in the middle of the space above the bar.
+/// the screen sits a little above the middle of the space above the bar.
 struct OnboardingStepScaffold<Art: View, Content: View>: View {
     let title: LocalizedStringResource
     let message: LocalizedStringResource?
@@ -44,8 +86,6 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
     private let content: Content
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The scroll view's height above the bottom bar.
-    @State private var visibleHeight: CGFloat = 0
 
     init(
         title: LocalizedStringResource,
@@ -86,57 +126,32 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
     }
 
     private var scrollView: some View {
-        ScrollView {
-            VStack(spacing: PaeoniaSpacing.sectionSpacing) {
-                if Art.self != EmptyView.self {
-                    if artEnters {
-                        art
-                            .screenEntrance(order: 1, isReady: isReady)
-                    } else {
-                        art
-                    }
+        OnboardingPage(placement: placement) {
+            if Art.self != EmptyView.self {
+                if artEnters {
+                    art
+                        .launchEntrance(order: 1)
+                } else {
+                    art
                 }
-
-                header
-                    .screenEntrance(order: 2, isReady: isReady)
-
-                content
-                    .screenEntrance(order: 3, isReady: isReady)
             }
-            .frame(maxWidth: .infinity)
-            .padding(.top, PaeoniaSpacing.screenTopSpacing)
-            .padding(.bottom, PaeoniaSpacing.space24)
-            // A short step sits in the middle of the space above the bar instead
-            // of at the top.
-            .frame(minHeight: visibleHeight)
-            .modifier(OnboardingStepColumn(placement: placement))
-        }
-        .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.basedOnSize)
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            geometry.containerSize.height
-        } action: { _, height in
-            visibleHeight = height
-        }
-        .paeoniaBottomBar(spacing: 0) {
+
+            header
+                .launchEntrance(order: 2)
+
+            content
+                .launchEntrance(order: 3)
+        } actions: {
             actionBar
-                .padding(.top, PaeoniaSpacing.space12)
-                .padding(.bottom, placement == .standalone ? PaeoniaSpacing.space16 : 0)
-                .modifier(OnboardingStepColumn(placement: placement))
-                .onboardingBottomBarFade()
-                .screenEntrance(order: 4, isReady: isReady)
+                .launchEntrance(order: 4)
         }
-        .background {
-            if placement == .standalone {
-                PaeoniaGlowBackground()
-            }
-        }
+        .screenEntranceGroup(isReady: isReady)
     }
 
     private var header: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             Text(title)
-                .font(PaeoniaTypography.title)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .contentTransition(.opacity)
                 .accessibilityAddTraits(.isHeader)
@@ -158,10 +173,11 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
             if let primary {
                 Button(action: primary.action) {
                     Text(primary.title)
+                        .monospacedDigit()
                 }
                 .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: primary.isLoading))
                 // Off while the bar is still invisible, so no tap or VoiceOver action lands unseen.
-                .disabled(!primary.isEnabled || !isReady)
+                .disabled(!primary.isEnabled || primary.isLoading || !isReady)
                 .accessibilityIdentifier(primary.identifier ?? "")
                 .transition(buttonTransition)
             }
@@ -170,14 +186,14 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
                 Button(action: secondary.action) {
                     Text(secondary.title)
                 }
-                .buttonStyle(PaeoniaQuietButtonStyle())
-                .disabled(!secondary.isEnabled || !isReady)
+                .buttonStyle(PaeoniaQuietButtonStyle(isLoading: secondary.isLoading))
+                .disabled(!secondary.isEnabled || secondary.isLoading || !isReady)
                 .frame(maxWidth: .infinity)
                 .transition(buttonTransition)
             }
         }
-        .animation(PaeoniaMotion.stateChange, value: primary == nil)
-        .animation(PaeoniaMotion.stateChange, value: secondary == nil)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: primary == nil)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: secondary == nil)
     }
 
     private var buttonTransition: AnyTransition {

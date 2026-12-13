@@ -199,7 +199,11 @@ struct HeartsViewModelTests {
         }
     }
 
-    private func seenTotals(in rig: Rig) async throws -> [Int] {
+    private func seenTotals(in rig: Rig, afterWrites count: Int = 0) async throws -> [Int] {
+        // A burst is visible before its write finishes. Sync is requested after enqueue.
+        if count > 0 {
+            try #require(await waitUntil { rig.syncCount.sends >= count })
+        }
         let operations = try await rig.store.inFlightOperations(ownerUserID: HeartsFixture.me, kind: .markHeartsSeen)
         return try operations.map {
             try JSONDecoder().decode(HeartsSeenPayload.self, from: #require($0.requestData)).seenTotal
@@ -254,13 +258,7 @@ struct HeartsViewModelTests {
         #expect(rig.viewModel.incomingBurst?.count == 14)
         #expect(rig.viewModel.incomingLine?.contains("Robin") == true)
         #expect(rig.announcements.lines.count == 1)
-        // The burst shows before the seen write is queued, so wait for the write.
-        var totals = try await seenTotals(in: rig)
-        for _ in 0..<200 where totals.isEmpty {
-            try await Task.sleep(for: .milliseconds(10))
-            totals = try await seenTotals(in: rig)
-        }
-        #expect(totals == [14])
+        #expect(try await seenTotals(in: rig, afterWrites: 1) == [14])
 
         // Nothing is left to play, so another look does not play them again.
         await rig.viewModel.playIfNeeded()
@@ -292,19 +290,17 @@ struct HeartsViewModelTests {
         rig.viewModel.setScreenReady(true)
         let played = await waitUntil { rig.viewModel.incomingBurst != nil }
         #expect(played)
-        #expect(await waitUntil { rig.syncCount.sends == 1 })
 
         await rig.cache.save(HeartsFixture.server(total: 17, seen: 0), ownerUserID: HeartsFixture.me)
         // The first mark told the server 14, so the 3 new hearts are still unseen.
-        #expect(try await seenTotals(in: rig) == [14])
+        #expect(try await seenTotals(in: rig, afterWrites: 1) == [14])
         #expect(await rig.cache.inbox(ownerUserID: HeartsFixture.me).unseenCount == 3)
 
         // When the first burst ends, the 3 play as a burst of their own.
         rig.lineGate.release()
         let second = await waitUntil { rig.viewModel.incomingBurst?.count == 3 }
         #expect(second)
-        #expect(await waitUntil { rig.syncCount.sends == 2 })
-        #expect(try await seenTotals(in: rig) == [14, 17])
+        #expect(try await seenTotals(in: rig, afterWrites: 2) == [14, 17])
     }
 }
 

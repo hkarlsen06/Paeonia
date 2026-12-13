@@ -28,7 +28,7 @@ struct StoryChainNamingBottom: View {
         .frame(maxWidth: .infinity)
         .disabled(isLeaving)
         .allowsHitTesting(!isLeaving)
-        .accessibilityHidden(isLeaving)
+        .accessibilityHidden(true, isEnabled: isLeaving)
         .onChange(of: isFocused) { _, focused in
             withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
                 ruleColor = focused ? .paeoniaAccentPrimary : .paeoniaBorder
@@ -54,6 +54,14 @@ struct StoryChainNamingBottom: View {
             .lineLimit(1...3)
             .submitLabel(.done)
             .focused($isFocused)
+            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+            .background {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { isFocused = true }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHidden(true)
+            }
             .accessibilityIdentifier("storyChain.titleField")
 
             Rectangle()
@@ -70,7 +78,7 @@ struct StoryChainNamingBottom: View {
             if length > limit {
                 Image(systemName: "exclamationmark.circle.fill").accessibilityHidden(true)
             }
-            Text(verbatim: "\(length)/\(limit)")
+            Text(verbatim: "\(length.formatted())/\(limit.formatted())")
         }
         .font(PaeoniaTypography.caption.monospacedDigit())
         .foregroundStyle(length > limit ? .paeoniaErrorText : .paeoniaTextTertiary)

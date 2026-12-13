@@ -5,7 +5,7 @@ import SwiftUI
 /// tap switches camera, a pinch zooms and a swipe to the right closes it. The close button sits in
 /// the top left corner, and the switch-camera, flashlight and photo library buttons in a column in
 /// the top right. The round shutter sits at the bottom center. The zoom slider shows above it while a pinch zooms, and
-/// fades a moment after, or always for VoiceOver, which can't pinch. The shutter's left side is
+/// fades a moment after. With extra controls it stays in reach without a pinch. The shutter's left side is
 /// kept clear for sliding to lock a video. Without camera access it says why and offers Settings.
 /// A recording that could not be made ready offers Try again and Delete.
 struct StoryViewfinder: View {
@@ -21,8 +21,9 @@ struct StoryViewfinder: View {
     @GestureState private var pinchStart: Double?
     @State private var isShowingZoom = false
     @State private var isDraggingZoom = false
+    @State private var torchInFlight = false
     @Environment(\.openURL) private var openURL
-    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
+    @AccessibilityPresentation(.controls) private var showsControls
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// Behind the small controls on the camera, so they read on any picture.
@@ -40,6 +41,7 @@ struct StoryViewfinder: View {
     var body: some View {
         // The controls stay inside the safe area, and the picture behind them fills the screen.
         Color.clear
+            .overlay { cameraStatus }
             .overlay(alignment: .topLeading) { closeButton }
             .overlay(alignment: .topTrailing) { rail }
             .overlay(alignment: .bottom) {
@@ -76,16 +78,7 @@ struct StoryViewfinder: View {
     private var stage: some View {
         ZStack {
             Color.black
-            switch model.availability {
-            case .ready:
-                camera
-            case .denied:
-                message(.storiesComposerCameraDenied, showsSettings: true)
-            case .unavailable:
-                message(.storiesComposerCameraUnavailable, showsSettings: false)
-            case .unknown:
-                ProgressView().tint(.white)
-            }
+            if model.availability == .ready { camera }
             if model.isDimmed {
                 Self.controlBackdrop
                     .allowsHitTesting(false)
@@ -95,9 +88,28 @@ struct StoryViewfinder: View {
                     .tint(.white)
                     .accessibilityLabel(Text(.storiesComposerPreparing))
             }
-            if model.failedRecording != nil {
-                failedRecording
+        }
+    }
+
+    @ViewBuilder
+    private var cameraStatus: some View {
+        if !model.isPreparing, !isLive {
+            ScrollView {
+                if model.failedRecording != nil {
+                    failedRecording
+                } else {
+                    switch model.availability {
+                    case .ready: EmptyView()
+                    case .denied: message(.storiesComposerCameraDenied, showsSettings: true)
+                    case .unavailable: message(.storiesComposerCameraUnavailable, showsSettings: false)
+                    case .unknown: PaeoniaLoadingState { ProgressView().tint(.white) }
+                    }
+                }
             }
+            .defaultScrollAnchor(.center, for: .alignment)
+            .scrollBounceBehavior(.basedOnSize)
+            .padding(.top, Self.controlSize + PaeoniaSpacing.space24)
+            .gesture(closeSwipe)
         }
     }
 
@@ -112,7 +124,7 @@ struct StoryViewfinder: View {
             .overlay {
                 Color.black
                     .opacity(model.showsLivePreview ? 0 : 1)
-                    .animation(.easeOut(duration: PaeoniaMotion.motionFast), value: model.showsLivePreview)
+                    .animation(PaeoniaMotion.buttonPress, value: model.showsLivePreview)
                     .allowsHitTesting(false)
             }
             .overlay {
@@ -165,7 +177,7 @@ struct StoryViewfinder: View {
     private var closeButton: some View {
         Button(action: onClose) {
             Image(systemName: "xmark")
-                .font(.title3.weight(.semibold))
+                .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(.white)
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle(face: Self.controlSize))
@@ -183,7 +195,7 @@ struct StoryViewfinder: View {
                     Task { await model.flipCamera() }
                 } label: {
                     Image(systemName: "arrow.triangle.2.circlepath.camera")
-                        .font(.title3.weight(.semibold))
+                        .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(.white)
                 }
                 .buttonStyle(PaeoniaGlassCircleButtonStyle(face: Self.controlSize))
@@ -198,7 +210,7 @@ struct StoryViewfinder: View {
             // original file plays at normal speed.
             PhotosPicker(selection: $pickerItem, matching: .any(of: [.images, .videos])) {
                 Image(systemName: "photo.on.rectangle")
-                    .font(.title3.weight(.semibold))
+                    .font(.system(size: 20, weight: .semibold))
                     .foregroundStyle(.white)
             }
             .buttonStyle(PaeoniaGlassCircleButtonStyle(face: Self.controlSize))
@@ -211,13 +223,20 @@ struct StoryViewfinder: View {
 
     private var torchButton: some View {
         Button {
-            PaeoniaHaptics.flashlightSwitched(on: !model.isTorchOn)
-            Task { await model.toggleTorch() }
+            guard !torchInFlight else { return }
+            torchInFlight = true
+            let wasOn = model.isTorchOn
+            Task {
+                defer { torchInFlight = false }
+                await model.toggleTorch()
+                guard model.hasTorch, isLive, model.isTorchOn != wasOn else { return }
+                PaeoniaHaptics.flashlightSwitched(on: model.isTorchOn)
+            }
         } label: {
             Image(systemName: model.isTorchOn ? "flashlight.on.fill" : "flashlight.off.fill")
-                .font(.title3.weight(.semibold))
+                .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(model.isTorchOn ? .black : .white)
-                .contentTransition(.symbolEffect(.replace))
+                .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                 .frame(width: Self.controlSize, height: Self.controlSize)
                 .background {
                     if model.isTorchOn { Circle().fill(.white) }
@@ -232,7 +251,7 @@ struct StoryViewfinder: View {
     /// The zoom slider above the shutter, while a pinch zooms. It can show while a video records.
     private var shutterArea: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
-            if let zoom = model.zoom, isShowingZoom || isVoiceOverOn {
+            if let zoom = model.zoom, isShowingZoom || showsControls {
                 CameraZoomSlider(
                     zoom: zoom, identifier: "story.composer.zoom", setZoom: model.setZoom,
                     onEditingChanged: { isDraggingZoom = $0 }
@@ -256,7 +275,7 @@ struct StoryViewfinder: View {
         .padding(.bottom, PaeoniaSpacing.space24)
     }
 
-    private static let controlSize: CGFloat = 44
+    private static let controlSize = PaeoniaSpacing.compactButtonHeight
     private static let sliderWidth: CGFloat = 260
 }
 
@@ -271,6 +290,7 @@ extension StoryViewfinder {
             Text(.storiesComposerRecordingNotReady)
                 .font(PaeoniaTypography.body)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             Button {
                 model.retryFailedRecording()
             } label: {
@@ -297,6 +317,7 @@ extension StoryViewfinder {
             Text(text)
                 .font(PaeoniaTypography.body)
                 .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             if showsSettings {
                 Button {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }

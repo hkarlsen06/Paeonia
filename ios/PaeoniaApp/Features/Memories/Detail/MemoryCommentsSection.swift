@@ -10,6 +10,7 @@ struct MemoryCommentsSection: View {
 
     @Environment(\.threadChatContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var chat: ThreadChatViewModel?
     @State private var isShowingChat = false
 
@@ -38,10 +39,13 @@ struct MemoryCommentsSection: View {
 
     private var row: some View {
         Button(action: open) {
-            PaeoniaCard(padding: 0) { rowContent }
+            PaeoniaCard(padding: 0, surface: isUnread ? .attention : .tile) { rowContent }
         }
         .buttonStyle(.paeoniaPressableRow)
         .accessibilityElement(children: .combine)
+        .accessibilityValue(
+            isUnread ? Text(.dailyChatCardUnreadTitle(context.participants.partnerName)) : Text(verbatim: "")
+        )
     }
 
     private var rowContent: some View {
@@ -51,14 +55,15 @@ struct MemoryCommentsSection: View {
                 .foregroundStyle(.paeoniaAccentPrimary)
                 .frame(width: PaeoniaSpacing.space24)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                 Text(.memoriesCommentsTitle)
                     .font(PaeoniaTypography.bodyEmphasis)
                     .foregroundStyle(.paeoniaTextPrimary)
                 previewText
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if isUnread {
@@ -74,7 +79,7 @@ struct MemoryCommentsSection: View {
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, PaeoniaSpacing.space16)
-        .padding(.vertical, PaeoniaSpacing.space8)
+        .padding(.vertical, PaeoniaSpacing.space12)
         .contentShape(Rectangle())
         // A message that arrives while the memory is open crossfades into the preview.
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: previewLine)

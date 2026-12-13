@@ -40,7 +40,7 @@ struct HomeStreakSaveCard: View {
             } label: {
                 message(count: count)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableCard)
             .narrowsToHomeTiles(.trailing)
         }
     }

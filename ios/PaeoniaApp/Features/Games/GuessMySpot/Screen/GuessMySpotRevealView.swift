@@ -14,7 +14,8 @@ struct GuessMySpotRevealView: View {
 
     @State private var timeline = GuessMySpotRevealTimeline()
     @State private var camera: MapCameraPosition = GuessMySpotCamera.world
-    @State private var controlsHeight: CGFloat = 0
+    @State private var controlsFrame: CGRect = .zero
+    @State private var distanceHeight: CGFloat = 0
     /// The whole map on the screen, under the top room and the card too.
     @State private var mapFrame: CGRect = .zero
     /// The safe area under the map, which the map draws on through. See `GuessMySpotMap.drawnFrame`.
@@ -47,6 +48,7 @@ struct GuessMySpotRevealView: View {
     private var isHeld: Bool { viewModel.phase == .reveal(isHeld: true) }
 
     private var mapSize: CGSize { mapFrame.size }
+    private var controlsHeight: CGFloat { isHeld ? 0 : controlsFrame.height }
 
     /// How tall the map draws, past its frame at the bottom.
     private var drawnHeight: CGFloat {
@@ -71,6 +73,7 @@ struct GuessMySpotRevealView: View {
             mapSize: mapSize,
             drawnHeight: drawnHeight,
             topInset: topInset,
+            distanceHeight: distanceHeight,
             controlsHeight: controlsHeight,
             isWide: isWide
         )
@@ -91,23 +94,17 @@ struct GuessMySpotRevealView: View {
         ZStack(alignment: .top) {
             map
             GuessMySpotRevealPhoto(image: viewModel.roundPhoto, isAway: timeline.photoAway, isWide: isWide)
-            distanceCapsule
+            GuessMySpotRevealHeader(
+                viewModel: viewModel,
+                timeline: timeline,
+                finalDistance: plan?.distanceMeters,
+                isWide: isWide,
+                focus: focus,
+                distanceHeight: $distanceHeight,
+                onSelect: select
+            )
         }
-        .overlay(alignment: .bottom) {
-            VStack(spacing: PaeoniaSpacing.space8) {
-                card
-                actions
-            }
-            .contentMargins(for: .container, edges: .horizontal)
-            .padding(.vertical, PaeoniaSpacing.space8)
-            .padding(.bottom, PaeoniaMapAttribution.height)
-            .frame(maxWidth: Self.cardColumn)
-            .frame(maxWidth: .infinity, alignment: isWide ? .leading : .center)
-            .onGeometryChange(for: CGFloat.self) { [isHeld] in isHeld ? 0 : $0.size.height } action: {
-                controlsHeight = $0
-                preloadIfReady()
-            }
-        }
+        .overlay(alignment: .bottom) { controls }
         .overlay {
             // Over the whole screen, so the petals are not clipped to the card.
             if let start = timeline.bloomStart {
@@ -122,15 +119,27 @@ struct GuessMySpotRevealView: View {
             }
         }
         .simultaneousGesture(SpatialTapGesture(coordinateSpace: .global).onEnded { value in
-            if timeline.canSkip { timeline.skip() } else { tap = GuessMySpotRevealTap(location: value.location) }
+            if timeline.canSkip {
+                timeline.skip()
+            } else if controlsFrame.contains(value.location) {
+                tap = GuessMySpotRevealTap(location: value.location)
+            }
         })
         .onAppear(perform: placeFirstCamera)
         .onChange(of: plan, initial: true) { beginIfNeeded() }
-        .onChange(of: timeline.camera) { _, stage in moveCamera(to: stage) }
+        .onChange(of: timeline.camera) { _, stage in
+            if !timeline.cardShown { moveCamera(to: stage) }
+        }
+        .onChange(of: reduceMotion) { _, reduced in
+            guard reduced, timeline.hasBegun else { return }
+            cancelFlights()
+            timeline.stop()
+        }
         // A tap can settle the reveal while the camera still flies down. It lands at once
         // then, so the flight never moves the map under the partner's own pan.
         .onChange(of: timeline.cardShown) { _, shown in
             guard shown else { return }
+            cancelFlights()
             moveCamera(to: timeline.camera)
             // Reduce Motion settles on both pins when they fit above the card. Otherwise
             // on the pin that dropped, the partner's.
@@ -157,8 +166,7 @@ struct GuessMySpotRevealView: View {
             if UIAccessibility.isVoiceOverRunning { isTitleFocused = true }
         }
         .onDisappear {
-            flight?.cancel()
-            preloader.cancel()
+            cancelFlights()
             timeline.stop()
         }
         .accessibilityIdentifier("guessMySpot.reveal")
@@ -230,8 +238,42 @@ struct GuessMySpotRevealView: View {
         }
         .accessibilityHidden(!timeline.cardShown)
     }
+}
 
-    // MARK: Card
+// MARK: - Card
+
+extension GuessMySpotRevealView {
+    /// The ordinary card lets pans reach the map. Only a card that cannot fit takes a scroll gesture.
+    private var controls: some View {
+        let room = max(Self.topRoom, distanceHeight) + GuessMySpotPin.height + PaeoniaSpacing.space16
+        let minimumControls = PaeoniaSpacing.buttonHeight * 2 + PaeoniaMapAttribution.height + PaeoniaSpacing.space16
+        let mapRoom = isWide ? Self.buttonsRoom : min(room, max(0, mapSize.height - minimumControls))
+        return ViewThatFits(in: .vertical) {
+            controlsContent.fixedSize(horizontal: false, vertical: true)
+            ScrollView {
+                controlsContent
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .contentMargins(for: .container, edges: .horizontal)
+        .padding(.vertical, PaeoniaSpacing.space8)
+        .padding(.bottom, PaeoniaMapAttribution.height)
+        .frame(maxWidth: Self.cardColumn)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
+            controlsFrame = $0
+            preloadIfReady()
+        }
+        .padding(.top, mapRoom)
+        .frame(maxWidth: .infinity, alignment: isWide ? .leading : .center)
+        .allowsHitTesting(timeline.cardShown || isHeld)
+    }
+
+    private var controlsContent: some View {
+        VStack(spacing: PaeoniaSpacing.space8) {
+            card
+            actions
+        }
+    }
 
     private var card: some View {
         Group {
@@ -253,9 +295,8 @@ struct GuessMySpotRevealView: View {
                     onToggle: cardToggle
                 )
                     // A short fade under the rise, so the card lands rather than cuts in.
-                    .opacity(timeline.cardShown ? 1 : 0)
-                    .animation(PaeoniaMotion.easeOut(duration: 0.2), value: timeline.cardShown)
-                    .offset(y: timeline.cardShown || reduceMotion ? 0 : 120)
+                    .animation(PaeoniaMotion.stateChange) { $0.opacity(timeline.cardShown ? 1 : 0) }
+                    .offset(y: timeline.cardShown || reduceMotion ? 0 : PaeoniaSpacing.space32)
                     .accessibilityHidden(!timeline.cardShown)
             }
         }
@@ -264,7 +305,10 @@ struct GuessMySpotRevealView: View {
     /// Collapses or expands the card, once it is up.
     private var cardToggle: (() -> Void)? {
         guard timeline.cardShown else { return nil }
-        return { toggleCard() }
+        return {
+            PaeoniaHaptics.selection()
+            toggleCard()
+        }
     }
 
     private func toggleCard() {
@@ -300,35 +344,6 @@ struct GuessMySpotRevealView: View {
 // MARK: Distance
 
 extension GuessMySpotRevealView {
-    @ViewBuilder
-    private var distanceCapsule: some View {
-        if timeline.distanceStep > 0, let plan {
-            GuessMySpotDistanceCapsule(
-                counted: timeline.countedDistance,
-                final: plan.distanceMeters,
-                scale: timeline.capsuleScale
-            )
-            .padding(.top, PaeoniaSpacing.space8)
-            // Centered over the map the camera frames.
-            .frame(maxWidth: .infinity)
-            .padding(.leading, isWide ? Self.cardColumn : 0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(!timeline.cardShown)
-            .transition(.opacity.combined(with: .scale(scale: 0.9)))
-        }
-        if timeline.cardShown {
-            GuessMySpotRevealCameraButtons(
-                myStyle: viewModel.myStyle,
-                partnerStyle: viewModel.partnerStyle,
-                partnerName: viewModel.partnerName,
-                focus: focus,
-                onSelect: select
-            )
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .transition(.opacity)
-        }
-    }
-
     /// A camera button. Out to both pins always collapses the card first, so they get
     /// nearly the whole screen, and its new height frames them.
     private func select(_ focus: GuessMySpotRevealCameraButtons.Focus) {
@@ -362,6 +377,12 @@ extension GuessMySpotRevealView {
 // MARK: Camera flights and map images
 
 extension GuessMySpotRevealView {
+    private func cancelFlights() {
+        flight?.cancel()
+        flight = nil
+        preloader.cancel()
+    }
+
     /// Reduce Motion settles on both pins, with the card already up. Pins too far
     /// apart to show above it settle on the pin that dropped, as the reveal ends.
     private func settleOnOverview() {
@@ -381,7 +402,8 @@ extension GuessMySpotRevealView {
             settleOnOverview()
             return
         }
-        guard let target = flightEnds[stage] ?? framing.target(for: stage) else { return }
+        let preloaded = timeline.cardShown ? nil : flightEnds[stage]
+        guard let target = preloaded ?? framing.target(for: stage) else { return }
         guard !reduceMotion, !timeline.cardShown, let path = framing.path(from: camera, to: target) else {
             camera = target
             return
@@ -419,12 +441,9 @@ extension GuessMySpotRevealView {
         let size = CGSize(width: mapSize.width, height: max(mapSize.height, drawnHeight))
         let overviewStops = framing.stops(from: .rect(start), to: overview)
         let landingStops = framing.stops(from: overview, to: landing)
-        preloader.load(overviewStops.map(framing.drawn), size: size, for: .overview)
-        // The zoom out comes first and needs its images sooner, so the flight down waits its turn.
-        Task { [preloader] in
-            await preloader.wait(for: .overview, atMost: .seconds(1))
-            preloader.load(landingStops.map(framing.drawn), size: size, for: .landed)
-        }
+        preloader.loadFlights(
+            overview: overviewStops.map(framing.drawn), landing: landingStops.map(framing.drawn), size: size
+        )
     }
 }
 

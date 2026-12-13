@@ -22,7 +22,7 @@ struct ThreadChatViewOnceCard: View {
         Group {
             if canOpen {
                 Button(action: onOpen) { content }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.paeoniaPressableRow)
                     .accessibilityHint(Text(.chatViewOnceOpenHint))
                     .accessibilityIdentifier("chat.viewOnce.open")
                     .task(id: message.id) { await photos.prepare(message) }

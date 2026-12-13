@@ -113,9 +113,7 @@ struct FirstDrawingCanvas: View {
         }
         if showsContinue {
             ToolbarItem(placement: .confirmationAction) {
-                Button(role: .confirm, action: drawingSaved) {
-                    Text(.authOnboardingCompleteButton)
-                }
+                PaeoniaToolbarConfirmation(.authOnboardingCompleteButton, action: drawingSaved)
                 .accessibilityIdentifier("welcome.drawing.continue")
             }
         }

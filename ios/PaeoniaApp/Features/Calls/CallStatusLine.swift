@@ -7,6 +7,7 @@ struct CallStatusLine: View {
     let direction: CallDirection
     var isVideo = false
     var font: Font = PaeoniaTypography.body
+    var color: Color = .paeoniaTextSecondary
     /// Pauses the 1 Hz timer while covered by an opaque surface such as sleep mode.
     var isPaused = false
 
@@ -29,7 +30,7 @@ struct CallStatusLine: View {
             }
         }
         .font(font)
-        .foregroundStyle(.paeoniaTextSecondary)
+        .foregroundStyle(color)
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
         .contentTransition(.opacity)

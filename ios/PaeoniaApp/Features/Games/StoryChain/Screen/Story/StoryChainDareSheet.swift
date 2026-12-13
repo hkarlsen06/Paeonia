@@ -23,7 +23,7 @@ struct StoryChainDareSheet: View {
                             word: choice.word,
                             isSelected: viewModel.dareToGive?.wordID == choice.wordID
                         ) {
-                            PaeoniaHaptics.selection()
+                            if viewModel.dareToGive?.wordID != choice.wordID { PaeoniaHaptics.selection() }
                             viewModel.giveDare(choice)
                             dismiss()
                         }
@@ -40,7 +40,10 @@ struct StoryChainDareSheet: View {
         .scrollDismissesKeyboard(.interactively)
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .preferredColorScheme(.dark)
-        .presentationDetents([.medium, .large], selection: $detent)
+        .presentationDetents(
+            dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large],
+            selection: dynamicTypeSize.isAccessibilitySize ? .constant(.large) : $detent
+        )
         .presentationDragIndicator(.visible)
         .onChange(of: isFieldFocused) { _, focused in
             // The keyboard needs the room of the large sheet.
@@ -52,8 +55,9 @@ struct StoryChainDareSheet: View {
     private var heading: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
             Text(.storyChainDareTitle(viewModel.partnerName))
-                .font(PaeoniaTypography.heroTitle)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(.storyChainDareSubtitle)
                 .font(PaeoniaTypography.body)
@@ -93,16 +97,15 @@ struct StoryChainDareSheet: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space8))
             : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
         return layout {
-            TextField(text: $ownWord) {
-                Text(.storyChainDareOwnPlaceholder)
-            }
-            .font(PaeoniaTypography.title)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .submitLabel(.done)
-            .focused($isFieldFocused)
-            .onSubmit(submitOwnWord)
-            .accessibilityIdentifier("storyChain.dareField")
+            TextField(paeoniaPrompt: .storyChainDareOwnPlaceholder, text: $ownWord)
+                .font(PaeoniaTypography.title)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .submitLabel(.done)
+                .focused($isFieldFocused)
+                .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+                .onSubmit(submitOwnWord)
+                .accessibilityIdentifier("storyChain.dareField")
 
             Button(action: submitOwnWord) {
                 Text(.storyChainDareOwnAction)
@@ -154,6 +157,8 @@ struct StoryChainDareWordRow: View {
                     .font(PaeoniaTypography.title)
                     .tracking(1)
                     .foregroundStyle(.paeoniaTextPrimary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if isSelected {
                     Image(systemName: "checkmark.circle.fill")
@@ -174,7 +179,7 @@ struct StoryChainDareWordRow: View {
             }
             .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityLabel(Text(verbatim: word))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("storyChain.dareWord.\(word)")

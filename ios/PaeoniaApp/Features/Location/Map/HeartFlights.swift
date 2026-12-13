@@ -16,6 +16,7 @@ final class HeartFlights {
 
     /// A heart from the person to the partner, in the air right away.
     func send() {
+        PaeoniaHaptics.heartSent()
         sentCount += 1
         launch(forward: true, after: 0)
     }

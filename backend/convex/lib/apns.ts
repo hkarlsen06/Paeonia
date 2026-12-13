@@ -101,6 +101,13 @@ export function errorMessage(error: unknown): string {
 }
 
 /**
+ * Alert kinds that `NotificationService` upgrades into communication notifications
+ * (`ios/PaeoniaNotificationService/NotificationService.swift`). Keep the two lists the same so
+ * iOS only launches the extension for alerts it actually rewrites.
+ */
+const COMMUNICATION_ALERT_KINDS: ReadonlySet<unknown> = new Set(["widget_updated", "thread_message_sent"]);
+
+/**
  * Background rows wake the app to sync. Alert rows show a localized lock-screen
  * banner. The title is written for the recipient when the send is prepared (`freshTitle` in pushQueue.ts),
  * the body when the row was queued.
@@ -118,15 +125,14 @@ export function buildAppApsPayload(notification: PreparedNotification): Record<s
   if (notification.title) alert.title = notification.title;
   if (notification.body) alert.body = notification.body;
   const interruption = alertInterruption(notification);
-  // `mutable-content` lets the Notification Service Extension upgrade into a
-  // communication notification. `content-available` also wakes the app so the
-  // alert path refreshes widget data even if the separate silent push is
-  // throttled.
+  // `mutable-content` lets the Notification Service Extension upgrade communication
+  // alerts. `content-available` also wakes the app so the alert path refreshes widget
+  // data even if the separate silent push is throttled.
   return {
     aps: {
       alert,
       ...interruption,
-      "mutable-content": 1,
+      ...(COMMUNICATION_ALERT_KINDS.has(notification.payload.type) ? { "mutable-content": 1 } : {}),
       "content-available": 1,
       ...notificationGrouping(notification.payload, notification.lock_screen_detail_level),
       ...(notification.badge === null ? {} : { badge: notification.badge }),
@@ -294,10 +300,11 @@ function notificationGrouping(
  * When a reminder stops being true: a streak reminder at its deadline, a trial
  * reminder when the trial ends, an ending reminder when access ends, a question time or date
  * reminder at the end of the user's local day.
- * The send drops expired rows. APNs uses the deadline for queued delivery; the app also uses it
- * to remove already delivered alerts. Stories expire after 24 hours, game invites after 15 minutes,
- * an ask to talk when it expires, its answer at the time they talk, and a battery wake after 10 minutes.
- * Null for kinds without a deadline.
+ * The send drops expired rows. APNs uses the deadline for queued alert delivery (background and
+ * badge-only pushes always use `apns-expiration: 0` so they never overwrite a queued alert); the
+ * app also uses it to remove already delivered alerts. Stories expire after 24 hours, game invites
+ * after 15 minutes, an ask to talk when it expires, its answer at the time they talk, and a
+ * battery wake after 10 minutes. Null for kinds without a deadline.
  */
 export function notificationStaleAt(payload: Record<string, unknown>): string | null {
   if (payload.type === "game_invite" && typeof payload.invite_sent_at === "string" &&
@@ -319,15 +326,21 @@ export function notificationStaleAt(payload: Record<string, unknown>): string | 
 }
 
 export function buildAppRequest(notification: PreparedNotification, bundleId: string): ApnsSendRequest {
-  const staleAt = notificationStaleAt(notification.payload);
+  const nonVisible = notification.apns_push_type === "background" || isBadgeUpdate(notification);
+  const staleAt = nonVisible ? null : notificationStaleAt(notification.payload);
   return {
     token: notification.push_token,
     preferredEnvironment: notification.apns_environment,
     topic: bundleId,
     pushType: notification.apns_push_type,
-    // A badge-only push shows nothing, so it never needs to wake the phone at once.
-    priority: notification.apns_push_type === "background" || isBadgeUpdate(notification) ? "5" : "10",
-    expiration: staleAt === null ? undefined : String(Math.floor(Date.parse(staleAt) / 1000)),
+    // A background or badge-only push shows nothing, so it never needs to wake the phone at once
+    // and must expire immediately so APNs never stores it over a queued visible alert.
+    priority: nonVisible ? "5" : "10",
+    expiration: nonVisible
+      ? "0"
+      : staleAt === null
+        ? undefined
+        : String(Math.floor(Date.parse(staleAt) / 1000)),
     collapseId: notification.apns_collapse_id,
     body: JSON.stringify(buildAppApsPayload(notification)),
   };

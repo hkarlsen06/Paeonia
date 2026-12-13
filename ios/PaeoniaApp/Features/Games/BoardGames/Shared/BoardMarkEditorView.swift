@@ -104,6 +104,7 @@ struct BoardMarkEditorView: View {
             }
             .disabled(model.isSaving)
             .accessibilityIdentifier("boardGames.mark.cancel")
+            .tint(.paeoniaTextPrimary)
         }
     }
 

@@ -7,6 +7,7 @@ struct DataExportSection: View {
     @Bindable var viewModel: DataExportViewModel
     var showsTitle = true
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
@@ -44,7 +45,7 @@ struct DataExportSection: View {
             DataExportShareSheet(files: viewModel.filesToShare ?? []) {
                 viewModel.finishedSharing()
             }
-            .presentationDetents([.medium, .large])
+            .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
             .presentationBackground(.paeoniaBackgroundPrimary)
         }
     }
@@ -160,6 +161,7 @@ struct DataExportSection: View {
             }
             .font(PaeoniaTypography.bodyEmphasis)
             .foregroundStyle(.paeoniaSuccess)
+            .accessibilityAddTraits(.isHeader)
 
             if let expiresAt = export.expiresAt {
                 let date = expiresAt.formatted(date: .abbreviated, time: .shortened)
@@ -181,8 +183,9 @@ struct DataExportSection: View {
             : .privacySafetyDataExportDownloading
         return VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             Text(title)
-            .font(PaeoniaTypography.bodyEmphasis)
-            .foregroundStyle(.paeoniaTextPrimary)
+                .font(PaeoniaTypography.bodyEmphasis)
+                .monospacedDigit()
+                .foregroundStyle(.paeoniaTextPrimary)
 
             progressBar(progress.fraction, label: .privacySafetyDataExportDownloading)
         }
@@ -216,6 +219,7 @@ struct DataExportSection: View {
                 Text(title)
                     .font(PaeoniaTypography.bodyEmphasis)
                     .foregroundStyle(.paeoniaTextPrimary)
+                    .accessibilityAddTraits(.isHeader)
             }
 
             detail(message)
@@ -230,13 +234,14 @@ struct DataExportSection: View {
     }
 
     private func progressBar(_ fraction: Double, label: LocalizedStringResource) -> some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-            ProgressView(value: min(max(fraction, 0), 1))
+        let progress = min(max(fraction, 0), 1)
+        return VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+            ProgressView(value: progress)
                 .tint(.paeoniaAccentPrimary)
                 .accessibilityLabel(Text(label))
-                .accessibilityValue(Text(fraction, format: .percent.precision(.fractionLength(0))))
+                .accessibilityValue(Text(progress, format: .percent.precision(.fractionLength(0))))
 
-            Text(fraction, format: .percent.precision(.fractionLength(0)))
+            Text(progress, format: .percent.precision(.fractionLength(0)))
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaTextSecondary)
                 .monospacedDigit()
@@ -244,8 +249,11 @@ struct DataExportSection: View {
         }
     }
 
-    // MARK: - Banners
+}
 
+// MARK: - Banners
+
+extension DataExportSection {
     private func showBanner(for notice: DataExportViewModel.Notice) {
         switch notice {
         case .limitReached:

@@ -28,14 +28,16 @@ struct WelcomeSignInStep: View {
     var drawing: UIImage?
     var arrival: DrawingArrival = .landed
 
+    @ScaledMetric(relativeTo: .body) private var scaledProviderHeight = PaeoniaSpacing.buttonHeight
     @State private var isInviteSheetPresented = false
     @State private var isEmailSheetPresented = false
     @State private var appleButtonContent: AppleSignInButtonContent?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         Group {
-            if dynamicTypeSize.isAccessibilitySize {
+            if dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact {
                 ScrollView {
                     VStack(spacing: 0) {
                         content(fillsHeight: false)
@@ -45,10 +47,13 @@ struct WelcomeSignInStep: View {
                 .scrollBounceBehavior(.basedOnSize)
             } else {
                 regularContent
-                    .paeoniaBottomBar(spacing: 0) { signInActions }
+                    .paeoniaBottomBar(spacing: 0) { signInActions.onboardingBottomBarFade() }
             }
         }
-        .closesOnSwipeRight(isEnabled: !isWorking, perform: onBack)
+        .screenEntranceGroup(isReady: restIsReady)
+        .allowsHitTesting(restIsReady)
+        .accessibilityHidden(true, isEnabled: !restIsReady)
+        .closesOnSwipeRight(isEnabled: restIsReady && !isWorking, perform: onBack)
         .sheet(isPresented: $isInviteSheetPresented) {
             PairingCodeEntrySheet(
                 title: .welcomeInviteCodeTitle,
@@ -72,7 +77,6 @@ struct WelcomeSignInStep: View {
             ScrollView {
                 content(fillsHeight: false)
             }
-            .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
         }
     }
@@ -88,8 +92,7 @@ struct WelcomeSignInStep: View {
             WelcomeSignInAgreement()
         }
         .padding(.top, PaeoniaSpacing.space12)
-        .screenEntrance(order: 3, isReady: restIsReady)
-        .onboardingBottomBarFade()
+        .launchEntrance(order: 3)
     }
 
     /// `fillsHeight` puts the picture above the headline, grown into the free height up
@@ -100,7 +103,7 @@ struct WelcomeSignInStep: View {
             WelcomeBackButton(action: onBack)
                 .disabled(isWorking)
                 .accessibilityIdentifier("welcome.signIn.back")
-                .screenEntrance(order: 0, isReady: restIsReady)
+                .launchEntrance(order: 0)
 
             if fillsHeight {
                 Spacer(minLength: PaeoniaSpacing.space24)
@@ -109,7 +112,7 @@ struct WelcomeSignInStep: View {
                     picture(fillsHeight: true)
 
                     heading
-                        .screenEntrance(order: 2, isReady: restIsReady)
+                        .launchEntrance(order: 2)
                 }
                 // The picture takes the free height before the spacers do.
                 .layoutPriority(1)
@@ -122,7 +125,7 @@ struct WelcomeSignInStep: View {
                     }
 
                     heading
-                        .screenEntrance(order: 1, isReady: restIsReady)
+                        .launchEntrance(order: 1)
 
                     if !showsHomeScreen {
                         picture(fillsHeight: false)
@@ -138,7 +141,7 @@ struct WelcomeSignInStep: View {
     private var heading: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             Text(title)
-                .font(PaeoniaTypography.title)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("welcome.signIn.title")
@@ -185,7 +188,7 @@ struct WelcomeSignInStep: View {
             WelcomeSignInPicture()
                 .frame(minHeight: fillsHeight ? 180 : nil)
                 .frame(height: fillsHeight ? nil : 200)
-                .screenEntrance(order: fillsHeight ? 1 : 2)
+                .launchEntrance(order: fillsHeight ? 1 : 2)
         }
     }
 
@@ -203,62 +206,85 @@ struct WelcomeSignInStep: View {
         case .joining, .returning: nil
         }
     }
+}
 
+private extension WelcomeSignInStep {
     // MARK: Providers
 
-    private var appleButton: some View {
+    /// Apple's native title grows with button height. Scale all three together
+    /// and keep space for the longest localized title on narrow phones.
+    var providerHeight: CGFloat {
+        min(max(scaledProviderHeight, PaeoniaSpacing.buttonHeight), PaeoniaSpacing.buttonHeight + PaeoniaSpacing.space8)
+    }
+
+    var appleButton: some View {
         AppleSignInButton(action: onAppleSignIn) { appleButtonContent = $0 }
-            .frame(height: PaeoniaSpacing.buttonHeight)
+            .frame(height: providerHeight)
             .overlay {
                 if signingInWith == .apple {
-                    RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                    RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
                         .fill(.white)
                         .overlay {
                             ProgressView()
                                 .tint(.black)
                         }
-                        .accessibilityLabel(Text(.commonLoading))
+                        .accessibilityHidden(true)
+                        .allowsHitTesting(false)
                 }
             }
+            .accessibilityShowsLargeContentViewer()
             .disabled(isWorking)
+            .accessibilityValue(signingInWith == .apple ? Text(.commonLoading) : Text(verbatim: ""))
     }
 
-    private var googleButton: some View {
+    var googleButton: some View {
         Button(action: onGoogleSignIn) {
-            SignInProviderLabel(title: .authSignInGoogleButton, appleButtonContent: appleButtonContent) {
+            SignInProviderLabel(
+                title: .authSignInGoogleButton,
+                buttonHeight: providerHeight,
+                appleButtonContent: appleButtonContent
+            ) {
+                let side = 18 * providerHeight / PaeoniaSpacing.buttonHeight
                 Image(.googleG)
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 18, height: 18)
+                    .frame(width: side, height: side)
                     .accessibilityHidden(true)
             }
         }
-        .buttonStyle(WelcomeSignInButtonStyle(isLoading: signingInWith == .google))
-        .disabled(isWorking && signingInWith != .google)
+        .buttonStyle(WelcomeSignInButtonStyle(height: providerHeight, isLoading: signingInWith == .google))
+        .accessibilityShowsLargeContentViewer { Text(.authSignInGoogleButton) }
+        .disabled(isWorking)
         .accessibilityIdentifier("auth.signIn.google")
     }
 
-    private var emailButton: some View {
+    var emailButton: some View {
         Button {
             isEmailSheetPresented = true
         } label: {
-            SignInProviderLabel(title: .authSignInEmailButton, appleButtonContent: appleButtonContent) {
+            SignInProviderLabel(
+                title: .authSignInEmailButton,
+                buttonHeight: providerHeight,
+                appleButtonContent: appleButtonContent
+            ) {
                 // Resizable, so the symbol's ink fills its frame like the Google logo.
+                let side = PaeoniaSpacing.space20 * providerHeight / PaeoniaSpacing.buttonHeight
                 Image(systemName: "envelope")
                     .resizable()
                     .scaledToFit()
-                    .frame(width: 20, height: 20)
+                    .frame(width: side, height: side)
                     .accessibilityHidden(true)
             }
         }
-        .buttonStyle(WelcomeSignInButtonStyle(isLoading: signingInWith == .email))
-        .disabled(isWorking && signingInWith != .email)
+        .buttonStyle(WelcomeSignInButtonStyle(height: providerHeight, isLoading: signingInWith == .email))
+        .accessibilityShowsLargeContentViewer { Text(.authSignInEmailButton) }
+        .disabled(isWorking)
         .accessibilityIdentifier("auth.signIn.email")
     }
 
     // MARK: Invite code
 
-    private var inviteCodeSavedRow: some View {
+    var inviteCodeSavedRow: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: PaeoniaSpacing.space4) {
                 inviteSavedLabel
@@ -273,7 +299,7 @@ struct WelcomeSignInStep: View {
         .frame(maxWidth: .infinity)
     }
 
-    private var inviteSavedLabel: some View {
+    var inviteSavedLabel: some View {
         Label {
             Text(.welcomeInviteCodeSavedTitle)
         } icon: {
@@ -286,13 +312,11 @@ struct WelcomeSignInStep: View {
         .accessibilityIdentifier("welcome.signIn.inviteSaved")
     }
 
-    private var changeInviteCodeButton: some View {
+    var changeInviteCodeButton: some View {
         Button {
             isInviteSheetPresented = true
         } label: {
             Text(.welcomeInviteCodeChange)
-                .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
-                .contentShape(Rectangle())
         }
         .buttonStyle(PaeoniaQuietButtonStyle())
         .disabled(isWorking)
@@ -309,8 +333,8 @@ private struct WelcomeSignInAgreement: View {
     var body: some View {
         VStack(spacing: 0) {
             Text(sentence)
-                .foregroundStyle(.paeoniaTextTertiary)
-                .tint(.paeoniaTextSecondary)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .tint(.paeoniaTextPrimary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 // The catalog's links name a page (`terms`, `privacy`) instead of a URL.
@@ -327,7 +351,9 @@ private struct WelcomeSignInAgreement: View {
                     .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                     .contentShape(Rectangle())
             }
-            .foregroundStyle(.paeoniaTextTertiary)
+            .buttonStyle(.paeoniaPressableRow)
+            .foregroundStyle(.paeoniaTextSecondary)
+            .accessibilityRemoveTraits(.isButton)
             .accessibilityAddTraits(.isLink)
         }
         .font(PaeoniaTypography.caption)
@@ -350,24 +376,26 @@ private struct WelcomeSignInAgreement: View {
 /// centered title.
 private struct SignInProviderLabel<Icon: View>: View {
     let title: LocalizedStringResource
+    let buttonHeight: CGFloat
     let appleButtonContent: AppleSignInButtonContent?
     @ViewBuilder let icon: Icon
 
-    /// Apple's button sets its title in Medium at 0.4 of the button's height (20.8 pt
-    /// at 52 pt, measured from its cap height) and ignores the person's text size, so
-    /// these titles do the same and the three always match.
-    private let titleFont = UIFont.systemFont(ofSize: PaeoniaSpacing.buttonHeight * 0.4, weight: .medium)
+    /// Measured from the native title's cap height (20.8 pt at 52 pt).
+    private var titleFont: UIFont {
+        .systemFont(ofSize: buttonHeight * 0.4, weight: .medium)
+    }
 
     var body: some View {
         Group {
-            if let apple = appleButtonContent {
+            let iconWidth = PaeoniaSpacing.space20 * buttonHeight / PaeoniaSpacing.buttonHeight
+            if let apple = appleButtonContent, apple.logoMaxX >= PaeoniaSpacing.space16 + iconWidth {
                 // Apple's title edge is measured from its ink, so the text starts that
                 // far left of it.
                 let textMinX = apple.titleMinX - firstLetterBearing
                 HStack(spacing: textMinX - apple.logoMaxX) {
                     // WelcomeSignInButtonStyle pads its label by space16 on each side.
                     icon
-                        .frame(width: max(0, apple.logoMaxX - PaeoniaSpacing.space16), alignment: .trailing)
+                        .frame(width: apple.logoMaxX - PaeoniaSpacing.space16, alignment: .trailing)
                     Text(title)
                     Spacer(minLength: 0)
                 }
@@ -379,6 +407,8 @@ private struct SignInProviderLabel<Icon: View>: View {
             }
         }
         .font(Font(titleFont))
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
         .accessibilityElement(children: .combine)
     }
 
@@ -398,13 +428,13 @@ private struct SignInProviderLabel<Icon: View>: View {
 
 /// The Google and email buttons. The label stays in place under the spinner during sign-in.
 private struct WelcomeSignInButtonStyle: ButtonStyle {
+    let height: CGFloat
     let isLoading: Bool
 
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
 
         return configuration.label
             .font(PaeoniaTypography.button)
@@ -412,27 +442,17 @@ private struct WelcomeSignInButtonStyle: ButtonStyle {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, PaeoniaSpacing.space16)
             .padding(.vertical, PaeoniaSpacing.space12)
-            .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.buttonHeight)
+            .frame(maxWidth: .infinity, minHeight: height)
             .foregroundStyle(.paeoniaTextPrimary)
-            .opacity(isLoading ? 0 : 1)
-            .overlay {
-                if isLoading {
-                    ProgressView()
-                        .tint(.paeoniaTextPrimary)
-                        .accessibilityHidden(true)
-                }
-            }
+            .modifier(PaeoniaButtonLoadingModifier(isLoading: isLoading, spinnerColor: .paeoniaTextPrimary))
             .background(Color.paeoniaSurfacePrimary, in: shape)
             .overlay {
                 shape.strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
             }
-            .opacity(configuration.isPressed ? 0.85 : 1)
             .opacity(isEnabled || isLoading ? 1 : 0.5)
+            .paeoniaPressFeedback(configuration.isPressed && !isLoading)
             .contentShape(shape)
-            .scaleEffect(configuration.isPressed && !isLoading && !reduceMotion ? 0.98 : 1)
-            .animation(reduceMotion ? nil : PaeoniaMotion.buttonPress, value: configuration.isPressed)
             .allowsHitTesting(!isLoading)
-            .accessibilityValue(isLoading ? Text(.commonLoading) : Text(verbatim: ""))
     }
 }
 

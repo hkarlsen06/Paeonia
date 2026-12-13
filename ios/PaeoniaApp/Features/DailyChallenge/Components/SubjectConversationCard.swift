@@ -17,13 +17,16 @@ struct SubjectConversationCard: View {
 
     var body: some View {
         Button(action: onOpen) { card }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .accessibilityIdentifier("chat.conversation.\(conversation.id.uuidString.lowercased())")
     }
 
     private var card: some View {
-        PaeoniaCard(surface: conversation.isUnread ? .attention : .tile) {
-            HStack(spacing: PaeoniaSpacing.space12) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space12))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
+        return PaeoniaCard(surface: conversation.isUnread ? .attention : .tile) {
+            layout {
                 thumbnail
                     .frame(width: Self.photoSize, height: Self.photoSize)
                     .accessibilityHidden(true)
@@ -116,6 +119,7 @@ struct SubjectConversationCard: View {
     private var timestampText: some View {
         Text(verbatim: timestamp)
             .font(PaeoniaTypography.caption)
+            .monospacedDigit()
             .foregroundStyle(.paeoniaTextSecondary)
             // Unread shows only as the bold preview, so VoiceOver hears it in words here.
             .accessibilityLabel(Text(verbatim: conversation.isUnread

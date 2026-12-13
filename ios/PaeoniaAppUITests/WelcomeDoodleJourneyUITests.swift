@@ -47,7 +47,8 @@ final class WelcomeDoodleJourneyUITests: XCTestCase {
             let app = XCUIApplication()
             app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-fresh"
             app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-            app.launch()
+            // The native composition sheet exposes individual strokes after reflow.
+            app.launchWithExtraAccessibilityTools()
             defer { app.terminate() }
             let tile = app.descendants(matching: .any)["welcome.doodle"].firstMatch
             XCTAssertTrue(tile.waitForExistence(timeout: 10))

@@ -101,7 +101,7 @@ extension View {
     func reactionPill(isInteractive: Bool) -> some View {
         padding(.horizontal, 6)
             .frame(minWidth: 32, minHeight: 32)
-            .glassEffect(isInteractive ? .regular.interactive() : .regular, in: Capsule())
+            .paeoniaGlassEffect(isInteractive ? .regular.interactive() : .regular, in: Capsule())
     }
 }
 

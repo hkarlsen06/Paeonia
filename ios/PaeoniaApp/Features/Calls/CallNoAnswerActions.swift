@@ -48,7 +48,9 @@ struct CallNoAnswerActions: View {
             .frame(maxWidth: .infinity)
             .padding(.horizontal, PaeoniaSpacing.space16)
             .padding(.vertical, PaeoniaSpacing.space12)
-            .glassEffect(.regular, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius24, style: .continuous))
+            .paeoniaGlassEffect(
+                .regular, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius24, style: .continuous)
+            )
             .transition(.opacity)
             .accessibilityIdentifier("calls.noAnswer.reply")
     }

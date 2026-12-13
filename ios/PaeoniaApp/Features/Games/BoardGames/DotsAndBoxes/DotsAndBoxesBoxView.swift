@@ -124,8 +124,9 @@ struct DotsAndBoxesBoxView: View {
     private var cornerMark: some View {
         BoardMarkView(style: style, tint: .paeoniaTextPrimary)
             .frame(width: geometry.cell * 0.22, height: geometry.cell * 0.22)
-            .shadow(color: .paeoniaBackgroundSecondary.paeoniaShade(.strong), radius: 1.5, y: 0.5)
-            .padding(geometry.cell * 0.07)
+            .padding(geometry.cell * 0.035)
+            .background(.paeoniaBackgroundSecondary.paeoniaShade(.dense), in: Circle())
+            .padding(geometry.cell * 0.035)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 

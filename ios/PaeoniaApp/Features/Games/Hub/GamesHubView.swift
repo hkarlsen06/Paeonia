@@ -64,6 +64,7 @@ struct GamesHubView: View {
                         Image(systemName: "slider.horizontal.3")
                     }
                 }
+                .tint(.paeoniaTextPrimary)
                 .accessibilityIdentifier("games.hub.settings")
             }
         }
@@ -91,7 +92,7 @@ struct GamesHubView: View {
             let pick = viewModel.hubTodaysPick
             if viewModel.playDays.total > 0 {
                 GamesHubPlayDays(playDays: viewModel.playDays)
-                    .padding(.bottom, -PaeoniaSpacing.space12)
+                    .padding(.bottom, -PaeoniaSpacing.space4)
             }
             if !featured.isEmpty {
                 section(.gamesHubSectionRightNow) {
@@ -223,9 +224,7 @@ struct GamesHubView: View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             if let title {
                 Text(title)
-                    .font(PaeoniaTypography.sectionTitle)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .accessibilityAddTraits(.isHeader)
+                    .paeoniaCollectionHeading()
             }
             content()
         }

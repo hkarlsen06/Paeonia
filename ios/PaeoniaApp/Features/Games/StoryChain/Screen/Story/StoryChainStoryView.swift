@@ -15,59 +15,48 @@ struct StoryChainStoryView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var reveal = StoryChainRevealTimeline()
-    @State private var position = ScrollPosition()
+    @State private var position: ScrollPosition
+    @State private var readingEarlierLines = false
     @State private var showsDareSheet = false
     /// A finished story the person opens cold reads from its top. One they just
     /// wrote starts at the bottom, where they were.
-    private let opensAtTop: Bool
+    @State private var opensAtTop: Bool
 
     init(viewModel: StoryChainViewModel) {
         self.viewModel = viewModel
+        let finished: Bool
         if case .finished = viewModel.phase {
-            opensAtTop = true
+            finished = true
         } else {
-            opensAtTop = false
+            finished = false
         }
+        _opensAtTop = State(initialValue: finished)
+        _position = State(initialValue: ScrollPosition(edge: finished ? .top : .bottom))
     }
 
     var body: some View {
-        // The tap that skips the reveal is for sighted people. VoiceOver never plays the reveal.
-        // swiftlint:disable:next accessibility_trait_for_button
-        ScrollView {
-            page
-                .padding(.top, PaeoniaSpacing.space16)
-                .padding(.bottom, viewModel.bottomPhase == .writing ? PaeoniaSpacing.space8 : PaeoniaSpacing.space24)
-        }
-        .scrollPosition($position)
-        .defaultScrollAnchor(opensAtTop ? .top : .bottom, for: .initialOffset)
-        .defaultScrollAnchor(keepsBottom ? .bottom : .top, for: .sizeChanges)
-        .scrollBounceBehavior(.basedOnSize)
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .top, spacing: 0) {
-            // The story has no canvas to keep still, so the row leaves with the partner.
+        // Measure the writer's controls in the same layout pass as the page. The scroll view
+        // can then anchor its last paragraph in the space above Send, including during a drag.
+        VStack(spacing: 0) {
             if viewModel.canSendLiveReaction {
                 GameLiveReactionButtons(isAvailable: true, identifierPrefix: "storyChain") {
                     viewModel.sendLiveReaction($0)
                 }
                 .padding(.vertical, PaeoniaSpacing.space8)
-                .background(.paeoniaBackgroundSecondary)
+                .transition(.opacity)
             }
-        }
-        // The page moves with the bottom when it changes, instead of jumping to keep
-        // its bottom in place before the new bottom has faded in.
-        .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: viewModel.bottomPhase)
-        // A tap anywhere ends the reveal early. The lines keep their own taps.
-        .simultaneousGesture(
-            TapGesture().onEnded { reveal.skip() },
-            including: reveal.canSkip ? .all : .subviews
-        )
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+            scrollingPage
             composerBar
-                .paeoniaBannerBottomEdge()
+                .paeoniaBannerBottomEdge(isActive: viewModel.bottomPhase == .writing)
         }
+        .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: viewModel.bottomPhase)
         .paeoniaBottomBar(spacing: 0) {
-            StoryChainActionBar(viewModel: viewModel, reveal: reveal)
+            if !scrollsControls {
+                StoryChainActionBar(viewModel: viewModel, reveal: reveal)
+            }
         }
         .favoriteToolbarItem(finishedStoryTarget, identifier: "storyChain.star")
         .paeoniaShareToolbar(finishedShareable, identifier: "storyChain.share")
@@ -84,11 +73,14 @@ struct StoryChainStoryView: View {
         .onChange(of: viewModel.phase, initial: true) { _, new in
             phaseChanged(to: new)
         }
+        .onChange(of: reduceMotion || voiceOverEnabled) { _, settles in
+            if settles { reveal.stop() }
+        }
         .onChange(of: reveal.scrolledToTop) { _, isAtTop in
-            guard isAtTop else { return }
+            guard isAtTop, !opensAtTop, !readingEarlierLines else { return }
             // Fast at first, then a long settle onto the title, so the page reads as
             // going back to its start instead of a jump.
-            withAnimation(reduceMotion ? nil : Self.scrollToTop) {
+            withAnimation(reduceMotion || voiceOverEnabled ? nil : Self.scrollToTop) {
                 position.scrollTo(edge: .top)
             }
         }
@@ -100,7 +92,63 @@ struct StoryChainStoryView: View {
 
     private static let scrollToTop = Animation.spring(duration: 0.6, bounce: 0)
 
+    /// Leave room above the keyboard for the line being written. Send stays at hand.
+    private var scrollsControls: Bool {
+        dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
+    }
+
     // MARK: Page
+
+    private var scrollingPage: some View {
+        // The tap that skips the reveal is for sighted people. VoiceOver never plays the reveal.
+        // swiftlint:disable:next accessibility_trait_for_button
+        StoryChainPageScroll {
+            page
+                .padding(.top, PaeoniaSpacing.space32)
+                .padding(.bottom, viewModel.bottomPhase == .writing ? PaeoniaSpacing.space8 : PaeoniaSpacing.space24)
+            if scrollsControls {
+                StoryChainActionBar(viewModel: viewModel, reveal: reveal)
+            }
+        }
+        .scrollEdgeEffectStyle(.soft, for: .top)
+        .mask { pageMask }
+        .scrollPosition($position)
+        .defaultScrollAnchor(opensAtTop ? .top : .bottom, for: .initialOffset)
+        .defaultScrollAnchor(keepsBottom && !readingEarlierLines ? .bottom : .top, for: .sizeChanges)
+        .defaultScrollAnchor(.top, for: .alignment)
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        .onScrollPhaseChange { old, phase, context in
+            if phase == .interacting {
+                readingEarlierLines = true
+            } else if phase == .idle, old == .interacting || old == .decelerating {
+                let geometry = context.geometry
+                let end = geometry.contentSize.height + geometry.contentInsets.bottom
+                readingEarlierLines = end - geometry.bounds.maxY > PaeoniaSpacing.space8
+            }
+        }
+        .simultaneousGesture(
+            TapGesture().onEnded { reveal.skip() },
+            including: reveal.canSkip ? .all : .subviews
+        )
+    }
+
+    /// A scroll edge below the reaction row or the navigation bar. The mask
+    /// already starts in the safe area, even when the page scrolls under it.
+    private var pageMask: some View {
+        VStack(spacing: 0) {
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black.opacity(0.15), location: 0.35),
+                    .init(color: .black, location: 1),
+                ],
+                startPoint: .top, endPoint: .bottom
+            )
+            .frame(height: PaeoniaSpacing.space32)
+            Color.black
+        }
+    }
 
     private var page: some View {
         StoryChainPageView(
@@ -116,6 +164,9 @@ struct StoryChainStoryView: View {
             onArrivalFinished: { viewModel.arrivalFinished(lineID: $0) },
             lineInfo: { line in lineInfo(for: line) },
             trailing: {
+                if scrollsControls, viewModel.bottomPhase == .writing {
+                    StoryChainWritingOptions(viewModel: viewModel) { showsDareSheet = true }
+                }
                 StoryChainStoryBottom(viewModel: viewModel, reveal: reveal, departingPhase: departingPhase)
             }
         )
@@ -151,11 +202,11 @@ struct StoryChainStoryView: View {
 
     // MARK: Composer bar
 
-    /// The bar rides up with the keyboard, so it is a plain safe area inset.
+    /// Send stays immediately above the keyboard while the draft grows in the scroll view.
     private var composerBar: some View {
         ZStack {
             if viewModel.bottomPhase == .writing {
-                StoryChainComposerBar(viewModel: viewModel) {
+                StoryChainComposerBar(viewModel: viewModel, showsOptions: !scrollsControls) {
                     showsDareSheet = true
                 }
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))

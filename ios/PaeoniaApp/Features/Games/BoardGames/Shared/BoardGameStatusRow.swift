@@ -47,6 +47,7 @@ struct BoardGameStatusRow: View {
     /// Goes up with each extra turn of mine (Dots and Boxes and Ludo).
     let extraTurnCount: Int
     var hint: LocalizedStringResource?
+    var isOverScene = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .caption) private var dotSide: CGFloat = 8
@@ -82,7 +83,10 @@ struct BoardGameStatusRow: View {
                 showAnotherTurn(new)
             }
         }
-        .onDisappear { hideTask?.cancel() }
+        .onDisappear {
+            hideTask?.cancel()
+            anotherTurn = nil
+        }
     }
 
     private func label(_ line: BoardGameStatusLine) -> some View {
@@ -97,6 +101,13 @@ struct BoardGameStatusRow: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier(line.identifier)
+        }
+        .padding(.horizontal, isOverScene ? PaeoniaSpacing.space12 : 0)
+        .padding(.vertical, isOverScene ? PaeoniaSpacing.space8 : 0)
+        .background {
+            if isOverScene {
+                Capsule().fill(Color.paeoniaBackgroundSecondary.paeoniaShade(.dense))
+            }
         }
     }
 

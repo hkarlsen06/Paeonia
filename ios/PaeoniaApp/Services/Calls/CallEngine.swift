@@ -227,6 +227,11 @@ final class CallEngine {
         for effect in effects {
             perform(effect, for: run)
         }
+        if case .reconnecting = previous, case .active = run.machine.phase {
+            // Confirm recovery before the server expires the last pre-outage heartbeat.
+            run.heartbeat?.cancel()
+            run.heartbeat = nil
+        }
         updateHeartbeat(run)
         updateRingWatch(run)
     }

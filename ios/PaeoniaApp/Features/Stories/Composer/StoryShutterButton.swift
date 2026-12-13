@@ -12,7 +12,7 @@ struct StoryShutterButton: View {
     let shutter: StoryComposerModel.Shutter
     let isDisabled: Bool
     let onPressBegan: () -> Void
-    let onPressEnded: () -> Void
+    let onPressEnded: (_ cancelled: Bool) -> Void
     let onLock: () -> Void
     let onTakePhoto: () -> Void
     let onRecord: () -> Void
@@ -20,6 +20,7 @@ struct StoryShutterButton: View {
 
     /// How far the finger has moved sideways, while it touches.
     @State private var touchOffset: CGFloat?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// The camera app's shutter size.
     private static let size: CGFloat = 78
@@ -70,7 +71,7 @@ struct StoryShutterButton: View {
         .background(alignment: .center) {
             if isHeldRecording {
                 lock
-                    .transition(.opacity.combined(with: .scale(scale: 0.6)))
+                    .transition(reduceMotion ? .opacity : .paeoniaPop)
             }
         }
         // A finger that lands just outside the ring still takes the photo, instead of
@@ -78,11 +79,11 @@ struct StoryShutterButton: View {
         .padding(Self.touchMargin)
         .contentShape(Circle())
         .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: PaeoniaSpacing.space8)
-        .animation(PaeoniaMotion.buttonPress, value: shutter)
-        .gesture(ShutterTouch { touchOffset = $0 })
-        .onChange(of: touchOffset != nil) { _, touching in
-            touching ? onPressBegan() : onPressEnded()
-        }
+        .opacity(isDisabled ? 0.45 : 1)
+        .animation(reduceMotion ? nil : PaeoniaMotion.buttonPress, value: shutter)
+        .gesture(ShutterTouch(
+            onBegan: onPressBegan, onChange: { touchOffset = $0 }, onEnded: onPressEnded
+        ))
         // Also when the video starts, for a finger that reached the lock before it did.
         .onChange(of: touchOffset) { lockIfReached() }
         .onChange(of: isHeldRecording) { lockIfReached() }
@@ -91,13 +92,15 @@ struct StoryShutterButton: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel(Text(recordingStart == nil ? .storiesComposerTakePhoto : .storiesComposerStopRecording))
         .accessibilityAction {
+            guard !isDisabled else { return }
             if recordingStart == nil { onTakePhoto() } else { onStopRecording() }
         }
         .accessibilityActions {
-            if recordingStart == nil {
+            if !isDisabled, recordingStart == nil {
                 Button(action: onRecord) { Text(.storiesComposerRecordVideo) }
             }
         }
+        .disabled(isDisabled)
         .accessibilityIdentifier("story.composer.shutter")
         // The margin takes touches without taking room, so the shutter sits where it did.
         .padding(-Self.touchMargin)
@@ -106,7 +109,7 @@ struct StoryShutterButton: View {
     private var discScale: CGFloat {
         switch shutter {
         case .recording: Self.recordingScale
-        case .pressed, .takingPhoto, .startingVideo: Self.pressedScale
+        case .pressed, .takingPhoto, .startingVideo: reduceMotion ? 1 : Self.pressedScale
         case .idle: 1
         }
     }
@@ -122,15 +125,15 @@ struct StoryShutterButton: View {
         let progress = min(-slide / Self.lockReach, 1)
         return ZStack {
             Image(systemName: "lock.fill")
-                .font(.body.weight(.semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: Self.lockSize, height: Self.lockSize)
                 .background(StoryViewfinder.controlBackdrop, in: Circle())
-                .scaleEffect(1 + 0.2 * progress)
+                .scaleEffect(reduceMotion ? 1 : 1 + 0.2 * progress)
                 .offset(x: -Self.lockDistance)
             // Halfway between the shutter's edge and the lock's.
             Image(systemName: "chevron.left")
-                .font(.footnote.weight(.bold))
+                .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(.white.opacity(1 - progress))
                 .offset(x: -(Self.size / 2 + Self.lockReach) / 2)
         }
@@ -138,7 +141,7 @@ struct StoryShutterButton: View {
     }
 
     private func recordingRing(since start: Date) -> some View {
-        TimelineView(.animation) { context in
+        TimelineView(.animation(minimumInterval: 1 / 30)) { context in
             let elapsed = context.date.timeIntervalSince(start)
             Circle()
                 .inset(by: Self.ringWidth / 2)
@@ -154,7 +157,9 @@ struct StoryShutterButton: View {
 /// sideways offset. A SwiftUI drag saw the finger about 0.76 s late in the composer, so
 /// the disc took that long to press and a video that long to start.
 private struct ShutterTouch: UIGestureRecognizerRepresentable {
+    let onBegan: () -> Void
     let onChange: (CGFloat?) -> Void
+    let onEnded: (_ cancelled: Bool) -> Void
 
     final class Start {
         var x: CGFloat = 0
@@ -179,10 +184,14 @@ private struct ShutterTouch: UIGestureRecognizerRepresentable {
         case .began:
             context.coordinator.x = x
             onChange(0)
+            onBegan()
         case .changed:
             onChange(x - context.coordinator.x)
-        default:
+        case .ended, .cancelled, .failed:
             onChange(nil)
+            onEnded(press.state != .ended)
+        default:
+            break
         }
     }
 }

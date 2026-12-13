@@ -58,6 +58,7 @@ struct DistanceLockScreenView: View {
                     Image(systemName: "mappin.and.ellipse").font(.system(size: 11)).accessibilityHidden(true)
                     Text(text.number)
                         .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .monospacedDigit()
                         .minimumScaleFactor(0.5)
                         .lineLimit(1)
                     Text(text.unit).font(.system(size: 9, weight: .medium, design: .rounded))

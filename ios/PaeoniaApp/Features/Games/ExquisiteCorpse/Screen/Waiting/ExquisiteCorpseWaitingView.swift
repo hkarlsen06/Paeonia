@@ -155,8 +155,7 @@ struct ExquisiteCorpseSyncingView: View {
             Text(.exquisiteCorpseWaitOpening)
                 .font(PaeoniaTypography.title)
                 .foregroundStyle(.paeoniaTextPrimary)
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
+            GameLoadingIndicator()
         }
     }
 }

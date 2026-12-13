@@ -16,7 +16,7 @@ extension HomeStoriesStrip {
         let name = people.partnerName
         return ZStack(alignment: .top) {
             if let partnerLastInAppAt {
-                statusSlot(height: shownLastInAppHeight, decoration: decoration) {
+                statusSlot(decoration: decoration) {
                     PartnerLastInApp(lastInAppAt: partnerLastInAppAt) { partnerLastInAppHeight = $0 }
                 }
             }
@@ -56,7 +56,9 @@ extension HomeStoriesStrip {
 
     /// From the bottom of the portrait's frame to the top of its first pill.
     func pillClearance(_ decoration: AvatarDecoration) -> CGFloat {
-        reach(decoration, outset: decoration.bottomOutset) + Self.avatarGap
+        let gap = reach(decoration, outset: decoration.bottomOutset) + Self.avatarGap
+        // The temperature can extend below the portrait at accessibility sizes.
+        return dynamicTypeSize.isAccessibilitySize ? max(gap, PaeoniaSpacing.space20) : gap
     }
 
     /// From the top of the portrait's frame to the bottom of its note bubble's body.
@@ -65,7 +67,7 @@ extension HomeStoriesStrip {
     }
 
     func noteSpace(_ text: String?, decoration: AvatarDecoration) -> some View {
-        StoryNoteBubble.bodySpace(text: text)
+        StoryNoteBubble(text: text, width: markerWidth(decoration)).bodySpace
             .padding(.bottom, noteClearance(decoration))
     }
 
@@ -73,18 +75,13 @@ extension HomeStoriesStrip {
     /// first pill goes, and centred so it stays on screen when the portrait sits near the edge. The
     /// pill moves one row down (`pillClearance(_:below:)`). It sits over the avatar's button, not in
     /// it, so a tap on Busy opens its menu and not the stories.
-    func statusSlot(
-        height: CGFloat, decoration: AvatarDecoration, @ViewBuilder badge: () -> some View
-    ) -> some View {
-        let diameter = portraitDiameter
-        let drop = height / 2 + pillClearance(decoration)
+    func statusSlot(decoration: AvatarDecoration, @ViewBuilder badge: () -> some View) -> some View {
+        let gap = pillClearance(decoration)
         return Color.clear
-            .frame(width: diameter, height: diameter)
+            .frame(width: markerWidth(decoration), height: portraitDiameter)
             .overlay(alignment: .bottom) {
                 badge()
-                    .alignmentGuide(VerticalAlignment.bottom) { badge in
-                        badge[VerticalAlignment.center] - drop
-                    }
+                    .alignmentGuide(VerticalAlignment.bottom) { $0[.top] - gap }
             }
     }
 }

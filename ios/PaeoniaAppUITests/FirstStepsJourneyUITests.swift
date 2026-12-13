@@ -47,6 +47,10 @@ final class FirstStepsJourneyUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-paired"
         app.launch()
+        // The checklist starts loading after the paired shell finishes appearing.
+        let tabs = app.tabBars.firstMatch
+        XCTAssertTrue(tabs.waitForExistence(timeout: 10))
+        XCTAssertTrue(tabs.buttons.element(boundBy: 0).isSelected)
         let row = app.buttons["home.firstSteps.countdown"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         scrollUntilHittable(row, in: app)

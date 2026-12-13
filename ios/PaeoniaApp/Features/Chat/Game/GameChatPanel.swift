@@ -79,7 +79,7 @@ struct GameChatPanel: ViewModifier {
     }
 
     private var slide: Animation? {
-        reduceMotion ? nil : .spring(duration: PaeoniaMotion.motionDefault, bounce: 0)
+        reduceMotion ? nil : PaeoniaMotion.panelSlide
     }
 
     func body(content: Content) -> some View {
@@ -96,10 +96,11 @@ struct GameChatPanel: ViewModifier {
             .environment(\.gameChatLift, isPeekRaised ? Self.peekLift : 0)
             .environment(
                 \.gameChatPeek,
-                isPanel && mounted == nil ? GameChatPeek(show: showLessonPeek, hide: hideLessonPeek) : nil
+                isPanel && mounted == nil && !reduceMotion
+                    ? GameChatPeek(show: showLessonPeek, hide: hideLessonPeek) : nil
             )
             .allowsHitTesting(mounted == nil)
-            .accessibilityHidden(mounted != nil)
+            .accessibilityHidden(true, isEnabled: mounted != nil)
             // Shows around the small game, and around its corners while its chat peeks up.
             .background { if mounted != nil || activePeek != nil { Color.black.ignoresSafeArea() } }
             .overlay {
@@ -254,11 +255,22 @@ private extension GameChatPanel {
             .background { GameScreenUseWatcher(use: screenUse) }
             .onChange(of: partnerOpened) { startPartnerPeek() }
             .onChange(of: partnerPeeks && isPanel ? openGame : nil) { partnerPeek?.cancel() }
+            .onChange(of: reduceMotion) { _, reduced in
+                if reduced { stopPeeks() }
+            }
+            .onDisappear { stopPeeks() }
             .onChange(of: gameChatIsOpen, initial: true) {
                 chatIsComing = gameChatIsOpen
                 // The chat opened somewhere else, such as in Chats for a game that can't open yet.
                 if !gameChatIsOpen, mounted == nil { hidePeek() }
             }
+    }
+
+    func stopPeeks() {
+        partnerPeek?.cancel()
+        partnerPeek = nil
+        activePeek = nil
+        isPeekRaised = false
     }
 
     /// A moment after the partner opens this game's chat, the chat peeks up under the game with
@@ -272,8 +284,8 @@ private extension GameChatPanel {
         partnerPeek = Task {
             defer { hidePeek(showsPartner: true) }
             do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
-            guard await screenUse.becomesFree(within: .seconds(5)), mounted == nil, !PaeoniaAppWindow.isCovered
-            else { return }
+            guard await screenUse.becomesFree(within: .seconds(5)), !Task.isCancelled,
+                  mounted == nil, !PaeoniaAppWindow.isCovered else { return }
             showPeek(opened.kind, showsPartner: true)
             try? await Task.sleep(for: .seconds(1.4))
         }
@@ -289,7 +301,7 @@ private extension GameChatPanel {
     }
 
     func showPeek(_ kind: GameKind, showsPartner: Bool) {
-        guard mounted == nil else { return }
+        guard !reduceMotion, mounted == nil else { return }
         let peek = GameChatActivePeek(kind: kind, showsPartner: showsPartner)
         let wasRaised = isPeekRaised
         activePeek = peek

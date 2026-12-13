@@ -40,8 +40,7 @@ struct StoryChainHistoryDetailHost: View {
     private var content: some View {
         switch load {
         case .loading:
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
+            GameLoadingIndicator()
                 .controlSize(.large)
         case let .loaded(story):
             StoryChainHistoryDetailScreen(story: story, history: history)
@@ -97,7 +96,7 @@ struct StoryChainHistoryDetailScreen: View {
     let history: StoryChainHistoryViewModel
 
     var body: some View {
-        ScrollView {
+        StoryChainPageScroll {
             StoryChainPageView(
                 content: content,
                 eyebrow: Text(.storyChainStoryNumber(story.storyNumber)),

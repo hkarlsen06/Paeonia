@@ -93,6 +93,7 @@ extension View {
                 Button(action: action) {
                     Image(systemName: "magnifyingglass")
                 }
+                .tint(.paeoniaTextPrimary)
                 .accessibilityLabel(Text(.searchTitle))
                 .keyboardShortcut("f", modifiers: .command)
             }

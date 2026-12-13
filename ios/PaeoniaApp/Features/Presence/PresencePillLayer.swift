@@ -12,6 +12,8 @@ struct PresencePillLayer: View {
     @Environment(CallStarter.self) private var starter: CallStarter?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PartnerStatusModel.self) private var partnerStatus: PartnerStatusModel?
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @GestureState private var isDragging = false
     @State private var dragOffset = CGSize.zero
     /// What a drag on the tab is doing, while one is under way.
     @State private var tabHold: TabHold?
@@ -32,8 +34,8 @@ struct PresencePillLayer: View {
     /// each time it changes, and a tap that would close the sheet asks again.
     private var coversHoldUnsavedWork: Bool { AppCovers.holdUnsavedWork }
 
-    private var motion: Animation {
-        reduceMotion ? PaeoniaMotion.stateChange : PaeoniaMotion.callOverlay
+    private var motion: Animation? {
+        reduceMotion ? nil : PaeoniaMotion.callOverlay
     }
 
     var body: some View {
@@ -64,17 +66,27 @@ struct PresencePillLayer: View {
             .opacity(hasEntered || !reduceMotion ? 1 : 0)
         }
         .coordinateSpace(.named(Self.layerSpace))
-        .animation(reduceMotion ? nil : motion, value: model.mode)
-        .animation(reduceMotion ? nil : motion, value: model.status)
+        .animation(motion, value: model.mode)
+        .animation(motion, value: model.status)
         .animation(motion, value: model.unreadChats.count)
         // A chat's composer comes on screen, or the keyboard lifts it, and the avatar moves above it.
         .animation(motion, value: overlay.controlsTop)
+        .onChange(of: isDragging) { _, dragging in
+            // A system gesture can cancel either drag without calling onEnded.
+            guard !dragging, dragOffset != .zero || tabHold != nil else { return }
+            withAnimation(motion) {
+                dragOffset = .zero
+                tabHold = nil
+            }
+        }
         // Over a cover, the avatar first shows as its tab, without going there.
         .onAppear {
             var appearing = Transaction()
             appearing.disablesAnimations = true
             withTransaction(appearing) { lookAtCovers() }
-            if !hasEntered { withAnimation(motion) { hasEntered = true } }
+            if !hasEntered {
+                withAnimation(reduceMotion ? PaeoniaMotion.buttonPress : motion) { hasEntered = true }
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: PaeoniaAppWindow.coverWillOpen)) { notification in
             guard PaeoniaAppWindow.cover(in: notification) != nil else { return }
@@ -176,7 +188,7 @@ extension PresencePillLayer {
         .offset(dragOffset)
         .offset(tuckOffset(in: placement))
         .allowsHitTesting(!isTucked)
-        .accessibilityHidden(isTucked)
+        .accessibilityHidden(true, isEnabled: isTucked)
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape) { model.mode.isExpanded ? model.collapse() : model.clearNotice() }
     }
@@ -191,8 +203,8 @@ extension PresencePillLayer {
     private func placePill(_ status: PresencePillStatus) -> AnyView? {
         if status.hasJustMet {
             return AnyView(
-                PresencePlacePill(content: .withYou)
-                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                PresencePlacePill(content: .withYou, wraps: dynamicTypeSize.isAccessibilitySize)
+                    .transition(reduceMotion ? .opacity : .paeoniaPop)
             )
         }
         guard let place = status.pill else { return nil }
@@ -200,9 +212,10 @@ extension PresencePillLayer {
         return AnyView(
             PresencePlacePill(
                 content: .place(place, title: title),
-                open: coversHoldUnsavedWork ? nil : { open(.place(place)) }
+                open: coversHoldUnsavedWork ? nil : { open(.place(place)) },
+                wraps: dynamicTypeSize.isAccessibilitySize
             )
-            .transition(.opacity.combined(with: .scale(scale: 0.8)))
+            .transition(reduceMotion ? .opacity : .paeoniaPop)
         )
     }
 
@@ -252,14 +265,14 @@ extension PresencePillLayer {
             Text(verbatim: model.status?.headline ?? "")
                 .font(PaeoniaTypography.caption.weight(.semibold))
                 .foregroundStyle(.paeoniaTextSecondary)
-                .lineLimit(1)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 1 : 2)
                 .padding(.horizontal, PaeoniaSpacing.space12)
         }
     }
 
     private func toggleCard(room: CGFloat) {
         guard !model.mode.isExpanded, room < PaeoniaSpacing.buttonHeight + PaeoniaSpacing.space16 else {
-            model.toggleToolbar()
+            toggleActions()
             return
         }
         // With no room above the keyboard, keep an unsaved editor underneath the status sheet.
@@ -311,6 +324,7 @@ extension PresencePillLayer {
     /// dropped along that edge. Only a push over the edge, or a hard fling at it, tucks it away.
     private func drag(in placement: CallBubblePlacement, holding hold: Hold) -> some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .named(Self.layerSpace))
+            .updating($isDragging) { _, dragging, _ in dragging = true }
             .onChanged { value in
                 model.collapse()
                 switch hold {
@@ -332,19 +346,26 @@ extension PresencePillLayer {
                 }
             }
     }
+}
 
-    // MARK: - Actions
+// MARK: - Actions
+
+private extension PresencePillLayer {
+    func toggleActions() {
+        model.toggleToolbar()
+        if model.mode.isExpanded { PaeoniaHaptics.menuOpened() }
+    }
 
     /// The sheets and covers over the app close first, so what a tap opens shows on top. Call's night
     /// question is an alert under them in the app's window, so Call waits for them as well.
-    private func call() {
+    func call() {
         model.collapse()
         AppCovers.close { [starter, partnerName] in starter?.start(partnerName: partnerName) }
     }
 
     /// A notice goes only once what it opens shows, because a sheet that gained unsaved work since
     /// the avatar last drew stays open and opens nothing.
-    private func open(_ destination: PresenceDestination, clearingNotice: Bool = false) {
+    func open(_ destination: PresenceDestination, clearingNotice: Bool = false) {
         model.collapse()
         AppCovers.close { [model] in
             if clearingNotice { model.clearNotice() }
@@ -407,11 +428,13 @@ private extension PresencePillLayer {
     }
 
     func tab(edge: HorizontalEdge, hasWaitingNotice: Bool, in placement: CallBubblePlacement) -> some View {
-        let width = PresenceTab.size.width
+        let width = PaeoniaSpacing.compactButtonHeight
         let y = placement.center(of: overlay.spot, bubble: PresenceAvatar.outerSize).y
         let x = edge == .leading ? width / 2 : placement.size.width - width / 2
         let pastEdge = (width + PaeoniaSpacing.space16) * (edge == .leading ? -1 : 1)
         return PresenceTab(edge: edge, partnerName: partnerName, hasWaitingNotice: hasWaitingNotice)
+            .frame(width: width, alignment: edge == .leading ? .leading : .trailing)
+            .contentShape(Rectangle())
             .opacity(tabHold?.isCarrying == true ? 0 : 1)
             .animation(Self.tabFade, value: tabHold?.isCarrying == true)
             .onTapGesture { model.untuck() }
@@ -422,26 +445,27 @@ private extension PresencePillLayer {
             .position(x: x, y: tabY(edge: edge, in: placement))
             // It slides out of the edge once the avatar has gone past it, and goes as soon as the
             // avatar comes out.
-            .transition(.asymmetric(
-                insertion: .offset(x: pastEdge).animation(motion.delay(0.15)),
+            .transition(reduceMotion ? .opacity : .asymmetric(
+                insertion: .offset(x: pastEdge).animation(PaeoniaMotion.callOverlay.delay(0.15)),
                 removal: .opacity.animation(Self.tabFade)
             ))
     }
 
-    static let tabFade = Animation.easeOut(duration: 0.12)
+    static let tabFade = PaeoniaMotion.buttonPress
 
     /// The tab slides up and down its edge with the finger and stays where it is dropped. A pull in
     /// from the edge takes the avatar out under the finger, and it settles as it does after a drag
     /// of its own, which tucks it away again only when it goes back over the edge.
     func tabDrag(edge: HorizontalEdge, fromY y: CGFloat, in placement: CallBubblePlacement) -> some Gesture {
         DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .updating($isDragging) { _, dragging, _ in dragging = true }
             .onChanged { value in
                 let inward = edge == .leading ? value.translation.width : -value.translation.width
                 if tabHold?.isCarrying == true {
                     tabHold = .carrying(value.translation)
                 } else if inward > PresenceTab.size.width / 2 {
                     // The avatar jumps from past the edge to the finger.
-                    withAnimation(Self.pullOut) { tabHold = .carrying(value.translation) }
+                    withAnimation(reduceMotion ? nil : Self.pullOut) { tabHold = .carrying(value.translation) }
                 } else {
                     tabHold = .sliding(height: value.translation.height)
                 }

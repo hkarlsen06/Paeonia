@@ -1,12 +1,8 @@
 import SwiftUI
 
 struct PaywallFooterActionsView: View {
-    /// A purchase or restore is talking to the App Store. Account actions wait,
-    /// so nobody signs out or deletes the account in the middle of a payment.
     /// A purchase, a restore or leaving the relationship is running.
     let isBusy: Bool
-    let isRestoring: Bool
-    let onRestorePurchases: () -> Void
     /// Opens Apple's subscription sheet. Only someone whose own subscription
     /// ended gets it, so nil hides the link.
     let onManageSubscription: (() -> Void)?
@@ -23,11 +19,9 @@ struct PaywallFooterActionsView: View {
             Divider()
                 .background(.paeoniaBorder)
                 .padding(.bottom, PaeoniaSpacing.space4)
-            restoreButton
             if let onManageSubscription {
                 manageSubscriptionButton(onManageSubscription)
             }
-            PaeoniaLegalLinksView()
             AccountFooterLinks(
                 onRequestPrivacy: onRequestPrivacy,
                 onRequestUnpair: onRequestUnpair,
@@ -36,27 +30,7 @@ struct PaywallFooterActionsView: View {
             )
             .disabled(isBusy)
         }
-        .frame(maxWidth: 430)
-        .frame(maxWidth: .infinity)
-    }
-
-    private var restoreButton: some View {
-        Button(action: onRestorePurchases) {
-            HStack(spacing: PaeoniaSpacing.space8) {
-                if isRestoring {
-                    ProgressView()
-                        .tint(.paeoniaAccentPrimary)
-                        .accessibilityHidden(true)
-                }
-                Text(isRestoring ? .settingsPurchasesRestoring : .paywallRestorePurchases)
-                    .font(PaeoniaTypography.bodyEmphasis)
-            }
-            .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.buttonHeight)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.paeoniaAccentPrimary)
-        .disabled(isBusy)
+        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
     }
 
     private func manageSubscriptionButton(_ action: @escaping () -> Void) -> some View {
@@ -66,9 +40,53 @@ struct PaywallFooterActionsView: View {
                 .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.buttonHeight)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .foregroundStyle(.paeoniaAccentPrimary)
         .accessibilityIdentifier("paywall.manageSubscription")
+        .disabled(isBusy)
+    }
+}
+
+/// These stay with the offer. Keeping them out of the pinned bar leaves room
+/// for the plans on a short screen and lets each link wrap at large text sizes.
+struct PaywallPurchaseLinks: View {
+    let isBusy: Bool
+    let isRestoring: Bool
+    let onRestorePurchases: () -> Void
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: PaeoniaSpacing.space12) {
+                restoreButton
+                Text(verbatim: "·")
+                    .foregroundStyle(.paeoniaTextTertiary)
+                    .accessibilityHidden(true)
+                PaeoniaLegalLinksView()
+            }
+            .fixedSize(horizontal: true, vertical: false)
+
+            VStack(spacing: 0) {
+                restoreButton
+                PaeoniaLegalLinksView()
+            }
+        }
+        .font(PaeoniaTypography.caption)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var restoreButton: some View {
+        Button(action: onRestorePurchases) {
+            Text(.paywallRestorePurchases)
+                .font(PaeoniaTypography.caption.weight(.semibold))
+                .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+                .contentShape(Rectangle())
+                .modifier(PaeoniaButtonLoadingModifier(isLoading: isRestoring, spinnerColor: .paeoniaAccentPrimary))
+        }
+        .buttonStyle(.paeoniaPressableRow)
+        .foregroundStyle(.paeoniaAccentPrimary)
+        .accessibilityLabel(Text(isRestoring ? .settingsPurchasesRestoring : .paywallRestorePurchases))
+        .accessibilityIdentifier("paywall.restorePurchases")
         .disabled(isBusy)
     }
 }

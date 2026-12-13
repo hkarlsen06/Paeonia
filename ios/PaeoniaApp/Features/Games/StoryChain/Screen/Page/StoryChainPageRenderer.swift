@@ -35,9 +35,10 @@ nonisolated struct StoryChainPageRenderer: TextRenderer {
     var caretOpacity: Double
     let frames: StoryChainLineFrames
 
-    /// Room for the blur of a word that is still arriving.
+    /// Leave room for the rise and blur without widening the paragraph's drawing proposal.
+    /// Horizontal display padding makes the renderer wrap at a different width from the scroll view.
     var displayPadding: EdgeInsets {
-        EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8)
+        EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0)
     }
 
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {

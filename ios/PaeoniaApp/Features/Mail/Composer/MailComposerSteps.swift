@@ -1,6 +1,22 @@
 import PhotosUI
 import SwiftUI
 
+private extension View {
+    func letterChoice(selected: Bool, available: Bool = true) -> some View {
+        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
+        let rest: Color = available ? .paeoniaSurfacePrimary : .paeoniaSurfaceDisabled
+        return background(selected ? Color.paeoniaAccentWell : rest, in: shape)
+            .overlay {
+                shape.strokeBorder(
+                    selected ? Color.paeoniaAccentPrimary : .paeoniaBorder,
+                    lineWidth: selected ? PaeoniaRadius.strokeEmphasis : PaeoniaRadius.strokeDefault
+                )
+                .allowsHitTesting(false)
+            }
+            .contentShape(shape)
+    }
+}
+
 struct MailTemplatePicker: View {
     let selected: LetterTemplate.Key?
     let onPick: (LetterTemplate) -> Void
@@ -14,37 +30,42 @@ struct MailTemplatePicker: View {
             columns: Array(repeating: GridItem(.flexible(), spacing: PaeoniaSpacing.space12), count: columns),
             spacing: PaeoniaSpacing.space12
         ) {
-            ForEach(LetterTemplate.all) { template in
-                Button {
-                    onPick(template)
-                } label: {
-                    VStack(spacing: PaeoniaSpacing.space8) {
-                        Image(template.art)
-                            .resizable()
-                            .accessibilityHidden(true)
-                            .scaledToFit()
-                            .frame(width: artSize, height: artSize)
-                        Text(template.name)
-                            .font(PaeoniaTypography.bodyEmphasis)
-                            .foregroundStyle(.paeoniaTextPrimary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .padding(PaeoniaSpacing.space16)
-                    .background(
-                        RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
-                            .fill(Color.paeoniaBackgroundSecondary)
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
-                            .strokeBorder(selected == template.key ? Color.paeoniaAccentPrimary : .clear, lineWidth: 2)
-                    )
+            ForEach(LetterTemplate.all, content: templateButton)
+        }
+    }
+
+    private func templateButton(_ template: LetterTemplate) -> some View {
+        Button {
+            if selected != template.key { PaeoniaHaptics.selection() }
+            onPick(template)
+        } label: {
+            VStack(spacing: PaeoniaSpacing.space8) {
+                Image(template.art)
+                    .resizable()
+                    .accessibilityHidden(true)
+                    .scaledToFit()
+                    .frame(width: artSize, height: artSize)
+                Text(template.name)
+                    .font(PaeoniaTypography.bodyEmphasis)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(PaeoniaSpacing.space16)
+            .letterChoice(selected: selected == template.key)
+            .overlay(alignment: .topTrailing) {
+                if selected == template.key {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(.paeoniaAccentPrimary)
+                        .padding(PaeoniaSpacing.space12)
+                        .accessibilityHidden(true)
                 }
-                .buttonStyle(.paeoniaPressableCard)
-                .accessibilityAddTraits(selected == template.key ? .isSelected : [])
-                .accessibilityIdentifier("mail.template.\(template.key.rawValue)")
             }
         }
+        .buttonStyle(.paeoniaPressableCard)
+        .accessibilityAddTraits(selected == template.key ? .isSelected : [])
+        .accessibilityIdentifier("mail.template.\(template.key.rawValue)")
     }
 }
 
@@ -52,7 +73,7 @@ struct MailNoteEditor: View {
     @Binding var text: String
     let partnerName: String
 
-    @FocusState private var isFocused: Bool
+    @FocusState.Binding var isFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
@@ -61,11 +82,7 @@ struct MailNoteEditor: View {
                 .font(.system(.title3, design: .serif))
                 .scrollContentBackground(.hidden)
                 .frame(minHeight: 220)
-                .padding(PaeoniaSpacing.space12)
-                .background(
-                    RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
-                        .fill(Color.paeoniaBackgroundSecondary)
-                )
+                .paeoniaTextFieldChrome(isFocused: isFocused) { isFocused = true }
                 .overlay(alignment: .topLeading) {
                     if text.isEmpty {
                         Text(.mailComposerNotePlaceholder(partnerName))
@@ -73,6 +90,7 @@ struct MailNoteEditor: View {
                             .foregroundStyle(.paeoniaTextTertiary)
                             .padding(PaeoniaSpacing.space20)
                             .allowsHitTesting(false)
+                            .accessibilityHidden(true)
                     }
                 }
                 .accessibilityLabel(Text(.mailComposerNotePlaceholder(partnerName)))
@@ -81,6 +99,7 @@ struct MailNoteEditor: View {
             if used > LetterBody.maxLength - 200 {
                 Text(.commonCharactersLeft(LetterBody.maxLength - used))
                     .font(PaeoniaTypography.caption)
+                    .monospacedDigit()
                     .foregroundStyle(.paeoniaTextSecondary)
             }
         }
@@ -96,11 +115,9 @@ struct MailPhotoStep: View {
     let storedPhotoID: UUID?
     let isMissing: Bool
     let isPreparing: Bool
+    @Binding var item: PhotosPickerItem?
     let onPick: (Data?) async -> Void
     let onRemove: () -> Void
-
-    @State private var item: PhotosPickerItem?
-    @State private var image: UIImage?
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
@@ -116,6 +133,7 @@ struct MailPhotoStep: View {
                     Text(.mailComposerPhotoRemove)
                 }
                 .buttonStyle(PaeoniaSecondaryButtonStyle())
+                .disabled(isPreparing)
             }
             PhotosPicker(selection: $item, matching: .images) {
                 Text(photo == nil && storedPhotoID == nil ? .mailComposerPhotoChoose : .mailComposerPhotoChange)
@@ -126,31 +144,40 @@ struct MailPhotoStep: View {
         }
         .task(id: item) {
             guard let item else { return }
-            await onPick(try? await item.loadTransferable(type: Data.self))
+            let data = try? await item.loadTransferable(type: Data.self)
+            guard !Task.isCancelled, self.item == item else { return }
+            await onPick(data)
+            if self.item == item { self.item = nil }
         }
-        .task(id: photo) {
-            image = photo.flatMap(UIImage.init(data:))
-        }
+        .onDisappear { item = nil }
     }
 
     @ViewBuilder
     private var preview: some View {
         if isPreparing {
-            ProgressView()
+            PaeoniaLoadingState { ProgressView() }
                 .frame(maxWidth: .infinity, minHeight: 120)
-        } else if let image {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
-                .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous))
-                .accessibilityLabel(Text(.mailReaderPhoto))
+        } else if let photo {
+            DailyDecodedPhoto(data: photo, reservedHeight: 120) { image in
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous))
+                    .accessibilityLabel(Text(.mailReaderPhoto))
+            } failure: {
+                missingPhoto
+            }
         } else if let storedPhotoID {
             MailLetterPhoto(mediaAssetID: storedPhotoID)
         } else if isMissing {
-            Text(.mailErrorPhotoMissing)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextPrimary)
+            missingPhoto
         }
+    }
+
+    private var missingPhoto: some View {
+        Text(.mailErrorPhotoMissing)
+            .font(PaeoniaTypography.body)
+            .foregroundStyle(.paeoniaTextPrimary)
     }
 }
 
@@ -176,6 +203,7 @@ struct MailDeliveryPicker: View {
 
     @State private var setTime = Date.now.addingTimeInterval(3_600)
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let now = Date.now
@@ -200,6 +228,7 @@ struct MailDeliveryPicker: View {
                 }
             }
         }
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: delivery.kind)
         .onChange(of: delivery, initial: true) { _, delivery in
             if case let .at(date) = delivery { setTime = date }
         }
@@ -238,7 +267,7 @@ struct MailDeliveryPicker: View {
         }
     }
 
-    /// The option, when the two can meet, or one line that says why it is missing.
+    /// Keep the meeting option in place and explain when it cannot be chosen.
     @ViewBuilder
     private var nextMeeting: some View {
         let meeting = options?.nextMeeting()
@@ -259,13 +288,7 @@ struct MailDeliveryPicker: View {
                 .accessibilityIdentifier("mail.delivery.together.retry")
             }
         } else if let meeting {
-            Text(verbatim: meetingLine(meeting))
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, PaeoniaSpacing.space16)
-                .accessibilityIdentifier("mail.delivery.together.missing")
+            option(.together, title: .mailDeliveryTogetherTitle, detail: meetingLine(meeting), available: false)
         }
     }
 
@@ -328,37 +351,40 @@ struct MailDeliveryPicker: View {
         return line + "\n" + String(localized: .mailDeliveryMorningYourTime(yours))
     }
 
-    private func option(_ value: LetterDelivery, title: LocalizedStringResource, detail: String?) -> some View {
-        let isSelected = value.kind == delivery.kind
+    private func option(
+        _ value: LetterDelivery, title: LocalizedStringResource, detail: String?, available: Bool = true
+    ) -> some View {
+        let isSelected = available && value.kind == delivery.kind
+        let symbol = isSelected ? "largecircle.fill.circle" : "circle"
         return Button {
+            if !isSelected { PaeoniaHaptics.selection() }
             delivery = value
         } label: {
-            HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
-                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+            HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space12) {
+                Image(systemName: available ? symbol : "calendar.badge.clock")
                     .foregroundStyle(isSelected ? .paeoniaAccentPrimary : .paeoniaTextTertiary)
+                    .contentTransition(.opacity)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                     Text(title)
                         .font(PaeoniaTypography.bodyEmphasis)
-                        .foregroundStyle(.paeoniaTextPrimary)
+                        .foregroundStyle(available ? .paeoniaTextPrimary : .paeoniaTextSecondary)
                     if let detail {
                         Text(verbatim: detail)
-                            .font(PaeoniaTypography.body)
+                            .font(available ? PaeoniaTypography.body : PaeoniaTypography.caption)
                             .foregroundStyle(.paeoniaTextSecondary)
                     }
                 }
+                .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
             .padding(PaeoniaSpacing.space16)
-            .background(
-                RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
-                    .fill(Color.paeoniaBackgroundSecondary)
-            )
-            .contentShape(Rectangle())
+            .letterChoice(selected: isSelected, available: available)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
+        .disabled(!available)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityIdentifier("mail.delivery.\(value.kind.rawValue)")
+        .accessibilityIdentifier(available ? "mail.delivery.\(value.kind.rawValue)" : "mail.delivery.together.missing")
     }
 }

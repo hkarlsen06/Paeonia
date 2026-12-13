@@ -51,7 +51,7 @@ struct HomeVisitMemoryCard: View {
         if let prompt = Self.prompt(visits: visits, memories: memories, viewerID: viewerID, waiting: waiting, at: now) {
             PaeoniaCard(padding: PaeoniaSpacing.space12) {
                 Button { open(prompt) } label: { label(for: prompt) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.paeoniaPressableCard)
                     .accessibilityIdentifier("home.visitMemory.card")
                     .narrowsToHomeTiles(.trailing)
             }

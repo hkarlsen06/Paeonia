@@ -35,12 +35,14 @@ struct DailyChallengeAnswerStep: View {
 
     @State var isKeyboardPresented = false
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AccessibilityPresentation(.media) var showsMediaAlternatives
     @ScaledMetric(relativeTo: .title) private var questionSize: CGFloat = 32
     @ScaledMetric(relativeTo: .title2) private var compactQuestionSize: CGFloat = 24
-    @ScaledMetric(relativeTo: .body) private var smallQuestionSize: CGFloat = 20
     private static let composerID = "daily.answer.composer"
+
+    private var keyboardAnimation: Animation? { reduceMotion ? nil : PaeoniaMotion.keyboard }
 
     var body: some View {
         Group {
@@ -61,7 +63,7 @@ struct DailyChallengeAnswerStep: View {
                     // the composer's bottom edge above it when it opens.
                     .onChange(of: isKeyboardPresented) { _, presented in
                         guard presented else { return }
-                        withAnimation(PaeoniaMotion.keyboard) { scroller.scrollTo(Self.composerID, anchor: .bottom) }
+                        withAnimation(keyboardAnimation) { scroller.scrollTo(Self.composerID, anchor: .bottom) }
                     }
                 }
             } else {
@@ -82,13 +84,13 @@ struct DailyChallengeAnswerStep: View {
         // to move.
         .onDockedKeyboardChange { docked in
             guard visualHold == nil else { return }
-            withAnimation(PaeoniaMotion.keyboard) { isKeyboardPresented = docked }
+            withAnimation(keyboardAnimation) { isKeyboardPresented = docked }
         }
         // Leaving the field restores the layout even when no keyboard notification
         // says so.
         .onChange(of: isFocused.wrappedValue) { _, focused in
             guard visualHold == nil, !focused else { return }
-            withAnimation(PaeoniaMotion.keyboard) { isKeyboardPresented = false }
+            withAnimation(keyboardAnimation) { isKeyboardPresented = false }
         }
         .onChange(of: visualHold == nil) { _, released in
             if released { isKeyboardPresented = isFocused.wrappedValue }
@@ -106,15 +108,12 @@ struct DailyChallengeAnswerStep: View {
     }
 
     private var questionContent: some View {
-        ViewThatFits(in: .vertical) {
+        // Keep the same text view as the keyboard changes the available height.
+        // A long prompt can scroll without swapping the ongoing font animation.
+        ScrollView {
             questionHeader(size: isKeyboardPresented ? compactQuestionSize : questionSize)
-            questionHeader(size: min(compactQuestionSize, smallQuestionSize))
-            ScrollView {
-                questionHeader(size: min(compactQuestionSize, smallQuestionSize))
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .scrollIndicators(.hidden)
         }
+        .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .dismissesKeyboardOnTap { isFocused.wrappedValue = false }
     }
@@ -143,14 +142,14 @@ struct DailyChallengeAnswerStep: View {
         let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
         return VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             composerContent
-            .padding(PaeoniaSpacing.space16)
-            .environment(\.dailyAnswerComposerColors, .composer)
-            .background(.paeoniaSurfacePrimary, in: shape)
-            .overlay {
-                shape
-                    .strokeBorder(Color.paeoniaAccentWell, lineWidth: PaeoniaRadius.strokeHairline)
-            }
-            .tint(.paeoniaAccentPrimary)
+                .padding(PaeoniaSpacing.space16)
+                .environment(\.dailyAnswerComposerColors, .composer)
+                .background(.paeoniaSurfacePrimary, in: shape)
+                .overlay {
+                    shape
+                        .strokeBorder(Color.paeoniaAccentWell, lineWidth: PaeoniaRadius.strokeHairline)
+                }
+                .tint(.paeoniaAccentPrimary)
 
             if !isKeyboardPresented {
                 Text(.dailyChallengeComposerSharingNote)
@@ -187,12 +186,14 @@ struct DailyChallengeAnswerStep: View {
                     isFocused.wrappedValue = false
                 } label: {
                     Image(systemName: "keyboard.chevron.compact.down")
+                        .font(.title3.weight(.medium))
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableIcon)
                 .foregroundStyle(DailyAnswerComposerColors.composer.secondary)
-                .accessibilityLabel(Text(.dailyChallengeFlowDoneButton))
+                .accessibilityLabel(Text(.commonHideKeyboard))
                 .transition(.dailyComposerFold)
             }
             Spacer(minLength: PaeoniaSpacing.space8)

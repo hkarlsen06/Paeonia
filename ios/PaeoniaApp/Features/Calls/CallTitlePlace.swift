@@ -19,7 +19,7 @@ struct CallTitlePlace: View {
                     .contentShape(.rect)
                     .padding(.vertical, -14)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .accessibilityHint(Text(.presencePillAccessibilityHint))
         } else {
             label
@@ -48,6 +48,53 @@ struct CallTitlePlace: View {
                 .accessibilityHidden(true)
         case .notInApp:
             EmptyView()
+        }
+    }
+}
+
+/// The live video title shares its row with the shutter and call controls. Keep the
+/// name on one line when the bar rotates and let a long press show it in full.
+struct CallVideoTitle: View {
+    let session: CallSession
+    let partnerName: String
+    let place: PresencePlacePill.Content?
+    let openPlace: (AppPlace) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+            HStack(spacing: PaeoniaSpacing.space4) {
+                Text(verbatim: partnerName)
+                    .font(PaeoniaTypography.sectionTitle)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .lineLimit(1)
+                    .allowsTightening(true)
+                    .minimumScaleFactor(0.75)
+                    .accessibilityShowsLargeContentViewer { Text(verbatim: partnerName) }
+                if session.isPartnerMuted {
+                    CallPartnerMutedSymbol(partnerName: partnerName)
+                }
+            }
+            .alignmentGuide(.callTitleMiddle) { $0[.bottom] + PaeoniaSpacing.space2 / 2 }
+            // Between the chevron and the bar's buttons a long status, such as "Reconnecting…", and a place don't fit
+            // on one line, so the place goes under the status rather than wrap it and cut itself short.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: PaeoniaSpacing.space8) { videoStatus }
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) { videoStatus }
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("calls.title")
+        .transition(.opacity)
+    }
+
+    @ViewBuilder
+    private var videoStatus: some View {
+        CallStatusLine(
+            phase: session.phase, direction: session.direction, isVideo: session.isVideo,
+            font: PaeoniaTypography.caption, color: .paeoniaTextPrimary, isPaused: session.sleep.isAsleepHere)
+        if let place {
+            CallTitlePlace(content: place, open: openPlace)
+                .transition(.opacity)
         }
     }
 }

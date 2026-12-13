@@ -6,6 +6,7 @@ struct AdminUserRow: View {
     let provider: AuthProvider
     let isAdmin: Bool
     let isBanned: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     init(user: AdminUserSummary) {
         name = user.displayName
@@ -15,7 +16,11 @@ struct AdminUserRow: View {
     }
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space12) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space8))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
+
+        layout {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                 AdminUserName(name: name)
                     .font(PaeoniaTypography.bodyEmphasis)
@@ -25,10 +30,12 @@ struct AdminUserRow: View {
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
             }
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            Spacer(minLength: PaeoniaSpacing.space8)
-
-            AdminUserTags(isAdmin: isAdmin, isBanned: isBanned)
+            if isAdmin || isBanned {
+                AdminUserTags(isAdmin: isAdmin, isBanned: isBanned)
+            }
         }
         .padding(.vertical, PaeoniaSpacing.space4)
         .accessibilityElement(children: .combine)
@@ -54,13 +61,20 @@ struct AdminUserTags: View {
     let isBanned: Bool
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space4) {
-            if isAdmin {
-                tag(.adminTagAdmin, color: .paeoniaAccentPrimary)
-            }
-            if isBanned {
-                tag(.adminTagBanned, color: .paeoniaErrorText)
-            }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: PaeoniaSpacing.space4) { tags }
+                .fixedSize()
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) { tags }
+        }
+    }
+
+    @ViewBuilder
+    private var tags: some View {
+        if isAdmin {
+            tag(.adminTagAdmin, color: .paeoniaAccentPrimary)
+        }
+        if isBanned {
+            tag(.adminTagBanned, color: .paeoniaErrorText)
         }
     }
 
@@ -70,7 +84,7 @@ struct AdminUserTags: View {
             .foregroundStyle(color)
             .padding(.horizontal, PaeoniaSpacing.space8)
             .padding(.vertical, PaeoniaSpacing.space2)
-            .background(color.opacity(0.16), in: Capsule())
+            .background(color.paeoniaShade(.subtle), in: Capsule())
     }
 }
 

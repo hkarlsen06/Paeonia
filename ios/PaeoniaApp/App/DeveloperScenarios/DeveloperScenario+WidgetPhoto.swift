@@ -88,7 +88,7 @@
         )
         if fixture == .sendFails {
           let data = DeveloperWidgetPhotoFixture.photoData(top: .systemTeal, bottom: .systemGreen)
-          await model.choose(data)
+          await model.choose { data }
           await model.send()
         }
         viewModel = model

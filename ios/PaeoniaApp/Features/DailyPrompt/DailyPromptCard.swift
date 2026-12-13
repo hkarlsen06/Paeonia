@@ -59,7 +59,6 @@ struct DailyPromptCard: View {
     @State private var hold = DailyPromptCardHold()
     @State private var phase = MomentPhase.idle
     @State private var sealBreak = 0.0
-    @State private var sealBreaks = 0
     @State private var envelopeOpening = DailyPromptEnvelopeOpening.closed
     /// The short row's envelope while it opens. Nil shows what the state says.
     @State private var compactOpening: DailyPromptEnvelopeOpening?
@@ -106,29 +105,24 @@ struct DailyPromptCard: View {
         // The partner's answer arrives while the question waits on screen, so its title and seal change in
         // view. The short row has its own envelope moment for it.
         .animation(
-            reduceMotion || art.shape != .hero ? nil : .easeInOut(duration: 0.35), value: state.hasPartnerAnsweredToday
+            reduceMotion || art.shape != .hero ? nil : PaeoniaMotion.meaningfulMoment,
+            value: state.hasPartnerAnsweredToday
         )
         .onChange(of: state, initial: true) { _, new in observe(new) }
         .onChange(of: flowIsPresented) { scheduleMomentIfSeen() }
         .onChange(of: scenePhase) { scheduleMomentIfSeen() }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced { interruptMoment() }
+            scheduleMomentIfSeen()
+        }
         .onAppear {
             isOnScreen = true
             scheduleMomentIfSeen()
         }
         .onDisappear {
             isOnScreen = false
-            // A moment that already started finishes at once. One still waiting keeps
-            // waiting for the card to come back.
-            switch phase {
-            case .breaking:
-                endMoment()
-            case .opening:
-                endOpening()
-            case .idle, .waiting:
-                momentTask?.cancel()
-            }
+            interruptMoment()
         }
-        .sensoryFeedback(.impact(weight: .medium), trigger: sealBreaks)
     }
 
     // MARK: Seal moment
@@ -176,15 +170,24 @@ struct DailyPromptCard: View {
         scheduleMomentIfSeen()
     }
 
-    /// Starts a waiting moment once the card is in sight with the flow closed and the app
-    /// in front. Otherwise it holds off, and a later appear, flow close or return to the
-    /// app tries again.
-    private func scheduleMomentIfSeen() {
-        guard phase == .waiting || (phase == .idle && opensWhenSeen) else { return }
-        guard isOnScreen, !flowIsPresented, scenePhase == .active else {
+    /// An opening that already started settles quietly. A pending one waits
+    /// for the card to return, without playing a sound behind another screen.
+    private func interruptMoment() {
+        switch phase {
+        case .breaking: endMoment()
+        case .opening: endOpening()
+        case .idle, .waiting:
             momentTask?.cancel()
+            momentTask = nil
+        }
+    }
+
+    private func scheduleMomentIfSeen() {
+        guard isOnScreen, !flowIsPresented, scenePhase == .active else {
+            interruptMoment()
             return
         }
+        guard phase == .waiting || (phase == .idle && opensWhenSeen) else { return }
         scheduleMoment()
     }
 
@@ -210,7 +213,7 @@ struct DailyPromptCard: View {
     /// goes quiet with the silent switch. The tap stays.
     private func playMoment() async {
         phase = .breaking
-        sealBreaks += 1
+        PaeoniaHaptics.crossedActionThreshold()
         GameSound.fold.play(in: .app)
         if !DailyPromptCardArt.partnerAnswersAreReadable(state) {
             try? await Task.sleep(for: .milliseconds(150))
@@ -219,7 +222,7 @@ struct DailyPromptCard: View {
             try? await Task.sleep(for: .milliseconds(150))
         } else {
             withAnimation(PaeoniaMotion.easeOut(duration: 0.4)) { sealBreak = 1 }
-            guard await openEnvelope() else { return }
+            guard await openEnvelope(pause: .milliseconds(600), show: { envelopeOpening = $0 }) else { return }
         }
         guard !Task.isCancelled else { return }
         let collapse = reduceMotion
@@ -230,16 +233,15 @@ struct DailyPromptCard: View {
 
     /// Folds the flap back once the seal is off, then lifts the letter so it shows for a
     /// beat before the card shrinks. Returns false if the moment was cancelled.
-    private func openEnvelope() async -> Bool {
+    private func openEnvelope(pause: Duration, show: (DailyPromptEnvelopeOpening) -> Void) async -> Bool {
         try? await Task.sleep(for: .milliseconds(250))
         guard !Task.isCancelled else { return false }
-        withAnimation(.spring(duration: 0.5, bounce: 0.12)) { envelopeOpening = .flapOpening }
-        // The flap is past upright, so it can go behind the letter.
-        try? await Task.sleep(for: .milliseconds(220))
+        withAnimation(PaeoniaMotion.envelopeFlap) { show(.flapOpening) }
+        try? await Task.sleep(for: .seconds(PaeoniaMotion.flapClearance))
         guard !Task.isCancelled else { return false }
         GameSound.flip.play(in: .app)
-        withAnimation(.spring(duration: 0.45, bounce: 0.25)) { envelopeOpening = .letterOut }
-        try? await Task.sleep(for: .milliseconds(600))
+        withAnimation(.spring(duration: 0.45, bounce: 0.25)) { show(.letterOut) }
+        try? await Task.sleep(for: pause)
         return !Task.isCancelled
     }
 
@@ -248,22 +250,14 @@ struct DailyPromptCard: View {
     private func playOpening() async {
         phase = .opening
         opensWhenSeen = false
-        sealBreaks += 1
+        PaeoniaHaptics.crossedActionThreshold()
         GameSound.fold.play(in: .app)
         guard !reduceMotion else {
             endOpening()
             return
         }
         withAnimation(PaeoniaMotion.easeOut(duration: 0.4)) { compactSealBreak = 1 }
-        try? await Task.sleep(for: .milliseconds(250))
-        guard !Task.isCancelled else { return }
-        withAnimation(.spring(duration: 0.5, bounce: 0.12)) { compactOpening = .flapOpening }
-        try? await Task.sleep(for: .milliseconds(220))
-        guard !Task.isCancelled else { return }
-        GameSound.flip.play(in: .app)
-        withAnimation(.spring(duration: 0.45, bounce: 0.25)) { compactOpening = .letterOut }
-        try? await Task.sleep(for: .milliseconds(450))
-        guard !Task.isCancelled else { return }
+        guard await openEnvelope(pause: .milliseconds(450), show: { compactOpening = $0 }) else { return }
         endOpening()
     }
 

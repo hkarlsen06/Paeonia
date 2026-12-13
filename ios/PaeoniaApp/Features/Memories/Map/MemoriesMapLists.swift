@@ -6,19 +6,26 @@ struct MemoryMapRow<Trailing: View>: View {
     let caption: String?
     let title: String
     @ViewBuilder let trailing: () -> Trailing
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space12) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space8))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
+        layout {
             MemoryMapThumbnail(media: photoAssetID.map(MediaReference.photo), size: 44)
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                 if let caption {
-                    Text(caption)
+                    Text(verbatim: caption)
+                        .monospacedDigit()
                         .font(PaeoniaTypography.caption)
                         .foregroundStyle(.paeoniaMemory)
                 }
-                Text(title)
-                    .font(PaeoniaTypography.bodyEmphasis)
-                    .foregroundStyle(.paeoniaTextPrimary)
+                if !title.isEmpty {
+                    Text(verbatim: title)
+                        .font(PaeoniaTypography.bodyEmphasis)
+                        .foregroundStyle(.paeoniaTextPrimary)
+                }
             }
             // Long titles wrap instead of being cut off.
             .fixedSize(horizontal: false, vertical: true)
@@ -60,7 +67,7 @@ struct MemoriesUnplacedList: View {
                             .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.paeoniaPressableRow)
                 }
                 .padding(.vertical, PaeoniaSpacing.space4)
                 .transition(.opacity)
@@ -141,7 +148,7 @@ struct MemoriesUnplacedSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
+                    PaeoniaToolbarClose { dismiss() }
                 }
             }
         }

@@ -8,28 +8,21 @@ struct TopicRoundPicker: View {
     let onPick: (TopicRound) -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.callBubbleSource) private var call
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-                    Text(.topicsRoundPickerMessage)
-                        .font(PaeoniaTypography.body)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    content
-                }
-                .contentMargins(for: .container, edges: .horizontal)
-                .padding(.vertical, PaeoniaSpacing.space16)
-                .paeoniaReadableWidth()
+            GeometryReader { proxy in
+                picker(in: proxy.frame(in: .global))
             }
             .paeoniaScreenBackground()
             .navigationTitle(Text(.topicsRoundPickerTitle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
-                    .accessibilityIdentifier("topics.round.picker.close")
+                    PaeoniaToolbarClose { dismiss() }
+                        .accessibilityIdentifier("topics.round.picker.close")
                 }
             }
         }
@@ -43,6 +36,32 @@ struct TopicRoundPicker: View {
             }
         }
         .analyticsScreen("topic_round_picker")
+    }
+
+    private var visibleBubble: CGRect {
+        guard let call, call.shownLayer == .bubble, !call.bubble.isTucked else { return .zero }
+        return call.bubbleFrame
+    }
+
+    private func picker(in bounds: CGRect) -> some View {
+        let bubble = visibleBubble
+        let below = bubble.midY > bounds.midY && bubble.intersects(bounds)
+        let room = below ? min(bounds.height * 0.35, bounds.maxY - bubble.minY + PaeoniaSpacing.space12) : 0
+        return ScrollView {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
+                Text(.topicsRoundPickerMessage)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                content
+            }
+            .contentMargins(for: .container, edges: .horizontal)
+            .padding(.vertical, PaeoniaSpacing.space16)
+            .padding(.bottom, dynamicTypeSize.isAccessibilitySize ? 0 : room)
+            .paeoniaReadableWidth()
+        }
+        // At large sizes keep the single column completely clear of the floating call.
+        .padding(.bottom, dynamicTypeSize.isAccessibilitySize ? room : 0)
     }
 
     @ViewBuilder

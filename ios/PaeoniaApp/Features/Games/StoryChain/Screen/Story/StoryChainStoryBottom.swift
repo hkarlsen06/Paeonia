@@ -28,7 +28,7 @@ struct StoryChainStoryBottom: View {
     }
 
     private var rise: AnyTransition {
-        reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12))
+        reduceMotion ? .opacity : .paeoniaRise
     }
 
     /// The composer starts to rise once the status row it replaces has mostly

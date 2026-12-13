@@ -18,29 +18,30 @@ struct GuessMySpotScoreLine: View {
         score.counting(points: points, counted: countedPoints, guesserIsMe: guesserIsMe)
     }
 
+    private var finalTotal: Int {
+        switch score {
+        case let .together(total): total
+        case let .against(mine, theirs): guesserIsMe ? mine : theirs
+        }
+    }
+
     var body: some View {
         Group {
             switch shown {
             case let .together(total):
-                HStack(spacing: PaeoniaSpacing.space12) {
-                    HStack(spacing: -PaeoniaSpacing.space8) {
-                        avatar(me, tint: .paeoniaMe)
-                        avatar(partner, tint: .paeoniaPartner)
-                    }
-                    VStack(alignment: .trailing, spacing: 0) {
-                        totalLine(total, grows: true)
-                        Text(.guessMySpotRevealPointsTogether)
-                            .font(PaeoniaTypography.caption)
-                            .foregroundStyle(.paeoniaTextSecondary)
-                    }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: PaeoniaSpacing.space12) { sharedScore(total) }
+                        .fixedSize(horizontal: true, vertical: false)
+                    VStack(spacing: PaeoniaSpacing.space8) { sharedScore(total) }
                 }
             case let .against(mine, theirs):
-                let layout = isCompact
-                    ? AnyLayout(HStackLayout(alignment: .bottom, spacing: PaeoniaSpacing.space16))
-                    : AnyLayout(VStackLayout(alignment: .trailing, spacing: PaeoniaSpacing.space12))
-                layout {
-                    column(me, tint: .paeoniaMe, total: mine, grows: guesserIsMe)
-                    column(partner, tint: .paeoniaPartner, total: theirs, grows: !guesserIsMe)
+                let scores = columns(mine: mine, theirs: theirs)
+                ViewThatFits(in: .horizontal) {
+                    if isCompact {
+                        HStack(alignment: .bottom, spacing: PaeoniaSpacing.space24) { scores }
+                            .fixedSize(horizontal: true, vertical: false)
+                    }
+                    VStack(alignment: .trailing, spacing: PaeoniaSpacing.space12) { scores }
                 }
             }
         }
@@ -49,12 +50,33 @@ struct GuessMySpotScoreLine: View {
         .accessibilityLabel(Text(GuessMySpotScoreCapsule.accessibilityText(score, partnerName: partner.name)))
     }
 
+    @ViewBuilder
+    private func sharedScore(_ total: Int) -> some View {
+        HStack(spacing: -PaeoniaSpacing.space8) {
+            avatar(me, tint: .paeoniaMe)
+            avatar(partner, tint: .paeoniaPartner)
+        }
+        VStack(alignment: .trailing, spacing: 0) {
+            totalLine(total, grows: true)
+            Text(.guessMySpotRevealPointsTogether)
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    @ViewBuilder
+    private func columns(mine: Int, theirs: Int) -> some View {
+        column(me, tint: .paeoniaMe, total: mine, grows: guesserIsMe)
+        column(partner, tint: .paeoniaPartner, total: theirs, grows: !guesserIsMe)
+    }
+
     private func column(_ player: GamePlayer, tint: Color, total: Int, grows: Bool) -> some View {
         HStack(alignment: isCompact ? .bottom : .center, spacing: PaeoniaSpacing.space8) {
             avatar(player, tint: tint)
             totalLine(total, grows: grows)
         }
-        .frame(maxWidth: isCompact ? .infinity : nil)
     }
 
     private func totalLine(_ total: Int, grows: Bool) -> some View {
@@ -64,15 +86,21 @@ struct GuessMySpotScoreLine: View {
                     .font(PaeoniaTypography.bodyEmphasis)
                     .foregroundStyle(.paeoniaCelebration)
                     .lineLimit(1)
-                    .minimumScaleFactor(isCompact ? 0.1 : 0.5)
+                    .minimumScaleFactor(0.75)
                     .opacity(countedPoints > 0 ? 1 : 0)
             }
-            Text(verbatim: GuessMySpotText.number(total))
-                .font(PaeoniaTypography.title.monospacedDigit())
-                .foregroundStyle(.paeoniaTextPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(isCompact ? 0.1 : 0.5)
-                .contentTransition(.numericText(value: Double(total)))
+            ZStack(alignment: .trailing) {
+                // Reserve the final width so crossing a power of ten cannot change the layout.
+                if grows {
+                    Text(verbatim: GuessMySpotText.number(finalTotal)).hidden()
+                }
+                Text(verbatim: GuessMySpotText.number(total))
+                    .paeoniaRollingNumber(Double(total))
+            }
+            .font(PaeoniaTypography.title.monospacedDigit())
+            .foregroundStyle(.paeoniaTextPrimary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
         }
     }
 

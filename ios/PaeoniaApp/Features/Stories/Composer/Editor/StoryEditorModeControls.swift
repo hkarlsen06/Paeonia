@@ -14,6 +14,7 @@ struct StoryEditorIdleControls: View {
 
     @AccessibilityPresentation(.media) private var showsMediaDescriptions
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
@@ -27,14 +28,8 @@ struct StoryEditorIdleControls: View {
                 Spacer()
                 rail
             }
-            Spacer()
-            if let explainer {
-                Text(explainer)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.white)
-                    .shadow(color: .paeoniaShadow.paeoniaShade(.strong), radius: 4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            Spacer(minLength: 0)
+            explanation
             HStack {
                 StoryEditorButton(
                     systemImage: "square.and.arrow.down", label: .storiesEditorSave, isWorking: editor.work == .saving
@@ -43,14 +38,37 @@ struct StoryEditorIdleControls: View {
                 Spacer(minLength: PaeoniaSpacing.space16)
                 shareButton
             }
+            .layoutPriority(1)
         }
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space8)
         .disabled(editor.work != .idle || destination.isPosting)
     }
 
+    @ViewBuilder
+    private var explanation: some View {
+        if let explainer {
+            let note = Text(explainer)
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.white)
+                .fixedSize(horizontal: false, vertical: true)
+            ViewThatFits(in: .vertical) {
+                note
+                ScrollView { note.frame(maxWidth: .infinity, alignment: .leading) }
+                    .scrollBounceBehavior(.basedOnSize)
+            }
+            .padding(.vertical, PaeoniaSpacing.space8)
+            .padding(.horizontal, PaeoniaSpacing.space12)
+            .background(.black.opacity(0.62), in: .rect(cornerRadius: PaeoniaRadius.radius16))
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private var rail: some View {
-        VStack(spacing: PaeoniaSpacing.space12) {
+        let layout = verticalSizeClass == .compact
+            ? AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
+            : AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space12))
+        return layout {
             StoryEditorButton(systemImage: "textformat", label: .storiesEditorAddText, action: startText)
                 .accessibilityIdentifier("story.editor.text")
             StoryEditorButton(systemImage: "scribble", label: .storiesEditorDraw) {
@@ -66,7 +84,10 @@ struct StoryEditorIdleControls: View {
                     systemImage: editor.edits.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
                     label: .storiesEditorSound,
                     tint: editor.edits.isMuted ? Color.paeoniaAccentPrimary.paeoniaShade(.strong) : nil
-                ) { editor.toggleSound() }
+                ) {
+                    editor.toggleSound()
+                    PaeoniaHaptics.selection()
+                }
                 .accessibilityAddTraits(editor.edits.isMuted ? .isToggle : [.isToggle, .isSelected])
                 .accessibilityIdentifier("story.editor.sound")
             }
@@ -89,21 +110,23 @@ struct StoryEditorIdleControls: View {
             }
         } label: {
             HStack(spacing: PaeoniaSpacing.space8) {
-                Text(destination.shareLabel(partnerName: partnerName))
-                    .lineLimit(1)
+                ViewThatFits(in: .horizontal) {
+                    Text(destination.shareLabel(partnerName: partnerName)).fixedSize()
+                    Text(destination.compactShareLabel).fixedSize(horizontal: false, vertical: true)
+                }
                 Image(systemName: "paperplane.fill")
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .accessibilityHidden(true)
             }
             .font(PaeoniaTypography.button)
-            .opacity(isSharing ? 0 : 1)
-            .overlay {
-                if isSharing { ProgressView().tint(.white) }
-            }
+            .foregroundStyle(.paeoniaTextInverse)
             .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+            .modifier(PaeoniaButtonLoadingModifier(isLoading: isSharing, spinnerColor: .paeoniaTextInverse))
         }
         .buttonStyle(.glassProminent)
         .tint(.paeoniaAccentPrimary)
         .disabled(PhotoDescription.isTooLong(editor.accessibilityText))
+        .accessibilityLabel(Text(destination.shareLabel(partnerName: partnerName)))
         .accessibilityIdentifier("story.composer.share")
     }
 }
@@ -277,7 +300,7 @@ private struct StoryTextPartPicker: View {
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
         }
-        .glassEffect(.regular, in: Capsule())
+        .paeoniaGlassEffect(.regular, in: Capsule())
     }
 
     private func animate(_ change: () -> Void) {
@@ -316,7 +339,7 @@ private struct StoryTextPartPicker: View {
                 .padding(PaeoniaSpacing.space4)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .accessibilityLabel(Text(label))
     }
 }
@@ -357,7 +380,7 @@ struct StoryDrawingControls: View {
                     WidgetDrawingToolControlsView(viewModel: editor.pen, tools: Self.tools, isGlass: true)
                     WidgetDrawingColorControlsView(viewModel: editor, isGlass: true)
                     WidgetDrawingSizeControlsView(viewModel: editor.pen)
-                        .glassEffect(.regular, in: Capsule(style: .continuous))
+                        .paeoniaGlassEffect(.regular, in: Capsule(style: .continuous))
                 }
                 .opacity(isDrawing ? 0 : 1)
                 .transition(.opacity)

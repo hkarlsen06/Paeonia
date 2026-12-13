@@ -28,6 +28,7 @@ struct PurchaseSettingsView: View {
                     ) {
                         isManagingSubscription = true
                     }
+                    .disabled(viewModel.isRestoringPurchases)
                 }
 
                 SettingsActionRow(
@@ -43,7 +44,7 @@ struct PurchaseSettingsView: View {
             }
             .listRowBackground(Color.paeoniaSurfacePrimary)
         }
-        // The details replace the spinner with a crossfade, and the rows below glide.
+        // The details replace the placeholder with a crossfade, and the rows below glide.
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: viewModel.subscriptionDetailsState)
         .paeoniaGroupedList()
         .navigationTitle(Text(.settingsPurchasesSectionTitle))
@@ -69,8 +70,18 @@ struct PurchaseSettingsView: View {
         Section {
             switch viewModel.subscriptionDetailsState {
             case .loading:
-                ProgressView()
-                    .frame(maxWidth: .infinity)
+                PaeoniaLoadingState {
+                    VStack(spacing: PaeoniaSpacing.space24) {
+                        ForEach(0..<3) { _ in
+                            HStack(spacing: PaeoniaSpacing.space16) {
+                                PaeoniaSkeletonLine(width: 88)
+                                Spacer(minLength: 0)
+                                PaeoniaSkeletonLine(width: 116)
+                            }
+                        }
+                    }
+                    .padding(.vertical, PaeoniaSpacing.space8)
+                }
             case let .failed(failure):
                 // Only a phone without a connection is told to check it.
                 Text(failure == .offline ? .settingsPurchasesDetailsFailed : .settingsPurchasesDetailsFailedLater)
@@ -124,6 +135,7 @@ struct PurchaseSettingsView: View {
         if let periodEnd = details.periodEnd {
             LabeledContent {
                 Text(periodEnd, format: .dateTime.day().month(.wide).year())
+                    .monospacedDigit()
             } label: {
                 Text(periodEndLabel(status: details.status, periodEnd: periodEnd))
             }

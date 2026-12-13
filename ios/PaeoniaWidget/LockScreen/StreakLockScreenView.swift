@@ -26,6 +26,7 @@ struct StreakLockScreenView: View {
                     Image(systemName: "flame.fill").font(.system(size: 11))
                     Text(streak.count.formatted())
                         .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .monospacedDigit()
                         .minimumScaleFactor(0.5)
                         .lineLimit(1)
                 }

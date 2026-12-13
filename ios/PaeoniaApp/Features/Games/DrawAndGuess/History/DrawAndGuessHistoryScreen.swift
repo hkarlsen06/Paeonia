@@ -6,7 +6,7 @@ struct DrawAndGuessHistoryScreen: View {
     @Bindable var viewModel: DrawAndGuessHistoryViewModel
 
     /// Two columns on a phone, more where there is room.
-    private static let columnMinimum: CGFloat = 160
+    @ScaledMetric(relativeTo: .body) private var columnMinimum: CGFloat = 160
 
     var body: some View {
         ScrollView {
@@ -63,8 +63,7 @@ struct DrawAndGuessHistoryScreen: View {
     private var content: some View {
         switch viewModel.phase {
         case .loading:
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
+            GameLoadingIndicator()
                 .frame(maxWidth: .infinity, minHeight: 160)
         case .failed(let failure):
             failureState(failure)
@@ -81,7 +80,7 @@ struct DrawAndGuessHistoryScreen: View {
         VStack(spacing: PaeoniaSpacing.space16) {
             // Built up front, a page at a time (`onScrollNearEnd`). The cells differ in height.
             PaeoniaAdaptiveGrid(
-                minimumColumnWidth: Self.columnMinimum,
+                minimumColumnWidth: columnMinimum,
                 columnSpacing: PaeoniaSpacing.space12,
                 rowSpacing: PaeoniaSpacing.space12
             ) {
@@ -94,13 +93,12 @@ struct DrawAndGuessHistoryScreen: View {
                             drawings: viewModel.drawings
                         )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.paeoniaPressableCard)
                 }
             }
 
             if viewModel.isLoadingMore {
-                ProgressView()
-                    .tint(.paeoniaAccentPrimary)
+                GameLoadingIndicator()
                     .frame(maxWidth: .infinity)
             }
             if viewModel.loadMoreFailed {

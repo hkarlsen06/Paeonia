@@ -13,6 +13,8 @@ nonisolated enum PaeoniaTypography {
     static let countdownNumber = Font.system(.largeTitle, design: .rounded).weight(.bold)
     /// A named collection, such as a question topic, in the brand's serif.
     static let collectionTitle = Font.system(.title3, design: .serif).weight(.semibold)
+    /// A personal heading beside an illustration or photograph.
+    static let illustratedTitle = Font.system(.title2, design: .serif).weight(.semibold)
     /// The large heading of a collection's own screen.
     static let collectionHeroTitle = Font.system(.title, design: .serif).weight(.semibold)
 
@@ -30,5 +32,32 @@ nonisolated enum PaeoniaTypography {
 
     static func wordmarkTagline(size: CGFloat) -> Font {
         Font.system(size: size, weight: .semibold, design: .serif)
+    }
+}
+
+extension View {
+    /// A named group of cards on a tab, such as waiting questions or active games.
+    func paeoniaCollectionHeading() -> some View {
+        font(PaeoniaTypography.collectionTitle)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    /// Keep the width of each digit as a count changes. The caller sets the timing
+    /// so that a rolling score or distance can follow its own reveal.
+    func paeoniaRollingNumber(_ value: Double) -> some View {
+        modifier(PaeoniaRollingNumber(value: value))
+    }
+}
+
+private struct PaeoniaRollingNumber: ViewModifier {
+    let value: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .monospacedDigit()
+            .contentTransition(reduceMotion ? .identity : .numericText(value: value))
     }
 }

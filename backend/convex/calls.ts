@@ -361,11 +361,11 @@ export const end_call = mutation({
 /**
  * A heartbeat writes only once the member's last one is this old. Both phones watch the call row, so
  * a phone that sent heartbeats as fast as it could would rerun both of their `get_live_call` on each.
- * The app sends one every 15 seconds, and the sweep waits `HEARTBEAT_TIMEOUT_MS`.
+ * The app sends one every 25 seconds, and the sweep waits `HEARTBEAT_TIMEOUT_MS`.
  */
 const HEARTBEAT_WRITE_MS = 10_000;
 
-/** A phone's heartbeat during a running call, every 15 seconds. Does nothing while it rings or once it is gone. */
+/** A phone's heartbeat during a running call. Does nothing while it rings or once it is gone. */
 export const call_heartbeat = mutation({
   args: { p_call_id: v.string() },
   handler: async (ctx, args) => {
@@ -802,6 +802,26 @@ export const ice_server_access = internalMutation({
   },
 });
 
+/** Reserve before contacting Cloudflare to enforce the cap under concurrent requests.
+ * Return at most two failed reservations per member so an outage cannot cause unlimited retries. */
+export const refund_failed_turn_mint = internalMutation({
+  args: { call_id: v.string() },
+  handler: async (ctx, args) => {
+    const userId = await requireUserId(ctx);
+    const call = await getByUuid(ctx, "calls", args.call_id);
+    if (!call) return;
+    const refunds = call.turn_refund_user_ids ?? [];
+    const reservations = [...call.turn_mint_user_ids];
+    const index = reservations.indexOf(userId);
+    if (index < 0 || refunds.filter((id) => id === userId).length >= 2) return;
+    reservations.splice(index, 1);
+    await ctx.db.patch(call._id, {
+      turn_mint_user_ids: reservations,
+      turn_refund_user_ids: [...refunds, userId],
+    });
+  },
+});
+
 /** Records TURN usernames on the call so its end revokes them. False when the call already ended. */
 export const record_turn_usernames = internalMutation({
   args: { call_id: v.string(), usernames: v.array(v.string()) },
@@ -857,7 +877,11 @@ export const get_call_ice_servers = action({
 
     const iceServers = await mintIceServers(keyId, token, access.call_id);
     const usernames = iceServers.flatMap((server) => (server.username ? [server.username] : []));
-    if (usernames.length === 0) {
+    const hasRelay = iceServers.some((server) =>
+      server.username && server.credential && server.urls.some((url) => /^turns?:/i.test(url))
+    );
+    if (!hasRelay) {
+      await ctx.runMutation(internal.calls.refund_failed_turn_mint, { call_id: access.call_id });
       return access.relay_only ? fail("P0003", "turn_unavailable") : { ice_servers: STUN_ONLY, relay_only: false };
     }
     const live: boolean = await ctx.runMutation(internal.calls.record_turn_usernames, {
@@ -877,12 +901,18 @@ async function mintIceServers(keyId: string, token: string, callId: string): Pro
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), TURN_REQUEST_TIMEOUT_MS);
   try {
-    const response = await fetch(`${CLOUDFLARE_TURN_API}/${keyId}/credentials/generate-ice-servers`, {
+    const request = () => fetch(`${CLOUDFLARE_TURN_API}/${keyId}/credentials/generate-ice-servers`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ ttl: TURN_TTL_SECONDS, customIdentifier: callId }),
       signal: timeout.signal,
     });
+    let response = await request();
+    // Share the original deadline. Never replay an ambiguous transport failure.
+    if ([502, 503, 504].includes(response.status) && !timeout.signal.aborted) {
+      await response.body?.cancel();
+      response = await request();
+    }
     if (!response.ok) {
       console.error("TURN credentials failed", { status: response.status });
       return [];

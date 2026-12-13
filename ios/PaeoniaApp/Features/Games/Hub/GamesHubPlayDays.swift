@@ -9,6 +9,7 @@ struct GamesHubPlayDays: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: PaeoniaSpacing.space8) { facts }
+                .fixedSize(horizontal: true, vertical: true)
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) { facts }
         }
         .accessibilityElement(children: .combine)
@@ -26,14 +27,16 @@ struct GamesHubPlayDays: View {
         Label {
             Text(text)
                 .foregroundStyle(.paeoniaTextPrimary)
+                .monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: systemImage)
                 .foregroundStyle(tint)
+                .accessibilityHidden(true)
         }
         .font(PaeoniaTypography.caption.weight(.semibold))
-        .lineLimit(1)
         .padding(.horizontal, PaeoniaSpacing.space12)
         .padding(.vertical, PaeoniaSpacing.space4 + PaeoniaSpacing.space2)
-        .background(.paeoniaSurfacePrimary, in: Capsule())
+        .background(.paeoniaSurfacePrimary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16))
     }
 }

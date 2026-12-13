@@ -15,6 +15,7 @@ extension MemoriesMapCoordinator {
     func syncSelection(on mapView: MKMapView) {
         let wantedID = parent?.selectedID
         guard wantedID != revealedID else { return }
+        pendingCameraRect = nil
         revealedID = wantedID
         guard let wantedID, let annotation = annotations[wantedID] else {
             markSelection(on: mapView)
@@ -30,7 +31,6 @@ extension MemoriesMapCoordinator {
             latitudinalMeters: Self.cityMeters,
             longitudinalMeters: Self.cityMeters
         ))
-        pendingCameraRect = nil
         guard !UIAccessibility.isReduceMotionEnabled else {
             show(target, animated: false, padding: 24)
             return
@@ -67,6 +67,7 @@ extension MemoriesMapCoordinator {
 
     func mapView(_ mapView: MKMapView, didSelect annotation: any MKAnnotation) {
         // MapKit's selection is cleared straight away. See `markSelection`.
+        pendingCameraRect = nil
         mapView.deselectAnnotation(annotation, animated: false)
         if let cluster = annotation as? MKClusterAnnotation {
             openCluster(cluster, on: mapView)

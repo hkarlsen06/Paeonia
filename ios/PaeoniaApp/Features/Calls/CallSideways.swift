@@ -248,16 +248,15 @@ struct CallTurnedHUD<Title: View, Buttons: View>: View {
             let seen = turn.asSeen(proxy.size)
             ZStack(alignment: .topLeading) {
                 if hasScrim {
-                    LinearGradient(
-                        colors: [.black.opacity(CallScrim.top), .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(width: seen.width, height: CallScrim.topHeight)
+                    CallScrim.top
+                        .frame(width: seen.width, height: min(140, seen.height * 0.4))
                         .opacity(showsHUD ? 1 : 0)
                         .allowsHitTesting(false)
                 }
                 HStack(alignment: .callTitleMiddle, spacing: PaeoniaSpacing.space12) {
                     title
                         .opacity(showsHUD ? 1 : 0)
-                        .accessibilityHidden(!showsHUD)
+                        .accessibilityHidden(true, isEnabled: !showsHUD)
                     Spacer(minLength: 0)
                     buttons
                 }
@@ -296,14 +295,30 @@ struct CallChromePlacement: ViewModifier {
     }
 }
 
-/// The dark edges over the big video, so the name and the buttons stay readable. FaceTime's controls sit
-/// over the picture with almost none, so these are only as dark as a bright picture needs for white
-/// symbols (measured 2026-11-30: from 0.55 at the top and 0.60 at the bottom before).
+/// Hold the shade through the name and the timer, then fade into the camera image.
+/// Starting the fade at the edge lost the text over a bright sky.
 nonisolated enum CallScrim {
-    static let top = 0.2
-    static let bottom = 0.25
-    static let topHeight: CGFloat = 150
-    static let bottomHeight: CGFloat = 220
+    private static let stops: [Gradient.Stop] = [
+        .init(color: .black.paeoniaShade(.strong), location: 0),
+        .init(color: .black.paeoniaShade(.strong), location: 0.52),
+        .init(color: .black.paeoniaShade(.subtle), location: 0.82),
+        .init(color: .clear, location: 1),
+    ]
+    static let top = LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)
+    static let bottom = LinearGradient(stops: stops, startPoint: .bottom, endPoint: .top)
+
+    /// The fade must clear both lines even at large text sizes. When the bar turns,
+    /// it draws its own shadow, leaving only the status area to cover here.
+    static func edges(topInset: CGFloat, titleHeight: CGFloat?) -> some View {
+        let height = titleHeight.map { max(224, (topInset + PaeoniaSpacing.space8 + $0) / 0.7) } ?? topInset
+        return VStack(spacing: 0) {
+            top.frame(height: height)
+            Spacer(minLength: 0)
+            bottom.frame(height: 172)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+    }
 }
 
 extension VerticalAlignment {

@@ -28,7 +28,7 @@ struct PartnerNicknameView: View {
         .paeoniaBottomBar {
             if showsSaveBar {
                 saveBar
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: showsSaveBar)
@@ -42,10 +42,11 @@ struct PartnerNicknameView: View {
                     } label: {
                         Text(.commonCancel)
                     }
+                    .tint(.paeoniaTextPrimary)
                 }
             }
         }
-        .keyboardDoneToolbar(onDone: save)
+        .keyboardDoneBar(isFocused: isFieldFocused, onDone: save)
         .scrollDismissesKeyboard(.interactively)
         .onChange(of: savedNickname, initial: true) { _, nickname in
             editor.updateSavedNickname(nickname)
@@ -61,7 +62,7 @@ struct PartnerNicknameView: View {
         Section {
             TextField(
                 text: Binding(get: { editor.text }, set: editor.setText),
-                prompt: Text(verbatim: partnerNameForCopy)
+                prompt: Text(verbatim: partnerNameForCopy).foregroundStyle(.paeoniaTextTertiary)
             ) {
                 Text(.settingsPartnerNicknameFieldLabel)
             }
@@ -119,21 +120,15 @@ struct PartnerNicknameView: View {
 
     private var saveBar: some View {
         Button(action: save) {
-            HStack(spacing: PaeoniaSpacing.space8) {
-                if editor.isSaving {
-                    ProgressView()
-                        .tint(.paeoniaTextInverse)
-                        .accessibilityHidden(true)
-                }
-
-                Text(editor.isSaving ? .settingsProfileSaving : .settingsPartnerNicknameSave)
-            }
+            Text(.settingsPartnerNicknameSave)
         }
-        .buttonStyle(PaeoniaPrimaryButtonStyle())
+        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: editor.isSaving))
         .disabled(!editor.canSave)
+        .accessibilityLabel(Text(editor.isSaving ? .settingsProfileSaving : .settingsPartnerNicknameSave))
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space12)
-        .background(.paeoniaBackgroundPrimary)
+        .paeoniaReadableWidth()
+        .onboardingBottomBarFade()
         .accessibilityIdentifier("settings.partnerNickname.save")
     }
 }

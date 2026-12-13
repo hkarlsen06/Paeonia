@@ -8,8 +8,8 @@ final class RecordingLiveTransport: LiveQueryTransport, @unchecked Sendable {
     let args = LockedBox<[[String: String]]>([])
     private let continuations = LockedBox<[AsyncThrowingStream<LiveTransportEvent, any Error>.Continuation]>([])
 
-    /// A test can send the first value as soon as it sees the subscription.
     var subscriptionCount: Int {
+        // A sender can use a subscription only once its continuation is installed.
         continuations.value.count
     }
 

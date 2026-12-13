@@ -42,7 +42,9 @@ struct StreakRestoreView: View {
             guard let error else { return }
             AccessibilityNotification.Announcement(error.message).post()
         }
-        .sensoryFeedback(.success, trigger: viewModel.restoredCount != nil)
+        .onChange(of: viewModel.restoredCount != nil) { _, restored in
+            if restored { PaeoniaHaptics.confirmed() }
+        }
     }
 
     private var restoreOffer: some View {

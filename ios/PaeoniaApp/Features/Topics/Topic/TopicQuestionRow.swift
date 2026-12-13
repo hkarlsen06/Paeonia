@@ -93,7 +93,7 @@ struct TopicQuestionRow: View {
                     .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
         } else if isSending {
             ProgressView()
                 .controlSize(.small)

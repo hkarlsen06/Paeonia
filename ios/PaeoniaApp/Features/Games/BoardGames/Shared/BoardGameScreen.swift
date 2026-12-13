@@ -27,6 +27,8 @@ struct BoardGameScreen<Board: BoardGameRules, BoardContent: View>: View {
     /// The board draws over the whole screen and the rows float over it, as Ludo's
     /// does. It fits itself in a space the rows never change, read from `boardFitHeight`.
     var boardBleeds = false
+    /// Ludo waits for its first rendered frame before showing the throw hint and color choices.
+    var boardIsReady: Binding<Bool> = .constant(true)
     /// "Past games" of this game. The menu and the score open it.
     var history: GameHistoryLink?
     /// A game's own button under the board, such as Ultimate Tic-Tac-Toe's
@@ -68,8 +70,15 @@ struct BoardGameScreen<Board: BoardGameRules, BoardContent: View>: View {
                 history: history?.destination
             )
             .preferredColorScheme(.dark)
-            .task { await viewModel.start(prefersReducedMotion: reduceMotion) }
-            .onChange(of: reduceMotion) { _, newValue in viewModel.prefersReducedMotion = newValue }
+            .task {
+                // The initial cache read can start a replay before the scene has appeared.
+                viewModel.isWaitingForBoard = !boardIsReady.wrappedValue
+                await viewModel.start(prefersReducedMotion: reduceMotion)
+            }
+            .onChange(of: reduceMotion) { _, newValue in
+                viewModel.prefersReducedMotion = newValue
+                if newValue { viewModel.skipToEnd() }
+            }
             .onDisappear {
                 viewModel.stop(preservingPresentation: chatContext.preservesGamePresentation(viewModel.kind))
             }
@@ -101,29 +110,31 @@ struct BoardGameScreen<Board: BoardGameRules, BoardContent: View>: View {
     private var content: some View {
         switch viewModel.phase {
         case .loading:
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
+            GameLoadingIndicator()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .unavailable(let failure):
-            PaeoniaLoadFailureView(
-                failure: failure,
-                offlineMessage: .boardGamesUnavailableMessage,
-                failedMessage: .boardGamesUnavailableFailedMessage
-            ) {
-                Button {
-                    Task { await viewModel.startGame() }
-                } label: {
-                    Text(.commonTryAgain)
+            PaeoniaScreenScroll {
+                PaeoniaLoadFailureView(
+                    failure: failure,
+                    offlineMessage: .boardGamesUnavailableMessage,
+                    failedMessage: .boardGamesUnavailableFailedMessage
+                ) {
+                    Button {
+                        Task { await viewModel.startGame() }
+                    } label: {
+                        Text(.commonTryAgain)
+                    }
+                    .buttonStyle(PaeoniaSecondaryButtonStyle(isLoading: viewModel.isStarting))
+                    .disabled(viewModel.isStarting)
                 }
-                .buttonStyle(PaeoniaSecondaryButtonStyle(isLoading: viewModel.isStarting))
-                .disabled(viewModel.isStarting)
+                .contentMargins(for: .container, edges: .horizontal)
             }
-            .contentMargins(for: .container, edges: .horizontal)
         case .game:
             BoardGameScreenLayout(
                 content: shellContent,
                 stakeDraft: $viewModel.stakeDraft,
                 boardBleeds: boardBleeds,
+                boardIsReady: boardIsReady.wrappedValue,
                 onPickColor: viewModel.pickColor
             ) {
                 // A tap while moves replay or the outcome plays jumps to the end. It
@@ -131,7 +142,10 @@ struct BoardGameScreen<Board: BoardGameRules, BoardContent: View>: View {
                 // as it is, so the board gets no button trait.
                 // swiftlint:disable:next accessibility_trait_for_button
                 board()
-                    .simultaneousGesture(TapGesture().onEnded { viewModel.skipToEnd() })
+                    .simultaneousGesture(
+                        TapGesture().onEnded { viewModel.skipToEnd() },
+                        isEnabled: boardIsReady.wrappedValue
+                    )
             } bottom: {
                 bottom
             }

@@ -38,7 +38,8 @@ struct DrawAndGuessAnswerSlots: View {
 
     var body: some View {
         let sizing = sizing
-        DrawAndGuessFlowLayout(spacing: PaeoniaSpacing.space16, lineSpacing: PaeoniaSpacing.space12) {
+        let rowGap = dynamicTypeSize.isAccessibilitySize ? PaeoniaSpacing.space12 : PaeoniaSpacing.space8
+        DrawAndGuessFlowLayout(spacing: PaeoniaSpacing.space16, lineSpacing: rowGap) {
             ForEach(pieces(sizing)) { piece in
                 HStack(spacing: Self.slotGap) {
                     ForEach(piece.slots) { slot in
@@ -50,7 +51,7 @@ struct DrawAndGuessAnswerSlots: View {
         .frame(maxWidth: .infinity)
         .modifier(DrawAndGuessShake(trigger: wrongGuessCount, isEnabled: !reduceMotion))
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
-        .animation(reduceMotion ? PaeoniaMotion.buttonPress : .spring(duration: 0.16), value: slots)
+        .animation(DrawAndGuessTileFlight.animation(reduceMotion: reduceMotion), value: slots)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(answerDescription))
         .accessibilityRotor(Text(.gamesDrawAndGuessGuessEmptyLetters)) {
@@ -123,8 +124,9 @@ struct DrawAndGuessAnswerSlots: View {
         let letter = slots.shownLetter(at: slot.id, isRevealed: isRevealed, isLit: isLit)
         let fill: Color = isLit && litsGreen ? .paeoniaSuccess : .paeoniaSurfacePrimary
         let textColor: Color = isLit && litsGreen ? .paeoniaTextInverse : .paeoniaTextPrimary
+        let removable = canRemove(slot)
         return Button {
-            guard slot.tile != nil, !slot.isHint, let removeTile else { return }
+            guard removable, let removeTile else { return }
             PaeoniaHaptics.selection()
             GameSound.tap.play()
             removeTile(slot.id)
@@ -146,10 +148,11 @@ struct DrawAndGuessAnswerSlots: View {
             .modifier(DrawAndGuessLetterPop(isLit: isLit, peak: 1.12, isEnabled: litsGreen && !timeline.wasSkipped))
             .contentShape(Rectangle().inset(by: -2))
         }
-        .buttonStyle(.plain)
-        .allowsHitTesting(!isRevealed && removeTile != nil)
+        .buttonStyle(.paeoniaPressableIcon)
+        .allowsHitTesting(removable)
+        .accessibilityRemoveTraits(removable ? [] : .isButton)
         .accessibilityLabel(Text(slotLabel(letter: letter, number: number, isHint: slot.isHint)))
-        .accessibilityHint(canRemove(slot) ? Text(.gamesDrawAndGuessSlotRemoveHint) : Text(verbatim: ""))
+        .accessibilityHint(removable ? Text(.gamesDrawAndGuessSlotRemoveHint) : Text(verbatim: ""))
         .accessibilityRotorEntry(id: slot.id, in: rotorNamespace)
     }
 

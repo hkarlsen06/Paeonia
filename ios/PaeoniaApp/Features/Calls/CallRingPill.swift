@@ -68,47 +68,42 @@ struct CallRingPill: View {
     private static let openDistance: CGFloat = 32
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var pull: CGFloat = 0
+    @GestureState private var pull: CGFloat = 0
 
     private var isRinging: Bool { session.phase == .ringing }
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space12) {
-            if photoEdge == .leading { caller }
-            if isRinging {
-                CallRoundButton(
-                    systemImage: "phone.down.fill", label: .callsControlDecline, size: Self.buttonSize,
-                    symbolSize: Self.symbolSize, fill: .paeoniaDestructive, identifier: "calls.ring.decline",
-                    morphPart: .decline
-                ) { center.engine.decline() }
-                // Both answers are green, as on the full ringing screen: the phone keeps this
-                // person's camera off, and the camera turns it on.
-                CallRoundButton(
-                    systemImage: "phone.fill", label: .callsControlAnswer, size: Self.buttonSize,
-                    symbolSize: Self.symbolSize, fill: .paeoniaSuccess, identifier: "calls.ring.answer"
-                ) {
-                    open()
-                    center.engine.answer(withVideo: false)
-                }
-                CallRoundButton(
-                    systemImage: "video.fill", label: .callsControlAnswerWithVideo, size: Self.buttonSize,
-                    symbolSize: Self.symbolSize, fill: .paeoniaSuccess,
-                    identifier: "calls.ring.answerWithVideo", morphPart: .answer
-                ) {
-                    open()
-                    center.engine.answer(withVideo: true)
-                }
+        CallInvitation(
+            photoEdge: photoEdge, opensDownward: opensDownward, morph: .background, showsActions: isRinging
+        ) {
+            caller
+        } actions: {
+            CallRoundButton(
+                systemImage: "phone.down.fill", label: .callsControlDecline, size: Self.buttonSize,
+                symbolSize: Self.symbolSize, fill: .paeoniaDestructive, identifier: "calls.ring.decline",
+                morphPart: .decline
+            ) { center.engine.decline() }
+            // Both answers are green, as on the full ringing screen: the phone keeps this
+            // person's camera off, and the camera turns it on.
+            CallRoundButton(
+                systemImage: "phone.fill", label: .callsControlAnswer, size: Self.buttonSize,
+                symbolSize: Self.symbolSize, fill: .paeoniaSuccess, identifier: "calls.ring.answer"
+            ) {
+                open()
+                center.engine.answer(withVideo: false)
             }
-            if photoEdge == .trailing { caller }
+            CallRoundButton(
+                systemImage: "video.fill", label: .callsControlAnswerWithVideo, size: Self.buttonSize,
+                symbolSize: Self.symbolSize, fill: .paeoniaSuccess,
+                identifier: "calls.ring.answerWithVideo", morphPart: .answer
+            ) {
+                open()
+                center.engine.answer(withVideo: true)
+            }
         }
-        .padding(PaeoniaSpacing.space8)
-        .background {
-            Color.clear
-                .glassEffect(.regular.interactive(), in: Capsule())
-                .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 16, y: 6)
-                .callMorph(.background)
+        .animation(reduceMotion ? nil : PaeoniaMotion.dragRelease) {
+            $0.offset(y: pull)
         }
-        .offset(y: pull)
         .gesture(pullToOpen)
     }
 
@@ -117,16 +112,18 @@ struct CallRingPill: View {
     private var pullToOpen: some Gesture {
         let direction: CGFloat = opensDownward ? 1 : -1
         return DragGesture(minimumDistance: 10)
-            .onChanged { value in
-                // Follows the finger less and less, so the pill stays near its edge.
-                pull = max(0, value.translation.height * direction) * 0.35 * direction
+            .updating($pull) { value, pull, transaction in
+                transaction.disablesAnimations = true
+                guard !reduceMotion else { return }
+                let travel = max(0, value.translation.height * direction)
+                let limit = Self.openDistance
+                pull = direction * limit * travel / (travel + 2 * limit)
             }
             .onEnded { value in
                 if value.translation.height * direction > Self.openDistance
                     || value.predictedEndTranslation.height * direction > Self.openDistance * 3 {
                     open()
                 }
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.2)) { pull = 0 }
             }
     }
 
@@ -141,7 +138,6 @@ struct CallRingPill: View {
                 Text(verbatim: participants.partnerName)
                     .font(PaeoniaTypography.bodyEmphasis)
                     .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(1)
                     .callMorph(.name)
                 // Three buttons leave too little room for "Calling you with video", so a video
                 // ring says only "Video call".
@@ -149,15 +145,13 @@ struct CallRingPill: View {
                     Text(.callsMenuVideoCall)
                         .font(PaeoniaTypography.caption)
                         .foregroundStyle(.paeoniaTextSecondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
                 } else {
                     CallStatusLine(
                         phase: session.phase, direction: session.direction, isVideo: session.isVideo,
                         font: PaeoniaTypography.caption)
-                        .lineLimit(1)
                 }
             }
+            .multilineTextAlignment(photoEdge == .leading ? .leading : .trailing)
             if photoEdge == .trailing {
                 photo
             } else {
@@ -182,5 +176,43 @@ struct CallRingPill: View {
         )
         .callMorph(.photo, size: Self.avatarSize)
         .accessibilityHidden(true)
+    }
+}
+
+/// Keep the caller at the end the avatar grew from. At large sizes the controls get
+/// their own row, leaving room for both the name and the reason for the call.
+struct CallInvitation<Caller: View, Actions: View>: View {
+    var photoEdge: HorizontalEdge = .leading
+    var opensDownward = true
+    var morph: CallMorphPart?
+    var showsActions = true
+    @ViewBuilder let caller: Caller
+    @ViewBuilder let actions: Actions
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let stacked = typeSize >= .xxLarge
+        let callerFirst = stacked ? opensDownward : photoEdge == .leading
+        let layout = stacked
+            ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space12))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
+        let radius = stacked ? PaeoniaRadius.radius28 : CallRingPill.height / 2
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        layout {
+            if callerFirst { caller }
+            if showsActions {
+                HStack(spacing: stacked ? PaeoniaSpacing.space24 : PaeoniaSpacing.space12) { actions }
+            }
+            if !callerFirst { caller }
+        }
+        .lineLimit(stacked ? 2 : 1)
+        .padding(stacked ? PaeoniaSpacing.space16 : PaeoniaSpacing.space8)
+        .background {
+            Color.clear
+                .paeoniaGlassEffect(.regular.interactive(), in: shape)
+                .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 16, y: 6)
+                .callMorph(morph)
+        }
     }
 }

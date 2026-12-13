@@ -120,6 +120,7 @@ enum ThreadChatTimestampRevealResolver {
 struct ThreadChatDragValue {
     let translation: CGSize
     let velocity: CGSize
+    let isCancelled: Bool
 }
 
 /// What a touch landed on, so the back gesture can leave a bubble's reply swipe alone.
@@ -342,7 +343,8 @@ extension ThreadChatDragValue {
         let velocity = recognizer.velocity(in: coordinateView)
         self.init(
             translation: CGSize(width: translation.x, height: translation.y),
-            velocity: CGSize(width: velocity.x, height: velocity.y)
+            velocity: CGSize(width: velocity.x, height: velocity.y),
+            isCancelled: recognizer.state == .cancelled || recognizer.state == .failed
         )
     }
 }

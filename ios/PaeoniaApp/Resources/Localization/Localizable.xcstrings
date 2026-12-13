@@ -11323,6 +11323,24 @@
         }
       }
     },
+    "common.hideKeyboard" : {
+      "comment" : "Accessibility label for the keyboard dismissal control. It leaves the draft open for more editing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hide keyboard"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjul tastaturet"
+          }
+        }
+      }
+    },
     "common.load.offline.message" : {
       "comment" : "Recovery message when a screen cannot load because the phone is offline",
       "extractionState" : "manual",
@@ -19287,6 +19305,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Venter på at %@ skal tegne beina"
+          }
+        }
+      }
+    },
+    "favorites.empty.message" : {
+      "comment" : "Shown under Starred in Search when there are no starred items to show.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Star an answer or a drawing to find it here."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stjernemerk et svar eller en tegning for å finne det her."
           }
         }
       }
@@ -47304,13 +47340,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Search memories, answers and chats"
+            "value" : "Memories, answers and chats"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Søk i minner, svar og chatter"
+            "value" : "Minner, svar og chatter"
           }
         }
       }
@@ -50606,20 +50642,74 @@
         }
       }
     },
-    "settings.version" : {
-      "comment" : "Small line under the legal links at the bottom of the You tab. The first %@ is the app version, such as 1.2. The second %@ is the build number, such as 345.",
+    "settings.version.build" : {
+      "comment" : "Second of three small lines under the legal links at the bottom of the You tab. %@ is the build number, such as 20261211.0234.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Version %@ (%@)"
+            "value" : "Build %@"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Versjon %@ (%@)"
+            "value" : "Bygg %@"
+          }
+        }
+      }
+    },
+    "settings.version.copied" : {
+      "comment" : "VoiceOver announcement after the version, build and commit are copied to the clipboard.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version info copied"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versjonsinfo er kopiert"
+          }
+        }
+      }
+    },
+    "settings.version.copy" : {
+      "comment" : "VoiceOver label for the button next to the version lines at the bottom of the You tab. It copies the version, build and commit for a support message.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy version info"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopier versjonsinfo"
+          }
+        }
+      }
+    },
+    "settings.version.number" : {
+      "comment" : "First of three small lines under the legal links at the bottom of the You tab. %@ is the app version, such as 1.2.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Versjon %@"
           }
         }
       }
@@ -57237,9 +57327,21 @@
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld questions"
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld question"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld questions"
+                }
+              }
+            }
           }
         },
         "nb" : {
@@ -60356,13 +60458,13 @@
       }
     },
     "widgetPhoto.addWidget.detail" : {
-      "comment" : "Tip detail under 'See it on your Home Screen' on the widget photo screen. Partner's photo is the widget's name in the widget gallery.",
+      "comment" : "Tip below See it on your Home Screen. Partner’s photo is the widget’s name in the widget gallery.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add Paeonia's Partner's photo widget."
+            "value" : "Add the “Partner’s photo” widget from Paeonia."
           }
         },
         "nb" : {
@@ -60446,7 +60548,7 @@
       }
     },
     "widgetPhoto.hideHomeButton" : {
-      "comment" : "VoiceOver label for the X in the widget photo screen's toolbar. It removes the photo button from the drawing tile on the Us tab, and closes the screen. Us is the name of the first tab.",
+      "comment" : "The menu action that removes the photo button from the drawing tile on the Us tab and closes the screen. Us is the name of the first tab.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

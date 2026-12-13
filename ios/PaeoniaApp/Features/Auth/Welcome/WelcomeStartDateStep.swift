@@ -79,9 +79,10 @@ struct WelcomeStartDateStep: View {
                 .accessibilityIdentifier("welcome.startDate.skip")
             }
             .padding(.top, PaeoniaSpacing.space12)
-            .screenEntrance(order: 3)
+            .launchEntrance(order: 3)
             .onboardingBottomBarFade()
         }
+        .screenEntranceGroup()
         .closesOnSwipeRight(perform: onBack)
     }
 
@@ -89,21 +90,21 @@ struct WelcomeStartDateStep: View {
         VStack(spacing: 0) {
             WelcomeBackButton(action: onBack)
                 .accessibilityIdentifier("welcome.startDate.back")
-                .screenEntrance(order: 0)
+                .launchEntrance(order: 0)
 
             Spacer(minLength: PaeoniaSpacing.space24)
 
             VStack(spacing: PaeoniaSpacing.space32) {
                 Text(.homeMilestoneEditorSetupTitle)
-                    .font(PaeoniaTypography.title)
+                    .font(PaeoniaTypography.collectionHeroTitle)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .accessibilityAddTraits(.isHeader)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                    .screenEntrance(order: 1)
+                    .launchEntrance(order: 1)
 
                 datePicker
-                    .screenEntrance(order: 2)
+                    .launchEntrance(order: 2)
             }
 
             Spacer(minLength: PaeoniaSpacing.space24)

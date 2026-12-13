@@ -11,6 +11,8 @@ struct SearchScreen: View {
     let onSelect: (SearchDestination) -> Void
     let onClose: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var isSearchFocused: Bool
     @State private var expandedKinds = Set<SearchResultKind>()
     @State private var storyViewer: StoryViewerContent?
@@ -36,7 +38,7 @@ struct SearchScreen: View {
                 }
             }
             .paeoniaGroupedList()
-            .overlay { placeholder }
+            .overlay { emptyOverlay }
             .closesOnSwipeRight(perform: onClose)
             .searchable(
                 text: $viewModel.query,
@@ -48,7 +50,7 @@ struct SearchScreen: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close, action: onClose)
+                    PaeoniaToolbarClose(action: onClose)
                 }
             }
         }
@@ -72,8 +74,10 @@ struct SearchScreen: View {
     private var searchingProgress: some View {
         if viewModel.phase == .searching, !viewModel.results.isEmpty {
             ProgressView()
+                .accessibilityLabel(Text(.commonLoading))
                 .tint(.paeoniaAccentPrimary)
                 .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
         }
     }
 
@@ -92,11 +96,12 @@ struct SearchScreen: View {
             }
             if all.count > Self.collapsedCount {
                 Button {
-                    withAnimation(PaeoniaMotion.stateChange) {
+                    withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
                         if isExpanded { expandedKinds.remove(kind) } else { expandedKinds.insert(kind) }
                     }
                 } label: {
                     Text(toggleTitle(isExpanded: isExpanded, count: all.count))
+                        .monospacedDigit()
                         .foregroundStyle(.paeoniaAccentPrimary)
                 }
                 .listRowBackground(Color.paeoniaSurfacePrimary)
@@ -170,13 +175,22 @@ struct SearchScreen: View {
     // MARK: - Empty states
 
     @ViewBuilder
+    private var emptyOverlay: some View {
+        if viewModel.results.isEmpty && (viewModel.phase != .idle || starredResults.isEmpty) {
+            ScrollView {
+                placeholder.padding(.vertical, PaeoniaSpacing.space16)
+            }
+            .defaultScrollAnchor(.paeoniaOpticalCenter, for: .alignment)
+            .scrollDismissesKeyboard(.interactively)
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    @ViewBuilder
     private var placeholder: some View {
         switch viewModel.phase {
-        case .idle where !starredResults.isEmpty:
-            EmptyView()
         case .idle where starred.phase == .loading || starred.phase == .idle:
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
+            loading
         case .idle:
             if case let .failed(failure) = starred.phase {
                 PaeoniaLoadFailureView(failure: failure, offlineMessage: .commonLoadOfflineMessage) {
@@ -189,11 +203,17 @@ struct SearchScreen: View {
                     .accessibilityIdentifier("search.retryStarred")
                 }
                 .contentMargins(for: .container, edges: .horizontal)
+            } else {
+                PaeoniaEmptyStateView(
+                    title: .favoritesSectionTitle,
+                    message: .favoritesEmptyMessage,
+                    systemImage: "star"
+                )
+                .contentMargins(for: .container, edges: .horizontal)
             }
-        case .searching where viewModel.results.isEmpty:
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
-        case .finished where viewModel.results.isEmpty:
+        case .searching:
+            loading
+        case .finished:
             if let problem = viewModel.onlineProblem {
                 PaeoniaLoadFailureView(failure: problem, offlineMessage: .searchOfflineMessage) {
                     retryButton
@@ -207,8 +227,14 @@ struct SearchScreen: View {
                 )
                 .contentMargins(for: .container, edges: .horizontal)
             }
-        default:
-            EmptyView()
+        }
+    }
+
+    private var loading: some View {
+        PaeoniaLoadingState {
+            ProgressView()
+                .tint(.paeoniaAccentPrimary)
+                .frame(maxWidth: .infinity)
         }
     }
 
@@ -216,8 +242,7 @@ struct SearchScreen: View {
         Button(action: viewModel.retry) {
             Text(.commonTryAgain)
         }
-        .buttonStyle(.bordered)
-        .tint(.paeoniaAccentPrimary)
+        .buttonStyle(PaeoniaSecondaryButtonStyle())
     }
 
     private func partialMessage(for problem: PaeoniaFailure) -> LocalizedStringResource {
@@ -226,19 +251,31 @@ struct SearchScreen: View {
 
     /// Tells that answers and chats are missing from the matches, and offers another try.
     private func onlineProblemSection(_ problem: PaeoniaFailure) -> some View {
-        Section {
-            HStack(spacing: PaeoniaSpacing.space12) {
-                Image(systemName: problem == .offline ? "wifi.slash" : "exclamationmark.circle")
-                    .foregroundStyle(.paeoniaAccentPrimary)
-                    .accessibilityHidden(true)
-                Text(partialMessage(for: problem))
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                Spacer(minLength: 0)
-                Button(action: viewModel.retry) { Text(.commonTryAgain) }
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaAccentPrimary)
-                    .buttonStyle(.plain)
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space8))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
+        return Section {
+            layout {
+                Label {
+                    Text(partialMessage(for: problem))
+                        .font(.subheadline)
+                        .foregroundStyle(.paeoniaTextSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } icon: {
+                    Image(systemName: problem == .offline ? "wifi.slash" : "exclamationmark.circle")
+                        .foregroundStyle(.paeoniaWarning)
+                        .accessibilityHidden(true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Button(action: viewModel.retry) {
+                    Text(.commonTryAgain)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.paeoniaAccentPrimary)
+                        .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
+                        .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.paeoniaPressableRow)
             }
             .listRowBackground(Color.paeoniaSurfacePrimary)
         }

@@ -20,42 +20,40 @@ struct StoryStatusBadge: View {
 /// Shared capsule treatment for story status and the add action below decorated portraits.
 struct StoryBadgeStyle: ViewModifier {
     var isHighlighted = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
         content
-            .labelStyle(StoryActionLabelStyle())
-            .font(.caption2.weight(.bold))
-            .padding(.horizontal, PaeoniaSpacing.space8)
+            .labelStyle(StoryActionLabelStyle(compact: dynamicTypeSize.isAccessibilitySize))
+            .font(PaeoniaTypography.caption.weight(.semibold))
+            .padding(.horizontal, dynamicTypeSize.isAccessibilitySize ? PaeoniaSpacing.space4 : PaeoniaSpacing.space8)
             .padding(.vertical, PaeoniaSpacing.space4)
-            .foregroundStyle(.paeoniaTextPrimary)
-            // Glass like the partner's status bubbles, so the map shows through. A new story tints it.
-            .glassEffect(isHighlighted ? .regular.tint(.paeoniaAccentPrimary) : .regular, in: Capsule())
+            .foregroundStyle(isHighlighted ? .paeoniaTextInverse : .paeoniaTextPrimary)
+            .background { if isHighlighted { shape.fill(.paeoniaAccentPrimary) } }
+            .paeoniaGlassEffect(isHighlighted ? nil : .regular, in: shape)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }
 }
 
 private struct StoryActionLabelStyle: LabelStyle {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    let compact: Bool
 
-    /// At accessibility sizes the icon goes above the text only when the marker is too
-    /// narrow for one line, as on the map. A stacked label in a capsule reads as a tall circle.
-    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
-        let row = HStack(spacing: PaeoniaSpacing.space4) {
-            configuration.icon
+        // Keep one title as the label reflows so it keeps its accessibility focus.
+        let layout = compact
+            ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space2))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space4))
+        layout {
+            icon(configuration)
             configuration.title
         }
-        if dynamicTypeSize.isAccessibilitySize {
-            ViewThatFits(in: .horizontal) {
-                row
-                VStack(spacing: PaeoniaSpacing.space4) {
-                    configuration.icon
-                    configuration.title
-                }
-            }
-        } else {
-            row
-        }
+    }
+
+    private func icon(_ configuration: Configuration) -> some View {
+        configuration.icon
+            .imageScale(compact ? .small : .medium)
+            .accessibilityHidden(true)
     }
 }

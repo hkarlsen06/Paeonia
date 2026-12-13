@@ -187,6 +187,7 @@ import type * as memberStatusWeather from "../memberStatusWeather.js";
 import type * as memories from "../memories.js";
 import type * as mindMeld from "../mindMeld.js";
 import type * as moderation from "../moderation.js";
+import type * as monitoring from "../monitoring.js";
 import type * as notificationState from "../notificationState.js";
 import type * as pairing from "../pairing.js";
 import type * as pairingReminders from "../pairingReminders.js";
@@ -404,6 +405,7 @@ declare const fullApi: ApiFromModules<{
   memories: typeof memories;
   mindMeld: typeof mindMeld;
   moderation: typeof moderation;
+  monitoring: typeof monitoring;
   notificationState: typeof notificationState;
   pairing: typeof pairing;
   pairingReminders: typeof pairingReminders;

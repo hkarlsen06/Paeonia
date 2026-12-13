@@ -32,12 +32,15 @@ struct StoryNoteScreen: View {
         nonmutating set { draft.text = newValue }
     }
     @State private var isOpen = false
+    @State private var isClosing = false
     /// Where the avatar rests when open, in global coordinates, measured from the layout.
     @State private var restingCenter: CGPoint?
     /// The field's text wrapped at `bubbleTextWidth`, measured, which sets the bubble's width.
     @State private var textWidth: CGFloat = 0
     @FocusState private var isFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
 
     private static let avatarSize: CGFloat = 112
@@ -85,6 +88,23 @@ struct StoryNoteScreen: View {
     var body: some View {
         // The tap on empty space is a shortcut. VoiceOver closes through the close button.
         // swiftlint:disable:next accessibility_trait_for_button
+        Group {
+            if usesScrollLayout {
+                scrollingNote
+            } else {
+                flyingNote
+            }
+        }
+        .contentShape(.rect)
+        .onTapGesture { if !viewModel.isSavingNote { close() } }
+        .accessibilityAction(.escape) { if !viewModel.isSavingNote { close() } }
+        .allowsHitTesting(!isClosing)
+        .keyboardDoneBar(isFocused: isFocused, surface: .paeoniaBackgroundSecondary)
+        .paeoniaBanner(bannerCenter)
+        .preferredColorScheme(.dark)
+    }
+
+    private var flyingNote: some View {
         GeometryReader { proxy in
             let origin = proxy.frame(in: .global).origin
             ZStack {
@@ -101,13 +121,6 @@ struct StoryNoteScreen: View {
         // which makes room for the keyboard.
         .ignoresSafeArea()
         .overlay { controls }
-        // Everything here works with the keyboard up, so a tap on empty space closes the
-        // screen instead of only putting the keyboard away.
-        .contentShape(Rectangle())
-        .onTapGesture { if !viewModel.isSavingNote { close() } }
-        .keyboardDoneToolbar()
-        .paeoniaBanner(bannerCenter)
-        .preferredColorScheme(.dark)
     }
 
     // MARK: - Avatar and bubble
@@ -132,7 +145,7 @@ struct StoryNoteScreen: View {
         CGPoint(x: point.x - origin.x, y: point.y - origin.y)
     }
 
-    private var avatarAndBubble: some View {
+    private var avatar: some View {
         PaeoniaProfilePhotoAvatar(
             mediaAssetID: isEditing ? people.currentPhotoAssetID : people.partnerPhotoAssetID,
             name: isEditing ? people.currentName : people.partnerName,
@@ -140,28 +153,35 @@ struct StoryNoteScreen: View {
             size: Self.avatarSize
         )
         .accessibilityHidden(true)
-        .storyNoteBubble {
-            ThoughtBubble(dotSize: Self.bubbleDotSize) {
-                if isEditing {
-                    bubbleField
-                } else {
-                    WrappedWidth(maxWidth: Self.bubbleTextWidth) {
-                        Text(verbatim: text)
-                            .foregroundStyle(.paeoniaTextPrimary)
+    }
+
+    private var avatarAndBubble: some View {
+        avatar
+            .storyNoteBubble {
+                ThoughtBubble(dotSize: Self.bubbleDotSize) {
+                    if isEditing {
+                        bubbleField
+                    } else {
+                        WrappedWidth(maxWidth: Self.bubbleTextWidth) { noteText }
+                            .modifier(BubbleTextStyle())
                     }
-                        .modifier(BubbleTextStyle())
-                        .accessibilityLabel(Text(.storiesNotePartnerAccessibility(people.partnerName, text)))
                 }
-            }
-            .opacity(isOpen ? 1 : 0)
-        }
-        .overlay(alignment: .bottom) {
-            // Under the avatar: the button's top sits a little below the avatar's bottom.
-            // The guide wraps the condition, because a guide inside an `if` is lost.
-            removeButtonIfNeeded
                 .opacity(isOpen ? 1 : 0)
-                .alignmentGuide(.bottom) { $0[.top] - PaeoniaSpacing.space8 }
-        }
+            }
+            .overlay(alignment: .bottom) {
+                // Under the avatar: the button's top sits a little below the avatar's bottom.
+                // The guide wraps the condition, because a guide inside an if is lost.
+                removeButtonIfNeeded
+                    .opacity(isOpen ? 1 : 0)
+                    .alignmentGuide(.bottom) { $0[.top] - PaeoniaSpacing.space8 }
+            }
+    }
+
+    private var noteText: some View {
+        Text(verbatim: text)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityLabel(Text(.storiesNotePartnerAccessibility(people.partnerName, text)))
     }
 
     /// The field takes the width its text needs, wrapped at `bubbleTextWidth`, and grows
@@ -170,33 +190,47 @@ struct StoryNoteScreen: View {
     /// character more, so the caret and the next typed character fit before the bubble
     /// grows instead of wrapping.
     private var bubbleField: some View {
-        // The tap only focuses the field, which VoiceOver already does.
+        // A tap on the padding focuses the field, which VoiceOver already does.
         // swiftlint:disable:next accessibility_trait_for_button
+        Group {
+            if usesScrollLayout {
+                noteField.fixedSize(horizontal: false, vertical: true)
+            } else {
+                fittedField
+            }
+        }
+        .modifier(BubbleTextStyle())
+        .contentShape(.rect)
+        .onTapGesture { isFocused = true }
+    }
+
+    private var fittedField: some View {
+        noteField
+            .lineLimit(1...Self.maxLines)
+            .frame(width: textWidth)
+            .fixedSize(horizontal: false, vertical: true)
+            .background(alignment: .topLeading) {
+                WrappedWidth(maxWidth: Self.bubbleTextWidth) {
+                    let value = text.isEmpty ? String(localized: .storiesNoteFieldPrompt) : text
+                    Text(verbatim: value + Self.spareCharacter)
+                }
+                .hidden()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
+            }
+    }
+
+    private var noteField: some View {
         PaeoniaMultilineTextField(
             text: Binding(get: { text }, set: { text = $0 }),
             label: .storiesNoteFieldPrompt,
-            prompt: Text(.storiesNoteFieldPrompt)
+            prompt: Text(.storiesNoteFieldPrompt).foregroundStyle(.paeoniaTextSecondary)
         )
         .focused($isFocused)
-        .lineLimit(1...Self.maxLines)
         .foregroundStyle(.paeoniaTextPrimary)
         .onChange(of: text) { _, newText in
             let capped = StoryNote.capped(newText)
             if capped != newText { text = capped }
         }
-        .frame(width: textWidth)
-        .fixedSize(horizontal: false, vertical: true)
-        .background(alignment: .topLeading) {
-            WrappedWidth(maxWidth: Self.bubbleTextWidth) {
-                Text(verbatim: (text.isEmpty ? String(localized: .storiesNoteFieldPrompt) : text) + Self.spareCharacter)
-            }
-            .hidden()
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
-        }
-        .modifier(BubbleTextStyle())
-        // A tap on the bubble around the text focuses the field instead of closing.
-        .contentShape(Rectangle())
-        .onTapGesture { isFocused = true }
     }
 
     private struct BubbleTextStyle: ViewModifier {
@@ -218,29 +252,24 @@ struct StoryNoteScreen: View {
                 .disabled(viewModel.isSavingNote)
         }
     }
+}
 
-    // MARK: - Controls
+// MARK: - Controls
 
-    private var controls: some View {
+private extension StoryNoteScreen {
+    var controls: some View {
         VStack(spacing: 0) {
             HStack {
-                StoryNoteCloseButton { close() }
-                    .disabled(viewModel.isSavingNote)
+                closeButton
                 Spacer()
             }
             Spacer(minLength: 0)
             restingPlace
             Spacer(minLength: 0)
             HStack(spacing: PaeoniaSpacing.space12) {
-                bottomLabel
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextSecondary)
+                caption
                 Spacer(minLength: 0)
-                if isEditing {
-                    StoryNoteShareButton(isEnabled: canShare, isSaving: viewModel.isSavingNote) {
-                        Task { await save(text) }
-                    }
-                }
+                shareButton
             }
             .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
             .padding(.bottom, PaeoniaSpacing.space8)
@@ -250,8 +279,29 @@ struct StoryNoteScreen: View {
         .opacity(isOpen ? 1 : 0)
     }
 
+    var closeButton: some View {
+        StoryNoteCloseButton { close() }
+            .disabled(viewModel.isSavingNote)
+    }
+
     @ViewBuilder
-    private var bottomLabel: some View {
+    var shareButton: some View {
+        if isEditing {
+            StoryNoteShareButton(isEnabled: draft.canShare, isSaving: viewModel.isSavingNote) {
+                Task { await save(text) }
+            }
+        }
+    }
+
+    var caption: some View {
+        bottomLabel
+            .font(PaeoniaTypography.caption.weight(.semibold))
+            .foregroundStyle(.paeoniaTextSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    var bottomLabel: some View {
         if isEditing {
             Label {
                 Text(.storiesNoteAudience(people.partnerName))
@@ -270,7 +320,7 @@ struct StoryNoteScreen: View {
     /// An empty copy of the open layout: room for the tallest note, then the avatar. It
     /// centers the two between the close button and the bottom row, and the flying
     /// avatar rests where its avatar is.
-    private var restingPlace: some View {
+    var restingPlace: some View {
         VStack(spacing: 0) {
             // An empty string reserves only one line, so this holds a space.
             Text(verbatim: " ")
@@ -287,7 +337,7 @@ struct StoryNoteScreen: View {
                         restingCenter = center
                         open()
                     } else {
-                        withAnimation(motion) { restingCenter = center }
+                        withAnimation(reduceMotion ? nil : motion) { restingCenter = center }
                     }
                 }
         }
@@ -295,27 +345,70 @@ struct StoryNoteScreen: View {
         .accessibilityHidden(true)
     }
 
-    private var canShare: Bool {
-        draft.canShare
+    /// An overlay above the portrait has no room to scroll. At larger sizes and
+    /// compact heights, put the text and portrait in the same scroll view instead.
+    var usesScrollLayout: Bool {
+        dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
+            || (!isEditing && text.contains(where: \.isNewline))
+    }
+
+    var scrollingNote: some View {
+        VStack(spacing: PaeoniaSpacing.space8) {
+            HStack(spacing: PaeoniaSpacing.space12) {
+                closeButton
+                Spacer(minLength: 0)
+                shareButton
+            }
+            ScrollView {
+                VStack(spacing: PaeoniaSpacing.space12) {
+                    scrollingBubble
+                    avatar
+                    removeButtonIfNeeded
+                    caption
+                }
+                .padding(.vertical, PaeoniaSpacing.space16)
+                .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .defaultScrollAnchor(.center, for: .alignment)
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .contentMargins(for: .container, edges: .horizontal)
+        .background(Color.paeoniaBackgroundSecondary.ignoresSafeArea())
+        .opacity(isOpen ? 1 : 0)
+        .onAppear(perform: open)
+    }
+
+    var scrollingBubble: some View {
+        ThoughtBubble(dotSize: Self.bubbleDotSize) {
+            if isEditing {
+                bubbleField
+            } else {
+                noteText.modifier(BubbleTextStyle())
+            }
+        }
     }
 
     // MARK: - Actions
 
-    private var motion: Animation {
-        reduceMotion ? PaeoniaMotion.stateChange : PaeoniaMotion.heroMorph
+    var motion: Animation {
+        reduceMotion || usesScrollLayout ? PaeoniaMotion.stateChange : PaeoniaMotion.heroMorph
     }
 
-    private func open() {
+    func open() {
+        guard !isOpen, !isClosing else { return }
         withAnimation(motion) { isOpen = true }
         if isEditing { isFocused = true }
     }
 
-    private func close() {
+    func close() {
+        guard !isClosing else { return }
+        isClosing = true
         isFocused = false
         withAnimation(motion) { isOpen = false } completion: { onClose() }
     }
 
-    private func save(_ note: String) async {
+    func save(_ note: String) async {
         let shouldClose = await draft.save(using: viewModel, submitting: note)
         if shouldClose {
             close()

@@ -74,7 +74,7 @@ struct CallNoticeButton: View {
                 .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
     }
 }
 
@@ -91,7 +91,7 @@ struct CallNoticeDismiss: View {
                 .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
                 .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .accessibilityLabel(Text(label))
     }
 }

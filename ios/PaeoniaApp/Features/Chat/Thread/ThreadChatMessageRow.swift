@@ -47,11 +47,10 @@ struct ThreadChatMessageRow: View {
 
     @Environment(\.avatarStyling) private var avatarStyling
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @State var replySwipeOffset: CGFloat = 0
-    @State var isReplySwipeActive = false
     @State var hasCrossedReplyThreshold = false
-    @State var rowFrame: CGRect = .zero
-    @State var payloadFrame: CGRect = .zero
+    @State var payloadLeading: CGFloat?
 
     var isCurrentUser: Bool { row.isCurrentUser }
     private var groupContext: ThreadChatGroupContext { row.groupContext }
@@ -193,8 +192,9 @@ struct ThreadChatMessageRow: View {
         case .partnerChoiceMatch, .waiting, .subjectHeader, .pendingAnswer, .gameResult, .gameResultRun:
             EmptyView()
         case .typing:
-            bubble(fill: .paeoniaSurfacePrimary) {
-                ThreadChatTypingDots()
+            bubble(fill: ThreadChatBubbleMetrics.incoming) {
+                PaeoniaTypingDots(diameter: 7)
+                    .padding(.vertical, PaeoniaSpacing.space4)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(.dailyChatTyping(participants.partnerName)))
@@ -239,7 +239,7 @@ struct ThreadChatMessageRow: View {
     }
 
     var bubbleFill: Color {
-        isCurrentUser ? .paeoniaOutgoingMessage : .paeoniaSurfacePrimary
+        isCurrentUser ? ThreadChatBubbleMetrics.outgoing : ThreadChatBubbleMetrics.incoming
     }
 
     private var bubbleMaxWidth: CGFloat {
@@ -307,7 +307,7 @@ extension ThreadChatMessageRow {
                         isCurrentUser: isCurrentUser
                     )
                 })
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableCard)
                 DailyMediaAccessibilityText(
                     text: attachment.accessibilityText, isVoice: false,
                     editingTarget: mediaEditingTarget(message: message, assetID: attachment.mediaAssetID)
@@ -381,26 +381,37 @@ extension ThreadChatMessageRow {
         row.status != nil || isEdited
     }
 
-    /// The one small line under a bubble. Edited shares it with the delivery state, so
-    /// an edited message never gets a second line, and the state keeps its place at
-    /// the bubble's edge.
+    /// Edited and delivery status share a line when they fit.
     private var statusLine: some View {
-        HStack(spacing: 0) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: isCurrentUser ? .trailing : .leading, spacing: PaeoniaSpacing.space2))
+            : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
             if isEdited {
                 editedMark
             }
             if let status = row.status {
                 statusView(status)
+                if status == .failed {
+                    Button(action: onRetry) {
+                        Text(.commonTryAgain)
+                            .font(PaeoniaTypography.caption.weight(.semibold))
+                            .foregroundStyle(.paeoniaAccentPrimary)
+                            .padding(.horizontal, PaeoniaSpacing.space4)
+                            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.paeoniaPressableRow)
+                }
             }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var editedMark: some View {
         Text(.dailyChatStatusEdited)
             .font(.caption2)
             .foregroundStyle(.paeoniaTextTertiary)
-            .lineLimit(1)
-            .fixedSize()
             .padding(.horizontal, PaeoniaSpacing.space4)
     }
 
@@ -428,18 +439,10 @@ extension ThreadChatMessageRow {
                     .accessibilityHidden(true)
                 Text(.dailyChatStatusFailed)
                     .foregroundStyle(.paeoniaErrorText)
-                Button(action: onRetry) {
-                    Text(.commonTryAgain)
-                        .foregroundStyle(.paeoniaAccentPrimary)
-                        .paeoniaTapTarget()
-                }
-                .buttonStyle(.plain)
             }
         }
         .font(.caption2)
         .foregroundStyle(.paeoniaTextTertiary)
-        .lineLimit(1)
-        .fixedSize()
         .padding(.horizontal, PaeoniaSpacing.space4)
     }
 }

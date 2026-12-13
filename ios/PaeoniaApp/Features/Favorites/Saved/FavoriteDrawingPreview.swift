@@ -16,11 +16,14 @@ struct FavoriteDrawingPreview: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: PaeoniaSpacing.space16) {
-                picture
-                caption
+            PaeoniaScreenScroll {
+                VStack(spacing: PaeoniaSpacing.space16) {
+                    picture
+                    caption
+                }
+                .contentMargins(for: .container, edges: .horizontal)
+                .paeoniaReadableWidth()
             }
-            .contentMargins(for: .container, edges: .horizontal)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
             .closesOnSwipeRight { dismiss() }
@@ -30,7 +33,7 @@ struct FavoriteDrawingPreview: View {
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
+                    PaeoniaToolbarClose { dismiss() }
                 }
             }
             .favoriteToolbarItem(favorite.target, identifier: "favorite.preview.star")
@@ -49,7 +52,7 @@ struct FavoriteDrawingPreview: View {
             .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
-                    .stroke(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
+                    .strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
             }
     }
 
@@ -61,17 +64,7 @@ struct FavoriteDrawingPreview: View {
                 .scaledToFit()
                 .accessibilityHidden(true)
         } else if load.hasFailed(for: attempt) {
-            Button {
-                attempt += 1
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(.widgetHistoryThumbnailFailed))
+            DrawingPreviewRetry { attempt += 1 }
         } else {
             ProgressView().tint(.paeoniaAccentPrimary)
         }
@@ -83,6 +76,9 @@ struct FavoriteDrawingPreview: View {
         let parts = [people.name(ofUser: favorite.authorUserID), date].compactMap(\.self)
         return Text(parts.joined(separator: " · "))
             .font(PaeoniaTypography.caption)
+            .monospacedDigit()
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             .foregroundStyle(.paeoniaTextSecondary)
     }
 

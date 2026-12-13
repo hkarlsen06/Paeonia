@@ -53,7 +53,7 @@ struct CountdownCalendarView: View {
             Text(days, format: .number)
                 .font(.system(size: rect.height * 0.48 * textScale, weight: .heavy, design: .rounded))
                 // Rolls on the first showing after launch and at the midnight rollover.
-                .contentTransition(.numericText(value: Double(days)))
+                .paeoniaRollingNumber(Double(days))
                 .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: days)
             Text(days == 1 ? .homeMilestonePageDaysOne : .homeMilestonePageDays)
                 .font(.system(size: rect.height * 0.15 * textScale, weight: .bold, design: .rounded))
@@ -67,6 +67,14 @@ struct CountdownCalendarView: View {
             width: Self.page.width * size.width,
             height: Self.page.height * size.height
         )
+    }
+
+    private func loadingPage(in rect: CGRect) -> some View {
+        VStack(spacing: PaeoniaSpacing.space8) {
+            PaeoniaSkeletonLine(width: rect.width * 0.5, height: rect.height * 0.25)
+            PaeoniaSkeletonLine(width: rect.width * 0.32, height: rect.height * 0.1)
+        }
+        .allowsHitTesting(false)
     }
 
     private func pageFace(in rect: CGRect) -> some View {
@@ -87,15 +95,16 @@ struct CountdownCalendarView: View {
         // Framed before the reveal, so the blank page and the number fill the same box and
         // the number comes into focus where it stays instead of sliding in from a corner.
         .frame(width: rect.width * Self.numberWidthShare, height: rect.height)
-        // The page stays blank while the count loads, then the number comes into focus as
-        // it rolls up.
         .paeoniaLoadingReveal(face == .loading)
+        .overlay {
+            if face == .loading { loadingPage(in: rect) }
+        }
         .foregroundStyle(.paeoniaTextPrimary)
         .multilineTextAlignment(.center)
         .lineLimit(1)
         .minimumScaleFactor(0.25)
-        .keyframeAnimator(initialValue: CGFloat(1), trigger: popCount) { content, scale in
-            content.scaleEffect(scale)
+        .keyframeAnimator(initialValue: CGFloat(1), trigger: popCount) { [reduceMotion] content, scale in
+            content.scaleEffect(reduceMotion ? 1 : scale)
         } keyframes: { _ in
             SpringKeyframe(1.18, duration: 0.18, spring: .snappy)
             SpringKeyframe(1, duration: 0.5, spring: .bouncy)

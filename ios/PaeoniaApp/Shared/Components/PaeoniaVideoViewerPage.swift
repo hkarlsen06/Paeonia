@@ -57,7 +57,7 @@ struct PaeoniaVideoViewerPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityHidden(!isSelected)
+        .accessibilityHidden(true, isEnabled: !isSelected)
         .contentShape(Rectangle())
         .task(id: loadAttempt) { await loadVideo() }
         .onChange(of: isSelected) { _, _ in updatePlayback() }

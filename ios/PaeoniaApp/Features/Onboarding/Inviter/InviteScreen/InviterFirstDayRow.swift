@@ -13,6 +13,7 @@ struct InviterFirstDayRow<Leading: View, Trailing: View>: View {
     @ViewBuilder let trailing: Trailing
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var burstSize: CGFloat = 56
 
     var body: some View {
@@ -24,39 +25,30 @@ struct InviterFirstDayRow<Leading: View, Trailing: View>: View {
         }
         .buttonStyle(.paeoniaPressableCard)
         .modifier(InviterFirstDayRowPop(trigger: completion?.id, pops: pops))
-        .animation(PaeoniaMotion.stateChange, value: isDone)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isDone)
         .accessibilityElement(children: .combine)
     }
 
     private func label(showsBurst: Bool) -> some View {
         let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
 
-        return HStack(spacing: PaeoniaSpacing.space12) {
-            leading
-
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-                Text(title)
-                    .font(PaeoniaTypography.bodyEmphasis)
-                    .foregroundStyle(.paeoniaTextPrimary)
-
-                if let subtitle {
-                    Text(subtitle)
-                        .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                        .contentTransition(.opacity)
+        return Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+                    HStack {
+                        leading
+                        Spacer()
+                        check(showsBurst: showsBurst)
+                    }
+                    copy
+                }
+            } else {
+                HStack(spacing: PaeoniaSpacing.space12) {
+                    leading
+                    copy
+                    check(showsBurst: showsBurst)
                 }
             }
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            trailing
-                .background {
-                    if let completion, showsBurst {
-                        MilestoneHeartBurst(unit: burstSize)
-                            .id(completion.id)
-                    }
-                }
         }
         .padding(PaeoniaSpacing.cardContentPadding)
         .background(.paeoniaSurfaceSecondary, in: shape)
@@ -67,6 +59,34 @@ struct InviterFirstDayRow<Leading: View, Trailing: View>: View {
             )
         }
         .contentShape(shape)
+    }
+
+    private var copy: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+            Text(title)
+                .font(PaeoniaTypography.bodyEmphasis)
+                .foregroundStyle(.paeoniaTextPrimary)
+
+            if let subtitle {
+                Text(subtitle)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .contentTransition(.opacity)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func check(showsBurst: Bool) -> some View {
+        trailing
+            .background {
+                if let completion, showsBurst {
+                    MilestoneHeartBurst(unit: min(burstSize, 72))
+                        .id(completion.id)
+                }
+            }
     }
 }
 
@@ -95,8 +115,9 @@ struct InviterFirstDayRowIcon: View {
     var body: some View {
         Image(systemName: systemImage)
             .font(.title3.weight(.semibold))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .foregroundStyle(.paeoniaAccentPrimary)
-            .frame(width: size, height: size)
+            .frame(width: min(size, 56), height: min(size, 56))
             .background(
                 .paeoniaAccentWell,
                 in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
@@ -126,7 +147,8 @@ struct InviterFirstDayCheck: View {
                     .symbolEffect(.bounce, value: isDone)
             }
         }
-        .frame(minWidth: size, minHeight: size)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .frame(minWidth: min(size, 44), minHeight: min(size, 44))
         .accessibilityHidden(true)
     }
 }

@@ -182,7 +182,7 @@ private struct LookBackAnswerRow: View {
 
     var body: some View {
         // With every line shown at accessibility sizes, the words go under the name and use the full width.
-        let layout = showsFullText && dynamicTypeSize.isAccessibilitySize
+        let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space2))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8))
         layout {
@@ -263,6 +263,7 @@ private struct LookBackDrawingThumbnail: View {
             .lookBackPrint()
             .accessibilityHidden(true)
             .task(id: drawing.revisionID) {
+                image = nil
                 let side = drawing.canvasSide.map { CGFloat($0) } ?? WidgetDrawingViewModel.fallbackCanvasSide
                 let data = await loader.thumbnailPNG(
                     revisionID: drawing.revisionID,
@@ -270,7 +271,7 @@ private struct LookBackDrawingThumbnail: View {
                     canvasSide: side
                 )
                 guard !Task.isCancelled, let data else { return }
-                image = UIImage(data: data)
+                withAnimation(PaeoniaMotion.buttonPress) { image = UIImage(data: data) }
             }
     }
 }

@@ -23,9 +23,9 @@ export const CALL_STREAK_MIN_MS = 60_000;
 /**
  * A running call ends when one member has sent no heartbeat for this long. The partner's phone
  * waits 60 seconds for a phone that went quiet to come back, and the quiet phone's last beat may be
- * one 15-second interval older than that wait, so the server waits for both.
+ * one 25-second interval older than that wait. Allow five more seconds for delivery.
  */
-export const HEARTBEAT_TIMEOUT_MS = 75_000;
+export const HEARTBEAT_TIMEOUT_MS = 90_000;
 /**
  * A running call ends this long after the answer, as completed. Couples fall asleep on a call, so it
  * is longer than a night. Without it a call and its TURN credentials could run for ever.

@@ -26,14 +26,17 @@ struct TopicArtwork: View {
     /// False where many pictures sit together and the movement would be too much.
     var playsBeat = true
 
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var beat = 0
+
+    private var animates: Bool { playsBeat && !reduceMotion && scenePhase == .active }
 
     var body: some View {
         artwork
             .accessibilityHidden(true)
-            .task(id: reduceMotion) {
-                guard playsBeat, !reduceMotion else { return }
+            .task(id: animates) {
+                guard animates, beat == 0 else { return }
                 try? await Task.sleep(for: .milliseconds(350))
                 guard !Task.isCancelled else { return }
                 beat += 1
@@ -200,7 +203,7 @@ struct TopicArtwork: View {
             .accessibilityHidden(true)
             .frame(width: height * 0.6826, height: height)
         return Group {
-            if playsBeat, !reduceMotion {
+            if animates {
                 image.phaseAnimator([0.0, 1.0]) { content, phase in
                     content.offset(y: -phase * height * 0.05)
                 } animation: { _ in

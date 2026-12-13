@@ -221,7 +221,8 @@ extension BoardGameViewModel {
                 try? await self?.sleep(leadIn)
             }
             while !Task.isCancelled {
-                guard let self, let target, target.gameNumber == displayedGameNumber,
+                // A layout change can replace the scene between two moves.
+                guard let self, !isWaitingForBoard, let target, target.gameNumber == displayedGameNumber,
                       target.moves.starts(with: displayedMoves), displayedMoves.count < target.moves.count
                 else { break }
                 guard let event = step(target.moves[displayedMoves.count]) else { break }
@@ -231,7 +232,7 @@ extension BoardGameViewModel {
             guard let self, !Task.isCancelled else { return }
             replayTask = nil
             isReplaying = false
-            settle()
+            if !isWaitingForBoard { settle() }
         }
     }
 

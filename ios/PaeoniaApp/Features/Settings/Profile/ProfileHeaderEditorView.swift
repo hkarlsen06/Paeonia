@@ -22,7 +22,7 @@ struct ProfileHeaderEditorView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @State private var selectedItem: PhotosPickerItem?
-    @FocusState private var isNameFocused: Bool
+    @FocusState.Binding var isNameFocused: Bool
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
@@ -39,7 +39,7 @@ struct ProfileHeaderEditorView: View {
                 }
                 if showsSaveButton {
                     saveButton
-                        .transition(.opacity.combined(with: .scale(scale: 0.95)))
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.95)))
                 }
             }
             .frame(maxWidth: nameFieldWidth)
@@ -88,9 +88,9 @@ extension ProfileHeaderEditorView {
             .overlay {
                 if editor.isLoadingPhoto {
                     Circle()
-                        .fill(.black.opacity(0.35))
+                        .fill(Color.paeoniaBackgroundPrimary.paeoniaShade(.strong))
                     ProgressView()
-                        .tint(.paeoniaTextInverse)
+                        .tint(.paeoniaTextPrimary)
                         .accessibilityLabel(Text(.settingsProfilePhotoLoading))
                 }
             }
@@ -154,8 +154,8 @@ extension ProfileHeaderEditorView {
         ) {
             pickLabel
         }
-        .buttonStyle(.plain)
-        .disabled(editor.isSaving)
+        .buttonStyle(.paeoniaPressableRow)
+        .disabled(editor.isSaving || editor.isLoadingPhoto)
         .accessibilityIdentifier("settings.profile.photo.change")
 
         if draft.hasRemovablePhoto {
@@ -166,7 +166,7 @@ extension ProfileHeaderEditorView {
                     tint: .paeoniaDestructive
                 )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .disabled(editor.isSaving || editor.isLoadingPhoto)
             .accessibilityIdentifier("settings.profile.photo.remove")
         }
@@ -193,7 +193,7 @@ extension ProfileHeaderEditorView {
     private var nameField: some View {
         TextField(
             text: Binding(get: { draft.name }, set: editor.setName),
-            prompt: Text(.authOnboardingDisplayNamePlaceholder)
+            prompt: Text(.authOnboardingDisplayNamePlaceholder).foregroundStyle(.paeoniaTextTertiary)
         ) {
             Text(.settingsProfileNameLabel)
         }
@@ -247,17 +247,20 @@ private struct ProfilePhotoActionLabel: View {
         }
         .font(PaeoniaTypography.caption.weight(.semibold))
         .foregroundStyle(tint)
+        .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, PaeoniaSpacing.space12)
+        .padding(.vertical, PaeoniaSpacing.space8)
         .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
-        .background(.paeoniaSurfaceSecondary, in: Capsule(style: .continuous))
-        .contentShape(Capsule(style: .continuous))
+        .background(.paeoniaSurfaceSecondary, in: .rect(cornerRadius: PaeoniaRadius.radius24))
+        .contentShape(.rect(cornerRadius: PaeoniaRadius.radius24))
     }
 }
 
 #Preview {
+    @Previewable @FocusState var focused: Bool
     ScrollView {
-        ProfileHeaderEditorView(editor: ProfileEditorViewModel(), onSave: { _, _ in true })
+        ProfileHeaderEditorView(editor: ProfileEditorViewModel(), onSave: { _, _ in true }, isNameFocused: $focused)
             .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.screenTopSpacing)
     }

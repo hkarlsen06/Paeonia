@@ -2,6 +2,20 @@ import SwiftUI
 import Observation
 
 extension PiccanteViewModel {
+    /// A preference change during the burn finishes just the presentation. The confirmed bite
+    /// keeps its playback deadline and the replay still records its progress.
+    func setReduceMotion(_ reduced: Bool) {
+        reduceMotion = reduced
+        guard reduced, let game, game.phase == .finished, shownBites == game.bites.count, !noteRevealed else { return }
+        finishBurn()
+    }
+
+    private func finishBurn() {
+        burnRevealed = true
+        revealSettled = true
+        noteRevealed = true
+    }
+
     func beginReplay(from shown: PiccanteShownPosition?) {
         guard let game else { return }
         let number = game.gameNumber
@@ -35,9 +49,7 @@ extension PiccanteViewModel {
             }
             if game.phase == .finished && index == game.bites.count - 1 {
                 if reduceMotion {
-                    burnRevealed = true
-                    revealSettled = true
-                    noteRevealed = true
+                    finishBurn()
                 } else {
                     await revealBurn(startingAt: plan.startsAt)
                 }
@@ -50,16 +62,16 @@ extension PiccanteViewModel {
     private func revealBurn(startingAt start: Date) async {
         // Every reveal stage follows the shared bite deadline.
         await wait(until: start.addingTimeInterval(0.32))
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, !noteRevealed else { return }
         burnRevealed = true
         burnShake += 1
         PaeoniaHaptics.answerRevealed()
         GameSound.piccanteBurn.play(variation: 0)
         await wait(until: start.addingTimeInterval(0.72))
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, !noteRevealed else { return }
         withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { revealSettled = true }
         await wait(until: start.addingTimeInterval(0.96))
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, !noteRevealed else { return }
         withAnimation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment) { noteRevealed = true }
         if !reduceMotion, let game, Set(game.chilis.map(\.tile)).count == 1 {
             GameSound.piccanteSameOne.play(variation: 0)

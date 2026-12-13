@@ -90,13 +90,12 @@ struct WidgetDrawingColorControlsView: View {
                 onFinish: { DrawingRecentColors.shared.record($0) }
             )
             .frame(width: Self.hitTarget, height: Self.hitTarget)
-            .opacity(viewModel.isColorSelectionEnabled ? 1 : 0.34)
         }
         .frame(height: Self.hitTarget)
         .background(isGlass ? .clear : .paeoniaSurfaceSecondary)
         .clipShape(Capsule(style: .continuous))
-        .glassEffect(isGlass ? .regular : .identity, in: Capsule(style: .continuous))
-        .opacity(viewModel.isColorSelectionEnabled ? 1 : 0.52)
+        .paeoniaGlassEffect(isGlass ? .regular : nil, in: Capsule(style: .continuous))
+        .animation(PaeoniaMotion.pressDown) { $0.opacity(viewModel.isColorSelectionEnabled ? 1 : 0.48) }
     }
 
     private func scrollingSwatches(extras: [DrawingColor]) -> some View {
@@ -187,14 +186,14 @@ struct WidgetDrawingColorControlsView: View {
                 .frame(width: Self.swatchSize, height: Self.swatchSize)
                 .overlay {
                     Circle()
-                        .stroke(.paeoniaTextPrimary, lineWidth: isSelected ? 2 : 0)
+                        .stroke(.paeoniaTextPrimary, lineWidth: 2)
                         .padding(-2.5)
+                        .animation(PaeoniaMotion.pressDown) { $0.opacity(isSelected ? 1 : 0) }
                 }
-                .opacity(viewModel.isColorSelectionEnabled ? 1 : 0.34)
                 .frame(width: cellWidth, height: Self.hitTarget)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .disabled(!viewModel.isColorSelectionEnabled)
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
@@ -349,11 +348,12 @@ struct WidgetDrawingToolControlsView: View {
                         .frame(width: Self.buttonSize, height: Self.buttonSize)
                         .foregroundStyle(toolForeground(for: tool))
                         .background(toolBackground(for: tool))
-                        .clipShape(Capsule(style: .continuous))
+                        .clipShape(Circle())
+                        .animation(PaeoniaMotion.pressDown, value: viewModel.selectedTool == tool)
                         .frame(minWidth: Self.buttonSize, maxWidth: .infinity)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableIcon)
                 .accessibilityLabel(Text(tool.accessibilityLabel))
                 .accessibilityAddTraits(viewModel.selectedTool == tool ? .isSelected : [])
             }
@@ -365,7 +365,7 @@ struct WidgetDrawingToolControlsView: View {
         .padding(PaeoniaSpacing.space4)
         .background(isGlass ? .clear : .paeoniaSurfaceSecondary)
         .clipShape(Capsule(style: .continuous))
-        .glassEffect(isGlass ? .regular : .identity, in: Capsule(style: .continuous))
+        .paeoniaGlassEffect(isGlass ? .regular : nil, in: Capsule(style: .continuous))
     }
 
     @ViewBuilder
@@ -399,13 +399,14 @@ struct WidgetDrawingToolControlsView: View {
                 .font(.system(size: 16, weight: .semibold))
                 .accessibilityHidden(true)
                 .frame(width: Self.buttonSize, height: Self.buttonSize)
-                .foregroundStyle(isEnabled ? .paeoniaTextPrimary : .paeoniaTextTertiary)
-                .background(isEnabled ? Color.paeoniaSurfacePrimary : Color.clear)
-                .clipShape(Circle())
+                .foregroundStyle(.paeoniaTextPrimary)
+                .background(isEnabled ? Color.paeoniaSurfacePrimary : Color.clear, in: Circle())
+                .opacity(isEnabled ? 1 : 0.4)
+                .animation(PaeoniaMotion.pressDown, value: isEnabled)
                 .frame(minWidth: Self.buttonSize, maxWidth: .infinity)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .disabled(!isEnabled)
         .accessibilityLabel(Text(accessibilityLabel))
         .accessibilityIdentifier(accessibilityIdentifier)

@@ -13,11 +13,12 @@ final class PresenceJourneyUITests: XCTestCase {
         let app = launch(scenario: "local-flow-presence")
 
         let avatar = app.descendants(matching: .any)["presence.avatar"].firstMatch
-        XCTAssertTrue(avatar.wait(for: \.isHittable, toEqual: true, timeout: 30), app.debugDescription)
+        XCTAssertTrue(avatar.waitForExistence(timeout: 15), app.debugDescription)
         XCTAssertTrue(avatar.label.contains("Mind Meld"), avatar.label)
         let pill = app.buttons["presence.pill"]
         XCTAssertTrue(pill.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(pill.label.contains("Mind Meld"), pill.label)
+        XCTAssertTrue(avatar.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
         avatar.tap()
 
         let message = app.buttons["presence.message"]
@@ -97,7 +98,9 @@ final class PresenceJourneyUITests: XCTestCase {
         let app = launch(scenario: "local-flow-presence-game-chat")
 
         let avatar = app.descendants(matching: .any)["presence.avatar"].firstMatch
-        XCTAssertTrue(avatar.wait(for: \.isHittable, toEqual: true, timeout: 30), app.debugDescription)
+        XCTAssertTrue(avatar.waitForExistence(timeout: 15), app.debugDescription)
+        // The overlay publishes its elements as it slides in from outside the window.
+        XCTAssertTrue(avatar.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
         avatar.tap()
 
         let message = app.buttons["presence.message"]
@@ -111,7 +114,7 @@ final class PresenceJourneyUITests: XCTestCase {
         XCTAssertFalse(app.buttons["chat.slideOver.back"].exists, app.debugDescription)
         attach(app, named: "The game's chat over the board")
 
-        XCTAssertTrue(avatar.wait(for: \.isHittable, toEqual: true, timeout: 10), app.debugDescription)
+        XCTAssertTrue(avatar.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
         avatar.tap()
         XCTAssertTrue(message.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(message.label.contains("Just us"), message.label)

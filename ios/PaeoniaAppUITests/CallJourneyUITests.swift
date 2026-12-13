@@ -65,11 +65,16 @@ final class CallJourneyUITests: XCTestCase {
         let field = app.descendants(matching: .any)["chat.composer.field"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
         field.tap()
-        field.typeText("Can you hear the rain?")
+        // An interrupted run can leave this exact draft in the local couple's chat.
+        let messageText = "Can you hear the rain?"
+        if field.value as? String != messageText {
+            field.typeText(messageText)
+        }
+        XCTAssertEqual(field.value as? String, messageText)
         let send = app.buttons["chat.composer.send"]
         XCTAssertTrue(send.waitForExistence(timeout: 5), app.debugDescription)
         send.tap()
-        XCTAssertTrue(app.staticTexts["Can you hear the rain?"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.staticTexts[messageText].waitForExistence(timeout: 5), app.debugDescription)
         attach(app, named: "Just us slid over the app with the call in its bubble")
 
         bubble.tap()
@@ -80,6 +85,11 @@ final class CallJourneyUITests: XCTestCase {
         app.buttons["calls.together"].tap()
         XCTAssertTrue(app.buttons["calls.together.question"].waitForExistence(timeout: 5), app.debugDescription)
         attach(app, named: "Together's cards from the top bar")
+        let close = app.buttons["calls.together.close"]
+        XCTAssertTrue(close.isHittable)
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["calls.end"].isHittable)
     }
 
     /// A swipe in from the full call screen's right edge pulls "Just us" over the app as the call

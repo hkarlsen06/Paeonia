@@ -175,8 +175,7 @@ struct DailyStreakToolbarLabel: View {
             flame(for: state)
 
             Text(state.displayCount, format: .number)
-                .monospacedDigit()
-                .contentTransition(.numericText(value: Double(state.displayCount)))
+                .paeoniaRollingNumber(Double(state.displayCount))
                 .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: state.displayCount)
                 .foregroundStyle(
                     state.isMilestone ? .paeoniaCelebration

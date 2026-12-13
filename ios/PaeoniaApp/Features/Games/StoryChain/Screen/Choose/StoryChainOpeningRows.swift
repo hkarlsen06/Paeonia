@@ -19,7 +19,7 @@ struct StoryChainOpeningRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityLabel(Text(verbatim: text))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(identifier)
@@ -41,7 +41,7 @@ struct StoryChainOwnLineRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier("storyChain.opening.own")
@@ -59,18 +59,19 @@ private struct StoryChainChoiceRowFrame<Content: View>: View {
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
             content
-            if isSelected {
+                .fixedSize(horizontal: false, vertical: true)
+            // Reserve the checkmark's width so selecting an opening never changes its line breaks.
+            ZStack {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.title3)
-                    .foregroundStyle(.paeoniaAccentPrimary)
-                    .accessibilityHidden(true)
-                    .transition(.paeoniaPop)
-            } else if let trailingSymbol {
-                Image(systemName: trailingSymbol)
-                    .font(.title3)
-                    .foregroundStyle(.paeoniaAccentPrimary)
-                    .accessibilityHidden(true)
+                    .opacity(isSelected ? 1 : 0)
+                if let trailingSymbol {
+                    Image(systemName: trailingSymbol)
+                        .opacity(isSelected ? 0 : 1)
+                }
             }
+            .font(.title3)
+            .foregroundStyle(.paeoniaAccentPrimary)
+            .accessibilityHidden(true)
         }
         .padding(PaeoniaSpacing.cardContentPadding)
         .frame(maxWidth: .infinity, minHeight: 64, alignment: .leading)

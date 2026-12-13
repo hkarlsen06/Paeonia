@@ -35,6 +35,8 @@ struct YourMoveLockScreenView: View {
                 if let count = move.badgeCount {
                     Text(count.formatted())
                         .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1)
                         .padding(.horizontal, 4)
                         .background(.primary.opacity(0.25), in: Capsule())
                 }

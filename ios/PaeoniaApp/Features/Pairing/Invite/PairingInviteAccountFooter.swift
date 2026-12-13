@@ -26,8 +26,7 @@ struct PairingInviteAccountFooter: View {
                 onDeleteAccount: onDeleteAccount
             )
         }
-        .frame(maxWidth: 430)
-        .frame(maxWidth: .infinity)
+        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         .manageSubscriptionsSheet(isPresented: $isManagingSubscription)
     }
 
@@ -40,7 +39,7 @@ struct PairingInviteAccountFooter: View {
                 .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.buttonHeight)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .foregroundStyle(.paeoniaAccentPrimary)
         .accessibilityIdentifier("pairing.invite.manageSubscription")
     }

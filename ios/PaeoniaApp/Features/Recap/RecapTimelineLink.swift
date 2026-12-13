@@ -23,7 +23,7 @@ struct RecapTimelineLink<Label: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .accessibilityIdentifier("timeline.recap.\(recap.anniversaryDate)")
             .sheet(item: $opened) { recap in
                 RecapView(model: recaps, recap: recap)

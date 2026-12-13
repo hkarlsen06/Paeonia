@@ -7,8 +7,10 @@ struct MemoriesMapCarousel: View {
     @Binding var selectedID: UUID?
     /// The opened screen zooms out of the tapped card. Nil keeps the plain push.
     let zoomNamespace: Namespace.ID?
+    let maxCardHeight: CGFloat
     let onOpen: (UUID) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scrolledID: UUID?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -18,7 +20,7 @@ struct MemoriesMapCarousel: View {
                 ForEach(entries) { entry in
                     card(entry)
                         .containerRelativeFrame(.horizontal) { width, _ in
-                            min(width - 2 * PaeoniaSpacing.space32, 420)
+                            min(max(0, width - 2 * PaeoniaSpacing.space32), 420)
                         }
                         .id(entry.id)
                 }
@@ -35,7 +37,7 @@ struct MemoriesMapCarousel: View {
         .onAppear { scrolledID = selectedID }
         .onChange(of: selectedID) { _, id in
             guard let id, id != scrolledID else { return }
-            withAnimation(PaeoniaMotion.stateChange) { scrolledID = id }
+            withAnimation(reduceMotion ? nil : PaeoniaMotion.panelSlide) { scrolledID = id }
         }
         .onChange(of: scrolledID) { _, id in
             guard let id, id != selectedID else { return }
@@ -44,11 +46,28 @@ struct MemoriesMapCarousel: View {
         }
     }
 
+    @ViewBuilder
+    private func card(_ entry: MemoryMapEntry) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            // Let a long title scroll within the selected card. Leave the pins,
+            // attribution and Show all control in the rest of the window.
+            ViewThatFits(in: .vertical) {
+                cardButton(entry).fixedSize(horizontal: false, vertical: true)
+                ScrollView { cardButton(entry) }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(height: maxCardHeight)
+            }
+            .frame(maxHeight: maxCardHeight)
+        } else {
+            cardButton(entry)
+        }
+    }
+
     /// The title, then the place without its city (the map shows where it is), then
     /// the date. A Guess my spot round shows its place, then "From Guess my spot", then
     /// the date. Titles and places stay on one line at standard text sizes. At
     /// accessibility sizes they wrap and the photo moves above the text.
-    private func card(_ entry: MemoryMapEntry) -> some View {
+    private func cardButton(_ entry: MemoryMapEntry) -> some View {
         let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space12))
@@ -68,7 +87,8 @@ struct MemoriesMapCarousel: View {
                         .foregroundStyle(.paeoniaMemory)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                     if let date = MemoryMapText.date(entry.memoryDate) {
-                        Text(date)
+                        Text(verbatim: date)
+                            .monospacedDigit()
                             .font(PaeoniaTypography.caption)
                             .foregroundStyle(.paeoniaTextSecondary)
                     }
@@ -77,9 +97,11 @@ struct MemoriesMapCarousel: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(PaeoniaSpacing.space12)
-            .background(.paeoniaSurfacePrimary, in: shape)
-            .overlay { shape.stroke(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault) }
-            .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 14, y: 8)
+            .background {
+                shape.fill(.paeoniaSurfacePrimary)
+                    .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 8, y: 4)
+            }
+            .overlay { shape.strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault) }
             .contentShape(shape)
         }
         .buttonStyle(.paeoniaPressableCard)

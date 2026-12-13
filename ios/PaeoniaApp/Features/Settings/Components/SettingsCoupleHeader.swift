@@ -54,9 +54,7 @@ struct SettingsCoupleHeader: View {
                     identifier: "settings.coupleHeader.profile"
                 )
                 if dynamicTypeSize.isAccessibilitySize {
-                    Image(systemName: "heart.fill")
-                        .foregroundStyle(.paeoniaOrnament)
-                        .accessibilityHidden(true)
+                    stackedHeart
                 } else {
                     connector
                 }
@@ -78,6 +76,14 @@ struct SettingsCoupleHeader: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, PaeoniaSpacing.space8)
         .onCalendarDayChange { now = Date() }
+    }
+
+    private var stackedHeart: some View {
+        Image(systemName: "heart.fill")
+            .font(.title3)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .foregroundStyle(.paeoniaOrnament)
+            .accessibilityHidden(true)
     }
 
     private var peopleLayout: AnyLayout {
@@ -113,7 +119,7 @@ struct SettingsCoupleHeader: View {
             .accessibilityHidden(true)
 
             Text(name)
-                .font(PaeoniaTypography.bodyEmphasis)
+                .font(PaeoniaTypography.collectionTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -158,11 +164,11 @@ struct SettingsCoupleHeader: View {
                 ))
             }
         }
-        .font(PaeoniaTypography.body)
+        .font(.subheadline)
         .foregroundStyle(.paeoniaTextSecondary)
         .multilineTextAlignment(.center)
         // Rolls at midnight, and when the partner changes the start date while this shows.
-        .contentTransition(.numericText(value: Double(days)))
+        .paeoniaRollingNumber(Double(days))
         .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: days)
     }
 

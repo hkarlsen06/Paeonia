@@ -14,12 +14,13 @@ struct ExquisiteCorpseScreen: View {
     /// The strip slides from the watched square to the next canvas. Both screens
     /// match their strip in this namespace, so the shell owns it.
     @Namespace private var handoff
+    @State private var foldSound: Task<Void, Never>?
 
     var body: some View {
         ZStack {
             phaseContent
                 .id(phaseIdentity)
-                .transition(phaseTransition)
+                .transition(.paeoniaPhase(reduceMotion: reduceMotion))
         }
         .animation(reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.meaningfulMoment, value: phaseIdentity)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -38,8 +39,12 @@ struct ExquisiteCorpseScreen: View {
         .preferredColorScheme(.dark)
         .onAppear { viewModel.screenAppeared() }
         .task { await viewModel.start() }
-        .onDisappear { viewModel.screenDisappeared() }
+        .onDisappear {
+            foldSound?.cancel()
+            viewModel.screenDisappeared()
+        }
         .onChange(of: scenePhase) { _, phase in
+            if phase != .active { foldSound?.cancel() }
             // Control Center, a system alert or the app switcher only make the app inactive. Keep the game live.
             guard phase != .inactive else { return }
             viewModel.scenePhaseChanged(isActive: phase == .active)
@@ -53,10 +58,12 @@ struct ExquisiteCorpseScreen: View {
             partnerPresenceChanged(from: old, to: new)
         }
         .onChange(of: viewModel.phase) { old, new in
-            if old == .watching, new == .drawing {
+            foldSound?.cancel()
+            if old == .watching, new == .drawing, scenePhase == .active {
                 handoffLanded()
             }
         }
+        .onChange(of: reduceMotion) { foldSound?.cancel() }
     }
 
     private var navigationTitle: LocalizedStringResource? {
@@ -100,21 +107,16 @@ struct ExquisiteCorpseScreen: View {
     /// sound creases for 0.1 seconds before its knock, so it starts early, and the
     /// knock lands as the strip settles. The view model's attention cue taps the phone.
     private func handoffLanded() {
-        Task {
-            try? await Task.sleep(for: .seconds(PaeoniaMotion.motionSlow - Self.foldSoundLead))
+        let delay = reduceMotion ? 0 : PaeoniaMotion.motionSlow - Self.foldSoundLead
+        foldSound = Task {
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled else { return }
             GameSound.fold.play()
         }
     }
 
     /// How long the fold sound creases before its knock.
     private static let foldSoundLead: TimeInterval = 0.1
-
-    /// Cross-fade and a 12 point rise. Reduce Motion keeps only the cross-fade.
-    private var phaseTransition: AnyTransition {
-        reduceMotion
-            ? .opacity
-            : .asymmetric(insertion: .opacity.combined(with: .offset(y: 12)), removal: .opacity)
-    }
 
     /// Changes when the screen needs a new view, so state such as a canvas, a
     /// timer or a reveal starts fresh for each part and each figure.

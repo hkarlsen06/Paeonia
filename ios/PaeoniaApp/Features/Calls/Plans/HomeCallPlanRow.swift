@@ -77,7 +77,7 @@ struct HomeCallPlanRow: View {
                 }
                 .paeoniaTapTarget()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("home.callPlan")
         }

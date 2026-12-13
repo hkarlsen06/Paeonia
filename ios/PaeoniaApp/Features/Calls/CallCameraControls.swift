@@ -26,6 +26,8 @@ struct CallCameraControls: View {
     /// The gap between two controls of the row, as between other button pairs.
     nonisolated static let gap = PaeoniaSpacing.space8
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private var backCamera: CallBackCamera? { center.backCamera }
     private var engine: any CallEngineActions { center.engine }
 
@@ -33,17 +35,7 @@ struct CallCameraControls: View {
 
     var body: some View {
         HStack(spacing: Self.gap) {
-            // Gone, not faded, so the controls that stay keep their places.
-            if let isTorchOn = backCamera?.isTorchOn, showsGroup {
-                CallTorchButton(isOn: isTorchOn) {
-                    engine.setBackCameraTorch(!isTorchOn)
-                    touched()
-                }
-                    .transition(.opacity)
-            } else if backCamera?.isTorchOn != nil || backCamera?.zoom != nil {
-                // Keeps the slider's start where the flashlight button's end is.
-                Color.clear.frame(width: Self.buttonSize, height: Self.buttonSize)
-            }
+            torch
             if let zoom = backCamera?.zoom, showsGroup {
                 CameraZoomSlider(
                     zoom: zoom, identifier: "calls.zoom", setZoom: engine.setBackCameraZoom,
@@ -65,14 +57,29 @@ struct CallCameraControls: View {
                     engine.flipCamera()
                     touched()
                 }
-                    .transition(.opacity)
+                .transition(.opacity)
             } else {
                 Color.clear.frame(width: Self.buttonSize, height: Self.buttonSize)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // The slider comes with the back camera's first frame, which can be while the controls hide.
-        .animation(PaeoniaMotion.callOverlay, value: backCamera?.zoom != nil)
+        .animation(reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.callOverlay, value: backCamera?.zoom != nil)
+    }
+
+    @ViewBuilder
+    private var torch: some View {
+        // Gone, not faded, so the controls that stay keep their places.
+        if let isTorchOn = backCamera?.isTorchOn, showsGroup {
+            CallTorchButton(isOn: isTorchOn) {
+                engine.setBackCameraTorch(!isTorchOn)
+                touched()
+            }
+            .transition(.opacity)
+        } else if backCamera?.isTorchOn != nil || backCamera?.zoom != nil {
+            // Keeps the slider's start where the flashlight button's end is.
+            Color.clear.frame(width: Self.buttonSize, height: Self.buttonSize)
+        }
     }
 }
 
@@ -112,12 +119,9 @@ private struct CallRowFlipButton: View {
         Button(action: flip) {
             Image(systemName: "arrow.triangle.2.circlepath")
                 .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
                 .callTurned()
-                .frame(width: Self.size, height: Self.size)
-                .background { Circle().fill(.clear).paeoniaGlassEffect(.regular.interactive(), in: Circle()) }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PaeoniaGlassCircleButtonStyle(face: Self.size))
         // The symbol grows with the text size only as far as its circle, which stays the call buttons' size.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityLabel(Text(.callsFlipCamera))
@@ -157,7 +161,7 @@ struct CallTorchButton: View {
                     }
                 }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityLabel(Text(.callsFlashlight))
         .accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
@@ -167,5 +171,89 @@ struct CallTorchButton: View {
             asked = nil
             PaeoniaHaptics.flashlightSwitched(on: isOn)
         }
+    }
+}
+
+/// Switches between the front and the back camera, on the sleep screen. The call screen has it in the
+/// row above the call's buttons (`CallCameraControls`).
+struct CallFlipButton: View {
+    let hint: LocalizedStringResource
+    let flip: () -> Void
+
+    var body: some View {
+        Button(action: flip) {
+            Image(systemName: "arrow.triangle.2.circlepath")
+                .font(.system(size: 14, weight: .semibold))
+        }
+        .buttonStyle(PaeoniaGlassCircleButtonStyle())
+        .accessibilityLabel(Text(.callsFlipCamera))
+        .accessibilityHint(Text(hint))
+        .accessibilityIdentifier("calls.flip")
+    }
+}
+
+/// Turns the front camera on or off while showing the back camera, on the viewfinder, matching FaceTime's
+/// `person.crop.square.fill` toggle (with a diagonal slash when disabled).
+struct CallFrontCameraButton: View {
+    let isOn: Bool
+    let size: CGFloat
+    let toggle: () -> Void
+
+    private static let hasSlashSymbol = UIImage(systemName: "person.crop.square.slash.fill") != nil
+
+    var body: some View {
+        Button(action: toggle) {
+            glyph
+                .foregroundStyle(.white)
+                .frame(width: size, height: size)
+                .background { Circle().fill(.clear).paeoniaGlassEffect(.regular.interactive(), in: Circle()) }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.paeoniaPressableIcon)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .accessibilityLabel(Text(isOn ? .callsFrontCameraTurnOff : .callsFrontCameraTurnOn))
+        .accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
+        .accessibilityIdentifier("calls.frontCamera")
+    }
+
+    private var glyphFont: Font {
+        size < CallCameraControls.buttonSize
+            ? .system(size: 16, weight: .semibold) : .system(size: 21, weight: .semibold)
+    }
+
+    @ViewBuilder
+    private var glyph: some View {
+        if isOn || Self.hasSlashSymbol {
+            Image(systemName: isOn ? "person.crop.square.fill" : "person.crop.square.slash.fill")
+                .font(glyphFont)
+                .contentTransition(.symbolEffect(.replace))
+                .accessibilityHidden(true)
+        } else {
+            let strokeWidth: CGFloat = size < CallCameraControls.buttonSize ? 1.6 : 2.1
+            let slashInset: CGFloat = size < CallCameraControls.buttonSize ? 5.5 : 9.5
+            ZStack {
+                Image(systemName: "person.crop.square.fill")
+                    .font(glyphFont)
+                    .accessibilityHidden(true)
+                SlashLine(inset: slashInset)
+                    .stroke(.black, style: StrokeStyle(lineWidth: strokeWidth * 2.5, lineCap: .round))
+                    .blendMode(.destinationOut)
+                SlashLine(inset: slashInset)
+                    .stroke(.white, style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round))
+            }
+            .compositingGroup()
+        }
+    }
+}
+
+/// Top-leading to bottom-trailing diagonal stroke matching SF Symbols' slash geometry.
+private nonisolated struct SlashLine: Shape {
+    let inset: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX + inset, y: rect.minY + inset))
+        path.addLine(to: CGPoint(x: rect.maxX - inset, y: rect.maxY - inset))
+        return path
     }
 }

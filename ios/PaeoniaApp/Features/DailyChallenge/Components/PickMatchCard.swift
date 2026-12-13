@@ -12,6 +12,7 @@ struct PickMatchCard: View {
     let isSamePick: Bool
     let participants: DailyChallengeParticipants
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private let avatarSize: CGFloat = 44
 
     private var shadowColor: Color {
@@ -76,11 +77,18 @@ struct PickMatchCard: View {
     }
 
     private var differentPicks: some View {
-        HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
+        let stacked = dynamicTypeSize.isAccessibilitySize
+        let layout = stacked
+            ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: PaeoniaSpacing.space12))
+        return layout {
             side(yourAvatar, name: Text(.dailyChallengeMatchYouLabel), option: yours)
             Rectangle()
                 .fill(Color.paeoniaTextPrimary.paeoniaShade(.subtle))
-                .frame(width: PaeoniaRadius.strokeHairline)
+                .frame(
+                    width: stacked ? nil : PaeoniaRadius.strokeHairline,
+                    height: stacked ? PaeoniaRadius.strokeHairline : nil
+                )
             side(partnerAvatar, name: Text(verbatim: participants.partnerName), option: theirs)
         }
         // So the divider stretches to the taller side and no further.
@@ -93,7 +101,8 @@ struct PickMatchCard: View {
             name
                 .font(PaeoniaTypography.caption.weight(.semibold))
                 .foregroundStyle(.paeoniaTextSecondary)
-                .lineLimit(1)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             Text(verbatim: option)
                 .font(PaeoniaTypography.collectionTitle)
                 .foregroundStyle(.paeoniaTextPrimary)

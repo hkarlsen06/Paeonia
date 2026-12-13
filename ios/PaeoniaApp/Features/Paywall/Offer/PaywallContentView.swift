@@ -1,5 +1,9 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var compactPaywall = false
+}
+
 /// The scrolling part of the paywall: what Paeonia is, what you get, and the plans.
 /// It cascades in like the profile screen before it, once
 /// `isEntranceReady` says the prices are in or have taken too long.
@@ -14,9 +18,10 @@ struct PaywallContentView: View {
     @Binding var billingPeriod: PaeoniaBillingPeriod
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.compactPaywall) private var compact
 
     var body: some View {
-        VStack(spacing: PaeoniaSpacing.space24) {
+        VStack(spacing: compact ? PaeoniaSpacing.space16 : PaeoniaSpacing.space24) {
             PaywallHeader(
                 audience: audience,
                 drawing: drawing,
@@ -37,11 +42,15 @@ struct PaywallContentView: View {
     }
 
     private var plansSection: some View {
-        VStack(spacing: PaeoniaSpacing.space12) {
+        VStack(spacing: compact ? PaeoniaSpacing.space8 : PaeoniaSpacing.space12) {
             PaywallPlanPicker(plans: plans, isLoading: isLoadingPlans, selection: $billingPeriod)
 
             if let trialReminder {
                 trialReminderLine(trialReminder)
+            } else if isLoadingPlans {
+                trialReminderLine(.undated)
+                    .redacted(reason: .placeholder)
+                    .accessibilityHidden(true)
             }
         }
         // Prices that come in after the drop grow the cards instead of jumping.
@@ -62,6 +71,7 @@ struct PaywallContentView: View {
         }
         .font(PaeoniaTypography.caption)
         .foregroundStyle(.paeoniaTextSecondary)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, PaeoniaSpacing.space4)
     }
@@ -77,27 +87,39 @@ struct PaywallContentView: View {
 private struct PaywallFeatureList: View {
     let features: [PaywallFeature]
 
-    @ScaledMetric(relativeTo: .body) private var iconSize: CGFloat = 32
+    private var metrics = PaywallRowMetrics()
+    @Environment(\.compactPaywall) private var compact
+    private var iconSize: CGFloat { metrics.selectionWidth + (compact ? 0 : PaeoniaSpacing.space8) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+        VStack(alignment: .leading, spacing: compact ? PaeoniaSpacing.space4 : PaeoniaSpacing.space8) {
             ForEach(features, id: \.self) { feature in
-                HStack(spacing: PaeoniaSpacing.space12) {
+                HStack(spacing: compact ? PaeoniaSpacing.space12 : PaeoniaSpacing.space8) {
                     Image(systemName: feature.systemImage)
-                        .font(.subheadline.weight(.semibold))
+                        .resizable()
+                        .scaledToFit()
+                        .fontWeight(.semibold)
                         .foregroundStyle(.paeoniaOrnament)
+                        .frame(width: iconSize * 0.56, height: iconSize * 0.56)
                         .frame(width: iconSize, height: iconSize)
                         .background(Color.paeoniaOrnament.paeoniaShade(.subtle), in: Circle())
                         .accessibilityHidden(true)
 
                     Text(feature.title)
-                        .font(PaeoniaTypography.bodyEmphasis)
+                        .font(PaeoniaTypography.body.weight(.medium))
                         .foregroundStyle(.paeoniaTextPrimary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, PaeoniaSpacing.space4)
+        .padding(.horizontal, compact ? PaeoniaSpacing.space16 : PaeoniaSpacing.space12)
     }
+}
+
+/// Feature titles and plan names start on the same edge, including at larger sizes.
+struct PaywallRowMetrics: DynamicProperty {
+    @ScaledMetric(relativeTo: .body) private var symbolWidth: CGFloat = 24
+
+    var selectionWidth: CGFloat { min(symbolWidth, PaeoniaSpacing.space32) }
 }

@@ -13,14 +13,16 @@ struct PaywallHeader: View {
     let hidesMark: Bool
     let isEntranceReady: Bool
 
+    @Environment(\.compactPaywall) private var compact
+
     private static let drawingSides: ClosedRange<CGFloat> = 56...160
 
     private var markWidth: CGFloat {
-        drawing == .none ? 72 : 56
+        drawing == .none && !compact ? 72 : 56
     }
 
     var body: some View {
-        VStack(spacing: PaeoniaSpacing.space20) {
+        VStack(spacing: compact ? PaeoniaSpacing.space12 : PaeoniaSpacing.space20) {
             VStack(spacing: PaeoniaSpacing.space8) {
                 markSlot
                 if drawing != .none {
@@ -48,7 +50,12 @@ struct PaywallHeader: View {
 
     private var drawingSquare: some View {
         ZStack {
-            if case let .loaded(image) = drawing {
+            if drawing == .loading {
+                PaeoniaLoadingState {
+                    DrawingCanvasShape().fill(.paeoniaSurfaceSecondary)
+                }
+                .transition(.opacity)
+            } else if case let .loaded(image) = drawing {
                 Image(uiImage: image)
                     .resizable()
                     .interpolation(.high)
@@ -74,7 +81,7 @@ struct PaywallHeader: View {
     private var text: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             Text(audience.headline)
-                .font(PaeoniaTypography.title)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .accessibilityAddTraits(.isHeader)
 

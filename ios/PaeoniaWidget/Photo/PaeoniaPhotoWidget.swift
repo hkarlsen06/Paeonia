@@ -118,11 +118,13 @@ struct PhotoWidgetEntryView: View {
             if redactionReasons.contains(.privacy) {
                 hiddenState
             } else {
-                nameLabel(senderName)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                // The image still has a VoiceOver element when the sender has no name.
+                Color.clear
+                    .overlay(alignment: .bottomLeading) { nameLabel(senderName) }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(photoAccessibilityLabel(senderName))
                     .accessibilityAddTraits(.isImage)
+                    .privacySensitive()
             }
         }
     }
@@ -150,9 +152,10 @@ struct PhotoWidgetEntryView: View {
                 .font(PaeoniaWidgetTypography.metadata(family: family))
                 .foregroundStyle(.white)
                 .lineLimit(1)
+                .minimumScaleFactor(0.85)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
-                .background(.black.opacity(0.35), in: Capsule())
+                .background(Color.paeoniaWidgetBackground.paeoniaShade(.dense), in: Capsule())
                 .padding(12)
                 .privacySensitive()
         }
@@ -179,6 +182,7 @@ struct PhotoWidgetEntryView: View {
                 .foregroundStyle(.paeoniaWidgetTextSecondary)
         }
         .multilineTextAlignment(.center)
+        .minimumScaleFactor(0.85)
         .padding(16)
     }
 
@@ -192,6 +196,7 @@ struct PhotoWidgetEntryView: View {
                 .font(PaeoniaWidgetTypography.title(family: family))
                 .foregroundStyle(.paeoniaWidgetTextPrimary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
     }
 }

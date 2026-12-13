@@ -104,6 +104,35 @@ describe("sending", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
+  test("a report accepts granular notification settings alongside legacy Paeonia 1.0 payloads", async () => {
+    const t = newTest();
+    const admin = await createSignedInUser(t, { subject: ADMIN_SUBJECT, name: "Admin" });
+    const user = await createSignedInUser(t, {});
+    const reportId = newUuid();
+    const granularDiagnostics = {
+      ...diagnostics,
+      notifications_alert: "enabled",
+      notifications_alert_style: "banner",
+      notifications_lock_screen: "disabled",
+      notifications_center: "enabled",
+      notifications_sound: "enabled",
+      notifications_badge: "enabled",
+      notifications_scheduled_delivery: "enabled",
+      notifications_time_sensitive: "disabled",
+      notifications_show_previews: "when_authenticated",
+    };
+    await user.as.mutation(api.problemReports.send_problem_report, {
+      ...op(),
+      p_report_id: reportId,
+      p_message: "Pushes are going to summary instead of lock screen",
+      p_screenshot_asset_ids: [],
+      p_diagnostics: granularDiagnostics,
+    });
+    const open = await admin.as.query(api.admin.list_open_problem_reports, {});
+    expect(open).toEqual([expect.objectContaining({ id: reportId, diagnostics: granularDiagnostics })]);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("account deletion takes the reports and queues their screenshots for deletion", async () => {
     const t = newTest();
     const user = await createSignedInUser(t, {});

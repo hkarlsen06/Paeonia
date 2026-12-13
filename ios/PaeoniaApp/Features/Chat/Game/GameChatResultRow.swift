@@ -36,7 +36,7 @@ struct GameChatResultRow: View {
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableRow)
                 .foregroundStyle(.paeoniaAccentPrimary)
                 .accessibilityIdentifier("game.conversation.result.reply")
             }
@@ -47,7 +47,7 @@ struct GameChatResultRow: View {
 
     private var toggle: some View {
         Button(action: onToggle) { line }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .accessibilityValue(
                 Text(card.isExpanded ? .gamesConversationResultExpanded : .gamesConversationResultCollapsed)
             )

@@ -226,9 +226,7 @@ enum PaeoniaAnalytics {
         // PostHog must not hold a push token or read notification text.
         config.capturePushNotificationSubscriptions = false
         config.capturePushNotificationOpened = false
-        config.surveys = false
         config.preloadFeatureFlags = false
-        config.sessionReplay = false
         // Rage clicks send where on the screen someone tapped.
         config.rageClickConfig.enabled = false
         // Sends `$geoip_disable` with every event, so PostHog does not work out

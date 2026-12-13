@@ -70,10 +70,20 @@ final class ProblemReportViewModel {
 
     /// Prepares picked pictures as clean JPEGs, up to `maxScreenshots` in all.
     func addScreenshots(_ files: [Data]) async {
+        await addScreenshots(files) { $0 }
+    }
+
+    /// The picker may need to fetch the original first. Keep Send unavailable
+    /// through that wait and finish preparing one image before loading the next.
+    func addScreenshots<Item>(_ items: [Item], read: (Item) async -> Data?) async {
+        guard !isPreparingScreenshots, !isSending else { return }
         isPreparingScreenshots = true
         defer { isPreparingScreenshots = false }
-        for data in files.prefix(screenshotsLeft) {
-            guard let photo = await CleanPhotoJPEG.makeAsync(from: data), let image = UIImage(data: photo.jpeg) else {
+        for item in items.prefix(screenshotsLeft) {
+            guard let data = await read(item),
+                  let photo = await CleanPhotoJPEG.makeAsync(from: data),
+                  let image = UIImage(data: photo.jpeg)
+            else {
                 event = .screenshotUnreadable
                 continue
             }

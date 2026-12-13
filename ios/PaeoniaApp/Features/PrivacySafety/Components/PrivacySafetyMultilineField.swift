@@ -9,7 +9,7 @@ struct PrivacySafetyMultilineField: View {
     var characterLimit = 4_000
     var focusesOnAppear = false
 
-    @FocusState private var isFocused: Bool
+    @FocusState.Binding var isFocused: Bool
 
     private static let counterThreshold = 200
 
@@ -24,6 +24,7 @@ struct PrivacySafetyMultilineField: View {
             if charactersLeft <= Self.counterThreshold {
                 Text(.commonCharactersLeft(charactersLeft))
                     .font(PaeoniaTypography.caption)
+                    .monospacedDigit()
                     .foregroundStyle(charactersLeft == 0 ? .paeoniaErrorText : .paeoniaTextSecondary)
             }
         }
@@ -38,12 +39,13 @@ struct PrivacySafetyMultilineField: View {
     }
 
     private var field: some View {
-        PaeoniaMultilineTextField(text: $text, label: label, prompt: Text(placeholder))
-            .lineLimit(lineLimit)
-            .font(PaeoniaTypography.body)
-            .foregroundStyle(.paeoniaTextPrimary)
-            .focused($isFocused)
-            .paeoniaTextFieldChrome(isFocused: isFocused) { isFocused = true }
-            .animation(PaeoniaMotion.stateChange, value: isFocused)
+        PaeoniaMultilineTextField(
+            text: $text, label: label, prompt: Text(placeholder).foregroundStyle(.paeoniaTextTertiary)
+        )
+        .lineLimit(lineLimit)
+        .font(PaeoniaTypography.body)
+        .foregroundStyle(.paeoniaTextPrimary)
+        .focused($isFocused)
+        .paeoniaTextFieldChrome(isFocused: isFocused) { isFocused = true }
     }
 }

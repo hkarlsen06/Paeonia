@@ -34,12 +34,13 @@ struct ThreadChatHeaderCard: View {
 
     private static let photoSize: CGFloat = 64
     private static let maximumWidth: CGFloat = 360
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Group {
             if let onOpen {
                 Button(action: onOpen) { card }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.paeoniaPressableRow)
             } else {
                 card
             }
@@ -69,13 +70,14 @@ struct ThreadChatHeaderCard: View {
                     Text(verbatim: header.title)
                         .font(PaeoniaTypography.bodyEmphasis)
                         .foregroundStyle(.paeoniaTextPrimary)
-                        .lineLimit(2)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if let detail = header.detail {
                     Text(verbatim: detail)
                         .font(PaeoniaTypography.caption)
                         .foregroundStyle(.paeoniaTextSecondary)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

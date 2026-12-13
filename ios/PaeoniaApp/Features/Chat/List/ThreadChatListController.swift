@@ -33,7 +33,6 @@ final class ThreadChatListController: NSObject {
     /// `scrollViewDidScroll`, which loads again, forever.
     var olderLoadWaitsForDrag = false
 
-    let impactGenerator = UIImpactFeedbackGenerator(style: .heavy)
     var timestampRevealPassedMinimumDistance = false
 
     private static let rowReuseID = "Row"

@@ -114,7 +114,7 @@ struct ThreadChatCallRow: View {
                 stack
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .accessibilityLabel(Text(.callsCardOpenPhotos))
             .accessibilityIdentifier("chat.callCard.photos")
         } else {
@@ -148,7 +148,7 @@ struct ThreadChatCallRow: View {
             chipLabel(symbol: "gamecontroller.fill", text: Text(game.name))
                 .paeoniaTapTarget()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityLabel(Text(.callsCardOpenGame(String(localized: game.name))))
         .accessibilityIdentifier("chat.callCard.game.\(game.rawValue)")
     }
@@ -168,7 +168,7 @@ struct ThreadChatCallRow: View {
             )
             .paeoniaTapTarget()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityLabel(Text(.callsCardOpenQuestion(prompt)))
         .accessibilityIdentifier("chat.callCard.question")
     }

@@ -10,23 +10,6 @@ struct DrawAndGuessHistoryCell: View {
     let isStarred: Bool
     let drawings: GameHistoryDrawings
 
-    @State private var image: UIImage?
-    @State private var didFail = false
-
-    init(
-        round: RemoteDrawAndGuessHistoryRound,
-        drawerName: String,
-        isStarred: Bool,
-        drawings: GameHistoryDrawings
-    ) {
-        self.round = round
-        self.drawerName = drawerName
-        self.isStarred = isStarred
-        self.drawings = drawings
-        // A picture seen before shows from the first frame, so scrolling back never flashes.
-        _image = State(initialValue: GameDrawingThumbnails.cachedImage(for: round.drawingMediaAssetID))
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             thumbnail
@@ -34,12 +17,13 @@ struct DrawAndGuessHistoryCell: View {
                 Text(DrawAndGuessAnswer.display(round.word))
                     .font(PaeoniaTypography.bodyEmphasis)
                     .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(2)
                 Text(.gamesDrawAndGuessHistoryCellCaption(drawerName, shortDate))
                     .font(PaeoniaTypography.caption)
+                    .monospacedDigit()
                     .foregroundStyle(.paeoniaTextSecondary)
-                    .lineLimit(2)
             }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, PaeoniaSpacing.space4)
             .padding(.bottom, PaeoniaSpacing.space4)
         }
@@ -66,9 +50,7 @@ struct DrawAndGuessHistoryCell: View {
 
     /// The square keeps its size while the picture loads, so the grid never jumps.
     private var thumbnail: some View {
-        Color.paeoniaBackgroundPrimary
-            .aspectRatio(1, contentMode: .fit)
-            .overlay { picture }
+        GameHistoryThumbnail(mediaAssetID: round.drawingMediaAssetID, drawings: drawings)
             .overlay(alignment: .topTrailing) {
                 if isStarred {
                     badge {
@@ -86,25 +68,6 @@ struct DrawAndGuessHistoryCell: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
             .animation(PaeoniaMotion.stateChange, value: isStarred)
-            .task(id: round.drawingMediaAssetID) { await loadPicture() }
-    }
-
-    @ViewBuilder
-    private var picture: some View {
-        if let image {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFit()
-                .accessibilityHidden(true)
-        } else if didFail {
-            Image(systemName: "photo")
-                .font(.title3)
-                .foregroundStyle(.paeoniaTextTertiary)
-                .accessibilityHidden(true)
-        } else {
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
-        }
     }
 
     private func badge(@ViewBuilder _ content: () -> some View) -> some View {
@@ -114,15 +77,5 @@ struct DrawAndGuessHistoryCell: View {
             .background(.paeoniaBackgroundSecondary.paeoniaShade(.dense), in: Circle())
             .padding(PaeoniaSpacing.space8)
             .accessibilityHidden(true)
-    }
-
-    private func loadPicture() async {
-        guard image == nil else { return }
-        didFail = false
-        let loaded = await drawings.thumbnail(for: round.drawingMediaAssetID)
-        // A cell that scrolled away says nothing about whether the drawing can load.
-        guard !Task.isCancelled else { return }
-        image = loaded
-        didFail = loaded == nil
     }
 }

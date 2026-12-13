@@ -7,9 +7,13 @@ struct ProblemReportView: View {
     @Bindable var viewModel: ProblemReportViewModel
 
     @State private var pickerItems: [PhotosPickerItem] = []
+    @State private var isLoadingHistory = false
+    @State private var isCollectingDiagnostics = false
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
+    private var sending: Bool { viewModel.isSending || isCollectingDiagnostics }
+    @FocusState private var isMessageFocused: Bool
 
     var body: some View {
         ScrollView {
@@ -18,15 +22,20 @@ struct ProblemReportView: View {
                 ProblemReportHistory(
                     reports: viewModel.reports,
                     loadFailure: viewModel.loadFailure,
-                    newReplyIDs: viewModel.newReplyIDs
-                )
+                    newReplyIDs: viewModel.newReplyIDs,
+                    isLoading: isLoadingHistory
+                ) {
+                    Task { await loadHistory() }
+                }
             }
             .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.screenTopSpacing)
             .padding(.bottom, PaeoniaSpacing.space24)
+            .paeoniaReadableWidth(alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
+        .keyboardDoneBar(isFocused: isMessageFocused)
         .paeoniaScreenBackground()
         .paeoniaBottomBar {
             sendButton
@@ -34,7 +43,7 @@ struct ProblemReportView: View {
         .navigationTitle(Text(.problemReportTitle))
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            await viewModel.load()
+            await loadHistory()
         }
         // A reply that arrives while the screen is open raises the badge, so read again.
         .onChange(of: AppBadges.shared.counts.more) { _, count in
@@ -48,6 +57,12 @@ struct ProblemReportView: View {
             bannerCenter.show(banner(for: event))
             viewModel.consumeEvent()
         }
+    }
+
+    private func loadHistory() async {
+        isLoadingHistory = true
+        defer { isLoadingHistory = false }
+        await viewModel.load()
     }
 
     private var composer: some View {
@@ -64,10 +79,16 @@ struct ProblemReportView: View {
                 lineLimit: 5...12,
                 characterLimit: ProblemReportViewModel.maxMessageLength,
                 // Someone who came to read a reply gets no keyboard over it.
-                focusesOnAppear: AppBadges.shared.counts.more == 0
+                focusesOnAppear: AppBadges.shared.counts.more == 0,
+                isFocused: $isMessageFocused
             )
-            .disabled(viewModel.isSending)
+            .disabled(sending)
             .accessibilityIdentifier("problemReport.message")
+
+            Text(.problemReportDiagnosticsNote)
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             ProblemReportScreenshotStrip(
                 screenshots: viewModel.screenshots,
@@ -75,15 +96,11 @@ struct ProblemReportView: View {
                 isPreparing: viewModel.isPreparingScreenshots,
                 onRemove: viewModel.removeScreenshot
             )
+            .disabled(sending)
 
             if viewModel.screenshotsLeft > 0 {
                 screenshotPicker
             }
-
-            Text(.problemReportDiagnosticsNote)
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -100,40 +117,46 @@ struct ProblemReportView: View {
                 Image(systemName: "photo.badge.plus")
             }
             .font(PaeoniaTypography.bodyEmphasis)
+            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+            .contentShape(.rect)
         }
-        .disabled(viewModel.isSending)
+        .tint(.paeoniaAccentPrimary)
+        .disabled(sending || viewModel.isPreparingScreenshots)
         .accessibilityIdentifier("problemReport.addScreenshots")
     }
 
     private var sendButton: some View {
         Button {
+            guard viewModel.canSend, !sending else { return }
+            isCollectingDiagnostics = true
             Task {
                 let diagnostics = await ProblemReportDiagnostics.current(
                     dynamicTypeSize: dynamicTypeSize,
                     colorScheme: colorScheme
                 )
+                isCollectingDiagnostics = false
                 await viewModel.send(diagnostics: diagnostics)
             }
         } label: {
-            Text(viewModel.isSending ? .problemReportSending : .problemReportSend)
+            Text(.problemReportSend)
         }
-        .buttonStyle(PaeoniaPrimaryButtonStyle())
-        .disabled(!viewModel.canSend)
+        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: sending))
+        .disabled(!viewModel.canSend || sending)
+        .accessibilityLabel(Text(sending ? .problemReportSending : .problemReportSend))
         .accessibilityIdentifier("problemReport.send")
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space12)
-        .background(.paeoniaBackgroundPrimary)
+        .paeoniaReadableWidth()
+        .onboardingBottomBarFade()
     }
 
     private func addPicked(_ items: [PhotosPickerItem]) {
         guard !items.isEmpty else { return }
         pickerItems = []
         Task {
-            var files: [Data] = []
-            for item in items {
-                if let data = try? await item.loadTransferable(type: Data.self) { files.append(data) }
+            await viewModel.addScreenshots(items) { item in
+                try? await item.loadTransferable(type: Data.self)
             }
-            await viewModel.addScreenshots(files)
         }
     }
 
@@ -174,11 +197,14 @@ private struct ProblemReportScreenshotStrip: View {
                     }
                     if isPreparing {
                         ProgressView()
+                            .tint(.paeoniaAccentPrimary)
                             .frame(width: Self.side, height: Self.side)
+                            .background(.paeoniaSurfacePrimary, in: .rect(cornerRadius: PaeoniaRadius.radius12))
+                            .accessibilityLabel(Text(.commonLoading))
                     }
                 }
-                .padding(.top, PaeoniaSpacing.space8)
             }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             .scrollIndicators(.hidden)
         }
     }
@@ -199,17 +225,29 @@ private struct ProblemReportScreenshotStrip: View {
             .accessibilityElement()
             .accessibilityLabel(Text(.problemReportScreenshotLabel(number)))
 
-            Button {
-                onRemove(screenshot.id)
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(.white, .black.opacity(0.6))
-                    .font(.title3)
-            }
-            .buttonStyle(.plain)
-            .offset(x: 6, y: -6)
-            .accessibilityLabel(Text(.problemReportScreenshotRemove(number)))
+            removeButton(for: screenshot.id, number: number)
         }
+    }
+
+    private func removeButton(for id: UUID, number: Int) -> some View {
+        Button {
+            onRemove(id)
+        } label: {
+            Image(systemName: "xmark.circle.fill")
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.white, .black.paeoniaShade(.dense))
+                .font(.title3)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .padding(PaeoniaSpacing.space4)
+                .frame(
+                    width: PaeoniaSpacing.compactButtonHeight,
+                    height: PaeoniaSpacing.compactButtonHeight,
+                    alignment: .topTrailing
+                )
+                .contentShape(.rect)
+                .accessibilityHidden(true)
+        }
+        .buttonStyle(.paeoniaPressableIcon)
+        .accessibilityLabel(Text(.problemReportScreenshotRemove(number)))
     }
 }

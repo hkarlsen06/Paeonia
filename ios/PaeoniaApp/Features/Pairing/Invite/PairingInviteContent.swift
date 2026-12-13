@@ -17,11 +17,10 @@ struct PairingInviteContent: View {
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @State private var isConfirmingNewCode = false
     @State private var isEnteringCode = false
-    /// The scroll view's height above the action buttons.
-    @State private var visibleHeight: CGFloat = 0
 
     var body: some View {
         content
@@ -67,16 +66,17 @@ struct PairingInviteContent: View {
                 // A quiet spinner. It fades out on top while the invite content
                 // (and its code tiles' own entrance) starts underneath. A fade
                 // only, so Reduce Motion needs no branch.
-                ProgressView()
-                    .tint(.paeoniaAccentPrimary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .transition(.opacity)
-                    .zIndex(1)
+                PaeoniaLoadingState {
+                    ProgressView().tint(.paeoniaAccentPrimary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .transition(.opacity)
+                .zIndex(1)
             } else if let invite = viewModel.invite {
                 readyContent(invite)
                     .transition(.opacity)
             } else {
-                errorContent
+                PaeoniaScreenScroll { errorContent }
                     .transition(.opacity)
             }
         }
@@ -98,15 +98,20 @@ struct PairingInviteContent: View {
     private func readyContent(_ invite: PairingInvite) -> some View {
         // At accessibility text sizes the buttons alone can be taller than a small phone,
         // so they follow the code in the scroll instead of covering it.
-        let actionsScroll = dynamicTypeSize.isAccessibilitySize
+        let actionsScroll = dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
         return PaeoniaScreenScroll {
             VStack(spacing: 0) {
-                if !actionsScroll {
-                    // The invite fills the first screen, so the account footer
-                    // only shows once someone scrolls to it.
-                    inviteDetails(invite)
-                        .frame(minHeight: max(visibleHeight - 2 * PaeoniaSpacing.space24, 0))
-                } else {
+                ZStack {
+                    // Keep the footer below the fold on the first layout, letting
+                    // the invite grow taller than the viewport when needed.
+                    if !actionsScroll {
+                        Color.clear
+                            .containerRelativeFrame(.vertical) { height, _ in
+                                max(height - 2 * PaeoniaSpacing.space24, 0)
+                            }
+                            .accessibilityHidden(true)
+                            .allowsHitTesting(false)
+                    }
                     inviteDetails(invite)
                 }
 
@@ -123,14 +128,11 @@ struct PairingInviteContent: View {
                 .padding(.top, PaeoniaSpacing.space24)
             }
         }
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            geometry.containerSize.height
-        } action: { _, height in
-            visibleHeight = height
-        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !actionsScroll {
                 actionCluster(invite)
+                    .padding(.top, PaeoniaSpacing.space12)
+                    .onboardingBottomBarFade()
                     .paeoniaBannerBottomEdge()
             }
         }
@@ -167,8 +169,9 @@ struct PairingInviteContent: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             Text(.pairingInviteTitle)
-                .font(PaeoniaTypography.title)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
 
             Text(.pairingInviteMessage)
@@ -179,27 +182,25 @@ struct PairingInviteContent: View {
     }
 
     private var errorContent: some View {
-        PaeoniaCard {
-            PaeoniaEmptyStateView(
-                title: .pairingInviteErrorTitle,
-                message: viewModel.error?.message(viewModel.errorFailure) ?? .commonActionFailedMessage,
-                systemImage: "exclamationmark.icloud.fill"
-            ) {
-                Button {
-                    Task {
-                        await viewModel.createInvite()
-                    }
-                } label: {
-                    Label {
-                        Text(.pairingInviteRetryButton)
-                    } icon: {
-                        Image(systemName: "arrow.clockwise")
-                            .accessibilityHidden(true)
-                    }
+        PaeoniaEmptyStateView(
+            title: .pairingInviteErrorTitle,
+            message: viewModel.error?.message(viewModel.errorFailure) ?? .commonActionFailedMessage,
+            systemImage: "exclamationmark.icloud.fill"
+        ) {
+            Button {
+                Task {
+                    await viewModel.createInvite()
                 }
-                .buttonStyle(PaeoniaPrimaryButtonStyle())
-                .disabled(viewModel.isLoading)
+            } label: {
+                Label {
+                    Text(.pairingInviteRetryButton)
+                } icon: {
+                    Image(systemName: "arrow.clockwise")
+                        .accessibilityHidden(true)
+                }
             }
+            .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: viewModel.isLoading))
+            .disabled(viewModel.isLoading)
         }
     }
 
@@ -241,7 +242,7 @@ struct PairingInviteContent: View {
                 .expirationDate: Date().addingTimeInterval(600),
             ]
         )
-        PaeoniaHaptics.selection()
+        PaeoniaHaptics.confirmed()
         AccessibilityNotification.Announcement(String(localized: .pairingInviteCopiedAnnouncement)).post()
         viewModel.noteCodeCopied()
     }

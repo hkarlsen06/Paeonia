@@ -130,11 +130,36 @@ final class AccessibilityReleaseChecksUITests: XCTestCase {
             let expectation = XCTNSPredicateExpectation(predicate: filled, object: field)
             XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed,
                            "Pasting \(pasted) left \(field.value ?? "nothing")")
-            XCTAssertTrue(app.buttons["pairing.codeEntry.submit"].isEnabled)
+            // A complete code submits itself. A second submission must be impossible.
+            let submit = app.buttons["pairing.codeEntry.submit"]
+            XCTAssertTrue(submit.exists)
+            XCTAssertFalse(submit.isEnabled)
+            XCTAssertFalse(paste.isEnabled)
             attach("Code field after pasting \(pasted)", "label: \(field.label)\nvalue: \(field.value ?? "")")
             capture(app, "Pasted \(pasted)")
             app.terminate()
         }
+    }
+
+    @MainActor
+    func testRefusedPastedCodeStaysAvailableForCorrection() throws {
+        let app = launch("pairing-join-refused")
+        defer {
+            app.terminate()
+            UIPasteboard.general.items = []
+        }
+        let field = app.descendants(matching: .any)["pairing.codeEntry.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 15))
+        let submit = app.buttons["pairing.codeEntry.submit"]
+        XCTAssertFalse(submit.isEnabled)
+        UIPasteboard.general.string = "7k3 qxp"
+        let paste = app.buttons["pairing.codeEntry.paste"]
+        XCTAssertTrue(paste.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        paste.tap()
+        XCTAssertTrue(submit.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        XCTAssertTrue(paste.isEnabled)
+        XCTAssertEqual(field.value as? String, "7K3QXP")
+        XCTAssertFalse(field.label.isEmpty)
     }
 
     /// The map is never the only place the distance shows. Apart, the Home distance line reads
@@ -170,6 +195,9 @@ final class AccessibilityReleaseChecksUITests: XCTestCase {
 
     /// With a hardware keyboard connected, as on the shared simulators, iOS shows no
     /// on-screen keyboard and its element has no frame, so there is nothing to cover.
+}
+
+extension AccessibilityReleaseChecksUITests {
     @MainActor
     private func assertAbove(_ keyboard: XCUIElement, _ elements: XCUIElement...) {
         guard keyboard.keys.firstMatch.exists else {

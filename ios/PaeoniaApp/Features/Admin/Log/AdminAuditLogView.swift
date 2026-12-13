@@ -22,26 +22,15 @@ struct AdminAuditLogView: View {
         .listStyle(.insetGrouped)
         .paeoniaGroupedList()
         .overlay {
-            if !viewModel.hasLoaded, let failure = viewModel.loadFailure {
-                PaeoniaLoadFailureView(failure: failure, offlineMessage: .commonLoadOfflineMessage) {
-                    Button {
-                        Task { await viewModel.load() }
-                    } label: {
-                        Text(.commonTryAgain)
-                    }
-                    .buttonStyle(PaeoniaSecondaryButtonStyle())
-                }
-                .padding(.vertical, PaeoniaSpacing.space20)
-                .contentMargins(for: .container, edges: .horizontal)
-            } else if !viewModel.hasLoaded {
-                ProgressView()
-            } else if viewModel.entries.isEmpty {
-                PaeoniaEmptyStateView(
-                    title: .adminAuditEmptyTitle,
-                    message: .adminAuditEmptyMessage,
-                    systemImage: "list.bullet.rectangle"
-                )
-            }
+            AdminListOverlay(
+                hasLoaded: viewModel.hasLoaded,
+                failure: viewModel.loadFailure,
+                isEmpty: viewModel.entries.isEmpty,
+                title: .adminAuditEmptyTitle,
+                message: .adminAuditEmptyMessage,
+                systemImage: "list.bullet.rectangle",
+                retry: viewModel.load
+            )
         }
         .navigationTitle(Text(.adminAuditTitle))
         .navigationBarTitleDisplayMode(.inline)

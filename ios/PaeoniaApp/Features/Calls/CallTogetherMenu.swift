@@ -25,7 +25,7 @@ nonisolated enum CallTogetherChoice: CaseIterable, Sendable {
         switch self {
         case .question: "bubble.left.and.bubble.right.fill"
         case .topic: "text.bubble.fill"
-        case .drawing: "pencil.tip.crop.circle.fill"
+        case .drawing: "pencil.and.outline"
         case .game: "gamecontroller.fill"
         case .memory: "photo.on.rectangle"
         case .heart: "heart.fill"
@@ -38,7 +38,7 @@ nonisolated enum CallTogetherChoice: CaseIterable, Sendable {
 }
 
 extension View {
-    /// The Together menu over the call screen while `isShown`: frosted glass cards over the call that
+    /// The Together menu over the call screen while `isShown`: plum cards over the call that
     /// rise one after another from the bottom. A tap outside, or VoiceOver's escape, closes it. "Send a
     /// heart" sends one at each tap and leaves the menu open, so a few hearts in a row take a tap each,
     /// and VoiceOver says each went. Every other card closes the menu first, then the call
@@ -69,6 +69,8 @@ private struct CallTogetherPresenter: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .allowsHitTesting(!isShown)
+            .accessibilityHidden(true, isEnabled: isShown)
             .overlay {
                 if isShown {
                     CallTogetherMenu(isUnderWay: isUnderWay, turn: turn, sendHeart: { run(.heart) }) { choice in
@@ -115,14 +117,13 @@ private struct CallTogetherMenu: View {
     let close: (CallTogetherChoice?) -> Void
 
     @State private var isOpen = false
-    @State private var isClosing = false
+    @State private var isScrolled = false
+    @State private var closingTask: Task<Void, Never>?
+    private var isClosing: Bool { closingTask != nil }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let choices = CallTogetherChoice.allCases
-    private static let cornerRadius: CGFloat = 22
-    private static let rise: CGFloat = 56
-    private static let stagger: Double = 0.04
-    private static let closeDuration: Double = 0.16
+    private static let cornerRadius = PaeoniaRadius.radius24
 
     var body: some View {
         GeometryReader { proxy in
@@ -141,59 +142,96 @@ private struct CallTogetherMenu: View {
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { finish(nil) }
         .onAppear { isOpen = true }
+        .onDisappear { closingTask?.cancel() }
     }
 
     /// The dimmed call and the cards, `seen` big as the person sees the screen.
     private func menu(seen: CGSize, margins: EdgeInsets) -> some View {
         ZStack {
-            // Darker toward the bottom, so the call's buttons under the cards don't show between them.
+            // The call stays visible above the menu.
             LinearGradient(
                 colors: [.black.opacity(0.3), .black.opacity(0.55), .black.opacity(0.85)],
                 startPoint: .top, endPoint: .bottom
             )
-                .opacity(isOpen ? 1 : 0)
-                .animation(.easeOut(duration: PaeoniaMotion.motionDefault), value: isOpen)
+                .animation(PaeoniaMotion.buttonPress) { $0.opacity(isOpen ? 1 : 0) }
                 .accessibilityHidden(true)
-            ScrollView {
-                cards
-                    .padding(margins)
-                    .frame(width: seen.width, alignment: .bottom)
-                    .frame(minHeight: seen.height, alignment: .bottom)
-                    .background {
-                        // A tap beside the cards closes the menu. VoiceOver closes it with escape.
-                        Color.clear
-                            .contentShape(Rectangle())
-                            .onTapGesture { finish(nil) }
-                            .accessibilityHidden(true)
-                    }
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .defaultScrollAnchor(.bottom)
-            // The cards rise from below the bottom edge.
-            .scrollClipDisabled()
+            cards
+                .padding(.top, PaeoniaSpacing.space12)
+                .background { menuBackground(bottom: margins.bottom) }
+                .padding(margins)
+                .frame(width: seen.width, height: seen.height, alignment: .bottom)
+                .background {
+                    // A tap beside the cards closes the menu. VoiceOver closes it with escape.
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { finish(nil) }
+                        .accessibilityHidden(true)
+                }
         }
         .frame(width: seen.width, height: seen.height)
     }
 
+    /// Keep the clock and avatar out of the gaps without blurring live video.
+    private func menuBackground(bottom: CGFloat) -> some View {
+        UnevenRoundedRectangle(
+            topLeadingRadius: PaeoniaRadius.standard, topTrailingRadius: PaeoniaRadius.standard
+        )
+        .fill(.paeoniaBackgroundSecondary)
+        .padding(.bottom, -bottom)
+        .allowsHitTesting(false)
+        .animation(PaeoniaMotion.buttonPress) { $0.opacity(isOpen ? 1 : 0) }
+    }
+
     private var cards: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            Text(.callsTogetherTitle)
-                .font(PaeoniaTypography.title)
-                .foregroundStyle(.white)
-                .padding(.leading, PaeoniaSpacing.space4)
-                .padding(.bottom, PaeoniaSpacing.space4)
-                .accessibilityAddTraits(.isHeader)
-                .modifier(Rising(isOpen: isOpen, rise: rise, animation: animation(rank: Self.choices.count)))
-            ForEach(Array(Self.choices.enumerated()), id: \.element) { index, choice in
-                card(choice)
-                    .modifier(Rising(
-                        isOpen: isOpen, rise: rise,
-                        animation: animation(rank: Self.choices.count - 1 - index)))
+            header
+            // Keep Close above the list, even with large text on a sideways phone.
+            PaeoniaFittingScroll {
+                VStack(spacing: PaeoniaSpacing.space8) {
+                    ForEach(Array(Self.choices.enumerated()), id: \.element) { index, choice in
+                        card(choice)
+                            .modifier(Rising(
+                                isOpen: isOpen, rise: rise,
+                                animation: animation(rank: Self.choices.count - 1 - index)))
+                    }
+                }
+                .padding(.bottom, PaeoniaSpacing.space16)
+            }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > 1
+            } action: { _, scrolled in
+                isScrolled = scrolled
+            }
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [.paeoniaBackgroundSecondary, .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: PaeoniaSpacing.space32)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                    .animation(PaeoniaMotion.buttonPress) { $0.opacity(isScrolled ? 1 : 0) }
             }
         }
         .paeoniaReadableWidth()
         .contentMargins(for: .container, edges: .horizontal)
-        .padding(.bottom, PaeoniaSpacing.space16)
+    }
+
+    private var header: some View {
+        HStack(spacing: PaeoniaSpacing.space8) {
+            Text(.callsTogetherTitle)
+                .font(PaeoniaTypography.illustratedTitle)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            Button { finish(nil) } label: {
+                Image(systemName: "xmark")
+            }
+            .buttonStyle(PaeoniaCircularButtonStyle(isProminent: false, tint: .paeoniaTextPrimary))
+            .accessibilityLabel(Text(.commonClose))
+            .accessibilityIdentifier("calls.together.close")
+        }
+        .padding(.leading, PaeoniaSpacing.space16)
+        .padding(.trailing, PaeoniaSpacing.space8)
+        .modifier(Rising(isOpen: isOpen, rise: rise, animation: animation(rank: Self.choices.count)))
     }
 
     /// The safe area as the person sees it. Turned, the island or notch is on a side as seen and the home
@@ -205,52 +243,51 @@ private struct CallTogetherMenu: View {
     }
 
     private var rise: CGFloat {
-        reduceMotion ? 0 : Self.rise
+        reduceMotion ? 0 : PaeoniaSpacing.space24
     }
 
     /// `rank` counts from the bottom card, so the cards rise bottom first.
     private func animation(rank: Int) -> Animation {
-        if isClosing { return .easeIn(duration: Self.closeDuration) }
-        if reduceMotion { return .easeOut(duration: PaeoniaMotion.motionDefault) }
-        return .spring(duration: 0.45, bounce: 0.2).delay(Double(rank) * Self.stagger)
+        if isClosing || reduceMotion { return PaeoniaMotion.buttonPress }
+        return PaeoniaMotion.entrance(order: rank, reduceMotion: reduceMotion)
     }
 
     private func card(_ choice: CallTogetherChoice) -> some View {
         Button {
+            guard !isClosing else { return }
             if choice == .heart { sendHeart() } else { finish(choice) }
         } label: {
             // Only a heart is sent here. Every other card opens a screen, so it has the chevron.
             PaeoniaDisclosureRow(
                 title: choice.title, systemImage: choice.systemImage,
                 accessory: choice == .heart ? nil : .navigation)
-                .background { glass }
+                .background { surface }
                 .contentShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
         }
-        .buttonStyle(CallTogetherCardStyle())
+        .buttonStyle(.paeoniaPressableCard)
+        .opacity(isUnderWay ? 1 : 0.45)
         .disabled(!isUnderWay)
         .accessibilityIdentifier(choice.identifier)
     }
 
-    /// Frosted glass: the call blurred through a thin material, a faint light from the top, and a
-    /// hairline edge.
-    private var glass: some View {
+    /// An opaque surface avoids filtering the video under each card on every frame.
+    private var surface: some View {
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
         return shape
-            .fill(.ultraThinMaterial)
-            .overlay {
-                shape.fill(LinearGradient(
-                    colors: [.white.opacity(0.14), .white.opacity(0.03)], startPoint: .top, endPoint: .bottom))
-            }
-            .overlay { shape.strokeBorder(.white.opacity(0.22), lineWidth: 0.75) }
-            .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 16, y: 6)
+            .fill(LinearGradient(
+                colors: [Color.paeoniaSurfacePrimary, .paeoniaSurfaceSecondary],
+                startPoint: .top, endPoint: .bottom
+            ))
+            .overlay { shape.strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault) }
+            .allowsHitTesting(false)
     }
 
     private func finish(_ choice: CallTogetherChoice?) {
         guard !isClosing else { return }
-        isClosing = true
         isOpen = false
-        Task {
-            try? await Task.sleep(for: .seconds(reduceMotion ? 0 : Self.closeDuration))
+        closingTask = Task {
+            try? await Task.sleep(for: .seconds(PaeoniaMotion.motionFast))
+            guard !Task.isCancelled else { return }
             close(choice)
         }
     }
@@ -263,19 +300,9 @@ private struct Rising: ViewModifier {
     let animation: Animation
 
     func body(content: Content) -> some View {
-        content
-            .opacity(isOpen ? 1 : 0)
-            .offset(y: isOpen ? 0 : rise)
-            .animation(animation, value: isOpen)
-    }
-}
-
-/// A glass card shrinks a little and dims while pressed.
-private struct CallTogetherCardStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .animation(PaeoniaMotion.buttonPress, value: configuration.isPressed)
+        content.animation(animation) {
+            $0.opacity(isOpen ? 1 : 0)
+                .offset(y: isOpen ? 0 : rise)
+        }
     }
 }

@@ -75,7 +75,7 @@ struct AccountFooterLinks: View {
         Button(action: action) {
             footerLabel(.paywallPrivacyTitle)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityIdentifier("paywall.privacy")
     }
 
@@ -85,7 +85,7 @@ struct AccountFooterLinks: View {
         } label: {
             footerLabel(.privacySafetyDataExportTitle)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityIdentifier("account.footer.dataExport")
     }
 
@@ -95,7 +95,7 @@ struct AccountFooterLinks: View {
         } label: {
             footerLabel(.authSignOutButton)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityIdentifier("account.footer.signOut")
     }
 
@@ -103,7 +103,7 @@ struct AccountFooterLinks: View {
         Button(action: action) {
             footerLabel(.paywallUnpairButton)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
     }
 
     private var deleteButton: some View {
@@ -112,7 +112,7 @@ struct AccountFooterLinks: View {
         } label: {
             footerLabel(.authDeleteAccountButton)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityIdentifier("account.footer.delete")
     }
 

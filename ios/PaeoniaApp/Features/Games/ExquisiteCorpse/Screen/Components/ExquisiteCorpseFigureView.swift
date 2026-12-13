@@ -35,7 +35,8 @@ struct ExquisiteCorpseFigureView: View {
                     .allowsHitTesting(false)
                     .transition(.opacity)
             } else {
-                ExquisiteCorpsePartSpinner()
+                GameLoadingIndicator()
+                    .accessibilityLabel(Text(.gamesDrawingLoading))
                     .transition(.opacity)
             }
         }
@@ -59,23 +60,6 @@ struct ExquisiteCorpseFigureView: View {
     }
 
     private static let hairline: CGFloat = 2
-}
-
-/// A small spinner that waits a moment before it shows, so a part that arrives
-/// quickly never flashes it.
-private struct ExquisiteCorpsePartSpinner: View {
-    @State private var isShown = false
-
-    var body: some View {
-        ProgressView()
-            .tint(.paeoniaAccentPrimary)
-            .opacity(isShown ? 1 : 0)
-            .accessibilityLabel(Text(.gamesDrawingLoading))
-            .task {
-                try? await Task.sleep(for: .milliseconds(300))
-                withAnimation(PaeoniaMotion.stateChange) { isShown = true }
-            }
-    }
 }
 
 #if DEBUG

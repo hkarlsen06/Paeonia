@@ -10,13 +10,14 @@ extension View {
         background {
             shape
                 .fill(fill)
-                .shadow(color: needsAttention ? .paeoniaAccentGlow : .clear, radius: 18, y: 6)
+                .shadow(color: needsAttention ? .paeoniaAccentGlow : .clear, radius: 12, y: 4)
         }
         .overlay {
             shape.strokeBorder(
                 needsAttention ? Color.paeoniaAccentEdge : .paeoniaBorder,
                 lineWidth: needsAttention ? PaeoniaRadius.strokeEmphasis : PaeoniaRadius.strokeHairline
             )
+            .allowsHitTesting(false)
         }
     }
 
@@ -28,15 +29,22 @@ extension View {
         // whole card renders every card offscreen in each frame of a scroll.
         return clipShape(shape)
             .background {
-                shape.fill(.paeoniaBackgroundPrimary)
-                    .shadow(color: tone.shadow, radius: 18, x: 0, y: tone == .plain ? 10 : 6)
+                shape.fill(
+                    LinearGradient(
+                        colors: [.paeoniaSurfaceSecondary, .paeoniaBackgroundPrimary],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                )
+                .shadow(color: tone.shadow, radius: tone == .plain ? 8 : 12, y: 4)
             }
-            .overlay { shape.stroke(tone.edge, lineWidth: tone.edgeWidth) }
+            .overlay {
+                shape.strokeBorder(tone.edge, lineWidth: tone.edgeWidth)
+                    .allowsHitTesting(false)
+            }
     }
 }
 
-/// How a plum tile's edge and shadow look for what it holds. The fill is always the page's
-/// plum: a whole card in another hue looks out of place, so the color stays in the edge.
+/// The fill stays plum. Only the edge and shadow change when something is waiting.
 enum PaeoniaTileTone: Equatable {
     /// A thin edge and a soft shadow.
     case plain

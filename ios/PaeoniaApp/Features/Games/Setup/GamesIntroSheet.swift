@@ -10,6 +10,24 @@ struct GamesIntroSheet: View {
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
 
     var body: some View {
+        ZStack {
+            content.transition(.opacity)
+        }
+        .animation(PaeoniaMotion.stateChange, value: step)
+    }
+
+    private enum Step { case setup, partnerPicked, mark }
+
+    private var step: Step? {
+        switch viewModel.introStep {
+        case .setup: .setup
+        case .partnerPicked: .partnerPicked
+        case .mark: .mark
+        case nil: nil
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         switch viewModel.introStep {
         case .setup:
             settingsStep {
@@ -41,6 +59,7 @@ struct GamesIntroSheet: View {
                         }
                         .disabled(viewModel.isSavingSettings)
                         .accessibilityIdentifier("games.intro.cancel")
+                        .tint(.paeoniaTextPrimary)
                     }
                 }
         }

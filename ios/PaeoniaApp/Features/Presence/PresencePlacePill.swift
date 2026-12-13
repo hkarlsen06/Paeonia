@@ -52,7 +52,10 @@ struct PresencePlacePill: View {
             .padding(.trailing, PaeoniaSpacing.space12 * scale)
             .frame(minHeight: Self.height * scale)
             // As round as a one-line capsule, so a wrapped pill keeps its ends.
-            .paeoniaGlassEffect(.regular.interactive(), in: .rect(cornerRadius: Self.height * scale / 2))
+            .paeoniaGlassEffect(
+                .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)).interactive(open != nil),
+                in: .rect(cornerRadius: Self.height * scale / 2)
+            )
             .padding(.vertical, Self.tapMargin)
             .contentShape(.rect)
     }

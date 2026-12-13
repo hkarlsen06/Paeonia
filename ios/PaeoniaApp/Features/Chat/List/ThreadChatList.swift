@@ -50,6 +50,20 @@ final class ThreadChatTableView: UITableView {
     var onFirstLayout: (() -> Void)?
     private(set) var hasLaidOutInWindow = false
     private var lastBottomEdge: CGFloat?
+    /// The table is inverted. Its lower edge, next to the oldest visible row, is
+    /// the one that meets the navigation bar. This layer never takes touches.
+    private let historyEdge: CAGradientLayer = {
+        let fade = CAGradientLayer()
+        let background = UIColor(Color.paeoniaBackgroundPrimary)
+        fade.colors = [
+            background.withAlphaComponent(0).cgColor,
+            background.withAlphaComponent(PaeoniaShade.medium.rawValue).cgColor,
+            background.cgColor
+        ]
+        fade.locations = [0, 0.46, 1]
+        fade.zPosition = 1
+        return fade
+    }()
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
@@ -67,10 +81,27 @@ final class ThreadChatTableView: UITableView {
         }
         lastBottomEdge = bottomEdge
         super.layoutSubviews()
+        updateHistoryEdge()
         if !hasLaidOutInWindow, window != nil, bounds.height > 0 {
             hasLaidOutInWindow = true
             onFirstLayout?()
         }
+    }
+
+    /// Fade only content that continues beyond the screen. The first date and
+    /// short conversations stay fully visible at rest, including during bounce.
+    private func updateHistoryEdge() {
+        let remaining = contentSize.height + adjustedContentInset.bottom - bounds.maxY
+        let height = min(PaeoniaSpacing.space24, bounds.height, remaining)
+        guard height > 0 else {
+            if historyEdge.superlayer != nil { historyEdge.removeFromSuperlayer() }
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if historyEdge.superlayer == nil { layer.addSublayer(historyEdge) }
+        historyEdge.frame = CGRect(x: bounds.minX, y: bounds.maxY - height, width: bounds.width, height: height)
+        CATransaction.commit()
     }
 
     /// Updates header and footer heights without a reload. Unanimated, because an animated update

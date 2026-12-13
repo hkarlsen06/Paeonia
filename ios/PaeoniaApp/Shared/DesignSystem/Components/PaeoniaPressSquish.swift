@@ -35,13 +35,14 @@ private struct PaeoniaPressSquish: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
-        if reduceMotion {
-            // Still answers the finger, as the plain style's dimming did.
-            content.opacity(isPressed ? 0.6 : 1)
-        } else {
-            content.animation(isPressed ? PaeoniaMotion.buttonPress : PaeoniaMotion.squishRelease) {
-                $0.scaleEffect(x: isPressed ? 1.08 : 1, y: isPressed ? 0.9 : 1, anchor: anchor)
+        let pressed = isPressed && !reduceMotion
+        let response = isPressed ? PaeoniaMotion.pressDown : PaeoniaMotion.squishRelease
+        content
+            .animation(reduceMotion ? nil : response) {
+                $0.scaleEffect(x: pressed ? 1.06 : 1, y: pressed ? 0.92 : 1, anchor: anchor)
             }
-        }
+            .animation(PaeoniaMotion.pressDown) {
+                $0.opacity(isPressed && reduceMotion ? 0.72 : 1)
+            }
     }
 }

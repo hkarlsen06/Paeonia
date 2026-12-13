@@ -32,7 +32,7 @@ struct RelationshipRestoreRequestView: View {
     }
 
     var body: some View {
-        PaeoniaScreenScroll {
+        OnboardingPage {
             VStack(spacing: PaeoniaSpacing.space24) {
                 PairingCouplePhotos(
                     ownName: session?.displayName ?? "",
@@ -44,7 +44,7 @@ struct RelationshipRestoreRequestView: View {
 
                 VStack(spacing: PaeoniaSpacing.space8) {
                     Text(partnerName.map { .pairingRestoreRequestTitle($0) } ?? .pairingRestoreRequestTitleFallback)
-                        .font(PaeoniaTypography.heroTitle)
+                        .font(PaeoniaTypography.collectionHeroTitle)
                         .foregroundStyle(.paeoniaTextPrimary)
                         .accessibilityAddTraits(.isHeader)
 
@@ -60,8 +60,7 @@ struct RelationshipRestoreRequestView: View {
                     .screenEntrance(order: 3)
             }
             .frame(maxWidth: .infinity)
-        }
-        .paeoniaBottomBar(spacing: 0) {
+        } actions: {
             VStack(spacing: PaeoniaSpacing.space4) {
                 Button {
                     answer(restore: true)
@@ -75,15 +74,12 @@ struct RelationshipRestoreRequestView: View {
                     isConfirmingStartFresh = true
                 } label: {
                     Text(.pairingRestoreStartFresh)
-                        .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight)
-                        .contentShape(Rectangle())
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(PaeoniaQuietButtonStyle(isLoading: model.sendingAnswer == false))
                 .accessibilityIdentifier("pairing.restore.request.startFresh")
             }
             .disabled(model.sendingAnswer != nil)
-            .padding(.top, PaeoniaSpacing.space12)
-            .onboardingBottomBarFade()
             .screenEntrance(order: 4)
         }
         .alert(Text(.pairingRestoreStartFreshConfirmTitle), isPresented: $isConfirmingStartFresh) {

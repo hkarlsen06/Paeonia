@@ -12,7 +12,7 @@ import SwiftUI
 ///
 /// Give each figure its own view (`.id(content.figureID)`). The reveal plays once
 /// per creature on this phone.
-struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_length
+struct ExquisiteCorpseRevealView: View {
     let content: ExquisiteCorpseRevealContent
     /// What this person types to name the creature, when they drew the feet.
     @Binding var nameDraft: String
@@ -33,10 +33,8 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
     @State private var heightWithoutKeyboard: CGFloat = 0
     @FocusState private var isNaming: Bool
     @State private var bloomStart: Date?
-    @State private var holdTask: Task<Void, Never>?
-    @State private var didStartHold = false
-    @GestureState private var isPressing = false
     @ScaledMetric(relativeTo: .body) private var captionReserve: CGFloat = 72
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// `timeline` and `player` are for previews and tests, which want to step them.
     init(
@@ -77,9 +75,14 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
             if !isNaming { heightWithoutKeyboard = height }
         }
         // A tap or a hold anywhere on the reveal, while there is something to skip or speed up.
-        .simultaneousGesture(pressGesture, isEnabled: isInteractive)
+        .modifier(GameReplayGesture(
+            isEnabled: isInteractive,
+            isFastForwarding: player.isFastForwarding,
+            setFastForward: player.setFastForward,
+            onTap: showEverything
+        ))
         .paeoniaBottomBar {
-            if !isWide {
+            if !isWide, !dynamicTypeSize.isAccessibilitySize {
                 bottomBar
             }
         }
@@ -88,26 +91,29 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
         .paeoniaShareToolbar(timeline.isSettled ? content.shareable : nil, identifier: "corpse.reveal.share")
         .onGeometryChange(for: Bool.self) { GameMetrics.isWide($0.size) } action: { isWide = $0 }
         .onChange(of: content.isReady, initial: true) { startIfReady() }
+        .onChange(of: reduceMotion) { _, reduced in
+            guard reduced, content.isReady else { return }
+            bloomStart = nil
+            showEverything()
+        }
         .onChange(of: timeline.stage) { _, stage in
             if case let .playing(part) = stage {
                 player.start(part)
             }
         }
         .onChange(of: timeline.showsBloom) { _, shows in
-            if shows { bloomStart = .now }
+            if shows, !reduceMotion { bloomStart = .now }
         }
         .onChange(of: timeline.isSettled) { _, isSettled in
             if isSettled {
                 AccessibilityNotification.Announcement(readyAnnouncement).post()
             }
         }
-        .onChange(of: isPressing) { _, pressing in
-            pressChanged(pressing)
-        }
         .task(id: bloomStart) {
             // The bloom lasts under a second. Stop its timeline then.
             guard bloomStart != nil else { return }
             try? await Task.sleep(for: .seconds(GamePetalBloom.duration + 0.1))
+            guard !Task.isCancelled else { return }
             bloomStart = nil
         }
         .onAppear {
@@ -116,7 +122,7 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
             }
         }
         .onDisappear {
-            holdTask?.cancel()
+            bloomStart = nil
             timeline.stop()
             player.finish()
         }
@@ -133,19 +139,24 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
         let width = min(proxy.widthInsideMargins, PaeoniaSpacing.readableContentWidth)
         let spacing = PaeoniaSpacing.space16
         let screenHeight = isNaming ? max(size.height, heightWithoutKeyboard) : size.height
-        let viewport = screenHeight - PaeoniaSpacing.space8 - PaeoniaSpacing.space16
+        let viewport = max(0, screenHeight - GameMetrics.scrollPadding)
         let height = max(viewport, screenHeight * Self.minOverviewShare + textHeight + spacing)
         return ScrollView {
-            stage(
-                width: width,
-                height: height,
-                overviewHeight: height - textHeight - spacing,
-                viewportHeight: viewport
-            )
-            .overlay(alignment: .bottom) {
-                textBlock
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
-                    .modifier(RevealEntrance(isShown: timeline.showsTitle, reduceMotion: reduceMotion))
+            VStack(spacing: spacing) {
+                stage(
+                    width: width,
+                    height: height,
+                    overviewHeight: height - textHeight - spacing,
+                    viewportHeight: viewport
+                )
+                .overlay(alignment: .bottom) {
+                    textBlock
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
+                        .modifier(RevealEntrance(isShown: timeline.showsTitle, reduceMotion: reduceMotion))
+                }
+                if dynamicTypeSize.isAccessibilitySize {
+                    buttons
+                }
             }
             .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space8)
@@ -163,9 +174,9 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
         let column = GameMetrics.sideColumnWidth(in: proxy)
         let width = min(GameMetrics.maxSquare,
                         max(Self.minWideStage, proxy.widthInsideMargins - column - PaeoniaSpacing.space32))
-        let height = size.height - PaeoniaSpacing.space16
+        let height = max(0, size.height - PaeoniaSpacing.space16)
         let screenHeight = isNaming ? max(size.height, heightWithoutKeyboard) : size.height
-        let stageHeight = screenHeight - PaeoniaSpacing.space16
+        let stageHeight = max(0, screenHeight - PaeoniaSpacing.space16)
         return HStack(spacing: PaeoniaSpacing.space32) {
             stage(width: width, height: stageHeight, overviewHeight: stageHeight, viewportHeight: screenHeight)
                 .frame(height: height, alignment: .top)
@@ -234,9 +245,11 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
             onPlayAgain: playAgain
         )
     }
+}
 
-    // MARK: Buttons
+// MARK: - Controls
 
+extension ExquisiteCorpseRevealView {
     private var bottomBar: some View {
         buttons
             .contentMargins(for: .container, edges: .horizontal)
@@ -323,7 +336,7 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
 
     /// A tap or "Show the whole figure": every part in full and the settled screen.
     private func showEverything() {
-        timeline.skip()
+        timeline.skip(reduceMotion: reduceMotion)
         player.finish()
     }
 
@@ -334,39 +347,8 @@ struct ExquisiteCorpseRevealView: View { // swiftlint:disable:this type_body_len
         onPlayAgain?()
     }
 
-    /// A press that ends quickly is a tap. One that lasts is a hold, which plays
-    /// at 4x until the finger lifts.
-    private func pressChanged(_ pressing: Bool) {
-        holdTask?.cancel()
-        holdTask = nil
-        if pressing {
-            didStartHold = false
-            holdTask = Task {
-                try? await Task.sleep(for: .seconds(Self.holdDelay))
-                guard !Task.isCancelled else { return }
-                didStartHold = true
-                player.setFastForward(true)
-            }
-        } else if didStartHold {
-            didStartHold = false
-            player.setFastForward(false)
-        } else if isInteractive {
-            showEverything()
-        }
-    }
-
-    /// Reports a press as soon as the finger is down, and again when it lifts.
-    private var pressGesture: some Gesture {
-        LongPressGesture(minimumDuration: 0, maximumDistance: .infinity)
-            .updating($isPressing) { current, state, _ in
-                state = current
-            }
-    }
-
     // MARK: Constants
 
-    /// How long a press lasts before it counts as a hold and not a tap.
-    private static let holdDelay: TimeInterval = 0.2
     /// The whole figure never gets less than this share of the height, so a tall text block scrolls instead.
     private static let minOverviewShare: CGFloat = 0.6
     private static let minWideStage: CGFloat = 200

@@ -12,9 +12,12 @@ final class PaeoniaAppUITests: XCTestCase {
         app.launchEnvironment["PAEONIA_SCENARIO"] = "questions"
         app.launch()
 
-        XCTAssertTrue(
-            app.buttons["mainTab.questions"].waitForExistence(timeout: 10)
-        )
+        // The native tab bar can lose its item identifiers when it rebuilds.
+        // Check the selected tab and its actual content in either language.
+        let chats = app.tabBars.firstMatch.buttons.element(boundBy: 1)
+        XCTAssertTrue(chats.waitForExistence(timeout: 10))
+        XCTAssertTrue(chats.isSelected)
+        XCTAssertTrue(app.buttons["chats.coupleChat"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -92,7 +95,8 @@ final class PaeoniaAppUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-fresh"
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        app.launch()
+        // The framing step uses the optional zoom stepper.
+        app.launchWithExtraAccessibilityTools()
 
         signInWithAnEmailCodeAsReturning(app)
         setUpTheProfileWithAPhoto(app)
@@ -101,7 +105,9 @@ final class PaeoniaAppUITests: XCTestCase {
         let landedContinue = app.buttons["inviterSetup.landed.continue"]
         XCTAssertTrue(landedContinue.waitForExistence(timeout: 5))
         // It turns on once the drawing has landed.
-        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: landedContinue)
+        let enabled = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "isEnabled == true"), object: landedContinue
+        )
         XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 5), .completed)
         landedContinue.tap()
 
@@ -255,10 +261,18 @@ final class PaeoniaAppUITests: XCTestCase {
 
     @MainActor
     func testEveryDeveloperScenarioOpens() throws {
+        // Querying every transient screen makes XCTest wait for a stable snapshot
+        // while the app is already presenting the next one. Inspect the final screen.
+        executionTimeAllowance = 480
+        let finished = XCTDarwinNotificationExpectation(notificationName: "no.paeonia.app.developerTour.complete")
         let app = XCUIApplication()
         app.launchArguments = ["-paeonia-scenario-tour"]
         app.launch()
 
-        XCTAssertTrue(app.staticTexts["developer.scenario.tour.done"].waitForExistence(timeout: 120))
+        guard XCTWaiter.wait(for: [finished], timeout: 360) == .completed else {
+            let step = app.staticTexts["developer.scenario.tour.current"]
+            return XCTFail(step.exists ? step.label : app.debugDescription)
+        }
+        XCTAssertTrue(app.staticTexts["developer.scenario.tour.done"].waitForExistence(timeout: 5))
     }
 }

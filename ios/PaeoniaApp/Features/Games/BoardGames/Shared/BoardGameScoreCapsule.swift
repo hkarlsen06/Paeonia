@@ -21,36 +21,35 @@ struct BoardGameScoreCapsule: View {
     let me: BoardGamePlayerInfo
     let partner: BoardGamePlayerInfo
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
+        GameScoreRow {
             switch score {
             case let .together(games):
                 Image(systemName: "heart.fill")
                     .gameCapsuleIconStyle()
                     .accessibilityHidden(true)
                 Text(.boardGamesScoreGames(games))
-                    .contentTransition(.numericText(value: Double(games)))
+                    .paeoniaRollingNumber(Double(games))
             case let .against(mine, theirs):
                 HStack(spacing: PaeoniaSpacing.space4) {
                     BoardGameAvatar(player: me, size: 22)
                     Text(verbatim: "\(mine)")
-                        .contentTransition(.numericText(value: Double(mine)))
+                        .paeoniaRollingNumber(Double(mine))
                 }
                 HStack(spacing: PaeoniaSpacing.space4) {
                     BoardGameAvatar(player: partner, size: 22)
                     Text(verbatim: "\(theirs)")
-                        .contentTransition(.numericText(value: Double(theirs)))
+                        .paeoniaRollingNumber(Double(theirs))
                 }
             }
         }
-        .font(PaeoniaTypography.caption.weight(.semibold))
-        .monospacedDigit()
         .padding(horizontalPadding)
         .padding(.vertical, PaeoniaSpacing.space4)
         .gameCapsuleStyle()
         .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: score)
-        .fixedSize()
+        .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(score.spoken(partnerName: partner.name)))
         .accessibilityIdentifier("boardGames.score")
@@ -79,8 +78,9 @@ private struct BoardGameScoreLink: View {
         if let history {
             NavigationLink(value: history) {
                 BoardGameScoreCapsule(score: score, me: me, partner: partner)
+                    .paeoniaTapTarget()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableCard)
             .accessibilityHint(Text(.boardGamesHistoryTitle))
         } else {
             BoardGameScoreCapsule(score: score, me: me, partner: partner)

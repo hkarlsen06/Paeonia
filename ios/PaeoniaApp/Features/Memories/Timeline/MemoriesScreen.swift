@@ -44,6 +44,7 @@ struct MemoriesScreen: View {
 
     var body: some View {
         content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .paeoniaTabBackdrop()
             .navigationTitle(Text(.mainTabMemories))
             .navigationBarTitleDisplayMode(.inline)
@@ -57,6 +58,7 @@ struct MemoriesScreen: View {
                         } label: {
                             Image(systemName: "map")
                         }
+                        .tint(.paeoniaTextPrimary)
                         .accessibilityLabel(Text(.memoriesMapOpenAccessibility))
                     }
                 }
@@ -67,6 +69,7 @@ struct MemoriesScreen: View {
                         } label: {
                             Image(systemName: "plus")
                         }
+                        .tint(.paeoniaTextPrimary)
                         .accessibilityLabel(Text(.memoriesAddAccessibility))
                     }
                 }
@@ -120,22 +123,22 @@ struct MemoriesScreen: View {
     private var content: some View {
         ZStack {
             if !viewModel.hasLoadedOnce, let failure = viewModel.loadFailure {
-                PaeoniaLoadFailureView(failure: failure, offlineMessage: .commonLoadFailedMessage) {
-                    Button { Task { await viewModel.load() } } label: { Text(.commonTryAgain) }
-                        .buttonStyle(PaeoniaSecondaryButtonStyle())
+                PaeoniaScreenScroll {
+                    PaeoniaLoadFailureView(failure: failure, offlineMessage: .commonLoadOfflineMessage) {
+                        Button { Task { await viewModel.load() } } label: { Text(.commonTryAgain) }
+                            .buttonStyle(PaeoniaSecondaryButtonStyle())
+                    }
+                    .contentMargins(for: .container, edges: .horizontal)
                 }
             } else if !viewModel.hasLoadedOnce {
-                ProgressView()
+                PaeoniaLoadingState { MemoryTimelinePlaceholder() }
             } else if viewModel.timeline.isEmpty {
                 emptyState
             } else {
                 timeline
             }
         }
-        // The blank first-load surface dissolves into the timeline (or empty state),
-        // and saving the first memory / deleting the last one crossfades between the
-        // two instead of swapping in one frame. Fades only, so Reduce Motion needs
-        // no branch.
+        // Crossfade the first read, and the first save or last deletion.
         .animation(PaeoniaMotion.stateChange, value: viewModel.hasLoadedOnce)
         .animation(PaeoniaMotion.stateChange, value: viewModel.timeline.isEmpty)
     }
@@ -232,11 +235,10 @@ struct MemoriesScreen: View {
 
     private func monthHeader(_ month: MemoryTimelineMonth) -> some View {
         Text(month.monthStartUTC, format: MemoryDateStyle.month)
-            .font(PaeoniaTypography.caption.weight(.semibold))
-            .foregroundStyle(.paeoniaTextSecondary)
+            .font(PaeoniaTypography.sectionTitle)
+            .foregroundStyle(.paeoniaTextPrimary)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.top, PaeoniaSpacing.space16)
-            .padding(.bottom, PaeoniaSpacing.space4)
+            .padding(.top, PaeoniaSpacing.space8)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -262,19 +264,22 @@ struct MemoriesScreen: View {
             }
             .contentMargins(for: .container, edges: .horizontal)
             .frame(maxWidth: .infinity)
-            .containerRelativeFrame(.vertical, alignment: .center)
+            .padding(.vertical, PaeoniaSpacing.space24)
         }
+        .defaultScrollAnchor(.paeoniaOpticalCenter, for: .alignment)
         .refreshable { await viewModel.refresh() }
     }
 
+}
+private extension MemoriesScreen {
     /// The day and within-day order comes from `MemoryTimeline.grouped`; each card
     /// carries its own date, so sections are per month rather than per day.
-    private var months: [MemoryTimelineMonth] {
+    var months: [MemoryTimelineMonth] {
         MemoryTimeline.months(viewModel.timeline)
     }
 
     /// The months that hold the first `memoryLimit.count` memories, the last one cut short.
-    private var shownMonths: [MemoryTimelineMonth] {
+    var shownMonths: [MemoryTimelineMonth] {
         var shown: [MemoryTimelineMonth] = []
         var remaining = memoryLimit.count
         for month in months where remaining > 0 {
@@ -285,13 +290,13 @@ struct MemoriesScreen: View {
         return shown
     }
 
-    private var memoryIDs: [UUID] {
+    var memoryIDs: [UUID] {
         viewModel.timeline.flatMap { $0.memories.map(\.snapshot.memoryID) }
     }
 
     /// Opens the new-memory form. A fresh (empty) draft defaults its date to today;
     /// a draft left over from an earlier dismissal is restored untouched.
-    private func openCreate() {
+    func openCreate() {
         var draft = viewModel.draft
         if draft.isEmpty { draft.date = Date() }
         draft.visitID = nil
@@ -299,7 +304,7 @@ struct MemoriesScreen: View {
         isCreating = true
     }
 
-    private func showBanner(for notice: MemoriesNotice?) {
+    func showBanner(for notice: MemoriesNotice?) {
         guard let notice else { return }
         bannerCenter.show(notice.banner)
         viewModel.dismissNotice()
@@ -317,11 +322,39 @@ private struct MemoryCardScrollDepth: ViewModifier {
             // never stays dimmed while it fills the screen.
             content.scrollTransition(.interactive.threshold(.visible(0.3))) { card, phase in
                 card
-                    .scaleEffect(1 - 0.08 * abs(phase.value))
-                    .opacity(1 - 0.6 * abs(phase.value))
+                    .scaleEffect(1 - 0.035 * abs(phase.value))
+                    .opacity(1 - 0.28 * abs(phase.value))
             }
         } else {
             content
         }
+    }
+}
+
+private struct MemoryTimelinePlaceholder: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
+            PaeoniaSkeletonLine(width: 108, height: PaeoniaSpacing.space16)
+            ForEach(0..<2, id: \.self) { _ in
+                PaeoniaCard {
+                    MemoryCardPreview {
+                        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+                            PaeoniaSkeletonLine(width: 80)
+                            PaeoniaSkeletonLine(width: 140, height: PaeoniaSpacing.space20)
+                            PaeoniaSkeletonLine(width: 160)
+                            PaeoniaSkeletonLine(width: 108)
+                        }
+                    } picture: {
+                        RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                            .fill(Color.paeoniaTextPrimary.paeoniaShade(.faint))
+                            .aspectRatio(1, contentMode: .fit)
+                    }
+                }
+            }
+        }
+        .contentMargins(for: .container, edges: .horizontal)
+        .padding(.top, PaeoniaSpacing.space16)
+        .paeoniaReadableWidth()
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }

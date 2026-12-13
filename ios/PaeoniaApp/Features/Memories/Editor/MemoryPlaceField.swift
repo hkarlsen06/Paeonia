@@ -63,7 +63,7 @@ struct MemoryPlaceField: View {
             .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
     }
 
     private func suggestionRow(_ suggestion: MemoryPlace) -> some View {
@@ -86,8 +86,9 @@ struct MemoryPlaceField: View {
                     .padding(.vertical, PaeoniaSpacing.space8)
                     .background(.paeoniaAccentPrimary, in: Capsule())
                     .contentShape(Capsule())
+                    .paeoniaTapTarget()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
         }
         .padding(PaeoniaSpacing.space12)
         .overlay {
@@ -104,7 +105,7 @@ struct MemoryPlaceField: View {
             } label: {
                 chosenLabel(place)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .accessibilityElement(children: .combine)
             .accessibilityHint(Text(.memoriesPlaceSheetChangeTitle))
 
@@ -117,7 +118,7 @@ struct MemoryPlaceField: View {
                     .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .accessibilityLabel(Text(.memoriesPlaceRemove))
         }
         .padding(PaeoniaSpacing.space8)

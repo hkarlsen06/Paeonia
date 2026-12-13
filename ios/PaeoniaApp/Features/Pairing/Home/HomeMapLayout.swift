@@ -91,7 +91,6 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         // and Home came back from a sheet's keyboard with that inset gone and its last cards
         // under the tab bar.
         .ignoresSafeArea(isNoteOpen ? .keyboard : [])
-        .sensoryFeedback(.impact(flexibility: .soft, intensity: 0.7), trigger: flights.sentCount)
         .onPreferenceChange(HomeNoteIsOpenKey.self) { isNoteOpen = $0 }
         .onChange(of: hearts?.incomingBurst) { _, burst in
             // Hearts fly between the avatars wherever they can be sent. Otherwise only the
@@ -157,7 +156,7 @@ struct HomeMapLayout<Header: View, Sheet: View, Footer: View>: View {
         // Like a navigation bar: no glass at rest over the map, glass as soon as Home scrolls.
         .scrollEdgeEffectHidden(isAtTop, for: .top)
         .safeAreaBar(edge: .top) {
-            topBar(couple)
+            topBar(couple, topInset: screen.topInset)
         }
         .homeMapCreditLine(isMapShown: creditsMap(couple), explorer: explorer)
     }

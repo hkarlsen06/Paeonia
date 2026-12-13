@@ -144,6 +144,7 @@ struct PresenceAvailability: ViewModifier {
     let isAway: Bool
     let unreadChats: Int
     let showsActions: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PartnerStatusModel.self) private var status: PartnerStatusModel?
 
     func body(content: Content) -> some View {
@@ -162,7 +163,7 @@ struct PresenceAvailability: ViewModifier {
                     if unreadChats > 0, !showsActions {
                         PresenceUnreadBadge(count: unreadChats)
                             .offset(x: PaeoniaSpacing.space4, y: -PaeoniaSpacing.space4)
-                            .transition(.paeoniaPop)
+                            .transition(reduceMotion ? .opacity : .paeoniaPop)
                     }
                 }
         }

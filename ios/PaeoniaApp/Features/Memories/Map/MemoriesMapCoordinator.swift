@@ -72,6 +72,7 @@ final class MemoriesMapCoordinator: NSObject, MKMapViewDelegate, UIGestureRecogn
             return
         } else if wasEmpty || appliedFitRequest != parent.fitRequest {
             appliedFitRequest = parent.fitRequest
+            pendingCameraRect = nil
             fitAll(animated: true)
         }
         syncSelection(on: mapView)
@@ -124,6 +125,7 @@ final class MemoriesMapCoordinator: NSObject, MKMapViewDelegate, UIGestureRecogn
             if current is MKAnnotationView { return }
             view = current.superview
         }
+        pendingCameraRect = nil
         revealedID = nil
         parent?.selectedID = nil
         markSelection(on: mapView)
@@ -212,7 +214,7 @@ final class MemoriesMapCoordinator: NSObject, MKMapViewDelegate, UIGestureRecogn
             width: mapView.bounds.width * scale,
             height: mapView.bounds.height * scale
         )
-        mapView.setRegion(MKCoordinateRegion(visible), animated: animated)
+        mapView.setRegion(MKCoordinateRegion(visible), animated: animated && !UIAccessibility.isReduceMotionEnabled)
     }
 
     private func pinView(for annotation: MemoryMapAnnotation, on mapView: MKMapView) -> MKAnnotationView {

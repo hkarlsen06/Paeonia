@@ -60,7 +60,7 @@ struct WidgetDrawingHistoryView: View {
                 .toolbarColorScheme(.dark, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(role: .close) { dismiss() }
+                        PaeoniaToolbarClose { dismiss() }
                     }
                 }
         }
@@ -94,21 +94,18 @@ struct WidgetDrawingHistoryView: View {
         ZStack {
             switch viewModel.phase {
             case .loading:
-                ProgressView()
-                    .controlSize(.large)
-                    .tint(.paeoniaAccentPrimary)
+                PaeoniaLoadingState { DrawingHistoryPlaceholder() }
             case let .failed(failure):
-                failedState(failure)
+                PaeoniaScreenScroll { failedState(failure) }
             case .loaded:
                 if viewModel.isEmpty {
-                    emptyState
+                    PaeoniaScreenScroll { emptyState }
                 } else {
                     timeline
                 }
             }
         }
-        // The spinner dissolves into the timeline (or empty/error state) instead of
-        // being swapped in one frame. A fade only, so Reduce Motion needs no branch.
+        // The placeholder and the timeline crossfade without moving the rows.
         .animation(PaeoniaMotion.stateChange, value: viewModel.phase)
     }
 
@@ -153,6 +150,7 @@ struct WidgetDrawingHistoryView: View {
         }
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.vertical, PaeoniaSpacing.space20)
+        .paeoniaReadableWidth()
     }
 
     private func share(_ item: WidgetDrawingHistoryItem) {
@@ -223,9 +221,7 @@ private struct WidgetDrawingHistoryRow: View {
     let loader: any WidgetRevisionThumbnailLoading
     let onShare: () -> Void
 
-    /// Roughly half the screen, leaving the opposite side open so the author is
-    /// obvious at a glance.
-    private static let widthFraction: CGFloat = 0.6
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: item.isMine ? .trailing : .leading, spacing: PaeoniaSpacing.space8) {
@@ -238,20 +234,25 @@ private struct WidgetDrawingHistoryRow: View {
                 loader: loader,
                 onShare: onShare
             )
-            .containerRelativeFrame(.horizontal) { width, _ in width * Self.widthFraction }
+            .drawingPreviewWidth()
 
             MediaAlternativeReadout(text: item.accessibilityText, isVoice: false,
                                     sourceVersion: item.descriptionVersion, isDrawing: true,
                                     editingTarget: item.isMine ? .widgetDrawing(revisionID: item.id) : nil)
 
-            HStack(spacing: PaeoniaSpacing.space8) {
+            let layout = typeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: item.isMine ? .trailing : .leading, spacing: PaeoniaSpacing.space4))
+                : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
+            layout {
                 Text(item.createdAt, format: Date.FormatStyle(date: .abbreviated, time: .shortened))
                     .font(PaeoniaTypography.caption)
+                    .monospacedDigit()
                     .foregroundStyle(.paeoniaTextSecondary)
                 // The partner's drawings take the user's reaction. Their own show what the partner chose.
                 ReactionControl(target: .widgetDrawing(item.id), canReact: !item.isMine)
             }
         }
+        .multilineTextAlignment(item.isMine ? .trailing : .leading)
         .frame(maxWidth: .infinity, alignment: item.isMine ? .trailing : .leading)
     }
 }
@@ -288,7 +289,7 @@ private struct WidgetDrawingHistoryThumbnail: View {
             .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
-                    .stroke(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
+                    .strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
             }
             // Offer the share button only once the drawing is on screen, so the
             // person can see what they're sharing and we don't export a blank box.
@@ -326,20 +327,10 @@ private struct WidgetDrawingHistoryThumbnail: View {
                 .scaledToFit()
                 .accessibilityLabel(Text(item.accessibilityText ?? String(localized: .drawingGeometryMissing)))
         case .failed:
-            // The whole square is the retry target, so a failed drawing can be
-            // tried again without scrolling it off screen and back.
-            Button {
+            DrawingPreviewRetry {
                 loadState = .loading
                 attempt += 1
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.title3.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(.widgetHistoryThumbnailFailed))
         }
     }
 
@@ -374,5 +365,66 @@ private struct WidgetDrawingShareButton: View {
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle())
         .accessibilityLabel(Text(.commonShare))
+    }
+}
+
+private extension View {
+    /// Keep room on the opposite side for the alternating conversation, even on a wide canvas.
+    func drawingPreviewWidth() -> some View {
+        containerRelativeFrame(.horizontal) { width, _ in min(width, PaeoniaSpacing.readableContentWidth) * 0.6 }
+    }
+}
+
+private struct DrawingHistoryPlaceholder: View {
+    var body: some View {
+        VStack(spacing: PaeoniaSpacing.space24) {
+            ForEach([true, false], id: \.self) { isMine in
+                VStack(alignment: isMine ? .trailing : .leading, spacing: PaeoniaSpacing.space8) {
+                    PaeoniaSkeletonLine(width: 72)
+                    RoundedRectangle(cornerRadius: PaeoniaRadius.radius20, style: .continuous)
+                        .fill(.paeoniaBackgroundPrimary)
+                        .aspectRatio(1, contentMode: .fit)
+                        .drawingPreviewWidth()
+                    PaeoniaSkeletonLine(width: 132)
+                }
+                .frame(maxWidth: .infinity, alignment: isMine ? .trailing : .leading)
+            }
+        }
+        .contentMargins(for: .container, edges: .horizontal)
+        .padding(.vertical, PaeoniaSpacing.space20)
+        .paeoniaReadableWidth()
+        .frame(maxHeight: .infinity, alignment: .top)
+        .clipped()
+    }
+}
+
+/// The whole canvas retries. The label can fall back to the glyph in a small preview at large text sizes.
+struct DrawingPreviewRetry: View {
+    let retry: () -> Void
+
+    var body: some View {
+        Button(action: retry) {
+            ViewThatFits {
+                VStack(spacing: PaeoniaSpacing.space8) {
+                    glyph
+                    Text(.widgetHistoryRetry)
+                        .font(PaeoniaTypography.bodyEmphasis)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(PaeoniaSpacing.space12)
+                glyph
+            }
+            .foregroundStyle(.paeoniaAccentPrimary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.paeoniaPressableCard)
+        .accessibilityLabel(Text(.widgetHistoryThumbnailFailed))
+    }
+
+    private var glyph: some View {
+        Image(systemName: "arrow.clockwise")
+            .font(.title3.weight(.semibold))
+            .accessibilityHidden(true)
     }
 }

@@ -6,10 +6,12 @@ struct ProblemReportHistory: View {
     let loadFailure: PaeoniaFailure?
     /// Reports whose reply was new on this visit. They keep the attention tile until the screen closes.
     let newReplyIDs: Set<UUID>
+    let isLoading: Bool
+    let onRetry: () -> Void
 
     var body: some View {
         if let reports, !reports.isEmpty {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+            LazyVStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
                 Text(.problemReportHistoryHeader)
                     .font(PaeoniaTypography.bodyEmphasis)
                     .foregroundStyle(.paeoniaTextPrimary)
@@ -20,9 +22,21 @@ struct ProblemReportHistory: View {
                 }
             }
         } else if reports == nil, let loadFailure {
-            Text(loadFailure == .offline ? .commonLoadOfflineMessage : .problemReportHistoryLoadFailed)
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextSecondary)
+            VStack(spacing: PaeoniaSpacing.space8) {
+                Text(loadFailure == .offline ? .commonLoadOfflineMessage : .problemReportHistoryLoadFailed)
+                    .font(PaeoniaTypography.body)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                Button(action: onRetry) { Text(.commonTryAgain) }
+                    .buttonStyle(PaeoniaQuietButtonStyle(isLoading: isLoading))
+                    .disabled(isLoading)
+            }
+            .frame(maxWidth: .infinity)
+        } else if reports == nil, isLoading {
+            PaeoniaLoadingState {
+                ProgressView().tint(.paeoniaAccentPrimary)
+            }
+            .frame(maxWidth: .infinity)
         }
     }
 }
@@ -34,20 +48,16 @@ private struct ProblemReportCard: View {
     var body: some View {
         PaeoniaCard(surface: isReplyNew ? .attention : .raised) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-                HStack(alignment: .firstTextBaseline) {
+                RequestStatusLine(date: report.createdAt) {
                     Text(report.status.title)
                         .font(PaeoniaTypography.caption.weight(.semibold))
                         .foregroundStyle(report.status.isOpen ? .paeoniaTextSecondary : .paeoniaSuccess)
-                    Spacer(minLength: PaeoniaSpacing.space8)
-                    Text(report.createdAt, format: .dateTime.day().month().year())
-                        .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextTertiary)
                 }
 
                 Text(report.message)
                     .font(PaeoniaTypography.body)
                     .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(6)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if let reply = report.reply {
                     VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {

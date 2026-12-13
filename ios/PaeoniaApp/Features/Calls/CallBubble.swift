@@ -85,15 +85,30 @@ struct CallBubble: View {
         .accessibilityLabel(Text(.callsBubbleAccessibilityLabel(participants.partnerName)))
     }
 
+    @ViewBuilder
+    private var voiceStatus: some View {
+        let status = CallStatusLine(
+            phase: session.phase, direction: session.direction, isVideo: session.isVideo,
+            font: PaeoniaTypography.bodyEmphasis, color: .paeoniaTextPrimary
+        )
+        if case .active = session.phase {
+            status
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .lineLimit(1)
+                .accessibilityShowsLargeContentViewer { status }
+        } else {
+            status
+                .lineLimit(2)
+                .frame(maxWidth: 132, alignment: .leading)
+                .accessibilityShowsLargeContentViewer { status }
+        }
+    }
+
     private var voice: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
             HStack(spacing: PaeoniaSpacing.space8) {
                 partnerPhoto
-                CallStatusLine(
-                    phase: session.phase, direction: session.direction, isVideo: session.isVideo,
-                    font: PaeoniaTypography.bodyEmphasis)
-                    .lineLimit(2)
-                    .frame(maxWidth: 132, alignment: .leading)
+                voiceStatus
             }
             // "Call with Robin, 4:07", or "Reconnecting…", as the status line reads it now.
             .accessibilityElement(children: .combine)
@@ -114,7 +129,9 @@ struct CallBubble: View {
             }
         }
         .padding(PaeoniaSpacing.space8)
-        .glassEffect(.regular.interactive(), in: Capsule())
+        .paeoniaGlassEffect(
+            .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)).interactive(), in: Capsule()
+        )
         .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 16, y: 6)
     }
 

@@ -14,7 +14,7 @@ struct StoryChainScreen: View {
         ZStack {
             phaseContent
                 .id(phaseIdentity)
-                .transition(phaseTransition)
+                .transition(.paeoniaPhase(reduceMotion: reduceMotion))
         }
         .animation(reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.meaningfulMoment, value: phaseIdentity)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -49,13 +49,6 @@ struct StoryChainScreen: View {
         GameToolbarActions(kind: .storyChain) {
             GameMenu(history: .storyChain)
         }
-    }
-
-    /// Cross-fade and a 12 point rise. Reduce Motion keeps only the cross-fade.
-    private var phaseTransition: AnyTransition {
-        reduceMotion
-            ? .opacity
-            : .asymmetric(insertion: .opacity.combined(with: .offset(y: 12)), removal: .opacity)
     }
 
     // MARK: Phases

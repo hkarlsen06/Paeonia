@@ -27,14 +27,19 @@ struct WelcomeWidgetDoodle: View {
 
     @Environment(\.launchContentRevealed) private var revealed
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// When the pen lands. Nil until the screen is revealed.
-    @State private var writingStart: Date?
-    @State private var isWritten = false
+    /// The welcome screen keeps the pen's place through a change of window or text size.
+    struct Writing {
+        var start: Date?
+        var isWritten = false
+    }
+
+    @Binding private var writing: Writing
     /// The person has touched the canvas, so the note is gone.
     @State private var isDoodling = false
 
-    init(doodle: Binding<WelcomeCarriedDoodle?>) {
+    init(doodle: Binding<WelcomeCarriedDoodle?>, writing: Binding<Writing>) {
         _doodle = doodle
+        _writing = writing
         _isDoodling = State(initialValue: doodle.wrappedValue != nil)
     }
 
@@ -55,7 +60,7 @@ struct WelcomeWidgetDoodle: View {
                 }
                 .clipShape(DrawingCanvasShape())
                 .frame(width: side, height: side)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
 
             footer
@@ -74,19 +79,27 @@ struct WelcomeWidgetDoodle: View {
         .onChange(of: doodle) { _, latest in
             isDoodling = latest != nil
         }
-        .task(id: revealed) {
-            guard revealed, writingStart == nil, !reduceMotion else {
+        .task(id: revealed && !reduceMotion) {
+            guard !reduceMotion else {
+                writing.isWritten = true
                 return
             }
-            writingStart = .now.addingTimeInterval(Self.writingDelay)
-            try? await Task.sleep(for: .seconds(Self.writingDelay + ink.duration))
-            isWritten = true
+            guard revealed, !writing.isWritten else { return }
+            let start = writing.start ?? Date.now.addingTimeInterval(Self.writingDelay)
+            writing.start = start
+            let remaining = start.timeIntervalSinceNow + ink.duration
+            if remaining > 0 {
+                try? await Task.sleep(for: .seconds(remaining))
+            }
+            guard !Task.isCancelled else { return }
+            writing.isWritten = true
         }
     }
 
     /// Redrawn every frame only while the pen is moving.
     private var note: some View {
-        TimelineView(.animation(paused: writingStart == nil || isWritten || isDoodling || reduceMotion)) { timeline in
+        let paused = writing.start == nil || writing.isWritten || isDoodling || reduceMotion
+        return TimelineView(.animation(paused: paused)) { timeline in
             Canvas { context, size in
                 draw(in: &context, side: size.width, elapsed: elapsed(at: timeline.date))
             }
@@ -95,10 +108,10 @@ struct WelcomeWidgetDoodle: View {
     }
 
     private func elapsed(at date: Date) -> TimeInterval {
-        if isWritten || reduceMotion {
+        if writing.isWritten || reduceMotion {
             return .infinity
         }
-        guard let writingStart else {
+        guard let writingStart = writing.start else {
             return 0
         }
         return max(0, date.timeIntervalSince(writingStart))
@@ -157,6 +170,7 @@ struct WelcomeWidgetDoodle: View {
 
             Text(Date.now.formatted(date: .omitted, time: .shortened))
                 .font(.caption2.weight(.medium))
+                .monospacedDigit()
                 .foregroundStyle(.paeoniaTextSecondary)
         }
         .lineLimit(1)
@@ -167,7 +181,8 @@ struct WelcomeWidgetDoodle: View {
 
 #if DEBUG
 #Preview {
-    WelcomeWidgetDoodle(doodle: .constant(nil))
+    @Previewable @State var writing = WelcomeWidgetDoodle.Writing()
+    WelcomeWidgetDoodle(doodle: .constant(nil), writing: $writing)
         .padding()
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(PaeoniaGlowBackground())

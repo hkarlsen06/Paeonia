@@ -41,10 +41,15 @@ struct GamePresenceLabel: View {
     let player: GamePlayer
     let text: LocalizedStringResource
     let isHere: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            GameAvatar(player: player, isMe: false, size: 24)
+        let stacked = dynamicTypeSize.isAccessibilitySize
+        let layout = stacked
+            ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space4))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
+        layout {
+            GameAvatar(player: player, isMe: false, size: stacked ? 32 : 24)
                 .accessibilityHidden(true)
             Text(text)
                 .font(PaeoniaTypography.caption.weight(.semibold))

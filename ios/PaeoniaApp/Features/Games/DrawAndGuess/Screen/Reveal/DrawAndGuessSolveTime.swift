@@ -26,8 +26,7 @@ struct DrawAndGuessSolveTime: View {
     var body: some View {
         Label {
             Text(DrawAndGuessHistoryFormat.duration(ms: shownMs))
-                .monospacedDigit()
-                .contentTransition(.numericText(value: Double(shownMs)))
+                .paeoniaRollingNumber(Double(shownMs))
         } icon: {
             Image(systemName: "stopwatch.fill")
                 .foregroundStyle(earnedSpeedBonus ? Color.paeoniaCelebration : .paeoniaTextSecondary)
@@ -42,7 +41,7 @@ struct DrawAndGuessSolveTime: View {
             DrawAndGuessHistoryFormat.duration(ms: ms, width: .wide)
         )))
         .accessibilityIdentifier("draw.reveal.time")
-        .task { await countUp() }
+        .task(id: animates ? ms : nil) { await countUp() }
         // A tap that skips the reveal, or the server's time replacing the phone's, settles it.
         .onChange(of: animates) { _, animates in
             if !animates { shownMs = ms }

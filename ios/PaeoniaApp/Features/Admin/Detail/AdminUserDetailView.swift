@@ -82,28 +82,16 @@ struct AdminUserDetailView: View {
         }
     }
 
-    @ViewBuilder
     private var overlay: some View {
-        if !viewModel.hasLoaded, let failure = viewModel.loadFailure {
-            PaeoniaLoadFailureView(failure: failure, offlineMessage: .commonLoadOfflineMessage) {
-                Button {
-                    Task { await viewModel.load() }
-                } label: {
-                    Text(.commonTryAgain)
-                }
-                .buttonStyle(PaeoniaSecondaryButtonStyle())
-            }
-            .padding(.vertical, PaeoniaSpacing.space20)
-            .contentMargins(for: .container, edges: .horizontal)
-        } else if !viewModel.hasLoaded {
-            ProgressView()
-        } else if viewModel.user == nil {
-            PaeoniaEmptyStateView(
-                title: .adminUsersEmptyTitle,
-                message: .adminErrorUserNotFound,
-                systemImage: "person.slash"
-            )
-        }
+        AdminListOverlay(
+            hasLoaded: viewModel.hasLoaded,
+            failure: viewModel.loadFailure,
+            isEmpty: viewModel.user == nil,
+            title: .adminUsersEmptyTitle,
+            message: .adminErrorUserNotFound,
+            systemImage: "person.slash",
+            retry: viewModel.load
+        )
     }
 }
 
@@ -166,8 +154,7 @@ extension AdminUserDetailView {
             labeled(.adminDetailUserID) {
                 Text(user.userID.uuidString.lowercased())
                     .font(.caption.monospaced())
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                    .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
         } header: {
@@ -281,6 +268,7 @@ extension AdminUserDetailView {
             }
             if !viewModel.hasLoadedHistory, viewModel.historyFailure == nil {
                 ProgressView()
+                    .accessibilityLabel(Text(.commonLoading))
             } else if viewModel.history.isEmpty, viewModel.historyFailure == nil {
                 Text(.adminDetailHistoryEmpty)
                     .foregroundStyle(.paeoniaTextSecondary)

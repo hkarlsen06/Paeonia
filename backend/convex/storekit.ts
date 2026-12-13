@@ -595,6 +595,9 @@ export const apple_server_notifications = httpAction(async (ctx, request) => {
     }
 
     const verification = await ctx.runAction(internal.storekitNode.verify_notification, { signedPayload });
+    if (verification && "unavailable" in verification) {
+      return jsonResponse(503, { ok: false, error: "Apple certificate service unavailable" });
+    }
     if (!verification) {
       return jsonResponse(400, { ok: false, error: "Invalid Apple notification" });
     }

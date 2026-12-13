@@ -4,10 +4,16 @@ import SwiftUI
 /// It does nothing outside `PaeoniaPetalShowerHost`.
 struct PetalShowerAction {
     fileprivate var fire: (_ seed: String, _ hearts: Bool, _ delay: TimeInterval) -> Void = { _, _, _ in }
+    fileprivate var stop: (String) -> Void = { _ in }
 
     /// The same seed gives the same shower. `delay` lets a screen finish appearing first.
     func callAsFunction(seed: String, hearts: Bool = false, after delay: TimeInterval = 0) {
         fire(seed, hearts, delay)
+    }
+
+    /// The departing screen can cancel its own shower, even while it is waiting to start.
+    func cancel(seed: String) {
+        stop(seed)
     }
 }
 
@@ -25,13 +31,25 @@ struct PaeoniaPetalShowerHost: ViewModifier {
         let hearts: Bool
     }
 
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var activeSeed: String?
     @State private var run: Run?
     @State private var task: Task<Void, Never>?
 
     func body(content: Content) -> some View {
         content
-            .environment(\.petalShower, PetalShowerAction(fire: fire))
+            .environment(\.petalShower, PetalShowerAction(fire: fire, stop: { seed in
+                if activeSeed == seed { stop() }
+            }))
             .overlay {
+                if activeSeed != nil {
+                    PaeoniaWindowTouches(changed: { down in
+                        if down { stop() }
+                    })
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
                 if let run {
                     PaeoniaPetalShower(start: run.start, seed: run.seed, hearts: run.hearts)
                         .ignoresSafeArea()
@@ -39,18 +57,40 @@ struct PaeoniaPetalShowerHost: ViewModifier {
                         .accessibilityHidden(true)
                 }
             }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { stop() }
+            }
+            .onChange(of: reduceMotion) { stop() }
+            .onDisappear { stop() }
+    }
+
+    private func stop() {
+        task?.cancel()
+        task = nil
+        run = nil
+        activeSeed = nil
     }
 
     private func fire(seed: String, hearts: Bool, delay: TimeInterval) {
-        task?.cancel()
-        run = Run(start: .now.addingTimeInterval(delay), seed: seed, hearts: hearts)
+        stop()
+        guard scenePhase == .active else { return }
+        activeSeed = seed
         task = Task {
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled else { return }
-            PaeoniaHaptics.petalShowerFired()
-            try? await Task.sleep(for: .seconds(PaeoniaPetalShower.duration))
+            let start = Date.now
+            if !reduceMotion {
+                run = Run(start: start, seed: seed, hearts: hearts)
+            }
+            await PaeoniaHaptics.petalShowerFired(reduceMotion: reduceMotion)
+            if !reduceMotion {
+                let remaining = PaeoniaPetalShower.duration + start.timeIntervalSinceNow
+                try? await Task.sleep(for: .seconds(max(0, remaining)))
+            }
             guard !Task.isCancelled else { return }
             run = nil
+            task = nil
+            activeSeed = nil
         }
     }
 }

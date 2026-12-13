@@ -59,8 +59,7 @@ extension ThreadChatListController: UIGestureRecognizerDelegate {
               let cell = tableView.cellForRow(at: indexPath),
               let window = tableView.window
         else { return }
-        impactGenerator.impactOccurred()
-        impactGenerator.prepare()
+        PaeoniaHaptics.menuOpened()
         let snapshot = cell.contentView.snapshotView(afterScreenUpdates: false) ?? UIView()
         // The row is drawn upside down inside the upside-down table.
         snapshot.transform = CGAffineTransform(rotationAngle: .pi)

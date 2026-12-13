@@ -13,7 +13,13 @@ extension LudoStage {
             clearOutcome()
             return nil
         }
-        guard outcomeWinner != winner else { return nil }
+        guard outcomeWinner != winner else {
+            if reduceMotion, outcomeSchedule != nil {
+                outcomeSchedule = nil
+                showOutcome(winner: winner, immediately: true)
+            }
+            return nil
+        }
         outcomeWinner = winner
         if reduceMotion {
             showOutcome(winner: winner, immediately: true)
@@ -66,7 +72,7 @@ extension LudoStage {
     func updateGlows(deltaTime: Double) {
         guard homeGlows.count == 2 else { return }
         let rate = Float(1 - exp(-deltaTime * 3 / LudoSceneStyle.outcomeGlowDuration))
-        let breathing = Float(0.78 + 0.22 * sin(clock * 2.4))
+        let breathing = reduceMotion ? 1 : Float(0.78 + 0.22 * sin(clock * 2.4))
         for slot in 0..<2 {
             glowLevels[slot] += (glowTargets[slot] - glowLevels[slot]) * rate
             let value = max(glowLevels[slot] * breathing, glowPulses[slot])

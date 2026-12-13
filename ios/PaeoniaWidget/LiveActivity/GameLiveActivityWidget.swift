@@ -35,7 +35,7 @@ struct GameLiveActivityWidget: Widget {
                     .padding(.trailing, islandSideInset)
             }
             DynamicIslandExpandedRegion(.bottom) {
-                GameLiveActivityText(content: content)
+                GameLiveActivityText(content: content, inExpandedIsland: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, islandSideInset)
                     .padding(.bottom, islandBottomInset)

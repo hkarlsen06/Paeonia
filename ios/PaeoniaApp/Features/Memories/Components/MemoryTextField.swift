@@ -25,12 +25,12 @@ struct MemoryTextField<Field: Hashable>: View {
                 .foregroundStyle(.paeoniaTextPrimary)
                 .focused(isFocused, equals: field)
                 .paeoniaTextFieldChrome(isFocused: isActive) { isFocused.wrappedValue = field }
-                .animation(PaeoniaMotion.stateChange, value: isActive)
             if let characterLimit {
                 let left = characterLimit - text.unicodeScalars.count
                 if left <= characterLimit / 10 {
                     Text(.commonCharactersLeft(max(left, 0)))
                         .font(PaeoniaTypography.caption)
+                        .monospacedDigit()
                         .foregroundStyle(.paeoniaTextSecondary)
                 }
             }

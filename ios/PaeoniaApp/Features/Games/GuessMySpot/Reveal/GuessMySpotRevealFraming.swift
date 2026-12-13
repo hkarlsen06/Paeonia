@@ -13,6 +13,8 @@ struct GuessMySpotRevealFraming {
     let drawnHeight: CGFloat
     /// The safe area over the map, under the top bar, which MapKit's own view reaches up into.
     let topInset: CGFloat
+    /// The distance can sit below the camera buttons when larger text needs its own row.
+    let distanceHeight: CGFloat
     let controlsHeight: CGFloat
     /// A wide screen frames the map to the right of the card's column.
     let isWide: Bool
@@ -31,8 +33,10 @@ struct GuessMySpotRevealFraming {
         keepsControlsRoom: Bool = true,
         maxScale: Double = .infinity
     ) -> MapCameraPosition {
+        let visibleHeight = mapSize.height - (isWide || !keepsControlsRoom ? 0 : controlsHeight)
+        let topRoom = min(GuessMySpotRevealView.topRoom, visibleHeight - GuessMySpotPin.height - PaeoniaSpacing.space24)
         let insets = EdgeInsets(
-            top: GuessMySpotRevealView.topRoom + GuessMySpotPin.headSize,
+            top: max(topRoom, distanceHeight) + GuessMySpotPin.headSize,
             leading: isWide ? GuessMySpotRevealView.cardColumn : 0,
             bottom: isWide || !keepsControlsRoom ? PaeoniaSpacing.space8 : controlsHeight + PaeoniaSpacing.space8,
             trailing: 0
@@ -71,7 +75,7 @@ struct GuessMySpotRevealFraming {
         guard let guess, let spot else { return nil }
         let both = GuessMySpotCamera.framing(guess, spot, padding: 0.2)
         let insets = EdgeInsets(
-            top: GuessMySpotRevealView.buttonsRoom + GuessMySpotPin.height,
+            top: max(GuessMySpotRevealView.buttonsRoom, distanceHeight) + GuessMySpotPin.height,
             leading: isWide ? GuessMySpotRevealView.cardColumn : PaeoniaSpacing.space16,
             bottom: isWide ? PaeoniaSpacing.space8 : controlsHeight + PaeoniaSpacing.space8,
             trailing: PaeoniaSpacing.space16

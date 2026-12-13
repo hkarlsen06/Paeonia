@@ -7,14 +7,15 @@ struct PiccanteSniffResultCard: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        let diameter = min(iconSide, 72)
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space12))
             : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space16))
         layout {
             Image(systemName: sniff.hasChili ? "flame.fill" : "checkmark")
-                .font(.system(size: iconSide * 0.46, weight: .bold))
-                .foregroundStyle(.paeoniaTextPrimary)
-                .frame(width: iconSide, height: iconSide)
+                .font(.system(size: diameter * 0.46, weight: .bold))
+                .foregroundStyle(sniff.hasChili ? Color.paeoniaTextInverse : .paeoniaTextPrimary)
+                .frame(width: diameter, height: diameter)
                 .background(sniff.hasChili ? Color.paeoniaWarning : .paeoniaSurfaceSecondary, in: Circle())
                 .overlay { Circle().strokeBorder(Color.paeoniaTextPrimary, lineWidth: 2) }
                 .shadow(color: sniff.hasChili ? Color.paeoniaWarning.paeoniaShade(.dense) : .clear, radius: 12)

@@ -57,7 +57,7 @@ struct StreakMilestoneStem: View {
     private func column(_ node: StreakStem.Node) -> some View {
         if node.state == .bloomed {
             Button { celebrate(node) } label: { columnContent(node) }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableIcon)
                 .accessibilityLabel(accessibilityLabel(node))
         } else {
             columnContent(node)

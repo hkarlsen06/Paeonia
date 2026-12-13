@@ -44,6 +44,8 @@ struct DaysTogetherLockScreenView: View {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(model.days.formatted())
                     .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .minimumScaleFactor(0.75)
                 Text(.widgetLockScreenDaysTogetherUnit(count: model.days))
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
             }
@@ -70,6 +72,7 @@ struct DaysTogetherLockScreenView: View {
                 VStack(spacing: 0) {
                     Text(model.days.formatted())
                         .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .monospacedDigit()
                         .minimumScaleFactor(0.5)
                         .lineLimit(1)
                     Text(.widgetLockScreenDaysTogetherUnit(count: model.days))

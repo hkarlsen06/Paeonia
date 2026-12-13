@@ -26,8 +26,6 @@ struct WidgetDrawingView: View {
     /// False holds the canvas and the tools a little low and out of sight. Turning it
     /// true rises the canvas in, and the tools a moment later.
     private let isRisenIn: Bool
-    @State private var isCanvasRisen: Bool
-    @State private var areToolsRisen: Bool
     @State var isHistoryPresented = false
     @State private var isCompositionPresented = false
     @State private var isDescriptionPresented = false
@@ -80,8 +78,6 @@ struct WidgetDrawingView: View {
         self.onSentDrawing = onSentDrawing
         self.onCanvasFrameChange = onCanvasFrameChange
         self.isRisenIn = isRisenIn
-        _isCanvasRisen = State(initialValue: isRisenIn)
-        _areToolsRisen = State(initialValue: isRisenIn)
         partnerName = WidgetSyncIdentityStore.shared.load().partnerDisplayName?.trimmedNonEmpty
             ?? String(localized: .pairingCelebrationPartnerName)
     }
@@ -197,16 +193,6 @@ struct WidgetDrawingView: View {
                 break
             }
         }
-        .onChange(of: isRisenIn) { _, isRisenIn in
-            let rise = PaeoniaMotion.easeOut(duration: 0.7)
-            withAnimation(rise) {
-                isCanvasRisen = isRisenIn
-            }
-            // The tools follow the canvas.
-            withAnimation(rise.delay(0.1)) {
-                areToolsRisen = isRisenIn
-            }
-        }
         .onChange(of: viewModel.partnerSentWhileEditing) { _, didSend in
             if didSend {
                 PaeoniaHaptics.partnerDrawingReceived()
@@ -271,7 +257,7 @@ struct WidgetDrawingView: View {
             .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius28, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: PaeoniaRadius.radius28, style: .continuous)
-                    .stroke(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
+                    .strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onCanvasFrameChange?($0) }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -288,7 +274,7 @@ struct WidgetDrawingView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityIdentifier("widgetDrawing.canvas")
-        .risingIn(isCanvasRisen)
+        .risingIn(isRisenIn, order: 0)
     }
 
 }
@@ -315,7 +301,7 @@ private extension WidgetDrawingView {
                 if !dynamicTypeSize.isAccessibilitySize { compositionButton }
                 controlsBelowTools
             }
-            .risingIn(areToolsRisen)
+            .risingIn(isRisenIn, order: 1)
         }
     }
 
@@ -339,7 +325,7 @@ private extension WidgetDrawingView {
             compositionButton
             controlsBelowTools
         }
-        .risingIn(areToolsRisen)
+        .risingIn(isRisenIn, order: 1)
     }
 
     var toolControls: some View {
@@ -376,94 +362,21 @@ private extension WidgetDrawingView {
                 .buttonStyle(PaeoniaQuietButtonStyle())
                 .accessibilityIdentifier("widgetDrawing.draft.retry")
         }
-        bottomActions
+        WidgetDrawingActions(viewModel: viewModel, sendButtonFrame: $sendButtonFrame) {
+            Task {
+                guard await viewModel.save() else { return }
+                // Finish the wave on this canvas before handing off to the next screen.
+                if sendWaveIsPlaying {
+                    sentDrawingWaitsForWave = true
+                } else {
+                    onSentDrawing?()
+                }
+            }
+        }
     }
 
     var compositionButton: some View {
         DrawingCompositionButton { isCompositionPresented = true }
-    }
-
-    // MARK: - Actions
-
-    var bottomActions: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space8))
-            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
-        return layout {
-            Button {
-                // No confirmation: undo takes a clear back.
-                viewModel.clearCanvas()
-                PaeoniaHaptics.destructiveActionConfirmed()
-            } label: {
-                Text(.widgetDrawingClearButton)
-            }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
-            .disabled(!viewModel.canClear)
-
-            Button {
-                Task {
-                    // A wave starts while the send is under way, so by the time it is done
-                    // either the wave plays or none will.
-                    if await viewModel.save() {
-                        if sendWaveIsPlaying {
-                            sentDrawingWaitsForWave = true
-                        } else {
-                            onSentDrawing?()
-                        }
-                    }
-                }
-            } label: {
-                sendButtonLabel
-            }
-            .buttonStyle(PaeoniaPrimaryButtonStyle())
-            .disabled(!viewModel.canSave)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { sendButtonFrame = $0 }
-            .accessibilityIdentifier("widgetDrawing.send")
-            // The label crossfades between states instead of swapping in one frame. The wave's
-            // picture is taken as the send starts, so Sent must be on screen at once.
-            .animation(sendButtonTakenOverByWave ? nil : PaeoniaMotion.stateChange, value: sendButtonLook)
-        }
-    }
-
-    var sendButtonLook: SendButtonLook {
-        let label: SendButtonLabel
-        // Unsent changes always offer Send, even while an older send is still
-        // uploading; the newer drawing replaces it.
-        if viewModel.canSave {
-            label = .send
-        } else {
-            switch viewModel.delivery {
-            case .sending: label = screenWave.isAvailable ? .sent : .sending
-            case .sent: label = .sent
-            case .waiting, .idle: label = .send
-            }
-        }
-        return SendButtonLook(label: label, isEnabled: viewModel.canSave)
-    }
-
-    var sendButtonTakenOverByWave: Bool {
-        viewModel.delivery == .sending && sendButtonLook.label == .sent
-    }
-
-    @ViewBuilder
-    var sendButtonLabel: some View {
-        switch sendButtonLook.label {
-        case .send:
-            Text(.widgetDrawingSaveButton)
-        case .sending:
-            HStack(spacing: PaeoniaSpacing.space8) {
-                ProgressView()
-                    .tint(.paeoniaTextInverse)
-                Text(.widgetDrawingSaving)
-            }
-        case .sent:
-            Label {
-                Text(.widgetDrawingSaved)
-            } icon: {
-                Image(systemName: "checkmark")
-                    .accessibilityHidden(true)
-            }
-        }
     }
 
     var canvasView: PencilKitCanvasView {
@@ -498,29 +411,28 @@ private extension WidgetDrawingView {
     }
 }
 
-private enum SendButtonLabel { case send, sending, sent }
-
-private struct SendButtonLook: Equatable {
-    let label: SendButtonLabel
-    let isEnabled: Bool
-}
-
 private extension View {
     /// Fades the view in from a little below when `isRisen` turns true, and back out.
-    func risingIn(_ isRisen: Bool) -> some View {
-        modifier(RisingIn(isRisen: isRisen))
+    func risingIn(_ isRisen: Bool, order: Int) -> some View {
+        modifier(RisingIn(isRisen: isRisen, order: order))
     }
 }
 
 private struct RisingIn: ViewModifier {
     let isRisen: Bool
+    let order: Int
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
+        let entrance = PaeoniaMotion.entrance(order: order, reduceMotion: reduceMotion)
         content
-            .opacity(isRisen ? 1 : 0)
-            .offset(y: isRisen || reduceMotion ? 0 : PaeoniaSpacing.space40)
+            .animation(isRisen ? entrance : PaeoniaMotion.buttonPress) {
+                $0.opacity(isRisen ? 1 : 0)
+                    .offset(y: isRisen || reduceMotion ? 0 : PaeoniaMotion.entranceRise)
+            }
+            .allowsHitTesting(isRisen)
+            .accessibilityHidden(true, isEnabled: !isRisen)
     }
 }
 

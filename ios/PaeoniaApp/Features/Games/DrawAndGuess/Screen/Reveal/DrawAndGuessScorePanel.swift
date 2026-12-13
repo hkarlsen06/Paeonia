@@ -108,8 +108,7 @@ private struct DrawAndGuessSteppedNumber: View {
 
     var body: some View {
         Text(verbatim: "\(shown)")
-            .monospacedDigit()
-            .contentTransition(.numericText(value: Double(shown)))
+            .paeoniaRollingNumber(Double(shown))
             .animation(animates ? PaeoniaMotion.buttonPress : nil, value: shown)
     }
 }
@@ -130,8 +129,7 @@ struct DrawAndGuessCountingNumber: View {
 
     var body: some View {
         Text(verbatim: "\(shown)")
-            .monospacedDigit()
-            .contentTransition(.numericText(value: Double(shown)))
+            .paeoniaRollingNumber(Double(shown))
             .onChange(of: isCounting, initial: true) { _, counting in
                 guard counting else { return }
                 if animates {

@@ -1,10 +1,6 @@
 import SwiftUI
 
-/// While a letter waits, a finger now and then presses `target` and the envelope gives under
-/// it, so the person sees that a tap opens it. It starts after a pause, so someone who taps
-/// at once never sees it, and it stops as soon as the envelope starts to open.
-///
-/// Under Reduce Motion the finger only fades in and out, and the envelope stays still.
+/// A quiet tap shows how to open a waiting letter. Reduce Motion shows the action in words.
 struct MailEnvelopeTapHint: ViewModifier {
     /// False once the envelope is opening.
     let isActive: Bool
@@ -13,14 +9,14 @@ struct MailEnvelopeTapHint: ViewModifier {
 
     @State private var presses = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     private static let firstPressDelay: Duration = .seconds(1.5)
-    private static let pressInterval: Duration = .seconds(3.2)
     nonisolated private static let fingerSize: CGFloat = 40
 
     func body(content: Content) -> some View {
-        let motion: CGFloat = reduceMotion || !isActive ? 0 : 1
-        let isActive = isActive
+        let isActive = isActive && !reduceMotion && scenePhase == .active
+        let motion: CGFloat = isActive ? 1 : 0
         let fingerOrigin = CGPoint(x: target.x - Self.fingerSize * 0.12, y: target.y - Self.fingerSize * 0.08)
         return content
             .keyframeAnimator(initialValue: Press(), trigger: presses) { envelope, press in
@@ -41,10 +37,8 @@ struct MailEnvelopeTapHint: ViewModifier {
             .task(id: isActive) {
                 guard isActive else { return }
                 try? await Task.sleep(for: Self.firstPressDelay)
-                while !Task.isCancelled {
-                    presses += 1
-                    try? await Task.sleep(for: Self.pressInterval)
-                }
+                guard !Task.isCancelled else { return }
+                presses += 1
             }
     }
 

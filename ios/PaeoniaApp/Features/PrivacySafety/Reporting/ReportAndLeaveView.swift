@@ -12,6 +12,8 @@ struct ReportAndLeaveView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @MainActor
+    @FocusState private var isNoteFocused: Bool
+
     init(
         partnerUserID: UUID,
         partnerName: String,
@@ -76,7 +78,7 @@ struct ReportAndLeaveView: View {
         )
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
-        .keyboardDoneToolbar()
+        .keyboardDoneBar(isFocused: isNoteFocused)
         .paeoniaScreenBackground()
         .navigationTitle(Text(.reportAndLeaveTitle))
         .navigationBarTitleDisplayMode(.inline)
@@ -139,7 +141,8 @@ struct ReportAndLeaveView: View {
             PrivacySafetyMultilineField(
                 text: note,
                 label: .reportAndLeaveNoteLabel,
-                placeholder: .reportAndLeaveNotePlaceholder
+                placeholder: .reportAndLeaveNotePlaceholder,
+                isFocused: $isNoteFocused
             )
         }
     }

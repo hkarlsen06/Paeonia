@@ -48,10 +48,21 @@ struct MediaAlternativeReadout: View {
     @ViewBuilder
     private var readout: some View {
         if isCompact {
-            Button(title) { model?.open(currentText: displayedText) }
-                .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
-                .disabled(model?.isReadyToOpen != true)
-                .accessibilityIdentifier("media.alternative.open")
+            Button { model?.open(currentText: displayedText) } label: {
+                ViewThatFits(in: .horizontal) {
+                    Text(title)
+                        .font(PaeoniaTypography.caption.weight(.semibold))
+                        .fixedSize()
+                    Image(systemName: isVoice ? "waveform" : "text.below.photo")
+                        .font(.title3)
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                }
+                .frame(minWidth: PaeoniaSpacing.compactButtonHeight, minHeight: PaeoniaSpacing.compactButtonHeight)
+                .contentShape(.rect)
+            }
+            .accessibilityLabel(Text(title))
+            .disabled(model?.isReadyToOpen != true)
+            .accessibilityIdentifier("media.alternative.open")
         } else {
             Text(title).font(PaeoniaTypography.caption)
             if isLoadingPending {

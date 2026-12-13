@@ -38,13 +38,13 @@ struct MailboxView: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .background(Color.paeoniaBackgroundPrimary)
+        .paeoniaGroupedList()
+        .listSectionSpacing(PaeoniaSpacing.space16)
         .navigationTitle(Text(.mailMailboxTitle))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
-                Button(role: .close) { dismiss() }
+                PaeoniaToolbarClose { dismiss() }
             }
             ToolbarItem(placement: .primaryAction) {
                 Button {
@@ -80,13 +80,20 @@ struct MailboxView: View {
     }
 
     private func row(_ letter: Letter) -> some View {
-        Button {
+        let waiting = tab == .received && letter.state == .delivered
+        return Button {
             onOpen(.reader(letter.id))
         } label: {
-            MailboxRow(letter: letter, isSent: tab == .sent, partnerName: people.partnerName)
+            PaeoniaCard(surface: waiting ? .attention : .raised) {
+                MailboxRow(letter: letter, isSent: tab == .sent, partnerName: people.partnerName)
+            }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.paeoniaPressableCard)
         .accessibilityIdentifier("mail.mailbox.row")
-        .listRowBackground(Color.paeoniaBackgroundSecondary)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(EdgeInsets(top: PaeoniaSpacing.space4, leading: 0, bottom: PaeoniaSpacing.space4, trailing: 0))
         .swipeActions {
             if tab == .sent {
                 Button(role: .destructive) {
@@ -191,14 +198,22 @@ private struct MailboxRow: View {
                 Text(headline)
                     .font(PaeoniaTypography.bodyEmphasis)
                     .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(status)
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(waitsForMe ? .paeoniaAccentPrimary : .paeoniaTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Spacer(minLength: 0)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if !dynamicTypeSize.isAccessibilitySize {
+                Image(systemName: "chevron.right")
+                    .font(PaeoniaTypography.caption.weight(.semibold))
+                    .foregroundStyle(.paeoniaTextTertiary)
+                    .accessibilityHidden(true)
+            }
         }
-        .padding(.vertical, PaeoniaSpacing.space4)
         .accessibilityElement(children: .combine)
     }
 

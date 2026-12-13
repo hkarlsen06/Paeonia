@@ -46,6 +46,8 @@ struct CallStageView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset = CGSize.zero
+    @GestureState private var isDragging = false
+    @GestureState private var isMovingInset = false
     /// Where the person threw the inset, or nil while it sits where it starts.
     @State private var insetCorner: CallPreviewCorner?
     @State private var insetOffset = CGSize.zero
@@ -89,6 +91,13 @@ struct CallStageView: View {
             engine: engine, callID: session.id, surface: .stage,
             framing: session.isPartnerCameraOn && (stage.fills(.partner) || !isTucked)
                 ? layout.partnerFraming(in: frame, turn: turn) : nil))
+        // A pinch, a system gesture or a lost touch can cancel a throw without calling onEnded.
+        .onChange(of: isDragging) { _, moving in
+            if !moving, dragOffset != .zero { withAnimation(throwAnimation) { dragOffset = .zero } }
+        }
+        .onChange(of: isMovingInset) { _, moving in
+            if !moving, insetOffset != .zero { withAnimation(throwAnimation) { insetOffset = .zero } }
+        }
         .onChange(of: pinchStart != nil) { _, isPinching in onPinch(isPinching) }
     }
 
@@ -107,7 +116,7 @@ struct CallStageView: View {
             .zIndex(button.isOnPreview ? 2 : 1)
             .opacity(isHidden ? 0 : 1)
             .allowsHitTesting(!isHidden)
-            .accessibilityHidden(isHidden)
+            .accessibilityHidden(true, isEnabled: isHidden)
             .transition(.opacity)
         }
     }
@@ -129,7 +138,6 @@ struct CallStageView: View {
         // big video takes no tap of its own. The small picture over the big one swaps places with it.
         let pinches = session.lens(of: video) == .back && zoom != nil
         let swapsPictures = isBig && cell.isInset
-        // swiftlint:disable:next accessibility_trait_for_button
         return CallStageTile(
             engine: engine, video: video, session: session, partnerName: partnerName, partnerPhoto: partnerPhoto)
             // The video view takes no touches, so the tile needs a shape of its own.
@@ -158,7 +166,7 @@ struct CallStageView: View {
                 isOutlined: !isBig || cell.isInset, layer: isBig ? 0 : 1, trade: cell.trade))
             .opacity(isHidden ? 0 : 1)
             .allowsHitTesting(!isHidden)
-            .accessibilityHidden(isHidden)
+            .accessibilityHidden(true, isEnabled: isHidden)
             .transition(transition(of: video, at: cell, beside: side))
     }
 
@@ -227,14 +235,17 @@ struct CallStageView: View {
             }
     }
 
+    private var throwAnimation: Animation? { reduceMotion ? nil : PaeoniaMotion.callTileRelease }
+
     /// Moves the inset over its main picture at `main`, on screen, and settles it in the corner of that picture
     /// the throw heads for, as the person sees it. Its own gesture, so the call screen's swipe down and the
     /// main picture's tap to focus never see it.
     private func insetDrag(in main: CGRect) -> some Gesture {
         DragGesture(coordinateSpace: .named(Self.space))
+            .updating($isMovingInset) { _, moving, _ in moving = true }
             .onChanged { insetOffset = $0.translation }
             .onEnded { value in
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.15)) {
+                withAnimation(throwAnimation) {
                     insetCorner = CallStageLayout.corner(nearest: value.predictedEndLocation, in: main, turn: turn)
                     insetOffset = .zero
                 }
@@ -246,6 +257,7 @@ struct CallStageView: View {
     /// `previews` is where they sit together, on screen. Takes the drag from the call screen's swipe down.
     private func drag(_ previews: CGRect?) -> some Gesture {
         DragGesture(coordinateSpace: .named(Self.space))
+            .updating($isDragging) { _, moving, _ in moving = true }
             .onChanged { dragOffset = $0.translation }
             .onEnded { value in
                 var thrown = CallStageLayout.corner(nearest: value.predictedEndLocation, in: frame, turn: turn)
@@ -253,7 +265,7 @@ struct CallStageView: View {
                     tuckEdge(of: $0, translation: value.translation, velocity: value.velocity)
                 }
                 if let edge { thrown.horizontal = edge }
-                withAnimation(reduceMotion ? nil : .spring(duration: 0.35, bounce: 0.15)) {
+                withAnimation(throwAnimation) {
                     corner = thrown
                     if edge != nil { isTucked = true }
                     dragOffset = .zero
@@ -427,195 +439,5 @@ private struct CallPartnerFaceCard: View {
         }
         .background(Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartner, by: 0.2))
         .accessibilityHidden(true)
-    }
-}
-
-/// Covers a camera while it starts, this person's own or the partner's, which takes a phone 0.5 to 2.3 s, so
-/// its picture never shows black or an old frame, and its first frame fades in. The cover comes at once,
-/// because a picture that opens as it fades in would show black through it.
-private struct CallStartingCameraCover: View {
-    let isStarting: Bool
-
-    private static let fill = Color.paeoniaBackgroundPrimary.mix(with: .paeoniaPartner, by: 0.2)
-
-    var body: some View {
-        ZStack {
-            if isStarting {
-                Rectangle()
-                    .fill(Self.fill)
-                    .overlay { ProgressView().tint(.white) }
-                    .transition(.opacity)
-            }
-        }
-        .animation(isStarting ? nil : PaeoniaMotion.standardCurve(duration: 0.3), value: isStarting)
-    }
-}
-
-/// Covers the partner's last frame while their video has stopped, so it never stands still as if
-/// they had frozen. A paused camera says so, and a stall shows a spinner until frames come again.
-struct CallPartnerVideoCover: View {
-    let session: CallSession
-    /// The camera lane it covers. Nil is the main one, which the small windows show.
-    var lane: CallCameraLane?
-    let partnerName: String
-
-    private var camera: CallCameraState {
-        session.partnerCameras.states[lane ?? session.partnerCameras.main]
-    }
-
-    private var picture: CallPicture {
-        session.partnerPictures[lane ?? session.partnerCameras.main]
-    }
-
-    var body: some View {
-        ZStack {
-            if camera == .paused {
-                CallPausedCameraCover(text: Text(.callsPartnerCameraPaused(partnerName)))
-            } else if picture.isStalled, camera == .on {
-                cover { ProgressView().tint(.white) }
-            }
-        }
-        .animation(PaeoniaMotion.standardCurve(duration: 0.3), value: camera)
-        .animation(PaeoniaMotion.standardCurve(duration: 0.3), value: picture.isStalled)
-    }
-
-    /// What VoiceOver says about the partner's video while it has stopped.
-    static func accessibilityValue(of session: CallSession, lane: CallCameraLane? = nil, partnerName: String) -> Text {
-        let lane = lane ?? session.partnerCameras.main
-        if session.partnerCameras.states[lane] == .paused { return Text(.callsPartnerCameraPaused(partnerName)) }
-        if session.partnerPictures[lane].isStalled { return Text(.callsPartnerVideoStalled(partnerName)) }
-        return Text(verbatim: "")
-    }
-
-    /// The material blurs the video under it, which is a UIKit view that a SwiftUI blur can't reach.
-    private func cover(@ViewBuilder _ content: () -> some View) -> some View {
-        Rectangle()
-            .fill(.ultraThinMaterial)
-            .overlay { content() }
-            .transition(.opacity)
-    }
-}
-
-/// Covers the partner's shared screen with a spinner until its first picture arrives, because it
-/// shows as soon as the partner starts, and blurs its last picture while new ones are late, so it
-/// never stands still as if their screen had frozen.
-struct CallPartnerScreenCover: View {
-    let session: CallSession
-
-    /// No picture has come yet, or none has come for a moment.
-    static func isWaiting(_ session: CallSession) -> Bool {
-        session.partnerScreenAspectRatio == nil || session.isPartnerScreenStalled
-    }
-
-    static func accessibilityValue(of session: CallSession, partnerName: String) -> Text {
-        isWaiting(session) ? Text(.callsPartnerScreenWaiting(partnerName)) : Text(verbatim: "")
-    }
-
-    var body: some View {
-        ZStack {
-            if Self.isWaiting(session) {
-                // The material blurs the video under it, which is a UIKit view that a SwiftUI blur
-                // can't reach. Before the first picture the video is black, so it shows as a dim tile.
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-                    .overlay { ProgressView().tint(.white) }
-                    .transition(.opacity)
-            }
-        }
-        .animation(PaeoniaMotion.standardCurve(duration: 0.3), value: Self.isWaiting(session))
-    }
-}
-
-/// Switches between the front and the back camera, on the sleep screen. The call screen has it in the
-/// row above the call's buttons (`CallCameraControls`).
-struct CallFlipButton: View {
-    let hint: LocalizedStringResource
-    let flip: () -> Void
-    /// The circle's size, and the target around it. A button in a row of controls is as tall as they
-    /// are and has no margin, so its edges are the row's.
-    var face: CGFloat = 32
-    var margin: CGFloat = PaeoniaSpacing.space4
-
-    var body: some View {
-        Button(action: flip) {
-            Image(systemName: "arrow.triangle.2.circlepath")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: face, height: face)
-                .paeoniaGlassEffect(.regular.interactive(), in: Circle())
-                // A larger target than the circle, inside the preview's corner.
-                .padding(margin)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(.callsFlipCamera))
-        .accessibilityHint(Text(hint))
-        .accessibilityIdentifier("calls.flip")
-    }
-}
-
-/// Turns the front camera on or off while showing the back camera, on the viewfinder, matching FaceTime's
-/// `person.crop.square.fill` toggle (with a diagonal slash when disabled).
-private struct CallFrontCameraButton: View {
-    let isOn: Bool
-    let size: CGFloat
-    let toggle: () -> Void
-
-    private static let hasSlashSymbol = UIImage(systemName: "person.crop.square.slash.fill") != nil
-
-    var body: some View {
-        Button(action: toggle) {
-            glyph
-                .foregroundStyle(.white)
-                .frame(width: size, height: size)
-                .background { Circle().fill(.clear).paeoniaGlassEffect(.regular.interactive(), in: Circle()) }
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .accessibilityLabel(Text(isOn ? .callsFrontCameraTurnOff : .callsFrontCameraTurnOn))
-        .accessibilityAddTraits(isOn ? [.isToggle, .isSelected] : .isToggle)
-        .accessibilityIdentifier("calls.frontCamera")
-    }
-
-    private var glyphFont: Font {
-        size < CallCameraControls.buttonSize
-            ? .system(size: 16, weight: .semibold) : .system(size: 21, weight: .semibold)
-    }
-
-    @ViewBuilder
-    private var glyph: some View {
-        if isOn || Self.hasSlashSymbol {
-            Image(systemName: isOn ? "person.crop.square.fill" : "person.crop.square.slash.fill")
-                .font(glyphFont)
-                .contentTransition(.symbolEffect(.replace))
-                .accessibilityHidden(true)
-        } else {
-            let strokeWidth: CGFloat = size < CallCameraControls.buttonSize ? 1.6 : 2.1
-            let slashInset: CGFloat = size < CallCameraControls.buttonSize ? 5.5 : 9.5
-            ZStack {
-                Image(systemName: "person.crop.square.fill")
-                    .font(glyphFont)
-                    .accessibilityHidden(true)
-                SlashLine(inset: slashInset)
-                    .stroke(.black, style: StrokeStyle(lineWidth: strokeWidth * 2.5, lineCap: .round))
-                    .blendMode(.destinationOut)
-                SlashLine(inset: slashInset)
-                    .stroke(.white, style: StrokeStyle(lineWidth: strokeWidth, lineCap: .round))
-            }
-            .compositingGroup()
-        }
-    }
-}
-
-/// Top-leading to bottom-trailing diagonal stroke matching SF Symbols' slash geometry.
-private nonisolated struct SlashLine: Shape {
-    let inset: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.move(to: CGPoint(x: rect.minX + inset, y: rect.minY + inset))
-        path.addLine(to: CGPoint(x: rect.maxX - inset, y: rect.maxY - inset))
-        return path
     }
 }

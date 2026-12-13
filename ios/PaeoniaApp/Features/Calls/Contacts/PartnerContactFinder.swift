@@ -39,6 +39,7 @@ struct PartnerContactFinder: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(action: onCancel) { Text(.commonCancel) }
+                        .tint(.paeoniaTextPrimary)
                 }
             }
             .task(id: query) {

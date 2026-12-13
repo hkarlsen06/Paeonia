@@ -16,7 +16,6 @@ struct GuessMySpotPhotoPane: View {
     var accessibilityText: String?
     var editingTarget: MediaAlternativeTarget?
 
-    @State private var showsSpinner = false
     @State private var viewer: PaeoniaImageViewerSelection?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -26,36 +25,21 @@ struct GuessMySpotPhotoPane: View {
                 filled(image)
                     .transition(reduceMotion || preview == nil ? .opacity : AnyTransition(.blurReplace))
             } else if failed {
-                VStack(spacing: PaeoniaSpacing.space8) {
-                    Text(.guessMySpotGuessPhotoFailed)
-                        .font(PaeoniaTypography.caption)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                        .multilineTextAlignment(.center)
-                    if let retry {
-                        Button(action: retry) {
-                            Text(.commonTryAgain)
-                        }
-                        .buttonStyle(PaeoniaQuietButtonStyle())
-                        .accessibilityIdentifier("guessMySpot.photo.retry")
-                    }
+                ViewThatFits(in: .vertical) {
+                    failure.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { failure }
+                        .scrollBounceBehavior(.basedOnSize)
                 }
-                .padding(PaeoniaSpacing.space16)
             } else if let preview {
                 blurred(preview)
                     .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
             } else {
-                ProgressView()
-                    .tint(.paeoniaAccentPrimary)
-                    .opacity(showsSpinner ? 1 : 0)
-                    .task {
-                        try? await Task.sleep(for: .seconds(0.3))
-                        showsSpinner = true
-                    }
+                GameLoadingIndicator()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .overlay(alignment: .bottomTrailing) {
-            if image != nil || failed || accessibilityText != nil {
+            if image != nil || (!failed && accessibilityText != nil) {
                 GuessMySpotPhotoDescriptionReader(
                     text: accessibilityText, editingTarget: editingTarget, isIconOnly: true
                 )
@@ -69,6 +53,30 @@ struct GuessMySpotPhotoPane: View {
                    : PaeoniaMotion.meaningfulMoment, value: image == nil)
         .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: preview)
         .paeoniaImageViewer(selection: $viewer)
+    }
+
+    private var failure: some View {
+        VStack(spacing: PaeoniaSpacing.space8) {
+            Text(.guessMySpotGuessPhotoFailed)
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .multilineTextAlignment(.center)
+            HStack(spacing: PaeoniaSpacing.space8) {
+                if let retry {
+                    Button(action: retry) {
+                        Text(.commonTryAgain)
+                    }
+                    .buttonStyle(PaeoniaQuietButtonStyle())
+                    .accessibilityIdentifier("guessMySpot.photo.retry")
+                }
+                GuessMySpotPhotoDescriptionReader(
+                    text: accessibilityText, editingTarget: editingTarget, isIconOnly: true
+                )
+                .foregroundStyle(.paeoniaAccentPrimary)
+            }
+        }
+        .padding(PaeoniaSpacing.space12)
+        .frame(maxWidth: .infinity)
     }
 
     private func blurred(_ preview: UIImage) -> some View {

@@ -7,6 +7,7 @@ struct LudoLoadingView: View {
     /// The shortest time the loading view shows, and how long it takes to fade away.
     static let minimumShowTime: TimeInterval = 1.2
     static let fadeDuration: TimeInterval = 0.8
+    var isLoading = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The mug and the words come in softly when the view first shows.
@@ -19,20 +20,18 @@ struct LudoLoadingView: View {
                 Image(systemName: "cup.and.heat.waves.fill")
                     .font(.system(size: 44))
                     .foregroundStyle(Color(uiColor: LudoSceneStyle.color(LudoSceneStyle.myMugHex)))
-                    .symbolEffect(.breathe, isActive: !reduceMotion)
+                    .symbolEffect(.breathe, isActive: isLoading && !reduceMotion)
                     .frame(width: 80, height: 96)
                     .accessibilityHidden(true)
                 Text(.ludoLoading)
                     .font(PaeoniaTypography.body)
                     .foregroundStyle(.paeoniaTextSecondary)
             }
-            .opacity(isShown ? 1 : 0)
-        }
-        .ignoresSafeArea()
-        .onAppear {
-            withAnimation(reduceMotion ? nil : PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionMorph)) {
-                isShown = true
+            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
+                $0.opacity(isShown || reduceMotion ? 1 : 0)
             }
         }
+        .ignoresSafeArea()
+        .onAppear { isShown = true }
     }
 }

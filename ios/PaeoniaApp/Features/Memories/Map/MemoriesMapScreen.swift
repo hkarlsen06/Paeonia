@@ -25,6 +25,7 @@ struct MemoriesMapScreen: View {
     @State private var screenHeight: CGFloat = 800
     /// How tall the card, panel or pill at the bottom is, above the safe area.
     @State private var bottomControlsHeight: CGFloat = 0
+    @State private var totalsHeight: CGFloat = 0
     @Namespace private var cardZoom
 
     /// `initialSelectedID` and `initialCluster` open the screen with a card or a cluster
@@ -68,7 +69,7 @@ struct MemoriesMapScreen: View {
                     fitRequest: fitRequest,
                     emptyRegion: homeRegion,
                     overlayInsets: UIEdgeInsets(
-                        top: proxy.safeAreaInsets.top + 28,
+                        top: proxy.safeAreaInsets.top + totalsHeight,
                         left: 0,
                         bottom: proxy.safeAreaInsets.bottom + bottomControlsHeight,
                         right: 0
@@ -81,7 +82,10 @@ struct MemoriesMapScreen: View {
 
                 scrims(content)
             }
-            .overlay(alignment: .top) { totals(content) }
+            .overlay(alignment: .top) {
+                VStack(spacing: 0) { totals(content) }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { totalsHeight = $0 }
+            }
             .overlay(alignment: .bottom) {
                 bottomControls(content, maxPanelHeight: proxy.size.height * 0.5)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomControlsHeight = $0 }
@@ -94,9 +98,9 @@ struct MemoriesMapScreen: View {
         // Full screen: the carousel owns the bottom edge. The tabs come back on the way out.
         .toolbarVisibility(.hidden, for: .tabBar)
         .background(Color.paeoniaBackgroundSecondary.ignoresSafeArea())
-        .animation(PaeoniaMotion.stateChange, value: selectedID == nil)
-        .animation(PaeoniaMotion.stateChange, value: content.placed.isEmpty)
-        .animation(PaeoniaMotion.stateChange, value: isShowingAll)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: selectedID == nil)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: content.placed.isEmpty)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isShowingAll)
         .onChange(of: content.placed.map(\.id)) { _, ids in
             if let selectedID, !ids.contains(selectedID) { self.selectedID = nil }
             // A memory deleted, hidden or moved while its cluster's sheet is open leaves
@@ -174,10 +178,16 @@ struct MemoriesMapScreen: View {
         let totals = content.totals
         if totals.isWorthShowing {
             Text(verbatim: totals.line)
-            .font(PaeoniaTypography.caption.weight(.semibold))
-            .foregroundStyle(.paeoniaMemory)
-            .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 2, y: 1)
-            .padding(.top, PaeoniaSpacing.space4)
+                .font(.footnote.weight(.medium))
+                .monospacedDigit()
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .padding(.horizontal, PaeoniaSpacing.space12)
+                .padding(.vertical, PaeoniaSpacing.space4)
+                .background(Color.paeoniaBackgroundSecondary.paeoniaShade(.dense), in: Capsule())
+                .padding(.horizontal, PaeoniaSpacing.space16)
+                .padding(.vertical, PaeoniaSpacing.space4)
         }
     }
 
@@ -194,13 +204,14 @@ struct MemoriesMapScreen: View {
                 HStack {
                     if !content.unplaced.isEmpty {
                         unplacedPill(count: content.unplaced.count)
+                            .padding(.trailing, PaeoniaSpacing.compactButtonHeight + PaeoniaSpacing.space8)
                     }
                     Spacer(minLength: 0)
                 }
                 .overlay(alignment: .bottomTrailing) {
                     if !isShowingAll {
                         showAllButton
-                            .transition(.paeoniaPop)
+                            .transition(reduceMotion ? .opacity : .paeoniaPop)
                     }
                 }
                 .contentMargins(for: .container, edges: .horizontal)
@@ -209,7 +220,8 @@ struct MemoriesMapScreen: View {
                     MemoriesMapCarousel(
                         entries: content.placed,
                         selectedID: $selectedID,
-                        zoomNamespace: reduceMotion ? nil : cardZoom
+                        zoomNamespace: reduceMotion ? nil : cardZoom,
+                        maxCardHeight: maxPanelHeight * 0.75
                     ) { id in
                         open(id, in: content, fromCard: true)
                     }
@@ -232,13 +244,16 @@ struct MemoriesMapScreen: View {
                 .font(PaeoniaTypography.caption.weight(.semibold))
                 .foregroundStyle(.paeoniaTextPrimary)
                 .padding(.horizontal, PaeoniaSpacing.space12)
-                .frame(minHeight: 36)
+                .monospacedDigit()
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, PaeoniaSpacing.space8)
+                .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                 .background(.paeoniaSurfaceSecondary, in: Capsule())
                 .overlay(Capsule().stroke(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault))
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
-        .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+        .buttonStyle(.paeoniaPressableRow)
     }
 
     private var showAllButton: some View {
@@ -246,14 +261,16 @@ struct MemoriesMapScreen: View {
             fitRequest += 1
         } label: {
             Image(systemName: "arrow.up.left.and.arrow.down.right")
+                .accessibilityHidden(true)
                 .font(.body.weight(.semibold))
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
                 .background(.paeoniaSurfaceSecondary, in: Circle())
                 .overlay(Circle().stroke(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .accessibilityLabel(Text(.memoriesMapShowAll))
     }
 

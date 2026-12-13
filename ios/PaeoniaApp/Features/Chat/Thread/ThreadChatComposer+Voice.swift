@@ -1,6 +1,22 @@
 import SwiftUI
 
 extension ThreadChatComposer {
+    func roundButton(
+        systemImage: String,
+        label: LocalizedStringResource,
+        isProminent: Bool,
+        tint: Color = .paeoniaAccentPrimary,
+        isBusy: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+        }
+        .buttonStyle(PaeoniaCircularButtonStyle(isProminent: isProminent, tint: tint, isLoading: isBusy))
+        .disabled(isBusy)
+        .accessibilityLabel(Text(label))
+    }
+
     /// The microphone, with the camera for a view-once photo or video after it. Each circle sits
     /// in a 44 point target, so with no spacing the gap between them matches their inset from
     /// the end of the field.
@@ -37,7 +53,7 @@ extension ThreadChatComposer {
                 PaeoniaMultilineTextField(
                     text: $voiceTranscript,
                     label: .mediaAccessibilityTranscript,
-                    prompt: Text(.mediaAccessibilityTranscriptHint)
+                    prompt: Text(.mediaAccessibilityTranscriptHint).foregroundStyle(.paeoniaTextSecondary)
                 )
                     .lineLimit(2...4)
                     .textFieldStyle(.roundedBorder)

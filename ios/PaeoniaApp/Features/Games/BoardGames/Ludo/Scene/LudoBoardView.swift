@@ -40,8 +40,8 @@ struct LudoBoardView: View {
     /// Rolls the die. Carries the throw when the person threw the die by hand.
     let onRoll: (LudoToss?) -> Void
     let onChoose: (LudoChoice) -> Void
-    /// The loading view has faded and the scene shows. Moves that wait for it can play.
-    var onShown: () -> Void = {}
+    /// A replacement scene waits for its own first frame before enabling play.
+    var onReadinessChanged: (Bool) -> Void = { _ in }
     /// My thrown die came to rest.
     var onDieLanded: () -> Void = {}
     /// The partner's move with this number has finished: its pawns stand still and
@@ -71,6 +71,8 @@ private struct LudoBoardScene: View {
     @State private var settledRig: LudoCameraRig?
     /// False until the scene has loaded and drawn. The loading view shows until then.
     @State private var isSceneReady = false
+    @State private var sceneHasDrawn = false
+    @State private var pendingPartnerMove: Int?
     /// When the loading view first showed, so it stays long enough to read as calm.
     @State private var loadingShownAt = Date()
     /// Whether this phone has ever zoomed the board. The zoom hint stays until it has.
@@ -88,7 +90,7 @@ private struct LudoBoardScene: View {
                     .accessibilityHidden(true)
                 // It stays in place and fades. A removed view in a stack over the 3D view
                 // vanishes at once instead of fading.
-                LudoLoadingView()
+                LudoLoadingView(isLoading: !isSceneReady)
                     .opacity(isSceneReady ? 0 : 1)
                     .allowsHitTesting(!isSceneReady)
                     .accessibilityHidden(isSceneReady)
@@ -96,31 +98,40 @@ private struct LudoBoardScene: View {
                     LudoGestureHints()
                 }
                 bloom(size: size, rig: rig)
-                LudoAccessibilityLayer(
-                    board: inputs.board,
-                    me: inputs.me,
-                    die: inputs.die,
-                    movableChoices: inputs.movableChoices,
-                    size: size,
-                    onRoll: { inputs.onRoll(stage.tapToss()) },
-                    onChoose: inputs.onChoose,
-                    partnerName: inputs.partnerName
-                )
+                if isSceneReady {
+                    boardControls(size: size)
+                }
             }
             .frame(width: size.width, height: size.height)
             .onChange(of: fit, initial: true) {
                 stage.setAspect(aspect, fitHeight: Double(fitHeight))
             }
         }
-        .task {
-            // Navigation can retain a loaded scene. The screen waits for readiness
-            // on every appearance, so report it again without rebuilding the board.
-            if isSceneReady { inputs.onShown() }
+        .onAppear {
+            if !isSceneReady { inputs.onReadinessChanged(false) }
         }
+        .task(id: sceneHasDrawn) {
+            guard sceneHasDrawn else { return }
+            await revealScene()
+        }
+        .task(id: pendingPartnerMove) { await finishPartnerMove() }
         .onChange(of: stageInput, initial: true) { sync() }
         .onChange(of: inputs.showsOutcome) {
             if !inputs.showsOutcome { bloomStart = nil }
         }
+    }
+
+    private func boardControls(size: CGSize) -> some View {
+        LudoAccessibilityLayer(
+            board: inputs.board,
+            me: inputs.me,
+            die: inputs.die,
+            movableChoices: inputs.movableChoices,
+            size: size,
+            onRoll: { inputs.onRoll(stage.tapToss()) },
+            onChoose: inputs.onChoose,
+            partnerName: inputs.partnerName
+        )
     }
 
     private var sceneView: some View {
@@ -133,7 +144,7 @@ private struct LudoBoardScene: View {
             onSettled: { settledRig = $0 },
             onDieLanded: inputs.onDieLanded,
             onZoom: handleZoom,
-            onReady: revealScene
+            onReady: { sceneHasDrawn = true }
         )
     }
 
@@ -147,19 +158,30 @@ private struct LudoBoardScene: View {
 
     /// Fades the loading view away once the scene has drawn. A fast load still shows the
     /// loading view for a moment, so it never flashes.
-    private func revealScene() {
-        let shown = Date().timeIntervalSince(loadingShownAt)
-        let wait = max(0, LudoLoadingView.minimumShowTime - shown)
-        Task { @MainActor in
+    private func revealScene() async {
+        if !isSceneReady {
+            let shown = Date().timeIntervalSince(loadingShownAt)
+            let wait = max(0, LudoLoadingView.minimumShowTime - shown)
             try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else { return }
             withAnimation(reduceMotion ? nil : PaeoniaMotion.standardCurve(duration: LudoLoadingView.fadeDuration)) {
                 isSceneReady = true
             }
             if !reduceMotion {
                 try? await Task.sleep(for: .seconds(LudoLoadingView.fadeDuration))
             }
-            inputs.onShown()
         }
+        // Navigation can retain a loaded scene. Report readiness again on return.
+        guard !Task.isCancelled else { return }
+        inputs.onReadinessChanged(true)
+    }
+
+    private func finishPartnerMove() async {
+        guard let number = pendingPartnerMove else { return }
+        try? await Task.sleep(for: .seconds(stage.moveTimeLeft))
+        guard !Task.isCancelled else { return }
+        pendingPartnerMove = nil
+        if stage.input?.lastMove?.number == number { inputs.onPartnerMoveShown(number) }
     }
 
     /// The camera the person has left, or the default one while the view's shape is new.
@@ -191,14 +213,7 @@ private struct LudoBoardScene: View {
     private func handle(_ update: LudoStage.Update) {
         if let move = update.presentedMove {
             announce(move)
-            if !move.isMine, let number = inputs.lastMove?.number {
-                let delay = stage.moveTimeLeft
-                let shown = inputs.onPartnerMoveShown
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(delay))
-                    shown(number)
-                }
-            }
+            pendingPartnerMove = move.isMine ? nil : inputs.lastMove?.number
         }
         if let delay = update.outcomeStartsIn {
             bloomStart = Date().addingTimeInterval(delay + LudoSceneStyle.bloomDelay)

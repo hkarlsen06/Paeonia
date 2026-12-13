@@ -21,9 +21,7 @@ struct DrawAndGuessRecordsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
             Text(.gamesDrawAndGuessHistoryRecordsTitle)
-                .font(PaeoniaTypography.sectionTitle)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .accessibilityAddTraits(.isHeader)
+                .paeoniaCollectionHeading()
 
             if !showsNamesInValues {
                 columns {

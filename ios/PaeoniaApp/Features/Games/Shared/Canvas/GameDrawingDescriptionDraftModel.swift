@@ -99,45 +99,63 @@ struct GameDrawingDescriptionEditor: View {
             }
         }
         .sheet(isPresented: $isPresented) {
-            NavigationStack {
-                Form {
-                    Group {
-                        if model.loadFailed {
-                            Text(.mediaAccessibilityLoadFailed)
-                                .accessibilityIdentifier("game.drawing.description.failure")
-                            Button(.commonTryAgain, action: model.load)
-                                .accessibilityIdentifier("game.drawing.description.retryLoading")
-                        } else {
-                            PaeoniaMultilineTextField(
-                                text: Binding(get: { model.text }, set: model.update),
-                                label: .mediaAccessibilityDrawingDescription
-                            )
-                            .lineLimit(4...12)
-                            .disabled(isLocked)
-                            .accessibilityIdentifier("game.drawing.description.text")
-                            Text(isGuessingGame ? LocalizedStringResource.gamesDrawingDescriptionClueHint
-                                 : .gamesDrawingDescriptionPartHint)
-                            if model.isTooLong { Text(.mediaAccessibilityTooLong).foregroundStyle(.paeoniaErrorText) }
-                            if model.saveFailed {
-                                Text(.mediaAccessibilitySaveFailed)
-                                Button(.commonTryAgain, action: model.save)
-                            }
-                        }
-                    }
-                    .listRowBackground(Color.paeoniaSurfacePrimary)
-                }
-                .paeoniaGroupedList()
-                .keyboardDoneToolbar()
-                .navigationTitle(Text(.mediaAccessibilityDrawingDescription))
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(.commonDone, role: .confirm) { isPresented = false }
-                            .accessibilityIdentifier("game.drawing.description.done")
-                    }
+            GameDrawingDescriptionSheet(model: model, isGuessingGame: isGuessingGame, isLocked: isLocked)
+        }
+    }
+}
+
+private struct GameDrawingDescriptionSheet: View {
+    let model: GameDrawingDescriptionDraftModel
+    let isGuessingGame: Bool
+    let isLocked: Bool
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var isEditingDescription: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                editorRows
+            }
+            .paeoniaGroupedList()
+            .keyboardDoneBar(isFocused: isEditingDescription, surface: .paeoniaBackgroundPrimary)
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(Text(.mediaAccessibilityDrawingDescription))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    PaeoniaToolbarConfirmation(.commonDone) { dismiss() }
+                        .accessibilityIdentifier("game.drawing.description.done")
                 }
             }
-            .preferredColorScheme(.dark)
         }
+        .preferredColorScheme(.dark)
+    }
+
+    private var editorRows: some View {
+        Group {
+            if model.loadFailed {
+                Text(.mediaAccessibilityLoadFailed)
+                    .accessibilityIdentifier("game.drawing.description.failure")
+                Button(.commonTryAgain, action: model.load)
+                    .accessibilityIdentifier("game.drawing.description.retryLoading")
+            } else {
+                PaeoniaMultilineTextField(
+                    text: Binding(get: { model.text }, set: model.update),
+                    label: .mediaAccessibilityDrawingDescription
+                )
+                .lineLimit(4...12)
+                .focused($isEditingDescription)
+                .disabled(isLocked)
+                .accessibilityIdentifier("game.drawing.description.text")
+                Text(isGuessingGame ? LocalizedStringResource.gamesDrawingDescriptionClueHint
+                     : .gamesDrawingDescriptionPartHint)
+                if model.isTooLong { Text(.mediaAccessibilityTooLong).foregroundStyle(.paeoniaErrorText) }
+                if model.saveFailed {
+                    Text(.mediaAccessibilitySaveFailed)
+                    Button(.commonTryAgain, action: model.save)
+                }
+            }
+        }
+        .listRowBackground(Color.paeoniaSurfacePrimary)
     }
 }

@@ -52,7 +52,7 @@ final class AccessibilityJourneyUITests: XCTestCase {
     @MainActor
     func testStoriesCanPauseAndNavigateWithoutHoldingOrSwiping() throws {
         continueAfterFailure = false
-        let app = launch("avatar-stories-new")
+        let app = launch("avatar-stories-new", extraTools: true)
         let own = app.buttons["stories.own"]
         XCTAssertTrue(own.waitForExistence(timeout: 15))
         own.tap()
@@ -87,33 +87,74 @@ final class AccessibilityJourneyUITests: XCTestCase {
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10))
         let screenshot = app.screenshot()
         capture(screenshot, "\(scenario)-before-audit\(largestText ? "-AX5" : "-standard")\(norwegian ? "-nb" : "-en")")
-        try app.performAccessibilityAudit { issue in
+        var clippedAtBottom = [XCUIElement]()
+        // The Dynamic Type audit reflows the hierarchy, invalidating the nodes
+        // that describe the pixels in this screenshot. Finish contrast first.
+        func review(_ issue: XCUIAccessibilityAuditIssue) -> Bool {
             // A reaction's emoji is a picture in its own colors, sized by `.fixedSize()`. The text
             // checks measure it as letters: its red reads as low contrast and its glyph as clipped.
             if [.contrast, .textClipped].contains(issue.auditType), Self.isOnlyEmoji(issue.element?.label) {
                 return true
             }
-            if issue.auditType == .contrast, let frame = issue.element?.frame,
-               let ratio = RenderedContrast.ratio(in: frame, of: screenshot), ratio >= RenderedContrast.minimum {
-                return true
+            if issue.auditType == .contrast, let element = issue.element {
+                let frame = element.frame
+                // At the bottom of a scroll view the screenshot can contain only the top
+                // of a glyph. Measure the same element again once the entire line is visible.
+                if frame.minY < screenshot.image.size.height, frame.maxY > screenshot.image.size.height {
+                    clippedAtBottom.append(element)
+                    return true
+                }
+                if let ratio = RenderedContrast.ratio(in: frame, of: screenshot), ratio >= RenderedContrast.minimum {
+                    return true
+                }
             }
             if issue.auditType == .dynamicType, let identifier = issue.element?.identifier,
                Self.fixedSizeByTheSystem.contains(identifier) {
                 return true
             }
-            let details = """
-            Type: \(issue.auditType.rawValue)
-            \(issue.compactDescription)
-            \(issue.detailedDescription)
-            Element: \(issue.element?.debugDescription ?? "unavailable")
-            """
-            let attachment = XCTAttachment(string: details)
-            attachment.name = "Accessibility issue"
-            attachment.lifetime = .keepAlways
-            self.add(attachment)
+            self.recordIssue(issue)
             return false
         }
+        try app.performAccessibilityAudit(for: .contrast, review)
+        if !clippedAtBottom.isEmpty {
+            try measureAfterScrolling(clippedAtBottom, in: app, scenario: scenario)
+        }
+        try app.performAccessibilityAudit(for: .all.subtracting(.contrast), review)
         capture(app, "\(scenario)\(largestText ? "-AX5" : "")\(norwegian ? "-nb" : "-en")")
+    }
+
+    @MainActor
+    private func recordIssue(_ issue: XCUIAccessibilityAuditIssue) {
+        let details = """
+        Type: \(issue.auditType.rawValue)
+        \(issue.compactDescription)
+        \(issue.detailedDescription)
+        Element: \(issue.element?.debugDescription ?? "unavailable")
+        """
+        let attachment = XCTAttachment(string: details)
+        attachment.name = "Accessibility issue"
+        attachment.lifetime = .keepAlways
+        self.add(attachment)
+    }
+
+    @MainActor
+    private func measureAfterScrolling(_ elements: [XCUIElement], in app: XCUIApplication, scenario: String) throws {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35))
+        start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.25)
+        let scrolled = app.screenshot()
+        capture(scrolled, "\(scenario)-scrolled-contrast")
+        let tabBar = app.tabBars.firstMatch
+        let bottom = tabBar.exists ? tabBar.frame.minY : app.frame.maxY
+        for element in elements {
+            XCTAssertTrue(element.exists)
+            let frame = element.frame
+            XCTAssertTrue(app.frame.contains(frame))
+            XCTAssertLessThan(frame.maxY, bottom)
+            let ratio = try XCTUnwrap(RenderedContrast.ratio(in: frame, of: scrolled))
+            XCTAssertGreaterThanOrEqual(ratio, RenderedContrast.minimum, element.label)
+        }
+        end.press(forDuration: 0.05, thenDragTo: start, withVelocity: .slow, thenHoldForDuration: 0.25)
     }
 
     /// Text whose size the system holds, which the audit reports as not scaling. The temperature
@@ -130,14 +171,18 @@ final class AccessibilityJourneyUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(_ scenario: String, norwegian: Bool = false) -> XCUIApplication {
+    private func launch(_ scenario: String, norwegian: Bool = false, extraTools: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["PAEONIA_SCENARIO"] = scenario
         app.launchArguments = ["-paeonia-scenario-hide-controls", "YES"]
         app.launchArguments += norwegian
             ? ["-AppleLanguages", "(nb)", "-AppleLocale", "nb_NO"]
             : ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
-        app.launch()
+        if extraTools {
+            app.launchWithExtraAccessibilityTools()
+        } else {
+            app.launch()
+        }
         return app
     }
 

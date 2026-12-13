@@ -50,8 +50,9 @@ struct PiccanteBox: View {
                         sniff: showsSniff && game.mySniff?.tile == tile ? game.mySniff : nil,
                         lastBiter: lastPartnerBite?.tile == tile ? lastPartnerBite.map { player($0.userID) } : nil,
                         burnShake: burnShake)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(PiccanteTileButtonStyle())
+                .buttonStyle(.paeoniaPressableIcon)
                 .disabled(!canSelect || eaten.contains { $0.tile == tile })
                 .accessibilityLabel(label(tile))
                 .accessibilityAddTraits(selected == tile ? [.isSelected] : [])
@@ -106,9 +107,4 @@ struct PiccanteBox: View {
         if partnerSelected == tile { words.append(String(localized: .piccantePartnerLifted)) }
         return words.joined(separator: ". ")
     }
-}
-
-/// Completed pieces keep their contrast when they stop accepting taps.
-private struct PiccanteTileButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.label }
 }

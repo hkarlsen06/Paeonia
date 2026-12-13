@@ -48,7 +48,7 @@ struct ConsensioChooseView: View {
     private var heading: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             Text(.consensioChooseTitle)
-                .font(PaeoniaTypography.heroTitle)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .accessibilityAddTraits(.isHeader)
             Text(viewModel.isFirstTurn
@@ -91,13 +91,13 @@ struct ConsensioChooseView: View {
     private func row(for choice: ConsensioTopicChoice) -> some View {
         let isSelected = viewModel.selectedChoice == choice
         return Button {
-            PaeoniaHaptics.selection()
+            if !isSelected { PaeoniaHaptics.selection() }
             viewModel.select(choice)
         } label: {
             ConsensioTopicRow(choice: choice, isSelected: isSelected)
         }
-        .buttonStyle(.plain)
-        .animation(PaeoniaMotion.buttonPress, value: isSelected)
+        .buttonStyle(.paeoniaPressableRow)
+        .animation(reduceMotion ? nil : PaeoniaMotion.buttonPress, value: isSelected)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(.consensioChooseRowA11Y(
             choice.subject,
@@ -179,16 +179,14 @@ struct ConsensioChooseView: View {
                 .background(.paeoniaSurfaceSecondary, in: rowShape)
                 .contentShape(rowShape)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("consensio.own.open")
         }
     }
 
     private func field(_ placeholder: LocalizedStringResource, text: Binding<String>, field: Field) -> some View {
-        TextField(text: text) {
-            Text(placeholder)
-        }
+        TextField(paeoniaPrompt: placeholder, text: text)
         .font(PaeoniaTypography.body)
         .submitLabel(field == .right ? .done : .next)
         .focused($focusedField, equals: field)

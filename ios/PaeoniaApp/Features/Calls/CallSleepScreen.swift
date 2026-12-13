@@ -23,6 +23,8 @@ struct CallSleepScreen: View {
     let partnerTimeZone: TimeZone?
     /// Shrinks the call to its bubble.
     let minimize: () -> Void
+    let swipeDown: AnyGesture<DragGesture.Value>
+    let swipeMask: GestureMask
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -64,19 +66,20 @@ struct CallSleepScreen: View {
         // Switch Control.
         // swiftlint:disable:next accessibility_trait_for_button
         ZStack {
-            ConcentricRectangle(corners: .concentric, isUniform: true)
-                .fill(.black)
-                .ignoresSafeArea()
-            if session.isPartnerCameraOn {
-                partnerVideo
-                    .opacity(showsPartnerVideo ? 1 : 0)
-                    .accessibilityHidden(!showsPartnerVideo)
+            ZStack {
+                Color.black.ignoresSafeArea()
+                if session.isPartnerCameraOn {
+                    partnerVideo
+                        .opacity(showsPartnerVideo ? 1 : 0)
+                        .accessibilityHidden(true, isEnabled: !showsPartnerVideo)
+                }
+                placedClock
             }
-            placedClock
+            .gesture(swipeDown, including: swipeMask)
             controls
                 .opacity(showsControls ? 1 : 0)
                 .allowsHitTesting(showsControls)
-                .accessibilityHidden(!showsControls)
+                .accessibilityHidden(true, isEnabled: !showsControls)
         }
         .coordinateSpace(.named(Self.space))
         .contentShape(.rect)
@@ -91,6 +94,7 @@ struct CallSleepScreen: View {
         }
         .task {
             try? await Task.sleep(for: Self.hintDelay)
+            guard !Task.isCancelled else { return }
             showsHint = false
         }
         .onAppear {
@@ -117,6 +121,7 @@ struct CallSleepScreen: View {
             }
         }
         .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
         .accessibilityIdentifier("calls.sleep.screen")
     }
 
@@ -301,22 +306,15 @@ extension View {
     /// Covers the call screen with `CallSleepScreen` while the call is in sleep mode and under
     /// way. The cover moves with the call screen, so the swipe down still shrinks the call, and
     /// VoiceOver reads only the cover.
-    func callSleepScreen(
-        session: CallSession, engine: any CallEngineActions, partnerName: String, partnerTimeZone: TimeZone?,
-        minimize: @escaping () -> Void
-    ) -> some View {
+    func callSleepScreen(session: CallSession, @ViewBuilder cover: () -> some View) -> some View {
         let isSleeping = switch session.phase {
         case .active, .reconnecting: session.sleep.isAsleepHere
         default: false
         }
-        return accessibilityHidden(isSleeping)
+        return allowsHitTesting(!isSleeping)
+            .accessibilityHidden(true, isEnabled: isSleeping)
             .overlay {
-                if isSleeping {
-                    CallSleepScreen(
-                        session: session, engine: engine, partnerName: partnerName,
-                        partnerTimeZone: partnerTimeZone, minimize: minimize)
-                        .transition(.opacity)
-                }
+                if isSleeping { cover().transition(.opacity) }
             }
     }
 }

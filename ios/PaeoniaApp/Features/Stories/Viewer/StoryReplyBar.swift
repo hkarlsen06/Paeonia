@@ -8,14 +8,18 @@ struct StoryReplyBar: View {
     let hasUnreadReply: Bool
     let isEnabled: Bool
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: PaeoniaSpacing.compactButtonHeight / 2, style: .continuous)
+        let prompt = LocalizedStringResource.storiesViewerReplyPlaceholder(partnerName)
         Button(action: action) {
             HStack(spacing: PaeoniaSpacing.space8) {
-                Text(.storiesViewerReplyPlaceholder(partnerName))
+                Text(dynamicTypeSize.isAccessibilitySize ? .dailyChatActionReply : prompt)
                     .font(PaeoniaTypography.body)
-                    .foregroundStyle(.white.opacity(0.7))
-                    .lineLimit(1)
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if hasUnreadReply {
                     Circle()
@@ -24,12 +28,15 @@ struct StoryReplyBar: View {
                 }
             }
             .padding(.horizontal, PaeoniaSpacing.space16)
-            .frame(minHeight: 44)
-            .contentShape(Capsule())
-            .glassEffect(.regular, in: Capsule())
+            .padding(.vertical, PaeoniaSpacing.space8)
+            .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+            .contentShape(shape)
+            .paeoniaGlassEffect(.regular, in: shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
+        .opacity(isEnabled ? 1 : 0.65)
         .disabled(!isEnabled)
+        .accessibilityLabel(Text(prompt))
         .accessibilityValue(hasUnreadReply ? Text(.storiesViewerRepliesUnread) : Text(verbatim: ""))
     }
 }
@@ -42,7 +49,7 @@ struct StoryRepliesButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: "bubble.left.and.bubble.right")
-                .font(.body.weight(.semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.white)
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle(face: 40))

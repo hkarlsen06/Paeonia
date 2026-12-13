@@ -34,27 +34,19 @@ enum PaeoniaHaptics {
         impact(.light, intensity: 0.6)
     }
 
-    /// The code sheet took a partner's code. A soft tap for each cell as the cells light
-    /// up `step` seconds apart, each firmer than the last, then a success as the wave
-    /// ends.
-    static func pairingCodeAccepted(cells: Int, every step: TimeInterval) {
-        impact(.soft, intensity: 0.4)
-        Task { @MainActor in
-            for cell in 1..<cells {
-                try? await Task.sleep(for: .seconds(step))
-                guard !Task.isCancelled else {
-                    return
+    /// Follow the accepted code's wave with a soft tap on alternate cells.
+    /// Without a moving wave the confirmation stands on its own.
+    static func pairingCodeAccepted(cells: Int, every step: TimeInterval, reduceMotion: Bool) async {
+        if !reduceMotion {
+            for cell in 0 ..< cells {
+                guard !Task.isCancelled else { return }
+                if cell.isMultiple(of: 2) {
+                    impact(.soft, intensity: 0.35 + 0.3 * CGFloat(cell) / CGFloat(cells))
                 }
-
-                impact(.soft, intensity: 0.4 + 0.5 * CGFloat(cell) / CGFloat(cells - 1))
+                try? await Task.sleep(for: .seconds(step))
             }
-            try? await Task.sleep(for: .seconds(step))
-            guard !Task.isCancelled else {
-                return
-            }
-
-            notify(.success)
         }
+        if !Task.isCancelled { notify(.success) }
     }
 
     static func pairingLinkBuildUp(intensity: CGFloat) {
@@ -127,20 +119,14 @@ enum PaeoniaHaptics {
         notify(.success)
     }
 
-    /// The full-screen petal shower (`PaeoniaPetalShowerHost`): a heavy pop as the petals fire,
-    /// then soft taps that fade as they fall.
-    static func petalShowerFired() {
-        impact(.heavy, intensity: 1)
+    /// The view owns this task, so a touch or a dismissal also stops the trailing taps.
+    static func petalShowerFired(reduceMotion: Bool) async {
         notify(.success)
-        let patter: [(afterPop: Int, intensity: CGFloat)] = [(220, 0.75), (500, 0.55), (850, 0.4), (1_300, 0.25)]
-        Task { @MainActor in
-            var elapsed = 0
-            for tap in patter {
-                try? await Task.sleep(for: .milliseconds(tap.afterPop - elapsed))
-                guard !Task.isCancelled else { return }
-                elapsed = tap.afterPop
-                impact(.soft, intensity: tap.intensity)
-            }
+        guard !reduceMotion else { return }
+        for (gap, strength) in [(220, 0.55), (280, 0.35), (350, 0.2)] {
+            try? await Task.sleep(for: .milliseconds(gap))
+            guard !Task.isCancelled else { return }
+            impact(.soft, intensity: CGFloat(strength))
         }
     }
 
@@ -266,7 +252,7 @@ enum PaeoniaHaptics {
     }
 
     static func cardOpened() {
-        impact(.light)
+        impact(.light, intensity: 0.7)
     }
 
     static func partnerDrawingReceived() {
@@ -368,5 +354,35 @@ enum PaeoniaHaptics {
         let generator = UIImpactFeedbackGenerator(style: style)
         impactGenerators[style] = generator
         return generator
+    }
+}
+
+extension PaeoniaHaptics {
+    static func purchaseStarted() {
+        impact(.soft, intensity: 0.75)
+    }
+
+    static func confirmed() {
+        notify(.success)
+    }
+
+    static func crossedActionThreshold() {
+        impact(.medium, intensity: 0.65)
+    }
+
+    static func photoTaken() {
+        impact(.light)
+    }
+
+    static func menuOpened() {
+        impact(.light, intensity: 0.75)
+    }
+
+    static func bannerReceived() {
+        impact(.soft, intensity: 0.55)
+    }
+
+    static func heartSent() {
+        impact(.soft, intensity: 0.7)
     }
 }

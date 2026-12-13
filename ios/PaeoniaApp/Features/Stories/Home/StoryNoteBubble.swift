@@ -17,6 +17,7 @@ nonisolated extension VerticalAlignment {
 struct StoryNoteBubble: View {
     /// Nil shows the placeholder.
     let text: String?
+    let width: CGFloat
 
     nonisolated static let maxWidth: CGFloat = 92
     /// A note shows at most this many lines on Home.
@@ -26,42 +27,45 @@ struct StoryNoteBubble: View {
         ThoughtBubble(dotSize: ThoughtBubbleMetrics.compactDotSize) {
             textBody
         }
-        .frame(maxWidth: Self.maxWidth)
         .fixedSize(horizontal: false, vertical: true)
     }
 
     /// Reserves the body's actual height while the visible bubble overlaps the portrait.
-    static func bodySpace(text: String?) -> some View {
-        StoryNoteBubble(text: text).textBody
-            .frame(maxWidth: maxWidth)
-            .fixedSize(horizontal: false, vertical: true)
+    var bodySpace: some View {
+        textBody
             .hidden()
             .accessibilityHidden(true)
     }
 
     private var textBody: some View {
-        Group {
-            if let text {
-                Text(text)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(Self.maxLines)
-            } else {
-                // A word and an ellipsis, so the bubble grows past `maxWidth` at large text sizes
-                // rather than cutting the word off.
-                Text(.storiesNotePlaceholder)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .fixedSize()
+        // The portrait proposes its own diameter to the overlay. The marker has more
+        // space beside it. Reserve exactly the width the visible text will use.
+        WrappedWidth(maxWidth: width) {
+            Group {
+                if let text {
+                    Text(verbatim: text)
+                        .foregroundStyle(.paeoniaTextPrimary)
+                        .lineLimit(Self.maxLines)
+                } else {
+                    Text(.storiesNotePlaceholder)
+                        .fontWeight(.medium)
+                        .foregroundStyle(.paeoniaTextPrimary)
+                        .fixedSize()
+                }
             }
+            .modifier(BodyStyle())
         }
-        .modifier(BodyStyle())
     }
 
     private struct BodyStyle: ViewModifier {
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
         func body(content: Content) -> some View {
+            let inset = dynamicTypeSize.isAccessibilitySize ? PaeoniaSpacing.space4 : PaeoniaSpacing.space12
             content
                 .font(PaeoniaTypography.caption)
                 .multilineTextAlignment(.center)
-                .padding(.horizontal, PaeoniaSpacing.space12)
+                .padding(.horizontal, inset)
                 .padding(.vertical, PaeoniaSpacing.space8)
         }
     }
@@ -85,6 +89,13 @@ struct ThoughtBubble<Content: View>: View {
                     RoundedRectangle(cornerRadius: PaeoniaRadius.radius16 * scale, style: .continuous)
                         .fill(.paeoniaSurfaceHighlight)
                 )
+                .overlay {
+                    if dotSize == ThoughtBubbleMetrics.compactDotSize {
+                        RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                            .strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .alignmentGuide(.thoughtBubbleBase) { $0[.bottom] }
             // The bigger dot is one dot in from the left edge. The smaller one starts
             // where the bigger one ends, so the pair leads down and to the right.

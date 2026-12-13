@@ -26,7 +26,7 @@ struct WidgetPhotoFrame: View {
             .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius24, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: PaeoniaRadius.radius24, style: .continuous)
-                    .stroke(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
+                    .strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
             }
             .aspectRatio(1, contentMode: .fit)
             .frame(maxWidth: widgetPhotoWidth)
@@ -74,16 +74,16 @@ struct WidgetPhotoCard<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-            title
-                .font(PaeoniaTypography.sectionTitle)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .accessibilityAddTraits(.isHeader)
-            content
+        PaeoniaCard(padding: PaeoniaSpacing.space20, surface: .raised) {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
+                title
+                    .font(PaeoniaTypography.sectionTitle)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                content
+            }
         }
-        .padding(PaeoniaSpacing.space20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.paeoniaSurfacePrimary, in: .rect(cornerRadius: PaeoniaRadius.radius20))
     }
 }
 
@@ -92,32 +92,62 @@ extension EnvironmentValues {
     @Entry var widgetPhotoImageProvider: (any MemoryMediaImageProviding)? = MemoryMediaImageProviderFactory.shared
 }
 
-/// A sent photo, read from the shared photo cache or downloaded once.
-struct WidgetPhotoAssetImage: View {
+/// The photo and its actions share one load. Save can only offer the picture on screen.
+struct WidgetPhotoAssetImage<Actions: View>: View {
     let mediaAssetID: UUID
+    let label: Text
     /// The photo this phone just sent, which needs no download.
     var sentImage: UIImage?
-    var onLoad: (UIImage) -> Void = { _ in }
+    @ViewBuilder var actions: (UIImage?) -> Actions
 
-    @State private var image: UIImage?
+    @State private var load = ImageLoad<UUID>.loading
+    @State private var retry = 0
     @Environment(\.widgetPhotoImageProvider) private var provider
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private struct Request: Equatable {
+        let assetID: UUID
+        let retry: Int
+    }
 
     var body: some View {
-        WidgetPhotoFrame(image: sentImage ?? image, isLoading: sentImage == nil && image == nil)
-            .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: image == nil)
-            .task(id: mediaAssetID) {
-                if let sentImage {
-                    onLoad(sentImage)
-                    return
+        let image = sentImage ?? load.image(for: mediaAssetID)
+        let failed = load.hasFailed(for: mediaAssetID) && image == nil
+        VStack(spacing: PaeoniaSpacing.space16) {
+            WidgetPhotoFrame(image: image, isLoading: !failed && image == nil)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(image != nil ? label : Text(.commonLoading))
+                .accessibilityAddTraits(image != nil ? .isImage : [])
+                .accessibilityHidden(failed)
+                .overlay {
+                    if failed {
+                        Button { retry += 1 } label: {
+                            Label {
+                                Text(.commonTryAgain)
+                            } icon: {
+                                Image(systemName: "arrow.clockwise")
+                            }
+                        }
+                        .buttonStyle(PaeoniaQuietButtonStyle())
+                        .accessibilityHint(Text(.memoriesPhotoRetryHint))
+                    }
                 }
-                image = nil
-                guard let data = await provider?.imageData(for: mediaAssetID),
-                      let loaded = UIImage(data: data)
-                else { return }
-                image = loaded
-                onLoad(loaded)
+                .animation(PaeoniaMotion.stateChange, value: image != nil)
+                .animation(PaeoniaMotion.stateChange, value: failed)
+            actions(image)
+        }
+        .frame(maxWidth: .infinity)
+        .task(id: Request(assetID: mediaAssetID, retry: retry)) {
+            guard image == nil else { return }
+            load = .loading
+            var decoded: UIImage?
+            if let data = await provider?.imageData(for: mediaAssetID), !Task.isCancelled {
+                decoded = await MemoryImageDecoding.downsample(
+                    data, maxPixelSize: MemoryImageDecoding.uploadedPhotoMaxPixelSize
+                )
             }
+            guard !Task.isCancelled else { return }
+            load = ImageLoad(decoded, for: mediaAssetID)
+        }
     }
 }
 

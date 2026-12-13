@@ -38,7 +38,7 @@ struct LocationMapDetails: View {
             .navigationTitle(Text(.homeMapLocationDetails))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close) { dismiss() }
+                    PaeoniaToolbarClose { dismiss() }
                 }
             }
         }

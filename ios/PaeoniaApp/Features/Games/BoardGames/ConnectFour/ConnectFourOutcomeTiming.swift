@@ -30,8 +30,8 @@ nonisolated enum ConnectFourOutcomeTiming {
     /// When the bloom (or a draw's soft tap) happens.
     static let bloomDelay: TimeInterval = 0.55
     static let peakScale: CGFloat = 1.12
-    /// How much of a dark veil lies over the other discs. 0.6 leaves them at 40%.
-    static let winnerVeil = 0.6
+    /// The other discs stay legible after the winning line settles.
+    static let winnerVeil = PaeoniaShade.soft.rawValue
     /// A draw dims every disc to 60%.
     static let drawVeil = 0.4
     private static let drawHold: TimeInterval = 0.35

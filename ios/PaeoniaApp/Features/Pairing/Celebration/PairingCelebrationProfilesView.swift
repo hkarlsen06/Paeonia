@@ -105,6 +105,7 @@ struct PairingCelebrationProfilesView: View {
     let partnerSlotIsPlaceholder: Bool
     let surroundingsOpacity: Double
     let slotCoordinateSpace: String
+    let stacksNames: Bool
     var metrics: Metrics = .celebration
     let onPartnerSlotChange: (CGRect) -> Void
 
@@ -118,6 +119,34 @@ struct PairingCelebrationProfilesView: View {
     }
 
     var body: some View {
+        VStack(spacing: metrics.avatarNameSpacing) {
+            linkedRow
+            if stacksNames {
+                // Only the names scroll. The flying avatar stays over its slot.
+                ViewThatFits(in: .vertical) {
+                    names.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { names }
+                        .scrollBounceBehavior(.basedOnSize)
+                }
+                .opacity(surroundingsOpacity)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .onPreferenceChange(PartnerSlotPreferenceKey.self) { onPartnerSlotChange($0) }
+    }
+
+    private var names: some View {
+        VStack(spacing: PaeoniaSpacing.space8) {
+            Text(currentName)
+            Text(partnerName)
+        }
+        .font(metrics.nameFont)
+        .foregroundStyle(.paeoniaTextPrimary)
+        .multilineTextAlignment(.center)
+        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+    }
+
+    private var linkedRow: some View {
         HStack(alignment: .avatarCenter, spacing: 0) {
             column(name: currentName) {
                 PairingCelebrationAvatar(
@@ -138,8 +167,6 @@ struct PairingCelebrationProfilesView: View {
                     .alignmentGuide(.avatarCenter) { _ in metrics.avatarDiameter / 2 }
             }
         }
-        .frame(maxWidth: .infinity)
-        .onPreferenceChange(PartnerSlotPreferenceKey.self) { onPartnerSlotChange($0) }
     }
 
     private func column<Avatar: View>(
@@ -150,12 +177,14 @@ struct PairingCelebrationProfilesView: View {
         VStack(spacing: metrics.avatarNameSpacing) {
             avatar()
 
-            Text(name)
-                .font(metrics.nameFont)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .opacity(nameOpacity)
+            if !stacksNames {
+                Text(name)
+                    .font(metrics.nameFont)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .opacity(nameOpacity)
+            }
         }
         .frame(width: metrics.columnWidth)
     }
@@ -220,7 +249,7 @@ struct PairingCelebrationProfilesView: View {
             .font(.system(size: metrics.heartFontSize, weight: .semibold))
             .foregroundStyle(PaeoniaPalette.petalLight)
             .accessibilityHidden(true)
-            .scaleEffect(heartbeatScale)
+            .scaleEffect(reduceMotion ? 1 : heartbeatScale)
             .task(id: reduceMotion) {
                 guard !reduceMotion else {
                     heartbeatScale = 1
@@ -234,18 +263,23 @@ struct PairingCelebrationProfilesView: View {
     /// link reads like a calm resting heart rather than a steady fast pulse.
     @MainActor
     private func runHeartbeat() async {
-        while !Task.isCancelled {
-            withAnimation(PaeoniaMotion.easeOut(duration: 0.14)) { heartbeatScale = 1.22 }
-            try? await Task.sleep(for: .seconds(0.15))
+        do {
+            while !Task.isCancelled {
+                withAnimation(PaeoniaMotion.easeOut(duration: 0.14)) { heartbeatScale = 1.22 }
+                try await Task.sleep(for: .seconds(0.15))
 
-            withAnimation(.easeIn(duration: 0.16)) { heartbeatScale = 1 }
-            try? await Task.sleep(for: .seconds(0.12))
+                withAnimation(.easeIn(duration: 0.16)) { heartbeatScale = 1 }
+                try await Task.sleep(for: .seconds(0.12))
 
-            withAnimation(PaeoniaMotion.easeOut(duration: 0.12)) { heartbeatScale = 1.12 }
-            try? await Task.sleep(for: .seconds(0.12))
+                withAnimation(PaeoniaMotion.easeOut(duration: 0.12)) { heartbeatScale = 1.12 }
+                try await Task.sleep(for: .seconds(0.12))
 
-            withAnimation(.easeIn(duration: 0.2)) { heartbeatScale = 1 }
-            try? await Task.sleep(for: .seconds(0.95))
+                withAnimation(.easeIn(duration: 0.2)) { heartbeatScale = 1 }
+                try await Task.sleep(for: .seconds(0.95))
+            }
+        } catch {
+            // Cancellation ends the current beat as well as the loop.
+            return
         }
     }
 }

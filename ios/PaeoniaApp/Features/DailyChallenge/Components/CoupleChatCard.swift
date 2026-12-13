@@ -11,7 +11,8 @@ struct CoupleChatCard: View {
     let isUnread: Bool
     let onOpen: () -> Void
 
-    @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 48
+    @ScaledMetric(relativeTo: .body) private var scaledAvatarSize: CGFloat = 48
+    private var avatarSize: CGFloat { min(scaledAvatarSize, 72) }
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
@@ -57,7 +58,8 @@ struct CoupleChatCard: View {
             Text(verbatim: previewLine)
                 .font(isUnread ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.body)
                 .foregroundStyle(isUnread ? Color.paeoniaTextPrimary : Color.paeoniaTextSecondary)
-                .lineLimit(2)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -67,8 +69,8 @@ struct CoupleChatCard: View {
     private var background: some ShapeStyle {
         LinearGradient(
             colors: [
-                Color.paeoniaSurfaceSecondary.mix(with: .paeoniaMe, by: 0.38),
-                Color.paeoniaSurfaceSecondary.mix(with: .paeoniaPartner, by: 0.30),
+                Color.paeoniaSurfaceSecondary.mix(with: .paeoniaMe, by: 0.24),
+                Color.paeoniaSurfaceSecondary.mix(with: .paeoniaPartner, by: 0.2),
             ],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
@@ -103,7 +105,7 @@ struct CoupleChatCard: View {
     private var heart: some View {
         Image(systemName: "heart.fill")
             .font(.system(size: avatarSize * 0.26, weight: .bold))
-            .foregroundStyle(.white)
+            .foregroundStyle(.paeoniaTextInverse)
             .frame(width: avatarSize * 0.44, height: avatarSize * 0.44)
             .background(Circle().fill(PaeoniaPalette.petalLight))
             .overlay(Circle().strokeBorder(Color.paeoniaSurfaceSecondary, lineWidth: 2))

@@ -10,17 +10,21 @@ struct GameMarkSettingsRow: View {
 
     var body: some View {
         Button {
-            Task {
-                isLoading = true
-                editor = await viewModel.makeMarkEditor()
-                isLoading = false
-            }
+            isLoading = true
         } label: {
             label
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .disabled(isLoading)
+        .accessibilityValue(isLoading ? String(localized: .commonLoading) : "")
         .accessibilityIdentifier("games.settings.mark")
+        .task(id: isLoading) {
+            guard isLoading else { return }
+            let result = await viewModel.makeMarkEditor()
+            guard !Task.isCancelled else { return }
+            editor = result
+            isLoading = false
+        }
         .sheet(isPresented: isEditing) {
             if let editor {
                 BoardMarkEditorView(color: .boardGameMine, model: editor)
@@ -40,22 +44,22 @@ struct GameMarkSettingsRow: View {
                 Text(.boardGamesMarkTitle)
                     .font(PaeoniaTypography.bodyEmphasis)
                     .foregroundStyle(.paeoniaTextPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(.gamesSettingsMarkDetail)
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(.leading)
 
-            if isLoading {
-                ProgressView()
-                    .accessibilityHidden(true)
-            } else {
-                Image(systemName: "chevron.right")
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextTertiary)
-                    .accessibilityHidden(true)
-            }
+            Image(systemName: "chevron.right")
+                .font(PaeoniaTypography.caption.weight(.semibold))
+                .foregroundStyle(.paeoniaTextTertiary)
+                .frame(minWidth: PaeoniaSpacing.space24)
+                .opacity(isLoading ? 0 : 1)
+                .overlay { if isLoading { ProgressView() } }
+                .accessibilityHidden(true)
         }
         .padding(PaeoniaSpacing.cardContentPadding)
         .frame(minHeight: PaeoniaSpacing.buttonHeight)

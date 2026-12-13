@@ -22,6 +22,7 @@ struct GuessMySpotPhotoDescriptionReader: View {
                             .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                     }
                 }
+                .buttonStyle(.paeoniaPressableRow)
                 .accessibilityLabel(Text(.mediaAccessibilityPhotoDescription))
                 .accessibilityIdentifier("guessMySpot.description.read")
             }
@@ -40,7 +41,7 @@ struct GuessMySpotPhotoDescriptionReader: View {
                 .navigationTitle(Text(.mediaAccessibilityPhotoDescription))
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(role: .close) { isPresented = false }
+                        PaeoniaToolbarClose { isPresented = false }
                             .accessibilityIdentifier("guessMySpot.description.read.close")
                     }
                 }

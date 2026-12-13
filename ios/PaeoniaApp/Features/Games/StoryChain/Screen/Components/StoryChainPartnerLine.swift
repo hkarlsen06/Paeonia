@@ -23,7 +23,7 @@ struct StoryChainPartnerLine: View {
                 .foregroundStyle(isHere ? .paeoniaTextPrimary : .paeoniaTextTertiary)
                 .fixedSize(horizontal: false, vertical: true)
             if showsDots, !dynamicTypeSize.isAccessibilitySize {
-                GameTypingDots()
+                PaeoniaTypingDots()
             }
         }
         .multilineTextAlignment(.center)

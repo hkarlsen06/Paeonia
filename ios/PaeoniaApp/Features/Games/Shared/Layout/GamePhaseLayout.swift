@@ -41,6 +41,7 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
     @State private var contentHeight: CGFloat = 0
     @State private var scrollPosition = ScrollPosition(edge: .top)
     @State private var scrollTask: Task<Void, Never>?
+    @State private var userIsReading = false
     @State private var wideBottomHeight: CGFloat = 0
     /// The height of the scrolling rows in the wide layout.
     @State private var wideContentHeight: CGFloat = 0
@@ -96,8 +97,10 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
     /// first one landed.
     private func scrollToEnd() {
         scrollTask?.cancel()
+        guard scrollTrigger > 0, !userIsReading else { return }
         scrollTask = Task { @MainActor in
             await Task.yield()
+            guard !Task.isCancelled else { return }
             scrollToBottom()
             try? await Task.sleep(for: .seconds(PaeoniaMotion.motionCelebration))
             guard !Task.isCancelled else { return }
@@ -116,36 +119,24 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
     private func narrow(_ proxy: GeometryProxy) -> some View {
         let side = narrowSide(in: proxy)
         return ScrollView {
-            VStack(spacing: PaeoniaSpacing.space12) {
-                header
-                square(side)
-                footer
-                if dynamicTypeSize.isAccessibilitySize {
-                    pinnedBottomContent
-                }
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                contentHeight = height
-                take(contentHeight: height, side: side)
-            }
-            .contentMargins(for: .container, edges: .horizontal)
-            .padding(.top, PaeoniaSpacing.space8)
-            .padding(.bottom, PaeoniaSpacing.space16)
-            .paeoniaReadableWidth()
+            narrowContent(side: side)
         }
         .scrollPosition($scrollPosition)
         .scrollBounceBehavior(.basedOnSize)
-        .onChange(of: scrollTrigger) { scrollToEnd() }
-        .onChange(of: contentHeight) {
-            guard scrollTrigger > 0 else { return }
+        .onScrollPhaseChange { _, phase in
+            guard scrollTrigger > 0, phase == .interacting else { return }
+            userIsReading = true
+            scrollTask?.cancel()
+        }
+        .onDisappear { scrollTask?.cancel() }
+        .onChange(of: scrollTrigger) {
+            if scrollTrigger == 0 { userIsReading = false }
             scrollToEnd()
         }
+        .onChange(of: contentHeight) { scrollToEnd() }
         // The main button joins the pinned cluster after the last result row,
         // which would cover that row again.
-        .onChange(of: pinnedHeight) {
-            guard scrollTrigger > 0 else { return }
-            scrollToEnd()
-        }
+        .onChange(of: pinnedHeight) { scrollToEnd() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !dynamicTypeSize.isAccessibilitySize {
                 pinnedBottom
@@ -161,12 +152,29 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
         }
     }
 
+    private func narrowContent(side: CGFloat) -> some View {
+        VStack(spacing: PaeoniaSpacing.space12) {
+            header
+            square(side)
+            footer
+            if dynamicTypeSize.isAccessibilitySize { pinnedBottomContent }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            contentHeight = height
+            take(contentHeight: height, side: side)
+        }
+        .contentMargins(for: .container, edges: .horizontal)
+        .padding(.top, PaeoniaSpacing.space8)
+        .padding(.bottom, PaeoniaSpacing.space16)
+        .paeoniaReadableWidth()
+    }
+
     private func wide(_ proxy: GeometryProxy) -> some View {
         let side = GameMetrics.squareSide(in: proxy, heightRatio: squareHeightRatio)
         let height = proxy.size.height
         // A tall cluster, such as four rows of tiles on a landscape phone, would
         // leave the rows above it no room. It then scrolls with them.
-        let scrollsBottom = wideBottomHeight > height * 0.55
+        let scrollsBottom = GameMetrics.scrollsActions(wideBottomHeight, in: height)
         // Keep the controls together beside the square. Tall content scrolls.
         let rowsHeight = wideContentHeight + (scrollsBottom ? 0 : wideBottomHeight)
         let squareHeight = side * squareHeightRatio

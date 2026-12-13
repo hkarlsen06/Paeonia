@@ -108,7 +108,7 @@ private struct ExquisiteCorpseRevealPart: View {
         ExquisiteCorpsePaperBack()
             .overlay {
                 if isWaiting {
-                    ExquisiteCorpseRevealShimmer()
+                    ExquisiteCorpseShimmer()
                         .transition(.opacity)
                 }
             }
@@ -126,34 +126,4 @@ private struct ExquisiteCorpseRevealPart: View {
 
     private static let openAngle = -90.0
     private static let perspective: CGFloat = 0.5
-}
-
-/// A soft band of light that crosses the closed paper again and again while it
-/// waits for the drawings. With Reduce Motion the paper keeps a still tint.
-private struct ExquisiteCorpseRevealShimmer: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isSweeping = false
-
-    var body: some View {
-        GeometryReader { proxy in
-            ZStack {
-                Color.paeoniaAccentWell
-                if !reduceMotion {
-                    LinearGradient(
-                        colors: [.clear, .paeoniaTextPrimary.paeoniaShade(.soft), .clear],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                    .frame(width: proxy.size.width * 0.6)
-                    .offset(x: isSweeping ? proxy.size.width : -proxy.size.width)
-                    .animation(Self.sweep, value: isSweeping)
-                }
-            }
-        }
-        .clipped()
-        .onAppear { isSweeping = true }
-        .accessibilityHidden(true)
-    }
-
-    private static let sweep = PaeoniaMotion.standardCurve(duration: 2.4).repeatForever(autoreverses: false)
 }

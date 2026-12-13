@@ -53,8 +53,7 @@ struct ExquisiteCorpseStatusView: View {
                 .buttonStyle(PaeoniaSecondaryButtonStyle())
             }
         default:
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
+            GameLoadingIndicator()
                 .controlSize(.large)
         }
     }

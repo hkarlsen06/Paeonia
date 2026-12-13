@@ -66,11 +66,11 @@ struct CallControls: View {
                     .background(Color.paeoniaTextPrimary, in: Circle())
                     .accessibilityLabel(Text(.callsControlAudioRoute(name)))
                     .accessibilityIdentifier("calls.route")
+                    .accessibilityShowsLargeContentViewer {
+                        Label { Text(verbatim: name) } icon: { Image(systemName: "airplayaudio") }
+                    }
                 Text(verbatim: name)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .callControlCaption()
                     .frame(width: CallControlButton.size)
                     .opacity(turn.isSideways ? 0 : 1)
                     .accessibilityHidden(true)
@@ -158,14 +158,14 @@ private struct CallReplyMenu: View {
                     .frame(width: CallControlButton.size, height: CallControlButton.size)
                     .background { Circle().fill(.clear).paeoniaGlassEffect(.regular.interactive(), in: Circle()) }
                 Text(.callsReplyMenu)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .callControlCaption()
                     .opacity(turn.isSideways ? 0 : 1)
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
+        }
+        .accessibilityShowsLargeContentViewer {
+            Label { Text(.callsReplyMenu) } icon: { Image(systemName: "message.fill") }
         }
         .accessibilityLabel(Text(.callsReplyMenuAccessibilityLabel))
         .accessibilityIdentifier("calls.declineWithMessage")
@@ -225,7 +225,10 @@ struct CallRoundButton: View {
                 .callMorph(morphPart, size: size)
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
+        .accessibilityShowsLargeContentViewer {
+            Label { Text(label) } icon: { Image(systemName: systemImage) }
+        }
         .accessibilityLabel(Text(label))
         // A switch that is on reads as selected, as on the full call screen (`CallControlButton`).
         .accessibilityAddTraits(isOn ? .isSelected : [])
@@ -239,6 +242,7 @@ struct CallControlButton: View {
     nonisolated static let size: CGFloat = 60
 
     @Environment(\.callTurn) private var turn
+    @Environment(\.isEnabled) private var isEnabled
 
     let systemImage: String
     let title: LocalizedStringResource
@@ -281,8 +285,9 @@ struct CallControlButton: View {
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(isOn == true ? Color.paeoniaTextInverse : Color.paeoniaTextPrimary)
                     .contentTransition(.symbolEffect(.replace))
-                    .opacity(isBusy ? 0 : 1)
-                    .overlay { if isBusy { ProgressView().tint(.paeoniaTextPrimary) } }
+                    .modifier(PaeoniaButtonLoadingModifier(
+                        isLoading: isBusy, spinnerColor: isOn == true ? .paeoniaTextInverse : .paeoniaTextPrimary
+                    ))
                     // The button speaks for its symbol.
                     .accessibilityHidden(true)
                     .callTurned()
@@ -293,20 +298,22 @@ struct CallControlButton: View {
                     .paeoniaGlassEffect(fill == nil && isOn != true ? .regular.interactive() : nil, in: Circle())
                     .callMorph(morphPart, size: Self.size)
                 Text(title)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .callControlCaption()
                     .opacity(turn.isSideways ? 0 : 1)
             }
             .frame(width: fillsWidth ? nil : Self.size)
             .frame(maxWidth: fillsWidth ? .infinity : nil)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .disabled(isBusy)
+        .opacity(isEnabled || isBusy ? 1 : 0.45)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(title))
+        .accessibilityValue(isBusy ? Text(.commonLoading) : Text(verbatim: ""))
+        .accessibilityShowsLargeContentViewer {
+            Label { Text(title) } icon: { Image(systemName: systemImage) }
+        }
         .accessibilityAddTraits(isOn == true ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier(identifier)
     }
@@ -318,5 +325,18 @@ struct CallControlButton: View {
         } else if isOn == true {
             Circle().fill(Color.paeoniaTextPrimary)
         }
+    }
+}
+
+private extension View {
+    /// The five icons must stay aligned, including while the picture rotates.
+    /// The large content viewer shows the full name at the person's chosen size.
+    func callControlCaption() -> some View {
+        font(PaeoniaTypography.caption.weight(.medium))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

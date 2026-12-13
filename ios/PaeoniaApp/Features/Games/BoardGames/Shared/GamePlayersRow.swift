@@ -81,7 +81,7 @@ struct GamePlayersRow: View {
             .font(PaeoniaTypography.caption.weight(active ? .bold : .regular))
             .foregroundStyle(active ? Color.paeoniaTextPrimary : .paeoniaTextSecondary)
             .multilineTextAlignment(.center)
-            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
+            .fixedSize(horizontal: false, vertical: true)
             if isAway { GamePartnerAwayLabel() }
             if let count = result?.winCount(isMe: isMe) {
                 BoardGameResultCount(count: count)
@@ -90,9 +90,14 @@ struct GamePlayersRow: View {
         }
         .padding(PaeoniaSpacing.space8)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isMe ? Text(.boardGamesPlayerYou) : partnerIsHere == true
-            ? Text(.boardGamesStatusHere(partnerName)) : Text(verbatim: partnerName))
+        .accessibilityLabel(Self.spokenName(isMe: isMe, partnerName: partnerName, partnerIsHere: partnerIsHere))
         .accessibilityValue(spokenValue(isMe: isMe, active: active))
+    }
+
+    static func spokenName(isMe: Bool, partnerName: String, partnerIsHere: Bool?) -> Text {
+        if isMe { return Text(.boardGamesPlayerYou) }
+        guard let partnerIsHere else { return Text(verbatim: partnerName) }
+        return Text(partnerIsHere ? .boardGamesStatusHere(partnerName) : .boardGamesStatusAway(partnerName))
     }
 
     /// "You won, 5 wins": the turn or the winner, and the wins once the game ends.

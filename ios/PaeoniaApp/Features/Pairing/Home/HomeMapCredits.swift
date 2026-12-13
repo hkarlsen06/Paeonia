@@ -109,10 +109,9 @@ private struct HomeMapCreditLine: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // Over the page, not in a bar: a bar's scroll edge blurred the cards' labels above it.
-            // The strip above the tab bar is usually empty, and the shadow keeps the words
-            // readable over a card that a longer page pushes down into it.
-            .overlay(alignment: .bottom) {
+            // Reserve the credit's measured height in the scroll view. A floating line
+            // could cover the question, especially when the names wrap at larger sizes.
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 ZStack {
                     if isShowing {
                         line.transition(.opacity)
@@ -140,13 +139,13 @@ private struct HomeMapCreditLine: ViewModifier {
         Text(.homeMapCreditsLine)
             .font(PaeoniaTypography.caption)
             .foregroundStyle(.paeoniaTextSecondary)
-            .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 3, y: 1)
             // Wraps at large text sizes rather than cutting off a name.
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity)
-            .contentMargins(for: .container, edges: .horizontal)
-            .padding(.vertical, PaeoniaSpacing.space4)
+            .padding(.horizontal, PaeoniaSpacing.space16)
+            .padding(.vertical, PaeoniaSpacing.space8)
+            .background(.paeoniaBackgroundPrimary)
     }
 
     private func markSeen() {

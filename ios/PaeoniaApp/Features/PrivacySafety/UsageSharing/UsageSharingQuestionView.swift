@@ -26,6 +26,7 @@ struct UsageSharingQuestionView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, PaeoniaSpacing.space24)
             .frame(minHeight: minHeight)
+            .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
@@ -47,7 +48,7 @@ struct UsageSharingQuestionView: View {
 
             Text(.usageSharingQuestionFootnote)
                 .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextTertiary)
+                .foregroundStyle(.paeoniaTextSecondary)
                 .multilineTextAlignment(.center)
         }
         .fixedSize(horizontal: false, vertical: true)

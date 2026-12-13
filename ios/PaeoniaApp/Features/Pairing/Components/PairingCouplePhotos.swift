@@ -13,6 +13,7 @@ struct PairingCouplePhotos: View {
     var partnerPhotoProvider: (any ProfilePhotoImageProviding)?
     var isWaiting = false
 
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -63,7 +64,7 @@ struct PairingCouplePhotos: View {
             .scaledToFit()
             .frame(width: heartSize, height: heartSize)
             .shadow(color: PaeoniaPalette.petalLight.paeoniaShade(.medium), radius: 10, y: 4)
-        if isWaiting, !reduceMotion {
+        if isWaiting, !reduceMotion, scenePhase == .active {
             image.phaseAnimator([1, 1.12]) { content, scale in
                 content.scaleEffect(scale)
             } animation: { _ in

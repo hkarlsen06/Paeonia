@@ -1,20 +1,22 @@
 import SwiftUI
 
-/// The union of a row's swipeable payload frames, so your own rows know where the
-/// empty space left of the bubble ends.
-struct ThreadChatPayloadFrameKey: PreferenceKey {
-    static let defaultValue: CGRect = .zero
+/// The left edge of the widest swipeable part of a message.
+struct ThreadChatPayloadLeadingKey: PreferenceKey {
+    static let defaultValue: CGFloat? = nil
 
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
-        let next = nextValue()
-        guard !next.isEmpty else { return }
-        value = value.isEmpty ? next : value.union(next)
+    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {
+        guard let next = nextValue() else { return }
+        value = min(value ?? next, next)
     }
 }
 
 enum ThreadChatBubbleMetrics {
     static let horizontalInset: CGFloat = 14
     static let verticalInset: CGFloat = 10
+
+    /// Keep the two sides distinct while leaving room for secondary text.
+    static let outgoing = Color.paeoniaOutgoingMessage.mix(with: .paeoniaAccentPressed, by: 0.22)
+    static let incoming = Color.paeoniaSurfaceSecondary.mix(with: .paeoniaBackdropGlow, by: 0.11)
 }
 
 /// Rounded bubbles whose corners tighten where they join the next or previous
@@ -80,12 +82,13 @@ struct ThreadChatQuotedMessage: View {
             .padding(.horizontal, PaeoniaSpacing.space8)
             .padding(.vertical, PaeoniaSpacing.space4 + 2)
             .fixedSize(horizontal: false, vertical: true)
-            .background(
-                Color.paeoniaSurfaceSecondary.paeoniaShade(.dense),
-                in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
-            )
+            .background {
+                RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
+                    .fill(.paeoniaSurfaceSecondary)
+                    .strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
+            }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .frame(maxWidth: maxWidth, alignment: isCurrentUser ? .trailing : .leading)
         .accessibilityHint(Text(.dailyChatReplyJumpHint))
     }
@@ -95,23 +98,12 @@ struct ThreadChatQuotedMessage: View {
 struct ThreadChatReplyPreviewContent: View {
     let preview: ThreadChatReplyPreview
     let snippetLineLimit: Int
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if let call = preview.call {
-                // One line, as the call's own row reads: icon, title and time.
-                HStack(spacing: PaeoniaSpacing.space4) {
-                    Image(systemName: call.symbol)
-                        .accessibilityHidden(true)
-                    Text(verbatim: call.title)
-                        .foregroundStyle(.paeoniaAccentPrimary)
-                    Text(verbatim: "·")
-                        .accessibilityHidden(true)
-                    Text(call.time, format: .dateTime.hour().minute())
-                }
-                .font(PaeoniaTypography.caption.weight(.semibold))
-                .foregroundStyle(.paeoniaTextSecondary)
-                .lineLimit(1)
+                callQuote(call)
             } else {
                 Text(verbatim: preview.senderName)
                     .font(PaeoniaTypography.caption.weight(.semibold))
@@ -126,10 +118,38 @@ struct ThreadChatReplyPreviewContent: View {
         .accessibilityElement(children: .combine)
     }
 
+    private func callQuote(_ call: ThreadChatReplyPreview.CallQuote) -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space2))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space4))
+        return layout {
+            Label {
+                Text(verbatim: call.title)
+                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: call.symbol)
+                    .accessibilityHidden(true)
+            }
+            if !dynamicTypeSize.isAccessibilitySize {
+                Text(verbatim: "·")
+                    .accessibilityHidden(true)
+            }
+            Text(call.time, format: .dateTime.hour().minute())
+                .monospacedDigit()
+                .fixedSize()
+        }
+        .font(PaeoniaTypography.caption.weight(.semibold))
+        .foregroundStyle(.paeoniaTextSecondary)
+    }
+
     @ViewBuilder
     private var snippet: some View {
         if let first = preview.attachments.first {
-            HStack(alignment: .top, spacing: PaeoniaSpacing.space8) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space4))
+                : AnyLayout(HStackLayout(alignment: .top, spacing: PaeoniaSpacing.space8))
+            layout {
                 ThreadChatAttachmentThumbnails(attachments: preview.attachments)
                 if let text = preview.snippet?.trimmedNonEmpty {
                     Text(verbatim: text)
@@ -166,7 +186,9 @@ struct ThreadChatDateSeparator: View {
             Text(label)
                 .font(.caption2)
                 .foregroundStyle(.paeoniaTextTertiary)
-                .fixedSize()
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .layoutPriority(1)
                 .accessibilityAddTraits(.isHeader)
             rule
         }
@@ -189,38 +211,6 @@ struct ThreadChatDateSeparator: View {
             return date.formatted(.dateTime.weekday(.wide).day().month(.wide))
         }
         return date.formatted(.dateTime.weekday(.wide).day().month(.wide).year())
-    }
-}
-
-/// Three dots that rise and fade in turn while the partner types. They hold still
-/// under Reduce Motion. Tidex's timing: 0.5 seconds a beat, 0.15 seconds apart.
-struct ThreadChatTypingDots: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isRaised = [false, false, false]
-
-    var body: some View {
-        HStack(spacing: 5) {
-            ForEach(0..<3, id: \.self) { index in
-                Circle()
-                    .fill(.paeoniaTextTertiary)
-                    .frame(width: 7, height: 7)
-                    .scaleEffect(reduceMotion || isRaised[index] ? 1 : 0.5)
-                    .opacity(reduceMotion || isRaised[index] ? 1 : 0.4)
-            }
-        }
-        .padding(.vertical, PaeoniaSpacing.space4)
-        .onAppear {
-            guard !reduceMotion else { return }
-            for index in 0..<3 {
-                withAnimation(
-                    PaeoniaMotion.standardCurve(duration: 0.5)
-                        .repeatForever(autoreverses: true)
-                        .delay(Double(index) * 0.15)
-                ) {
-                    isRaised[index] = true
-                }
-            }
-        }
     }
 }
 
@@ -250,11 +240,12 @@ struct ThreadChatSendingStatus: View {
             ProgressView().controlSize(.mini)
             Text(.dailyChatStatusSending)
         }
-        .opacity(isShown ? 1 : 0)
+        .animation(PaeoniaMotion.buttonPress) { $0.opacity(isShown ? 1 : 0) }
         .accessibilityHidden(!isShown)
         .task {
             guard !isShown else { return }
             try? await Task.sleep(for: .seconds(Self.delay - Date.now.timeIntervalSince(writtenAt)))
+            guard !Task.isCancelled else { return }
             isShown = true
         }
     }

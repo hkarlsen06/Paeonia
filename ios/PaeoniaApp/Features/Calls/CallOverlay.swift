@@ -30,6 +30,8 @@ extension EnvironmentValues {
     /// The full call screen covers the whole app (`CallOverlayModel.coversApp`), so what animates
     /// on the app's screens can stop until it leaves.
     @Entry var callScreenCoversApp = false
+    /// Read at the point of use, so dragging the call does not relayout the whole app.
+    @Entry var callBubbleSource: CallOverlayModel?
 }
 
 #if DEBUG
@@ -109,6 +111,7 @@ private struct CallOverlayHost: ViewModifier {
     func body(content: Content) -> some View {
         showingThePartnerInPictureInPicture(takingStartRequests(followingTheCall(content)))
             .environment(\.callScreenCoversApp, model.coversApp)
+            .environment(\.callBubbleSource, model)
             .environment(\.coupleChatWindowAbove, model.chatWindowAbove(window.uiWindow))
             .environment(starter)
             .callNightCheck(starter)
@@ -381,14 +384,16 @@ private struct CallOverlayRoot: View {
                 }
             case .rejoin:
                 CallRejoinLayer(model: model)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
             case .hidden:
                 EmptyView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // A photo taps on both phones, whether the call fills the screen or is small.
-        .sensoryFeedback(.impact(weight: .light), trigger: model.center.session?.photoFlashes ?? 0)
+        .onChange(of: model.center.session?.photoFlashes ?? 0) { previous, flashes in
+            if flashes > previous { PaeoniaHaptics.photoTaken() }
+        }
     }
 
     @ViewBuilder
@@ -459,7 +464,7 @@ private struct CallOverlayRoot: View {
                 ))
         case .bubble:
             CallBubbleLayer(model: model, session: session)
-                .transition(.opacity.combined(with: .scale(scale: 0.6)))
+                .transition(reduceMotion ? .opacity : .paeoniaPop)
         case .ring:
             // A pill at the avatar never travels in from the top edge.
             let slide: AnyTransition = model.ringAnchor == .top

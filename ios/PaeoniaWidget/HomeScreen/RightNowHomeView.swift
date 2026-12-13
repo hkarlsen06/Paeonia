@@ -34,6 +34,7 @@ struct RightNowHomeView: View {
                     Spacer(minLength: 0)
                     Text(verbatim: timeText)
                         .font(.system(size: 44, weight: .bold, design: .rounded))
+                        .monospacedDigit()
                         .foregroundStyle(.paeoniaWidgetTextPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
@@ -99,10 +100,11 @@ struct RightNowHomeView: View {
     private func battery(_ snapshot: LockScreenSnapshot) -> some View {
         switch LockScreenBattery(snapshot.battery, now: entry.date) {
         case let .level(percent, isCharging):
-            value(
-                LockScreenBattery.percentText(percent, locale: .current),
-                symbol: LockScreenBattery.symbolName(percent: percent, isCharging: isCharging)
-            )
+            let level = LockScreenBattery.percentText(percent, locale: .current)
+            value(level, symbol: LockScreenBattery.symbolName(percent: percent, isCharging: isCharging))
+                .accessibilityLabel(Text(isCharging
+                    ? .widgetLockScreenTheirBatteryCharging(snapshot.partnerFirstName, level)
+                    : .widgetLockScreenTheirBatteryLevel(snapshot.partnerFirstName, level)))
         case .tooOld:
             missing(symbol: "battery.0percent", reason: .widgetLockScreenTheirBatteryTooOld)
         case .notShared:
@@ -125,6 +127,7 @@ struct RightNowHomeView: View {
     private func value(_ text: String, symbol: String) -> some View {
         Label {
             Text(verbatim: text)
+                .monospacedDigit()
         } icon: {
             Image(systemName: symbol)
                 .foregroundStyle(.paeoniaWidgetAccentPrimary)

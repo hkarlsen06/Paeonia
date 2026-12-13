@@ -49,7 +49,9 @@ final class GamesAccessibilityUITests: XCTestCase {
     @MainActor
     func testLudoExposesNativeRollAndAllPawnState() {
         let app = launch("ludo-your-turn")
-        app.buttons["games.board.controls"].tap()
+        let controls = app.buttons["games.board.controls"]
+        XCTAssertTrue(controls.waitForExistence(timeout: 20))
+        controls.tap()
         let roll = app.buttons["ludo.roll"]
         XCTAssertTrue(roll.waitForExistence(timeout: 5))
         // Both partners' pawns in base must remain inspectable before they can move.

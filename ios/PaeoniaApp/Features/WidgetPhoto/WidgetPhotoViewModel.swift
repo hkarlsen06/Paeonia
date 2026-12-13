@@ -70,7 +70,10 @@ final class WidgetPhotoViewModel {
     }
 
     func refresh() async {
-        guard let gateway else { return }
+        guard let gateway else {
+            if photos == nil { loadFailure = .other }
+            return
+        }
         do {
             let ticket = await cache.beginFetch()
             let fresh = try await gateway.photos()
@@ -90,14 +93,18 @@ final class WidgetPhotoViewModel {
         photos = cached
     }
 
-    /// Prepares a picked or taken photo for the preview. The copy has no place, time or camera details.
-    func choose(_ data: Data) async {
+    /// The picker may need to download the photo. Reserve the preview before that
+    /// read so a late result cannot replace another choice or interrupt a send.
+    func choose(_ read: () async -> Data?) async {
+        guard !isBusy, choice == nil, !Task.isCancelled else { return }
         activity = .preparing
         sendFailure = nil
         choiceUnreadable = false
         defer { activity = .idle }
-        guard let photo = await CleanPhotoJPEG.makeAsync(from: data), let image = UIImage(data: photo.jpeg) else {
-            choiceUnreadable = true
+        guard let data = await read(), !Task.isCancelled,
+              let photo = await CleanPhotoJPEG.makeAsync(from: data), !Task.isCancelled,
+              let image = UIImage(data: photo.jpeg) else {
+            choiceUnreadable = !Task.isCancelled
             return
         }
         choice = Choice(photo: photo, image: image, attempt: WidgetPhotoSendAttempt.make(operations: operations))

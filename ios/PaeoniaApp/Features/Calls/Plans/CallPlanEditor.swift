@@ -96,13 +96,10 @@ struct CallPlanEditor: View {
                         } label: {
                             Text(.commonCancel)
                         }
+                        .tint(.paeoniaTextPrimary)
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(role: .confirm) {
-                            save()
-                        } label: {
-                            Text(.callsPlanSave)
-                        }
+                        PaeoniaToolbarConfirmation(.callsPlanSave, isLoading: isSaving, action: save)
                         .accessibilityIdentifier("calls.plan.save")
                     }
                 }
@@ -127,9 +124,7 @@ struct CallPlanEditor: View {
 
     private var fields: some View {
         Section {
-            TextField(text: $title) {
-                Text(.callsPlanTitlePlaceholder)
-            }
+            TextField(paeoniaPrompt: .callsPlanTitlePlaceholder, text: $title)
             .accessibilityIdentifier("calls.plan.title")
             if oneOffDate == nil {
                 Picker(selection: $weekday) {

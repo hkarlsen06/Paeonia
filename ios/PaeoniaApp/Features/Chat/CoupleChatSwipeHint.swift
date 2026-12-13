@@ -38,7 +38,7 @@ struct CoupleChatSwipeHint: View {
         }
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space12)
-        .glassEffect(.regular, in: Capsule())
+        .paeoniaGlassEffect(.regular, in: Capsule())
         .allowsHitTesting(false)
     }
 

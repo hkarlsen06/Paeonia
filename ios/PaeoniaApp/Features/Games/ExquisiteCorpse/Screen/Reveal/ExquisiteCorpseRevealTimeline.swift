@@ -170,10 +170,10 @@ final class ExquisiteCorpseRevealTimeline {
 
     /// Jumps to the settled state without repeating haptics. A bloom that has
     /// started keeps showing, and one that has not never starts.
-    func skip() {
+    func skip(reduceMotion: Bool = false) {
         guard canSkip else { return }
         cancelRun()
-        withAnimation(PaeoniaMotion.stateChange) {
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
             applySettledState()
         }
         onSettled()

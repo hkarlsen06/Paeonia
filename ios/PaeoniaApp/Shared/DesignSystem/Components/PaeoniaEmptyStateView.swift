@@ -34,7 +34,7 @@ struct PaeoniaEmptyStateView<Action: View>: View {
 
             VStack(spacing: PaeoniaSpacing.space8) {
                 Text(title)
-                    .font(PaeoniaTypography.title)
+                    .font(illustration == nil ? PaeoniaTypography.title : PaeoniaTypography.collectionHeroTitle)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .accessibilityAddTraits(.isHeader)
 
@@ -45,6 +45,7 @@ struct PaeoniaEmptyStateView<Action: View>: View {
                 }
             }
             .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
 
             action
         }
@@ -61,23 +62,17 @@ struct PaeoniaEmptyStateView<Action: View>: View {
             Image(illustration)
                 .resizable()
                 .scaledToFit()
-                .frame(width: illustrationWidth)
-                .scaleEffect(illustrationSettled ? 1 : 0.88)
-                .offset(y: illustrationSettled ? 0 : 14)
-                .opacity(illustrationSettled ? 1 : 0)
-                .onAppear {
-                    if reduceMotion {
-                        illustrationSettled = true
-                    } else {
-                        withAnimation(.spring(duration: 0.7, bounce: 0.25)) {
-                            illustrationSettled = true
-                        }
-                    }
+                .frame(maxWidth: illustrationWidth)
+                .animation(reduceMotion ? nil : PaeoniaMotion.illustrationEntrance) {
+                    $0.scaleEffect(illustrationSettled || reduceMotion ? 1 : 0.95)
+                        .offset(y: illustrationSettled || reduceMotion ? 0 : PaeoniaSpacing.space8)
+                        .opacity(illustrationSettled || reduceMotion ? 1 : 0)
                 }
+                .onAppear { illustrationSettled = true }
                 .accessibilityHidden(true)
         } else if let systemImage {
             Image(systemName: systemImage)
-                .font(.system(size: iconSize, weight: .semibold))
+                .font(.system(size: min(iconSize, 52), weight: .medium))
                 .foregroundStyle(.paeoniaOrnament)
                 .accessibilityHidden(true)
         }

@@ -3,10 +3,8 @@ import SwiftUI
 /// `DailyChallengeAnswerStep` while today's question is still being read or made: the
 /// same layout, with grey lines where the question goes and an empty answer card.
 struct DailyAnswerStepSkeleton: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .title) private var questionSize: CGFloat = 32
-    @State private var isDimmed = false
 
     var body: some View {
         Group {
@@ -32,10 +30,6 @@ struct DailyAnswerStepSkeleton: View {
         .padding(.bottom, PaeoniaSpacing.space12)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(.commonLoading))
-        .onAppear {
-            guard !reduceMotion else { return }
-            withAnimation(PaeoniaMotion.standardCurve(duration: 1.2).repeatForever()) { isDimmed = true }
-        }
     }
 
     private var question: some View {
@@ -47,7 +41,7 @@ struct DailyAnswerStepSkeleton: View {
                 .font(.system(size: questionSize, weight: .medium, design: .serif))
                 .fixedSize(horizontal: false, vertical: true)
                 .redacted(reason: .placeholder)
-                .opacity(isDimmed ? 0.5 : 1)
+                .paeoniaPulse(minimumOpacity: 0.58, duration: 1.2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -87,11 +81,11 @@ extension AnyTransition {
     /// the skeleton fades a moment behind the step, so the eyebrow and the answer card,
     /// drawn the same in both, barely dim.
     static func dailyAnswerStepReveal(reduceMotion: Bool) -> AnyTransition {
-        let insertion = reduceMotion ? AnyTransition.opacity : AnyTransition(FocusIn())
+        guard !reduceMotion else { return .opacity.animation(PaeoniaMotion.buttonPress) }
         let removal = PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionDefault)
             .delay(PaeoniaMotion.motionFast / 2)
         return .asymmetric(
-            insertion: insertion.animation(PaeoniaMotion.loadingReveal),
+            insertion: AnyTransition(FocusIn()).animation(PaeoniaMotion.loadingReveal),
             removal: .opacity.animation(removal)
         )
     }
@@ -100,7 +94,7 @@ extension AnyTransition {
 private struct FocusIn: Transition {
     func body(content: Content, phase: TransitionPhase) -> some View {
         content
-            .blur(radius: phase.isIdentity ? 0 : 10)
+            .blur(radius: phase.isIdentity ? 0 : 4)
             .opacity(phase.isIdentity ? 1 : 0)
     }
 }

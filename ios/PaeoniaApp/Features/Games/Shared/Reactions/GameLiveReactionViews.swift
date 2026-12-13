@@ -23,7 +23,7 @@ struct GameLiveReactionButtons: View {
                         )
                         .background(.paeoniaSurfaceSecondary, in: Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableIcon)
                 .accessibilityLabel(Text(reaction.label))
                 .accessibilityIdentifier("\(identifierPrefix).liveReaction.\(reaction.rawValue)")
             }

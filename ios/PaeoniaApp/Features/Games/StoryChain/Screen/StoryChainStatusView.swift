@@ -68,8 +68,7 @@ struct StoryChainStatusView: View {
                 .accessibilityIdentifier("storyChain.retry")
             }
         default:
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
+            GameLoadingIndicator()
                 .controlSize(.large)
         }
     }

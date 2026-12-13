@@ -270,6 +270,7 @@ export const marketingNo = {
     privacy: 'Personvern',
     terms: 'Vilkår',
     support: 'Hjelp',
+    status: 'Driftsstatus',
   },
   join: {
     title: 'Du er invitert til Paeonia',

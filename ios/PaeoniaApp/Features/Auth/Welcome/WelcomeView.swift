@@ -14,15 +14,17 @@ struct WelcomeView: View {
     let onSubmitInviteCode: (String) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var isInviteSheetPresented = false
     /// What the person drew on the widget. The start button takes it to the first
     /// drawing. Coming back to this screen starts a fresh widget, since the doodle
     /// is on the drawing by then.
     @State private var doodle: WelcomeCarriedDoodle?
+    @State private var writing = WelcomeWidgetDoodle.Writing()
 
     var body: some View {
         Group {
-            if dynamicTypeSize.isAccessibilitySize {
+            if dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact {
                 ScrollView {
                     VStack(spacing: PaeoniaSpacing.space12) {
                         content
@@ -61,25 +63,14 @@ struct WelcomeView: View {
             .scrollIndicators(.hidden)
             .scrollBounceBehavior(.basedOnSize)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .paeoniaBottomBar(spacing: 0) {
             choices
-                .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
-                .frame(maxWidth: .infinity)
+                .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
                 .contentMargins(for: .container, edges: .horizontal)
                 .padding(.top, PaeoniaSpacing.space12)
                 .padding(.bottom, PaeoniaSpacing.space8)
-                // Content scrolling under the buttons fades out instead of being cut off
-                // by a hard edge.
-                .background(
-                    LinearGradient(
-                        colors: [.paeoniaBackgroundPrimary.opacity(0), .paeoniaBackgroundPrimary],
-                        startPoint: .top,
-                        endPoint: .init(x: 0.5, y: 0.12)
-                    ),
-                    ignoresSafeAreaEdges: .all
-                )
+                .onboardingBottomBarFade()
                 .launchEntrance(order: 2)
-                .paeoniaBannerBottomEdge()
         }
     }
 
@@ -93,7 +84,7 @@ struct WelcomeView: View {
 
             Spacer(minLength: PaeoniaSpacing.space24)
 
-            WelcomeWidgetDoodle(doodle: $doodle)
+            WelcomeWidgetDoodle(doodle: $doodle, writing: $writing)
                 // Takes the free height before the spacers, up to its own size.
                 .layoutPriority(1)
                 .launchEntrance(order: 1)
@@ -106,11 +97,10 @@ struct WelcomeView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 // Narrower than the column, so the lines come out close in length.
-                .frame(maxWidth: 300)
+                .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 300)
                 .launchEntrance(order: 1)
         }
-        .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
-        .frame(maxWidth: .infinity)
+        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.screenTopSpacing)
         .padding(.bottom, PaeoniaSpacing.space24)
@@ -132,8 +122,7 @@ struct WelcomeView: View {
 
             Button(action: model.chooseReturning) {
                 Text(.welcomeReturningButton)
-                    .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight)
-                    .contentShape(Rectangle())
+                    .frame(maxWidth: .infinity)
             }
             .buttonStyle(PaeoniaQuietButtonStyle())
             .accessibilityIdentifier("welcome.returning")
@@ -142,18 +131,10 @@ struct WelcomeView: View {
 
     private var invitedChoice: some View {
         InviteLinkPasteChoice(
-            minHeight: PaeoniaSpacing.buttonHeight,
-            isButton: true,
-            pasteIdentifier: "welcome.paste",
+            placement: .welcome,
             onJoinLink: onSubmitInviteCode,
             openCodeSheet: openInviteSheet
-        ) {
-            Button(action: openInviteSheet) {
-                Text(.welcomeInvitedButton)
-            }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
-            .accessibilityIdentifier("welcome.invited")
-        }
+        )
     }
 
     private func openInviteSheet() {

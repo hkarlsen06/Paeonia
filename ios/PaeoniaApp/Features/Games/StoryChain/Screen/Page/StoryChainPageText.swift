@@ -41,14 +41,14 @@ struct StoryChainPageText: View {
         let paragraph = StoryChainParagraph.text(for: content)
             .font(StoryChainPageStyle.bodyFont)
             .lineSpacing(StoryChainPageStyle.lineSpacing)
-            .fixedSize(horizontal: false, vertical: true)
         let arriving = isArriving
         TimelineView(.animation(
             minimumInterval: arriving ? nil : Self.caretFrameInterval,
-            paused: !arriving && content.ghost == nil
+            paused: !arriving && (content.ghost == nil || reduceMotion)
         )) { context in
             paragraph.textRenderer(renderer(at: context.date))
         }
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture { location in
@@ -61,6 +61,10 @@ struct StoryChainPageText: View {
         }
         .task(id: content.arrivingLineID) {
             await runArrival()
+        }
+        .onChange(of: reduceMotion) { _, _ in
+            guard let id = content.arrivingLineID, arrivalStart?.lineID == id, isArriving else { return }
+            finishArrival(id)
         }
     }
 
@@ -78,7 +82,7 @@ struct StoryChainPageText: View {
             arrival: arrival(at: date),
             timing: timing,
             reduceMotion: reduceMotion,
-            caretOpacity: StoryChainCaret.opacity(at: date),
+            caretOpacity: reduceMotion ? 1 : StoryChainCaret.opacity(at: date),
             frames: frames
         )
     }
@@ -115,13 +119,17 @@ struct StoryChainPageText: View {
         for index in 0..<(reduceMotion ? min(wordCount, 1) : wordCount) {
             let start = gap * Double(index)
             try? await Task.sleep(for: .seconds(start - elapsed))
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, finishedLineID != id else { return }
             GameSound.tick.play(intensity: Self.wordTickIntensity)
             elapsed = start
         }
         // A short extra wait lets the last frame draw before the line counts as done.
         try? await Task.sleep(for: .seconds(duration + 0.05 - elapsed))
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, finishedLineID != id else { return }
+        finishArrival(id)
+    }
+
+    private func finishArrival(_ id: UUID) {
         finishedLineID = id
         onArrivalFinished(id)
     }

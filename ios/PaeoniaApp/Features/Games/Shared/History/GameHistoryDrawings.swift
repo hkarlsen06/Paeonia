@@ -11,11 +11,15 @@ nonisolated struct GameHistoryDrawings: Sendable {
 
     /// The `.pkdrawing` bytes. Nil when the phone has no copy and the download fails.
     func data(for mediaAssetID: UUID) async -> Data? {
+        guard !Task.isCancelled else { return nil }
+        let generation = store.downloadGeneration
         if let kept = store.downloadedDrawing(mediaAssetID: mediaAssetID) {
             return kept
         }
-        guard let downloaded = try? await transfer.downloadDrawing(mediaAssetID: mediaAssetID) else { return nil }
-        store.saveDownloadedDrawing(downloaded, mediaAssetID: mediaAssetID)
+        guard let downloaded = try? await transfer.downloadDrawing(mediaAssetID: mediaAssetID),
+              !Task.isCancelled,
+              store.saveDownloadedDrawing(downloaded, mediaAssetID: mediaAssetID, ifCurrent: generation)
+        else { return nil }
         return downloaded
     }
 
@@ -26,10 +30,8 @@ nonisolated struct GameHistoryDrawings: Sendable {
 
     /// The thumbnail from memory, or one rendered off the main actor.
     func thumbnail(for mediaAssetID: UUID) async -> UIImage? {
-        if let cached = GameDrawingThumbnails.cachedImage(for: mediaAssetID) {
-            return cached
+        await GameDrawingThumbnails.thumbnail(for: mediaAssetID) {
+            await data(for: mediaAssetID)
         }
-        guard let data = await data(for: mediaAssetID) else { return nil }
-        return await GameDrawingThumbnails.render(data, mediaAssetID: mediaAssetID)
     }
 }

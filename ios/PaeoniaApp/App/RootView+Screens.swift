@@ -44,9 +44,7 @@ extension RootView {
                     .transition(routeTransition)
             }
         }
-        .animation(PaeoniaMotion.meaningfulMoment, value: viewModel.state)
-        // Saving or forgetting a partner's code swaps screens without a state change.
-        .animation(PaeoniaMotion.meaningfulMoment, value: framedScreen)
+        .animation(routeAnimation, value: framedScreen.map(Route.framed) ?? .unframed(viewModel.state))
         .onChange(of: paywallArrivalInput, initial: true) { _, input in
             paywallArrival.observe(input)
         }
@@ -68,6 +66,18 @@ extension RootView {
     /// person gets through.
     private var meetsScreenWithoutCalls: Bool {
         viewModel.state != .launching && !(viewModel.state == .paired && framedScreen == nil)
+    }
+
+    // A saved invite can change the framed screen without changing the account state.
+    // An account update that keeps the same screen should leave its layout alone.
+    private enum Route: Equatable {
+        case framed(RootFramedScreen)
+        case unframed(AppState)
+    }
+
+    private var routeAnimation: Animation? {
+        guard !isLaunchExperienceActive else { return nil }
+        return reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.stateChange
     }
 
     private var routeTransition: AnyTransition {

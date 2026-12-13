@@ -230,7 +230,15 @@ private struct GameScreenShrinker: UIViewRepresentable {
             self.stack = stack
             let transform = shrink.map { Self.transform($0, in: host) } ?? Self.transform(lift: lift, in: host)
             let layer = host.layer
-            guard !CATransform3DEqualToTransform(layer.sublayerTransform, transform) else { return }
+            // Changing Reduce Motion mid-slide leaves the target unchanged, but must
+            // still end the in-flight spring and release a departing panel's mask.
+            if CATransform3DEqualToTransform(layer.sublayerTransform, transform) {
+                guard !animates, layer.animation(forKey: Self.animationKey) != nil else { return }
+                layer.removeAnimation(forKey: Self.animationKey)
+                stack.layer.mask?.removeAnimation(forKey: Self.animationKey)
+                if CATransform3DIsIdentity(transform) { stack.layer.mask = nil }
+                return
+            }
             let shown = layer.presentation()?.sublayerTransform ?? layer.sublayerTransform
             let mask = stack.layer.mask as? CAShapeLayer ?? Self.addMask(to: stack)
             let shownPath = mask.presentation()?.path ?? mask.path
@@ -265,6 +273,7 @@ private struct GameScreenShrinker: UIViewRepresentable {
         }
 
         private static func animation(_ keyPath: String, from: Any?, to: Any?) -> CAAnimation {
+            // Match PaeoniaMotion.panelSlide.
             let animation = CASpringAnimation(perceptualDuration: PaeoniaMotion.motionDefault, bounce: 0)
             animation.keyPath = keyPath
             animation.fromValue = from

@@ -27,7 +27,7 @@ struct DailyChatSendingAnswerRow: View {
         .padding(.horizontal, ThreadChatBubbleMetrics.horizontalInset)
         .padding(.vertical, ThreadChatBubbleMetrics.verticalInset)
         .background(
-            Color.paeoniaOutgoingMessage,
+            ThreadChatBubbleMetrics.outgoing,
             in: ThreadChatBubbleShape.shape(for: .standalone(isCurrentUser: true))
         )
         .frame(maxWidth: 360, alignment: .trailing)

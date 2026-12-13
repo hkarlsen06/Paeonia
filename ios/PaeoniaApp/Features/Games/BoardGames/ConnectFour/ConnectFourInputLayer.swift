@@ -91,7 +91,7 @@ struct ConnectFourInputLayer: View {
     }
 
     private var moveAnimation: Animation? {
-        reduceMotion ? nil : .spring(duration: 0.2, bounce: 0.15)
+        reduceMotion ? nil : PaeoniaMotion.dragRelease
     }
 
     // MARK: Touch

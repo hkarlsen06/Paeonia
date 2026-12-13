@@ -43,8 +43,8 @@ struct CountdownEditorView: View {
                 editorContent
             }
             .scrollDismissesKeyboard(.interactively)
-            .keyboardDoneToolbar()
-            .background(.paeoniaSurfacePrimary)
+            .keyboardDoneBar(isFocused: focusedField != nil, surface: .paeoniaSurfacePrimary)
+            .paeoniaScreenBackground(.paeoniaSurfacePrimary)
             .navigationTitle(
                 Text(countdown == nil ? .homeMilestoneCountdownNewTitle : .homeMilestoneCountdownEditTitle)
             )
@@ -71,7 +71,8 @@ struct CountdownEditorView: View {
     }
 
     private var editorContent: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
+        // The graphical calendar already has insets above and below its grid.
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             MemoryTextField(
                 text: $title,
                 placeholder: .homeMilestoneCountdownTitlePlaceholder,
@@ -99,7 +100,7 @@ struct CountdownEditorView: View {
                     Text(.homeMilestoneCountdownDeleteAction)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(PaeoniaQuietButtonStyle())
                 .disabled(isWorking)
             }
         }
@@ -156,13 +157,12 @@ struct CountdownEditorView: View {
             }
             .disabled(isWorking)
             .accessibilityIdentifier("countdown.editor.cancel")
+            .tint(.paeoniaTextPrimary)
         }
 
         ToolbarItem(placement: .confirmationAction) {
-            Button(role: .confirm, action: save) {
-                Text(.homeMilestoneEditorSaveAction)
-            }
-            .disabled(!canSave)
+            PaeoniaToolbarConfirmation(.homeMilestoneEditorSaveAction, action: save)
+                .disabled(!canSave)
         }
     }
 

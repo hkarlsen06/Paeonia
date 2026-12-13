@@ -16,40 +16,61 @@ struct SettingsToggleRow<Details: View>: View {
     var detailKind = SettingsToggleDetailKind.info
     @ViewBuilder let details: () -> Details
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var layout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space8))
+            : AnyLayout(HStackLayout(spacing: 0))
+    }
+
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            Label {
-                HStack(alignment: .firstTextBaseline, spacing: 0) {
-                    VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-                        Text(title)
-                            .foregroundStyle(.paeoniaTextPrimary)
-                        if let status {
-                            status
-                                .font(PaeoniaTypography.caption)
-                                .foregroundStyle(.paeoniaTextSecondary)
-                        }
-                    }
+        Label {
+            layout {
+                text
+                    // The loaded switch reads the same title and status.
+                    .accessibilityHidden(isLoaded)
+                HStack(spacing: 0) {
                     SettingsDetailButton(title: title, kind: detailKind, content: details)
+                    Spacer(minLength: PaeoniaSpacing.space8)
+                    toggle
                 }
-            } icon: {
-                SettingsMenuIcon(systemName: systemImage)
             }
-            .labelStyle(SettingsMenuLabelStyle())
+        } icon: {
+            SettingsMenuIcon(systemName: systemImage)
+        }
+        .labelStyle(SettingsMenuLabelStyle())
+    }
 
-            Spacer(minLength: 0)
-
-            Toggle(isOn: isOn) {
-                Text(title)
+    private var text: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+            Text(title)
+                .foregroundStyle(.paeoniaTextPrimary)
+            if let status {
+                status
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .monospacedDigit()
             }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var toggle: some View {
+        Toggle(isOn: isOn) { text }
             .labelsHidden()
-            // Reaches into the row's padding like the icon tile, so the row is as tall as
-            // the menu's other rows.
-            .padding(.vertical, -PaeoniaSpacing.space4)
             // Scoped to the opacity, so a value that loads with it doesn't slide the knob.
             .animation(PaeoniaMotion.stateChange) { $0.opacity(isLoaded ? 1 : 0) }
             .accessibilityHidden(!isLoaded)
             .disabled(!isLoaded || isSaving)
-        }
+            .overlay {
+                if !isLoaded {
+                    PaeoniaLoadingState {
+                        Capsule().fill(Color.paeoniaTextPrimary.paeoniaShade(.subtle))
+                    }
+                }
+            }
+            .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 0 : -PaeoniaSpacing.space4)
     }
 }
 
@@ -84,7 +105,7 @@ private struct SettingsDetailButton<Content: View>: View {
 
     @State private var isOpen = false
     @State private var contentHeight: CGFloat = 0
-    @ScaledMetric(relativeTo: .body) private var overhang = PaeoniaSpacing.space12
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         Button {
@@ -92,8 +113,9 @@ private struct SettingsDetailButton<Content: View>: View {
         } label: {
             Image(systemName: kind.systemImage)
                 .font(PaeoniaTypography.body)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(.paeoniaTextSecondary)
-                .padding(.leading, PaeoniaSpacing.space8)
+                .padding(.leading, dynamicTypeSize.isAccessibilitySize ? 0 : PaeoniaSpacing.space8)
                 .frame(
                     minWidth: PaeoniaSpacing.compactButtonHeight,
                     minHeight: PaeoniaSpacing.compactButtonHeight,
@@ -104,7 +126,7 @@ private struct SettingsDetailButton<Content: View>: View {
         .buttonStyle(.borderless)
         // The 44 point target reaches into the row's padding, so the row stays as tall as
         // a row of text.
-        .padding(.vertical, -overhang)
+        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 0 : -PaeoniaSpacing.space12)
         .accessibilityLabel(Text(kind.accessibilityLabel(for: title)))
         .popover(isPresented: $isOpen) {
             ScrollView {

@@ -2023,6 +2023,7 @@ export default defineSchema({
     turn_usernames: v.array(v.string()),
     // One entry per set of TURN credentials minted, the member who asked. Caps the sets per member.
     turn_mint_user_ids: v.array(uuid),
+    turn_refund_user_ids: v.optional(v.array(uuid)),
     created_at: ts,
   })
     .index("by_uuid", ["id"])

@@ -85,6 +85,7 @@ struct CountdownHomeView: View {
     private func dateLine(_ item: LockScreenDateItem) -> some View {
         Label {
             Text(dateText(item))
+                .monospacedDigit()
         } icon: {
             Image(systemName: item.symbol)
                 .foregroundStyle(.paeoniaWidgetAccentPrimary)
@@ -124,6 +125,7 @@ struct CountdownHomeView: View {
     private func row(_ item: LockScreenDateItem) -> some View {
         let remaining = Text(item.remaining.text)
             .font(.caption.weight(.semibold))
+            .monospacedDigit()
             .foregroundStyle(.paeoniaWidgetTextPrimary)
             .lineLimit(1)
         return VStack(alignment: .leading, spacing: 1) {
@@ -135,6 +137,7 @@ struct CountdownHomeView: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(dateText(item))
                         .font(.caption2)
+                        .monospacedDigit()
                         .foregroundStyle(.paeoniaWidgetTextSecondary)
                         .lineLimit(1)
                     Spacer(minLength: 0)

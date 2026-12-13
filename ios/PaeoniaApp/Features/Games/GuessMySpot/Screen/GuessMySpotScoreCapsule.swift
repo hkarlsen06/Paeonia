@@ -10,27 +10,27 @@ struct GuessMySpotScoreCapsule: View {
     var onHub = false
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
+        GameScoreRow {
             switch score {
             case let .together(total):
                 Image(systemName: "heart.fill")
                     .foregroundStyle(.paeoniaOrnament)
                     .accessibilityHidden(true)
                 Text(verbatim: GuessMySpotText.total(total))
-                    .contentTransition(.numericText(value: Double(total)))
+                    .paeoniaRollingNumber(Double(total))
             case let .against(mine, theirs):
                 HStack(spacing: PaeoniaSpacing.space4) {
                     GameAvatar(player: me, isMe: true, size: 20)
                     Text(verbatim: GuessMySpotText.total(mine))
+                        .paeoniaRollingNumber(Double(mine))
                 }
                 HStack(spacing: PaeoniaSpacing.space4) {
                     GameAvatar(player: partner, isMe: false, size: 20)
                     Text(verbatim: GuessMySpotText.total(theirs))
+                        .paeoniaRollingNumber(Double(theirs))
                 }
             }
         }
-        .font(PaeoniaTypography.caption.weight(.semibold))
-        .monospacedDigit()
         .foregroundStyle(.paeoniaTextPrimary)
         .padding(.leading, isAgainst ? PaeoniaSpacing.space4 : PaeoniaSpacing.space12)
         .padding(.trailing, isAgainst ? PaeoniaSpacing.space8 : PaeoniaSpacing.space12)

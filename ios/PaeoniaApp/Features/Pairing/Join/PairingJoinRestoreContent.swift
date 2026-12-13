@@ -46,7 +46,7 @@ struct PairingJoinRestoreContent: View {
     private var header: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             Text(title)
-                .font(PaeoniaTypography.heroTitle)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .accessibilityAddTraits(.isHeader)
 

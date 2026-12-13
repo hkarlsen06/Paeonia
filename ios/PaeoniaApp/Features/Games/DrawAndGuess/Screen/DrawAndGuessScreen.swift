@@ -78,7 +78,7 @@ struct DrawAndGuessScreen: View {
         reduceMotion
             ? .opacity
             : .asymmetric(
-                insertion: .opacity.combined(with: .offset(y: 12))
+                insertion: .paeoniaRise
                     .animation(PaeoniaMotion.meaningfulMoment.delay(Self.phaseInsertionDelay)),
                 removal: .opacity.animation(PaeoniaMotion.buttonPress)
             )

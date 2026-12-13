@@ -65,18 +65,22 @@ struct TopicScreen: View {
         if viewModel.items[topicKey] != nil {
             list
         } else if let failure = viewModel.failedTopics[topicKey] {
-            PaeoniaLoadFailureView(failure: failure, offlineMessage: .topicsLoadOfflineMessage) {
-                Button {
-                    viewModel.retry(topicKey)
-                } label: {
-                    Text(.commonTryAgain)
+            PaeoniaScreenScroll {
+                PaeoniaLoadFailureView(failure: failure, offlineMessage: .topicsLoadOfflineMessage) {
+                    Button {
+                        viewModel.retry(topicKey)
+                    } label: {
+                        Text(.commonTryAgain)
+                    }
+                    .buttonStyle(PaeoniaPrimaryButtonStyle())
                 }
-                .buttonStyle(PaeoniaPrimaryButtonStyle())
+                .contentMargins(for: .container, edges: .horizontal)
             }
         } else {
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            PaeoniaLoadingState {
+                ProgressView().tint(.paeoniaAccentPrimary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
@@ -197,7 +201,7 @@ struct TopicScreen: View {
                     .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableRow)
 
                 if showsSkipped {
                     ForEach(items) { item in

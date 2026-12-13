@@ -9,28 +9,22 @@ struct StoryEditorButton: View {
     /// Colors the glass, for a setting that is off, like muted sound.
     var tint: Color?
     let action: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let size: CGFloat = 44
+    static let size = PaeoniaSpacing.compactButtonHeight
 
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .accessibilityHidden(true)
-                .font(.body.weight(.semibold))
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.white)
-                .contentTransition(.symbolEffect(.replace))
-                .opacity(isWorking ? 0 : 1)
-                .overlay {
-                    if isWorking { ProgressView().tint(.white) }
-                }
-                .frame(width: Self.size, height: Self.size)
-                .background {
-                    Circle().fill(.clear).glassEffect(.regular.tint(tint).interactive(), in: Circle())
-                }
-                .contentShape(Circle())
+                .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+                .modifier(PaeoniaButtonLoadingModifier(isLoading: isWorking, spinnerColor: .white))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PaeoniaGlassCircleButtonStyle(face: Self.size, glass: .regular.tint(tint)))
         .accessibilityLabel(Text(label))
+        .accessibilityValue(isWorking ? Text(.commonLoading) : Text(verbatim: ""))
     }
 }
 
@@ -58,7 +52,7 @@ struct StoryEditorSlider: View {
         .foregroundStyle(.white)
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space8)
-        .glassEffect(.regular, in: Capsule())
+        .paeoniaGlassEffect(.regular, in: Capsule())
     }
 }
 
@@ -66,6 +60,7 @@ struct StoryEditorSlider: View {
 struct StoryDescriptionSheet: View {
     @Binding var text: String
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         NavigationStack {
@@ -75,16 +70,18 @@ struct StoryDescriptionSheet: View {
                 }
                 .padding(.vertical, PaeoniaSpacing.space20)
                 .contentMargins(for: .container, edges: .horizontal)
+                .paeoniaReadableWidth()
             }
+            .scrollDismissesKeyboard(.interactively)
             .paeoniaScreenBackground()
             .navigationTitle(Text(.storiesEditorDescription))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(.commonDone, role: .confirm) { dismiss() }
+                    PaeoniaToolbarConfirmation(.commonDone) { dismiss() }
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
     }
 }

@@ -82,7 +82,8 @@ struct DailyChallengeReadCard: View {
         .overlay {
             if isHighlighted {
                 RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
-                    .stroke(.paeoniaAccentPrimary, lineWidth: 2)
+                    .strokeBorder(.paeoniaAccentPrimary, lineWidth: 2)
+                    .allowsHitTesting(false)
             }
         }
     }
@@ -91,10 +92,10 @@ struct DailyChallengeReadCard: View {
         Group {
             if isAnswerable {
                 Button(action: onAnswer) { card }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.paeoniaPressableRow)
             } else if opensPage, let onOpen {
                 Button(action: onOpen) { card }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.paeoniaPressableRow)
             } else {
                 card
             }
@@ -172,6 +173,7 @@ struct DailyChallengeReadCard: View {
         if let activityDate {
             Text(verbatim: ChatRowTimestamp.text(for: activityDate))
                 .font(PaeoniaTypography.caption)
+                .monospacedDigit()
                 .foregroundStyle(.paeoniaTextSecondary)
         }
     }
@@ -389,7 +391,7 @@ private struct DailyAnswerersView: View {
 
     private func avatar(photo: UUID?, name: String, tint: Color, isCurrentUser: Bool, answered: Bool) -> some View {
         PaeoniaCoupleAvatar(mediaAssetID: photo, name: name, tint: tint, size: size, isCurrentUser: isCurrentUser)
-            .opacity(answered ? 1 : 0.35)
+            .opacity(answered ? 1 : PaeoniaShade.dense.rawValue)
             .overlay(alignment: .bottomTrailing) {
                 if answered {
                     Image(systemName: "checkmark.circle.fill")

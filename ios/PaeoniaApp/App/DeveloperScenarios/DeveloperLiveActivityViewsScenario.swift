@@ -98,7 +98,7 @@
           Spacer()
           GameLiveActivityBadge(content: content)
         }
-        GameLiveActivityText(content: content)
+        GameLiveActivityText(content: content, inExpandedIsland: true)
           .frame(maxWidth: .infinity, alignment: .leading)
       }
       .padding(PaeoniaSpacing.space16)

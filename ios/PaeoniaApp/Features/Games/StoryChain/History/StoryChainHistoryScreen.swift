@@ -13,7 +13,7 @@ struct StoryChainHistoryScreen: View {
                 filterPicker
                 content
             }
-            // The spinner, a failure, the empty state and the list crossfade.
+            // The placeholder, a failure, the empty state and the list crossfade.
             .animation(PaeoniaMotion.stateChange, value: viewModel.phase)
             .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space16)
@@ -51,9 +51,7 @@ struct StoryChainHistoryScreen: View {
     private var content: some View {
         switch viewModel.phase {
         case .loading:
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
-                .frame(maxWidth: .infinity, minHeight: 160)
+            GameHistoryPlaceholder()
         case .failed(let failure):
             failureState(failure)
         case .loaded:
@@ -72,11 +70,10 @@ struct StoryChainHistoryScreen: View {
                 NavigationLink(value: GamesDestination.storyChainHistoryDetail(item.id)) {
                     StoryChainHistoryRow(item: item, isStarred: viewModel.isFavorite(item))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableRow)
             }
             if viewModel.isLoadingMore {
-                ProgressView()
-                    .tint(.paeoniaAccentPrimary)
+                GameLoadingIndicator()
                     .frame(maxWidth: .infinity)
             }
             if viewModel.loadMoreFailed {

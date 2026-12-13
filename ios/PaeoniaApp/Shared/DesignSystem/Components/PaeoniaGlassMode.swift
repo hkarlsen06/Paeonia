@@ -14,24 +14,38 @@ extension EnvironmentValues {
 
 extension View {
     /// `glassEffect`, drawn the way the environment's `paeoniaGlassMode` says. Nil draws no glass in any mode.
-    func paeoniaGlassEffect(_ glass: Glass?, in shape: some Shape) -> some View {
-        modifier(PaeoniaGlassEffect(glass: glass, shape: shape))
+    func paeoniaGlassEffect(_ glass: Glass?, in shape: some Shape, isPressed: Bool? = nil) -> some View {
+        modifier(PaeoniaGlassEffect(glass: glass, shape: shape, isPressed: isPressed))
     }
 }
 
 private struct PaeoniaGlassEffect<GlassShape: Shape>: ViewModifier {
     let glass: Glass?
     let shape: GlassShape
+    let isPressed: Bool?
 
     @Environment(\.paeoniaGlassMode) private var mode
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    private var opaque: Bool { reduceTransparency || contrast == .increased }
 
     func body(content: Content) -> some View {
-        content
+        let drawsGlass = mode == .glass && !opaque
+        let face = content
             .background {
-                if glass != nil, mode == .plain {
-                    shape.fill(.black.opacity(0.3))
+                if glass != nil, opaque {
+                    shape.fill(.paeoniaSurfacePrimary)
+                } else if glass != nil, mode == .plain {
+                    shape.fill(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong))
                 }
             }
-            .glassEffect(mode == .glass ? glass ?? .identity : .identity, in: shape)
+            .glassEffect(drawsGlass ? glass ?? .identity : .identity, in: shape)
+        if let isPressed {
+            // Interactive glass already follows the finger. Solid and video controls need their own response.
+            face.paeoniaPressFeedback(!drawsGlass && isPressed, scale: 0.95)
+        } else {
+            face
+        }
     }
 }

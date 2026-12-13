@@ -20,7 +20,7 @@ struct TopicsShelfSection: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("questions.topicsHeading")
 

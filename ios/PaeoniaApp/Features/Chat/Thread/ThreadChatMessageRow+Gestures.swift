@@ -5,38 +5,39 @@ import SwiftUI
 extension ThreadChatMessageRow {
     // MARK: - Times
 
+    private static let rowSpace = "ThreadChatMessageRow"
+
     func timestampRevealContainer(@ViewBuilder content: () -> some View) -> some View {
-        ZStack(alignment: .trailing) {
-            timestampColumn
-            content()
-                .offset(x: isCurrentUser ? -timestampReveal.offset : 0)
-        }
-        .background { frameReader { rowFrame = $0 } }
-        .overlay(alignment: isCurrentUser ? .leading : .trailing) {
-            ThreadChatHorizontalPanSurface(
-                targetKind: .timestampRevealGutter,
-                minimumDistance: ThreadChatTimestampRevealResolver.minimumDistance,
-                direction: .left,
-                onChanged: handleTimestampRevealChanged,
-                onEnded: handleTimestampRevealEnded
-            )
-            .frame(width: timestampSurfaceWidth, height: max(rowFrame.height, 1))
-        }
-        .onPreferenceChange(ThreadChatPayloadFrameKey.self) { payloadFrame = $0 }
+        content()
+            .coordinateSpace(.named(Self.rowSpace))
+            .offset(x: isCurrentUser ? -timestampReveal.offset : 0)
+            .overlay(alignment: .trailing) { timestampColumn }
+            .overlay(alignment: isCurrentUser ? .leading : .trailing) {
+                ThreadChatHorizontalPanSurface(
+                    targetKind: .timestampRevealGutter,
+                    minimumDistance: ThreadChatTimestampRevealResolver.minimumDistance,
+                    direction: .left,
+                    onChanged: handleTimestampRevealChanged,
+                    onEnded: handleTimestampRevealEnded
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(width: timestampSurfaceWidth)
+            }
+            .onPreferenceChange(ThreadChatPayloadLeadingKey.self) { payloadLeading = $0 }
     }
 
     @ViewBuilder
     private var timestampColumn: some View {
-        if row.message == nil, !row.isAnswer {
-            Color.clear.frame(width: 0)
-        } else {
+        if row.message != nil || row.isAnswer {
             Text(row.createdAt, format: .dateTime.hour().minute())
-                .font(.caption2)
+                .font(.caption2.monospacedDigit())
                 .foregroundStyle(.paeoniaTextTertiary)
                 .lineLimit(1)
                 .fixedSize()
-                .frame(width: ThreadChatTimestampRevealResolver.revealWidth, alignment: .trailing)
-                .padding(.trailing, PaeoniaSpacing.space12)
+                .padding(.horizontal, PaeoniaSpacing.space8)
+                .padding(.vertical, PaeoniaSpacing.space4)
+                .background(.paeoniaBackgroundPrimary, in: Capsule())
+                .padding(.trailing, PaeoniaSpacing.space4)
                 .opacity(min(max(timestampReveal.offset / ThreadChatTimestampRevealResolver.revealWidth, 0), 1))
                 .allowsHitTesting(false)
                 // The time only shows while swiping. VoiceOver reads the row instead.
@@ -47,12 +48,9 @@ extension ThreadChatMessageRow {
     /// Your messages take the swipe in the empty space left of the bubble, so the
     /// bubble's own reply swipe keeps working. Other rows take it everywhere, because
     /// their reply swipe goes the other way or they have none.
-    private var timestampSurfaceWidth: CGFloat {
-        let sharesSwipe = isCurrentUser && onReply != nil && (row.message != nil || row.isAnswer)
-        guard rowFrame.width > 0 else { return sharesSwipe ? PaeoniaSpacing.space40 : 0 }
-        guard sharesSwipe else { return rowFrame.width }
-        guard payloadFrame.width > 0 else { return PaeoniaSpacing.space40 }
-        return max(min(payloadFrame.minX - rowFrame.minX, rowFrame.width), 0)
+    private var timestampSurfaceWidth: CGFloat? {
+        guard isCurrentUser, onReply != nil, row.message != nil || row.isAnswer else { return nil }
+        return max(0, payloadLeading ?? PaeoniaSpacing.space40)
     }
 
     private func handleTimestampRevealChanged(_ value: ThreadChatDragValue) {
@@ -64,7 +62,7 @@ extension ThreadChatMessageRow {
     }
 
     private func handleTimestampRevealEnded(_ value: ThreadChatDragValue) {
-        handleTimestampRevealChanged(value)
+        if !value.isCancelled { handleTimestampRevealChanged(value) }
         guard timestampReveal.offset != 0 else { return }
         withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) {
             timestampReveal.offset = 0
@@ -81,7 +79,7 @@ extension ThreadChatMessageRow {
     func replySwipeContainer(@ViewBuilder content: () -> some View) -> some View {
         if onReply != nil {
             content()
-                .background { frameReader(preference: true) }
+                .background { payloadReader }
                 .contentShape(Rectangle())
                 .overlay {
                     ThreadChatHorizontalPanSurface(
@@ -98,12 +96,8 @@ extension ThreadChatMessageRow {
                         .allowsHitTesting(false)
                 }
                 .offset(x: replySwipeOffset)
-                .sensoryFeedback(.impact(weight: .medium), trigger: hasCrossedReplyThreshold) { _, crossed in
-                    crossed
-                }
         } else {
             content()
-                .background { frameReader(preference: true) }
         }
     }
 
@@ -114,8 +108,8 @@ extension ThreadChatMessageRow {
             .foregroundStyle(.paeoniaTextInverse)
             .frame(width: 44, height: 32)
             .background(.paeoniaAccentPrimary, in: Capsule())
-            .scaleEffect(0.7 + progress * 0.3)
-            .opacity(isReplySwipeActive ? replyActionOpacity : 0)
+            .scaleEffect(reduceMotion ? 1 : 0.7 + progress * 0.3)
+            .opacity(replyActionOpacity)
             .accessibilityHidden(true)
     }
 
@@ -124,50 +118,48 @@ extension ThreadChatMessageRow {
     }
 
     private func handleReplySwipeChanged(_ value: ThreadChatDragValue) {
-        guard let offset = ThreadChatReplySwipeResolver.clampedOffset(
+        let offset = ThreadChatReplySwipeResolver.clampedOffset(
             horizontal: value.translation.width,
             vertical: value.translation.height,
             allowedDirection: replyDirection
-        ) else { return }
-        isReplySwipeActive = offset != 0
+        ) ?? 0
         replySwipeOffset = offset
         if ThreadChatReplySwipeResolver.crossedThreshold(offset: offset), !hasCrossedReplyThreshold {
             hasCrossedReplyThreshold = true
+            PaeoniaHaptics.crossedActionThreshold()
         }
     }
 
     private func handleReplySwipeEnded(_ value: ThreadChatDragValue) {
         let finalOffset = replySwipeOffset
+        let gaveFeedback = hasCrossedReplyThreshold
         hasCrossedReplyThreshold = false
-        guard finalOffset != 0 else {
-            isReplySwipeActive = false
-            return
+        guard finalOffset != 0 else { return }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) {
+            replySwipeOffset = 0
         }
-        let outcome = ThreadChatReplySwipeResolver.outcome(
+        // A second gesture can interrupt the spring. Commit the reply on release only.
+        guard !value.isCancelled, ThreadChatReplySwipeResolver.outcome(
             offset: finalOffset,
             velocity: value.velocity.width,
             allowedDirection: replyDirection
-        )
-        withAnimation(PaeoniaMotion.dragRelease) {
-            replySwipeOffset = 0
-        } completion: {
-            isReplySwipeActive = false
-            if outcome == .trigger {
-                onReply?()
-            }
-        }
+        ) == .trigger else { return }
+        if !gaveFeedback { PaeoniaHaptics.selection() }
+        onReply?()
     }
 
     // MARK: - Frames
 
-    /// Reports this view's global frame, either to `onChange` or as the payload frame.
-    private func frameReader(preference: Bool = false, onChange: ((CGRect) -> Void)? = nil) -> some View {
-        GeometryReader { proxy in
-            let frame = proxy.frame(in: .global)
-            Color.clear
-                .preference(key: ThreadChatPayloadFrameKey.self, value: preference ? frame : .zero)
-                .onAppear { onChange?(frame) }
-                .onChange(of: frame) { _, newFrame in onChange?(newFrame) }
+    /// Only the width of the reply gutter matters. Scrolling the list never changes it.
+    @ViewBuilder
+    private var payloadReader: some View {
+        if isCurrentUser {
+            GeometryReader { proxy in
+                Color.clear.preference(
+                    key: ThreadChatPayloadLeadingKey.self,
+                    value: proxy.frame(in: .named(Self.rowSpace)).minX
+                )
+            }
         }
     }
 }

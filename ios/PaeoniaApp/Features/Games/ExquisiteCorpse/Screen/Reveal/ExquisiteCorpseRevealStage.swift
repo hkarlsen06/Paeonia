@@ -46,6 +46,7 @@ struct ExquisiteCorpseRevealStage: View {
                 cameraAnimation: cameraAnimation
             )
             loadingLabel
+                .position(figureCenter)
             caption
         }
         .frame(width: size.width, height: size.height)
@@ -74,9 +75,13 @@ struct ExquisiteCorpseRevealStage: View {
             if !content.isReady {
                 Text(.exquisiteCorpseRevealLoading)
                     .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
+                    .foregroundStyle(.paeoniaTextPrimary)
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: max(camera.fitSide - PaeoniaSpacing.space16, 0))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, PaeoniaSpacing.space12)
+                    .padding(.vertical, PaeoniaSpacing.space8)
+                    .background(.paeoniaBackgroundSecondary.paeoniaShade(.dense), in: Capsule())
+                    .frame(maxWidth: max(camera.stage.width - PaeoniaSpacing.space16, 0))
                     .transition(.opacity)
             }
         }

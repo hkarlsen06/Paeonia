@@ -198,6 +198,8 @@ def import_asset(path, name, longest, opaque=False, folder="GameHub"):
     else:
         image.save(os.path.join(imageset, filename), optimize=True)
     contents = {"images": [{"filename": filename, "idiom": "universal"}], "info": {"author": "xcode", "version": 1}}
+    if folder in {"AvatarFrames", "GameHub", "GameTutorial", "Home", "Mail", "Memories", "Topics", "Welcome"}:
+        contents["properties"] = {"compression-type": "lossy"}
     with open(os.path.join(imageset, "Contents.json"), "w") as file:
         json.dump(contents, file, indent=2)
     size_kb = os.path.getsize(os.path.join(imageset, filename)) // 1024

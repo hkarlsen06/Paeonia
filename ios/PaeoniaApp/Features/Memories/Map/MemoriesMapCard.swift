@@ -14,19 +14,7 @@ struct MemoriesMapCard: View {
     var body: some View {
         Button(action: action) {
             PaeoniaCard {
-                if dynamicTypeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-                        text
-                        map
-                    }
-                } else {
-                    HStack(alignment: .top, spacing: PaeoniaSpacing.space16) {
-                        text
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        map
-                            .frame(maxWidth: .infinity)
-                    }
-                }
+                MemoryCardPreview { text } picture: { map }
             }
             .contentShape(RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous))
         }
@@ -40,17 +28,19 @@ struct MemoriesMapCard: View {
     private var text: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             Text(.memoriesMapTitle)
-                .font(PaeoniaTypography.title)
+                .font(PaeoniaTypography.illustratedTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(verbatim: placeNames)
-                .font(PaeoniaTypography.body)
+                .font(.subheadline)
                 .foregroundStyle(.paeoniaTextSecondary)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                 .fixedSize(horizontal: false, vertical: true)
             Text(verbatim: summary)
-                .font(PaeoniaTypography.caption)
+                .font(PaeoniaTypography.caption.weight(.medium))
+                .monospacedDigit()
                 .foregroundStyle(.paeoniaMemory)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -77,7 +67,7 @@ struct MemoriesMapCard: View {
             MemoriesMapStill(places: content.placed.map(\.place), side: geometry.size.width)
         }
         .aspectRatio(1, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
         .accessibilityHidden(true)
     }
 }

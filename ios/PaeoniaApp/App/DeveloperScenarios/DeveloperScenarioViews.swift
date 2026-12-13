@@ -1,5 +1,6 @@
 #if DEBUG
   import SwiftUI
+  import notify
 
   struct DeveloperScenarioMenu: View {
     let runProductionApp: () -> Void
@@ -184,15 +185,35 @@
 
     var body: some View {
       if DeveloperScenario.allCases.indices.contains(index) {
-        DeveloperScenarioHost(scenario: DeveloperScenario.allCases[index]) {}
-          .id(index)
-          .task(id: index) {
-            try? await Task.sleep(for: .milliseconds(50))
-            index += 1
+        let step = index
+        let scenario = DeveloperScenario.allCases[step]
+        DeveloperScenarioHost(scenario: scenario) {}
+          .overlay(alignment: .bottomLeading) {
+            Text("\(step + 1)/\(DeveloperScenario.allCases.count) · \(scenario.rawValue)")
+              .font(.caption2.monospaced())
+              .padding(4)
+              .background(.paeoniaBackgroundPrimary)
+              .foregroundStyle(.paeoniaTextPrimary)
+              .accessibilityIdentifier("developer.scenario.tour.current")
+              .allowsHitTesting(false)
           }
+          .onAppear { advance(after: step) }
+          .id(step)
       } else {
         Text("Opened \(index) scenarios")
           .accessibilityIdentifier("developer.scenario.tour.done")
+          .onAppear { notify_post("no.paeonia.app.developerTour.complete") }
+      }
+    }
+
+    /// A scenario can present a full-screen cover as it appears. The next step belongs to
+    /// the tour, so covering the presenting view must not cancel it. A second appearance
+    /// of the same presenter must never skip its successor.
+    private func advance(after step: Int) {
+      Task { @MainActor in
+        try? await Task.sleep(for: .milliseconds(50))
+        guard index == step else { return }
+        index += 1
       }
     }
   }

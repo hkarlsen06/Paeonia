@@ -224,7 +224,7 @@ struct DailyVoicePlaybackView: View {
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableIcon)
             .foregroundStyle(colors.accent)
         }
     }
@@ -239,7 +239,7 @@ struct DailyVoicePlaybackView: View {
                 .foregroundStyle(colors.accent)
                 .opacity(isDownloading ? 0 : 1)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .disabled(!player.isLoaded)
         .overlay {
             if isDownloading {
@@ -323,25 +323,14 @@ struct DailyVoicePlaybackView: View {
 /// A small red dot that pulses while the microphone is on. It stays still under
 /// Reduce Motion.
 struct RecordingDot: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .body) private var size: CGFloat = 8
-    @State private var isDimmed = false
 
     var body: some View {
         Circle()
             .fill(.paeoniaRecording)
             .frame(width: size, height: size)
-            .opacity(!reduceMotion && isDimmed ? 0.3 : 1)
+            .paeoniaPulse(minimumOpacity: 0.5, duration: 0.8)
             .accessibilityHidden(true)
-            .task(id: reduceMotion) {
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { isDimmed = false }
-                guard !reduceMotion else { return }
-                withAnimation(PaeoniaMotion.standardCurve(duration: 0.8).repeatForever(autoreverses: true)) {
-                    isDimmed = true
-                }
-            }
     }
 }
 

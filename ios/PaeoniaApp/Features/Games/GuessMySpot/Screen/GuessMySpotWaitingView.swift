@@ -134,7 +134,9 @@ struct GuessMySpotWaitingView: View {
                     .foregroundStyle(.paeoniaTextPrimary)
                     .padding(.horizontal, PaeoniaSpacing.space12)
                     .padding(.vertical, PaeoniaSpacing.space8)
-                    .glassEffect(.regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)), in: Capsule())
+                    .paeoniaGlassEffect(
+                        .regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.strong)), in: Capsule()
+                    )
                     .padding(PaeoniaSpacing.space12)
                     .allowsHitTesting(false)
             }

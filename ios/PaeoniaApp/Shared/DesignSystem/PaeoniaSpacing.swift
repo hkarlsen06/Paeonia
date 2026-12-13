@@ -58,9 +58,6 @@ extension View {
             .frame(maxWidth: .infinity, alignment: .top)
     }
 
-    /// Sets `isWide` while this view is at least `PaeoniaSpacing.wideLayoutMinWidth`
-    /// wide, which in practice means an iPad in landscape. Put it on a view that
-    /// fills the screen width, such as the scroll view.
     /// A tap target at least 44 points tall for a button label in a compact row. The row
     /// lays out at the label's own height, and the hit area and VoiceOver frame reach into
     /// the padding above and below it. Put it on a button's label.
@@ -71,6 +68,9 @@ extension View {
         }
     }
 
+    /// Sets `isWide` while this view is at least `PaeoniaSpacing.wideLayoutMinWidth`
+    /// wide, which in practice means an iPad in landscape. Put it on a view that
+    /// fills the screen width, such as the scroll view.
     func paeoniaWideLayout(_ isWide: Binding<Bool>) -> some View {
         onGeometryChange(for: Bool.self) { proxy in
             proxy.size.width >= PaeoniaSpacing.wideLayoutMinWidth

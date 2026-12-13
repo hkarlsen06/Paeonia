@@ -31,8 +31,11 @@ struct HomeMailCard: View {
 
     /// As tall as the locked answer row, like the visit question.
     private func writeRow(isDraft: Bool) -> some View {
-        PaeoniaCard(padding: PaeoniaSpacing.space12) {
-            HStack(spacing: PaeoniaSpacing.space8) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space12))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
+        return PaeoniaCard(padding: PaeoniaSpacing.space12) {
+            layout {
                 Button {
                     mail.present(MailPresentation(path: [.composer], tab: .sent))
                 } label: {
@@ -51,7 +54,7 @@ struct HomeMailCard: View {
                     }
                     .paeoniaTapTarget()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableRow)
                 .accessibilityIdentifier(isDraft ? "home.mail.draft" : "home.mail.write")
                 mailboxButton
             }
@@ -83,7 +86,7 @@ struct HomeMailCard: View {
                 .foregroundStyle(.paeoniaAccentPrimary)
                 .paeoniaTapTarget()
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .accessibilityIdentifier("home.mail.mailbox")
     }
 
@@ -95,7 +98,7 @@ struct HomeMailCard: View {
         return layout {
             HomeWaitingEnvelope(width: width, count: waiting.count)
             Text(title(waiting: waiting.count))
-                .contentTransition(.numericText(value: Double(waiting.count)))
+                .paeoniaRollingNumber(Double(waiting.count))
                 .animation(reduceMotion ? nil : PaeoniaMotion.countRoll, value: waiting.count)
                 .font(PaeoniaTypography.bodyEmphasis)
                 .foregroundStyle(.paeoniaTextPrimary)
@@ -112,6 +115,7 @@ struct HomeMailCard: View {
         // On the map layout the envelope lines up with the calendar under it and the
         // question's envelope above it, and the chevron with the drawing's right edge.
         .narrowsToHomeTiles()
+        .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
         .contentShape(Rectangle())
     }
 
@@ -153,7 +157,7 @@ private struct HomeWaitingEnvelope: View {
                 Self.nudgeKeyframes
             }
             .squishesWhenPressed()
-            .task(id: launchIntroComplete) {
+            .task(id: launchIntroComplete && !reduceMotion) {
                 // Waits for the launch and for Home's cards to glide into place, since the card
                 // usually arrives in that glide and a hop inside it is lost.
                 guard launchIntroComplete, !reduceMotion, nudges == 0 else { return }

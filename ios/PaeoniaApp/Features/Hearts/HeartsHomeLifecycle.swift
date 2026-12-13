@@ -25,15 +25,10 @@ private struct HeartsHomeLifecycle: ViewModifier {
         content
             .safeAreaInset(edge: .top) {
                 if let hearts, hearts.hasUnqueuedHearts {
-                    VStack(spacing: PaeoniaSpacing.space8) {
-                        Text(.heartsSendFailed)
-                            .font(PaeoniaTypography.caption)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Button(.commonTryAgain) { Task { await hearts.flushTaps() } }
-                            .buttonStyle(PaeoniaQuietButtonStyle())
-                    }
-                    .padding(PaeoniaSpacing.space12)
-                    .background(.paeoniaBackgroundSecondary)
+                    HeartsRetryButton(hearts: hearts)
+                        .contentMargins(for: .container, edges: .horizontal)
+                        .paeoniaReadableWidth()
+                        .transition(.opacity)
                 }
             }
             .onAppear { hearts?.setHomeVisible(true) }
@@ -49,5 +44,32 @@ private struct HeartsHomeLifecycle: ViewModifier {
                 hearts?.configure(ownerUserID: ownerUserID, partnerName: partnerName)
                 await hearts?.observeStoreChanges()
             }
+    }
+}
+
+private struct HeartsRetryButton: View {
+    let hearts: HeartsViewModel
+    @State private var isRetrying = false
+
+    var body: some View {
+        Button {
+            guard !isRetrying else { return }
+            isRetrying = true
+            Task {
+                await hearts.flushTaps()
+                isRetrying = false
+            }
+        } label: {
+            Label {
+                Text(.heartsSendFailed)
+                    .font(.subheadline.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+            } icon: {
+                Image(systemName: "arrow.clockwise").accessibilityHidden(true)
+            }
+        }
+        .buttonStyle(PaeoniaQuietButtonStyle(isLoading: isRetrying))
+        .background(.paeoniaSurfacePrimary, in: .rect(cornerRadius: PaeoniaRadius.radius20))
+        .disabled(isRetrying)
     }
 }

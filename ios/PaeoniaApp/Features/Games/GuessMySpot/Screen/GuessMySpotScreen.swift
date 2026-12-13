@@ -52,12 +52,11 @@ struct GuessMySpotScreen: View {
 
     /// The reveal only fades in, so its map lines up with the guess map it replaces.
     private var phaseTransition: AnyTransition {
-        if reduceMotion { return .opacity }
         if case .reveal = viewModel.phase { return .opacity }
         // The guess screen's photo pane sits where the waiting screen showed the
         // preview, so the preview stays put while the map comes alive around it.
         if viewModel.phase == .guess, viewModel.roundPhotoPreview != nil { return .opacity }
-        return .asymmetric(insertion: .opacity.combined(with: .offset(y: 12)), removal: .opacity)
+        return .paeoniaPhase(reduceMotion: reduceMotion)
     }
 
     /// Changes when the screen needs a new view, so a reveal starts fresh for each
@@ -143,13 +142,12 @@ struct GuessMySpotPointsLink: View {
         NavigationLink(value: GamesDestination.guessMySpotHistory) {
             GuessMySpotScoreCapsule(score: score, me: me, partner: partner)
                 .fixedSize()
-                .contentShape(Capsule(style: .continuous))
+                .gameScoreLinkTarget()
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(.guessMySpotHistoryTitle))
                 .accessibilityValue(Text(GuessMySpotScoreCapsule.accessibilityText(score, partnerName: partner.name)))
         }
-        .buttonStyle(.plain)
-        .frame(minWidth: 44, minHeight: 44)
+        .buttonStyle(.paeoniaPressableCard)
         .accessibilityIdentifier("guessMySpot.history.open")
     }
 }
@@ -160,8 +158,6 @@ struct GuessMySpotPointsLink: View {
 /// before it shows, so a quick start does not flash it.
 private struct GuessMySpotStatusView: View {
     let viewModel: GuessMySpotViewModel
-
-    @State private var showsSpinner = false
 
     var body: some View {
         GameFocusedLayout(fillsHeight: true) {
@@ -182,21 +178,12 @@ private struct GuessMySpotStatusView: View {
                         .accessibilityIdentifier("guessMySpot.retry")
                     }
                 } else {
-                    ProgressView()
-                        .tint(.paeoniaAccentPrimary)
+                    GameLoadingIndicator()
                         .controlSize(.large)
-                        .opacity(showsSpinner ? 1 : 0)
-                        .animation(PaeoniaMotion.stateChange, value: showsSpinner)
-                        .accessibilityHidden(!showsSpinner)
                 }
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity)
-        }
-        .task {
-            try? await Task.sleep(for: .seconds(0.3))
-            guard !Task.isCancelled else { return }
-            showsSpinner = true
         }
     }
 }

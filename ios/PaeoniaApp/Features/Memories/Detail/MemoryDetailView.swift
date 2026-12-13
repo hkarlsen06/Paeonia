@@ -19,6 +19,7 @@ struct MemoryDetailView: View {
     @Environment(PartnerPresenceModel.self) private var presence: PartnerPresenceModel?
     @Environment(\.threadChatContext) private var chatContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// The memory as it was when the edit sheet opened, and the sheet's item, so the sheet is
     /// built from it. Saving compares against it, so only what the person changed is sent, and
@@ -53,9 +54,12 @@ struct MemoryDetailView: View {
             if let record {
                 content(for: record)
             } else if let failure = viewModel.loadFailure {
-                PaeoniaLoadFailureView(failure: failure, offlineMessage: .commonLoadFailedMessage) {
-                    Button { Task { await viewModel.load() } } label: { Text(.commonTryAgain) }
-                        .buttonStyle(PaeoniaSecondaryButtonStyle())
+                PaeoniaScreenScroll {
+                    PaeoniaLoadFailureView(failure: failure, offlineMessage: .commonLoadOfflineMessage) {
+                        Button { Task { await viewModel.load() } } label: { Text(.commonTryAgain) }
+                            .buttonStyle(PaeoniaSecondaryButtonStyle())
+                    }
+                    .contentMargins(for: .container, edges: .horizontal)
                 }
             } else {
                 // The memory was deleted (or never loaded); fall back to a blank surface
@@ -247,7 +251,7 @@ struct MemoryDetailView: View {
                 .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
         }
     }
 
@@ -353,8 +357,10 @@ extension MemoryDetailView {
                     Text(dayStartUTC(for: record), format: MemoryDateStyle.long)
                 }
             }
-            .font(PaeoniaTypography.caption)
+            .font(.subheadline.weight(.medium))
+            .monospacedDigit()
             .foregroundStyle(.paeoniaMemory)
+            .fixedSize(horizontal: false, vertical: true)
 
             if let visit = visit(for: record) {
                 Text(.memoriesDetailVisit(visit.dateRangeText()))
@@ -362,26 +368,35 @@ extension MemoryDetailView {
                     .foregroundStyle(.paeoniaTextSecondary)
             }
 
-            // Top-aligned, the control's 44-point row centers on the title's first line.
-            HStack(alignment: .top, spacing: PaeoniaSpacing.space8) {
-                Text(record.snapshot.title ?? "")
-                    .font(PaeoniaTypography.heroTitle)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityAddTraits(.isHeader)
-
-                // The reaction is on the whole memory, so it sits with its title. Its slot is as wide
-                // as a pill with two emoji, so a reaction that widens the pill never re-wraps the title.
-                ZStack(alignment: .topTrailing) {
-                    ReactionEmojis(reactions: Self.widestPillReactions, font: .callout)
-                        .reactionPill(isInteractive: false)
-                        .hidden()
-                        .accessibilityHidden(true)
-                    ReactionControl(target: .memory(record.snapshot.memoryID))
-                }
-            }
+            titleAndReaction(for: record)
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private func titleAndReaction(for record: MemoryRecord) -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space8))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: PaeoniaSpacing.space8))
+        return layout {
+            if let title = record.snapshot.title?.trimmedNonEmpty {
+                Text(verbatim: title)
+                    .font(PaeoniaTypography.collectionHeroTitle)
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            // The reaction is on the whole memory, so it sits with its title. Its slot is as wide
+            // as a pill with two emoji, so a reaction that widens the pill never re-wraps the title.
+            ZStack(alignment: .topTrailing) {
+                ReactionEmojis(reactions: Self.widestPillReactions, font: .callout)
+                    .reactionPill(isInteractive: false)
+                    .hidden()
+                    .accessibilityHidden(true)
+                ReactionControl(target: .memory(record.snapshot.memoryID))
+            }
+        }
     }
 
     /// The partner's face over the photos while they have this memory open too. A tap on it at

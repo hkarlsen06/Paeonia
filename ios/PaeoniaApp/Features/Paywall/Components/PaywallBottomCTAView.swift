@@ -15,13 +15,16 @@ struct PaywallBottomCTAView: View {
     /// Billing terms (price, period, trial) shown right under the button that buys.
     let caption: String?
     let isEnabled: Bool
-    let isBusy: Bool
+    let isPurchasing: Bool
+    let isLoadingPrices: Bool
     /// The purchase went through and the next screen is on its way.
     /// The button says so and stays put instead of offering to buy again.
     let isDone: Bool
     let onPrimaryAction: () -> Void
     let invite: PaywallInviteEntry?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isBusy: Bool { isPurchasing || isLoadingPrices }
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
@@ -31,7 +34,7 @@ struct PaywallBottomCTAView: View {
         }
         .padding(.top, PaeoniaSpacing.space16)
         .padding(.bottom, invite == nil ? PaeoniaSpacing.space8 : 0)
-        .background(barBackground)
+        .onboardingBottomBarFade()
     }
 
     private var primaryCTA: some View {
@@ -49,18 +52,19 @@ struct PaywallBottomCTAView: View {
                         .transition(.opacity)
                 }
             }
+            // Keep the disabled surface while fetching products. Only a purchase
+            // in progress should retain the full primary fill beneath the spinner.
+            .modifier(PaeoniaButtonLoadingModifier(
+                isLoading: isLoadingPrices && !isDone, spinnerColor: .paeoniaTextSecondary
+            ))
         }
-        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isBusy && !isDone, isComplete: isDone))
+        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isPurchasing && !isDone, isComplete: isDone))
         .disabled(!isEnabled || isBusy || isDone)
         .animation(PaeoniaMotion.stateChange, value: isBusy)
         .animation(reduceMotion ? nil : PaeoniaMotion.cardReveal, value: isDone)
         .accessibilityLabel(Text(isDone ? .paywallCtaDone : title))
+        .accessibilityValue(isBusy && !isDone ? Text(.commonLoading) : Text(verbatim: ""))
         .accessibilityIdentifier("paywall.primaryAction")
-        // A soft tap when the App Store work starts. Success has its own haptic
-        // on the paywall, and a cancel should not feel like anything happened.
-        .sensoryFeedback(.impact(flexibility: .soft), trigger: isBusy) { _, isNowBusy in
-            isNowBusy
-        }
     }
 
     /// While prices load, a placeholder holds the terms' place, so the bar doesn't
@@ -70,11 +74,13 @@ struct PaywallBottomCTAView: View {
         if let caption = caption ?? (isBusy ? Self.placeholderCaption : nil) {
             Text(caption)
                 .font(PaeoniaTypography.caption)
+                .monospacedDigit()
                 .foregroundStyle(.paeoniaTextSecondary)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .center)
                 .redacted(reason: self.caption == nil ? .placeholder : [])
+                .accessibilityHidden(self.caption == nil)
         }
     }
 
@@ -86,34 +92,10 @@ struct PaywallBottomCTAView: View {
     private var inviteButton: some View {
         if let invite {
             InviteLinkPasteChoice(
-                minHeight: PaeoniaSpacing.compactButtonHeight,
-                pasteIdentifier: "paywall.paste",
+                placement: .paywall,
                 onJoinLink: invite.joinWithLinkCode,
                 openCodeSheet: invite.openCodeSheet
-            ) {
-                Button(action: invite.openCodeSheet) {
-                    Text(.paywallInviteEntry)
-                        .foregroundStyle(.paeoniaAccentPrimary)
-                }
-                .buttonStyle(PaeoniaQuietButtonStyle())
-                .accessibilityIdentifier("paywall.haveInviteCode")
-            }
-            .disabled(isBusy || isDone)
+            )
         }
-    }
-
-    /// Content scrolling under the buttons fades out instead of being cut off.
-    private var barBackground: some View {
-        LinearGradient(
-            stops: [
-                .init(color: Color.paeoniaBackgroundPrimary.opacity(0), location: 0),
-                .init(color: Color.paeoniaBackgroundPrimary.paeoniaShade(.dense), location: 0.16),
-                .init(color: Color.paeoniaBackgroundPrimary, location: 0.3),
-            ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
     }
 }

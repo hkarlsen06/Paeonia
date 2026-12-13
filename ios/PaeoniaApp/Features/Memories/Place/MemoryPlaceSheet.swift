@@ -37,6 +37,7 @@ struct MemoryPlaceSheet: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(role: .cancel) { dismiss() } label: { Text(.commonCancel) }
+                            .tint(.paeoniaTextPrimary)
                     }
                 }
                 .navigationDestination(isPresented: $isChoosingOnMap) {

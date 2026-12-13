@@ -8,38 +8,28 @@ struct GameDrawingPlaceholder: View {
 
     var body: some View {
         if loadFailed {
-            PaeoniaEmptyStateView(
-                title: .gamesNoticeDrawingUnavailableTitle,
-                message: .gamesNoticeDrawingUnavailableMessage,
-                systemImage: "exclamationmark.circle"
-            ) {
-                Button {
-                    retry()
-                } label: {
-                    Text(.commonTryAgain)
-                }
-                .buttonStyle(PaeoniaSecondaryButtonStyle())
+            ViewThatFits(in: .vertical) {
+                failure.fixedSize(horizontal: false, vertical: true)
+                ScrollView { failure }
+                    .scrollBounceBehavior(.basedOnSize)
             }
-            .padding(PaeoniaSpacing.space16)
         } else {
-            GameDrawingSpinner()
+            GameLoadingIndicator()
+                .accessibilityLabel(Text(.gamesDrawingLoading))
         }
     }
-}
 
-/// A small spinner that waits a moment before it shows, so a drawing that
-/// arrives quickly never flashes it.
-private struct GameDrawingSpinner: View {
-    @State private var isShown = false
-
-    var body: some View {
-        ProgressView()
-            .tint(.paeoniaAccentPrimary)
-            .opacity(isShown ? 1 : 0)
-            .accessibilityLabel(Text(.gamesDrawingLoading))
-            .task {
-                try? await Task.sleep(for: .milliseconds(300))
-                withAnimation(PaeoniaMotion.stateChange) { isShown = true }
+    private var failure: some View {
+        PaeoniaEmptyStateView(
+            title: .gamesNoticeDrawingUnavailableTitle,
+            message: .gamesNoticeDrawingUnavailableMessage,
+            systemImage: "exclamationmark.circle"
+        ) {
+            Button(action: retry) {
+                Text(.commonTryAgain)
             }
+            .buttonStyle(PaeoniaSecondaryButtonStyle())
+        }
+        .padding(PaeoniaSpacing.space16)
     }
 }

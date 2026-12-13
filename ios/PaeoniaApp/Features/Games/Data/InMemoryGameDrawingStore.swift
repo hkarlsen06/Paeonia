@@ -5,6 +5,7 @@ nonisolated final class InMemoryGameDrawingStore: GameDrawingStoring, @unchecked
     private let lock = NSLock()
     private var drafts: [String: Data] = [:]
     private var draftTickets = GameDraftTickets()
+    private var downloadClears = 0
     private var startedBackgroundSaves = 0
     private var finishedBackgroundSaves = 0
     private var descriptions: [String: GameDrawingDescriptionDraft] = [:]
@@ -129,8 +130,14 @@ nonisolated final class InMemoryGameDrawingStore: GameDrawingStoring, @unchecked
         lock.withLock { downloads[mediaAssetID] }
     }
 
-    func saveDownloadedDrawing(_ data: Data, mediaAssetID: UUID) {
-        lock.withLock { downloads[mediaAssetID] = data }
+    var downloadGeneration: Int { lock.withLock { downloadClears } }
+
+    func saveDownloadedDrawing(_ data: Data, mediaAssetID: UUID, ifCurrent generation: Int?) -> Bool {
+        lock.withLock {
+            if let generation, generation != downloadClears { return false }
+            downloads[mediaAssetID] = data
+            return true
+        }
     }
 
     func liveSnapshot(ownerUserID: UUID, roundID: UUID) -> Data? {
@@ -151,6 +158,7 @@ nonisolated final class InMemoryGameDrawingStore: GameDrawingStoring, @unchecked
 
     func clearDownloads() {
         lock.withLock {
+            downloadClears += 1
             downloads = [:]
             snapshots = [:]
         }
@@ -158,6 +166,7 @@ nonisolated final class InMemoryGameDrawingStore: GameDrawingStoring, @unchecked
 
     func clearAll() {
         lock.withLock {
+            downloadClears += 1
             draftTickets.invalidateAll()
             drafts = [:]
             descriptions = [:]

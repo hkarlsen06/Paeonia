@@ -67,7 +67,7 @@ struct BirthdayEditorView: View {
                     Text(.homeMilestoneBirthdayRemoveAction)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(PaeoniaQuietButtonStyle())
                 .disabled(isWorking)
             }
 
@@ -85,11 +85,10 @@ struct BirthdayEditorView: View {
                 Text(.homeMilestoneEditorCancelAction)
             }
             .disabled(isWorking)
+            .tint(.paeoniaTextPrimary)
         }
         ToolbarItem(placement: .confirmationAction) {
-            Button(role: .confirm, action: { save(day) }) {
-                Text(.homeMilestoneEditorSaveAction)
-            }
+            PaeoniaToolbarConfirmation(.homeMilestoneEditorSaveAction) { save(day) }
             .disabled(isWorking)
         }
     }

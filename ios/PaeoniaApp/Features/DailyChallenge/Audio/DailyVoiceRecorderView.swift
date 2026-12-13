@@ -50,7 +50,7 @@ struct DailyVoiceRecorderView: View {
                 Button(action: openSettings) {
                     Text(.commonOpenSettings)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableIcon)
                 .foregroundStyle(colors.accent)
                 .frame(minHeight: 44)
                 .accessibilityIdentifier("daily.answer.voice.openSettings")
@@ -118,7 +118,7 @@ struct DailyVoiceRecorderView: View {
                 .symbolEffect(.breathe, isActive: isRecording && !reduceMotion)
                 .shadow(color: tint.paeoniaShade(.medium), radius: 20)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .disabled(recorder.phase == .starting)
         .accessibilityLabel(Text(isRecording ? .dailyChallengeVoiceStopRecording : .dailyChallengeVoiceRecord))
         .accessibilityValue(isRecording ? voiceClock(recorder.elapsed) : "")

@@ -10,10 +10,13 @@ struct AdminProblemReportView: View {
 
     @State private var status: ProblemReportStatus
     @State private var reply: String
-    @State private var screenshots: [AdminProblemReportScreenshot] = []
+    @State private var screenshots: [AdminProblemReportScreenshot]?
+    @State private var screenshotFailure: PaeoniaFailure?
+    @State private var screenshotAttempt = 0
     @State private var isSaving = false
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var isReplyFocused: Bool
 
     init(report: AdminProblemReport, gateway: any AdminGateway, onChanged: @escaping @MainActor () async -> Void) {
         self.report = report
@@ -34,7 +37,7 @@ struct AdminProblemReportView: View {
             Group {
                 personSection
                 messageSection
-                if !screenshots.isEmpty {
+                if screenshots?.isEmpty == false || (screenshots == nil && report.screenshotCount > 0) {
                     screenshotsSection
                 }
                 diagnosticsSection
@@ -45,20 +48,20 @@ struct AdminProblemReportView: View {
         }
         .listStyle(.insetGrouped)
         .paeoniaGroupedList()
+        .scrollDismissesKeyboard(.interactively)
+        .keyboardDoneBar(isFocused: isReplyFocused)
         .navigationTitle(Text(.adminProblemReportTitle))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .confirmationAction) {
-                Button(role: .confirm) {
+                PaeoniaToolbarConfirmation(.adminProblemReportSave, isLoading: isSaving) {
                     Task { await save() }
-                } label: {
-                    Text(.adminProblemReportSave)
                 }
-                .disabled(!hasChanges || isSaving)
+                .disabled(!hasChanges)
             }
         }
-        .task {
-            screenshots = (try? await gateway.loadProblemReportScreenshots(reportID: report.id)) ?? []
+        .task(id: screenshotAttempt) {
+            await loadScreenshots()
         }
     }
 
@@ -80,6 +83,7 @@ struct AdminProblemReportView: View {
                 .textSelection(.enabled)
             Text(report.createdAt, format: .dateTime.day().month().year().hour().minute())
                 .font(PaeoniaTypography.caption)
+                .monospacedDigit()
                 .foregroundStyle(.paeoniaTextTertiary)
         } header: {
             Text(.adminProblemReportMessageSection)
@@ -88,17 +92,71 @@ struct AdminProblemReportView: View {
 
     private var screenshotsSection: some View {
         Section {
-            ForEach(screenshots) { screenshot in
-                AsyncImage(url: screenshot.signedURL) { image in
-                    image.resizable().scaledToFit()
-                } placeholder: {
-                    ProgressView()
-                        .frame(maxWidth: .infinity, minHeight: 200)
+            if let screenshots {
+                ForEach(Array(screenshots.enumerated()), id: \.element.id) { index, screenshot in
+                    screenshotView(screenshot, number: index + 1)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
+            } else if let screenshotFailure {
+                screenshotRetry(screenshotFailure)
+            } else {
+                PaeoniaLoadingState {
+                    ProgressView()
+                        .tint(.paeoniaAccentPrimary)
+                        .frame(maxWidth: .infinity, minHeight: PaeoniaSpacing.buttonHeight)
+                }
             }
         } header: {
             Text(.adminProblemReportScreenshotsSection)
+        }
+    }
+
+    private func screenshotView(_ screenshot: AdminProblemReportScreenshot, number: Int) -> some View {
+        AsyncImage(url: screenshot.signedURL) { phase in
+            if let image = phase.image {
+                image.resizable()
+                    .scaledToFit()
+                    .clipShape(.rect(cornerRadius: PaeoniaRadius.radius12))
+                    .accessibilityLabel(Text(.problemReportScreenshotLabel(number)))
+                    .privacySensitive()
+            } else if let error = phase.error {
+                screenshotRetry(PaeoniaFailure(error))
+            } else {
+                PaeoniaLoadingState {
+                    Color.paeoniaBackgroundSecondary
+                        .aspectRatio(screenshot.aspectRatio, contentMode: .fit)
+                        .clipShape(.rect(cornerRadius: PaeoniaRadius.radius12))
+                        .overlay { ProgressView().tint(.paeoniaAccentPrimary) }
+                }
+            }
+        }
+    }
+
+    private func screenshotRetry(_ failure: PaeoniaFailure) -> some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+            Text(failure == .offline ? .commonLoadOfflineMessage : .commonLoadFailedMessage)
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
+            Button {
+                // A URL may have expired. Ask for fresh ones before trying again.
+                screenshots = nil
+                screenshotFailure = nil
+                screenshotAttempt += 1
+            } label: {
+                Text(.commonTryAgain)
+            }
+            .buttonStyle(PaeoniaSecondaryButtonStyle())
+        }
+    }
+
+    private func loadScreenshots() async {
+        do {
+            let fresh = try await gateway.loadProblemReportScreenshots(reportID: report.id)
+            guard !Task.isCancelled else { return }
+            screenshots = fresh
+            screenshotFailure = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            screenshotFailure = PaeoniaFailure(error)
         }
     }
 
@@ -121,16 +179,20 @@ struct AdminProblemReportView: View {
     private var statusSection: some View {
         Section {
             Picker(selection: $status) {
+                // A new case has a current status, but cannot be moved back to it.
+                if report.status == .submitted {
+                    Text(.adminProblemReportStatusSubmitted)
+                        .tag(ProblemReportStatus.submitted)
+                        .disabled(true)
+                }
                 ForEach([ProblemReportStatus.investigating, .solved, .skipped], id: \.self) { option in
                     Text(option.adminTitle).tag(option)
                 }
             } label: {
                 Text(.adminProblemReportStatusSection)
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.menu)
             .disabled(isSaving)
-        } header: {
-            Text(.adminProblemReportStatusSection)
         }
     }
 
@@ -140,7 +202,8 @@ struct AdminProblemReportView: View {
                 text: $reply,
                 label: .adminProblemReportReplySection,
                 placeholder: .adminProblemReportReplyPlaceholder,
-                lineLimit: 3...10
+                lineLimit: 3...10,
+                isFocused: $isReplyFocused
             )
             .disabled(isSaving)
         } header: {
@@ -165,6 +228,13 @@ struct AdminProblemReportView: View {
         bannerCenter.show(AdminNotice.problemReportSaved.banner)
         await onChanged()
         dismiss()
+    }
+}
+
+private extension AdminProblemReportScreenshot {
+    var aspectRatio: CGFloat {
+        guard let width, let height, width > 0, height > 0 else { return 1 }
+        return CGFloat(width) / CGFloat(height)
     }
 }
 

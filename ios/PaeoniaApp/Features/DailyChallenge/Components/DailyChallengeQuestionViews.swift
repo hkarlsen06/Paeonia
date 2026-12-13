@@ -100,14 +100,16 @@ struct DailyPartnerChoicePicker: View {
     let onSelect: (UUID) -> Void
 
     @ScaledMetric(relativeTo: .body) private var avatarSize: CGFloat = 64
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dailyAnswerComposerColors) private var colors
 
     var body: some View {
-        Grid(horizontalSpacing: PaeoniaSpacing.space24) {
-            GridRow {
-                ForEach(options) { option in
-                    avatarOption(option)
-                }
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space12))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: PaeoniaSpacing.space12))
+        layout {
+            ForEach(options) { option in
+                avatarOption(option)
             }
         }
         .frame(maxWidth: .infinity)
@@ -117,7 +119,7 @@ struct DailyPartnerChoicePicker: View {
     private func avatarOption(_ option: DailyChallengeParticipants.Option) -> some View {
         let isSelected = option.id == selection
         return Button {
-            PaeoniaHaptics.selection()
+            if !isSelected { PaeoniaHaptics.selection() }
             onSelect(option.id)
         } label: {
             VStack(spacing: PaeoniaSpacing.space12) {
@@ -125,20 +127,20 @@ struct DailyPartnerChoicePicker: View {
                     mediaAssetID: option.profilePhotoAssetID,
                     name: option.avatarName,
                     tint: option.isCurrentUser ? .paeoniaMe : .paeoniaPartner,
-                    size: avatarSize, isCurrentUser: option.isCurrentUser,
+                    size: min(avatarSize, 84), isCurrentUser: option.isCurrentUser,
                     selectionRing: isSelected ? colors.accent : .clear
                 )
 
                 HStack(spacing: PaeoniaSpacing.space8) {
                     Text(option.label)
-                        .font(isSelected ? PaeoniaTypography.bodyEmphasis : PaeoniaTypography.body)
+                        .font(PaeoniaTypography.bodyEmphasis)
+                        .multilineTextAlignment(.center)
                         .foregroundStyle(isSelected ? colors.foreground : colors.secondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    if isSelected {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(colors.accent)
-                            .accessibilityHidden(true)
-                    }
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isSelected ? colors.accent : colors.secondary)
+                        .contentTransition(.opacity)
+                        .accessibilityHidden(true)
                 }
             }
             .padding(PaeoniaSpacing.space8)
@@ -148,8 +150,8 @@ struct DailyPartnerChoicePicker: View {
                 in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12)
             )
         }
-        .buttonStyle(.plain)
-        .animation(PaeoniaMotion.stateChange, value: isSelected)
+        .buttonStyle(.paeoniaPressableCard)
+        .animation(PaeoniaMotion.buttonPress, value: isSelected)
         .accessibilityLabel(Text(option.label))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }

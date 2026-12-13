@@ -84,6 +84,11 @@ struct ConnectFourBoardView: View {
             if board.outcome == nil { stage = .idle }
         }
         .onChange(of: showsOutcome) { updateOutcome() }
+        .onChange(of: reduceMotion) { _, reduced in
+            guard reduced else { return }
+            falling.removeAll()
+            if showsOutcome, board.outcome != nil { stage = .settled }
+        }
         .task(id: effectiveStage.startDate) { await playOutcomeBeats() }
     }
 

@@ -30,12 +30,14 @@ struct WidgetHomeScreenMock: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var popCount = 0
+    /// Keep the saved time fixed while the demo's timeline draws each frame.
+    @State private var savedAt = Date.now
     /// The drawing's square in the widget, where the widget grows from.
     @State private var drawingFrame: CGRect = .zero
 
     private var hidesWidget: Bool { arrival < .landed }
-    private var showsPress: Bool { !isAdded && activeStep == 0 }
-    private var jiggles: Bool { !isAdded && (1...3).contains(activeStep ?? -1) }
+    private var showsPress: Bool { !reduceMotion && !isAdded && activeStep == 0 }
+    private var jiggles: Bool { !reduceMotion && !isAdded && (1...3).contains(activeStep ?? -1) }
 
     var body: some View {
         GeometryReader { proxy in
@@ -47,12 +49,12 @@ struct WidgetHomeScreenMock: View {
         }
         .aspectRatio(Self.aspectRatio, contentMode: .fit)
         .onChange(of: activeStep) { _, step in
-            if step == WidgetNudgeHowTo.stepCount - 1 {
+            if !reduceMotion, step == WidgetNudgeHowTo.stepCount - 1 {
                 popCount += 1
             }
         }
         .onChange(of: isAdded) { _, added in
-            if added {
+            if added, !reduceMotion {
                 popCount += 1
             }
         }
@@ -182,8 +184,9 @@ struct WidgetHomeScreenMock: View {
                         .foregroundStyle(.paeoniaTextPrimary)
                 }
 
-                Text(Date().formatted(date: .omitted, time: .shortened))
+                Text(savedAt, style: .time)
                     .font(.system(size: side * 0.038, weight: .medium))
+                    .monospacedDigit()
                     .foregroundStyle(.paeoniaTextSecondary)
             }
             .lineLimit(1)

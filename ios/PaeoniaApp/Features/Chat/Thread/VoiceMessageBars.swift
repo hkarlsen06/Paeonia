@@ -13,6 +13,7 @@ struct VoiceRecordingBar: View {
     let level: () -> Double
     let discard: () -> Void
     let stop: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(
         elapsed: TimeInterval, maxDuration: TimeInterval, isStarting: Bool, isRecording: Bool,
@@ -47,11 +48,12 @@ struct VoiceRecordingBar: View {
                 Text(verbatim: "\(voiceClock(elapsed)) / \(voiceClock(maxDuration))")
                     .font(PaeoniaTypography.body.monospacedDigit())
                     .foregroundStyle(.paeoniaTextPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(Text(.dailyChatComposerRecording))
-            .accessibilityValue(voiceClock(elapsed))
+            .accessibilityValue(Text(.dailyChallengeVoiceTimeOfTotal(voiceClock(elapsed), voiceClock(maxDuration))))
 
             VoiceBarButton(
                 systemImage: "stop.fill", label: .dailyChallengeVoiceStopRecording, isProminent: true,
@@ -59,12 +61,12 @@ struct VoiceRecordingBar: View {
         }
         .padding(.horizontal, PaeoniaSpacing.space4)
         .frame(minHeight: Self.controlHeight)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
+        .paeoniaGlassEffect(.regular, in: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
         // The glow rises with the voice, from the recorder's own meter, so no second
         // microphone tap runs beside the recording.
         .voiceGlow(
             levelProvider: level,
-            active: isRecording,
+            active: isRecording && !reduceMotion,
             colorVariant: .sunset,
             cornerRadius: Self.cornerRadius,
             options: Self.recordingGlow
@@ -105,7 +107,7 @@ struct VoiceReviewRow: View {
         .padding(.horizontal, PaeoniaSpacing.space4)
         .padding(.vertical, PaeoniaSpacing.space4)
         .frame(minHeight: VoiceRecordingBar.controlHeight)
-        .glassEffect(
+        .paeoniaGlassEffect(
             .regular, in: RoundedRectangle(cornerRadius: VoiceRecordingBar.cornerRadius, style: .continuous))
     }
 }

@@ -131,6 +131,16 @@ struct GuessMySpotMap: View {
         .animation(PaeoniaMotion.stateChange, value: showsSatelliteButton)
         // From the button or the reveal's landing. The map on screen still shows the old style here.
         .onChange(of: isSatellite) { coverStyleSwitch() }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced { styleCover = nil }
+        }
+        .task(id: styleCover.map(ObjectIdentifier.init)) {
+            guard let cover = styleCover else { return }
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled, styleCover === cover else { return }
+            withAnimation(PaeoniaMotion.easeOut(duration: 0.3)) { styleCover = nil }
+        }
+        .onDisappear { styleCover = nil }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(.guessMySpotMapA11Y))
         .accessibilityValue(Text(accessibilityValue))
@@ -146,8 +156,14 @@ struct GuessMySpotMap: View {
         }
         .overlay(alignment: .bottomLeading) {
             if showsControls, onTap != nil {
-                Button(.guessMySpotChoosePlace) { showsPlacePicker = true }
-                    .buttonStyle(.borderedProminent)
+                Button { showsPlacePicker = true } label: {
+                    Text(.guessMySpotChoosePlace)
+                        .foregroundStyle(.paeoniaTextInverse)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+                }
+                    .buttonStyle(.glassProminent)
+                    .tint(.paeoniaAccentPrimary)
                     .padding(PaeoniaSpacing.space8)
                     .accessibilityIdentifier("guessMySpot.choosePlace")
             }
@@ -170,7 +186,7 @@ struct GuessMySpotMap: View {
             } label: {
                 pinMark(pin)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableIcon)
             .accessibilityLabel(Text(verbatim: pin.label ?? ""))
         } else {
             pinMark(pin)
@@ -234,7 +250,7 @@ struct GuessMySpotMap: View {
         } label: {
             // The style the map shows now.
             Image(systemName: isSatellite ? "globe.europe.africa.fill" : "map.fill")
-                .contentTransition(.symbolEffect(.replace))
+                .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                 .font(PaeoniaTypography.bodyEmphasis)
         }
         .buttonStyle(PaeoniaGlassCircleButtonStyle(
@@ -254,12 +270,6 @@ extension GuessMySpotMap {
     private func coverStyleSwitch() {
         guard !reduceMotion, let cover = PaeoniaAppWindow.snapshot(of: frame) else { return }
         styleCover = cover
-        Task {
-            // A moment for the new style's first images to draw.
-            try? await Task.sleep(for: .milliseconds(100))
-            guard styleCover === cover else { return }
-            withAnimation(PaeoniaMotion.easeOut(duration: 0.3)) { styleCover = nil }
-        }
     }
 
     /// Where the map draws in its window, for the picture of it a style switch fades out.

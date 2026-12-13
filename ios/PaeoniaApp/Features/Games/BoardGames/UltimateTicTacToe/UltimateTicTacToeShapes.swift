@@ -80,7 +80,7 @@ struct UltimateTicTacToePendingMark: View {
                 breathes ? PaeoniaMotion.standardCurve(duration: 1.1).repeatForever(autoreverses: true) : nil,
                 value: isDim
             )
-            .onAppear { isDim = breathes }
+            .onChange(of: breathes, initial: true) { _, active in isDim = active }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
