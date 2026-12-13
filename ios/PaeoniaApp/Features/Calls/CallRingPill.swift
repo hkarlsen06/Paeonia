@@ -161,7 +161,12 @@ struct CallRingPill: View {
         .contentShape(.rect)
         .onTapGesture(perform: open)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(.callsRingAccessibilityLabel(participants.partnerName)), isEnabled: isRinging)
+        .accessibilityLabel(
+            Text(session.isVideo
+                ? .callsRingVideoAccessibilityLabel(participants.partnerName)
+                : .callsRingAccessibilityLabel(participants.partnerName)),
+            isEnabled: isRinging
+        )
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: Text(.callsOpenCall), open)
         .accessibilityIdentifier("calls.ring")

@@ -352,3 +352,53 @@ final class ThreadChatProjectionStore {
         return cachedProjection
     }
 }
+
+extension ThreadChatProjection {
+    struct MessageRedrawKey: Hashable {
+        let body: String
+        let delivery: ThreadChatDelivery
+        let voiceAssetID: UUID?
+        let hasLocalVoice: Bool
+        let attachmentAssetIDs: [UUID?]
+        let hasLocalAttachments: Bool
+        let isEdited: Bool
+        let isDeleted: Bool
+        let deleteRefused: Bool
+        let viewOnce: ThreadChatViewOnce?
+        let savedByUserID: UUID?
+        let screenshotAt: Date?
+        let call: ThreadChatCall?
+        let talk: ThreadChatTalk?
+        let groupContext: ThreadChatGroupContext
+        let status: ThreadChatMessageStatus?
+        let quotedPreview: ThreadChatReplyPreview?
+        let reactions: [EmojiReaction]
+
+        init(
+            message: ThreadChatMessage,
+            groupContext: ThreadChatGroupContext,
+            status: ThreadChatMessageStatus?,
+            quotedPreview: ThreadChatReplyPreview?,
+            reactions: [EmojiReaction]
+        ) {
+            body = message.body
+            delivery = message.delivery
+            voiceAssetID = message.voice?.mediaAssetID
+            hasLocalVoice = message.voice?.data != nil
+            attachmentAssetIDs = (message.attachments ?? []).map(\.mediaAssetID)
+            hasLocalAttachments = (message.attachments ?? []).contains { $0.local != nil }
+            isEdited = message.editedAt != nil
+            isDeleted = message.isDeleted
+            deleteRefused = message.deleteRefused == true
+            viewOnce = message.viewOnce
+            savedByUserID = message.savedByUserID
+            screenshotAt = message.screenshotAt
+            call = message.call
+            talk = message.talk
+            self.groupContext = groupContext
+            self.status = status
+            self.quotedPreview = quotedPreview
+            self.reactions = reactions
+        }
+    }
+}

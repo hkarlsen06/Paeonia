@@ -268,6 +268,7 @@ final class ThreadChatAttachmentStaging {
 /// whole library and the camera. Like Tidex's attachment drawer.
 struct ThreadChatAttachmentDrawer: View {
     @Bindable var staging: ThreadChatAttachmentStaging
+    let openCamera: (() -> Void)?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private static let pickerHeight: CGFloat = 168
@@ -296,8 +297,12 @@ struct ThreadChatAttachmentDrawer: View {
                 tile(systemImage: "photo.on.rectangle", title: .dailyChatComposerLibrary) {
                     staging.isShowingLibrary = true
                 }
-                tile(systemImage: "camera", title: .dailyChatComposerCamera, isEnabled: staging.canAddAttachments) {
-                    staging.isShowingCamera = true
+                tile(
+                    systemImage: "camera",
+                    title: openCamera == nil ? .dailyChatComposerAttachCamera : .dailyChatComposerCamera,
+                    isEnabled: staging.canAddAttachments
+                ) {
+                    if let openCamera { openCamera() } else { staging.isShowingCamera = true }
                 }
             }
         }

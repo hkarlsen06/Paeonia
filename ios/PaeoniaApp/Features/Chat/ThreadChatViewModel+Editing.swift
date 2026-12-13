@@ -9,8 +9,7 @@ extension ThreadChatViewModel {
         case saved
         /// Not saved. The composer stays in edit mode with the text.
         case failed
-        /// Too late to edit. The composer leaves edit mode and keeps the text, so it
-        /// can go out as a new message.
+        /// Too late to edit. The composer offers to copy the correction separately.
         case windowClosed
     }
 

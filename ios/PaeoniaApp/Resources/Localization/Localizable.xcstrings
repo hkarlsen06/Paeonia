@@ -5618,19 +5618,37 @@
       }
     },
     "calls.callBack.accessibilityLabel" : {
-      "comment" : "VoiceOver label of the Call back button under a missed call. %@ is the partner's name.",
+      "comment" : "VoiceOver label for returning a missed voice call. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Call %@ back"
+            "value" : "Call %@ back by voice"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ring tilbake til %@"
+            "value" : "Ring tilbake til %@ uten video"
+          }
+        }
+      }
+    },
+    "calls.callBack.videoAccessibilityLabel" : {
+      "comment" : "VoiceOver label for returning a missed video call. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call %@ back with video"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring tilbake til %@ med video"
           }
         }
       }
@@ -8516,19 +8534,37 @@
       }
     },
     "calls.ring.accessibilityLabel" : {
-      "comment" : "VoiceOver label of the pill at the top of the screen while the partner's call rings in the app. %@ is the partner's name.",
+      "comment" : "VoiceOver label for an incoming voice call. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ is calling"
+            "value" : "Incoming voice call from %@"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ ringer"
+            "value" : "Innkommende taleanrop fra %@"
+          }
+        }
+      }
+    },
+    "calls.ring.videoAccessibilityLabel" : {
+      "comment" : "VoiceOver label for an incoming video call. %@ is the partner's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incoming video call from %@"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Innkommende videoanrop fra %@"
           }
         }
       }
@@ -10693,6 +10729,24 @@
         }
       }
     },
+    "chat.viewOnce.delivery" : {
+      "comment" : "Choice of how the photo or video will appear in the chat.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delivery"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending"
+          }
+        }
+      }
+    },
     "chat.viewOnce.expired" : {
       "comment" : "In the chat where a view-once photo or video was, after 30 days without anyone opening it.",
       "extractionState" : "manual",
@@ -10707,6 +10761,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aldri åpnet"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.explanation" : {
+      "comment" : "Shown before sending a photo or video to view once.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Either of you can save it to chat."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begge kan lagre det i chatten."
           }
         }
       }
@@ -10761,6 +10833,42 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "For sent å lagre"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.keep" : {
+      "comment" : "Camera delivery option that sends an ordinary photo or video.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep in chat"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behold i chatten"
+          }
+        }
+      }
+    },
+    "chat.viewOnce.mode" : {
+      "comment" : "Camera delivery option that lets the partner open the photo or video once.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View once"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis én gang"
           }
         }
       }
@@ -15427,20 +15535,38 @@
         }
       }
     },
-    "dailyChat.composer.camera" : {
-      "comment" : "Button in the chat's photo drawer that opens the camera.",
+    "dailyChat.composer.attachCamera" : {
+      "comment" : "Camera adds a photo to an existing message. This photo stays in the chat.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Camera"
+            "value" : "Camera · Keep in chat"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kamera"
+            "value" : "Kamera · Behold i chatten"
+          }
+        }
+      }
+    },
+    "dailyChat.composer.camera" : {
+      "comment" : "Camera in the attachment drawer. The sender can change delivery in the editor.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Camera · Keep in chat"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kamera · Behold i chatten"
           }
         }
       }
@@ -15895,6 +16021,42 @@
         }
       }
     },
+    "dailyChat.delete.cancelled" : {
+      "comment" : "After a message was removed before its first send attempt.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Send cancelled"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending avbrutt"
+          }
+        }
+      }
+    },
+    "dailyChat.delete.cancelSend" : {
+      "comment" : "Cancel a message that is still in this phone's send queue.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel send"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avbryt sending"
+          }
+        }
+      }
+    },
     "dailyChat.delete.message" : {
       "comment" : "Text under the delete question for a message the partner can see. %@ is the partner's name.",
       "extractionState" : "manual",
@@ -15932,19 +16094,19 @@
       }
     },
     "dailyChat.delete.unsentMessage" : {
-      "comment" : "Text under the delete question for a message that has not been sent yet. %@ is the partner's name.",
+      "comment" : "Before deleting a message whose delivery is unconfirmed. %@ is the partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "It hasn't been sent yet, so %@ won't see it."
+            "value" : "%@ may have seen it already. If it went through, we'll ask to delete it for both of you."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Den er ikke sendt ennå, så %@ får ikke se den."
+            "value" : "%@ kan allerede ha sett den. Hvis den kom fram, ber vi om at den slettes for begge."
           }
         }
       }
@@ -15967,6 +16129,24 @@
         }
       }
     },
+    "dailyChat.deleted.pending" : {
+      "comment" : "Shown until the server confirms a request to take a message back.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting to delete for both of you"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Venter på å slette for begge"
+          }
+        }
+      }
+    },
     "dailyChat.deleted.you" : {
       "comment" : "Quiet note in the chat where the user took back one of their own messages.",
       "extractionState" : "manual",
@@ -15981,6 +16161,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Du slettet denne meldingen"
+          }
+        }
+      }
+    },
+    "dailyChat.edit.copyCorrection" : {
+      "comment" : "Copies just the correction when the time to edit a message has passed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy correction"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kopier rettelsen"
           }
         }
       }
@@ -16377,6 +16575,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "GIF"
+          }
+        }
+      }
+    },
+    "dailyChat.loading.messages" : {
+      "comment" : "Chat history is being fetched for the first time.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading messages"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laster meldinger"
           }
         }
       }
@@ -33315,6 +33531,24 @@
         }
       }
     },
+    "media.accessibility.addTranscript" : {
+      "comment" : "Opens the optional transcript field when reviewing a recording.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add transcript"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legg til tekstversjon"
+          }
+        }
+      }
+    },
     "media.accessibility.clearDrawing" : {
       "comment" : "Removes only the drawing description text, never the drawing.",
       "extractionState" : "manual",
@@ -33581,6 +33815,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ingen bildebeskrivelse lagt til"
+          }
+        }
+      }
+    },
+    "media.accessibility.readTranscript" : {
+      "comment" : "Shows the text that the sender wrote for the recording.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read transcript"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les tekstversjon"
           }
         }
       }

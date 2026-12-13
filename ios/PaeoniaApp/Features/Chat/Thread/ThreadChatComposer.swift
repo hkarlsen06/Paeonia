@@ -13,6 +13,7 @@ import SwiftUI
 /// banner, and whatever was typed before waits until the edit is saved or cancelled.
 struct ThreadChatComposer: View {
     let text: Binding<String>
+    var hasPendingDelete = false
     let replyPreview: ThreadChatReplyPreview?
     /// The sent message whose text the field is changing.
     let editingMessage: ThreadChatMessage?
@@ -27,14 +28,12 @@ struct ThreadChatComposer: View {
     let beginVoiceDraft: () -> ThreadChatVoiceDraftEditing?
     let beginAttachmentDraft: () -> ThreadChatAttachmentDraftEditing?
     let onTextChanged: (String) -> Void
-    /// Opens the camera for a photo or video the partner can open once. Nil hides the button.
-    var onOpenViewOnceCamera: (() -> Void)?
+    var onOpenCamera: ((ThreadChatCameraMode) -> Void)?
 
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @Environment(\.threadChatUsesPartialHeight) private var usesPartialHeight
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @Environment(PaeoniaBannerCenter.self) var bannerCenter
     /// Voice messages cannot record while a call is on.
@@ -43,7 +42,6 @@ struct ThreadChatComposer: View {
     @State var recorder = DailyVoiceRecorder()
     @State var recordedPreviewData: Data?
     @State var voiceTranscript = ""
-    @AccessibilityPresentation(.media) var showsMediaAlternatives
     @State var voiceDraftEditing: ThreadChatVoiceDraftEditing?
     @State var staging = ThreadChatAttachmentStaging()
     @State var isSubmitting = false
@@ -52,6 +50,7 @@ struct ThreadChatComposer: View {
     @State var callRecordHint: UUID?
     /// What the field held before an edit started, put back when the edit ends.
     @State private var draftBeforeEdit: String?
+    @State private var expiredCorrection: String?
     @Namespace private var glassNamespace
 
     static let controlHeight = PaeoniaSpacing.buttonHeight
@@ -85,22 +84,10 @@ struct ThreadChatComposer: View {
                 replyBanner(replyPreview)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
             }
-            if let notice {
-                Text(notice)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, PaeoniaSpacing.space8)
-                    .transition(.opacity)
-            }
-            if recorder.setback == .permissionDenied {
-                Button {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-                } label: {
-                    Text(.commonOpenSettings)
-                }
-                .buttonStyle(PaeoniaQuietButtonStyle())
-            }
+            ThreadChatComposerNotices(
+                hasPendingDelete: hasPendingDelete, expiredCorrection: $expiredCorrection,
+                notice: notice, needsMicrophoneAccess: recorder.setback == .permissionDenied
+            )
             if !staging.staged.isEmpty || staging.isProcessing {
                 ThreadChatStagedAttachmentsRow(staging: staging)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9, anchor: .bottom)))
@@ -228,9 +215,19 @@ extension ThreadChatComposer {
                 ZStack(alignment: .bottom) { field }
             }
             if staging.isDrawerOpen, mode == .text {
-                ThreadChatAttachmentDrawer(staging: staging)
+                ThreadChatAttachmentDrawer(staging: staging, openCamera: drawerCamera)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
             }
+        }
+    }
+
+    /// A caption, a reply or several attachments can only go in an ordinary message.
+    private var drawerCamera: (() -> Void)? {
+        guard let onOpenCamera, replyPreview == nil, trimmedText.isEmpty,
+              staging.staged.isEmpty, !staging.isProcessing else { return nil }
+        return {
+            staging.isDrawerOpen = false
+            onOpenCamera(.keep)
         }
     }
 
@@ -439,9 +436,8 @@ extension ThreadChatComposer {
             case .failed:
                 break
             case .windowClosed:
-                // Both texts stay, so nothing typed is lost.
-                let earlier = draftBeforeEdit?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-                text.wrappedValue = earlier.isEmpty ? body : earlier + "\n" + body
+                expiredCorrection = body
+                text.wrappedValue = draftBeforeEdit ?? ""
                 draftBeforeEdit = nil
             }
             isSubmitting = false

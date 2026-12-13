@@ -47,7 +47,14 @@ struct StoryEditorIdleControls: View {
 
     @ViewBuilder
     private var explanation: some View {
-        if let explainer {
+        if let camera = destination as? ThreadChatViewOnceDestination {
+            PaeoniaFittingScroll {
+                ThreadChatDeliveryPicker(camera: camera)
+            }
+            .padding(.vertical, PaeoniaSpacing.space8)
+            .padding(.horizontal, PaeoniaSpacing.space12)
+            .background(.black.opacity(0.62), in: .rect(cornerRadius: PaeoniaRadius.radius16))
+        } else if let explainer {
             let note = Text(explainer)
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.white)

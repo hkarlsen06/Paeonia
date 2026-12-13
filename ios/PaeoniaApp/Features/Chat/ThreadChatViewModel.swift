@@ -70,6 +70,7 @@ final class ThreadChatViewModel {
     private(set) var messages: [ThreadChatMessage] = []
     private(set) var threadID: UUID?
     private(set) var isLoading = true
+    var historyLoadFailure: PaeoniaFailure?
     /// Becomes true once the screen has read this phone's copy of the chat.
     private(set) var hasReadStore = false
     var notice: Notice?
@@ -94,6 +95,8 @@ final class ThreadChatViewModel {
     var editTarget: ThreadChatMessage?
     /// The user's own message waiting for them to confirm taking it back.
     var deleteTarget: ThreadChatMessage?
+    var isCancellingSend = false
+    private(set) var pendingDeletions = ThreadChatPendingDeletions()
     /// Changes when the composer should take focus, for example after picking a reply.
     var composerFocusRequest = 0
     /// Typing dots and read receipts.
@@ -206,7 +209,11 @@ final class ThreadChatViewModel {
         await readStore(ownerUserID: ownerUserID)
     }
 
+}
+
+extension ThreadChatViewModel {
     func load() async {
+        isLoading = true
         defer { isLoading = false }
         guard let ownerUserID = participants.currentUserID, isChatAvailable else {
             notice = .unavailable
@@ -217,9 +224,10 @@ final class ThreadChatViewModel {
         if case let .game(game) = subject {
             do {
                 try await service.refreshGameTimeline(ownerUserID: ownerUserID, subject: game)
+                historyLoadFailure = nil
                 await readStore(ownerUserID: ownerUserID)
             } catch {
-                if !error.isCancellation { notice = .loadFailed(PaeoniaFailure(error)) }
+                handleHistoryFailure(error)
             }
             return
         }
@@ -237,12 +245,9 @@ final class ThreadChatViewModel {
 
         do {
             try await refreshThreadAndMessages(ownerUserID: ownerUserID)
+            historyLoadFailure = nil
         } catch {
-            // Without a thread there is nothing missing, and the composer still works.
-            // Only a thread that exists but cannot be read is a load error.
-            if !error.isCancellation, threadID != nil, messages.isEmpty {
-                notice = .loadFailed(PaeoniaFailure(error))
-            }
+            handleHistoryFailure(error)
         }
     }
 
@@ -272,24 +277,17 @@ final class ThreadChatViewModel {
         let cachedSummaries = await service.cachedThreadSummaries(ownerUserID: ownerUserID)
         // The thread never goes back to nil, so a late read may still set it.
         threadID = chatThreadID(in: cachedSummaries) ?? threadID
-        var cachedRounds: DailyQuestionChatRoundsRow?
-        if question != nil {
-            cachedRounds = await service.cachedRounds(ownerUserID: ownerUserID, questionID: subject.id)
-        }
+        let cachedRounds = question == nil ? nil
+            : await service.cachedRounds(ownerUserID: ownerUserID, questionID: subject.id)
         var cachedTimeline: GameChatTimeline?
         if case let .game(game) = subject {
             cachedTimeline = await service.cachedGameTimeline(ownerUserID: ownerUserID, subject: game)
         }
         let cached = await service.cachedMessages(ownerUserID: ownerUserID, subjectID: subject.id)
-        let pending = await service.pendingMessages(
-            ownerUserID: ownerUserID,
-            coupleID: coupleID,
-            subjectID: subject.id
-        )
+        let pending = await service.pendingMessages(ownerUserID: ownerUserID, coupleID: coupleID, subjectID: subject.id)
+        let deletions = await service.pendingDeletions(ownerUserID: ownerUserID, subjectID: subject.id)
         let isCreatingThread = await service.hasPendingThreadCreation(
-            ownerUserID: ownerUserID,
-            coupleID: coupleID,
-            subjectID: subject.id
+            ownerUserID: ownerUserID, coupleID: coupleID, subjectID: subject.id
         )
         guard generation == readGeneration else { return }
         if let cachedRounds, cachedRounds.isForCouple(coupleID) {
@@ -298,6 +296,7 @@ final class ThreadChatViewModel {
             savedAnswerReactions = cachedRounds.reactions
         }
         hasQueuedThreadCreation = isCreatingThread
+        pendingDeletions = deletions
         messages = ThreadChatMessage.visibleOrdered(remote: cached, optimistic: pending)
         dropTargetsOfDeletedMessages()
         dropSavedPendingReactions(ownerUserID: ownerUserID)
@@ -309,7 +308,7 @@ final class ThreadChatViewModel {
         raiseNoticeForNewFailures()
         let newestPartner = messages.last { $0.senderUserID != ownerUserID }?.id
         if newestPartner != newestPartnerMessageID {
-            if newestPartnerMessageID != nil || newestPartner != nil { presence.partnerMessageArrived() }
+            presence.partnerMessageArrived()
             newestPartnerMessageID = newestPartner
         }
         await markVisibleContentAsSeen()

@@ -5,7 +5,7 @@ import SwiftUI
 struct ThreadChatViewOnceCovers: ViewModifier {
     let viewModel: ThreadChatViewModel
     @Binding var openedMessage: ThreadChatMessage?
-    @Binding var isShowingCamera: Bool
+    @Binding var cameraMode: ThreadChatCameraMode?
     let zoomNamespace: Namespace.ID
     let photos: ThreadChatViewOncePhotos
     /// Whether the viewer zooms out of its message. Off under Reduce Motion.
@@ -28,9 +28,9 @@ struct ThreadChatViewOnceCovers: ViewModifier {
                     .zoomTransition(message.id, in: zoomNamespace, enabled: zooms)
                 }
             }
-            .fullScreenCover(isPresented: $isShowingCamera) {
+            .fullScreenCover(item: $cameraMode) { mode in
                 ThreadChatViewOnceComposer(
-                    chat: viewModel, partnerName: viewModel.participants.partnerName, onSent: onSent
+                    chat: viewModel, mode: mode, partnerName: viewModel.participants.partnerName, onSent: onSent
                 )
                 .presentationBackground(.clear)
             }
@@ -65,13 +65,43 @@ struct ThreadChatViewOnceComposer: View {
     let onSent: () -> Void
     @State private var destination: ThreadChatViewOnceDestination
 
-    init(chat: ThreadChatViewModel, partnerName: String, onSent: @escaping () -> Void) {
+    init(chat: ThreadChatViewModel, mode: ThreadChatCameraMode, partnerName: String, onSent: @escaping () -> Void) {
         self.partnerName = partnerName
         self.onSent = onSent
-        _destination = State(initialValue: ThreadChatViewOnceDestination(chat: chat))
+        _destination = State(initialValue: ThreadChatViewOnceDestination(chat: chat, mode: mode))
     }
 
     var body: some View {
         StoryComposerView(destination: destination, partnerName: partnerName, onPosted: onSent)
+    }
+}
+
+struct ThreadChatDeliveryPicker: View {
+    @Bindable var camera: ThreadChatViewOnceDestination
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        VStack(spacing: PaeoniaSpacing.space4) {
+            if dynamicTypeSize.isAccessibilitySize {
+                picker.pickerStyle(.menu)
+            } else {
+                picker.pickerStyle(.segmented)
+            }
+            if camera.mode == .viewOnce {
+                Text(.chatViewOnceExplanation)
+                    .font(PaeoniaTypography.caption)
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private var picker: some View {
+        Picker(.chatViewOnceDelivery, selection: $camera.mode) {
+            Text(.chatViewOnceKeep).tag(ThreadChatCameraMode.keep)
+            Text(.chatViewOnceMode).tag(ThreadChatCameraMode.viewOnce)
+        }
+        .accessibilityIdentifier("chat.camera.delivery")
     }
 }

@@ -18,11 +18,22 @@ struct MediaAlternativeReadout: View {
 
     var body: some View {
         Group {
-            if alwaysVisible || showsMedia || model?.isPresented == true || needsRecovery {
+            if alwaysVisible || showsMedia || needsRecovery {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                     readout
                     pendingStatus
                 }
+            } else if isVoice, displayedText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false {
+                DisclosureGroup {
+                    readout
+                } label: {
+                    Text(.mediaAccessibilityReadTranscript)
+                        .font(PaeoniaTypography.caption.weight(.semibold))
+                        .paeoniaTapTarget()
+                }
+                .accessibilityIdentifier("media.transcript.read")
+            } else if model?.isPresented == true {
+                readout
             }
         }
         .font(PaeoniaTypography.body)
@@ -129,5 +140,30 @@ struct MediaAlternativeReadout: View {
         let owner: UUID?
         let couple: UUID?
         let target: MediaAlternativeTarget?
+    }
+}
+
+/// The same invitation in a voice answer and a voice message. A saved draft always shows its words.
+struct VoiceTranscriptEntry<Content: View>: View {
+    let text: String
+    @ViewBuilder let content: Content
+    @AccessibilityPresentation(.media) private var showsMedia
+    @State private var isWriting = false
+
+    var body: some View {
+        if showsMedia || isWriting || !text.isEmpty {
+            content.onAppear { if !text.isEmpty { isWriting = true } }
+        } else {
+            Button {
+                isWriting = true
+            } label: {
+                Label(.mediaAccessibilityAddTranscript, systemImage: "text.bubble")
+                    .font(PaeoniaTypography.caption.weight(.semibold))
+                    .paeoniaTapTarget()
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.paeoniaAccentPrimary)
+            .accessibilityIdentifier("media.transcript.add")
+        }
     }
 }

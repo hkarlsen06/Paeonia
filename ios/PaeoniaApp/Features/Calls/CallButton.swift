@@ -180,7 +180,9 @@ struct CallBackButton: View {
                 Label(.callsCallBack, systemImage: video ? "video.fill" : "phone.fill")
             }
             .buttonStyle(PaeoniaGlassPillButtonStyle())
-            .accessibilityLabel(Text(.callsCallBackAccessibilityLabel(context.participants.partnerName)))
+            .accessibilityLabel(Text(video
+                ? .callsCallBackVideoAccessibilityLabel(context.participants.partnerName)
+                : .callsCallBackAccessibilityLabel(context.participants.partnerName)))
             .accessibilityIdentifier("calls.callBack")
         }
     }

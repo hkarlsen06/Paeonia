@@ -23,3 +23,37 @@ extension ThreadChatComposer {
         staging.updateCaption(text.wrappedValue, immediately: immediately)
     }
 }
+
+/// Owns `draftText` so typing a keystroke does not invalidate `ThreadChatView.body` or re-diff
+/// the message list.
+struct ThreadChatComposerHost: View {
+    let viewModel: ThreadChatViewModel
+    let replyPreview: ThreadChatReplyPreview?
+    let onSendText: (String) async -> Bool
+    let onSendAttachments: (String, [ThreadChatAttachment]) async -> Bool
+    let onSendVoice: (URL, Int, String?) async -> Bool
+    let onOpenCamera: ((ThreadChatCameraMode) -> Void)?
+
+    @State private var draftText = ""
+
+    var body: some View {
+        ThreadChatComposer(
+            text: $draftText,
+            hasPendingDelete: viewModel.hasPendingDeleteWithoutRow,
+            replyPreview: replyPreview,
+            editingMessage: viewModel.editTarget,
+            focusRequest: viewModel.composerFocusRequest,
+            onCancelReply: viewModel.cancelReply,
+            onCancelEdit: viewModel.cancelEdit,
+            onSaveEdit: { await viewModel.saveEdit($0) },
+            onSendText: onSendText,
+            onSendAttachments: onSendAttachments,
+            onSendVoice: onSendVoice,
+            beginVoiceDraft: { viewModel.beginVoiceDraftEditing() },
+            beginAttachmentDraft: { viewModel.beginAttachmentDraftEditing() },
+            onTextChanged: viewModel.draftChanged,
+            onOpenCamera: onOpenCamera
+        )
+        .chatDraftFromSiri(viewModel: viewModel, text: $draftText)
+    }
+}

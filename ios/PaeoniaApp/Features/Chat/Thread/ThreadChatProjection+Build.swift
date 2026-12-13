@@ -330,8 +330,7 @@ extension ThreadChatProjection {
             row,
             userName: userName(isCurrentUser: isCurrentUser, input: input),
             redrawKey: MessageRedrawKey(
-                message: message,
-                groupContext: groupContext,
+                message: message, groupContext: groupContext,
                 status: status,
                 quotedPreview: quotedPreview,
                 reactions: reactions
@@ -543,51 +542,5 @@ extension ThreadChatProjection {
     private struct WaitingRedrawKey: Hashable {
         let waiting: DailyChatRound.Waiting
         let partnerName: String
-    }
-
-    private struct MessageRedrawKey: Hashable {
-        let body: String
-        let delivery: ThreadChatDelivery
-        let voiceAssetID: UUID?
-        let hasLocalVoice: Bool
-        let attachmentAssetIDs: [UUID?]
-        let hasLocalAttachments: Bool
-        let isEdited: Bool
-        let isDeleted: Bool
-        let viewOnce: ThreadChatViewOnce?
-        let savedByUserID: UUID?
-        let screenshotAt: Date?
-        let call: ThreadChatCall?
-        let talk: ThreadChatTalk?
-        let groupContext: ThreadChatGroupContext
-        let status: ThreadChatMessageStatus?
-        let quotedPreview: ThreadChatReplyPreview?
-        let reactions: [EmojiReaction]
-
-        init(
-            message: ThreadChatMessage,
-            groupContext: ThreadChatGroupContext,
-            status: ThreadChatMessageStatus?,
-            quotedPreview: ThreadChatReplyPreview?,
-            reactions: [EmojiReaction]
-        ) {
-            body = message.body
-            delivery = message.delivery
-            voiceAssetID = message.voice?.mediaAssetID
-            hasLocalVoice = message.voice?.data != nil
-            attachmentAssetIDs = (message.attachments ?? []).map(\.mediaAssetID)
-            hasLocalAttachments = (message.attachments ?? []).contains { $0.local != nil }
-            isEdited = message.editedAt != nil
-            isDeleted = message.isDeleted
-            viewOnce = message.viewOnce
-            savedByUserID = message.savedByUserID
-            screenshotAt = message.screenshotAt
-            call = message.call
-            talk = message.talk
-            self.groupContext = groupContext
-            self.status = status
-            self.quotedPreview = quotedPreview
-            self.reactions = reactions
-        }
     }
 }

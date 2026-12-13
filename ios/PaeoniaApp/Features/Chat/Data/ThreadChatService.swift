@@ -79,16 +79,19 @@ protocol ThreadChatServicing: ThreadChatViewOnceServicing {
     /// change to both phones. Throws `ThreadChatEditWindowClosedError` once the
     /// server says the five minutes are over.
     func editMessage(messageID: UUID, body: String) async throws
+    func canCancelSend(ownerUserID: UUID, operationID: UUID) async -> Bool
+    func pendingDeletions(ownerUserID: UUID, subjectID: UUID?) async -> ThreadChatPendingDeletions
     /// Takes back the user's own message for both people. A message the server has is
     /// shown as deleted at once, and the delete waits in the send queue when the phone is
     /// offline. A message still sending or failed is dropped from this phone instead, and
     /// its send stops. Throws `ThreadChatServiceError.stillSending` for the first message of
     /// a chat while later messages wait for that chat.
+    @discardableResult
     func deleteMessage(
         ownerUserID: UUID,
         message: ThreadChatMessage,
         operation: SyncClientOperation
-    ) async throws
+    ) async throws -> ThreadChatDeletionResult
     /// The partner took a message back and this phone heard it in a silent push. The cached
     /// chat shows the message as deleted, with no text, and its files leave this phone.
     func applyRemoteDeletion(ownerUserID: UUID, messageID: UUID) async
@@ -151,11 +154,17 @@ extension ThreadChatServicing {
 
     func applyRemoteDeletion(ownerUserID _: UUID, messageID _: UUID) {}
 
+    func canCancelSend(ownerUserID _: UUID, operationID _: UUID) -> Bool { false }
+
+    func pendingDeletions(ownerUserID _: UUID, subjectID _: UUID?) -> ThreadChatPendingDeletions {
+        ThreadChatPendingDeletions()
+    }
+
     func deleteMessage(
         ownerUserID _: UUID,
         message _: ThreadChatMessage,
         operation _: SyncClientOperation
-    ) throws {
+    ) throws -> ThreadChatDeletionResult {
         throw ThreadChatServiceError.unavailable
     }
 

@@ -4,19 +4,49 @@ extension ThreadChatView {
     /// A game's chat and the couple's own chat start empty, so they say what goes there.
     @ViewBuilder
     var chatEmptyState: some View {
-        if let emptyChat, !viewModel.isLoading,
-           viewModel.messages.isEmpty, viewModel.gameReferences.isEmpty,
+        if let emptyChat, viewModel.messages.isEmpty, viewModel.gameReferences.isEmpty,
            !viewModel.presence.partnerIsTyping {
-            ViewThatFits(in: .vertical) {
-                emptyChat
-                ScrollView {
+            PaeoniaFittingScroll {
+                if viewModel.isLoading {
+                    ProgressView(.dailyChatLoadingMessages)
+                        .accessibilityIdentifier("chat.history.loading")
+                } else if let failure = viewModel.historyLoadFailure {
+                    PaeoniaLoadFailureView(
+                        failure: failure, offlineTitle: .dailyChatErrorLoadTitle, offlineMessage: .commonOfflineMessage
+                    ) { retryHistory }
+                    .contentMargins(for: .container, edges: .horizontal)
+                } else if !viewModel.hasPendingDeleteWithoutRow {
                     emptyChat
                 }
-                .scrollBounceBehavior(.basedOnSize)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.bottom, composerHeight)
         }
+    }
+
+    /// Keep Retry within reach after someone writes the first local message.
+    @ViewBuilder
+    var historyRetry: some View {
+        if viewModel.historyLoadFailure != nil,
+           !viewModel.messages.isEmpty || viewModel.presence.partnerIsTyping {
+            HStack {
+                Text(.dailyChatErrorLoadTitle)
+                    .font(PaeoniaTypography.caption)
+                retryHistory
+            }
+            .padding(.horizontal, PaeoniaSpacing.space12)
+            .frame(maxWidth: .infinity)
+            .background(.paeoniaBackgroundPrimary)
+        }
+    }
+
+    private var retryHistory: some View {
+        Button(.commonTryAgain) {
+            Task { await viewModel.load() }
+        }
+        .buttonStyle(PaeoniaQuietButtonStyle(isLoading: viewModel.isLoading))
+        .disabled(viewModel.isLoading)
+        .accessibilityIdentifier("chat.history.retry")
     }
 
     private var emptyChat: (some View)? {

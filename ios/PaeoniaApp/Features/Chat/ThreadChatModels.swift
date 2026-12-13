@@ -132,6 +132,8 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     /// when, so the chat can say it was deleted. A pending delete on this phone sets it
     /// too, before the server has heard.
     var deletedAt: Date?
+    /// A permanent refusal applies only to this local copy until the server refreshes it.
+    var deleteRefused: Bool?
     /// Set when the message is a call's row in "Just us". The sender is the caller, and there
     /// is no text. Nobody can react to, edit or delete it. A decline's reply and a voice or video
     /// message from the no-answer screen reply to it, but the chat offers no reply on it.
@@ -175,7 +177,7 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
         senderUserID == userID && !isDeleted && !isCallOrTalk && (isUnsent || threadID != nil)
     }
 
-    /// Not on the server yet. It waits in the send queue, or the queue gave up on it.
+    /// No delivery confirmation yet. A send may have reached the server despite a lost response.
     var isUnsent: Bool { delivery != .sent }
 
     /// What is left of a message once its sender took it back: who sent it and when.
@@ -340,14 +342,12 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
             createdAt: createdAt,
             clientOperationID: operationID,
             delivery: .sent,
-            voice: voice,
-            attachments: attachments,
+            voice: voice, attachments: attachments,
             replyTo: replyTo,
             editedAt: editedAt,
             reactions: reactions,
-            deletedAt: deletedAt,
-            call: call,
-            talk: talk,
+            deletedAt: deletedAt, deleteRefused: deleteRefused,
+            call: call, talk: talk,
             viewOnce: viewOnce,
             savedByUserID: savedByUserID,
             screenshotAt: screenshotAt

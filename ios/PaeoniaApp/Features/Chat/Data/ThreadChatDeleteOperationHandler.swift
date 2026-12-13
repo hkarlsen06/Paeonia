@@ -38,6 +38,9 @@ struct DeleteChatMessageOperationHandler: PendingSyncOperationHandling {
             try await gateway.deleteMessage(messageID: messageID, operation: operation.operation)
         } catch {
             guard isPermanentDeleteFailure(error) else { throw error }
+            await cache.markDeleteRefused(
+                ownerUserID: operation.ownerUserID, subjectID: payload.subjectID, messageID: messageID
+            )
             return .terminalFailure("The chat message can't be deleted by this person")
         }
         if case .sentBy = payload.target { await showAsDeleted(messageID, payload: payload, operation: operation) }
@@ -112,5 +115,16 @@ struct DeleteChatMessageOperationHandler: PendingSyncOperationHandling {
             "only the sender can delete a message",
             "active entitled thread access is required"
         ].contains { description.contains($0) }
+    }
+}
+
+private extension ThreadChatCaching {
+    /// Only change the local deletion note. A later server read supplies the real message again.
+    func markDeleteRefused(ownerUserID: UUID, subjectID: UUID, messageID: UUID) {
+        var cached = messages(ownerUserID: ownerUserID, subjectID: subjectID)
+        guard let index = cached.firstIndex(where: { $0.id == messageID && $0.isDeleted }) else { return }
+        cached[index].deleteRefused = true
+        saveMessages(cached, ownerUserID: ownerUserID, subjectID: subjectID)
+        LocalStoreChanges.post(.threadChat, ownerUserID: ownerUserID)
     }
 }

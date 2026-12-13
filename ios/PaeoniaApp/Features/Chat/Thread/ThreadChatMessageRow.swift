@@ -13,6 +13,7 @@ struct ThreadChatMessageRow: View {
 
     let row: ThreadChatRow
     let participants: DailyChallengeParticipants
+    var isDeleting: (ThreadChatMessage) -> Bool = { _ in false }
     let isHighlighted: Bool
     /// The partner's answer just opened after the user answered, so it plays its reveal.
     var isRevealing = false
@@ -150,6 +151,7 @@ struct ThreadChatMessageRow: View {
             .accessibilityActions { itemAccessibilityActions }
         case .message(let message) where message.isDeleted:
             ThreadChatDeletedNote(
+                isPending: isDeleting(message), wasRefused: message.deleteRefused == true,
                 isCurrentUser: isCurrentUser,
                 partnerName: participants.partnerName,
                 shape: bubbleShape

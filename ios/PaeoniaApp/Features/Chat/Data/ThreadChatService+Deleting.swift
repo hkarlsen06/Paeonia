@@ -1,26 +1,43 @@
 import Foundation
 
+nonisolated enum ThreadChatDeletionResult: Equatable {
+    case cancelledBeforeSending
+    case removedFailedCopy
+    case awaitingConfirmation
+}
+
 // Taking back a message. A message the server has is shown as deleted at once, and the
 // delete waits in the send queue like a send does. A message that was never tried is pulled
 // out of the queue, so it never reaches the partner. A message that was tried may already be
 // on the server, so its delete waits in the queue behind the send.
 extension ThreadChatService {
+    /// This only chooses the action label. The send may start while the alert is open.
+    func canCancelSend(ownerUserID: UUID, operationID: UUID) async -> Bool {
+        guard let operation = try? await waitingOperation(operationID, ownerUserID: ownerUserID)
+        else { return false }
+        return operation.status == .queued && operation.attemptCount == 0
+    }
+
+    @discardableResult
     func deleteMessage(
         ownerUserID: UUID,
         message: ThreadChatMessage,
         operation: SyncClientOperation
-    ) async throws {
+    ) async throws -> ThreadChatDeletionResult {
+        let result: ThreadChatDeletionResult
         if message.isUnsent {
-            try await dropUnsentMessage(message, ownerUserID: ownerUserID, operation: operation)
+            result = try await dropUnsentMessage(message, ownerUserID: ownerUserID, operation: operation)
         } else {
             try await queueDeletion(of: message, ownerUserID: ownerUserID, operation: operation)
+            result = .awaitingConfirmation
         }
         LocalStoreChanges.post(.threadChat, ownerUserID: ownerUserID)
+        return result
     }
 
     /// The messages the user took back whose delete the server has not confirmed. A server
     /// result that still shows one must not bring it back.
-    func pendingDeletions(ownerUserID: UUID) async -> ThreadChatPendingDeletions {
+    func pendingDeletions(ownerUserID: UUID, subjectID: UUID? = nil) async -> ThreadChatPendingDeletions {
         let operations = (try? await pendingOperationStore.inFlightOperations(
             ownerUserID: ownerUserID,
             kind: .deleteThreadMessage
@@ -30,6 +47,7 @@ extension ThreadChatService {
             guard let data = operation.requestData,
                   let payload = try? JSONDecoder().decode(DeleteChatMessagePayload.self, from: data)
             else { continue }
+            if let subjectID, payload.subjectID != subjectID { continue }
             let takenBackAt = operation.operation.localCreatedAt
             switch payload.target {
             case let .message(messageID):
@@ -121,8 +139,9 @@ extension ThreadChatService {
         _ message: ThreadChatMessage,
         ownerUserID: UUID,
         operation: SyncClientOperation
-    ) async throws {
-        guard let operationID = message.clientOperationID else { return }
+    ) async throws -> ThreadChatDeletionResult {
+        guard let operationID = message.clientOperationID else { throw ThreadChatServiceError.stillSending }
+        var result = ThreadChatDeletionResult.removedFailedCopy
         if message.delivery == .sending {
             guard let waiting = try await waitingOperation(operationID, ownerUserID: ownerUserID),
                   !(try await otherMessagesWaitForThread(
@@ -131,7 +150,10 @@ extension ThreadChatService {
                       ownerUserID: ownerUserID
                   ))
             else { throw ThreadChatServiceError.stillSending }
-            if !(try await pendingOperationStore.discardUnsent(clientOperationID: operationID)) {
+            if try await pendingOperationStore.discardUnsent(clientOperationID: operationID) {
+                result = .cancelledBeforeSending
+            } else {
+                result = .awaitingConfirmation
                 try await enqueueDeletion(
                     DeleteChatMessagePayload(subjectID: message.subjectID, target: .sentBy(operationID: operationID)),
                     ownerUserID: ownerUserID,
@@ -145,6 +167,7 @@ extension ThreadChatService {
             clientOperationID: operationID
         )
         ThreadChatMediaFiles.delete(message.attachments ?? [])
+        return result
     }
 
     private func waitingOperation(

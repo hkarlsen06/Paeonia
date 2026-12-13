@@ -115,12 +115,14 @@ struct ThreadChatDeleteTests {
             operation: fixture.operationProvider.makeOperation()
         )
 
-        try await service.deleteMessage(
+        #expect(await service.canCancelSend(ownerUserID: fixture.ownerUserID, operationID: sending.id))
+        let result = try await service.deleteMessage(
             ownerUserID: fixture.ownerUserID,
             message: sending,
             operation: fixture.operationProvider.makeOperation()
         )
 
+        #expect(result == .cancelledBeforeSending)
         #expect(try await fixture.queuedOperations(.sendThreadMessage).isEmpty)
         #expect(try await fixture.queuedOperations(.deleteThreadMessage).isEmpty)
         #expect(await fixture.cachedMessages().isEmpty)
@@ -142,12 +144,17 @@ struct ThreadChatDeleteTests {
         )
         try await fixture.pendingStore.markSending(clientOperationID: sending.id, at: Date())
 
-        try await service.deleteMessage(
+        #expect(await !service.canCancelSend(ownerUserID: fixture.ownerUserID, operationID: sending.id))
+        let result = try await service.deleteMessage(
             ownerUserID: fixture.ownerUserID,
             message: sending,
             operation: fixture.operationProvider.makeOperation()
         )
 
+        #expect(result == .awaitingConfirmation)
+        let viewModel = fixture.makeViewModel(service: service)
+        await viewModel.readStore(ownerUserID: fixture.ownerUserID)
+        #expect(viewModel.hasPendingDeleteWithoutRow)
         // The server may have it already, so the delete follows the send, which now only checks.
         #expect(try await fixture.queuedOperations(.sendThreadMessage).count == 1)
         let deletes = try await fixture.queuedOperations(.deleteThreadMessage)
@@ -155,6 +162,11 @@ struct ThreadChatDeleteTests {
         let payload = try JSONDecoder().decode(DeleteChatMessagePayload.self, from: data)
         #expect(payload.target == .sentBy(operationID: sending.id))
         #expect(await fixture.cachedMessages().isEmpty)
+
+        let deletion = try #require(deletes.first)
+        try await fixture.pendingStore.markSucceeded(clientOperationID: deletion.operation.id, at: Date())
+        await viewModel.readStore(ownerUserID: fixture.ownerUserID)
+        #expect(!viewModel.hasPendingDeleteWithoutRow)
     }
 
     @Test func theFirstMessageStaysWhileLaterMessagesWaitForItsChat() async throws {
@@ -213,6 +225,8 @@ struct ThreadChatDeleteTests {
         #expect(await fixture.gateway.deletedMessageIDs == [fixture.messageID])
         #expect(sent == .succeeded)
 
+        let note = ownSentMessage(fixture).takenBack
+        await fixture.cache.saveMessages([note], ownerUserID: fixture.ownerUserID, subjectID: note.subjectID)
         await fixture.gateway.setDeleteError(
             PaeoniaConvexError.server(code: "42501", message: "only the sender can delete a message")
         )
@@ -220,6 +234,7 @@ struct ThreadChatDeleteTests {
         var isTerminal = false
         if case .terminalFailure = refused { isTerminal = true }
         #expect(isTerminal)
+        #expect(await fixture.cachedMessages().first?.deleteRefused == true)
 
         await fixture.gateway.setDeleteError(ChatTestError.requested)
         await #expect(throws: ChatTestError.self) { try await handler.send(snapshot, context: context) }

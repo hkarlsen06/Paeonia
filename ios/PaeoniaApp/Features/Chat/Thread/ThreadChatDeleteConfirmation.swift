@@ -3,6 +3,7 @@ import SwiftUI
 /// Asks before the user takes back a message, since it disappears for both of them.
 struct ThreadChatDeleteConfirmation: ViewModifier {
     @Bindable var viewModel: ThreadChatViewModel
+    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
 
     func body(content: Content) -> some View {
         content.alert(
@@ -14,15 +15,19 @@ struct ThreadChatDeleteConfirmation: ViewModifier {
             presenting: viewModel.deleteTarget
         ) { target in
             Button(role: .destructive) {
-                Task { await viewModel.confirmDelete(target) }
+                Task {
+                    if await viewModel.confirmDelete(target) == .cancelledBeforeSending {
+                        bannerCenter.show(.info(message: String(localized: .dailyChatDeleteCancelled)))
+                    }
+                }
             } label: {
-                Text(.dailyChatDeleteAction)
+                Text(viewModel.isCancellingSend ? .dailyChatDeleteCancelSend : .dailyChatDeleteAction)
             }
             Button(role: .cancel) {} label: {
                 Text(.commonCancel)
             }
         } message: { target in
-            // A message that never left the phone is not on the partner's phone yet.
+            // Delivery can change while this alert is open. Only the queue can confirm cancellation.
             Text(
                 target.isUnsent
                     ? .dailyChatDeleteUnsentMessage(viewModel.participants.partnerName)

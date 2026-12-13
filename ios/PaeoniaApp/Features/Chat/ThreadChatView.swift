@@ -50,7 +50,7 @@ struct ThreadChatView: View {
     @State private var viewOnceMessage: ThreadChatMessage?
     @Namespace private var viewOnceZoom
     @State private var viewOncePhotos = ThreadChatViewOncePhotos()
-    @State private var isShowingViewOnceCamera = false
+    @State private var cameraMode: ThreadChatCameraMode?
     @State private var projectionStore = ThreadChatProjectionStore()
     @State private var timestampReveal = ThreadChatTimestampReveal()
     @State private var highlightedRowID: String?
@@ -159,7 +159,7 @@ struct ThreadChatView: View {
         .onChange(of: revealStartsPlaying, initial: true) { finishRevealAfterItPlays() }
         .paeoniaImageViewer(selection: $mediaViewer)
         .modifier(ThreadChatViewOnceCovers(
-            viewModel: viewModel, openedMessage: $viewOnceMessage, isShowingCamera: $isShowingViewOnceCamera,
+            viewModel: viewModel, openedMessage: $viewOnceMessage, cameraMode: $cameraMode,
             zoomNamespace: viewOnceZoom, photos: viewOncePhotos, zooms: !reduceMotion, onSent: scrollToNewest
         ))
         .dailyChatDeleteConfirmation(viewModel: viewModel)
@@ -208,8 +208,11 @@ struct ThreadChatView: View {
         projectionStore.projection(for: projectionInput)
     }
 
-    // MARK: - Chat
+}
 
+// MARK: - Chat
+
+extension ThreadChatView {
     private var chat: some View {
         let projection = projection
         return ZStack(alignment: .bottom) {
@@ -243,6 +246,7 @@ struct ThreadChatView: View {
         // The emoji keyboard of the long-press menu leaves the chat where it is.
         .ignoresSafeArea(menu.isPresented ? .keyboard : [])
         .overlay { chatEmptyState }
+        .safeAreaInset(edge: .top, spacing: 0) { historyRetry }
         .overlay {
             ThreadChatNavigationGestureBridge { close() }
                 .allowsHitTesting(false)
@@ -259,16 +263,15 @@ struct ThreadChatView: View {
 
     private var composer: some View {
         ThreadChatComposerHost(
-            viewModel: viewModel,
-            replyPreview: replyPreview,
+            viewModel: viewModel, replyPreview: replyPreview,
             onSendText: { await showingNewest(after: viewModel.send($0)) },
             onSendAttachments: { await showingNewest(after: viewModel.send($0, attachments: $1)) },
             onSendVoice: {
                 await showingNewest(after: viewModel.sendVoice(fileURL: $0, durationMs: $1, transcript: $2))
             },
-            onOpenViewOnceCamera: viewModel.canSendViewOnce
+            onOpenCamera: viewModel.canSendViewOnce
                 // The composer slides in from the right by itself (`StoryComposerView`).
-                ? { withoutCoverSlide { isShowingViewOnceCamera = true } } : nil
+                ? { mode in withoutCoverSlide { cameraMode = mode } } : nil
         )
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
     }
@@ -285,8 +288,8 @@ struct ThreadChatView: View {
         let tracksReadVisibility = (row.message != nil && row.message?.id == viewModel.newestDeliveredMessage?.id)
             || (row.answer != nil && !row.isCurrentUser)
         return ThreadChatMessageRow(
-            row: row,
-            participants: viewModel.participants,
+            row: row, participants: viewModel.participants,
+            isDeleting: { viewModel.pendingDeletions.deletedAt(of: $0) != nil },
             isHighlighted: row.id == highlightedRowID,
             isRevealing: row.id == revealingRowID,
             revealMoments: revealMoments,
@@ -298,8 +301,7 @@ struct ThreadChatView: View {
             onTapQuoted: rowTap(jumpToMessage),
             onOpenAttachment: rowTap(openAttachment),
             onOpenViewOnce: rowTap { viewOnceMessage = $0 },
-            viewOnceZoomNamespace: reduceMotion ? nil : viewOnceZoom,
-            viewOncePhotos: viewOncePhotos,
+            viewOnceZoomNamespace: reduceMotion ? nil : viewOnceZoom, viewOncePhotos: viewOncePhotos,
             onOpenHeader: onOpenHeader.map { rowTap($0) },
             onToggleGameResult: rowTap { reference in Task { await viewModel.toggleGameResult(reference) } },
             onToggleGameRun: rowTap { viewModel.toggleGameRun($0) },
@@ -314,17 +316,21 @@ struct ThreadChatView: View {
         .environment(\.dailyRevealMorph, morphRowIDs.contains(row.id) ? revealMorph : nil)
         .environment(\.dailyRevealHold, row.id == revealingRowID ? revealMorph?.morph : nil)
         .modifier(ThreadChatReadVisibility(isEnabled: tracksReadVisibility, viewport: readViewport) { visible in
-            if let message = row.message, message.id == viewModel.newestDeliveredMessage?.id {
-                viewModel.setNewestMessageVisible(visible)
-            }
-            if let answer = row.answer, !row.isCurrentUser {
-                viewModel.setPartnerAnswerVisible(answer.answerID, isVisible: visible)
-            }
+            updateReadVisibility(of: row, visible: visible)
         })
         .appEntityIdentifier(row.message.flatMap { message in
             message.isDeleted ? nil : EntityIdentifier(for: ChatMessageEntity.self, identifier: message.id)
         })
         .id(row.id)
+    }
+
+    private func updateReadVisibility(of row: ThreadChatRow, visible: Bool) {
+        if let message = row.message, message.id == viewModel.newestDeliveredMessage?.id {
+            viewModel.setNewestMessageVisible(visible)
+        }
+        if let answer = row.answer, !row.isCurrentUser {
+            viewModel.setPartnerAnswerVisible(answer.answerID, isVisible: visible)
+        }
     }
 
     // MARK: - Waiting
@@ -585,38 +591,5 @@ extension ThreadChatView {
         withAnimation(reduceMotion ? nil : PaeoniaMotion.dragRelease) {
             timestampReveal.offset = 0
         }
-    }
-}
-
-/// Owns `draftText` so typing a keystroke does not invalidate `ThreadChatView.body` or re-diff
-/// the message list.
-private struct ThreadChatComposerHost: View {
-    let viewModel: ThreadChatViewModel
-    let replyPreview: ThreadChatReplyPreview?
-    let onSendText: (String) async -> Bool
-    let onSendAttachments: (String, [ThreadChatAttachment]) async -> Bool
-    let onSendVoice: (URL, Int, String?) async -> Bool
-    let onOpenViewOnceCamera: (() -> Void)?
-
-    @State private var draftText = ""
-
-    var body: some View {
-        ThreadChatComposer(
-            text: $draftText,
-            replyPreview: replyPreview,
-            editingMessage: viewModel.editTarget,
-            focusRequest: viewModel.composerFocusRequest,
-            onCancelReply: viewModel.cancelReply,
-            onCancelEdit: viewModel.cancelEdit,
-            onSaveEdit: { await viewModel.saveEdit($0) },
-            onSendText: onSendText,
-            onSendAttachments: onSendAttachments,
-            onSendVoice: onSendVoice,
-            beginVoiceDraft: { viewModel.beginVoiceDraftEditing() },
-            beginAttachmentDraft: { viewModel.beginAttachmentDraftEditing() },
-            onTextChanged: viewModel.draftChanged,
-            onOpenViewOnceCamera: onOpenViewOnceCamera
-        )
-        .chatDraftFromSiri(viewModel: viewModel, text: $draftText)
     }
 }

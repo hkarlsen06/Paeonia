@@ -89,6 +89,7 @@ struct VoiceReviewRow: View {
     let audio: Data?
     let durationMs: Int?
     var isSending = false
+    var canSend = true
     let discard: () -> Void
     let send: () -> Void
 
@@ -103,6 +104,7 @@ struct VoiceReviewRow: View {
             VoiceBarButton(
                 systemImage: "arrow.up", label: .dailyChatComposerSendRecording, isProminent: true,
                 isBusy: isSending, action: send)
+            .disabled(!canSend)
         }
         .padding(.horizontal, PaeoniaSpacing.space4)
         .padding(.vertical, PaeoniaSpacing.space4)

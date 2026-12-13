@@ -28,13 +28,22 @@ extension ThreadChatComposer {
                 isProminent: false,
                 action: startRecording
             )
-            if let onOpenViewOnceCamera {
+            if let onOpenCamera {
                 roundButton(
                     systemImage: "camera.fill",
                     label: .chatViewOnceCameraButton,
                     isProminent: false,
-                    action: onOpenViewOnceCamera
+                    action: { onOpenCamera(.viewOnce) }
                 )
+                .overlay(alignment: .bottomTrailing) {
+                    Image(systemName: "1.circle.fill")
+                        .font(.caption.bold())
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.paeoniaTextInverse, .paeoniaAccentPrimary)
+                        .padding(PaeoniaSpacing.space4)
+                        .accessibilityHidden(true)
+                        .allowsHitTesting(false)
+                }
                 .accessibilityIdentifier("chat.composer.viewOnceCamera")
             }
         }
@@ -48,7 +57,7 @@ extension ThreadChatComposer {
 
     var reviewBar: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            if showsMediaAlternatives || PhotoDescription.isTooLong(voiceTranscript) {
+            VoiceTranscriptEntry(text: voiceTranscript) {
                 Text(.mediaAccessibilityTranscript).font(PaeoniaTypography.caption)
                 PaeoniaMultilineTextField(
                     text: $voiceTranscript,
@@ -65,6 +74,7 @@ extension ThreadChatComposer {
                 audio: recordedPreviewData,
                 durationMs: recorder.recordedDurationMs,
                 isSending: isSubmitting,
+                canSend: !PhotoDescription.isTooLong(voiceTranscript),
                 discard: discardRecording,
                 send: { Task { await sendRecording() } }
             )

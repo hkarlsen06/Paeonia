@@ -1,22 +1,31 @@
 import Foundation
 import Observation
 
-/// Sends what the story camera and editor make to one chat, as a photo or video the partner
-/// can open once.
+enum ThreadChatCameraMode: Identifiable {
+    case viewOnce
+    case keep
+
+    var id: Self { self }
+}
+
+/// Both camera shortcuts use this editor. The sender can change delivery before sending.
 @Observable
 final class ThreadChatViewOnceDestination: StoryComposerDestination {
     @ObservationIgnored private let chat: ThreadChatViewModel
     private var isPreparing = false
 
-    init(chat: ThreadChatViewModel) {
+    var mode: ThreadChatCameraMode
+
+    init(chat: ThreadChatViewModel, mode: ThreadChatCameraMode = .viewOnce) {
         self.chat = chat
+        self.mode = mode
     }
 
     var isPosting: Bool { isPreparing || chat.isQueueing }
 
     func takeComposerDraft() -> StoryDraft? { nil }
 
-    /// None: what view once means is learned by sending one.
+    /// The delivery control explains the selected mode.
     func explainer(partnerName: String) -> LocalizedStringResource? { nil }
 
     func shareLabel(partnerName: String) -> LocalizedStringResource {
@@ -43,7 +52,10 @@ final class ThreadChatViewOnceDestination: StoryComposerDestination {
             chat.notice = .attachmentsFailed
             return false
         }
-        let sent = await chat.sendViewOnce(attachment)
+        let sent = switch mode {
+        case .viewOnce: await chat.sendViewOnce(attachment)
+        case .keep: await chat.send("", attachments: [attachment])
+        }
         if !sent { ThreadChatMediaFiles.delete([attachment]) }
         return sent
     }

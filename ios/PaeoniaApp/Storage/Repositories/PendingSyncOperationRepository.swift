@@ -36,7 +36,7 @@ protocol PendingSyncOperationPersisting: Actor {
 
     /// Removes a write the user took back before it was ever tried, with everything it
     /// carries (a message's photos and recording). Returns false and keeps the write when
-    /// it is sending now, finished, or was tried before, since the server may already have it
+    /// it is missing, sending now, finished, or was tried before, since the server may already have it
     /// when the answer got lost.
     func discardUnsent(clientOperationID: UUID) async throws -> Bool
 }
@@ -238,7 +238,7 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
     // swiftlint:disable:next async_without_await
     func discardUnsent(clientOperationID: UUID) async throws -> Bool {
         let context = ModelContext(container)
-        guard let operation = try fetchOperation(id: clientOperationID, in: context) else { return true }
+        guard let operation = try fetchOperation(id: clientOperationID, in: context) else { return false }
         guard operation.status != .sending, operation.status != .succeeded, operation.attemptCount == 0
         else { return false }
         let ownerUserID = operation.ownerUserID

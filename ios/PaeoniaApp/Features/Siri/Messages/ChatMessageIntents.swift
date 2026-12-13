@@ -45,7 +45,7 @@ struct UnsendChatMessageIntent {
             throw SiriFailure(.siriMessagesCannotUnsend)
         }
         try await SiriChats.write {
-            try await ThreadChatServiceFactory.makeDefault().deleteMessage(
+            _ = try await ThreadChatServiceFactory.makeDefault().deleteMessage(
                 ownerUserID: couple.ownerUserID,
                 message: current, operation: SyncClientOperationFactory.shared.makeOperation())
         }

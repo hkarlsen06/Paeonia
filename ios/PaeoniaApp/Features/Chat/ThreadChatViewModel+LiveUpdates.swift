@@ -1,6 +1,19 @@
 import Foundation
 
 extension ThreadChatViewModel {
+    func handleHistoryFailure(_ error: any Error) {
+        guard !error.isCancellation else { return }
+        let failure = PaeoniaFailure(error)
+        switch subject.kind {
+        case .couple, .game:
+            if newestDeliveredMessage == nil, gameReferences.isEmpty {
+                historyLoadFailure = failure
+            }
+        case .question, .story, .memory:
+            if messages.isEmpty { notice = .loadFailed(failure) }
+        }
+    }
+
     /// Keeps the chat current while the screen is open, until the calling task is
     /// cancelled. Messages that arrive from the partner, and a thread the partner
     /// starts, show up without a reload. The live results are written to the chat
@@ -46,6 +59,7 @@ extension ThreadChatViewModel {
         return Task { @MainActor [weak self, service] in
             for await _ in service.liveGameTimelineUpdates(ownerUserID: ownerUserID, subject: game) {
                 guard let self else { return }
+                self.historyLoadFailure = nil
                 await self.readStore(ownerUserID: ownerUserID)
             }
         }
@@ -77,6 +91,7 @@ extension ThreadChatViewModel {
             )
             for await _ in updates {
                 guard let self else { return }
+                self.historyLoadFailure = nil
                 await self.readStore(ownerUserID: ownerUserID)
             }
         }

@@ -175,7 +175,7 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
     // Async so this wins over the protocol extension default from an async caller.
     // swiftlint:disable:next async_without_await
     func discardUnsent(clientOperationID: UUID) async throws -> Bool {
-        guard let operation = operations[clientOperationID] else { return true }
+        guard let operation = operations[clientOperationID] else { return false }
         guard operation.status != .sending, operation.status != .succeeded, operation.attemptCount == 0
         else { return false }
         operations[clientOperationID] = nil

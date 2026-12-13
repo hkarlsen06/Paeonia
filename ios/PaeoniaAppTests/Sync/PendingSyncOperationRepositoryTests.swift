@@ -132,6 +132,17 @@ struct PendingSyncOperationRepositoryTests {
         #expect(inFlight.map(\.operation.id) == [tried.id])
     }
 
+    @Test func aSendCompletedBetweenLookupAndCancellationWasNotCancelled() async throws {
+        let store = try PaeoniaLocalStore(inMemory: true)
+        let repository = SwiftDataPendingSyncOperationRepository(container: store.container)
+        let send = try await enqueue(1, in: repository)
+        try await repository.markSending(clientOperationID: send.id, at: Date())
+        try await repository.markSucceeded(clientOperationID: send.id, at: Date())
+        try await repository.deleteCompleted(ownerUserID: owner)
+
+        #expect(try await !repository.discardUnsent(clientOperationID: send.id))
+    }
+
     @Test func resetInFlightPutsInterruptedWritesBackInTheQueue() async throws {
         let store = try PaeoniaLocalStore(inMemory: true)
         let repository = SwiftDataPendingSyncOperationRepository(container: store.container)

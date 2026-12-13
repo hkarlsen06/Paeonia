@@ -65,6 +65,19 @@ struct ThreadChatListProjectionTests {
         #expect(projection.rowIDs.isEmpty)
     }
 
+    @Test func aRefusedDeletionRedrawsTheExistingNote() throws {
+        let pending = message(me, at: 0).takenBack
+        var refused = pending
+        refused.deleteRefused = true
+        let id = ThreadChatProjection.rowID(for: pending)
+        let before = versions(ThreadChatProjection.make(input: input([pending])).sections)
+        let after = versions(ThreadChatProjection.make(input: input([refused])).sections)
+
+        let pendingVersion = try #require(before[id])
+        let refusedVersion = try #require(after[id])
+        #expect(pendingVersion != refusedVersion)
+    }
+
     @Test func aRowRedrawsWhenSomethingItDrawsChangesAndOtherRowsDoNot() throws {
         let mine = message(me, at: 0, body: "Mine")
         let theirs = message(partner, at: 60, body: "Theirs")

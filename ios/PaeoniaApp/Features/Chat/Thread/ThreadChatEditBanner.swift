@@ -48,3 +48,50 @@ struct ThreadChatBannerCloseButton: View {
         .accessibilityLabel(Text(label))
     }
 }
+
+struct ThreadChatComposerNotices: View {
+    let hasPendingDelete: Bool
+    @Binding var expiredCorrection: String?
+    let notice: LocalizedStringResource?
+    let needsMicrophoneAccess: Bool
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        if hasPendingDelete {
+            Label(.dailyChatDeletedPending, systemImage: "clock")
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
+        }
+        if let expiredCorrection {
+            HStack(spacing: PaeoniaSpacing.space8) {
+                Button {
+                    UIPasteboard.general.string = expiredCorrection
+                    self.expiredCorrection = nil
+                    PaeoniaHaptics.selection()
+                } label: {
+                    Label(.dailyChatEditCopyCorrection, systemImage: "doc.on.doc")
+                }
+                .buttonStyle(PaeoniaQuietButtonStyle())
+                .accessibilityIdentifier("chat.edit.copyCorrection")
+                Spacer()
+                ThreadChatBannerCloseButton(label: .commonClose) { self.expiredCorrection = nil }
+            }
+        }
+        if let notice {
+            Text(notice)
+                .font(PaeoniaTypography.caption)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, PaeoniaSpacing.space8)
+                .transition(.opacity)
+        }
+        if needsMicrophoneAccess {
+            Button {
+                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+            } label: {
+                Text(.commonOpenSettings)
+            }
+            .buttonStyle(PaeoniaQuietButtonStyle())
+        }
+    }
+}
