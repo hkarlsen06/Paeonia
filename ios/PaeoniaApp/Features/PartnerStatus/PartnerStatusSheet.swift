@@ -11,8 +11,6 @@ struct PartnerStatusSheet: View {
     let locationCapturedAt: Date?
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
-    @State private var attribution: WeatherAttribution?
 
     var body: some View {
         NavigationStack {
@@ -29,7 +27,6 @@ struct PartnerStatusSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .task { attribution = try? await WeatherService.shared.attribution }
         .task { await status.askForFreshStatus() }
     }
 
@@ -48,6 +45,52 @@ struct PartnerStatusSheet: View {
                         }
                     }
                 }
+                PartnerStatusReadings(
+                    status: status, partnerName: partnerName, summary: summary, now: now,
+                    locationCapturedAt: locationCapturedAt)
+            }
+            .listRowBackground(Color.paeoniaSurfacePrimary)
+        }
+        .listSectionSpacing(PaeoniaSpacing.space12)
+    }
+
+    /// "Busy until 15:00" while the partner shows as busy.
+    @ViewBuilder
+    private func busySection(_ summary: PartnerStatusSummary) -> some View {
+        if summary.isBusy {
+            Section {
+                Label {
+                    Text(verbatim: PartnerStatusText.busy(until: summary.busyUntil))
+                } icon: {
+                    Image(systemName: "circle.fill").foregroundStyle(.paeoniaWarning)
+                }
+            }
+        }
+    }
+}
+
+/// The floating avatar shows only current readings. The sheet also explains missing readings
+/// and says when the partner's location was recorded.
+struct PartnerStatusReadings: View {
+    let status: PartnerStatusModel
+    let partnerName: String
+    let summary: PartnerStatusSummary
+    let now: Date
+    var locationCapturedAt: Date?
+    var currentOnly = false
+    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 28
+
+    var body: some View {
+        Group {
+            if currentOnly {
+                if case .level = summary.battery {
+                    batteryRow(summary.battery, now: now)
+                        .accessibilityIdentifier("presence.status.battery")
+                }
+                if case .current = summary.weather {
+                    weatherRow(summary.weather, now: now)
+                }
+            } else {
                 Section {
                     batteryRow(summary.battery, now: now)
                 }
@@ -63,26 +106,29 @@ struct PartnerStatusSheet: View {
                     weatherRow(summary.weather, now: now)
                 }
             }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
         }
-        .listSectionSpacing(PaeoniaSpacing.space12)
     }
 
     @ViewBuilder
     private func weatherRow(_ weather: LockScreenWeather, now: Date) -> some View {
         switch weather {
         case let .current(temperature, symbol, condition):
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: PaeoniaSpacing.space12) {
-                    currentWeather(temperature: temperature, symbol: symbol, condition: condition, now: now)
-                    Spacer(minLength: 0)
-                    attribution(alignment: .trailing)
-                }
-                VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-                    currentWeather(temperature: temperature, symbol: symbol, condition: condition, now: now)
-                    attribution(alignment: .leading)
+            VStack(alignment: .leading, spacing: 0) {
+                if let credit = status.weatherCredit {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 0) {
+                            currentWeather(temperature: temperature, symbol: symbol, condition: condition, now: now)
+                            Spacer(minLength: PaeoniaSpacing.space8)
+                            attribution(credit, alignment: .trailing)
+                        }
+                        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+                            currentWeather(temperature: temperature, symbol: symbol, condition: condition, now: now)
+                            attribution(credit, alignment: .leading)
+                        }
+                    }
                 }
             }
+            .task { await status.loadWeatherAttribution() }
         case .tooOld:
             row(title: Text(.homePartnerStatusWeatherTooOld), detail: nil, symbol: "cloud")
         case .notShared:
@@ -109,7 +155,11 @@ struct PartnerStatusSheet: View {
     /// A multicolor symbol keeps its own colors, such as a battery's. Another takes the accent, as
     /// the clock does.
     private func row(title: Text, detail: Text?, symbol: String, isMulticolor: Bool = true) -> some View {
-        Label {
+        HStack(spacing: currentOnly ? PaeoniaSpacing.space8 : PaeoniaSpacing.space12) {
+            Image(systemName: symbol)
+                .symbolRenderingMode(isMulticolor ? .multicolor : .monochrome)
+                .frame(width: iconWidth)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                 title
                     .font(PaeoniaTypography.body)
@@ -124,9 +174,6 @@ struct PartnerStatusSheet: View {
                         .foregroundStyle(.paeoniaTextSecondary)
                 }
             }
-        } icon: {
-            Image(systemName: symbol)
-                .symbolRenderingMode(isMulticolor ? .multicolor : .monochrome)
         }
         .accessibilityElement(children: .combine)
     }
@@ -150,42 +197,21 @@ struct PartnerStatusSheet: View {
     }
 
     /// Apple's Weather mark over the link to the data sources behind the weather, as one link.
-    @ViewBuilder
-    private func attribution(alignment: HorizontalAlignment) -> some View {
-        if let attribution {
-            Link(destination: attribution.legalPageURL) {
-                VStack(alignment: alignment, spacing: PaeoniaSpacing.space4) {
-                    AsyncImage(
-                        url: colorScheme == .dark ? attribution.combinedMarkDarkURL : attribution.combinedMarkLightURL
-                    ) { image in
-                        image.resizable().scaledToFit()
-                    } placeholder: {
-                        // About the mark's shape, so the row keeps its layout while it loads.
-                        Color.clear.aspectRatio(4.5, contentMode: .fit)
-                    }
+    private func attribution(
+        _ credit: (source: WeatherAttribution, mark: UIImage), alignment: HorizontalAlignment
+    ) -> some View {
+        Link(destination: credit.source.legalPageURL) {
+            VStack(alignment: alignment, spacing: PaeoniaSpacing.space4) {
+                Image(uiImage: credit.mark)
+                    .resizable()
+                    .scaledToFit()
                     .frame(height: 12)
-                    .accessibilityLabel(Text(verbatim: attribution.serviceName))
-                    Text(.homePartnerStatusWeatherSources)
-                        .font(PaeoniaTypography.caption)
-                }
-                .paeoniaTapTarget()
+                    .accessibilityLabel(Text(verbatim: credit.source.serviceName))
+                Text(.homePartnerStatusWeatherSources)
+                    .font(PaeoniaTypography.caption)
             }
-            // Only the link opens the page, not the whole row.
-            .buttonStyle(.borderless)
+            .paeoniaTapTarget()
         }
-    }
-
-    /// "Busy until 15:00" while the partner shows as busy.
-    @ViewBuilder
-    private func busySection(_ summary: PartnerStatusSummary) -> some View {
-        if summary.isBusy {
-            Section {
-                Label {
-                    Text(verbatim: PartnerStatusText.busy(until: summary.busyUntil))
-                } icon: {
-                    Image(systemName: "circle.fill").foregroundStyle(.paeoniaWarning)
-                }
-            }
-        }
+        .buttonStyle(.borderless)
     }
 }

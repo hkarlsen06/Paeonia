@@ -4,7 +4,7 @@ import SwiftUI
 nonisolated enum PresencePillMode: Equatable, Sendable {
     /// The partner's face at its spot, with a notice in its capsule for a moment.
     case avatar(notice: PresenceNotice?)
-    /// The toolbar is open: Call, Message, and where the partner is or how long they have been away.
+    /// The card shows the partner’s status, Call and Message.
     /// A notice that arrives meanwhile waits until it closes.
     case expanded(pending: PresenceNotice?)
     /// Thrown past an edge, or put away while a sheet or cover is up. Only a small tab sticks out,

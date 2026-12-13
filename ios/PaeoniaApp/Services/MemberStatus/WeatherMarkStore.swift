@@ -2,25 +2,24 @@ import Foundation
 import UIKit
 import WeatherKit
 
-/// Saves Apple's Weather mark from WeatherKit's attribution for the widgets (`WeatherMarkFiles`).
-/// Until it is saved, the widgets draw the mark themselves.
+/// The card, sheet and widgets all use Apple's white Weather mark on a dark background.
 enum WeatherMarkStore {
-    /// Downloads the mark unless a copy from the last week is there. A failure keeps the old copy,
-    /// and the next launch that shows the partner's weather tries again.
-    static func refreshIfNeeded(now: Date = .now) async {
-        guard let local = WeatherMarkFiles.url,
-              !isFresh(local, now: now),
-              let attribution = try? await WeatherService.shared.attribution,
-              let (data, response) = try? await URLSession.paeonia.data(from: attribution.combinedMarkDarkURL),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              UIImage(data: data) != nil
-        else {
-            return
+    static func mark(for source: WeatherAttribution, saveForWidgets: Bool, now: Date = .now) async -> UIImage? {
+        let local = saveForWidgets ? WeatherMarkFiles.url : nil
+        if let local, isFresh(local, now: now), let mark = UIImage(contentsOfFile: local.path) {
+            return mark
         }
-        try? FileManager.default.createDirectory(
-            at: local.deletingLastPathComponent(), withIntermediateDirectories: true
-        )
-        try? data.write(to: local, options: .atomic)
+        guard let (data, response) = try? await URLSession.paeonia.data(from: source.combinedMarkDarkURL),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let mark = UIImage(data: data)
+        else { return nil }
+        if let local {
+            try? FileManager.default.createDirectory(
+                at: local.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try? data.write(to: local, options: .atomic)
+        }
+        return mark
     }
 
     private static func isFresh(_ url: URL, now: Date) -> Bool {

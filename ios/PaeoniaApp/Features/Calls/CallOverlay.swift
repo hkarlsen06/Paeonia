@@ -133,6 +133,7 @@ private struct CallOverlayHost: ViewModifier {
                 if initialPresentation == .small { model.minimize() }
                 let root = CallOverlayRoot(model: model)
                     .environment(starter)
+                    .environment(partnerStatus)
                     .environment(\.profilePhotoImageProvider, photoProvider)
                     .environment(\.avatarStyling, avatarStyling)
                     .environment(\.callScreenPins, pins)

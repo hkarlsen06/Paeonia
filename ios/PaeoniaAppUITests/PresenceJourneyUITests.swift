@@ -1,7 +1,7 @@
 import XCTest
 
 /// The partner's avatar through the real root, with a partner who stays in a game. The pill under
-/// the avatar names the game. A tap on the avatar opens its toolbar, and Message slides "Just us" over
+/// the avatar names the game. A tap on the avatar opens the status card, and Message slides "Just us" over
 /// Us without a switch of tab. A tap on the pill opens the partner's game, where the pill goes away.
 final class PresenceJourneyUITests: XCTestCase {
     override func setUpWithError() throws {
@@ -23,8 +23,9 @@ final class PresenceJourneyUITests: XCTestCase {
 
         let message = app.buttons["presence.message"]
         XCTAssertTrue(message.waitForExistence(timeout: 5), app.debugDescription)
-        attach(app, named: "The toolbar open over Us")
+        attach(app, named: "The status card open over Us")
         message.tap()
+        XCTAssertTrue(message.waitForNonExistence(timeout: 5), app.debugDescription)
 
         let field = app.descendants(matching: .any)["chat.composer.field"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
@@ -43,6 +44,53 @@ final class PresenceJourneyUITests: XCTestCase {
         attach(app, named: "Mind Meld opened from the pill")
     }
 
+    @MainActor
+    func testOneTapOpensPartnerStatusAndAnotherClosesItBeforeJoiningTheGame() throws {
+        let app = launch(scenario: "local-flow-presence")
+        let elements = app.descendants(matching: .any)
+        let avatar = elements["presence.avatar"].firstMatch
+        XCTAssertTrue(avatar.wait(for: \.isHittable, toEqual: true, timeout: 30), app.debugDescription)
+        avatar.tap()
+
+        XCTAssertTrue(app.buttons["presence.message"].waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["presence.call"].exists, app.debugDescription)
+        let battery = elements["presence.status.battery"].firstMatch
+        XCTAssertTrue(elements["presence.status.clock"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(battery.waitForExistence(timeout: 5), app.debugDescription)
+
+        avatar.tap()
+        XCTAssertTrue(battery.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(app.buttons["presence.message"].exists, app.debugDescription)
+
+        avatar.tap()
+        let join = app.buttons["presence.status.join"]
+        XCTAssertTrue(join.waitForExistence(timeout: 5), app.debugDescription)
+        join.tap()
+
+        let tutorial = app.buttons["games.tutorial.next"]
+        for _ in 0..<3 where tutorial.waitForExistence(timeout: 1) { tutorial.tap() }
+        XCTAssertTrue(app.textFields["mindMeld.field"].waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertTrue(battery.waitForNonExistence(timeout: 5), app.debugDescription)
+    }
+
+    @MainActor
+    func testNoticeStaysCompactUntilTheAvatarIsTapped() throws {
+        let app = launch(scenario: "presence-message")
+        let elements = app.descendants(matching: .any)
+        let notice = elements["presence.notice"].firstMatch
+        let clock = elements["presence.status.clock"].firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 30), app.debugDescription)
+        let avatar = elements["presence.avatar"].firstMatch
+        XCTAssertLessThanOrEqual(notice.frame.height, avatar.frame.height + 1)
+        XCTAssertTrue(notice.label.contains("pasta"), notice.label)
+        XCTAssertFalse(clock.exists, app.debugDescription)
+        XCTAssertFalse(app.buttons["presence.call"].exists, app.debugDescription)
+
+        avatar.tap()
+        XCTAssertTrue(clock.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 5), app.debugDescription)
+    }
+
     /// In a game, Message opens the game's chat over the board. With that chat open, Message
     /// opens "Just us".
     @MainActor
@@ -59,6 +107,7 @@ final class PresenceJourneyUITests: XCTestCase {
         XCTAssertTrue(message.waitForExistence(timeout: 5), app.debugDescription)
         XCTAssertTrue(message.label.contains("Four in a Row"), message.label)
         message.tap()
+        XCTAssertTrue(message.waitForNonExistence(timeout: 5), app.debugDescription)
 
         let field = app.descendants(matching: .any)["chat.composer.field"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)

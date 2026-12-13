@@ -43158,19 +43158,19 @@
       }
     },
     "presence.avatar.accessibilityHint" : {
-      "comment" : "VoiceOver hint of the partner's floating picture. Tapping it shows buttons to call, write and join a game.",
+      "comment" : "VoiceOver hint on the floating picture when the status card is closed.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Shows ways to reach them."
+            "value" : "Shows your partner’s status."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Viser hvordan du kan nå partneren din."
+            "value" : "Viser statusen til partneren din."
           }
         }
       }
@@ -43711,6 +43711,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Her nå"
+          }
+        }
+      }
+    },
+    "presence.status.hide" : {
+      "comment" : "VoiceOver hint on the floating picture when the status card is open.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hides your partner’s status."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjuler statusen til partneren din."
           }
         }
       }

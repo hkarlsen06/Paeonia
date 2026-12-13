@@ -3,37 +3,47 @@ import SwiftUI
 /// The partner's avatar as one glass capsule, the way the Dynamic Island holds a notification. On its
 /// own the capsule is as wide as the face, so it is a circle. A notice or the buttons stretch that
 /// same glass toward the middle of the screen, and the face stays where it was at the `faceEdge` end.
-/// A notice that wraps makes the glass taller than the face, toward the middle of the screen, and the
-/// face stays in its row at the `faceRow` end.
+/// Only the status card grows vertically, with the face in the row at the `faceRow` end.
 /// The glass is the ring pill's background (`CallMorphPart.background`), so a call grows out of it.
-struct PresenceIsland<Content: View, Face: View>: View {
+struct PresenceIsland<Content: View, Face: View, Details: View, RowDrag: Gesture>: View {
     let faceEdge: HorizontalEdge
     /// `.bottom` when the glass grows up from the face's row, and `.top` when it grows down.
     let faceRow: VerticalAlignment
     let showsContent: Bool
+    let expanded: Bool
+    let rowDrag: RowDrag
     @ViewBuilder let content: Content
     @ViewBuilder let face: Face
+    @ViewBuilder let details: Details
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        VStack(alignment: faceEdge == .leading ? .leading : .trailing, spacing: 0) {
+            if faceRow == .bottom { details }
+            // Keep the drag alive when its first movement closes the toolbar.
+            row.gesture(rowDrag)
+            if faceRow == .top { details }
+        }
+        .background {
+            let tint = expanded ? Color.paeoniaBackgroundSecondary.paeoniaShade(.medium) : nil
+            Color.clear
+                .paeoniaGlassEffect(.regular.tint(tint).interactive(), in: Self.glass)
+                .callMorph(.background)
+        }
+        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 12, y: 4)
+    }
+
+    private var row: some View {
         HStack(alignment: faceRow, spacing: 0) {
             if faceEdge == .leading { face }
             if showsContent {
-                // Content shorter than the face sits on the face's middle. Only taller content
-                // follows `faceRow`.
                 content
-                    .frame(minHeight: PresenceAvatar.outerSize.height)
+                    .frame(height: PresenceAvatar.outerSize.height)
                     .transition(reduceMotion ? .opacity : contentTransition)
             }
             if faceEdge == .trailing { face }
         }
-        .background {
-            Color.clear
-                .paeoniaGlassEffect(.regular.interactive(), in: Self.glass)
-                .callMorph(.background)
-        }
-        .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: 12, y: 4)
     }
 
     /// A capsule while it is one row tall. Taller, its corners stay round around the face.
@@ -139,9 +149,8 @@ struct PresenceUnreadBadge: View {
     }
 }
 
-/// What the partner just did, or the chat they type in, inside the avatar's capsule: a line that
-/// says what or where, and one with the message or what a tap does. Each wraps instead of cutting
-/// the words off. A tap opens the chat, the game or the screen it is about, unless `canOpen` is false.
+/// Beside the avatar a notice stays one row tall. On a call it has room for more lines.
+/// VoiceOver always reads the full notice.
 struct PresenceCalloutContent: View {
     /// Keeps a notice to a readable width on an iPad. A phone has less room than this beside the face.
     static let textWidthCap: CGFloat = 360
@@ -149,15 +158,10 @@ struct PresenceCalloutContent: View {
     let callout: PresenceCallout
     let partnerName: String
     let canOpen: Bool
+    var besideAvatar = false
     let open: () -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    /// Two lines each, which fits every notification's words. A chat message can be longer, and the
-    /// chat shows the rest. Large accessibility text gets more lines, because fewer words fit in one.
-    private var lineLimit: Int {
-        dynamicTypeSize.isAccessibilitySize ? 6 : 2
-    }
 
     var body: some View {
         Button(action: open) {
@@ -166,19 +170,20 @@ struct PresenceCalloutContent: View {
                 // As wide as the words, up to the room beside the face or the cap. A frame with a
                 // largest width would always take all of it and stretch the capsule.
                 WidthCap(PresenceCalloutContent.textWidthCap) {
-                    VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-                        Text(verbatim: callout.title)
-                            .font(PaeoniaTypography.caption.weight(.semibold))
-                            .foregroundStyle(.paeoniaTextSecondary)
-                        if let detail = callout.detail(partnerName: partnerName) {
-                            Text(verbatim: detail)
+                    if besideAvatar {
+                        ViewThatFits(in: .vertical) {
+                            preview
+                            Text(verbatim: callout.detail(partnerName: partnerName) ?? callout.title)
                                 .font(PaeoniaTypography.body)
+                                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                                 .foregroundStyle(.paeoniaTextPrimary)
                         }
+                        .lineLimit(1)
+                    } else {
+                        preview
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 6 : 2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
-                    .lineLimit(lineLimit)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
                 }
             }
             .padding(.horizontal, PaeoniaSpacing.space12)
@@ -193,6 +198,20 @@ struct PresenceCalloutContent: View {
         .accessibilityHint(canOpen ? Text(hint) : Text(verbatim: ""))
         .accessibilityAddTraits(canOpen ? .isButton : [])
         .accessibilityIdentifier("presence.notice")
+    }
+
+    private var preview: some View {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+            Text(verbatim: callout.title)
+                .font(PaeoniaTypography.caption.weight(.semibold))
+                .foregroundStyle(.paeoniaTextSecondary)
+            if let detail = callout.detail(partnerName: partnerName) {
+                Text(verbatim: detail)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextPrimary)
+            }
+        }
+        .multilineTextAlignment(.leading)
     }
 
     private var hint: LocalizedStringResource {
@@ -222,18 +241,12 @@ struct PresenceCalloutContent: View {
     }
 }
 
-/// Where the partner is, then Call and Message, as round buttons inside the avatar's capsule. The
-/// place sits next to the face and says where they are, "Here with you" when that is where this
-/// person is, or when they left. A tap on a place this person is not in goes there, as the pill under
-/// the face does. Otherwise it opens the sheet about what the partner has right now. The buttons are
-/// smaller than the face, so they read as the avatar's own controls rather than things beside it.
+/// Call and Message stay beside the face, within reach from either end of the card.
 struct PresenceActions: View {
     static let buttonSize: CGFloat = 32
-    /// Fits "Spiller Prikker og streker" on one line. A narrower phone wraps it onto a second.
-    static let placeWidthCap: CGFloat = 180
 
     let partnerName: String
-    let status: PresencePillStatus?
+    let status: PresencePillStatus
     /// The end of the capsule the face is at, which the place sits next to.
     let faceEdge: HorizontalEdge
     /// The chat Message opens (`PartnerPresenceModel.messageTarget`). Nil hides Message.
@@ -241,8 +254,6 @@ struct PresenceActions: View {
     let unreadChats: Int
     let call: () -> Void
     let message: (ThreadChatSubject) -> Void
-    let open: (PresenceDestination) -> Void
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         HStack(spacing: 0) {
@@ -267,33 +278,30 @@ struct PresenceActions: View {
         .padding(.horizontal, PaeoniaSpacing.space4)
     }
 
-    /// The avatar's own VoiceOver label already says where the partner is, and its actions go there
-    /// or open the sheet.
-    @ViewBuilder
     private var placeCaption: some View {
-        if let caption {
-            WidthCap(Self.placeWidthCap) {
+        let alignment: HorizontalAlignment = faceEdge == .leading ? .leading : .trailing
+        return ViewThatFits(in: .vertical) {
+            VStack(alignment: alignment, spacing: 0) {
+                Text(verbatim: partnerName)
+                    .font(PaeoniaTypography.bodyEmphasis)
                 Text(verbatim: caption)
-                    .font(PaeoniaTypography.caption.weight(.semibold))
+                    .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, PaeoniaSpacing.space8)
-            // The touch target stays the size of the capsule's height, like the buttons'.
-            .frame(minHeight: PresenceAvatar.outerSize.height)
-            .contentShape(.rect)
-            .onTapGesture { open(status?.pill.map(PresenceDestination.place) ?? .partnerStatus) }
-            .accessibilityHidden(true)
+            Text(verbatim: partnerName)
+                .font(PaeoniaTypography.bodyEmphasis)
         }
+        .lineLimit(1)
+        .foregroundStyle(.paeoniaTextPrimary)
+        .frame(maxWidth: .infinity, alignment: faceEdge == .leading ? .leading : .trailing)
+        .frame(height: PresenceAvatar.outerSize.height)
+        .padding(.horizontal, PaeoniaSpacing.space8)
+        .accessibilityHidden(true)
     }
 
-    private var caption: String? {
-        guard let status else { return nil }
-        if status.isAway { return status.headline }
-        guard let place = status.presence?.place else { return nil }
-        return status.pill == nil ? String(localized: .presenceStatusWithYou) : String(localized: place.status)
+    private var caption: String {
+        guard let place = status.presence?.place else { return status.headline }
+        return String(localized: status.pill == nil ? .presenceStatusWithYou : place.status)
     }
 
     private func messageLabel(_ chat: ThreadChatSubject) -> LocalizedStringResource {
@@ -412,7 +420,7 @@ struct PresenceTab: View {
 }
 
 /// Lays its content out no wider than `width`, and as narrow as the content wants below it.
-private struct WidthCap: Layout {
+struct WidthCap: Layout {
     let width: CGFloat
 
     init(_ width: CGFloat) {

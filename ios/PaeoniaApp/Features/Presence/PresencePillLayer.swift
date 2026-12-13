@@ -2,8 +2,8 @@ import SwiftUI
 import UIKit
 
 /// Places the partner's avatar at the call bubble's spot (`CallBubblePlacement`), or as a tab at its
-/// edge while it is tucked away. A notice or the Call, Message and Join buttons widen the avatar's
-/// capsule toward the middle of the screen (`PresenceIsland`). A drag moves it along any edge of the
+/// edge while it is tucked away. A notice widens the capsule. A tap opens the partner's status
+/// and actions around the face (`PresenceIsland`). A drag moves it along any edge of the
 /// screen, as it moves the call's windows. While a sheet or cover is over the app the avatar waits as
 /// the tab at its side (`PresencePill`).
 struct PresencePillLayer: View {
@@ -11,6 +11,7 @@ struct PresencePillLayer: View {
 
     @Environment(CallStarter.self) private var starter: CallStarter?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(PartnerStatusModel.self) private var partnerStatus: PartnerStatusModel?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @GestureState private var isDragging = false
     @State private var dragOffset = CGSize.zero
@@ -128,38 +129,52 @@ struct PresencePillLayer: View {
             if !context.isCancelled { model.coversClosed() }
         }
     }
+}
 
-    // MARK: - The avatar, its notice and its toolbar
+// MARK: - The avatar, its notice and its toolbar
+
+extension PresencePillLayer {
+    /// A fling can pick one side while the face lands near the other. Along the top and bottom,
+    /// expand into the space beside the face, even after the window changes width.
+    private func displaySpot(in placement: CallBubblePlacement) -> CallBubbleSpot {
+        var spot = overlay.spot
+        if spot.x != nil {
+            let center = placement.center(of: spot, bubble: PresenceAvatar.outerSize)
+            spot.edge = center.x < placement.area.midX ? .leading : .trailing
+        }
+        return spot
+    }
 
     /// The avatar's capsule against its edge, with the pill that says where the partner is under it,
     /// or over it near the bottom of the screen. A notice or the buttons widen the capsule toward the
     /// middle of the screen, and the face stays where it is. The pill waits while they show, because
     /// the toolbar says the place too.
     private func pill(_ status: PresencePillStatus, in placement: CallBubblePlacement) -> some View {
-        let spot = overlay.spot
-        let rowY = placement.center(of: spot, bubble: PresenceAvatar.outerSize).y
+        let spot = displaySpot(in: placement)
+        let center = placement.center(of: spot, bubble: PresenceAvatar.outerSize)
         let rowHeight = PresenceAvatar.outerSize.height
-        let downward = placement.growsDownward(fromY: rowY, rowHeight: rowHeight)
+        let downward = placement.growsDownward(fromY: center.y, rowHeight: rowHeight)
         let content = islandContent(status)
+        let expanded = model.mode.isExpanded
+        let room = (downward ? placement.area.maxY - center.y : center.y - placement.area.minY) - rowHeight / 2
+        let width = placement.area.width / 2 + abs(center.x - placement.area.midX) + rowHeight / 2
         let island = PresenceIsland(
-            faceEdge: spot.edge,
-            faceRow: downward ? .top : .bottom,
-            showsContent: content != .none
-        ) {
-            islandContent(content)
+            faceEdge: spot.edge, faceRow: downward ? .top : .bottom, showsContent: content != .none, expanded: expanded,
+            rowDrag: drag(in: placement, holding: .centered)) {
+            islandContent(content, status: status, edge: spot.edge, width: width - rowHeight)
         } face: {
-            face(status, in: placement)
-                .overlay(alignment: .topTrailing) {
-                    // Message carries the count while the buttons show.
-                    if !model.unreadChats.isEmpty, !content.showsActions {
-                        PresenceUnreadBadge(count: model.unreadChats.count)
-                            .offset(x: PaeoniaSpacing.space4, y: -PaeoniaSpacing.space4)
-                            .transition(reduceMotion ? .opacity : .paeoniaPop)
-                    }
-                }
+            face(status, in: placement, room: room).modifier(PresenceAvailability(
+                isAway: status.isAway, unreadChats: model.unreadChats.count, showsActions: content.showsActions))
+        } details: {
+            if expanded, let partnerStatus {
+                PresenceStatusPanel(
+                    partnerName: partnerName, status: partnerStatus, presence: status,
+                    downward: downward, room: room, open: content.showsActions ? { open($0) } : nil)
+                    .transition(reduceMotion ? .opacity : AnyTransition(
+                        PresenceStatusReveal(faceEdge: spot.edge, downward: downward)))
+            }
         }
-        // A drag that starts beside the face closes the capsule and takes the face under the finger.
-        .gesture(drag(in: placement, holding: .centered))
+        .frame(width: expanded ? min(width, PresenceStatusPanel.width) : nil)
         let placePill = content == .none ? placePill(status) : nil
         return VStack(alignment: spot.edge == .leading ? .leading : .trailing, spacing: 0) {
             if !downward, let placePill { placePill }
@@ -174,6 +189,8 @@ struct PresencePillLayer: View {
         .offset(tuckOffset(in: placement))
         .allowsHitTesting(!isTucked)
         .accessibilityHidden(true, isEnabled: isTucked)
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape) { model.mode.isExpanded ? model.collapse() : model.clearNotice() }
     }
 
     private var isTucked: Bool {
@@ -223,54 +240,69 @@ struct PresencePillLayer: View {
     }
 
     @ViewBuilder
-    private func islandContent(_ content: IslandContent) -> some View {
+    private func islandContent(
+        _ content: IslandContent, status: PresencePillStatus, edge: HorizontalEdge, width: CGFloat
+    ) -> some View {
         switch content {
         case .none:
             EmptyView()
         case let .callout(callout):
-            PresenceCalloutContent(
-                callout: callout, partnerName: partnerName,
-                canOpen: !coversHoldUnsavedWork && callout.destination != nil
-            ) {
-                if let destination = callout.destination { open(destination, clearingNotice: true) }
+            WidthCap(width) {
+                PresenceCalloutContent(
+                    callout: callout, partnerName: partnerName,
+                    canOpen: !coversHoldUnsavedWork && callout.destination != nil, besideAvatar: true
+                ) {
+                    if let destination = callout.destination { open(destination, clearingNotice: true) }
+                }
             }
         case .actions:
             PresenceActions(
-                partnerName: partnerName, status: model.status, faceEdge: overlay.spot.edge,
+                partnerName: partnerName, status: status, faceEdge: edge,
                 messageChat: model.messageTarget, unreadChats: model.unreadChats.count,
-                call: call, message: { open(.place(.chat($0))) },
-                open: { open($0, clearingNotice: true) }
+                call: call, message: { open(.place(.chat($0))) }
             )
-            .accessibilityAction(.escape) { model.mode.isExpanded ? model.collapse() : model.clearNotice() }
         case .place:
             Text(verbatim: model.status?.headline ?? "")
                 .font(PaeoniaTypography.caption.weight(.semibold))
                 .foregroundStyle(.paeoniaTextSecondary)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                .fixedSize(horizontal: false, vertical: true)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 1 : 2)
                 .padding(.horizontal, PaeoniaSpacing.space12)
         }
     }
 
-    private func face(_ status: PresencePillStatus, in placement: CallBubblePlacement) -> some View {
+    private func toggleCard(room: CGFloat) {
+        guard !model.mode.isExpanded, room < PaeoniaSpacing.buttonHeight + PaeoniaSpacing.space16 else {
+            toggleActions()
+            return
+        }
+        // With no room above the keyboard, keep an unsaved editor underneath the status sheet.
+        if coversHoldUnsavedWork, let partnerStatus, let editor = Array(PaeoniaAppWindow.presentedControllers).last {
+            let sheet = PartnerStatusSheet(status: partnerStatus, partnerName: partnerName, locationCapturedAt: nil)
+            let controller = UIHostingController(rootView: sheet)
+            controller.overrideUserInterfaceStyle = .dark
+            editor.present(controller, animated: true)
+        } else {
+            open(.partnerStatus)
+        }
+    }
+
+    private func face(_ status: PresencePillStatus, in placement: CallBubblePlacement, room: CGFloat) -> some View {
         let pill = coversHoldUnsavedWork ? nil : status.pill
         return PresenceAvatar(participants: overlay.participants, isAway: status.isAway)
             .contentShape(Circle())
-            .onTapGesture(perform: toggleActions)
+            .onTapGesture { toggleCard(room: room) }
             .gesture(drag(in: placement, holding: .whereTaken))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(status.accessibilityLabel(partnerName: partnerName)))
-            .accessibilityValue(
-                model.unreadChats.isEmpty
-                    ? Text(verbatim: "") : Text(.presenceAvatarUnreadChats(model.unreadChats.count)))
-            .accessibilityHint(Text(.presenceAvatarAccessibilityHint))
+            .accessibilityHint(Text(model.mode.isExpanded ? .presenceStatusHide : .presenceAvatarAccessibilityHint))
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { toggleActions() }
+            .accessibilityAction { toggleCard(room: room) }
             .accessibilityAction(named: Text(.presenceActionTuck)) { model.tuck(overlay.spot.edge) }
             .accessibilityActions {
                 if let pill {
                     Button(.presenceActionGoToPartner(partnerName)) { open(.place(pill)) }
-                } else if !coversHoldUnsavedWork {
+                }
+                if !coversHoldUnsavedWork {
                     Button(.homePartnerStatusTitle(partnerName)) { open(.partnerStatus) }
                 }
             }
