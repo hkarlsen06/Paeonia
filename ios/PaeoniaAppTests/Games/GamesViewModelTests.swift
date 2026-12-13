@@ -83,12 +83,11 @@ struct GamesViewModelTests {
         switch viewModel.introStep {
         case .setup: "setup"
         case .partnerPicked: "partnerPicked"
-        case .mark: "mark"
         case nil: "none"
         }
     }
 
-    @Test func finishingSetupSavesTheChoicesThenAsksForAMarkThenOpensTheGame() async {
+    @Test func finishingSetupSavesTheChoicesAndOpensTheSelectedGame() async {
         let env = GamesTestEnvironment(state: GameFixture.state(settings: nil, game: nil))
         let afterSetup = GameFixture.state(
             settings: GameFixture.settings(),
@@ -105,11 +104,6 @@ struct GamesViewModelTests {
 
         #expect(env.gateway.calls.contains("setSettings"))
         #expect(viewModel.screen == .hub)
-        #expect(step(viewModel) == "mark")
-        #expect(viewModel.destinationToOpen == nil)
-
-        // Closing the mark sheet, saved or not, opens the game.
-        viewModel.introDismissed()
         #expect(step(viewModel) == "none")
         #expect(viewModel.destinationToOpen == ludo)
 
@@ -117,6 +111,17 @@ struct GamesViewModelTests {
         viewModel.destinationToOpen = nil
         viewModel.open(.game(.connectFour))
         #expect(viewModel.destinationToOpen == .game(.connectFour))
+    }
+
+    @Test func cancellingFirstSetupDoesNotStartAGame() async {
+        let env = GamesTestEnvironment(state: GameFixture.state(settings: nil, game: nil))
+        let viewModel = viewModel(env)
+        await viewModel.load()
+        viewModel.open(.game(.storyChain))
+        #expect(step(viewModel) == "setup")
+        viewModel.introDismissed()
+        #expect(viewModel.destinationToOpen == nil)
+        #expect(!env.gateway.calls.contains("setSettings"))
     }
 
     @Test func thePartnerWhoArrivesLaterSeesWhatWasPickedOnceBeforeTheFirstGame() async {
@@ -139,7 +144,8 @@ struct GamesViewModelTests {
 
         await viewModel.acknowledgePartnerPicked()
         #expect(env.gateway.calls.contains("markSettingsSeen"))
-        #expect(step(viewModel) == "mark")
+        #expect(step(viewModel) == "none")
+        #expect(viewModel.destinationToOpen == ludo)
 
         // A new view model on the same cache opens games at once.
         let again = self.viewModel(env)

@@ -22,8 +22,6 @@ final class GamesViewModel {
         case setup
         /// The partner chose first. Shows what they picked once.
         case partnerPicked(RemoteGameSettings)
-        /// The canvas for the mark on this person's pieces, for someone without one.
-        case mark(BoardMarkEditorModel)
     }
 
     var screen: Screen = .loading
@@ -289,38 +287,25 @@ extension GamesViewModel {
         introStep = .setup
     }
 
-    /// The sheet closed. Closing the mark step still opens the game, because the
-    /// mark can wait. Closing an earlier step leaves the person on the hub.
     func introDismissed() {
-        if case .mark = introStep {
-            destinationToOpen = destinationAfterIntro
-        }
         introStep = nil
         destinationAfterIntro = nil
     }
 
-    /// After the settings, someone without a mark gets the canvas. Without one
-    /// to ask for, the game opens.
-    private func continueIntro() async {
+    /// Pieces use initials until the player chooses a mark from the board's
+    /// menu or Game settings. No extra step between setup and the chosen game.
+    private func finishIntro() {
         guard introStep != nil else { return }
-        let editor = await makeMarkEditor()
-        // The person closed the sheet while the marks loaded.
-        guard introStep != nil else { return }
-        if let editor, !editor.hasSavedMark {
-            introStep = .mark(editor)
-        } else {
-            destinationToOpen = destinationAfterIntro
-            introStep = nil
-            destinationAfterIntro = nil
-        }
+        destinationToOpen = destinationAfterIntro
+        introDismissed()
     }
 
     // MARK: - Settings
 
-    /// Saves the first choices from setup, then moves on to the mark.
+    /// Saves the first choices, then opens the requested game.
     func finishSetup() async {
         if await saveSettings(playStyle: draftPlayStyle, language: draftLanguage) {
-            await continueIntro()
+            finishIntro()
         }
     }
 
@@ -348,7 +333,7 @@ extension GamesViewModel {
     /// shows again before the next game.
     func acknowledgePartnerPicked() async {
         let marked = (try? await dependencies.gateway.markSettingsSeen()) != nil
-        await continueIntro()
+        finishIntro()
         guard marked, let userID = currentUserID else { return }
         _ = try? await dependencies.cache.fetchOverview(from: dependencies.gateway, ownerUserID: userID)
         await reload()
