@@ -12,6 +12,8 @@ struct PresenceStatusPanel: View {
     /// A sheet with unsaved work may stay open under the card. Hide actions that would close it.
     let open: ((PresenceDestination) -> Void)?
 
+    @AccessibilityFocusState(for: .voiceOver) private var headingFocused: Bool
+
     var body: some View {
         TimelineView(.everyMinute) { context in
             let summary = PartnerStatusSummary(status.reading, now: context.date)
@@ -28,7 +30,11 @@ struct PresenceStatusPanel: View {
                 .padding(.horizontal, PaeoniaSpacing.space16)
             }
         }
-        .task { await status.askForFreshStatus() }
+        .task {
+            // A tap on Us opens the card in a different window.
+            headingFocused = true
+            await status.askForFreshStatus()
+        }
     }
 
     private func readings(_ summary: PartnerStatusSummary, now: Date) -> some View {
@@ -64,10 +70,12 @@ struct PresenceStatusPanel: View {
                         .monospacedDigit()
                 }
                 .accessibilityElement(children: .combine)
+                .accessibilityFocused($headingFocused)
                 .accessibilityIdentifier("presence.status.clock")
             } else {
                 Text(.homePartnerStatusTitle(partnerName))
                     .font(PaeoniaTypography.sectionTitle)
+                    .accessibilityFocused($headingFocused)
             }
             Spacer(minLength: 0)
             if let open {

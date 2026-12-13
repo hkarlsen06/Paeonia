@@ -582,9 +582,8 @@ extension PartnerPresenceModel {
 // MARK: - The avatar
 
 extension PartnerPresenceModel {
-    /// A tap on the avatar opens the toolbar, or closes it or a lasting notice.
-    func toggleToolbar() {
-        choose(pill.chosen.toggled)
+    func expandStatusCard() {
+        show(pill.showingStatus)
     }
 
     func collapse() {

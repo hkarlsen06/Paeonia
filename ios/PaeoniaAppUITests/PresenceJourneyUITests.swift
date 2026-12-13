@@ -74,6 +74,32 @@ final class PresenceJourneyUITests: XCTestCase {
     }
 
     @MainActor
+    func testMapStatusBringsOutTheTuckedAvatarAndInfoShowsWhenTheLocationWasRecorded() {
+        let app = launch(scenario: "local-flow-map-status")
+        let elements = app.descendants(matching: .any)
+        let avatar = elements["presence.avatar"].firstMatch
+        let tab = elements["presence.tab"].firstMatch
+        let status = elements["home.partnerStatus"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(status.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
+        status.tap()
+
+        let battery = elements["presence.status.battery"].firstMatch
+        XCTAssertTrue(battery.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(tab.waitForNonExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(app.buttons["presence.call"].exists, app.debugDescription)
+        XCTAssertTrue(app.buttons["presence.message"].exists, app.debugDescription)
+        app.buttons["presence.status.details"].tap()
+
+        let close = app.buttons["partnerStatus.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(elements["partnerStatus.location"].firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertTrue(battery.waitForNonExistence(timeout: 5), app.debugDescription)
+        close.tap()
+        XCTAssertTrue(avatar.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
+    }
+
+    @MainActor
     func testNoticeStaysCompactUntilTheAvatarIsTapped() throws {
         let app = launch(scenario: "presence-message")
         let elements = app.descendants(matching: .any)

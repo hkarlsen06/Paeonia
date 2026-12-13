@@ -3,19 +3,19 @@ import SwiftUI
 /// The partner's battery and weather as two drops of glass hanging off the edge of their portrait on
 /// the Us tab: the battery icon at the upper corner and the temperature at the lower one, on the side
 /// away from your own avatar (`partnerStatusEdge`). While they show as busy, "Busy" takes the
-/// battery's corner. A tap on either opens what the partner has right now (`PartnerStatusSheet`), and
-/// so does a tap on the portrait while the partner has no story to open. No bubble shows while there
-/// is none of these. Nothing shows outside a couple's tabs, which own the status model.
+/// battery's corner. Both open the floating avatar's card, as does the portrait without a story.
+/// During a call or while the avatar is unavailable, the sheet shows the same readings.
 struct PartnerStatusBadge: View {
     let partnerName: String
     /// The portrait's frame, which the bubbles sit on the edge of.
     let diameter: CGFloat
     /// When the partner's place on the map was recorded, for the sheet. Nil without a map.
     var locationCapturedAt: Date?
-    /// The partner has no story, so the portrait under the badge opens the sheet too.
+    /// The partner has no story, so the portrait under the badge opens their status too.
     var opensFromPortrait = false
 
     @Environment(PartnerStatusModel.self) private var status: PartnerStatusModel?
+    @Environment(\.callBubbleSource) private var overlay
     @Environment(\.partnerStatusEdge) private var edge
     @State private var isShowingSheet = false
 
@@ -38,7 +38,11 @@ struct PartnerStatusBadge: View {
     }
 
     private func open() {
-        isShowingSheet = true
+        guard let overlay, overlay.layer == .presence, overlay.shownLayer == .presence else {
+            isShowingSheet = true
+            return
+        }
+        overlay.presence.expandStatusCard()
     }
 
     private func corners(_ summary: PartnerStatusSummary) -> some View {

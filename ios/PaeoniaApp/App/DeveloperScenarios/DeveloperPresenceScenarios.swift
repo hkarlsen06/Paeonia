@@ -9,7 +9,7 @@
       presenceTucked, presenceOverCover,
       presenceInChat, presenceLetter, presenceUnread, presencePillGame, presencePillDrawing, presencePillRound,
       presencePillTodaysQuestion, presenceAway, presenceLeaves, presenceOpenedJustUs, presenceOpenedGameChat,
-      presenceMemoryPhoto, localFlowPresence, localFlowPresenceGameChat,
+      presenceMemoryPhoto, localFlowPresence, localFlowMapStatus, localFlowPresenceGameChat,
     ]
 
     static let presenceUsTab = DeveloperScenario(
@@ -145,6 +145,16 @@
       "Tap Robin's picture over Us, write in Just us from Message, and join Robin's game from the pill",
       .localFlows
     ) { _ in DeveloperPresenceFlow(partner: .at(.game(.mindMeld)), noticeDuration: .seconds(5)) }
+
+    static let localFlowMapStatus = DeveloperScenario(
+      "local-flow-map-status", "Local flow · Robin's status on the map",
+      "Tap Robin's battery or temperature to bring the status card out from the edge", .localFlows
+    ) { _ in
+      DeveloperLocalFlowHost(
+        seed: .paired, homeLaunch: .duringReveal, avatarStories: .noStory,
+        presence: DeveloperPresenceFixture.model(
+          partner: .away(since: nil), mode: .tucked(edge: .trailing, pending: nil)))
+    }
 
     static let localFlowPresenceGameChat = DeveloperScenario(
       "local-flow-presence-game-chat", "Local flow · Message in Four in a Row",

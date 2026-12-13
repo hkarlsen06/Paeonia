@@ -23,6 +23,7 @@ struct PartnerStatusSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     PaeoniaToolbarClose { dismiss() }
+                        .accessibilityIdentifier("partnerStatus.close")
                 }
             }
         }
@@ -100,6 +101,7 @@ struct PartnerStatusReadings: View {
                             title: Text(.homePartnerStatusLocation), detail: age(locationCapturedAt, now: now),
                             symbol: "location", isMulticolor: false
                         )
+                        .accessibilityIdentifier("partnerStatus.location")
                     }
                 }
                 Section {

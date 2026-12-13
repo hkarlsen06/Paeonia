@@ -59,6 +59,12 @@ struct PresencePillLayer: View {
                     // Tucked away, the avatar waits just past its edge, so it slides out of and
                     // back into the side of the screen, and comes out with a pull on the tab.
                     pill(status, in: placement)
+                        .accessibilityElement(children: .contain)
+                        .accessibilityAddTraits(model.mode.isExpanded ? .isModal : [])
+                        .accessibilityHidden(true, isEnabled: isTucked)
+                        .accessibilityAction(.escape) {
+                            model.mode.isExpanded ? model.collapse() : model.clearNotice()
+                        }
                 }
             }
             // It comes in from its edge, or fades in without motion.
@@ -100,6 +106,9 @@ struct PresencePillLayer: View {
             Task { lookAtCovers() }
         }
         .onDisappear { model.coversClosed() }
+        .onChange(of: model.mode.isExpanded) { _, expanded in
+            if expanded { PaeoniaHaptics.menuOpened() }
+        }
         // The window's layer stays the same, so VoiceOver hears of a new notice only from here.
         .onChange(of: model.mode.shownNotice) { _, notice in
             guard let notice else { return }
@@ -185,12 +194,11 @@ extension PresencePillLayer {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { overlay.avatarFrame = $0 }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pillWidth = $0 }
         .placed(at: spot, rowHeight: rowHeight, in: placement)
+        // The card can open as it untucks. Its new labels need to slide in with the glass.
+        .geometryGroup()
         .offset(dragOffset)
         .offset(tuckOffset(in: placement))
         .allowsHitTesting(!isTucked)
-        .accessibilityHidden(true, isEnabled: isTucked)
-        .accessibilityElement(children: .contain)
-        .accessibilityAction(.escape) { model.mode.isExpanded ? model.collapse() : model.clearNotice() }
     }
 
     private var isTucked: Bool {
@@ -271,12 +279,13 @@ extension PresencePillLayer {
     }
 
     private func toggleCard(room: CGFloat) {
-        guard !model.mode.isExpanded, room < PaeoniaSpacing.buttonHeight + PaeoniaSpacing.space16 else {
-            toggleActions()
-            return
-        }
-        // With no room above the keyboard, keep an unsaved editor underneath the status sheet.
-        if coversHoldUnsavedWork, let partnerStatus, let editor = Array(PaeoniaAppWindow.presentedControllers).last {
+        if model.mode.isExpanded {
+            model.collapse()
+        } else if room >= PaeoniaSpacing.buttonHeight + PaeoniaSpacing.space16 {
+            model.expandStatusCard()
+        } else if coversHoldUnsavedWork, let partnerStatus,
+                  let editor = Array(PaeoniaAppWindow.presentedControllers).last {
+            // With no room above the keyboard, keep the unsaved editor underneath the sheet.
             let sheet = PartnerStatusSheet(status: partnerStatus, partnerName: partnerName, locationCapturedAt: nil)
             let controller = UIHostingController(rootView: sheet)
             controller.overrideUserInterfaceStyle = .dark
@@ -351,11 +360,6 @@ extension PresencePillLayer {
 // MARK: - Actions
 
 private extension PresencePillLayer {
-    func toggleActions() {
-        model.toggleToolbar()
-        if model.mode.isExpanded { PaeoniaHaptics.menuOpened() }
-    }
-
     /// The sheets and covers over the app close first, so what a tap opens shows on top. Call's night
     /// question is an alert under them in the app's window, so Call waits for them as well.
     func call() {

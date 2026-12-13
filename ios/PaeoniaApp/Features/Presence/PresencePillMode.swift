@@ -30,14 +30,6 @@ nonisolated enum PresencePillMode: Equatable, Sendable {
         }
     }
 
-    /// A tap on the avatar opens the toolbar and puts the notice away, or closes the toolbar.
-    var toggled: Self {
-        switch self {
-        case .avatar: .expanded(pending: nil)
-        case .expanded, .tucked: collapsed
-        }
-    }
-
     /// The toolbar closes, and the notice that waited shows.
     var collapsed: Self {
         if case let .expanded(pending) = self { .avatar(notice: pending) } else { self }
@@ -115,6 +107,16 @@ nonisolated struct PresencePill: Equatable, Sendable {
         var next = self
         next.chosen = chosen
         return next
+    }
+
+    /// Opening from Us can bring the avatar straight out of its tab. A notice the person
+    /// hasn't seen yet waits for the card to close.
+    var showingStatus: Self {
+        switch mode {
+        case .avatar: choosing(.expanded(pending: nil))
+        case let .tucked(_, pending): untucked.choosing(.expanded(pending: pending))
+        case .expanded: self
+        }
     }
 
     /// A sheet or cover opened over the app. An open toolbar closes, and the avatar goes to `edge`.
