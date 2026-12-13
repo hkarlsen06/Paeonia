@@ -18,8 +18,8 @@ struct MailReaderView: View {
     nonisolated private static let space = "mailReader"
 
     @State private var opening = DailyPromptEnvelopeOpening.closed
-    /// The envelope stays up while it opens, so the letter rises out of it before the page shows.
-    @State private var isOpeningEnvelope = false
+    /// Closing the reader cancels the reveal. The request still finishes and updates the mailbox.
+    @State private var openRequest: Task<Letter?, Never>?
     /// The paper is growing from the envelope into the page's card. Set while the page is
     /// still hidden, and cleared once the page covers it.
     @State private var unfolding: (from: CGRect, to: CGRect)?
@@ -29,6 +29,7 @@ struct MailReaderView: View {
     @State private var reportTarget: PrivacyReportTarget?
     @State private var isConfirmingUnsend = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -39,29 +40,37 @@ struct MailReaderView: View {
                         .contentMargins(for: .container, edges: .horizontal)
                         .paeoniaReadableWidth(PaeoniaSpacing.readableContentWidth)
                 }
-                .scrollDisabled(showsEnvelope(letter))
+                .scrollDisabled(openRequest != nil)
+                .scrollBounceBehavior(.basedOnSize)
                 .toolbar {
-                    if letter.recipientUserID == people.currentUserID, letter.state == .opened {
+                    if letter.recipientUserID == people.currentUserID, letter.state == .opened, !showsEnvelope(letter) {
                         ToolbarItem(placement: .primaryAction) { reportMenu(letter) }
                     }
                 }
             } else {
-                PaeoniaEmptyStateView(title: .mailErrorLetterGone, systemImage: "envelope.open") {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Text(.mailReaderBackToMailbox)
+                PaeoniaScreenScroll {
+                    PaeoniaEmptyStateView(title: .mailErrorLetterGone, systemImage: "envelope.open") {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Text(.mailReaderBackToMailbox)
+                        }
+                        .buttonStyle(PaeoniaPrimaryButtonStyle())
+                        .accessibilityIdentifier("mail.reader.back")
                     }
-                    .buttonStyle(PaeoniaPrimaryButtonStyle())
-                    .accessibilityIdentifier("mail.reader.back")
+                    .contentMargins(for: .container, edges: .horizontal)
                 }
-                .padding(.vertical, PaeoniaSpacing.space20)
-                .contentMargins(for: .container, edges: .horizontal)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.paeoniaBackgroundPrimary)
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: openRequest) {
+            if let openRequest { await reveal(openRequest) }
+        }
+        .onChange(of: reduceMotion) { _, reduced in if reduced { settle() } }
+        .onChange(of: scenePhase) { _, phase in if phase != .active { settle() } }
+        .onDisappear(perform: settle)
         .alert(Text(.mailDeleteSealedTitle), isPresented: $isConfirmingUnsend) {
             Button(role: .cancel) {} label: { Text(.commonCancel) }
             Button(role: .destructive) {
@@ -85,7 +94,7 @@ struct MailReaderView: View {
     }
 
     private func showsEnvelope(_ letter: Letter) -> Bool {
-        letter.body == nil || isOpeningEnvelope
+        letter.body == nil || openRequest != nil
     }
 
     /// The page is laid out, hidden, under the envelope as soon as the letter has its words,
@@ -94,15 +103,18 @@ struct MailReaderView: View {
         let showsEnvelope = showsEnvelope(letter)
         return ZStack(alignment: .top) {
             if showsEnvelope || unfolding != nil {
-                sealed(letter)
-                    .frame(maxWidth: .infinity)
-                    .containerRelativeFrame(.vertical, alignment: .center)
-                    .overlay(alignment: .topLeading) {
-                        if let unfolding {
-                            Color.clear
-                                .transition(MailUnfoldingPaper.transition(from: unfolding.from, to: unfolding.to))
-                        }
+                ZStack {
+                    Color.clear.containerRelativeFrame(.vertical)
+                    sealed(letter)
+                }
+                .allowsHitTesting(showsEnvelope)
+                .accessibilityHidden(true, isEnabled: !showsEnvelope)
+                .overlay(alignment: .topLeading) {
+                    if let unfolding {
+                        Color.clear
+                            .transition(MailUnfoldingPaper.transition(from: unfolding.from, to: unfolding.to))
                     }
+                }
             }
             if letter.body != nil {
                 // In the middle of the screen when it fits, like the envelope, and from the top when it is longer.
@@ -113,7 +125,7 @@ struct MailReaderView: View {
                 }
                 .opacity(showsEnvelope ? 0 : 1)
                 .allowsHitTesting(!showsEnvelope)
-                .accessibilityHidden(showsEnvelope)
+                .accessibilityHidden(true, isEnabled: showsEnvelope)
             }
         }
         .coordinateSpace(.named(Self.space))
@@ -188,21 +200,41 @@ struct MailReaderView: View {
             sealedTitle
                 .opacity(opening == .closed ? 1 : 0)
             Button {
-                Task { await open(letter) }
+                open(letter)
             } label: {
                 envelope
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .disabled(mail.openingLetterID != nil)
+            .buttonStyle(.paeoniaPressableCard)
+            .disabled(openRequest != nil || mail.openingLetterID != nil)
             .accessibilityLabel(Text(.mailReaderOpenAction))
+            .accessibilityValue(openRequest == nil ? "" : String(localized: .commonLoading))
             .accessibilityIdentifier("mail.reader.envelope")
             // Drops away while its paper grows into the page.
             .offset(y: unfolding == nil ? 0 : Self.envelopeWidth * 0.2)
             .opacity(unfolding == nil ? 1 : 0)
-            sealedTitle
-                .hidden()
+            ZStack {
+                sealedTitle.hidden()
+                if opening == .flapOpening {
+                    PaeoniaLoadingState { ProgressView() }
+                } else if reduceMotion, opening == .closed {
+                    openAction(letter)
+                }
+            }
         }
+    }
+
+    private func openAction(_ letter: Letter) -> some View {
+        Button { open(letter) } label: {
+            Text(.mailReaderOpenAction)
+                .font(PaeoniaTypography.bodyEmphasis)
+                .foregroundStyle(.paeoniaAccentPrimary)
+                .multilineTextAlignment(.center)
+                .paeoniaTapTarget()
+        }
+        .buttonStyle(.paeoniaPressableRow)
+        .disabled(mail.openingLetterID != nil)
+        .accessibilityHidden(true)
     }
 
     private var sealedTitle: some View {
@@ -210,6 +242,7 @@ struct MailReaderView: View {
             .font(PaeoniaTypography.title)
             .foregroundStyle(.paeoniaTextPrimary)
             .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// The seal comes off as the flap starts to fold back.
@@ -222,52 +255,68 @@ struct MailReaderView: View {
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { envelopeFrame = $0 }
         .overlay(alignment: .topLeading) {
-                Image(.homeWaxSealPink)
-                    .resizable()
-                    .accessibilityHidden(true)
-                    .scaledToFit()
-                    .frame(width: Self.envelopeWidth * 0.27)
-                    .position(Self.sealCenter)
-                    .scaleEffect(opening == .closed ? 1 : 1.3)
-                    .opacity(opening == .closed ? 1 : 0)
-            }
-            .modifier(MailEnvelopeTapHint(
-                isActive: opening == .closed && mail.openingLetterID == nil,
-                target: Self.sealCenter
-            ))
+            Image(.homeWaxSealPink)
+                .resizable()
+                .accessibilityHidden(true)
+                .scaledToFit()
+                .frame(width: Self.envelopeWidth * 0.27)
+                .position(Self.sealCenter)
+                .scaleEffect(opening == .closed ? 1 : 1.3)
+                .opacity(opening == .closed ? 1 : 0)
+        }
+        .modifier(MailEnvelopeTapHint(
+            isActive: opening == .closed && mail.openingLetterID == nil,
+            target: Self.sealCenter
+        ))
     }
 
     private static let sealCenter = CGPoint(
         x: envelopeWidth * 0.495,
         y: envelopeWidth / PaeoniaEnvelopeLayer.aspect * 0.614
     )
+}
 
-    private func open(_ letter: Letter) async {
-        isOpeningEnvelope = true
-        withAnimation(reduceMotion ? nil : PaeoniaMotion.standardCurve(duration: 0.45)) { opening = .flapOpening }
-        let opened = await mail.open(letter)
+private extension MailReaderView {
+    func open(_ letter: Letter) {
+        guard openRequest == nil, mail.openingLetterID == nil else { return }
+        openRequest = Task { await mail.open(letter) }
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionSlow)) {
+            opening = .flapOpening
+        }
+    }
+
+    func settle() {
+        opening = .closed
+        openRequest = nil
+        unfolding = nil
+    }
+
+    func reveal(_ request: Task<Letter?, Never>) async {
+        let opened = await request.value
+        guard !Task.isCancelled, request == openRequest else { return }
         guard opened != nil else {
-            withAnimation(reduceMotion ? nil : PaeoniaMotion.standardCurve(duration: 0.3)) { opening = .closed }
-            isOpeningEnvelope = false
+            withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { settle() }
             return
         }
         PaeoniaHaptics.giftUnwrapped()
         guard !reduceMotion else {
-            opening = .letterOut
-            withAnimation(PaeoniaMotion.stateChange) { isOpeningEnvelope = false }
+            withAnimation(PaeoniaMotion.stateChange) { openRequest = nil }
             return
         }
         // The paper slides up out of the pocket, then grows into the page.
         GameSound.slide.play(in: .app)
-        withAnimation(PaeoniaMotion.standardCurve(duration: 0.45)) { opening = .letterOut }
-        try? await Task.sleep(for: .milliseconds(550))
-        await unfold()
+        withAnimation(PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionSlow)) {
+            opening = .letterOut
+        } completion: {
+            guard request == openRequest else { return }
+            unfold()
+        }
     }
 
     /// The paper grows from the pocket into the page's card, and the page fades in on top of it.
-    private func unfold() async {
+    func unfold() {
         guard cardFrame != .zero else {
-            withAnimation(PaeoniaMotion.stateChange) { isOpeningEnvelope = false }
+            withAnimation(PaeoniaMotion.stateChange) { openRequest = nil }
             return
         }
         let paper = CGRect(
@@ -276,11 +325,13 @@ struct MailReaderView: View {
             width: Self.paperSize.width,
             height: Self.paperSize.height
         )
-        withAnimation(.spring(duration: 0.6, bounce: 0.1)) { unfolding = (paper, cardFrame) }
-        try? await Task.sleep(for: .milliseconds(300))
-        withAnimation(PaeoniaMotion.easeOut(duration: 0.25)) { isOpeningEnvelope = false }
-        try? await Task.sleep(for: .milliseconds(250))
-        unfolding = nil
+        withAnimation(PaeoniaMotion.heroMorph) { unfolding = (paper, cardFrame) }
+        withAnimation(PaeoniaMotion.stateChange.delay(PaeoniaMotion.motionMorph - PaeoniaMotion.motionDefault)) {
+            openRequest = nil
+        } completion: {
+            guard openRequest == nil else { return }
+            unfolding = nil
+        }
     }
 }
 
@@ -289,34 +340,34 @@ struct MailLetterPage: View {
     let letter: Letter
     let people: MailPeople
 
-    @ScaledMetric(relativeTo: .title) private var artWidth: CGFloat = 96
+    @ScaledMetric(relativeTo: .title) private var artWidth: CGFloat = 76
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-            header
-            if let body = letter.body {
-                Text(verbatim: body)
-                    .font(.system(.title3, design: .serif))
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
-                    .accessibilityIdentifier("mail.reader.body")
-            }
-            if let mediaAssetID = letter.mediaAssetID {
-                MailLetterPhoto(mediaAssetID: mediaAssetID)
-            }
-            if isOwn {
-                Text(verbatim: letter.sentStatus(partnerName: people.partnerName))
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
+        PaeoniaCard(padding: PaeoniaSpacing.space20, surface: .raised) {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space20) {
+                header
+                if let body = letter.body {
+                    Text(verbatim: body)
+                        .font(.system(.title3, design: .serif))
+                        .lineSpacing(PaeoniaSpacing.space4)
+                        .foregroundStyle(.paeoniaTextPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                        .accessibilityIdentifier("mail.reader.body")
+                }
+                if let mediaAssetID = letter.mediaAssetID {
+                    MailLetterPhoto(mediaAssetID: mediaAssetID)
+                }
+                if isOwn {
+                    Text(verbatim: letter.sentStatus(partnerName: people.partnerName))
+                        .font(PaeoniaTypography.caption)
+                        .foregroundStyle(.paeoniaTextSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
-        .padding(PaeoniaSpacing.cardContentPadding)
-        .background(
-            RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
-                .fill(Color.paeoniaBackgroundSecondary)
-        )
     }
 
     /// Side by side, or stacked at the accessibility text sizes so the name keeps its width.
@@ -336,12 +387,14 @@ struct MailLetterPage: View {
                 Text(isOwn ? .mailReaderTo(people.partnerName) : .mailReaderFrom(people.partnerName))
                     .font(PaeoniaTypography.title)
                     .foregroundStyle(.paeoniaTextPrimary)
+                    .accessibilityAddTraits(.isHeader)
                 if let createdAt = letter.createdAt {
                     Text(.mailReaderWritten(createdAt.formatted(date: .long, time: .shortened)))
                         .font(PaeoniaTypography.caption)
                         .foregroundStyle(.paeoniaTextSecondary)
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
 

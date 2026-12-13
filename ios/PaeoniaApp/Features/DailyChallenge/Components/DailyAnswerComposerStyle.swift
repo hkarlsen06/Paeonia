@@ -62,8 +62,9 @@ struct DailyAnswerFlowHeader: View {
             if let onClose {
                 Button(action: onClose) {
                     Image(systemName: "xmark")
+                        .font(.system(size: 16, weight: .semibold))
                 }
-                .buttonStyle(PaeoniaQuietButtonStyle())
+                .buttonStyle(PaeoniaGlassCircleButtonStyle(face: 40))
                 .accessibilityLabel(Text(.dailyChallengeFlowClose))
                 .accessibilityIdentifier("daily.flow.close")
             }
@@ -101,16 +102,21 @@ struct DailyAnswerFlowHeader: View {
     }
 
     private var skipButton: some View {
-        Button(action: onSkip) {
-            if isSkipping {
-                ProgressView()
-            } else if let skipTitle {
-                Text(skipTitle)
+        Group {
+            if let skipTitle {
+                Button(action: onSkip) { Text(skipTitle) }
+                    .buttonStyle(PaeoniaQuietButtonStyle(isLoading: isSkipping))
             } else {
-                Image(systemName: "shuffle")
+                Button(action: onSkip) {
+                    Image(systemName: "shuffle")
+                        .font(.system(size: 17, weight: .semibold))
+                        .modifier(PaeoniaButtonLoadingModifier(
+                            isLoading: isSkipping, spinnerColor: .paeoniaTextPrimary
+                        ))
+                }
+                .buttonStyle(PaeoniaGlassCircleButtonStyle(face: 40))
             }
         }
-        .buttonStyle(PaeoniaQuietButtonStyle())
         .disabled(isSkipDisabled || isSkipping)
         .accessibilityLabel(Text(.dailyChallengeSkipButton))
         .accessibilityIdentifier("daily.flow.skip")
@@ -159,18 +165,16 @@ struct DailyAnswerComposerSendButton: View {
                 Image(systemName: "arrow.up")
             }
             .font(PaeoniaTypography.button)
-            .opacity(isBusy ? 0 : 1)
-            .overlay {
-                if isBusy { ProgressView().tint(.paeoniaTextInverse) }
-            }
+            .fixedSize(horizontal: false, vertical: true)
+            .multilineTextAlignment(.center)
+            .modifier(PaeoniaButtonLoadingModifier(isLoading: isBusy, spinnerColor: .paeoniaTextInverse))
             .padding(.horizontal, PaeoniaSpacing.space16)
             .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
             .foregroundStyle(showsEnabled ? .paeoniaTextInverse : .paeoniaTextTertiary)
             .background(showsEnabled ? .paeoniaAccentPrimary : .paeoniaSurfaceDisabled, in: Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableCard)
         .disabled(isDisabled || isBusy)
-        .accessibilityValue(isBusy ? String(localized: .commonLoading) : "")
         .accessibilityIdentifier("daily.flow.primary")
     }
 }

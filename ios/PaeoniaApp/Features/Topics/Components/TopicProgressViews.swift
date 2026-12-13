@@ -13,13 +13,22 @@ struct TopicProgressRing: View {
         ZStack {
             Circle()
                 .stroke(Color.paeoniaTextPrimary.paeoniaShade(.subtle), lineWidth: lineWidth)
-            Circle()
-                .trim(from: 0, to: max(progress, 0.001))
-                .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: progress)
+            if progress >= 1 {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: size + lineWidth, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .transition(.opacity)
+            } else {
+                Circle()
+                    .trim(from: 0, to: max(0, progress))
+                    .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                    .opacity(progress > 0 ? 1 : 0)
+                    .transition(.opacity)
+            }
         }
         .frame(width: size, height: size)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: progress)
         .accessibilityHidden(true)
     }
 }
@@ -39,7 +48,7 @@ struct TopicProgressLine: View {
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaTextSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .contentTransition(.numericText(value: Double(topic.togetherCount)))
+                .paeoniaRollingNumber(Double(topic.togetherCount))
                 .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: topic.togetherCount)
         }
     }

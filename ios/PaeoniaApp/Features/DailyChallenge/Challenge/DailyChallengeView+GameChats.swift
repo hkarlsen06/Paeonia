@@ -22,8 +22,7 @@ extension DailyChallengeScreen {
             if let coupleID, !quietGameKinds.isEmpty {
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
                     Text(.gamesConversationPartnerPlaying(viewModel.participants.partnerName))
-                        .font(PaeoniaTypography.sectionTitle)
-                        .foregroundStyle(.paeoniaTextPrimary)
+                        .paeoniaCollectionHeading()
                     ForEach(quietGameKinds, id: \.self) { kind in
                         activeGameChat(kind: kind, coupleID: coupleID)
                     }
@@ -53,10 +52,11 @@ extension DailyChallengeScreen {
                         Spacer()
                         Image(systemName: "chevron.right")
                             .foregroundStyle(.paeoniaTextSecondary)
+                            .accessibilityHidden(true)
                     }
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableCard)
             .accessibilityIdentifier("chat.activeGame.\(kind.rawValue)")
         }
     }

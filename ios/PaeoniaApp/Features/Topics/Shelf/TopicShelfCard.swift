@@ -8,6 +8,8 @@ struct TopicShelfCard: View {
     let newCount: Int
     /// The round picker has no question left in this topic for a round.
     var isDone = false
+    var isLoading = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
 
@@ -21,6 +23,7 @@ struct TopicShelfCard: View {
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space4) {
+            if dynamicTypeSize.isAccessibilitySize { badge }
             TopicArtwork(topicKey: topic.id, height: 88)
                 .frame(maxWidth: .infinity)
                 .frame(height: 104)
@@ -33,12 +36,20 @@ struct TopicShelfCard: View {
             Text(topic.subtitle)
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaTextSecondary)
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 3)
                 .fixedSize(horizontal: false, vertical: true)
 
             Spacer(minLength: PaeoniaSpacing.space8)
 
             TopicProgressLine(topic: topic)
+                .opacity(isLoading ? 0 : 1)
+                .overlay {
+                    if isLoading {
+                        ProgressView()
+                            .tint(.paeoniaAccentPrimary)
+                            .accessibilityLabel(Text(.commonLoading))
+                    }
+                }
         }
         .multilineTextAlignment(.center)
         .padding(PaeoniaSpacing.space12)
@@ -56,10 +67,12 @@ struct TopicShelfCard: View {
             needsAttention: isWaitingForYou
         )
         .overlay(alignment: .topTrailing) {
-            badge
-                .padding(PaeoniaSpacing.space8)
+            if !dynamicTypeSize.isAccessibilitySize {
+                badge
+                    .padding(PaeoniaSpacing.space12)
+            }
         }
-        .opacity(isDone ? 0.55 : 1)
+        .opacity(isDone ? 0.75 : 1)
         .contentShape(shape)
     }
 

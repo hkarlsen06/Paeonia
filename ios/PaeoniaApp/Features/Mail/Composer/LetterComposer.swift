@@ -132,7 +132,7 @@ final class LetterComposer {
         isPreparingPhoto = true
         defer { isPreparingPhoto = false }
         guard let compressed = await Self.compress(data) else { return false }
-        guard !isSending, var current = draft else { return false }
+        guard !Task.isCancelled, !isSending, var current = draft else { return false }
         let picked = LetterPhoto(
             id: UUID(),
             mimeType: compressed.mediaType,

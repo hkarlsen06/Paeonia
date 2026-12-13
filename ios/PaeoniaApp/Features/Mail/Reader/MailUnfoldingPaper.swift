@@ -32,7 +32,7 @@ struct MailUnfoldingPaper: ViewModifier, Animatable {
                 cornerRadius: paperRadius + (PaeoniaRadius.standard - paperRadius) * progress,
                 style: .continuous
             )
-            .fill(Color.paeoniaEnvelopePaper.mix(with: .paeoniaBackgroundSecondary, by: ink))
+            .fill(Color.paeoniaEnvelopePaper.mix(with: .paeoniaSurfacePrimary, by: ink))
             .overlay(alignment: .top) {
                 // The heart from the paper in the pocket, gone early in the growth.
                 Image(systemName: "heart.fill")

@@ -37,7 +37,7 @@ struct TopicRoundPlayerCard: View {
                 mediaAssetID: person?.profilePhotoAssetID,
                 name: person?.avatarName ?? name,
                 tint: person?.isCurrentUser == true ? .paeoniaMe : .paeoniaPartner,
-                size: avatarSize,
+                size: min(avatarSize, 76),
                 isCurrentUser: person?.isCurrentUser ?? false
             )
             .grayscale(isAbsent ? 1 : 0)
@@ -47,9 +47,10 @@ struct TopicRoundPlayerCard: View {
             Text(verbatim: name)
                 .font(PaeoniaTypography.bodyEmphasis)
                 .foregroundStyle(.paeoniaTextPrimary)
-                .lineLimit(1)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
             faces
-                .frame(maxWidth: .infinity, minHeight: cardHeight)
+                .frame(maxWidth: .infinity, minHeight: min(cardHeight, 168))
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .ignore)
@@ -67,7 +68,7 @@ struct TopicRoundPlayerCard: View {
             .animation(PaeoniaMotion.stateChange, value: isFaceUp)
         } else {
             TopicRoundCardFlip(angle: isFaceUp ? 180 : 0, back: back, front: front)
-                .animation(.spring(duration: 0.6, bounce: 0.18), value: isFaceUp)
+                .animation(PaeoniaMotion.heroMorph, value: isFaceUp)
         }
     }
 
@@ -104,7 +105,7 @@ struct TopicRoundPlayerCard: View {
             .font(PaeoniaTypography.sectionTitle)
             .foregroundStyle(.paeoniaTextPrimary)
             .multilineTextAlignment(.center)
-            .minimumScaleFactor(0.6)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(PaeoniaSpacing.space12)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(.paeoniaSurfacePrimary, in: shape)

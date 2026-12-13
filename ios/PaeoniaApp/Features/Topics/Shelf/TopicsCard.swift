@@ -26,7 +26,7 @@ struct TopicsCard: View {
     }
 
     private var cardContent: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             HStack(alignment: .firstTextBaseline) {
                 Text(.topicsCardTitle)
                     .font(PaeoniaTypography.collectionTitle)
@@ -89,9 +89,9 @@ struct TopicsCard: View {
             HStack(spacing: PaeoniaSpacing.space4) {
                 TopicProgressRing(progress: topic.progress, tint: tint, size: 11, lineWidth: 2)
                 Text(verbatim: "\(topic.togetherCount)/\(topic.totalCount)")
-                    .font(PaeoniaTypography.caption.monospacedDigit())
+                    .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
-                    .contentTransition(.numericText(value: Double(topic.togetherCount)))
+                    .paeoniaRollingNumber(Double(topic.togetherCount))
                     .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: topic.togetherCount)
             }
         }

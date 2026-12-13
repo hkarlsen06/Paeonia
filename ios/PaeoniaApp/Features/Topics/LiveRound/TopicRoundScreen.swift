@@ -13,6 +13,7 @@ struct TopicRoundScreen: View {
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(PartnerPresenceModel.self) private var presence: PartnerPresenceModel?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,19 +48,22 @@ struct TopicRoundScreen: View {
                     .id(question.id)
                     .transition(.opacity)
             } else if let failure = model.loadFailure {
-                PaeoniaLoadFailureView(failure: failure, offlineMessage: .topicsNoticeOfflineMessage) {
-                    Button {
-                        model.topics.retry(model.topicKey)
-                    } label: {
-                        Text(.commonTryAgain)
+                PaeoniaScreenScroll {
+                    PaeoniaLoadFailureView(failure: failure, offlineMessage: .topicsNoticeOfflineMessage) {
+                        Button {
+                            model.topics.retry(model.topicKey)
+                        } label: {
+                            Text(.commonTryAgain)
+                        }
+                        .buttonStyle(PaeoniaSecondaryButtonStyle())
                     }
-                    .buttonStyle(PaeoniaSecondaryButtonStyle())
+                    .contentMargins(for: .container, edges: .horizontal)
                 }
-                .frame(maxHeight: .infinity)
             } else {
-                ProgressView()
-                    .tint(.paeoniaAccentPrimary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                PaeoniaLoadingState {
+                    ProgressView().tint(.paeoniaAccentPrimary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
@@ -97,11 +101,11 @@ struct TopicRoundScreen: View {
                     .frame(maxWidth: .infinity)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                    .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    .transition(reduceMotion ? .opacity : .paeoniaPop)
             }
             Spacer(minLength: PaeoniaSpacing.space24)
             Text(verbatim: question.prompt)
-                .font(PaeoniaTypography.heroTitle)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
@@ -119,7 +123,10 @@ struct TopicRoundScreen: View {
         let tone: TopicRoundPlayerCard.Tone = model.phase == .revealed(.same) ? .match : .plain
         let partnerStatus = TopicRoundPartnerStatus(
             hasAnswered: question.hasPartnerAnswer, partner: presence?.partner, topicKey: model.topicKey)
-        return HStack(alignment: .top, spacing: PaeoniaSpacing.space16) {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space16))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: PaeoniaSpacing.space16))
+        return layout {
             TopicRoundPlayerCard(
                 person: participants.currentUserID.flatMap(participants.option(for:)),
                 name: String(localized: .dailyChallengeChoiceYou),
@@ -198,23 +205,30 @@ private struct TopicRoundHeader: View {
     let model: TopicRoundModel
     let onClose: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
-            TopicArtwork(topicKey: model.topicKey, height: 36, playsBeat: false)
-                .frame(width: 44, height: 44)
+            if !dynamicTypeSize.isAccessibilitySize {
+                TopicArtwork(topicKey: model.topicKey, height: 36, playsBeat: false)
+                    .frame(width: 44, height: 44)
+                    .accessibilityHidden(true)
+            }
             // The count sits under the title, so it never cuts the topic's name short.
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                 if let topic = model.topic {
                     Text(topic.title)
                         .font(PaeoniaTypography.collectionTitle)
                         .foregroundStyle(.paeoniaTextPrimary)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
                 }
                 if model.showsMatchCount {
                     Text(.topicsRoundMatches(model.matches))
                         .font(PaeoniaTypography.caption.weight(.bold))
                         .foregroundStyle(Color.paeoniaSuccess)
-                        .contentTransition(.numericText(value: Double(model.matches)))
+                        .paeoniaRollingNumber(Double(model.matches))
                         .transition(.opacity)
                         .accessibilityIdentifier("topics.round.matches")
                 }
@@ -222,18 +236,15 @@ private struct TopicRoundHeader: View {
             Spacer(minLength: PaeoniaSpacing.space8)
             Button(action: onClose) {
                 Image(systemName: "xmark")
-                    .font(PaeoniaTypography.sectionTitle)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                    .font(.system(size: 16, weight: .semibold))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PaeoniaGlassCircleButtonStyle(face: 40))
             .accessibilityLabel(Text(.commonClose))
             .accessibilityIdentifier("topics.round.close")
         }
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space8)
-        .animation(PaeoniaMotion.stateChange, value: model.showsMatchCount)
+        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.showsMatchCount)
     }
 }
 
@@ -243,29 +254,29 @@ private struct TopicRoundFinishedView: View {
     let onPickAnotherTopic: () -> Void
 
     var body: some View {
-        VStack(spacing: PaeoniaSpacing.space16) {
-            Spacer(minLength: PaeoniaSpacing.space24)
-            if let topic {
-                TopicArtwork(topicKey: topic.id, height: 120)
-                Text(.topicsRoundFinishedTitle(topic.title))
-                    .font(PaeoniaTypography.collectionHeroTitle)
-                    .foregroundStyle(.paeoniaTextPrimary)
+        PaeoniaScreenScroll {
+            VStack(spacing: PaeoniaSpacing.space16) {
+                if let topic {
+                    TopicArtwork(topicKey: topic.id, height: 120)
+                    Text(.topicsRoundFinishedTitle(topic.title))
+                        .font(PaeoniaTypography.collectionHeroTitle)
+                        .foregroundStyle(.paeoniaTextPrimary)
+                        .multilineTextAlignment(.center)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                Text(.topicsRoundFinishedMessage)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextSecondary)
                     .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
+                Button(action: onPickAnotherTopic) {
+                    Text(.topicsRoundFinishedPickAnother)
+                }
+                .buttonStyle(PaeoniaPrimaryButtonStyle())
+                .padding(.top, PaeoniaSpacing.space8)
+                .accessibilityIdentifier("topics.round.pickAnother")
             }
-            Text(.topicsRoundFinishedMessage)
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .multilineTextAlignment(.center)
-            Button(action: onPickAnotherTopic) {
-                Text(.topicsRoundFinishedPickAnother)
-            }
-            .buttonStyle(PaeoniaPrimaryButtonStyle())
-            .padding(.top, PaeoniaSpacing.space8)
-            .accessibilityIdentifier("topics.round.pickAnother")
-            Spacer(minLength: PaeoniaSpacing.space24)
+            .padding(.horizontal, PaeoniaSpacing.space32)
+            .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
         }
-        .padding(.horizontal, PaeoniaSpacing.space32)
-        .frame(maxWidth: PaeoniaSpacing.focusedContentWidth, maxHeight: .infinity)
     }
 }

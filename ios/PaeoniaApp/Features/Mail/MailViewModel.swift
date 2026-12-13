@@ -435,6 +435,7 @@ extension MailViewModel {
     /// Attaches a photo the picker loaded, or tells the person it could not be read.
     func pickPhoto(_ data: Data?) async {
         guard let data, await composer.pickPhoto(data) else {
+            guard !Task.isCancelled else { return }
             post(.photoUnreadable)
             return
         }

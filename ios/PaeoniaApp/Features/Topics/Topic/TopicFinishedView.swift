@@ -13,26 +13,33 @@ struct TopicFinishedView: View {
             Color.paeoniaBackgroundSecondary.paeoniaShade(.dense)
                 .ignoresSafeArea()
 
-            VStack(spacing: PaeoniaSpacing.space16) {
-                TopicArtwork(topicKey: topic.id, height: 120)
+            ScrollView {
+                VStack(spacing: PaeoniaSpacing.space16) {
+                    TopicArtwork(topicKey: topic.id, height: 120)
 
-                Text(.topicsFinishedTitle(topic.title))
-                    .font(PaeoniaTypography.collectionHeroTitle)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .multilineTextAlignment(.center)
-                    .accessibilityAddTraits(.isHeader)
+                    Text(.topicsFinishedTitle(topic.title))
+                        .font(PaeoniaTypography.collectionHeroTitle)
+                        .foregroundStyle(.paeoniaTextPrimary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
 
-                Button(action: onDone) {
-                    Text(.topicsFinishedButton)
+                    Button(action: onDone) {
+                        Text(.topicsFinishedButton)
+                    }
+                    .buttonStyle(PaeoniaPrimaryButtonStyle())
+                    .padding(.top, PaeoniaSpacing.space8)
                 }
-                .buttonStyle(PaeoniaPrimaryButtonStyle())
-                .padding(.top, PaeoniaSpacing.space8)
+                .padding(.horizontal, PaeoniaSpacing.space32)
+                .padding(.vertical, PaeoniaSpacing.space16)
+                .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
             }
-            .padding(.horizontal, PaeoniaSpacing.space32)
-            .frame(maxWidth: PaeoniaSpacing.focusedContentWidth)
+            .defaultScrollAnchor(.center, for: .alignment)
+            .scrollBounceBehavior(.basedOnSize)
         }
         // Waits for the view to fade in over the topic.
         .onAppear { petalShower(seed: "topic.\(topic.id)", after: 0.25) }
+        .onDisappear { petalShower.cancel(seed: "topic.\(topic.id)") }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
     }

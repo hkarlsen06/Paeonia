@@ -26,7 +26,7 @@ struct HomeUnreadChatsCard: View {
 
     var body: some View {
         PaeoniaCard(padding: PaeoniaSpacing.space12, surface: .attention) {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+            VStack(alignment: .leading, spacing: 0) {
                 ForEach(chats.prefix(Self.maximumRows)) { chat in
                     Button {
                         onOpenChat(chat.id)
@@ -75,7 +75,8 @@ struct HomeUnreadChatsCard: View {
                 .foregroundStyle(.paeoniaTextTertiary)
         }
         .narrowsToHomeTiles(.trailing)
-        .paeoniaTapTarget()
+        .padding(.vertical, PaeoniaSpacing.space4)
+        .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel(chat))

@@ -32,7 +32,7 @@ struct MailLetterPhoto: View {
                         .resizable()
                         .scaledToFit()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableCard)
                 .accessibilityLabel(Text(.mailReaderPhoto))
                 .accessibilityIdentifier("mail.reader.photo")
             } else if load.hasFailed(for: mediaAssetID) {
@@ -48,13 +48,13 @@ struct MailLetterPhoto: View {
                     .foregroundStyle(.paeoniaTextSecondary)
                     .frame(maxWidth: .infinity, minHeight: 160)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableRow)
             } else {
-                ProgressView()
+                PaeoniaLoadingState { ProgressView() }
                     .frame(maxWidth: .infinity, minHeight: 160)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous))
         .task(id: mediaAssetID) { await loadPhoto() }
         .paeoniaImageViewer(selection: $viewerSelection)
     }

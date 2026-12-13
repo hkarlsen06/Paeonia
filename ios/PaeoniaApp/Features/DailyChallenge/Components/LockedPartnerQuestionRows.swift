@@ -43,7 +43,7 @@ struct LockedPartnerQuestionRows: View {
         Button { onOpen(question.id) } label: {
             rowContent(question)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableRow)
         .zoomSource(DailyFlowZoom.homePartnerQuestion(question.id), in: zoomNamespace)
         .accessibilityLabel(Text(.dailyChallengeLockedA11YReady(partnerName, question.shortPrompt)))
         .accessibilityAddTraits(.isButton)

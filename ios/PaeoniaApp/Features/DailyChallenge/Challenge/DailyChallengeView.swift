@@ -81,8 +81,8 @@ struct DailyChallengeScreen: View {
                     value: sectionLayout(content, isCalm: isCalm)
                 )
                 .contentMargins(for: .container, edges: .horizontal)
-                .padding(.top, PaeoniaSpacing.space16)
-                // The same gap above the tab bar as between the sections.
+                .padding(.top, PaeoniaSpacing.space12)
+                // Leave room above the floating tab bar.
                 .padding(.bottom, PaeoniaSpacing.sectionSpacing)
                 .paeoniaReadableWidth(alignment: .leading)
             }
@@ -157,7 +157,7 @@ struct DailyChallengeScreen: View {
     }
 
     private func screenContent(_ content: QuestionsTabContent, isCalm: Bool) -> some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.sectionSpacing) {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space20) {
             coupleChatCard
             waitingSection(content)
             todaySlot
@@ -194,6 +194,7 @@ struct DailyChallengeScreen: View {
                     partnerPhotoAssetID: viewModel.participants.partnerProfilePhotoAssetID,
                     onAnswer: onOpenAnswerFlow
                 )
+                .environment(\.paeoniaIllustratedScene, .hubBanner)
                 .transition(.opacity)
             } else if let today = viewModel.snapshot.todayQuestion {
                 todayRow(.question(today))
@@ -284,7 +285,7 @@ struct DailyChallengeScreen: View {
             return
         }
 
-        withAnimation(PaeoniaMotion.stateChange) {
+        withAnimation(reduceMotion ? nil : PaeoniaMotion.panelSlide) {
             proxy.scrollTo(firstID, anchor: .center)
             highlightedQuestionIDs = Set(questionIDs)
         }

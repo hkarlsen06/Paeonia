@@ -136,8 +136,8 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
             .analyticsScreen("daily_chat")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(role: .close, action: onClose)
-                    .accessibilityIdentifier("daily.chat.close")
+                    PaeoniaToolbarClose(action: onClose)
+                        .accessibilityIdentifier("daily.chat.close")
                 }
             }
             .modifier(TopicNextQuestionActions(onNext: onNext, isChatAvailable: chat.isChatAvailable))
@@ -172,9 +172,7 @@ private struct TopicNextQuestionActions: ViewModifier {
             .toolbar {
                 if let onNext, isChatAvailable {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(role: .confirm, action: onNext) {
-                            Text(.topicsFlowNext)
-                        }
+                        PaeoniaToolbarConfirmation(.topicsFlowNext, action: onNext)
                         .accessibilityIdentifier("topics.flow.next")
                     }
                 }
