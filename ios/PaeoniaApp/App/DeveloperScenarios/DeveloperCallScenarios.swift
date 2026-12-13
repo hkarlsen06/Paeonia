@@ -631,7 +631,7 @@
     weak var center: CallCenter?
     let timing = DeveloperCameraTiming()
 
-    func startCall(video _: Bool, requestedHandle _: String?, isStillWanted _: @escaping @MainActor () -> Bool) {}
+    func startCall(video _: Bool, callBackPartnerID _: UUID?, isStillWanted _: @escaping @MainActor () -> Bool) {}
     func answer(withVideo _: Bool) {}
     func decline() {}
     func end() {}

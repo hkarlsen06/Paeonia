@@ -55,6 +55,8 @@ final class CallStarter {
         /// Set when the start came from outside the app's screens. It must still stand when the
         /// call rings.
         var request: CallStartRequest?
+        /// Only a recognized call back can ring without confirmation. Keep it tied to that person.
+        var callBackPartnerID: UUID?
         /// The person tapped Voice or Video under the call menu's night header, so they already saw
         /// the partner's time and the night question stays down.
         var sawNight = false
@@ -119,6 +121,7 @@ final class CallStarter {
     /// Holds a request `CallOverlayHost` just took, before the sheets over the app close, so
     /// going to the background or a change of couple while they close cancels it.
     func hold(_ request: CallStartRequest) {
+        cancelRequest()
         self.request = request
     }
 
@@ -130,11 +133,31 @@ final class CallStarter {
     /// Starts the call a held request from outside the app's screens asked for. `CallOverlayHost`
     /// took the request, which set its deadline. The request stops without a sound when it was
     /// canceled or no longer stands by the time the call would ring (`stands`).
-    func start(_ request: CallStartRequest, partnerName: String) {
-        guard self.request?.id == request.id else { return }
-        begin(
-            Start(video: request.video, request: request, isAgreed: request.source == .agreed),
-            partnerName: partnerName, now: Date.init)
+    func start(
+        _ request: CallStartRequest, partnerName: String,
+        currentPartner: @MainActor () async -> CallPartner? = CallPartner.current
+    ) async {
+        var start = Start(video: request.video, request: request, isAgreed: request.source == .agreed)
+        guard stands(start) else { return }
+        if case let .recents(handle, contactID) = request.source {
+            let liveCallID = center.isInCall ? center.session?.id : nil
+            guard let partner = await currentPartner() else { return }
+            let recognized = await partner.answersCallBack(
+                to: handle, contactID: contactID, lastRing: CallPartner.lastRing)
+            guard stands(start) else { return }
+            guard recognized else {
+                CallStartRequests.log.notice("call back needs confirmation")
+                cancelRequest()
+                overlay?.askToCall(video: request.video)
+                return
+            }
+            // A contact lookup can outlast a ring. Never answer a different call or call back
+            // after the partner hung up while the phone was checking.
+            guard liveCallID == (center.isInCall ? center.session?.id : nil) else { return }
+            start.callBackPartnerID = partner.userID
+        }
+        overlay?.dismissReadyToCall()
+        begin(start, partnerName: partnerName, now: Date.init)
     }
 
     /// Stops the start request under way and takes its night question down. Going to the
@@ -180,18 +203,7 @@ final class CallStarter {
         if let session = center.session, session.direction == .incoming, session.phase == .ringing {
             overlay?.showFull()
             guard mayJoin else { return }
-            guard start.request != nil else {
-                center.engine.answer(withVideo: start.video)
-                return
-            }
-            // A request answers only for the partner it named, and only while it still stands, since
-            // answering with video turns this person's camera on.
-            Task {
-                guard await namesPartner(start), stands(start), let now = center.session, now.id == session.id,
-                      now.direction == .incoming, now.phase == .ringing
-                else { return }
-                center.engine.answer(withVideo: start.video)
-            }
+            center.engine.answer(withVideo: start.video)
             return
         }
         guard !center.isInCall else {
@@ -220,12 +232,7 @@ final class CallStarter {
     /// it is night for the partner and the person did not already see that. A busy partner said so
     /// themselves, so that question comes first and alone. A call the two agreed on asks neither.
     private func askAtNight(_ start: Start, partnerName: String, now: () -> Date) async {
-        // The engine refuses a call back to a name that is no longer the partner's, so the night
-        // question would ask about a call that cannot start.
-        guard await namesPartner(start) else {
-            call(start)
-            return
-        }
+        guard stands(start) else { return }
         if start.asksIfBusy, let status = partnerTalkStatus(), status.isBusy(at: now()) {
             asked = start
             busyPrompt = BusyPrompt(
@@ -240,12 +247,7 @@ final class CallStarter {
         let timeZone = await center.engine.partnerTimeZone()
         var start = start
         if let later = startDuringCheck {
-            // The partner was not busy a moment ago, so only the name and the night count for it.
             startDuringCheck = nil
-            guard await namesPartner(later) else {
-                call(later)
-                return
-            }
             start = later
         }
         guard stands(start) else { return }
@@ -274,13 +276,6 @@ final class CallStarter {
         }
     }
 
-    /// Whether a call back names the partner: by their current name or the one their last ring
-    /// showed. A start without a name, such as a tap in the app, names them.
-    private func namesPartner(_ start: Start) async -> Bool {
-        guard let handle = start.request?.requestedHandle else { return true }
-        return await CallPartner.current()?.answersCallBack(to: handle, lastRing: CallPartner.lastRing) == true
-    }
-
     private func call(_ start: Start) {
         guard !center.isInCall, stands(start) else {
             if start.request != nil {
@@ -288,7 +283,7 @@ final class CallStarter {
             }
             return
         }
-        center.engine.startCall(video: start.video, requestedHandle: start.request?.requestedHandle) { [weak self] in
+        center.engine.startCall(video: start.video, callBackPartnerID: start.callBackPartnerID) { [weak self] in
             self?.stands(start) ?? false
         }
     }

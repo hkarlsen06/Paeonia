@@ -275,9 +275,6 @@ nonisolated enum CallFailure: Equatable, Sendable {
     case microphoneDenied
     /// A start, such as a call back from Recents or Siri, with no partner to call.
     case notPartner
-    /// A call back from Recents or Siri to a name the partner had before a nickname change, or to a
-    /// former partner. Call again calls the partner by the name they have now.
-    case oldName
     /// The server refused another call so soon after many others.
     case tooManyCalls
     /// The person paused location sharing, so the call must go through the relay, and the relay

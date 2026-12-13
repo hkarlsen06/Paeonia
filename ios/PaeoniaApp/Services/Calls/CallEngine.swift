@@ -32,15 +32,14 @@ extension CallCenter {
         CallStartRequests.log.notice(
             """
             call back from Recents or Siri: type=\(type, privacy: .public), video=\(callBack.video), \
-            has handle=\(callBack.handle != nil), app state=\(state)
+            has handle=\(callBack.handle != nil), has contact=\(callBack.contactID != nil), app state=\(state)
             """)
-        leaveCallBack(video: callBack.video, handle: callBack.handle)
+        leaveCallBack(video: callBack.video, handle: callBack.handle, contactID: callBack.contactID)
     }
 
-    /// The handle is the name the call showed. A call back without one names nobody, so the start
-    /// path refuses it.
-    func leaveCallBack(video: Bool, handle: String?) {
-        CallStartRequests.shared.leave(CallStartRequest(video: video, source: .recents, requestedHandle: handle ?? ""))
+    func leaveCallBack(video: Bool, handle: String?, contactID: String? = nil) {
+        CallStartRequests.shared.leave(
+            CallStartRequest(video: video, source: .recents(handle: handle, contactID: contactID)))
     }
 
     /// Starts the `calls:get_live_call` subscription once the app's live sync is active, avoiding

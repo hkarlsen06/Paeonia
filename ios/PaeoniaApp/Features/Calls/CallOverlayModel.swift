@@ -128,7 +128,7 @@ final class CallOverlayModel {
     /// The last call the overlay showed, so the screen, the bubble or the pill can leave on screen
     /// after the engine clears the call.
     private(set) var lastSession: CallSession?
-    /// Opened by a `paeonia://call` deep link while no call runs, waiting for the person's tap.
+    /// A link or an unrecognized call back waits for the person's tap.
     private(set) var readyToCall: CallReadyPrompt? {
         didSet {
             followCallScreen()
@@ -272,10 +272,9 @@ final class CallOverlayModel {
         presentation = .full
     }
 
-    /// Opens the full call screen for a `paeonia://call` deep link. A custom URL never starts,
-    /// answers, rejoins or turns a camera on: a live call only opens full, and otherwise the
-    /// ready-to-call screen waits for the person's tap.
-    func openFromDeepLink(video: Bool) {
+    /// A link or an unrecognized call back can show a live call, but only a tap can start,
+    /// answer or rejoin a call or turn on the camera.
+    func askToCall(video: Bool) {
         if let session = center.session, !session.isEnded {
             readyToCall = nil
             presentation = .full

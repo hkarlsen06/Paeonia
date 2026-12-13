@@ -8,8 +8,8 @@ import UIKit
 /// or adds its rows to the card the person already has for them, which keeps that card's own name
 /// and photo (`PartnerContactCard`). While the card exists, calls name the partner by the address
 /// on it, `address(for:)`, which no mail server answers for (`CallPartner.handle`), so iOS finds
-/// the card and shows its photo and name on the Lock Screen and in Recents. A tap in Recents or on
-/// the card's buttons hands the address back, and the app calls the partner or opens Just us.
+/// the card and shows its photo and name on the Lock Screen and in Recents. The card's call
+/// buttons may hand back another email address on that card.
 ///
 /// iOS finds a card for an email handle by its email address only, and Recents finds one for no
 /// other handle, so the address is an email address, and the call system lists email handles,
@@ -40,6 +40,28 @@ final class PartnerContact {
             Record(
                 partnerUserID: partnerUserID, contactID: contactID ?? self.contactID, ownsCard: false, name: name,
                 photoKey: photoKey, photoDigest: photoDigest)
+        }
+
+        /// The link can outlive the Paeonia address until the app next checks Contacts.
+        /// With no card identifier, the same card must also hold the email iOS sent.
+        func matchesCallBack(
+            userID: UUID, contactID: String?, handle: String?,
+            emailAddresses: (String) async -> [String] = PartnerContactCard.emailAddresses
+        ) async -> Bool {
+            guard partnerUserID == userID else { return false }
+            let address = PartnerContact.address(for: userID)
+            if let handle, handle.lowercased().hasSuffix(PartnerContact.addressSuffix) {
+                return handle.caseInsensitiveCompare(address) == .orderedSame
+            }
+            let hasID = contactID?.isEmpty == false
+            guard hasID ? contactID == self.contactID : handle?.contains("@") == true else { return false }
+            let addresses = await emailAddresses(self.contactID)
+            guard addresses.contains(where: { $0.caseInsensitiveCompare(address) == .orderedSame }) else {
+                return false
+            }
+            if hasID { return true }
+            guard let handle else { return false }
+            return addresses.contains { $0.caseInsensitiveCompare(handle) == .orderedSame }
         }
     }
 
@@ -84,15 +106,24 @@ final class PartnerContact {
 
     // MARK: The address calls use
 
+    private nonisolated static let addressSuffix = "@call.paeonia.no"
+
     /// The partner's address on the card and in calls. Only this phone compares it, against the
     /// partner it knows, so the first part of their id is enough and keeps the card short.
     nonisolated static func address(for userID: UUID) -> String {
-        "\(userID.uuidString.prefix(8).lowercased())@call.paeonia.no"
+        userID.uuidString.prefix(8).lowercased() + addressSuffix
     }
 
     /// The partner whose card exists, for a call reported on any thread, a locked phone included.
     nonisolated static func linkedPartnerID() -> UUID? {
         storedRecord()?.partnerUserID
+    }
+
+    static func matchesCallBack(userID: UUID, contactID: String?, handle: String?) async -> Bool {
+        guard let record = shared.record,
+              await record.matchesCallBack(userID: userID, contactID: contactID, handle: handle)
+        else { return false }
+        return shared.record?.partnerUserID == userID && shared.record?.contactID == record.contactID
     }
 
     private nonisolated static func storedRecord() -> Record? {

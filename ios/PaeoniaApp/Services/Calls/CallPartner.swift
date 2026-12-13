@@ -24,14 +24,18 @@ nonisolated struct CallPartner: Equatable, Sendable {
         Handle(type: .generic, value: name, displayName: name)
     }
 
-    /// Whether a call back from Recents, Siri or the partner's card in Contacts, which hands back
-    /// the handle a call showed, calls this partner. Their address does, whether or not the card
-    /// still exists. So does their current name, and the name the last ring showed for the same
-    /// person (`lastRing`), because a ring shows the name its push brought, which can be a
-    /// nickname the store has not heard of yet. No other value does.
-    func answersCallBack(to handleValue: String, lastRing: CallPartner?) -> Bool {
-        handleValue == PartnerContact.address(for: userID) || handleValue == name
-            || (lastRing?.userID == userID && lastRing?.name == handleValue)
+    /// Recents can keep the partner's Paeonia address after the card is gone. A ring can also
+    /// show a new nickname before this phone has saved it. Both still identify this partner.
+    @MainActor
+    func answersCallBack(to handle: String?, contactID: String? = nil, lastRing: CallPartner?) async -> Bool {
+        if let handle, !handle.isEmpty {
+            if handle.caseInsensitiveCompare(PartnerContact.address(for: userID)) == .orderedSame { return true }
+            if contactID?.isEmpty != false,
+               handle == name || (lastRing?.userID == userID && lastRing?.name == handle) {
+                return true
+            }
+        }
+        return await PartnerContact.matchesCallBack(userID: userID, contactID: contactID, handle: handle)
     }
 
     /// The handle for a ring. The caller is named only when they are the cached partner, because

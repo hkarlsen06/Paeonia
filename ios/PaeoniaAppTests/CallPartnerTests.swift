@@ -10,30 +10,34 @@ struct CallPartnerTests {
         #expect(robin.handle.value == "Robin")
     }
 
-    @Test func aCallBackFromRecentsCallsThePartnerByTheirCurrentName() {
-        #expect(robin.answersCallBack(to: robin.handle.value, lastRing: nil))
+    @Test func aCallBackFromRecentsCallsThePartnerByTheirCurrentName() async {
+        #expect(await robin.answersCallBack(to: robin.handle.value, lastRing: nil))
+        #expect(await robin.answersCallBack(to: robin.name, contactID: "", lastRing: nil))
+        #expect(await !robin.answersCallBack(to: robin.name, contactID: "other", lastRing: nil))
     }
 
-    @Test func aCallBackToAnotherNameIsRefused() {
-        #expect(!robin.answersCallBack(to: "Paeonia", lastRing: nil))
-        #expect(!robin.answersCallBack(to: "Sam", lastRing: nil))
-        #expect(!robin.answersCallBack(to: robin.userID.uuidString.lowercased(), lastRing: nil))
-        #expect(!robin.answersCallBack(to: "", lastRing: nil))
+    @Test func aCallBackToAnotherNameNeedsConfirmation() async {
+        #expect(await !robin.answersCallBack(to: "Paeonia", lastRing: nil))
+        #expect(await !robin.answersCallBack(to: "Sam", lastRing: nil))
+        #expect(await !robin.answersCallBack(to: robin.userID.uuidString.lowercased(), lastRing: nil))
+        #expect(await !robin.answersCallBack(to: "", lastRing: nil))
     }
 
-    @Test func aCallBackToThePartnersContactAddressCallsThem() {
-        // Recents and the partner's card in Contacts hand back the card's address.
-        #expect(robin.answersCallBack(to: PartnerContact.address(for: robin.userID), lastRing: nil))
-        #expect(!robin.answersCallBack(to: PartnerContact.address(for: UUID()), lastRing: nil))
+    @Test func aCallBackToThePartnersContactAddressCallsThem() async {
+        let address = PartnerContact.address(for: robin.userID)
+        #expect(await robin.answersCallBack(to: address, lastRing: nil))
+        #expect(await robin.answersCallBack(to: address.uppercased(), lastRing: nil))
+        #expect(await !robin.answersCallBack(to: PartnerContact.address(for: UUID()), lastRing: nil))
     }
 
-    @Test func aCallBackToTheNameARingShowedCallsThePartnerBeforeTheStoreHearsOfIt() {
+    @Test func aCallBackToTheNameARingShowedCallsThePartnerBeforeTheStoreHearsOfIt() async {
         // A ring showed the new nickname the server sent, while the store still has the old name.
         let rung = CallPartner(userID: robin.userID, name: "Bunny")
-        #expect(robin.answersCallBack(to: "Bunny", lastRing: rung))
-        #expect(!robin.answersCallBack(to: "Sam", lastRing: rung))
+        #expect(await robin.answersCallBack(to: "Bunny", lastRing: rung))
+        #expect(await !robin.answersCallBack(to: "Sam", lastRing: rung))
         // A ring that named someone else, such as an earlier partner, calls nobody.
-        #expect(!robin.answersCallBack(to: "Bunny", lastRing: CallPartner(userID: UUID(), name: "Bunny")))
+        let previous = CallPartner(userID: UUID(), name: "Bunny")
+        #expect(await !robin.answersCallBack(to: "Bunny", lastRing: previous))
     }
 
     @Test func aRingPushCarriesTheNameThisPersonCallsTheCaller() {

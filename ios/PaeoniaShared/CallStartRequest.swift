@@ -7,7 +7,7 @@ import OSLog
 /// once the app is open, unlocked and paired, then starts the call through `CallStarter`. The call
 /// engine stays in the app, so an intent that the widget extension compiles can leave a request too.
 nonisolated struct CallStartRequest: Equatable, Identifiable, Sendable {
-    nonisolated enum Source: Equatable, Sendable {
+    nonisolated enum Source: Equatable, Sendable, CustomStringConvertible {
         /// The person's tap on one of Paeonia's own entry points outside the app.
         case paeonia
         /// Now under the partner's ask to talk, or Call under a planned call's reminder. The two
@@ -17,8 +17,19 @@ nonisolated struct CallStartRequest: Equatable, Identifiable, Sendable {
         case quickAction
         /// A Siri or Shortcuts App Shortcut for calling the partner.
         case appShortcut
-        /// A call back from the Phone app's Recents, or a call asked of Siri.
-        case recents
+        /// A call from Recents, a contact card or Siri. Either identifier can be missing.
+        case recents(handle: String?, contactID: String?)
+
+        /// The call log is public. Keep names, addresses and contact identifiers out of it.
+        var description: String {
+            switch self {
+            case .paeonia: "paeonia"
+            case .agreed: "agreed"
+            case .quickAction: "quickAction"
+            case .appShortcut: "appShortcut"
+            case .recents: "recents"
+            }
+        }
 
         /// Whether the request may answer the partner's ringing call, rejoin a call or move one to
         /// this device, as the phone buttons in the app do. Only the person's own tap may.
@@ -38,20 +49,15 @@ nonisolated struct CallStartRequest: Equatable, Identifiable, Sendable {
     let createdAt: Date
     let video: Bool
     let source: Source
-    /// The name the system asked to call. The call starts only while it is the partner's current name.
-    let requestedHandle: String?
     /// After this the request starts nothing. Nil while it waits for the app to be open, unlocked
     /// and paired, so a cold launch or the app lock does not use the 30 seconds up.
     private(set) var deadline: Date?
 
-    init(
-        id: UUID = UUID(), video: Bool, source: Source, requestedHandle: String? = nil, createdAt: Date = .now
-    ) {
+    init(id: UUID = UUID(), video: Bool, source: Source, createdAt: Date = .now) {
         self.id = id
         self.createdAt = createdAt
         self.video = video
         self.source = source
-        self.requestedHandle = requestedHandle
     }
 
     /// The request with its deadline set, or nil when it waited past its hard lifetime.

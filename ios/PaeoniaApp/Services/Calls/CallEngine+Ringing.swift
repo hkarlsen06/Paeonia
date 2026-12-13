@@ -8,26 +8,25 @@ import UIKit
 extension CallEngine {
     // MARK: Outgoing
 
+    /// A call back stays with the person the app recognized before the busy and night questions.
+    private func outgoingPartner(callBackPartnerID: UUID?, isStillWanted: @MainActor () -> Bool) async -> CallPartner? {
+        guard isIdle else { return nil }
+        let partner = await CallPartner.current()
+        guard isIdle, isStillWanted() else { return nil }
+        if let callBackPartnerID, partner?.userID != callBackPartnerID { return nil }
+        if partner == nil { showEnded(.failed(.notPartner)) }
+        return partner
+    }
+
     /// The one way a call starts on this phone, for the call buttons and for start requests.
-    /// `requestedHandle` is the name the system asked to call, which must still name the partner.
     /// A video call asks for the camera next to the microphone and starts with this person's camera
     /// on. Without the camera it goes out as a voice call. The questions come before the call
     /// shows, so a start that `isStillWanted` refuses once they are answered leaves nothing behind.
     func startOutgoing(
-        requestedHandle: String?, video: Bool, isStillWanted: @escaping @MainActor () -> Bool = { true }
+        callBackPartnerID: UUID?, video: Bool, isStillWanted: @escaping @MainActor () -> Bool = { true }
     ) async {
-        guard isIdle else { return }
-        let partner = await CallPartner.current()
-        guard isIdle else { return }
-        let answersCallBack = requestedHandle.map { handle in
-            partner?.answersCallBack(to: handle, lastRing: CallPartner.lastRing) == true
-        }
-        guard let partner, answersCallBack ?? true else {
-            CallStartRequests.log.notice(
-                "start refused: has partner=\(partner != nil), names them=\(answersCallBack ?? true)")
-            showEnded(.failed(partner == nil ? .notPartner : .oldName))
-            return
-        }
+        guard let partner = await outgoingPartner(callBackPartnerID: callBackPartnerID, isStillWanted: isStillWanted)
+        else { return }
         let promptedForPermission = CallAudio.microphonePermission == .undetermined
             || (video && CallAudio.needsCameraPrompt)
         guard await CallAudio.microphoneAllowed() else {
@@ -54,7 +53,7 @@ extension CallEngine {
             showCameraNotice(.denied, in: run)
         }
         updateCameraOffSuggestion(in: run)
-        CallStartRequests.log.notice("call starts: video=\(isVideo), call back=\(requestedHandle != nil)")
+        CallStartRequests.log.notice("call starts: video=\(isVideo), call back=\(callBackPartnerID != nil)")
         do {
             // The system hands the request back to `handleStart`, which calls the server.
             try await system.startOutgoing(callID, to: partner.handle, isVideo: isVideo)

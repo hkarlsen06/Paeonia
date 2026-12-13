@@ -19,7 +19,8 @@ Voice and video calls between partners. This file holds what the code can't say:
 
 ## Outside the app
 
-- The call's handle value is the partner's shown name, not an id. The system call UI shows the value and ignores the display name (FB24933340), so an id showed as a long UUID. A couple has one partner, so a call back to the partner's current name, or to the name their last ring showed, calls them. Any other name, such as one from before a nickname change, is refused, and the screen offers Call again, which calls the partner by the name they have now (the developer, 2026-12-03). Recents keeps the name after sign-out or leaving, because the app can't remove entries. The developer accepted that.
+- Without a linked card, calls use the partner's name. The system call UI shows the handle value and ignores the display name (FB24933340), so an id showed as a long UUID. Recents keeps the name after sign-out or leaving because the app can't remove entries.
+- A call back to the partner's current name, the name their last ring showed or their Paeonia address calls them in one tap. For an unfamiliar entry, Paeonia shows the current partner's photo and asks "Call Robin?" before calling or rejoining. An old entry can belong to a previous partner.
 - In a Recents entry's detail screen the call buttons stay grey until the partner's card is in Contacts, because that screen is a contact card with no number or address.
 - The app reports every incoming call to the system when it starts ringing, even while the app is open, so an open app rings twice: its own pill and the system banner. The developer accepted that. Reporting only at the answer made iPadOS cover the app with its full-screen call UI when its call service had to start first (2026-11-17). Apple's Speakerbox shows the same banner on iOS 27.3 (FB25698574).
 - A caller's call that ends before it connects, whatever the reason, ends with an `EndConversationAction`, as if the caller hung up. Any other end reason makes iOS show its own "Paeonia Audio unavailable" sheet, which a declined or unanswered call showed, and which would cover the app's own reason after a failure too (2026-12-03).
@@ -29,7 +30,7 @@ Voice and video calls between partners. This file holds what the code can't say:
 The person can add the partner to Contacts so calls show the partner's photo and name and the card's buttons call in Paeonia (the developer's choice, 2026-11-22). Nine rounds on the developer's iPhone found how iOS behaves:
 
 - Recents finds a card only by an email address or a phone number.
-- The call system lists email handles, so Paeonia shows under the call buttons of every contact with an email address, as X does. A call to anyone else gets "You can only call your partner". The developer accepted that.
+- The linked card calls the partner in one tap even when iOS picks another email on that card. Supporting email lets iOS offer Paeonia on other cards too, so an unrecognized card asks for confirmation.
 - The app donates no `INStartCallIntent` interactions, because each one added another identical row to the card.
 - With limited Contacts access iOS refused to add rows to an existing contact ("Record is read-only"). Some contacts, such as an emergency contact, refuse even with full access.
 
@@ -159,7 +160,8 @@ The simulator has no system call UI and gets no VoIP pushes. Two simulators on a
 
 None of these has run:
 
-- The controls, cold, warm and locked, with App Lock on and off. Siri in English and Norwegian. The quick action gone after sign-out. Whether Recents now sends `INStartCallIntent`.
+- The controls, cold, warm and locked, with App Lock on and off. Siri in English and Norwegian. The quick action gone after sign-out.
+- A call from the partner's card with two email addresses, and confirmation from an unrelated card.
 - A video call from the Lock Screen: "Paeonia Video", the camera staying off, video marked in Recents, a call back that starts video.
 - Locked ringing, AirPods and car routes, Wi-Fi changes, an alarm or Siri mid-call, Reset Media Services, and the side button with the call on the receiver ([forum 852594](https://developer.apple.com/forums/thread/852594)).
 - A voice call answered on the Lock Screen or from a banner, then held to the ear: whether it moves from the speaker to the earpiece, because iOS may tell only an app on screen that the phone is at the ear. If it stays on the speaker, a call answered outside the app starts on the earpiece.

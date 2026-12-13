@@ -20,6 +20,35 @@ struct PartnerContactCardTests {
         return contact
     }
 
+    @Test func aCallFromTheLinkedCardCanUseItsOtherEmail() async {
+        let linked = record
+        let partner = linked.partnerUserID
+        let personal = "robin@example.com"
+        let addresses = [personal, PartnerContact.address(for: partner)]
+        #expect(await linked.matchesCallBack(userID: partner, contactID: linked.contactID, handle: personal) { _ in
+            addresses
+        })
+        #expect(await !linked.matchesCallBack(userID: partner, contactID: linked.contactID, handle: personal) { _ in
+            [personal]
+        })
+        #expect(await linked.matchesCallBack(userID: partner, contactID: nil, handle: personal.uppercased()) { id in
+            id == linked.contactID ? addresses : []
+        })
+        #expect(await !linked.matchesCallBack(userID: partner, contactID: "other", handle: personal) { _ in addresses })
+        #expect(await !linked.matchesCallBack(userID: partner, contactID: nil, handle: personal) { _ in [personal] })
+        #expect(await !linked.matchesCallBack(userID: partner, contactID: nil, handle: "other@example.com") { _ in
+            addresses
+        })
+    }
+
+    @Test func aCardOrRecentCallForAPreviousPartnerDoesNotMatch() async {
+        let linked = record
+        let other = UUID()
+        #expect(await !linked.matchesCallBack(userID: other, contactID: linked.contactID, handle: nil))
+        #expect(await !linked.matchesCallBack(
+            userID: linked.partnerUserID, contactID: linked.contactID, handle: PartnerContact.address(for: other)))
+    }
+
     @Test func aCardThatStillShowsWhatPaeoniaWroteStaysPaeonias() {
         #expect(!PartnerContactCard.isTakenOver(card(), from: record))
     }

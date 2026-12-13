@@ -6751,24 +6751,6 @@
         }
       }
     },
-    "calls.failed.oldName" : {
-      "comment" : "Shown on the call screen, under the partner's current name, when a call back from Recents or Siri uses a name the partner had before a nickname change. A Call again button below calls the partner by the name they have now.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paeonia can't call that name anymore."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paeonia kan ikke ringe det navnet lenger."
-          }
-        }
-      }
-    },
     "calls.failed.other" : {
       "comment" : "Call screen line when a call failed for any other reason.",
       "extractionState" : "manual",
@@ -8264,7 +8246,7 @@
       }
     },
     "calls.ready.title" : {
-      "comment" : "Heading on the call screen opened by a paeonia://call link before the person taps Call. %@ is the partner's name.",
+      "comment" : "Heading before calling from a link or an unrecognized call history entry or contact. %@ is the current partner's name.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {

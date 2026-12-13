@@ -36,7 +36,7 @@ nonisolated struct CallQualityReport: Encodable, Equatable, Sendable {
             case .offline: .offline
             case .couldNotConnect: .couldNotConnect
             case .microphoneDenied: .microphoneDenied
-            case .notPartner, .oldName: .notPartner
+            case .notPartner: .notPartner
             case .tooManyCalls: .tooManyCalls
             case .relayUnavailable: .relayUnavailable
             case .other: .other

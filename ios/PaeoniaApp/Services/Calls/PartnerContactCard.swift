@@ -114,6 +114,15 @@ nonisolated enum PartnerContactCard {
         if case let .found(contact) = await lookUp(identifier) { contact } else { nil }
     }
 
+    @concurrent
+    static func emailAddresses(on identifier: String) async -> [String] {
+        guard accessIsGranted,
+              let contact = try? CNContactStore().unifiedContact(
+                withIdentifier: identifier, keysToFetch: [CNContactEmailAddressesKey as CNKeyDescriptor])
+        else { return [] }
+        return contact.emailAddresses.map { $0.value as String }
+    }
+
     /// A contact the app may see, as the finder lists it.
     nonisolated struct Match: Identifiable, Equatable, Sendable {
         let id: String
@@ -183,9 +192,11 @@ nonisolated enum PartnerContactCard {
     static func hasRows(for userID: UUID, on contact: CNContact) -> Bool {
         contact.emailAddresses.contains { isAddress($0, of: userID) }
     }
+}
 
-    // MARK: Changing and removing
+// MARK: Changing and removing
 
+nonisolated extension PartnerContactCard {
     nonisolated enum PhotoChange: Sendable {
         case keep
         case set(Data)

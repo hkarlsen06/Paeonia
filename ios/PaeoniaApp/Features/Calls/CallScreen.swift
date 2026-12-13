@@ -555,9 +555,6 @@ struct CallScreen: View {
         removal: .opacity.animation(PaeoniaMotion.easeOut(duration: 0.12))
     )
 
-    /// What the person can do about a call that could not go through. Waiting does not help with
-    /// the microphone, so that one opens Settings. A call that could not connect or dropped calls
-    /// again, and so does a call back to an old name, by the partner's name now.
     @ViewBuilder
     private var endedActions: some View {
         switch session.phase {
@@ -570,7 +567,7 @@ struct CallScreen: View {
             .buttonStyle(PaeoniaQuietButtonStyle())
         case .ended(.failed(.other)):
             PaeoniaSupportLink()
-        case .ended(.failed(.couldNotConnect)), .ended(.failed(.oldName)):
+        case .ended(.failed(.couldNotConnect)):
             CallControlButton(
                 systemImage: "phone.fill", title: .callsFailedCallAgain, fill: .paeoniaSuccess,
                 identifier: "calls.failed.callAgain", action: callAgain)

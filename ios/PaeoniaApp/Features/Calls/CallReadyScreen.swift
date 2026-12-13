@@ -17,9 +17,7 @@ nonisolated struct CallReadyPrompt: Equatable, Sendable {
     let video: Bool
 }
 
-/// The full call screen opened by `paeonia://call` or `paeonia://call?video=1` when no call is
-/// running. Any app can open a custom URL, so this screen asks before dialing or rejoining and
-/// keeps the camera off until the person taps Call or Video call.
+/// A link or an unrecognized call back waits here for a tap before dialing or rejoining.
 struct CallReadyScreen: View {
     let center: CallCenter
     let prompt: CallReadyPrompt

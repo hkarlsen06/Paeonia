@@ -233,7 +233,7 @@ private struct CallOverlayHost: ViewModifier {
             ) { _, gate in
                 guard gate.isOpen, let link = deepLink else { return }
                 deepLink = nil
-                model.openFromDeepLink(video: link.video)
+                model.askToCall(video: link.video)
             }
             .onChange(of: scenePhase, initial: true) { _, phase in model.scenePhase = phase }
             .onChange(of: scenePhase) { _, phase in
@@ -255,7 +255,7 @@ private struct CallOverlayHost: ViewModifier {
     /// closed at once.
     private func startOnceCoversClose(_ request: CallStartRequest) -> Bool {
         let start: @MainActor @Sendable () -> Void = { [starter, partnerName = participants.partnerName] in
-            starter.start(request, partnerName: partnerName)
+            Task { await starter.start(request, partnerName: partnerName) }
         }
         guard !AppCovers.close(then: start) else { return true }
         let closed = NotificationCenter.default.notifications(named: PaeoniaAppWindow.coverDidClose).map { _ in }

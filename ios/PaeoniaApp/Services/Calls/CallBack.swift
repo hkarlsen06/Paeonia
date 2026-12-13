@@ -12,8 +12,9 @@ nonisolated struct CallBack: Equatable, Sendable {
     private static let videoType = "INStartVideoCallIntent"
 
     let video: Bool
-    /// The value of the handle the system asks to call, which is the name the call showed.
+    /// Contacts can send a different email address from the same card.
     let handle: String?
+    let contactID: String?
 
     /// Nil for an activity that asks for no call.
     init?(activityType: String, intent: INIntent?) {
@@ -27,7 +28,9 @@ nonisolated struct CallBack: Equatable, Sendable {
         default:
             return nil
         }
-        handle = Self.contacts(of: intent)?.first?.personHandle?.value
+        let person = Self.contacts(of: intent)?.first
+        handle = person?.personHandle?.value
+        contactID = person?.contactIdentifier
     }
 
     /// All three intents list who to call in `contacts`. The two older classes are deprecated

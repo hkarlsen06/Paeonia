@@ -5,12 +5,9 @@ import UIKit
 /// scenarios use one that does nothing and set `CallCenter.session` themselves.
 @MainActor
 protocol CallEngineActions: AnyObject {
-    /// Starts a call to the partner, a video call with this person's camera on when `video` is
-    /// true. `requestedHandle` is the name Recents or Siri asked to call, which must still be the
-    /// partner's. The engine asks `isStillWanted` right before the call rings, after the microphone
-    /// and camera questions, and starts nothing when it says no. The engine moves `session` through
-    /// its phases and ends it with a failure it can name.
-    func startCall(video: Bool, requestedHandle: String?, isStillWanted: @escaping @MainActor () -> Bool)
+    /// The engine rechecks the partner a call back identified and asks `isStillWanted` again
+    /// after the microphone and camera questions, right before ringing.
+    func startCall(video: Bool, callBackPartnerID: UUID?, isStillWanted: @escaping @MainActor () -> Bool)
     /// Answers the partner's ringing call. This person's camera stays off unless `withVideo` is true.
     func answer(withVideo: Bool)
     func decline()

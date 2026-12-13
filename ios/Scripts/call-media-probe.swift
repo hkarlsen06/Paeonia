@@ -2323,7 +2323,7 @@ nonisolated enum CallEndReason: Equatable, Sendable {
 }
 
 nonisolated enum CallFailure: Equatable, Sendable {
-    case offline, couldNotConnect, microphoneDenied, notPartner, oldName, tooManyCalls, relayUnavailable, other
+    case offline, couldNotConnect, microphoneDenied, notPartner, tooManyCalls, relayUnavailable, other
 }
 
 nonisolated enum CallCameraTrace {
