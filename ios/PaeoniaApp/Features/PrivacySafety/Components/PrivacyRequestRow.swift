@@ -31,10 +31,11 @@ struct PrivacyRequestRow: View {
             statusArea
 
             Button(action: onRequest) {
-                Text(buttonTitle)
+                Text(isActive ? .privacySafetyRequestActive : kind.actionTitle)
             }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
+            .buttonStyle(PaeoniaSecondaryButtonStyle(isLoading: isSubmitting))
             .disabled(isLoading || isSubmitting || isActive)
+            .accessibilityLabel(Text(buttonTitle))
         }
         .padding(PaeoniaSpacing.space16)
     }
@@ -52,7 +53,7 @@ struct PrivacyRequestRow: View {
 
     private func status(_ request: PrivacyRequest) -> some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-            HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8) {
+            RequestStatusLine(date: request.requestedAt) {
                 Label {
                     Text(request.status.title)
                 } icon: {
@@ -60,13 +61,7 @@ struct PrivacyRequestRow: View {
                         .accessibilityHidden(true)
                 }
                 .foregroundStyle(statusColor(request.status))
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Text(request.requestedAt, format: .dateTime.day().month().year())
-                    .foregroundStyle(.paeoniaTextSecondary)
             }
-            .font(PaeoniaTypography.caption)
-            .fixedSize(horizontal: false, vertical: true)
 
             if let message = request.visibleStatusMessage?.nilIfBlank {
                 Text(verbatim: message)
@@ -108,6 +103,34 @@ struct PrivacyRequestRow: View {
         case .rejected, .cancelled:
             .paeoniaTextTertiary
         }
+    }
+}
+
+/// A request or support case, with its date below the status if they do not fit on one line.
+struct RequestStatusLine<Status: View>: View {
+    let date: Date
+    @ViewBuilder let status: Status
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                status.fixedSize()
+                Spacer(minLength: PaeoniaSpacing.space8)
+                timestamp.fixedSize()
+            }
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+                status
+                timestamp
+            }
+        }
+        .font(PaeoniaTypography.caption)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var timestamp: some View {
+        Text(date, format: .dateTime.day().month().year())
+            .monospacedDigit()
+            .foregroundStyle(.paeoniaTextSecondary)
     }
 }
 

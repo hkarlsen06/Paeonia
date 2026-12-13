@@ -160,27 +160,15 @@ struct AdminOpenCasesView: View {
         )
     }
 
-    @ViewBuilder
     private var overlay: some View {
-        if !viewModel.hasLoaded, let failure = viewModel.loadFailure {
-            PaeoniaLoadFailureView(failure: failure, offlineMessage: .commonLoadOfflineMessage) {
-                Button {
-                    Task { await viewModel.load() }
-                } label: {
-                    Text(.commonTryAgain)
-                }
-                .buttonStyle(PaeoniaSecondaryButtonStyle())
-            }
-            .padding(.vertical, PaeoniaSpacing.space20)
-            .contentMargins(for: .container, edges: .horizontal)
-        } else if !viewModel.hasLoaded {
-            ProgressView()
-        } else if viewModel.isEmpty {
-            PaeoniaEmptyStateView(
-                title: .adminCasesEmptyTitle,
-                message: .adminCasesEmptyMessage,
-                systemImage: "checkmark.bubble"
-            )
-        }
+        AdminListOverlay(
+            hasLoaded: viewModel.hasLoaded,
+            failure: viewModel.loadFailure,
+            isEmpty: viewModel.isEmpty,
+            title: .adminCasesEmptyTitle,
+            message: .adminCasesEmptyMessage,
+            systemImage: "checkmark.bubble",
+            retry: viewModel.load
+        )
     }
 }

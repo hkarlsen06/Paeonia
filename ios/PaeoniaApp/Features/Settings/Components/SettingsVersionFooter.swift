@@ -27,24 +27,30 @@ struct SettingsVersionFooter: View {
                     Text(verbatim: commit)
                 }
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .monospacedDigit()
             .accessibilityElement(children: .combine)
 
             Button(action: copy) {
                 Image(systemName: showsCopied ? "checkmark" : "doc.on.doc")
                     .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                     .foregroundStyle(.paeoniaAccentPrimary)
-                    .frame(width: 44, height: 44)
+                    .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
                     .contentShape(.rect)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.paeoniaPressableIcon)
             .accessibilityLabel(Text(.settingsVersionCopy))
             .accessibilityIdentifier("settings.version.copy")
         }
         .font(PaeoniaTypography.caption)
         .foregroundStyle(.paeoniaTextTertiary)
-        .sensoryFeedback(.success, trigger: copyCount)
+        .task(id: copyCount) {
+            guard showsCopied else { return }
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled else { return }
+            showsCopied = false
+        }
     }
 
     private func copy() {
@@ -53,11 +59,7 @@ struct SettingsVersionFooter: View {
             .joined(separator: " ")
         copyCount += 1
         showsCopied = true
+        PaeoniaHaptics.confirmed()
         AccessibilityNotification.Announcement(String(localized: .settingsVersionCopied)).post()
-        let count = copyCount
-        Task {
-            try? await Task.sleep(for: .seconds(2))
-            if copyCount == count { showsCopied = false }
-        }
     }
 }

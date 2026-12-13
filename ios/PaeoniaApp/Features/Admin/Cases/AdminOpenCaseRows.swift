@@ -90,6 +90,7 @@ private struct AdminCaseDate: View {
     var body: some View {
         Text(date, format: .dateTime.day().month().year().hour().minute())
             .font(PaeoniaTypography.caption)
+            .monospacedDigit()
             .foregroundStyle(.paeoniaTextTertiary)
     }
 }

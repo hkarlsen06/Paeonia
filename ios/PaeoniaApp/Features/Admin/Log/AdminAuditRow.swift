@@ -17,11 +17,18 @@ struct AdminAuditRow: View {
                     .textSelection(.enabled)
             }
 
-            HStack(spacing: PaeoniaSpacing.space4) {
-                byline
-                Text(verbatim: "·")
-                    .accessibilityHidden(true)
-                Text(entry.createdAt, format: .dateTime.day().month().year().hour().minute())
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: PaeoniaSpacing.space4) {
+                    byline
+                    Text(verbatim: "·").accessibilityHidden(true)
+                    timestamp
+                }
+                .fixedSize()
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+                    byline
+                    timestamp
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
             .font(PaeoniaTypography.caption)
             .foregroundStyle(.paeoniaTextTertiary)
@@ -29,6 +36,11 @@ struct AdminAuditRow: View {
         .padding(.vertical, PaeoniaSpacing.space4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+
+    private var timestamp: some View {
+        Text(entry.createdAt, format: .dateTime.day().month().year().hour().minute())
+            .monospacedDigit()
     }
 
     private var targetName: String {

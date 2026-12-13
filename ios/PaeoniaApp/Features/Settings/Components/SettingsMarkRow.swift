@@ -20,13 +20,15 @@ struct SettingsMarkRow: View {
                 SettingsMenuLabel(.settingsGameMarkTitle, systemImage: "gamecontroller.fill")
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                if isLoading {
-                    ProgressView()
-                        .accessibilityHidden(true)
-                }
+                Image(systemName: "pencil")
+                    .font(PaeoniaTypography.bodyEmphasis)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .modifier(PaeoniaButtonLoadingModifier(isLoading: isLoading, spinnerColor: .paeoniaTextSecondary))
+                    .accessibilityHidden(true)
             }
         }
         .disabled(isLoading)
+        .accessibilityValue(isLoading ? Text(.commonLoading) : Text(verbatim: ""))
         .accessibilityIdentifier("settings.gameMark")
         .sheet(isPresented: isEditing) {
             if let editor {

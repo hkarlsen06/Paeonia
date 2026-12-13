@@ -144,7 +144,7 @@ struct PrivacySafetyView: View {
                         iconTint: .paeoniaDestructive
                     )
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableRow)
             }
         }
     }
@@ -153,6 +153,7 @@ struct PrivacySafetyView: View {
         Text(title)
             .font(PaeoniaTypography.sectionTitle)
             .foregroundStyle(.paeoniaTextSecondary)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

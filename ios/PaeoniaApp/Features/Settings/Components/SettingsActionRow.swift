@@ -28,5 +28,6 @@ struct SettingsActionRow: View {
             }
         }
         .disabled(isBusy)
+        .accessibilityValue(isBusy ? Text(.commonLoading) : Text(verbatim: ""))
     }
 }

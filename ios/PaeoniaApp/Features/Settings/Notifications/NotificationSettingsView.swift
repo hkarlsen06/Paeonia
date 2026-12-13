@@ -17,22 +17,18 @@ struct NotificationSettingsView: View {
     var body: some View {
         Form {
             Group {
-                // A blocked system setting or a failed load explains every switch
-                // below it, so it goes first.
-                switch viewModel.systemNotificationPermission {
-                case .denied:
-                    systemDisabledNote
-                case .notAsked:
-                    systemNotAskedNote
-                case .allowed:
-                    if case let .failed(failure) = viewModel.notificationLoadState {
-                        loadFailedNote(failure)
-                    }
-                }
+                permissionNote
 
-                partnerSection
-                remindersSection
-                lockScreenSection
+                switch viewModel.notificationLoadState {
+                case .loading:
+                    loadingPreferences
+                case .failed(let failure):
+                    loadFailedNote(failure)
+                case .loaded:
+                    partnerSection
+                    remindersSection
+                    lockScreenSection
+                }
             }
             .listRowBackground(Color.paeoniaSurfacePrimary)
         }
@@ -55,6 +51,35 @@ struct NotificationSettingsView: View {
             Task {
                 await viewModel.refreshSystemNotificationStatus()
             }
+        }
+    }
+
+    @ViewBuilder
+    private var permissionNote: some View {
+        switch viewModel.systemNotificationPermission {
+        case .denied: systemDisabledNote
+        case .notAsked: systemNotAskedNote
+        case .allowed: EmptyView()
+        }
+    }
+
+    /// The defaults can differ from the saved choices. A loading row has no knob.
+    private var loadingPreferences: some View {
+        Section {
+            PaeoniaLoadingState {
+                VStack(spacing: PaeoniaSpacing.space16) {
+                    ForEach(0..<7) { index in
+                        HStack(spacing: PaeoniaSpacing.space16) {
+                            PaeoniaSkeletonLine(width: index.isMultiple(of: 2) ? 136 : 192)
+                            Spacer(minLength: 0)
+                            PaeoniaSkeletonLine(width: 52, height: 32)
+                        }
+                    }
+                }
+                .padding(.vertical, PaeoniaSpacing.space4)
+            }
+        } header: {
+            Text(.settingsNotificationsPartnerSectionTitle(partnerName))
         }
     }
 
@@ -186,10 +211,12 @@ struct NotificationSettingsView: View {
         }
         .disabled(!canChangeSettings)
     }
+}
 
+private extension NotificationSettingsView {
     /// Turning a switch on here does nothing while iOS has notifications off for
     /// Paeonia, so say that plainly and offer the way to fix it.
-    private var systemDisabledNote: some View {
+    var systemDisabledNote: some View {
         noteCard(
             systemImage: "bell.slash.fill",
             title: .settingsNotificationsSystemOffTitle,
@@ -204,7 +231,7 @@ struct NotificationSettingsView: View {
 
     /// iOS has never asked, so nothing can arrive yet. Ask now with the real
     /// system prompt instead of sending the user to the Settings app.
-    private var systemNotAskedNote: some View {
+    var systemNotAskedNote: some View {
         noteCard(
             systemImage: "bell.badge",
             title: .settingsNotificationsSystemNotAskedTitle,
@@ -219,7 +246,7 @@ struct NotificationSettingsView: View {
     }
 
     /// Only a phone without a connection is told to check it.
-    private func loadFailedNote(_ failure: PaeoniaFailure) -> some View {
+    func loadFailedNote(_ failure: PaeoniaFailure) -> some View {
         noteCard(
             systemImage: failure == .offline ? "wifi.exclamationmark" : "exclamationmark.circle",
             title: .settingsNotificationsLoadFailedTitle,
@@ -234,7 +261,7 @@ struct NotificationSettingsView: View {
         }
     }
 
-    private func noteCard(
+    func noteCard(
         systemImage: String,
         title: LocalizedStringResource,
         message: LocalizedStringResource,
@@ -258,9 +285,16 @@ struct NotificationSettingsView: View {
             }
 
             Button(action: action) {
-                Text(buttonTitle)
+                HStack {
+                    Text(buttonTitle)
+                    if isBusy {
+                        Spacer()
+                        ProgressView().accessibilityHidden(true)
+                    }
+                }
             }
             .disabled(isBusy)
+            .accessibilityValue(isBusy ? Text(.commonLoading) : Text(verbatim: ""))
         }
     }
 }

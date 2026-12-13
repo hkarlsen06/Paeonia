@@ -35,9 +35,10 @@ struct AvatarDecorationPicker: View {
                 .overlay {
                     AvatarDecorationArtwork(decoration: selection, size: 104)
                         .id(selection)
-                        .transition(.paeoniaPop)
+                        .transition(reduceMotion ? .opacity : .paeoniaPop)
                 }
-                .padding(.top, 104 * AvatarDecoration.maximumOutset)
+                .padding(.vertical, 104 * AvatarDecoration.maximumOutset)
+                .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(.avatarDecorationPreview))
                 .accessibilityValue(Text(selection.title))
 
@@ -51,7 +52,6 @@ struct AvatarDecorationPicker: View {
             .contentMargins(for: .container, edges: .horizontal)
             .paeoniaReadableWidth()
         }
-        .sensoryFeedback(.selection, trigger: selection)
         .paeoniaScreenBackground()
         .paeoniaBanner(banners)
         .navigationTitle(Text(.avatarDecorationTitle))
@@ -63,6 +63,7 @@ struct AvatarDecorationPicker: View {
                     Button(action: cancel) { Text(.commonCancel) }
                         .disabled(model.isSaving)
                         .accessibilityIdentifier("avatarDecoration.cancel")
+                        .tint(.paeoniaTextPrimary)
                 }
             }
         }
@@ -70,28 +71,18 @@ struct AvatarDecorationPicker: View {
             Button {
                 Task { await save() }
             } label: {
-                HStack {
-                    if model.isSaving { ProgressView().tint(.paeoniaTextInverse) }
-                    Text(model.isSaving ? .settingsProfileSaving : .avatarDecorationSave)
-                }
+                Text(.avatarDecorationSave)
             }
-            .buttonStyle(PaeoniaPrimaryButtonStyle())
+            .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: model.isSaving))
             .disabled(model.isSaving || selection == model.decorations.own)
+            .accessibilityLabel(Text(model.isSaving ? .settingsProfileSaving : .avatarDecorationSave))
             .accessibilityIdentifier("avatarDecoration.save")
-            .padding(.vertical, PaeoniaSpacing.space20)
+            .padding(.vertical, PaeoniaSpacing.space16)
             .contentMargins(for: .container, edges: .horizontal)
+            .paeoniaReadableWidth()
             // Pushed on the You tab, Save sits above the tab bar, and the choices
             // would show between the two.
-            .background {
-                LinearGradient(
-                    stops: [
-                        .init(color: .paeoniaBackgroundPrimary.opacity(0), location: 0),
-                        .init(color: .paeoniaBackgroundPrimary, location: 0.25)
-                    ],
-                    startPoint: .top, endPoint: .bottom
-                )
-                .ignoresSafeArea(edges: .bottom)
-            }
+            .onboardingBottomBarFade()
         }
         .interactiveDismissDisabled(model.isSaving)
     }
@@ -110,7 +101,7 @@ struct AvatarDecorationPicker: View {
     }
 
     private func choose(_ decoration: AvatarDecoration) {
-        withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
+        withAnimation(reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.stateChange) {
             selection = decoration
         }
     }
@@ -120,37 +111,53 @@ struct AvatarDecorationPicker: View {
     }
 
     private func choice(_ decoration: AvatarDecoration) -> some View {
-        Button {
+        let selected = selection == decoration
+        return Button {
+            guard !selected else { return }
+            PaeoniaHaptics.selection()
             choose(decoration)
         } label: {
-            VStack(spacing: PaeoniaSpacing.space12) {
+            VStack(spacing: PaeoniaSpacing.space8) {
                 PaeoniaDecoratedAvatar(
                     mediaAssetID: photoAssetID, name: name, tint: .paeoniaMe,
                     size: 64, decoration: decoration
                 )
-                .accessibilityHidden(true)
-                .padding(.top, 64 * AvatarDecoration.maximumOutset)
-                .padding(.horizontal, 64 * AvatarDecoration.maximumOutset)
-                HStack(spacing: PaeoniaSpacing.space8) {
-                    Text(decoration.title)
-                    if selection == decoration {
-                        Image(systemName: "checkmark.circle.fill")
-                            .accessibilityHidden(true)
-                            .transition(.paeoniaPop)
-                    }
+                .padding(64 * AvatarDecoration.maximumOutset)
+                .overlay(alignment: .bottomTrailing) {
+                    if selected { selectionMark }
                 }
-                .font(PaeoniaTypography.body)
-                .foregroundStyle(.paeoniaTextPrimary)
+                .accessibilityHidden(true)
+
+                Text(decoration.title)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(selected ? .paeoniaAccentPrimary : .paeoniaTextPrimary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)
-            .padding(PaeoniaSpacing.space16)
+            .padding(.horizontal, PaeoniaSpacing.space8)
+            .padding(.vertical, PaeoniaSpacing.space12)
+            .background(
+                selected ? Color.paeoniaAccentWell : Color.clear,
+                in: .rect(cornerRadius: PaeoniaRadius.radius24, style: .continuous)
+            )
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableCard)
         .disabled(model.isSaving)
         .accessibilityLabel(Text(decoration.title))
-        .accessibilityAddTraits(selection == decoration ? .isSelected : [])
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("avatarDecoration.choice.\(decoration.rawValue)")
+    }
+
+    private var selectionMark: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .font(.title3.weight(.semibold))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .foregroundStyle(.paeoniaAccentPrimary, .paeoniaBackgroundPrimary)
+            .background(Color.paeoniaBackgroundPrimary, in: .circle)
+            .accessibilityHidden(true)
+            .transition(reduceMotion ? .opacity : .paeoniaPop)
     }
 
     private func save() async {

@@ -78,3 +78,56 @@ struct AdminHubView: View {
         }
     }
 }
+
+/// The lists share the same first load, retry and empty states. Keep ordinary
+/// pull-to-refresh gestures on the list, adding a scroll only for oversized copy.
+struct AdminListOverlay: View {
+    let hasLoaded: Bool
+    let failure: PaeoniaFailure?
+    let isEmpty: Bool
+    let title: LocalizedStringResource
+    let message: LocalizedStringResource
+    let systemImage: String
+    let retry: () async -> Void
+
+    @State private var isRetrying = false
+
+    var body: some View {
+        if !hasLoaded, let failure {
+            notice {
+                PaeoniaLoadFailureView(failure: failure, offlineMessage: .commonLoadOfflineMessage) {
+                    Button {
+                        isRetrying = true
+                        Task {
+                            await retry()
+                            isRetrying = false
+                        }
+                    } label: {
+                        Text(.commonTryAgain)
+                    }
+                    .buttonStyle(PaeoniaSecondaryButtonStyle(isLoading: isRetrying))
+                    .disabled(isRetrying)
+                }
+            }
+        } else if !hasLoaded {
+            PaeoniaLoadingState {
+                ProgressView().tint(.paeoniaAccentPrimary)
+            }
+        } else if isEmpty {
+            notice {
+                PaeoniaEmptyStateView(title: title, message: message, systemImage: systemImage)
+            }
+        }
+    }
+
+    private func notice(@ViewBuilder content: () -> some View) -> some View {
+        ViewThatFits(in: .vertical) {
+            content()
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, PaeoniaSpacing.space20)
+            PaeoniaScreenScroll { content() }
+                .scrollDismissesKeyboard(.interactively)
+        }
+        .contentMargins(for: .container, edges: .horizontal)
+    }
+}

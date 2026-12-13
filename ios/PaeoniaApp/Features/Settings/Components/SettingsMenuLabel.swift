@@ -27,53 +27,64 @@ struct SettingsMenuLabel: View {
     }
 
     var body: some View {
-        if let value, isProminent {
-            // Not LabeledContent, which drops a value that doesn't fit below the icon.
-            // The title wraps instead, so the capsule stays at the end of the row.
-            HStack(spacing: PaeoniaSpacing.space12) {
-                label
-                Spacer(minLength: 0)
-                value
-                    .font(PaeoniaTypography.bodyEmphasis)
-                    .foregroundStyle(.paeoniaTextInverse)
-                    .padding(.horizontal, PaeoniaSpacing.space12)
-                    .padding(.vertical, PaeoniaSpacing.space4)
-                    .background(Color.paeoniaAccentPrimary, in: .capsule)
-                    .fixedSize()
-            }
-        } else if let value {
-            LabeledContent {
-                value.foregroundStyle(.paeoniaTextSecondary)
-            } label: {
-                label
-            }
-        } else {
-            label
-        }
-    }
-
-    private var label: some View {
         Label {
-            title.foregroundStyle(.paeoniaTextPrimary)
+            if let value {
+                // Keep the value under the title's leading edge when a long
+                // name, a date or the birthday action needs a line of its own.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: PaeoniaSpacing.space12) {
+                        title.fixedSize()
+                        Spacer(minLength: 0)
+                        accessory(value).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+                        title
+                        accessory(value)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                title.fixedSize(horizontal: false, vertical: true)
+            }
         } icon: {
             SettingsMenuIcon(systemName: systemImage, isProminent: isProminent)
         }
         .labelStyle(SettingsMenuLabelStyle())
+        .foregroundStyle(.paeoniaTextPrimary)
+        .multilineTextAlignment(.leading)
+    }
+
+    @ViewBuilder
+    private func accessory(_ value: Text) -> some View {
+        if isProminent {
+            value
+                .font(PaeoniaTypography.bodyEmphasis)
+                .foregroundStyle(.paeoniaAccentPrimary)
+                .padding(.horizontal, PaeoniaSpacing.space12)
+                .padding(.vertical, PaeoniaSpacing.space4)
+                .background(Color.paeoniaAccentWell, in: .capsule)
+        } else {
+            value.foregroundStyle(.paeoniaTextSecondary)
+        }
     }
 }
 
 /// Starts the tile where the row's content starts, on the same line as the section header
 /// above it. A list puts a plain `Label`'s icon column 4 points further out than its header.
 struct SettingsMenuLabelStyle: LabelStyle {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var spacing = PaeoniaSpacing.space12
     /// How far the tile reaches into the row's padding above and below, as a list lets a
     /// `Label`'s icon do, so the row stays as tall as a row of text.
     @ScaledMetric(relativeTo: .body) private var overhang = PaeoniaSpacing.space4
 
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: spacing) {
+        HStack(
+            alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center,
+            spacing: min(spacing, PaeoniaSpacing.space16)
+        ) {
             configuration.icon
-                .padding(.vertical, -overhang)
+                .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 0 : -overhang)
             configuration.title
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
@@ -97,12 +108,12 @@ struct SettingsMenuIcon: View {
             .resizable()
             .scaledToFit()
             .fontWeight(.semibold)
-            .frame(width: glyphSize, height: glyphSize)
+            .frame(width: min(glyphSize, 24), height: min(glyphSize, 24))
             .foregroundStyle(isProminent ? .paeoniaTextInverse : .paeoniaAccentPrimary)
-            .frame(width: tileSize, height: tileSize)
+            .frame(width: min(tileSize, 40), height: min(tileSize, 40))
             .background(
                 isProminent ? Color.paeoniaAccentPrimary : Color.paeoniaAccentWell,
-                in: .rect(cornerRadius: cornerRadius, style: .continuous)
+                in: .rect(cornerRadius: min(cornerRadius, PaeoniaRadius.radius12), style: .continuous)
             )
             .accessibilityHidden(true)
     }

@@ -72,33 +72,16 @@ struct AdminUsersView: View {
 
     @ViewBuilder
     private var overlay: some View {
-        if !viewModel.hasLoaded, let failure = viewModel.loadFailure {
-            PaeoniaLoadFailureView(failure: failure, offlineMessage: .commonLoadOfflineMessage) {
-                Button {
-                    Task { await viewModel.refresh() }
-                } label: {
-                    Text(.commonTryAgain)
-                }
-                .buttonStyle(PaeoniaSecondaryButtonStyle())
-            }
-            .padding(.vertical, PaeoniaSpacing.space20)
-            .contentMargins(for: .container, edges: .horizontal)
-        } else if !viewModel.hasLoaded {
-            ProgressView()
-        } else if viewModel.users.isEmpty {
-            if viewModel.bannedOnly {
-                PaeoniaEmptyStateView(
-                    title: .adminUsersBannedEmptyTitle,
-                    message: .adminUsersBannedEmptyMessage,
-                    systemImage: "nosign"
-                )
-            } else {
-                PaeoniaEmptyStateView(
-                    title: .adminUsersEmptyTitle,
-                    message: .adminUsersEmptyMessage,
-                    systemImage: "person.2.slash"
-                )
-            }
+        if !viewModel.isSearchTooShort {
+            AdminListOverlay(
+                hasLoaded: viewModel.hasLoaded,
+                failure: viewModel.loadFailure,
+                isEmpty: viewModel.users.isEmpty,
+                title: viewModel.bannedOnly ? .adminUsersBannedEmptyTitle : .adminUsersEmptyTitle,
+                message: viewModel.bannedOnly ? .adminUsersBannedEmptyMessage : .adminUsersEmptyMessage,
+                systemImage: viewModel.bannedOnly ? "nosign" : "person.2.slash",
+                retry: viewModel.refresh
+            )
         }
     }
 }

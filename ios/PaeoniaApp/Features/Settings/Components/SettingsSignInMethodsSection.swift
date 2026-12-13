@@ -38,7 +38,7 @@ struct SettingsSignInMethodsSection: View {
                 linkedContent(linked)
             }
             .disabled(viewModel.isBusy)
-            .accessibilityValue(Text(.settingsSignInMethodsLinkedLabel))
+            .accessibilityValue(linkedValue(method))
             .accessibilityIdentifier("settings.signInMethods.\(method.rawValue).linked")
             .alert(
                 Text(.settingsSignInMethodsUnlinkConfirmTitle(method.brandName)),
@@ -62,9 +62,13 @@ struct SettingsSignInMethodsSection: View {
             // The only method left. It cannot be unlinked, so it is not a button.
             linkedContent(linked)
                 .accessibilityElement(children: .combine)
-                .accessibilityValue(Text(.settingsSignInMethodsLinkedLabel))
+                .accessibilityValue(linkedValue(method))
                 .accessibilityIdentifier("settings.signInMethods.\(method.rawValue).linked")
         }
+    }
+
+    private func linkedValue(_ method: SignInMethod) -> Text {
+        Text(viewModel.busyMethod == method ? .commonLoading : .settingsSignInMethodsLinkedLabel)
     }
 
     private func linkedContent(_ linked: LinkedSignInMethod) -> some View {
@@ -78,8 +82,8 @@ struct SettingsSignInMethodsSection: View {
                         Text(verbatim: email)
                             .font(PaeoniaTypography.caption)
                             .foregroundStyle(.paeoniaTextSecondary)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
             } icon: {
@@ -118,6 +122,7 @@ struct SettingsSignInMethodsSection: View {
             }
         }
         .disabled(viewModel.isBusy)
+        .accessibilityValue(viewModel.busyMethod == method ? Text(.commonLoading) : Text(verbatim: ""))
         .accessibilityIdentifier("settings.signInMethods.\(method.rawValue).link")
     }
 
