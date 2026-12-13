@@ -406,8 +406,9 @@ struct CallScreen: View {
                 }
                 Spacer(minLength: identityClearance(from: .bottom, chrome: chrome))
             }
+            // The previous column must yield to a narrower window before we measure it again.
             bottom(chrome)
-                .frame(width: chrome.sides.columnWidth)
+                .frame(minWidth: 0, maxWidth: chrome.sides.columnWidth)
         }
         // The top bar spans the screen, so on an iPad it lines up with the previews in its corners.
         .padding(.horizontal, CallSides.inset)
