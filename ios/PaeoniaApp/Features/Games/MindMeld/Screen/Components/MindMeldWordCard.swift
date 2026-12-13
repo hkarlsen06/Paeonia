@@ -141,7 +141,7 @@ struct MindMeldWordCard: View {
                 .font(PaeoniaTypography.title)
                 .tracking(0.6)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
+                .lineLimit(4)
                 .minimumScaleFactor(0.5)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .padding(.horizontal, PaeoniaSpacing.space12)

@@ -117,7 +117,7 @@ struct MindMeldWaitingView: View {
                     .foregroundStyle(.paeoniaTextPrimary)
                     .contentTransition(.opacity)
                 if isTyping {
-                    GameTypingDots()
+                    PaeoniaTypingDots()
                         .transition(.opacity)
                 }
             }

@@ -2,10 +2,9 @@ import SwiftUI
 
 /// Optional writing controls and Send, pinned above the keyboard.
 struct StoryChainComposerBar: View {
-    @Bindable var viewModel: StoryChainViewModel
+    let viewModel: StoryChainViewModel
+    let showsOptions: Bool
     let openDareSheet: () -> Void
-
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         controls
@@ -15,55 +14,76 @@ struct StoryChainComposerBar: View {
             .background(.paeoniaBackgroundSecondary)
     }
 
-    // MARK: Controls
-
     @ViewBuilder
     private var controls: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            wrappedControls
-        } else {
+        if showsOptions {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: PaeoniaSpacing.space8) {
-                    optionalControls
-                        .fixedSize(horizontal: true, vertical: false)
+                    options.fixedSize(horizontal: true, vertical: false)
                     Spacer(minLength: 0)
                     sendControls
                 }
-                wrappedControls
-            }
-        }
-    }
-
-    private var optionalControls: some View {
-        HStack(spacing: PaeoniaSpacing.space8) {
-            dareControl
-            if viewModel.canEndHere { lastLineChip }
-        }
-    }
-
-    private var wrappedControls: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-            ViewThatFits(in: .horizontal) {
-                optionalControls.fixedSize(horizontal: true, vertical: false)
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-                    dareControl
-                    if viewModel.canEndHere { lastLineChip }
+                    options
+                    sendControls.frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
-            HStack {
-                Spacer(minLength: 0)
-                sendControls
-            }
+        } else {
+            sendControls.frame(maxWidth: .infinity, alignment: .trailing)
         }
+    }
+
+    private var options: some View {
+        StoryChainWritingOptions(viewModel: viewModel, openDareSheet: openDareSheet)
     }
 
     private var sendControls: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
             counter
-                .fixedSize()
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             StoryChainSendButton(viewModel: viewModel)
         }
-        .fixedSize()
+    }
+
+    // MARK: Counter
+
+    @ViewBuilder
+    private var counter: some View {
+        let check = viewModel.lineCheck
+        if check.showsCounter {
+            HStack(spacing: PaeoniaSpacing.space4) {
+                if check.isTooLong {
+                    Image(systemName: "exclamationmark.circle.fill").accessibilityHidden(true)
+                }
+                Text(verbatim: "\(check.length.formatted())/\(StoryChainRules.maxLineLength.formatted())")
+            }
+            .font(PaeoniaTypography.caption.monospacedDigit())
+            .foregroundStyle(check.isTooLong ? .paeoniaErrorText : .paeoniaTextTertiary)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(.storyChainWriteCountA11Y(check.length, StoryChainRules.maxLineLength)))
+        }
+    }
+}
+
+/// These join the page when there is little room above the keyboard.
+struct StoryChainWritingOptions: View {
+    let viewModel: StoryChainViewModel
+    let openDareSheet: () -> Void
+    private let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius24, style: .continuous)
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: PaeoniaSpacing.space8) { chips }
+                .fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) { chips }
+        }
+    }
+
+    @ViewBuilder
+    private var chips: some View {
+        dareControl
+        if viewModel.canEndHere { lastLineChip }
     }
 
     // MARK: The word to give
@@ -95,10 +115,10 @@ struct StoryChainComposerBar: View {
             .padding(.horizontal, PaeoniaSpacing.space12)
             .padding(.vertical, PaeoniaSpacing.space8)
             .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
-            .background(Capsule(style: .continuous).fill(.paeoniaSurfaceSecondary))
-            .contentShape(Capsule(style: .continuous))
+            .background(.paeoniaSurfaceSecondary, in: shape)
+            .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableCard)
         .accessibilityLabel(Text(.storyChainWriteGiveWord(viewModel.partnerName)))
         .accessibilityIdentifier("storyChain.giveWord")
     }
@@ -108,7 +128,7 @@ struct StoryChainComposerBar: View {
             dareChipLabel(dare)
             dareRemoveButton
         }
-        .background(Capsule(style: .continuous).fill(.paeoniaSurfaceSecondary))
+        .background(.paeoniaSurfaceSecondary, in: shape)
     }
 
     /// Tapping the word opens the sheet again, to pick another.
@@ -125,7 +145,7 @@ struct StoryChainComposerBar: View {
                 .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableCard)
         .accessibilityLabel(Text(.storyChainWriteDareChip(viewModel.partnerName, dare.word.uppercased())))
         .accessibilityIdentifier("storyChain.dareChip")
     }
@@ -141,7 +161,7 @@ struct StoryChainComposerBar: View {
                 .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableIcon)
         .accessibilityLabel(Text(.storyChainWriteDareRemoveA11Y))
         .accessibilityIdentifier("storyChain.dareRemove")
     }
@@ -171,35 +191,24 @@ struct StoryChainComposerBar: View {
             .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
             .background(
                 viewModel.isLastLine ? Color.paeoniaAccentWell : Color.paeoniaSurfaceSecondary,
-                in: Capsule(style: .continuous)
+                in: shape
             )
-            .contentShape(Capsule(style: .continuous))
+            .overlay {
+                shape.strokeBorder(
+                    viewModel.isLastLine ? Color.paeoniaAccentPrimary : .clear,
+                    lineWidth: PaeoniaRadius.strokeEmphasis
+                )
+                .allowsHitTesting(false)
+            }
+            .contentShape(shape)
         }
         .toggleStyle(.button)
-        .buttonStyle(.plain)
+        .buttonStyle(.paeoniaPressableCard)
+        .opacity(viewModel.mustEndHere ? 0.72 : 1)
         // Line 20 always ends the story, so the chip is selected and locked.
         .disabled(viewModel.mustEndHere)
         .accessibilityLabel(Text(.storyChainWriteLastLine))
         .accessibilityIdentifier("storyChain.lastLine")
-    }
-
-    // MARK: Counter
-
-    @ViewBuilder
-    private var counter: some View {
-        let check = viewModel.lineCheck
-        if check.showsCounter {
-            HStack(spacing: PaeoniaSpacing.space4) {
-                if check.isTooLong {
-                    Image(systemName: "exclamationmark.circle.fill").accessibilityHidden(true)
-                }
-                Text(verbatim: "\(check.length.formatted())/\(StoryChainRules.maxLineLength.formatted())")
-            }
-            .font(PaeoniaTypography.caption.monospacedDigit())
-            .foregroundStyle(check.isTooLong ? .paeoniaErrorText : .paeoniaTextTertiary)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(.storyChainWriteCountA11Y(check.length, StoryChainRules.maxLineLength)))
-        }
     }
 }
 

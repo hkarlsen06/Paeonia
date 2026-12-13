@@ -5,7 +5,10 @@ import UIKit
 /// while the person types, so selection, undo and keyboard composition survive.
 struct StoryChainDraftField: UIViewRepresentable {
     @Binding var text: String
-    @Binding var focus: Bool
+    let minimumHeight: CGFloat
+    /// The text view owns its full tap area and responder state. Only the
+    /// underline needs to know when editing starts or ends.
+    let onFocusChange: (Bool) -> Void
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -30,21 +33,17 @@ struct StoryChainDraftField: UIViewRepresentable {
         context.coordinator.parent = self
         if view.text != text { view.text = text }
         style(view)
-        // UIKit asks SwiftUI for its next responder. Do that after this graph update ends.
-        Task { @MainActor [weak view, coordinator = context.coordinator] in
-            guard let view else { return }
-            if coordinator.parent.focus, !view.isFirstResponder {
-                view.becomeFirstResponder()
-            } else if !coordinator.parent.focus, view.isFirstResponder {
-                view.resignFirstResponder()
-            }
-        }
+    }
+
+    static func dismantleUIView(_ view: UITextView, coordinator _: Coordinator) {
+        view.delegate = nil
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context _: Context) -> CGSize? {
         guard let width = proposal.width else { return nil }
         let fitted = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        return CGSize(width: width, height: fitted.height)
+        // The field itself owns the blank second line, including its accessibility frame.
+        return CGSize(width: width, height: max(minimumHeight, fitted.height))
     }
 
     private func style(_ view: UITextView) {
@@ -89,11 +88,11 @@ struct StoryChainDraftField: UIViewRepresentable {
         }
 
         func textViewDidBeginEditing(_: UITextView) {
-            if !parent.focus { parent.focus = true }
+            parent.onFocusChange(true)
         }
 
         func textViewDidEndEditing(_: UITextView) {
-            if parent.focus { parent.focus = false }
+            parent.onFocusChange(false)
         }
     }
 }

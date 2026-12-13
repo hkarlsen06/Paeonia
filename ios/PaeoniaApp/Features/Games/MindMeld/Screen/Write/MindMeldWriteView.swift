@@ -157,9 +157,7 @@ struct MindMeldWriteView: View {
     }
 
     private var field: some View {
-        TextField(text: $viewModel.draft) {
-            Text(.mindMeldWritePlaceholder)
-        }
+        TextField(paeoniaPrompt: .mindMeldWritePlaceholder, text: $viewModel.draft)
         .font(PaeoniaTypography.title)
         .multilineTextAlignment(.center)
         .textInputAutocapitalization(.never)

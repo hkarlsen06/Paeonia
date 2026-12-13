@@ -23,6 +23,8 @@ struct MindMeldRevealView: View {
     @State private var showsTrail: Bool
     @AccessibilityFocusState private var isTitleFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AccessibilityPresentation(.controls) private var showsControls
+    @State private var isRequestingRematch = false
 
     private static let cardWidth: CGFloat = 160
     private static let wideCardWidth: CGFloat = 220
@@ -65,7 +67,7 @@ struct MindMeldRevealView: View {
             // A partner counted the near miss, or this person did.
             if old == .near, new == .meld {
                 announces = true
-                timeline.meldFromNear()
+                timeline.meldFromNear(reduceMotion: reduceMotion)
             }
         }
         .onChange(of: shownOutcome) { _, outcome in
@@ -83,6 +85,9 @@ struct MindMeldRevealView: View {
             try? await Task.sleep(for: .seconds(Self.missHold))
             guard !Task.isCancelled else { return }
             continueToNextRound()
+        }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced { timeline.stop() }
         }
         .onDisappear { timeline.stop() }
         .accessibilityIdentifier("mindMeld.reveal")
@@ -168,7 +173,7 @@ struct MindMeldRevealView: View {
                     lines: lines(for: outcome),
                     isFocused: $isTitleFocused
                 )
-                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 12)))
+                .transition(reduceMotion ? .opacity : .paeoniaRise)
             }
         }
         .frame(maxWidth: .infinity)
@@ -217,12 +222,11 @@ struct MindMeldRevealView: View {
     // MARK: Actions
 
     /// A miss in a game still in play moves on by itself once the cards show it.
-    /// VoiceOver users keep the title and the button, so the move never cuts off
-    /// what is read out.
+    /// Keep the title and button steady while someone reads or scans the choices.
     private var autoAdvances: Bool {
         viewModel.phase == .reveal
             && shownOutcome == .miss
-            && !UIAccessibility.isVoiceOverRunning
+            && !showsControls
     }
 
     /// The bar keeps its place before the buttons appear, so the cards above do not move.
@@ -243,9 +247,9 @@ struct MindMeldRevealView: View {
                 }
             }
             .opacity(timeline.actionsShown ? 1 : 0)
-            .offset(y: timeline.actionsShown || reduceMotion ? 0 : 12)
+            .offset(y: timeline.actionsShown || reduceMotion ? 0 : PaeoniaSpacing.space12)
             .allowsHitTesting(timeline.actionsShown)
-            .accessibilityHidden(!timeline.actionsShown)
+            .accessibilityHidden(true, isEnabled: !timeline.actionsShown)
         }
     }
 
@@ -270,13 +274,21 @@ struct MindMeldRevealView: View {
     }
 
     private var playAgainButton: some View {
-        Button {
+        let isBusy = isRequestingRematch || viewModel.isStartingGame
+        return Button {
+            // Marking the previous round seen can suspend before the new game starts.
+            guard !isRequestingRematch, !viewModel.isStartingGame else { return }
+            isRequestingRematch = true
             PaeoniaHaptics.gameContinued()
-            Task { await viewModel.playAgain() }
+            Task {
+                await viewModel.playAgain()
+                isRequestingRematch = false
+            }
         } label: {
             continueLabel(.mindMeldRevealPlayAgain)
         }
-        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: viewModel.isStartingGame))
+        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isBusy))
+        .disabled(isBusy)
         .accessibilityIdentifier("mindMeld.playAgain")
     }
 
@@ -316,11 +328,12 @@ private struct MindMeldRevealTitle: View {
     let title: LocalizedStringResource
     let lines: [Line]
     var isFocused: AccessibilityFocusState<Bool>.Binding
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space4) {
             Text(title)
-                .font(PaeoniaTypography.largeTitle)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
@@ -329,7 +342,7 @@ private struct MindMeldRevealTitle: View {
                     .font(PaeoniaTypography.body)
                     .foregroundStyle(line.isAccent ? .paeoniaCelebration : .paeoniaTextSecondary)
                     .multilineTextAlignment(.center)
-                    .transition(.opacity.combined(with: .offset(y: 8)))
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: PaeoniaSpacing.space8)))
             }
         }
         .frame(maxWidth: .infinity)

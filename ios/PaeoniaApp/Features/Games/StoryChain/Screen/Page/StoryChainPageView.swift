@@ -1,9 +1,27 @@
 import SwiftUI
 
+/// Measure and draw the paragraph at the same width. Resolving the margins after
+/// measuring can leave several lines, including the draft field, beyond the scroll range.
+struct StoryChainPageScroll<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    content()
+                }
+                .frame(width: min(StoryChainPageStyle.measure, max(0, proxy.widthInsideMargins)))
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+}
+
 /// The story page: an eyebrow, the title on a finished story, the byline, the
 /// paragraph, and a slot below it for the composer or the status.
 ///
-/// The screen puts this inside its own scroll view. The column is at most 560
+/// The screen puts this inside a StoryChainPageScroll. The column is at most 560
 /// points wide and centered, so a story reads like a book page on iPad too.
 /// A tap on a line opens a popover with `lineInfo` for the tapped line.
 struct StoryChainPageView<LineInfo: View, Trailing: View>: View {
@@ -56,7 +74,6 @@ struct StoryChainPageView<LineInfo: View, Trailing: View>: View {
             trailing()
         }
         .paeoniaReadableWidth(StoryChainPageStyle.measure)
-        .contentMargins(for: .container, edges: .horizontal)
     }
 
     // MARK: Header
@@ -65,6 +82,7 @@ struct StoryChainPageView<LineInfo: View, Trailing: View>: View {
         VStack(spacing: PaeoniaSpacing.space12) {
             eyebrow
                 .paeoniaEyebrowStyle()
+                .monospacedDigit()
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .accessibilityAddTraits(.isHeader)
@@ -74,7 +92,10 @@ struct StoryChainPageView<LineInfo: View, Trailing: View>: View {
                     byline
                         .font(PaeoniaTypography.caption)
                         .foregroundStyle(.paeoniaTextSecondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                         .opacity(isBylineShown ? 1 : 0)
+                        .accessibilityHidden(!isBylineShown)
                         .offset(y: isBylineShown ? 0 : PaeoniaSpacing.space8)
                 }
             }
@@ -101,7 +122,7 @@ private enum StoryChainPagePreviewData {
 }
 
 #Preview("Writing") {
-    ScrollView {
+    StoryChainPageScroll {
         StoryChainPageView(
             content: StoryChainPagePreviewData.content,
             eyebrow: Text(verbatim: "Story 4"),
@@ -114,7 +135,7 @@ private enum StoryChainPagePreviewData {
                     Circle().fill(.paeoniaPartner).frame(width: 32, height: 32)
                 }
             },
-            trailing: { GameTypingDots() }
+            trailing: { PaeoniaTypingDots() }
         )
     }
     .paeoniaScreenBackground(.paeoniaBackgroundSecondary)

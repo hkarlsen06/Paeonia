@@ -144,13 +144,19 @@ final class MindMeldRevealTimeline {
     /// A partner counted the near miss on screen. The cards slide together, the
     /// bloom bursts, and the title and buttons change to the meld's. Does
     /// nothing unless the reveal is for a near miss.
-    func meldFromNear() {
+    func meldFromNear(reduceMotion: Bool = false) {
         guard let current = plan, current.outcome == .near else { return }
         cancelRun()
         if !isSettled {
             applySettledState(current)
         }
-        plan = Plan(outcome: .meld)
+        let meld = Plan(outcome: .meld)
+        plan = meld
+        if reduceMotion {
+            applySettledState(meld)
+            playVerdictHaptic(.meld)
+            return
+        }
         isSettled = false
         start(MindMeldRevealScript.meldFromNearSteps(schedule: schedule))
     }

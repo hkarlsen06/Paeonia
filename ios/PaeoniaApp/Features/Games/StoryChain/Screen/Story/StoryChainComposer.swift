@@ -9,7 +9,6 @@ import SwiftUI
 struct StoryChainComposer: View {
     @Bindable var viewModel: StoryChainViewModel
 
-    @State private var isFocused = false
     @ScaledMetric(relativeTo: .title3) private var fieldMinHeight: CGFloat = 56
     /// The rule under the field. It changes through `withAnimation`, because an
     /// `.animation(value:)` modifier here would also re-time the movement the
@@ -31,20 +30,19 @@ struct StoryChainComposer: View {
             field
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onChange(of: isFocused) { _, focused in
-            withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
-                ruleColor = focused ? .paeoniaAccentPrimary : .paeoniaBorder
-            }
-        }
     }
 
     // MARK: Field
 
     private var field: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             ZStack(alignment: .topLeading) {
-                StoryChainDraftField(text: $viewModel.draft, focus: $isFocused)
-                    .frame(maxWidth: .infinity, minHeight: fieldMinHeight, alignment: .topLeading)
+                StoryChainDraftField(text: $viewModel.draft, minimumHeight: fieldMinHeight) { focused in
+                    withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
+                        ruleColor = focused ? .paeoniaAccentPrimary : .paeoniaBorder
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
                 if viewModel.draft.isEmpty {
                     Text(prompt)
                         .font(StoryChainPageStyle.bodyFont)
@@ -55,25 +53,14 @@ struct StoryChainComposer: View {
                         .accessibilityHidden(true)
                 }
             }
-            .background { tapArea }
             .accessibilityLabel(Text(prompt))
             .accessibilityIdentifier("storyChain.composer")
 
             Rectangle()
                 .fill(ruleColor)
-                .opacity(0.45)
                 .frame(height: PaeoniaRadius.strokeDefault)
                 .accessibilityHidden(true)
         }
-    }
-
-    /// The empty space under the text takes a tap too. VoiceOver goes to the field itself.
-    private var tapArea: some View {
-        Color.clear
-            .contentShape(Rectangle())
-            .onTapGesture { isFocused = true }
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHidden(true)
     }
 
     private var prompt: LocalizedStringResource {
@@ -113,7 +100,7 @@ struct StoryChainDareCapsule: View {
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: isUsed ? "checkmark.circle.fill" : "circle")
-                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                .contentTransition(.identity)
                 .accessibilityHidden(true)
         }
         .font(PaeoniaTypography.caption.weight(.semibold))
@@ -121,13 +108,14 @@ struct StoryChainDareCapsule: View {
         .padding(.horizontal, PaeoniaSpacing.space12)
         .padding(.vertical, PaeoniaSpacing.space8)
         .overlay {
-            Capsule(style: .continuous)
+            RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
                 .strokeBorder(
                     isUsed ? Color.paeoniaSuccess : Color.paeoniaCelebration,
                     lineWidth: PaeoniaRadius.strokeEmphasis
                 )
         }
-        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: isUsed)
+        // Return to the empty circle immediately when a send clears the draft.
+        .animation(isUsed && !reduceMotion ? PaeoniaMotion.buttonPress : nil, value: isUsed)
         .onChange(of: isUsed) { _, used in
             if used {
                 PaeoniaHaptics.selection()

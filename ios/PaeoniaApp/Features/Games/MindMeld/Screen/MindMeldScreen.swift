@@ -9,6 +9,7 @@ struct MindMeldScreen: View {
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.threadChatContext) private var chatContext
     @State private var isConfirmingRestart = false
     @State private var showsTutorial = false
@@ -36,7 +37,7 @@ struct MindMeldScreen: View {
         .onChange(of: viewModel.phase) { old, new in
             startWordFlight(from: old, to: new)
         }
-        .task(id: wordFlight?.roundID) { await landWordFlight() }
+        .task(id: wordFlight?.roundID) { try? await landWordFlight() }
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
         .navigationTitle("")
         .navigationBarTitleDisplayMode(.inline)
@@ -58,8 +59,15 @@ struct MindMeldScreen: View {
         .preferredColorScheme(.dark)
         .task { await viewModel.start() }
         .onAppear { viewModel.prefersReducedMotion = reduceMotion }
-        .onChange(of: reduceMotion) { _, newValue in viewModel.prefersReducedMotion = newValue }
-        .onDisappear { viewModel.stop(preservingPresentation: chatContext.preservesGamePresentation(.mindMeld)) }
+        .onChange(of: reduceMotion) { _, newValue in
+            viewModel.prefersReducedMotion = newValue
+            if newValue { wordFlight = nil }
+        }
+        .onChange(of: dynamicTypeSize) { wordFlight = nil }
+        .onDisappear {
+            wordFlight = nil
+            viewModel.stop(preservingPresentation: chatContext.preservesGamePresentation(.mindMeld))
+        }
         .onChange(of: scenePhase) { _, phase in
             // Control Center, a system alert or the app switcher only make the app inactive. Keep the game live.
             guard phase != .inactive else { return }
@@ -84,9 +92,8 @@ struct MindMeldScreen: View {
     /// A later round's write phase only fades in, because the last words fly
     /// into it and must land where its chips are.
     private var phaseTransition: AnyTransition {
-        reduceMotion || (viewModel.phase == .write && viewModel.resolution.connectingPair != nil)
-            ? .opacity
-            : .asymmetric(insertion: .opacity.combined(with: .offset(y: 12)), removal: .opacity)
+        let receivesWords = viewModel.phase == .write && viewModel.resolution.connectingPair != nil
+        return .paeoniaPhase(reduceMotion: reduceMotion || receivesWords)
     }
 
     /// Changes when the screen needs a new view, so state such as the reveal
@@ -128,7 +135,8 @@ struct MindMeldScreen: View {
     /// The reveal moved on to the next round: its two words shrink from the
     /// cards into the chips that the next round shows under its title.
     private func startWordFlight(from old: MindMeldPhase, to new: MindMeldPhase) {
-        guard !reduceMotion, old == .reveal, new == .write,
+        wordFlight = nil
+        guard !reduceMotion, !dynamicTypeSize.isAccessibilitySize, old == .reveal, new == .write,
               let pair = viewModel.resolution.connectingPair,
               let roundID = viewModel.resolution.connectingRoundID,
               wordFrames[MindMeldWordSlot(roundID: roundID, isMine: true, place: .card)] != nil
@@ -138,35 +146,38 @@ struct MindMeldScreen: View {
 
     /// Waits for the chips to report where they sit, drops the words onto them,
     /// taps the phone as each one lands, and then hands over to the chips.
-    private func landWordFlight() async {
+    private func landWordFlight() async throws {
         guard let flight = wordFlight else { return }
         let chip = MindMeldWordSlot(roundID: flight.roundID, isMine: true, place: .chip)
         for _ in 0..<10 where wordFrames[chip] == nil {
-            try? await Task.sleep(for: .milliseconds(16))
+            try await Task.sleep(for: .milliseconds(16))
         }
-        guard !Task.isCancelled, wordFrames[chip] != nil else {
+        guard !Task.isCancelled, wordFlight?.roundID == flight.roundID else { return }
+        guard wordFrames[chip] != nil else {
             wordFlight = nil
             return
         }
         withAnimation(MindMeldWordFlight.fall) { wordFlight?.myWordFell = true }
-        try? await Task.sleep(for: .seconds(MindMeldWordFlight.partnerDelay))
+        try await Task.sleep(for: .seconds(MindMeldWordFlight.partnerDelay))
+        guard wordFlight?.roundID == flight.roundID else { return }
         withAnimation(MindMeldWordFlight.fall) { wordFlight?.partnerWordFell = true }
-        try? await Task.sleep(for: .seconds(MindMeldWordFlight.fallDuration - MindMeldWordFlight.partnerDelay))
-        guard !Task.isCancelled else { return }
-        await landWord(isMine: true)
-        try? await Task.sleep(for: .seconds(MindMeldWordFlight.partnerDelay - MindMeldWordFlight.squashDuration))
-        await landWord(isMine: false)
-        try? await Task.sleep(for: .seconds(MindMeldWordFlight.settleDuration))
-        guard !Task.isCancelled else { return }
+        try await Task.sleep(for: .seconds(MindMeldWordFlight.fallDuration - MindMeldWordFlight.partnerDelay))
+        try await landWord(isMine: true, roundID: flight.roundID)
+        try await Task.sleep(for: .seconds(MindMeldWordFlight.partnerDelay - MindMeldWordFlight.squashDuration))
+        try await landWord(isMine: false, roundID: flight.roundID)
+        try await Task.sleep(for: .seconds(MindMeldWordFlight.settleDuration))
+        guard wordFlight?.roundID == flight.roundID else { return }
         wordFlight = nil
     }
 
     /// A word hits the screen: it squashes, taps the phone, and springs back.
-    private func landWord(isMine: Bool) async {
+    private func landWord(isMine: Bool, roundID: UUID) async throws {
+        guard wordFlight?.roundID == roundID else { return }
         PaeoniaHaptics.streakTick(intensity: 0.7)
         GameSound.tap.play()
         withAnimation(MindMeldWordFlight.squash) { setSquash(true, isMine: isMine) }
-        try? await Task.sleep(for: .seconds(MindMeldWordFlight.squashDuration))
+        try await Task.sleep(for: .seconds(MindMeldWordFlight.squashDuration))
+        guard wordFlight?.roundID == roundID else { return }
         withAnimation(MindMeldWordFlight.settle) { setSquash(false, isMine: isMine) }
     }
 
@@ -219,8 +230,6 @@ struct MindMeldScreen: View {
 private struct MindMeldStatusView: View {
     let viewModel: MindMeldViewModel
 
-    @State private var showsSpinner = false
-
     var body: some View {
         GameFocusedLayout(fillsHeight: true) {
             VStack(spacing: PaeoniaSpacing.space16) {
@@ -228,21 +237,12 @@ private struct MindMeldStatusView: View {
                 if let failure = viewModel.startFailure {
                     failedState(failure)
                 } else {
-                    ProgressView()
-                        .tint(.paeoniaAccentPrimary)
+                    GameLoadingIndicator()
                         .controlSize(.large)
-                        .opacity(showsSpinner ? 1 : 0)
-                        .animation(PaeoniaMotion.stateChange, value: showsSpinner)
-                        .accessibilityHidden(!showsSpinner)
                 }
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity)
-        }
-        .task {
-            try? await Task.sleep(for: .seconds(0.3))
-            guard !Task.isCancelled else { return }
-            showsSpinner = true
         }
     }
 

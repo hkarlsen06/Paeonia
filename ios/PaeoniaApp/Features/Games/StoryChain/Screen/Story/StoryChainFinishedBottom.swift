@@ -9,13 +9,15 @@ struct StoryChainFinishedBottom: View {
     /// The server knows the story is finished, so it takes a reaction. A title still queued on
     /// this phone leaves the story unfinished there.
     var canReact = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
             StoryChainOrnament(isShown: reveal.ornamentShown)
             StoryChainStatsLine(lineCount: finished.lineCount, dareCount: finished.dareCount)
                 .opacity(reveal.statsShown ? 1 : 0)
-                .offset(y: reveal.statsShown ? 0 : PaeoniaSpacing.space8)
+                .offset(y: reveal.statsShown || reduceMotion ? 0 : PaeoniaSpacing.space8)
+                .accessibilityHidden(!reveal.statsShown)
             if reveal.statsShown, canReact {
                 ReactionSection(target: .storyChainStory(finished.storyID), alignment: .center)
                     .transition(.opacity)
@@ -34,6 +36,7 @@ struct StoryChainStatsLine: View {
     var body: some View {
         Text(verbatim: parts.joined(separator: " \u{00B7} "))
             .font(PaeoniaTypography.body)
+            .monospacedDigit()
             .foregroundStyle(.paeoniaTextSecondary)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)

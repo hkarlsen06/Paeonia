@@ -45,7 +45,7 @@ nonisolated struct StoryChainTitleRenderer: TextRenderer {
 
     /// Room for the blur of a letter that is still arriving.
     var displayPadding: EdgeInsets {
-        EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
+        EdgeInsets(top: 12, leading: 0, bottom: 12, trailing: 0)
     }
 
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext) {
@@ -101,8 +101,9 @@ struct StoryChainTitleText: View {
             .font(StoryChainPageStyle.titleFont)
             .foregroundStyle(.paeoniaTextPrimary)
             .multilineTextAlignment(.center)
-            .frame(maxWidth: .infinity)
             .textRenderer(StoryChainTitleRenderer(progress: progress))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
             .background {
                 if let bloomStart {
                     GamePetalBloom(start: bloomStart, seed: title, origin: Self.bloomOrigin)

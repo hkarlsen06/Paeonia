@@ -37,6 +37,7 @@ struct StoryChainChooseOpeningView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .disabled(isStarting)
         } bottom: {
             Button {
                 start()
@@ -44,7 +45,7 @@ struct StoryChainChooseOpeningView: View {
                 Text(.storyChainChooseStart)
             }
             .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isStarting))
-            .disabled(selection == nil)
+            .disabled(selection == nil || isStarting)
             .accessibilityIdentifier("storyChain.start")
         }
         .onChange(of: viewModel.openingChoices) { _, new in
@@ -55,8 +56,9 @@ struct StoryChainChooseOpeningView: View {
     private var heading: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
             Text(.storyChainChooseTitle)
-                .font(PaeoniaTypography.heroTitle)
+                .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
+                .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(.storyChainChooseSubtitle(viewModel.partnerName))
                 .font(PaeoniaTypography.body)
@@ -97,7 +99,7 @@ struct StoryChainChooseOpeningView: View {
     }
 
     private func select(_ choice: StoryChainOpeningChoice) {
-        guard !isStarting else { return }
+        guard !isStarting, selection != choice else { return }
         PaeoniaHaptics.selection()
         withAnimation(reduceMotion ? nil : PaeoniaMotion.buttonPress) {
             viewModel.selectedOpening = choice

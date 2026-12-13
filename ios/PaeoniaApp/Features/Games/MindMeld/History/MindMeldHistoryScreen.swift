@@ -13,7 +13,7 @@ struct MindMeldHistoryScreen: View {
                 records
                 content
             }
-            // The spinner, a failure, the empty state and the list crossfade.
+            // The placeholder, a failure, the empty state and the list crossfade.
             .animation(PaeoniaMotion.stateChange, value: viewModel.isLoading)
             .animation(PaeoniaMotion.stateChange, value: viewModel.loadFailure)
             .animation(PaeoniaMotion.stateChange, value: viewModel.games.isEmpty)
@@ -80,9 +80,7 @@ struct MindMeldHistoryScreen: View {
         if !viewModel.games.isEmpty {
             list
         } else if viewModel.isLoading {
-            ProgressView()
-                .tint(.paeoniaAccentPrimary)
-                .frame(maxWidth: .infinity, minHeight: 160)
+            GameHistoryPlaceholder()
         } else if let failure = viewModel.loadFailure {
             failureState(failure)
         } else {
@@ -100,13 +98,12 @@ struct MindMeldHistoryScreen: View {
                 NavigationLink(value: GamesDestination.mindMeldHistoryDetail(game.id)) {
                     MindMeldHistoryRow(game: game)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.paeoniaPressableRow)
             }
             if viewModel.loadMoreFailed {
                 loadMoreFailedRow
             } else if viewModel.hasMore {
-                ProgressView()
-                    .tint(.paeoniaAccentPrimary)
+                GameLoadingIndicator()
                     .frame(maxWidth: .infinity)
             }
         }
@@ -162,6 +159,7 @@ private struct MindMeldHistoryRow: View {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                 title
                 Text(verbatim: game.roundsAndDate)
+                    .monospacedDigit()
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
             }
@@ -195,7 +193,7 @@ private struct MindMeldHistoryRow: View {
                     .font(PaeoniaTypography.title)
                     .tracking(0.6)
                     .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         case .gotAway:
             Text(.mindMeldHistoryRowGotAway)

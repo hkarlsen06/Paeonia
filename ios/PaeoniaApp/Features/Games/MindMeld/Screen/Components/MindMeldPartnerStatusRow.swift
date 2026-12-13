@@ -50,7 +50,7 @@ struct MindMeldPartnerStatusRow: View {
         case .typing:
             HStack(spacing: PaeoniaSpacing.space8) {
                 Text(.mindMeldPartnerTyping(partner.name))
-                GameTypingDots()
+                PaeoniaTypingDots()
             }
             .font(PaeoniaTypography.caption.weight(.semibold))
             .foregroundStyle(.paeoniaTextPrimary)

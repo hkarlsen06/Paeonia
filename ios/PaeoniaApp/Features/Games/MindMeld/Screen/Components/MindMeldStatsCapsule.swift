@@ -43,6 +43,7 @@ struct MindMeldMeldsLink: View {
                     avatar(partner, tint: .paeoniaPartner)
                 }
                 Text(verbatim: "\(melds)")
+                    .paeoniaRollingNumber(Double(melds))
             }
             .font(PaeoniaTypography.caption.weight(.semibold))
             .monospacedDigit()
@@ -52,13 +53,12 @@ struct MindMeldMeldsLink: View {
             .padding(.trailing, PaeoniaSpacing.space12)
             .padding(.vertical, PaeoniaSpacing.space4)
             .background(.paeoniaSurfaceSecondary, in: Capsule(style: .continuous))
-            .contentShape(Capsule(style: .continuous))
+            .gameScoreLinkTarget()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(.mindMeldHistoryTitle))
             .accessibilityValue(Text(.mindMeldStatsMeldsA11Y(melds)))
         }
-        .buttonStyle(.plain)
-        .frame(minWidth: 44, minHeight: 44)
+        .buttonStyle(.paeoniaPressableCard)
         .accessibilityIdentifier("mindMeld.history.open")
     }
 

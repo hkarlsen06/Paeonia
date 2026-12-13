@@ -7,25 +7,29 @@ struct StoryChainHistoryRow: View {
     let item: RemoteStoryChainHistoryItem
     let isStarred: Bool
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private static let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.radius16, style: .continuous)
-    private static let titleFont = Font.system(.title3, design: .serif, weight: .semibold)
 
     var body: some View {
         HStack(alignment: .top, spacing: PaeoniaSpacing.space12) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
                 Text(verbatim: item.title)
-                    .font(Self.titleFont)
+                    .font(PaeoniaTypography.collectionTitle)
                     .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(.leading)
                 Text(verbatim: item.firstLine)
                     .font(PaeoniaTypography.caption)
                     .foregroundStyle(.paeoniaTextSecondary)
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     .multilineTextAlignment(.leading)
                 Text(verbatim: caption)
                     .font(PaeoniaTypography.caption)
+                    .monospacedDigit()
                     .foregroundStyle(.paeoniaTextTertiary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             StoredReactionBadge(target: .storyChainStory(item.id))
@@ -33,7 +37,7 @@ struct StoryChainHistoryRow: View {
                 Image(systemName: "star.fill")
                     .foregroundStyle(.paeoniaCelebration)
                     .accessibilityLabel(Text(.favoritesStarred))
-                    .transition(.paeoniaPop)
+                    .transition(reduceMotion ? .opacity : .paeoniaPop)
             }
         }
         .padding(PaeoniaSpacing.cardContentPadding)
