@@ -26,6 +26,21 @@ enum PaeoniaMotion {
     }
 
     static let buttonPress = easeOut(duration: motionFast)
+    /// The finger compresses a control quickly. The release can reverse mid-spring.
+    static let pressDown = easeOut(duration: 0.12)
+    static let pressRelease = Animation.spring(duration: motionDefault, bounce: 0.1)
+    static let banner = Animation.spring(duration: 0.32, bounce: 0.08)
+    /// A panel that tracks a drag, such as a conversation or a story reply.
+    static let panelSlide = Animation.spring(duration: motionDefault, bounce: 0)
+    static let illustrationEntrance = Animation.spring(duration: motionSlow, bounce: 0.12)
+    static let entranceRise: CGFloat = 14
+
+    static func entrance(order: Int, reduceMotion: Bool) -> Animation {
+        guard !reduceMotion else { return buttonPress }
+        return Animation.spring(duration: motionSlow, bounce: 0.08)
+            .delay(min(Double(order) * 0.05, motionFast))
+    }
+
     static let stateChange = easeOut(duration: motionDefault)
     /// Follows the keyboard's own slide, for layout that changes as it opens or closes.
     /// Its notification says 0.38 s, but measured frame by frame on iOS 27 it moves
@@ -36,18 +51,23 @@ enum PaeoniaMotion {
     /// no-answer screen.
     static let composerBar = Animation.spring(response: 0.26, dampingFraction: 0.86)
     /// Something squashed under a finger springing back past its shape when the finger lifts.
-    static let squishRelease = Animation.spring(duration: 0.4, bounce: 0.5)
+    static let squishRelease = Animation.spring(duration: 0.3, bounce: 0.26)
     /// Something a finger dragged going back to rest, or on to where the drag sent it. A
     /// spring keeps the finger's speed when a new drag catches it halfway.
     static let dragRelease = Animation.spring(duration: motionDefault, bounce: 0.15)
+    /// The preview and its inset can travel the entire length of the screen after a throw.
+    static let callTileRelease = Animation.spring(duration: 0.35, bounce: 0.15)
     /// Home's cards and map camera share this timing when the page changes height.
     static let homeLayoutChange = standardCurve(duration: homeLayoutDuration)
     static let cardReveal = Animation.spring(duration: motionDefault, bounce: 0.18)
+    /// Once the flap passes vertical, the paper can slide in front of it.
+    static let envelopeFlap = Animation.spring(duration: motionMorph, bounce: 0.12)
+    static let flapClearance: TimeInterval = 0.22
     /// A screen, step or game phase giving way to the next. Longer than `stateChange`
     /// because the whole screen changes.
     static let meaningfulMoment = easeOut(duration: motionSlow)
     /// Text and numbers coming into focus once their data loads (`paeoniaLoadingReveal`).
-    static let loadingReveal = Animation.spring(duration: 0.5, bounce: 0)
+    static let loadingReveal = Animation.spring(duration: 0.28, bounce: 0)
     /// A count that changes in front of the person rolling its digits to the new value, such
     /// as a day count at midnight or a distance as the partner moves. Pair it with
     /// `.contentTransition(.numericText(value:))`.
@@ -97,4 +117,38 @@ extension AnyTransition {
     /// A small mark, such as a checkmark or a badge, popping in. It grows from 90% while it
     /// fades, because a mark that grows from nothing looks like it came from nowhere.
     static let paeoniaPop = AnyTransition.scale(scale: 0.9).combined(with: .opacity)
+
+    /// Only the arriving phase rises. The outgoing one keeps its place as it fades.
+    static let paeoniaRise = AnyTransition.opacity.combined(with: .offset(y: PaeoniaSpacing.space12))
+
+    static func paeoniaPhase(reduceMotion: Bool) -> AnyTransition {
+        reduceMotion ? .opacity : .asymmetric(insertion: .paeoniaRise, removal: .opacity)
+    }
+}
+
+extension View {
+    /// A quiet pulse for a redacted line or recording light. Apply to the indicator only.
+    func paeoniaPulse(minimumOpacity: Double, duration: TimeInterval) -> some View {
+        modifier(PaeoniaPulse(minimumOpacity: minimumOpacity, duration: duration))
+    }
+}
+
+private struct PaeoniaPulse: ViewModifier {
+    let minimumOpacity: Double
+    let duration: TimeInterval
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+
+    func body(content: Content) -> some View {
+        if reduceMotion || scenePhase != .active {
+            content
+        } else {
+            content.phaseAnimator([false, true]) { indicator, dimmed in
+                indicator.opacity(dimmed ? minimumOpacity : 1)
+            } animation: { _ in
+                PaeoniaMotion.standardCurve(duration: duration)
+            }
+        }
+    }
 }

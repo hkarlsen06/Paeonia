@@ -143,6 +143,7 @@ final class PaeoniaBannerCenter {
     private let infoDuration: Duration
     private let isVoiceOverRunning: @MainActor () -> Bool
     @ObservationIgnored private var dismissTask: Task<Void, Never>?
+    @ObservationIgnored private var pausedBannerID: UUID?
     /// The newest news that came while an error was on screen.
     @ObservationIgnored private var waitingNews: PaeoniaBannerContent?
 
@@ -182,13 +183,14 @@ final class PaeoniaBannerCenter {
             return
         }
 
+        pausedBannerID = nil
         self.content = content
 
         switch content.style {
         case .error:
             PaeoniaHaptics.validationError()
         case .info:
-            PaeoniaHaptics.drawingSent()
+            PaeoniaHaptics.bannerReceived()
         }
 
         announce(content)
@@ -212,6 +214,7 @@ final class PaeoniaBannerCenter {
     func dismiss() {
         dismissTask?.cancel()
         dismissTask = nil
+        pausedBannerID = nil
         content = nil
         if let waitingNews {
             self.waitingNews = nil
@@ -253,6 +256,7 @@ final class PaeoniaBannerCenter {
     /// so it never disappears out from under a drag.
     func setDismissTimerPaused(_ paused: Bool, for id: UUID) {
         guard let current = content, current.id == id else { return }
+        pausedBannerID = paused ? id : nil
         if paused {
             dismissTask?.cancel()
             dismissTask = nil
@@ -264,7 +268,8 @@ final class PaeoniaBannerCenter {
     private func scheduleDismiss(of banner: PaeoniaBannerContent) {
         dismissTask?.cancel()
         dismissTask = nil
-        guard banner.style != .error, !banner.isTappable, !isVoiceOverRunning() else { return }
+        guard pausedBannerID != banner.id, banner.style != .error, !banner.isTappable,
+              !isVoiceOverRunning() else { return }
 
         let duration: Duration
         switch banner.timing {

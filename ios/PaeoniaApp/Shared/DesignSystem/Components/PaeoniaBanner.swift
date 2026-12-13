@@ -6,25 +6,35 @@ struct PaeoniaBanner: View {
     let content: PaeoniaBannerContent
     let onDismiss: () -> Void
     var onTap: (() -> Void)?
+    var scrolls = false
+    var onScroll: (Bool) -> Void = { _ in }
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        HStack(spacing: PaeoniaSpacing.space4) {
-            mainContent
+        HStack(alignment: scrolls || dynamicTypeSize.isAccessibilitySize ? .top : .center, spacing: 0) {
+            if scrolls {
+                ScrollView { mainContent }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .onScrollPhaseChange { _, phase in onScroll(phase != .idle) }
+            } else {
+                mainContent
+            }
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, height: 44)
+                    .font(.system(size: dynamicTypeSize.isAccessibilitySize ? 15 : 12, weight: .bold))
+                    .foregroundStyle(.paeoniaTextPrimary)
+                    .frame(width: dismissSize, height: dismissSize)
+                    .background(Color.paeoniaTextPrimary.paeoniaShade(.subtle), in: Circle())
+                    .frame(width: PaeoniaSpacing.compactButtonHeight, height: PaeoniaSpacing.compactButtonHeight)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableIcon)
             .accessibilityLabel(Text(.appBannerDismissButton))
             .accessibilityIdentifier("app.banner.dismiss")
         }
-        .foregroundStyle(.primary)
-        .padding(.leading, PaeoniaSpacing.space12)
+        .foregroundStyle(.paeoniaTextPrimary)
+        .padding(.leading, PaeoniaSpacing.space16)
         .padding(.trailing, PaeoniaSpacing.space4)
         .padding(.vertical, PaeoniaSpacing.space8)
         .frame(minHeight: 60)
@@ -34,35 +44,46 @@ struct PaeoniaBanner: View {
         .accessibilityAction(.escape, onDismiss)
     }
 
+    private var dismissSize: CGFloat {
+        dynamicTypeSize.isAccessibilitySize ? PaeoniaSpacing.space40 : 28
+    }
+
     @ViewBuilder
     private var mainContent: some View {
         if let onTap {
             Button(action: onTap) {
                 mainContentLabel
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .accessibilityIdentifier("app.banner.open")
         } else {
             mainContentLabel
         }
     }
 
+    private var messageLines: Int? {
+        guard content.style == .info, content.isTappable else { return nil }
+        return dynamicTypeSize.isAccessibilitySize ? 2 : 3
+    }
+
     private var mainContentLabel: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
-            leadingIcon
-                .frame(width: 36, height: 36)
+            if !dynamicTypeSize.isAccessibilitySize {
+                leadingIcon
+                    .frame(width: 32, height: 32)
+            }
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                 if let title = content.titleText {
                     Text(verbatim: title)
                         .font(.subheadline.weight(.semibold))
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                        .lineLimit(content.isTappable ? 2 : nil)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(verbatim: content.message)
                     .font(.subheadline)
                     // A partner's long message shows as a preview. The whole
                     // message is in the chat the banner opens. Errors are ours and short.
-                    .lineLimit(content.style == .info ? 3 : nil)
+                    .lineLimit(messageLines)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -84,14 +105,15 @@ struct PaeoniaBanner: View {
                 .accessibilityHidden(true)
         } else {
             Image(systemName: content.systemImage ?? iconName)
-                .font(.system(size: 20, weight: .medium))
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(content.style == .error ? Color.paeoniaError : .paeoniaTextPrimary)
                 .accessibilityHidden(true)
         }
     }
 
     private var iconName: String {
         switch content.style {
-        case .error: "exclamationmark.circle"
+        case .error: "exclamationmark.circle.fill"
         case .info: "bell.badge"
         }
     }
@@ -117,24 +139,26 @@ private struct PaeoniaBannerModifier: ViewModifier {
                     if let banner {
                         PaeoniaBannerPresentation(content: banner, center: center, onTap: onTap)
                             .id(banner.id)
-                            .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-                            .frame(maxWidth: 560)
+                            .transition(bannerTransition)
+                            .frame(maxWidth: 560, maxHeight: max(120, proxy.size.height * 0.35), alignment: .bottom)
                             .contentMargins(for: .container, edges: .horizontal)
                             .padding(.bottom, PaeoniaSpacing.space8
                                 + max(0, contentBottom - (bottomEdge ?? contentBottom)))
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     }
                 }
+                .animation(bannerAnimation, value: banner?.id)
             }
-            .animation(bannerAnimation, value: banner?.id)
             .onAppear { center.registerHost(hostID, isRoot: isRoot) }
             .onDisappear { center.unregisterHost(hostID) }
     }
 
+    private var bannerTransition: AnyTransition {
+        reduceMotion ? .opacity : .offset(y: PaeoniaSpacing.space20).combined(with: .opacity)
+    }
+
     private var bannerAnimation: Animation {
-        reduceMotion
-            ? PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionFast)
-            : .spring(response: 0.34, dampingFraction: 0.88)
+        reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.banner
     }
 }
 
@@ -153,10 +177,19 @@ private struct PaeoniaBannerPresentation: View {
     @GestureState private var isDragging = false
 
     var body: some View {
-        PaeoniaBanner(content: content, onDismiss: { center.dismiss(id: content.id) }, onTap: open)
+        ViewThatFits(in: .vertical) {
+            PaeoniaBanner(content: content, onDismiss: dismiss, onTap: open)
+                .fixedSize(horizontal: false, vertical: true)
+                .gesture(swipe)
+            // When the message needs to scroll, keep the close button in reach
+            // and let the scroll view own vertical drags.
+            PaeoniaBanner(content: content, onDismiss: dismiss, onTap: open, scrolls: true) { paused in
+                center.setDismissTimerPaused(paused, for: content.id)
+            }
+        }
         .modifier(PaeoniaBannerSurface())
         .offset(y: dragOffset)
-        .gesture(swipe)
+        .onDisappear { center.setDismissTimerPaused(false, for: content.id) }
         .onChange(of: isDragging) { _, dragging in
             center.setDismissTimerPaused(dragging, for: content.id)
             if !dragging, !isDismissing, dragOffset != 0 {
@@ -165,11 +198,16 @@ private struct PaeoniaBannerPresentation: View {
         }
     }
 
+    private func dismiss() {
+        isDismissing = true
+        center.dismiss(id: content.id)
+    }
+
     private var open: (() -> Void)? {
         guard content.isTappable else { return nil }
         return {
-            isDismissing = true
-            center.dismiss(id: content.id)
+            guard center.content?.id == content.id, !isDismissing else { return }
+            dismiss()
             (content.action ?? onTap)()
         }
     }
@@ -179,13 +217,13 @@ private struct PaeoniaBannerPresentation: View {
             .updating($isDragging) { _, state, _ in state = true }
             .onChanged { value in
                 let moved = value.translation.height
-                // Up only a little, as a pull, and only when there is something to open.
-                dragOffset = moved >= 0 ? moved : open == nil ? 0 : moved / 3
+                // A pull toward the content meets increasing resistance.
+                let pull = PaeoniaSpacing.space24
+                dragOffset = moved >= 0 ? moved : open == nil ? 0 : moved * pull / (pull * 2 - moved)
             }
             .onEnded { value in
                 if value.translation.height > 28 || value.predictedEndTranslation.height > 80 {
-                    isDismissing = true
-                    center.dismiss(id: content.id)
+                    dismiss()
                 } else if let open, value.translation.height < -28 || value.predictedEndTranslation.height < -80 {
                     open()
                 } else {

@@ -38,9 +38,9 @@ nonisolated enum PaeoniaIllustratedCardLayout {
         var objectBase: CGFloat { textTop - (Self.full.textTop - Self.fullObjectBase) * objectScale }
 
         static let fullObjectBase: CGFloat = 640
-        /// The whole scene, as on the Us tab, the daily question card and the hub's tiles.
+        /// The whole scene, as on the Us tab and the hub's tiles.
         static let full = Scene(top: 0, textTop: 720, objectScale: 1, badgeAlignment: .top)
-        /// The Games hub's full cards: the bare wall of the badge zone is cut away, the
+        /// Full cards in Games and Chats. The bare wall above the scene is cut away, the
         /// objects shrink to 70 percent, and the badge moves to the top left corner, so the
         /// next card's name shows on the same screen.
         static let hubBanner = Scene(top: 110, textTop: 520, objectScale: 0.7, badgeAlignment: .topLeading)
@@ -91,15 +91,20 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
         }
     }
 
+    private func activate() {
+        PaeoniaHaptics.cardOpened()
+        open()
+    }
+
     private var card: some View {
         VStack(alignment: .leading, spacing: 0) {
             // The picture opens the destination too. VoiceOver uses the primary button.
-            Button(action: open) {
+            Button(action: activate) {
                 Color.clear
                     .aspectRatio(1 / scene.share, contentMode: .fit)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PaeoniaArtworkPressStyle())
             .disabled(isLoading)
             .accessibilityHidden(true)
 
@@ -119,7 +124,7 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
 
     /// The grid's small card fits its picture and visible text.
     private var tile: some View {
-        Button(action: open) {
+        Button(action: activate) {
             VStack(spacing: 0) {
                 Color.clear
                     .aspectRatio(1 / PaeoniaIllustratedCardLayout.sceneShare, contentMode: .fit)
@@ -127,15 +132,14 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
                     Text(title)
                         .font(PaeoniaTypography.sectionTitle)
                         .foregroundStyle(.paeoniaTextPrimary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-                        .minimumScaleFactor(dynamicTypeSize.isAccessibilitySize ? 1 : 0.75)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                         .fixedSize(horizontal: false, vertical: true)
                         .contentTransition(.opacity)
                     tileStatus
                 }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
-                .paeoniaLoadingReveal(isLoading)
+                .paeoniaLoadingReveal(isLoading, showsTextPlaceholder: true)
                 .padding([.horizontal, .bottom], PaeoniaSpacing.space12)
                 .padding(.top, PaeoniaSpacing.space4)
                 .background(alignment: .top) { textScrim }
@@ -155,7 +159,8 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
             if dynamicTypeSize.isAccessibilitySize {
                 status.fixedSize(horizontal: false, vertical: true)
             } else {
-                status.lineLimit(3)
+                // A one-line status aligns with a two-line neighbor in the game grid.
+                status.lineLimit(2...3)
             }
         }
         .font(needsAttention ? PaeoniaTypography.caption.weight(.semibold) : PaeoniaTypography.caption)
@@ -174,13 +179,10 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
     private var titleAndStatus: some View {
         VStack(spacing: PaeoniaSpacing.space4) {
             header()
-            Button {
-                PaeoniaHaptics.cardOpened()
-                open()
-            } label: {
+            Button(action: activate) {
                 VStack(spacing: PaeoniaSpacing.space4) {
                     Text(title)
-                        .font(PaeoniaTypography.heroTitle)
+                        .font(PaeoniaTypography.collectionHeroTitle)
                         .foregroundStyle(.paeoniaTextPrimary)
                         .multilineTextAlignment(.center)
                         .contentTransition(.opacity)
@@ -192,11 +194,11 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.paeoniaPressableRow)
             .disabled(isLoading)
         }
         .frame(maxWidth: .infinity)
-        .paeoniaLoadingReveal(isLoading)
+        .paeoniaLoadingReveal(isLoading, showsTextPlaceholder: true)
         .overlay {
             if let loadingLabel {
                 Color.clear
@@ -217,16 +219,14 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
             }
             titleAndStatus
 
-            Button {
-                PaeoniaHaptics.cardOpened()
-                open()
-            } label: {
+            Button(action: activate) {
                 // Hidden like the name and status, since the loading title is a guess.
                 Text(actionTitle)
-                    .paeoniaLoadingReveal(isLoading, delay: 0.16)
+                    .paeoniaLoadingReveal(isLoading, delay: 0.08, showsTextPlaceholder: true)
             }
             .buttonStyle(PaeoniaProminenceButtonStyle(isProminent: isActionProminent))
             .disabled(isLoading)
+            .accessibilityHidden(isLoading)
             .accessibilityIdentifier(actionIdentifier)
 
             extras()
@@ -266,6 +266,21 @@ struct PaeoniaIllustratedCard<Artwork: View, Badge: View, Header: View, Extras: 
             .multilineTextAlignment(.center)
             .contentTransition(.opacity)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// The scene behind the transparent button extends under the words. Shade the
+/// picture on contact without scaling it separately from the rest of the scene.
+private struct PaeoniaArtworkPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background {
+                LinearGradient(
+                    colors: [.paeoniaShadow.paeoniaShade(.soft), .clear], startPoint: .top, endPoint: .bottom
+                )
+                    .opacity(configuration.isPressed ? 1 : 0)
+                    .animation(PaeoniaMotion.pressDown, value: configuration.isPressed)
+            }
     }
 }
 

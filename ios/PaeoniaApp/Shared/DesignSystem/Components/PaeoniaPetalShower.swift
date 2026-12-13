@@ -6,18 +6,20 @@ import SwiftUI
 /// draws it over the whole window.
 struct PaeoniaPetalShower: View {
     let start: Date
-    let seed: String
-    var hearts = false
+    private let seedOffset: Double
+    let hearts: Bool
+
+    init(start: Date, seed: String, hearts: Bool) {
+        self.start = start
+        self.hearts = hearts
+        seedOffset = Double(seed.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 9_973 })
+    }
 
     static let duration: TimeInterval = 3.6
     private static let petalCount = 150
     private static let drag = 2.6
     private static let fadeIn = 0.05
     private static let fadeOut = 0.8
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// True once the shower is over, so the timeline stops asking for frames.
-    @State private var isFinished = false
 
     private struct Petal {
         let position: CGPoint
@@ -28,23 +30,12 @@ struct PaeoniaPetalShower: View {
     }
 
     var body: some View {
-        if !reduceMotion {
-            TimelineView(.animation(paused: isFinished)) { timeline in
-                let elapsed = timeline.date.timeIntervalSince(start)
-                Canvas(opaque: false, rendersAsynchronously: false) { context, size in
-                    guard !isFinished, elapsed >= 0, elapsed < Self.duration else { return }
-                    draw(in: &context, size: size, elapsed: elapsed)
-                }
+        TimelineView(.animation) { timeline in
+            let elapsed = timeline.date.timeIntervalSince(start)
+            Canvas { context, size in
+                guard elapsed >= 0, elapsed < Self.duration else { return }
+                draw(in: &context, size: size, elapsed: elapsed)
             }
-            .task(id: start) {
-                isFinished = false
-                let remaining = start.addingTimeInterval(Self.duration).timeIntervalSinceNow
-                try? await Task.sleep(for: .seconds(max(0, remaining)))
-                guard !Task.isCancelled else { return }
-                isFinished = true
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
         }
     }
 
@@ -111,11 +102,6 @@ struct PaeoniaPetalShower: View {
         case 1: PaeoniaPalette.pink
         default: .paeoniaMemory
         }
-    }
-
-    /// A number from the seed string, so each moment has its own shower.
-    private var seedOffset: Double {
-        Double(seed.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) % 9_973 })
     }
 
     private func rand(_ seed: Double, _ salt: Double) -> Double {

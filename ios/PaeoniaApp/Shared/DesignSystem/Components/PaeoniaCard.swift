@@ -36,17 +36,20 @@ struct PaeoniaCard<Content: View>: View {
             .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
 
-        switch surface {
-        case .tile:
-            padded.paeoniaTileSurface()
-        case .attention:
-            padded.paeoniaTileSurface(.attention)
-        case .partnerWaiting:
-            padded.paeoniaTileSurface(.partnerWaiting)
-        case .raised:
+        if surface == .raised {
             padded
                 .clipShape(shape)
                 .paeoniaCardSurface(in: shape, fill: Color.paeoniaSurfacePrimary)
+        } else {
+            padded.paeoniaTileSurface(tone)
+        }
+    }
+
+    private var tone: PaeoniaTileTone {
+        switch surface {
+        case .attention: .attention
+        case .partnerWaiting: .partnerWaiting
+        case .tile, .raised: .plain
         }
     }
 }

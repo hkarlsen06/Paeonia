@@ -23,7 +23,7 @@ A card or row that a tab badge counts wears a waiting edge for as long as it cou
 
 ## Layout
 
-- Put primary actions near the bottom when that helps thumb reach. Pin a bottom bar with `paeoniaBottomBar`, not a bare `safeAreaInset`, so the keyboard covers the bar instead of pushing it up into the keyboard's Done button. Only inputs that belong above the keyboard, like a chat composer, ride up with it.
+- Put primary actions near the bottom when that helps thumb reach. Use `paeoniaBottomBar` so the keyboard covers the action bar. Use `keyboardDoneBar` with the field’s focus state to reserve room for dismissal above the keyboard. Only inputs that belong above the keyboard, like a chat composer, ride up with it.
 - A screen that can show a keyboard sets its background with `paeoniaScreenBackground()`. A plain `.background` stops at the keyboard's top edge, and black shows beside the keyboard's rounded corners.
 - Chats, Games and Memories use inline navigation titles. You has no toolbar title. Us keeps its custom map header.
 - The paywall lets its purchase controls scroll at accessibility text sizes, or when they would take more than half the height.
@@ -52,7 +52,7 @@ A list that grows with use, such as conversations or memories, builds its rows u
 
 ## Motion and haptics
 
-Motion is calm, fast, interruptible and respects Reduce Motion. Most interactions stay under 0.3 seconds. A press, an entrance, an exit and a change of state use the ease-out tokens in `PaeoniaMotion` (`buttonPress`, `stateChange`). Travel across the screen, a morph and a breathing loop use `standardCurve`. Something a finger lets go of settles with `dragRelease`, and a flick counts as much as a long drag. A small mark appears with `.paeoniaPop`, never from nothing. Decorative motion that covers the screen ends on the first touch. Under Reduce Motion there is no parallax, large transition or looping decoration.
+Motion is calm, fast, interruptible and respects Reduce Motion. Most interactions stay under 0.3 seconds. Use the shared button styles for a quick press and a spring release. Under Reduce Motion a press changes opacity in place. Screen entrances use `PaeoniaMotion.entrance`, state changes use `stateChange`, and travel across the screen and breathing loops use `standardCurve`. A drag settles with `dragRelease`, and a flick counts as much as a long drag. A small mark appears with `.paeoniaPop`. Decorative motion that covers the screen ends on the first touch. Under Reduce Motion there is no parallax, large transition or looping decoration.
 
 An entrance that runs when a view appears animates its own modifiers with `.animation(_:body:)`. Do not use `.animation(_:value:)` there. It also animates the screen's first real layout, so each part glides in from where the empty first pass put it. `screenEntrance(order:)` and `launchEntrance(order:)` already do this for a screen's cascade.
 

@@ -57,12 +57,17 @@ struct PaeoniaScreenWaveHost: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
 
-    private var wavesAllowed: Bool { !reduceMotion && !voiceOverEnabled }
+    @Environment(\.scenePhase) private var scenePhase
+
+    private var wavesAllowed: Bool { !reduceMotion && !voiceOverEnabled && scenePhase == .active }
 
     func body(content: Content) -> some View {
         content
             .environment(\.screenWave, ScreenWaveAction(isAvailable: wavesAllowed, play: play))
             .allowsHitTesting(run == nil)
+            .onChange(of: wavesAllowed) { _, allowed in
+                if !allowed, let run { finish(run.id, animated: false) }
+            }
             .overlay {
                 Color.clear
                     // Measured inside the safe area it ignores, so it is the window's frame.

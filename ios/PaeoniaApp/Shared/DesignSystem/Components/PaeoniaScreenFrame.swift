@@ -37,23 +37,22 @@ struct PaeoniaScreenFrame<Content: View>: View {
 struct PaeoniaScreenScroll<Content: View>: View {
     @ViewBuilder let content: Content
 
-    /// The scroll view's height above the bottom bar.
-    @State private var visibleHeight: CGFloat = 0
-
     var body: some View {
         ScrollView {
             content
                 .padding(.vertical, PaeoniaSpacing.space24)
-                .paeoniaOpticallyCentered(in: visibleHeight)
+                .frame(maxWidth: .infinity)
         }
+        // Let the first layout place short content. A height read after that layout
+        // briefly put the whole step at the top of the screen.
+        .defaultScrollAnchor(.paeoniaOpticalCenter, for: .alignment)
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            geometry.containerSize.height
-        } action: { _, height in
-            visibleHeight = height
-        }
     }
+}
+
+extension UnitPoint {
+    static let paeoniaOpticalCenter = UnitPoint(x: 0.5, y: 0.4)
 }
 
 extension View {
@@ -72,7 +71,7 @@ extension View {
 private extension VerticalAlignment {
     enum PaeoniaOpticalCenter: AlignmentID {
         static func defaultValue(in dimensions: ViewDimensions) -> CGFloat {
-            dimensions.height * 0.4
+            dimensions.height * UnitPoint.paeoniaOpticalCenter.y
         }
     }
 

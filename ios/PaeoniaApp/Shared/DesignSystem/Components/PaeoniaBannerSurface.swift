@@ -10,9 +10,14 @@ struct PaeoniaBannerSurface: ViewModifier {
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: PaeoniaRadius.standard, style: .continuous)
         if reduceTransparency || contrast == .increased {
-            content.background(Color(uiColor: .secondarySystemBackground), in: shape)
+            content
+                .background(.paeoniaSurfacePrimary, in: shape)
+                .overlay {
+                    shape.strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
+                        .allowsHitTesting(false)
+                }
         } else {
-            content.glassEffect(.regular, in: shape)
+            content.glassEffect(.regular.tint(Color.paeoniaBackgroundSecondary.paeoniaShade(.medium)), in: shape)
         }
     }
 }

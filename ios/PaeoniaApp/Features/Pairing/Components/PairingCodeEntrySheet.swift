@@ -85,6 +85,7 @@ struct PairingCodeEntrySheet: View {
 
                         submitButton
                     }
+                    .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
                     .contentMargins(for: .container, edges: .horizontal)
                     .padding(.top, PaeoniaSpacing.space32)
                     .padding(.bottom, PaeoniaSpacing.space16)
@@ -99,10 +100,21 @@ struct PairingCodeEntrySheet: View {
         // banner to show errors above itself.
         .paeoniaBanner(bannerCenter)
         .preferredColorScheme(.dark)
-        .presentationDetents([.medium, .large])
+        // The keyboard opens with the sheet. Start at the height it will need.
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(state == .accepted)
         .onAppear { fieldFocused = true }
+        .task(id: state) {
+            guard state == .accepted else { return }
+            async let feedback: Void = PaeoniaHaptics.pairingCodeAccepted(
+                cells: PairingInviteCode.length, every: PairingCodeCell.waveStep, reduceMotion: reduceMotion
+            )
+            try? await Task.sleep(for: Self.acceptedHold)
+            guard !Task.isCancelled else { return }
+            await feedback
+            dismiss()
+        }
         .onDisappear {
             if state == .accepted, let submittedCode {
                 submission.accept(submittedCode)
@@ -114,12 +126,8 @@ struct PairingCodeEntrySheet: View {
         PairingCodeCellLayout { index in
             PairingCodeCell(code: code, index: index, isFocused: fieldFocused, state: state)
         }
-        .keyframeAnimator(
-            initialValue: 0.0,
-            // Reduce Motion never starts the keyframes. The red edges still say no.
-            trigger: reduceMotion ? 0 : refusals
-        ) { cells, offset in
-            cells.offset(x: offset)
+        .keyframeAnimator(initialValue: 0.0, trigger: refusals) { [reduceMotion] cells, offset in
+            cells.offset(x: reduceMotion ? 0 : offset)
         } keyframes: { _ in
             // The same damped "no" as the photo nudge on profile setup.
             KeyframeTrack {
@@ -162,9 +170,8 @@ struct PairingCodeEntrySheet: View {
         PasteButton(payloadType: String.self) { strings in
             code = PairingInviteCode.entryText(strings.joined(separator: " "))
         }
-        .labelStyle(.titleAndIcon)
-        .buttonBorderShape(.capsule)
-        .tint(.paeoniaAccentPrimary)
+        .paeoniaPasteStyle()
+        .disabled(state.locksCode)
         .accessibilityIdentifier("pairing.codeEntry.paste")
     }
 
@@ -172,8 +179,8 @@ struct PairingCodeEntrySheet: View {
         Button(action: submit) {
             Text(submitTitle)
         }
-        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: state == .checking))
-        .disabled(!isComplete)
+        .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: state == .checking, isComplete: state == .accepted))
+        .disabled(!isComplete || state.locksCode)
         .accessibilityIdentifier("pairing.codeEntry.submit")
     }
 
@@ -186,10 +193,9 @@ struct PairingCodeEntrySheet: View {
         }
 
         let cleaned = PairingInviteCode.entryText(newValue)
-        if cleaned != newValue {
-            code = cleaned
-            return
-        }
+        // A paste or an autocorrected last letter can complete the code in this
+        // update. The normalized write is ignored below on the following update.
+        if cleaned != newValue { code = cleaned }
         // A seventh character is trimmed back to the same six. That is no edit, so it
         // must not send a code that was just turned down again.
         let previous = PairingInviteCode.entryText(oldValue)
@@ -200,10 +206,10 @@ struct PairingCodeEntrySheet: View {
         if state == .refused {
             state = .editing
         }
-        if cleaned.count > previous.count {
+        if cleaned.count < PairingInviteCode.length, cleaned.count > previous.count {
             PaeoniaHaptics.codeCharacterEntered()
         }
-        if isComplete, cleaned != submittedCode {
+        if cleaned.count == PairingInviteCode.length, cleaned != submittedCode {
             submit()
         }
     }
@@ -238,16 +244,11 @@ struct PairingCodeEntrySheet: View {
     /// The submission's `accept` runs in `onDisappear`, after the sheet has closed.
     private func accept() {
         state = .accepted
-        PaeoniaHaptics.pairingCodeAccepted(cells: PairingInviteCode.length, every: PairingCodeCell.waveStep)
-        Task {
-            try? await Task.sleep(for: Self.acceptedHold)
-            dismiss()
-        }
     }
 
     private func refuse() {
         state = .refused
-        refusals += 1
+        if !reduceMotion { refusals += 1 }
         PaeoniaHaptics.validationError()
         fieldFocused = true
     }
@@ -271,6 +272,7 @@ struct PairingCodeCell: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .title2) private var height: CGFloat = 56
     @State private var pops = 0
+    @State private var waves = 0
 
     private var isFilled: Bool {
         index < code.count
@@ -288,6 +290,7 @@ struct PairingCodeCell: View {
 
         Text(isFilled ? String(characters[index]) : "")
             .font(.system(.title2, design: .rounded).weight(.semibold))
+            .monospacedDigit()
             .foregroundStyle(isLit ? Color.paeoniaTextInverse : .paeoniaTextPrimary)
             .frame(maxWidth: .infinity)
             .frame(minHeight: height)
@@ -307,16 +310,16 @@ struct PairingCodeCell: View {
                     ? PaeoniaMotion.stateChange.delay(waveDelay) : PaeoniaMotion.stateChange,
                 value: state
             )
-            .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? 0 : pops) { cell, scale in
-                cell.scaleEffect(scale)
+            .keyframeAnimator(initialValue: 1.0, trigger: pops) { [reduceMotion] cell, scale in
+                cell.scaleEffect(reduceMotion ? 1 : scale)
             } keyframes: { _ in
                 KeyframeTrack {
                     SpringKeyframe(1.12, duration: 0.08, spring: .snappy)
                     SpringKeyframe(1, duration: 0.3, spring: .bouncy)
                 }
             }
-            .keyframeAnimator(initialValue: 1.0, trigger: reduceMotion ? false : isLit) { cell, scale in
-                cell.scaleEffect(scale)
+            .keyframeAnimator(initialValue: 1.0, trigger: waves) { [reduceMotion] cell, scale in
+                cell.scaleEffect(reduceMotion ? 1 : scale)
             } keyframes: { [waveDelay] _ in
                 KeyframeTrack {
                     LinearKeyframe(1, duration: waveDelay)
@@ -325,9 +328,10 @@ struct PairingCodeCell: View {
                 }
             }
             .onChange(of: isFilled) { _, filled in
-                if filled {
-                    pops += 1
-                }
+                if filled, !reduceMotion { pops += 1 }
+            }
+            .onChange(of: isLit) { _, accepted in
+                if accepted, !reduceMotion { waves += 1 }
             }
     }
 

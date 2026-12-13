@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Where a text field sits, which decides the box around it.
 enum PaeoniaTextFieldPlacement {
-    /// On the screen, as wide as the cards, with their corners.
+    /// A standalone field. A common radius keeps title and note fields aligned.
     case screen
     /// Inside a card, so its corners follow the card's.
     case card
@@ -25,6 +25,7 @@ extension View {
         switch placement {
         case .embedded:
             frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+                .tint(accent)
                 .background {
                     Color.clear
                         .contentShape(Rectangle())
@@ -32,21 +33,34 @@ extension View {
                 }
         case .screen, .card:
             let radius = placement == .screen
-                ? PaeoniaRadius.standard
+                ? PaeoniaRadius.radius20
                 : PaeoniaRadius.standard - PaeoniaSpacing.cardContentPadding
             let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
             padding(PaeoniaSpacing.cardContentPadding)
+                .tint(accent)
                 .background {
                     shape.fill(.paeoniaBackgroundSecondary)
                         .onTapGesture(perform: focus)
                 }
                 .clipShape(shape)
                 .overlay {
-                    shape.stroke(
+                    shape.strokeBorder(
                         isFocused ? accent : .paeoniaBorder,
                         lineWidth: isFocused ? PaeoniaRadius.strokeEmphasis : PaeoniaRadius.strokeDefault
                     )
+                    .animation(PaeoniaMotion.buttonPress, value: isFocused)
+                    .allowsHitTesting(false)
                 }
+        }
+    }
+}
+
+extension TextField where Label == Text {
+    /// UIKit's default placeholder fades into the plum surface. Keep the same name
+    /// for accessibility after the person starts typing.
+    init(paeoniaPrompt prompt: LocalizedStringResource, text: Binding<String>) {
+        self.init(text: text, prompt: Text(prompt).foregroundStyle(.paeoniaTextTertiary)) {
+            Text(prompt)
         }
     }
 }
