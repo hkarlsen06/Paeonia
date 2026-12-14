@@ -2,9 +2,10 @@
 
 Pronunciation: pay-OH-nee-uh
 
-Paeonia is a private relationship app for couples who want to feel close through distance: a private place for the two of you. It is named after the botanical genus for peonies, one of the founder's favorite flowers. The site is `paeonia.no`.
+> Built for two.\
+> And we intend to keep it that way.
 
-Long-distance relationship apps often mean well but fail in practice: unreliable widgets, broken streaks, lost content, weak polish and shallow daily prompts. Paeonia promises the opposite. It helps a couple feel present in each other's day without a full conversation, keep small shared rituals across busy schedules and time zones, keep their memories, notes, photos and milestones, and find something meaningful to do together. It never loses private content or breaks the couple's state. The `paeonia-product` skill holds the product rules.
+Paeonia helps couples stay close across time zones. Partners can answer a daily question, send drawings to each other's Home Screens, play games and save memories together on iPhone and iPad. The app takes its name from the botanical genus for peonies, one of the founder's favorite flowers. The site is `paeonia.no`. The `paeonia-product` skill holds the product rules.
 
 ## Repository layout
 

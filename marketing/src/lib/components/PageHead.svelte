@@ -1,5 +1,6 @@
 <script lang="ts">
   import { defaultLocale, locales, type Locale } from '#lib/i18n/config.ts';
+  import { getMarketingDictionary } from '#lib/i18n/dictionaries/index.ts';
   import { buildLocalizedPath } from '#lib/paths.ts';
 
   interface Props {
@@ -17,9 +18,11 @@
   const site = 'https://paeonia.no';
   const urlFor = (locale: Locale) => `${site}${buildLocalizedPath(locale, page?.path)}`;
   const url = $derived(page ? urlFor(page.locale) : undefined);
-  // Pages without their own preview share the site's.
-  const shareTitle = $derived(page ? title : 'Paeonia');
-  const image = `${site}/opengraph-image.png`;
+  const locale = $derived(page?.locale ?? defaultLocale);
+  const meta = $derived(getMarketingDictionary(locale).marketing.meta);
+  const shareTitle = $derived(page?.path ? title : meta.ogTitle);
+  const shareDescription = $derived(page?.path ? description : meta.ogDescription);
+  const image = $derived(locale === 'no' ? `${site}/brand/opengraph-image-no.png` : `${site}/opengraph-image.png`);
   const ogLocales: Record<Locale, string> = { en: 'en_US', no: 'nb_NO' };
 </script>
 
@@ -36,15 +39,17 @@
     <meta property="og:locale" content={ogLocales[page.locale]} />
   {/if}
   <meta property="og:title" content={shareTitle} />
-  {#if page && description}<meta property="og:description" content={description} />{/if}
+  {#if shareDescription}<meta property="og:description" content={shareDescription} />{/if}
   <meta property="og:url" content={url ?? `${site}/`} />
   <meta property="og:site_name" content="Paeonia" />
   <meta property="og:image" content={image} />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
-  <meta property="og:image:alt" content="Paeonia" />
+  <meta property="og:image:alt" content={meta.ogImageAlt} />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content={shareTitle} />
+  {#if shareDescription}<meta name="twitter:description" content={shareDescription} />{/if}
   <meta name="twitter:image" content={image} />
+  <meta name="twitter:image:alt" content={meta.ogImageAlt} />
 </svelte:head>

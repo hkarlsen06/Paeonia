@@ -1,18 +1,23 @@
+const tagline = 'Laget for to.';
+const subtitle = 'Og sånn skal vi ha det';
+const pageTitle = `Paeonia - ${tagline}`;
+
 export const marketingNo = {
   meta: {
-    title: 'Paeonia - En privat app for dere to',
+    title: pageTitle,
     description:
-      'Paeonia er en privat app for par på iPhone og iPad. Spill 11 spill laget for to, svar på ett spørsmål hver dag, ring hverandre og ta vare på minnene på ett sted.',
-    ogTitle: 'Paeonia - En privat app for dere to',
+      'Paeonia er en app for par på iPhone og iPad. Spill 11 spill, svar på dagens spørsmål, ring hverandre og ta vare på favorittbildene deres.',
+    ogTitle: pageTitle,
     ogDescription: 'Spill for to, ett daglig spørsmål, lyd- og videosamtaler og felles minner.',
-    ogImageAlt: 'Paeonia, en privat app for dere to',
+    ogImageAlt: `Paeonia. ${tagline} ${subtitle}`,
   },
   hero: {
     brandName: 'Paeonia',
-    title: 'En privat app for dere to',
-    titleEmphasis: 'dere to',
+    title: tagline,
+    titleEmphasis: 'to.',
+    subtitle,
     description:
-      'Spill sammen, svar på dagens spørsmål, ring hverandre og ta vare på minnene i et eget rom bare for dere.',
+      'Spill sammen, svar på dagens spørsmål eller ring hverandre. Samle favorittbildene og minnene deres på ett sted.',
     primaryCta: 'Si fra når appen kommer',
     secondaryCta: 'Se spillene',
     note: 'Lanseres snart på iPhone og iPad',
@@ -191,8 +196,8 @@ export const marketingNo = {
     ],
   },
   privacy: {
-    heading: 'Bare dere to',
-    description: 'Hvert rom i Paeonia tilhører ett par. Ingen utenfor forholdet kan finne eller se det.',
+    heading: tagline,
+    description: 'Du kan være koblet til én partner om gangen. Du velger selv om du vil dele posisjonen din eller sende bruksstatistikk.',
     items: [
       {
         title: 'Ingen offentlige profiler',
@@ -203,7 +208,7 @@ export const marketingNo = {
         description: 'Én av dere deler en invitasjonskode på 6 tegn. Den brukes bare til å koble dere sammen.',
       },
       {
-        title: 'Ingen reklame eller sporing',
+        title: 'Valgfri bruksstatistikk',
         description: 'Paeonia har ingen reklame og sporer deg ikke på tvers av apper. Bruksstatistikk er av med mindre du sier ja.',
       },
       {
@@ -261,9 +266,8 @@ export const marketingNo = {
   },
   footer: {
     copyright: '© 2026 Hjalmar Karlsen',
-    logoAlt: 'Paeonia, en privat app for dere to.',
-    tagline: 'En privat app for dere to.',
-    note: 'Laget for private forhold.',
+    logoAlt: 'Paeonia',
+    tagline,
     languageNavigationLabel: 'Språk',
     footerNavigationLabel: 'Bunnavigasjon',
     accessibility: 'Tilgjengelighet',

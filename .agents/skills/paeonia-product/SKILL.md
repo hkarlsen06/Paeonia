@@ -5,9 +5,17 @@ description: Paeonia's product rules. Use when designing or changing a feature, 
 
 # Paeonia product rules
 
-Paeonia is an iOS-first private relationship app for couples who want to feel close through distance. It puts reliability, polish, privacy, local-first behavior and small daily rituals first.
+Paeonia is an iOS-first app for couples who want to stay close across time zones. It puts reliability, polish, privacy, local-first behavior and small daily rituals first.
 
-Its promise is "A private place for the two of you." It should feel private, warm, calm and premium, never like a dating app, social network, productivity tool or streak game. When a choice could go more playful or quieter, choose quieter unless the feature needs emotional emphasis. The couple's content comes first, and operational status stays quiet.
+Keep the slogan on two lines. Where space is tight, use the first line alone. The Bokmål second line has no final period.
+
+> Built for two.\
+> And we intend to keep it that way.
+
+> Laget for to.\
+> Og sånn skal vi ha det
+
+Paeonia should feel private, warm, calm and premium, never like a dating app, social network, productivity tool or streak game. When a choice could go more playful or quieter, choose quieter unless the feature needs emotional emphasis. The couple's content comes first, and operational status stays quiet.
 
 ## Subscription
 

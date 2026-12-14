@@ -2037,19 +2037,37 @@
       }
     },
     "app.tagline" : {
-      "comment" : "Main Paeonia tagline shown near the brand name.",
+      "comment" : "First line below the Paeonia wordmark. Also stands alone when space is limited.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Just the two of you"
+            "value" : "Built for two."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bare dere to"
+            "value" : "Laget for to."
+          }
+        }
+      }
+    },
+    "app.tagline.subtitle" : {
+      "comment" : "Second line of the Paeonia slogan. Bokmål ends without a period.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "And we intend to keep it that way."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Og sånn skal vi ha det"
           }
         }
       }

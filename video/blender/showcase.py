@@ -44,7 +44,7 @@ MUSIC, SR = ROOT / 'video/blender/music.mp3', 48000
 BRAND = ROOT / 'video/brand'
 RGBA = skia.ColorType.kRGBA_8888_ColorType
 SAMPLING = skia.SamplingOptions(skia.FilterMode.kLinear, skia.MipmapMode.kLinear)
-HEADLINE, MARK, WORDMARK, TAGLINE, BADGE = 92, 340, 148, 46, 100
+HEADLINE, MARK, WORDMARK, TAGLINE, SUBTITLE, BADGE = 92, 340, 148, 60, 44, 100
 
 
 def hexc(h): return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
@@ -439,11 +439,10 @@ def svg_image(path, height):
 
 # The end card ------------------------------------------------------------------------------------------------------
 
-# The phone sinks away from END. The mark rises on the downbeat of the music's last chord and the wordmark right after
-# it. The name stands alone for most of a second. The tagline then rises a word every TAGLINE_GAP frames, and the
-# badge once the tagline has been fully up for a moment. The card stays up to the last frame.
-CARD = {'mark': at(END), 'wordmark': at(END, 0, 6), 'tagline': at(END, 0, 40), 'badge': at(END, 0, 92)}
-TAGLINE_GAP = 3.5
+# The mark lands on the last chord. Each line settles before the next starts, even with the longer English subtitle.
+CARD = {'mark': at(END), 'wordmark': at(END, 0, 6), 'tagline': at(END, 0, 39),
+        'subtitle': at(END, 0, 58), 'badge': at(END, 0, 96)}
+TAGLINE_GAP = 2
 
 
 def wordmark():
@@ -463,8 +462,9 @@ def lockup():
     where the App Store puts its controls."""
     tag_w = TEXT[2] - TEXT[0]
     _, tag_h = layout(A.tagline, TAGLINE, tag_w, 1.2, 'center')
-    gaps = 90, 40, 64
-    heights = MARK / 2, A.wordmark[1].height(), tag_h, BADGE
+    _, sub_h = layout(A.subtitle, SUBTITLE, tag_w, 1.2, 'center')
+    gaps = 90, 40, 8, 64
+    heights = MARK / 2, A.wordmark[1].height(), tag_h, sub_h, BADGE
     total = sum(heights) + sum(gaps)
     y = min(H / 2 - total / 2, 0.85 * H - total)
     tops = {}
@@ -492,6 +492,8 @@ def endcard(cv, t):
         cv.drawTextBlob(blob, W / 2 - ink.centerX(), lock['wordmark'] + dy - ink.top(), paint(TEXT_COLOR, alpha))
     headline(cv, A.tagline, (TEXT[0], lock['tagline'], TEXT[2], 0), t, CARD['tagline'], None, size=TAGLINE,
              align='center', leading=1.2, color=ACCENT, gap=TAGLINE_GAP)
+    headline(cv, A.subtitle, (TEXT[0], lock['subtitle'], TEXT[2], 0), t, CARD['subtitle'], None, size=SUBTITLE,
+             align='center', leading=1.2, gap=TAGLINE_GAP)
     e, dy, alpha = rise('badge', 24)
     if e > 0.001:
         bw = A.badge.width() * BADGE / A.badge.height()
@@ -550,7 +552,7 @@ def load_captures(folder, locale):
         path = capture(folder, locale, screen)
         if not path.exists(): sys.exit(f'Missing capture {path}. Pass --captures, or make stand-ins with '
                                        f'--placeholders.')
-        array = skia.Image.open(str(path)).toarray()[..., :3]
+        array = skia.Image.open(str(path)).toarray(colorType=RGBA)[..., :3]
         if array.shape[:2] != CAPTURE[::-1]: sys.exit(f'Wrong capture size: {path}')
         pixels[screen] = on_glass(array.astype(np.float32))
     return pixels
@@ -563,6 +565,7 @@ def drawing(name, locale):
 def load_card():
     """What the end card draws in A.locale."""
     A.tagline = strings('app.tagline')
+    A.subtitle = strings('app.tagline.subtitle')
     A.mark = svg_image(ROOT / 'ios/PaeoniaApp/Resources/Assets.xcassets/PaeoniaMark.imageset/paeonia-mark.svg',
                        MARK)
     A.wordmark = wordmark()
@@ -735,7 +738,7 @@ def placeholders(folder):
                 for t, x, y in events['taps']:
                     if t <= now < t + 0.3:
                         c.drawCircle(x * CAPTURE[0], y * CAPTURE[1], 80, paint(ACCENT))
-                ff.stdin.write(surf.makeImageSnapshot().toarray().tobytes())
+                ff.stdin.write(surf.makeImageSnapshot().toarray(colorType=RGBA).tobytes())
             ff.stdin.close()
             if ff.wait(): sys.exit('ffmpeg failed')
     print(f'Wrote placeholder captures and recordings for {", ".join(CONFIG["panels"])} to {folder}')
@@ -810,7 +813,7 @@ def check(captures):
     ok = True
     for stem in ('widget-drawing-plane-en', 'widget-drawing-plane-nb'):
         strokes = Strokes(ASSETS / f'{stem}.strokes.json')
-        reference = skia.Image.open(str(ASSETS / f'{stem}-preview.png')).toarray()[..., :3].astype(int)
+        reference = skia.Image.open(str(ASSETS / f'{stem}-preview.png')).toarray(colorType=RGBA)[..., :3].astype(int)
         side = reference.shape[0]
         buf = np.zeros((side, side, 4), np.uint8)
         cv = skia.Surface(buf).getCanvas()
@@ -851,15 +854,20 @@ def check(captures):
         ok &= check_question(locale, recording(captures, locale, '02-question'), least)
     for locale in CONFIG['panels']:
         A.locale = locale
-        words = len(layout(strings('app.tagline'), TAGLINE, TEXT[2] - TEXT[0], 1.2, 'center')[0])
-        tagline_up = CARD['tagline'] + (words - 1) * TAGLINE_GAP + settled
+        load_card()
         ok &= least(f'{locale} name fully up before the tagline rises', CARD['tagline'] - CARD['wordmark'] - settled,
                     0.6)
-        ok &= least(f'{locale} tagline fully up before the badge rises', CARD['badge'] - tagline_up, 0.3)
+        for key, text, size, following, pause in [('tagline', A.tagline, TAGLINE, 'subtitle', 0),
+                                                  ('subtitle', A.subtitle, SUBTITLE, 'badge', 0.3)]:
+            words, height = layout(text, size, TEXT[2] - TEXT[0], 1.2, 'center')
+            if height > size * 1.2:
+                print(f'{locale} {key} wraps onto another line')
+                ok = False
+            up = CARD[key] + (len(words) - 1) * TAGLINE_GAP + settled
+            ok &= least(f'{locale} {key} fully up before the {following} rises', CARD[following] - up, pause)
         ok &= least(f'{locale} end card fully up before the film ends', FRAMES - CARD['badge'] - settled, 1.8)
         # Each line of the settled end card has as much ink left of the frame's middle as right of it. The rows
         # where two lines meet are left out, since the edge of one line's ink can reach a pixel into the next.
-        load_card()
         buf = np.zeros((H, W, 4), np.uint8)
         endcard(skia.Surface(buf).getCanvas(), FRAMES - 1)
         tops = [*lockup().values(), H]
@@ -981,7 +989,7 @@ def main():
             for k, (i, shot) in enumerate(zip(args.still, shots)):
                 still = skia.Image.fromarray(np.dstack([shot, np.full((h, w, 1), 255, np.uint8)]), RGBA)
                 still.save(str(stills / f'{args.locale}-{i:04d}.png'), skia.kPNG)
-                small = still.resize(sw, sh, SAMPLING).toarray()[..., :3]
+                small = still.resize(sw, sh, SAMPLING).toarray(colorType=RGBA)[..., :3]
                 sheet[k // cols * sh:(k // cols + 1) * sh, k % cols * sw:(k % cols + 1) * sw] = small
             contact = stills / f'{args.locale}-contact.png'
             skia.Image.fromarray(np.dstack([sheet, np.full(sheet.shape[:2] + (1,), 255, np.uint8)]), RGBA).save(

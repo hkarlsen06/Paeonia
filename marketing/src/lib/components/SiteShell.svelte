@@ -48,7 +48,13 @@
 
   <footer class="mt-auto border-t border-white/8 px-5 py-10 sm:px-8">
     <div class="mx-auto flex w-full max-w-6xl flex-col gap-4 text-sm sm:flex-row sm:items-center sm:justify-between">
-      <p class="text-text-muted">{footer.copyright}</p>
+      <div>
+        <p class="mb-1 flex items-center gap-2 font-semibold">
+          <img src="/brand/paeonia-mark-tight.svg" alt={footer.logoAlt} width="24" height="24" />
+          {footer.tagline}
+        </p>
+        <p class="text-text-muted">{footer.copyright}</p>
+      </div>
       <nav aria-label={footer.footerNavigationLabel} class="flex flex-wrap gap-x-6 gap-y-2">
         <a href={buildLocalizedPath(locale, 'privacy')} class="text-text-secondary transition-colors hover:text-text-primary">{footer.privacy}</a>
         <a href={buildLocalizedPath(locale, 'terms')} class="text-text-secondary transition-colors hover:text-text-primary">{footer.terms}</a>

@@ -1,18 +1,23 @@
+const tagline = 'Built for two.';
+const subtitle = 'And we intend to keep it that way.';
+const pageTitle = `Paeonia - ${tagline}`;
+
 export const marketingEn = {
   meta: {
-    title: 'Paeonia - A private app for the two of you',
+    title: pageTitle,
     description:
-      'Paeonia is a private iPhone and iPad app for couples. Play 11 games made for two, answer one question a day, call each other, and keep your memories in one place.',
-    ogTitle: 'Paeonia - A private app for the two of you',
+      'Paeonia is an iPhone and iPad app for couples. Play 11 games, answer a daily question, call each other, and save your favorite photos together.',
+    ogTitle: pageTitle,
     ogDescription: 'Games for two, one daily question, voice and video calls, and shared memories.',
-    ogImageAlt: 'Paeonia, a private app for the two of you',
+    ogImageAlt: `Paeonia. ${tagline} ${subtitle}`,
   },
   hero: {
     brandName: 'Paeonia',
-    title: 'A private app for the two of you',
-    titleEmphasis: 'the two of you',
+    title: tagline,
+    titleEmphasis: 'two.',
+    subtitle,
     description:
-      'Play games built for two, answer one question a day, hop on a call, and keep your shared memories in one private space.',
+      'Play a game, answer the same question each day, or call each other. Keep your favorite photos and memories in one place.',
     primaryCta: 'Tell me when it launches',
     secondaryCta: 'See the games',
     note: 'Launching soon on iPhone and iPad',
@@ -191,8 +196,8 @@ export const marketingEn = {
     ],
   },
   privacy: {
-    heading: 'Just the two of you',
-    description: 'Every space in Paeonia belongs to one couple. No one outside your relationship can find or view it.',
+    heading: tagline,
+    description: 'You pair with one partner at a time. You decide whether to share your location or send usage statistics.',
     items: [
       {
         title: 'No public profiles',
@@ -203,7 +208,7 @@ export const marketingEn = {
         description: 'One of you shares a 6-character invite code. It is only for pairing.',
       },
       {
-        title: 'No ads or tracking',
+        title: 'Usage statistics are optional',
         description: 'Paeonia has no ads and does not track you across apps. Usage statistics stay off unless you say yes.',
       },
       {
@@ -261,9 +266,8 @@ export const marketingEn = {
   },
   footer: {
     copyright: '© 2026 Hjalmar Karlsen',
-    logoAlt: 'Paeonia, a private app for the two of you.',
-    tagline: 'A private app for the two of you.',
-    note: 'Made for private relationships.',
+    logoAlt: 'Paeonia',
+    tagline,
     languageNavigationLabel: 'Language',
     footerNavigationLabel: 'Footer navigation',
     accessibility: 'Accessibility',

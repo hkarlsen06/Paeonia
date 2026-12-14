@@ -36,7 +36,7 @@ Uploads across sets are not atomic, so keep partial receipts after a failure and
 
 ## App previews
 
-The films are `ios/ASConnectScreenshots/<version>/app-preview/<locale>/paeonia-showcase-<locale>.mp4`, one for `en-US` and one for `no`, on the Mac that rendered them. [video/README.md](../../video/README.md) says how to render them again.
+After [rendering the films](../../video/README.md), copy each full-quality `paeonia-showcase-<locale>.mp4` from `video/blender/out/` into `ios/ASConnectScreenshots/<version>/app-preview/<locale>/` for `en-US` and `no`. Git ignores these files.
 
 `bun run app-store` does not upload previews. Use `asc` through `withAsc` in `scripts/lib/app-store-connect.mjs`: `asc video-previews upload --version-localization <id> --path <film> --device-type IPHONE_67 --time-code 00:00:05:00 --replace --confirm` per language, with `--dry-run` first. The localization ids are in the `screenshots` plan output. The poster frame at 5.0 s holds the question under its headline. The frame at 2.0 s is also clean.
 

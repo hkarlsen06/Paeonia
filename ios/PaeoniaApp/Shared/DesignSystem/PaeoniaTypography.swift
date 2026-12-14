@@ -30,9 +30,8 @@ nonisolated enum PaeoniaTypography {
         Font.system(size: size, weight: .semibold, design: .serif)
     }
 
-    static func wordmarkTagline(size: CGFloat) -> Font {
-        Font.system(size: size, weight: .semibold, design: .serif)
-    }
+    static let wordmarkTagline = Font.system(.body, design: .serif).weight(.semibold)
+    static let wordmarkSubtitle = Font.system(.subheadline, design: .serif)
 }
 
 extension View {

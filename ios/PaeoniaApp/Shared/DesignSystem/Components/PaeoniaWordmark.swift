@@ -46,115 +46,36 @@ struct PaeoniaWordmark: View {
 }
 
 struct PaeoniaBrandLockup: View {
-    private let wordmarkSize: CGFloat
-    private let taglineSize: CGFloat
-    private let spacing: CGFloat
-    private let taglineColor: Color
-    private let horizontalAlignment: HorizontalAlignment
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .body) private var scaledTaglineBaseline: CGFloat = 17
-
-    @State private var taglineSizeValue: CGSize = .zero
-    @State private var wordmarkSizeValue: CGSize = .zero
-
-    private var wordmarkScale: CGFloat {
-        guard taglineSizeValue.width > 0, wordmarkSizeValue.width > 0 else {
-            return 1
-        }
-
-        return taglineSizeValue.width / wordmarkSizeValue.width
-    }
-
-    private var scaledWordmarkHeight: CGFloat? {
-        guard wordmarkSizeValue.height > 0 else {
-            return nil
-        }
-
-        return wordmarkSizeValue.height * wordmarkScale
-    }
-
-    private var taglineWidth: CGFloat? {
-        taglineSizeValue.width > 0 ? taglineSizeValue.width : nil
-    }
-
-    init(
-        wordmarkSize: CGFloat = 36,
-        taglineSize: CGFloat = 17,
-        spacing: CGFloat = PaeoniaSpacing.space12,
-        taglineColor: Color = .paeoniaTextSecondary,
-        horizontalAlignment: HorizontalAlignment = .center
-    ) {
-        self.wordmarkSize = wordmarkSize
-        self.taglineSize = taglineSize
-        self.spacing = spacing
-        self.taglineColor = taglineColor
-        self.horizontalAlignment = horizontalAlignment
-    }
-
     var body: some View {
-        VStack(alignment: horizontalAlignment, spacing: spacing) {
-            if dynamicTypeSize.isAccessibilitySize {
-                PaeoniaWordmark(size: wordmarkSize)
-                tagline.fixedSize(horizontal: false, vertical: true)
-            } else {
-                PaeoniaWordmark(size: wordmarkSize)
-                    .fixedSize(horizontal: true, vertical: true)
-                    .readSize { wordmarkSizeValue = $0 }
-                    .scaleEffect(wordmarkScale, anchor: .center)
-                    .frame(width: taglineWidth, alignment: .center)
-                    .frame(height: scaledWordmarkHeight)
+        VStack(spacing: PaeoniaSpacing.space12) {
+            PaeoniaWordmark()
 
-                tagline
-                    .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .readSize { taglineSizeValue = $0 }
+            VStack(spacing: PaeoniaSpacing.space4) {
+                Text(.appTagline)
+                    .font(PaeoniaTypography.wordmarkTagline)
+                    .foregroundStyle(.paeoniaTextPrimary)
+
+                Text(.appTaglineSubtitle)
+                    .font(PaeoniaTypography.wordmarkSubtitle)
+                    .foregroundStyle(.paeoniaTextSecondary)
             }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .multilineTextAlignment(.center)
-    }
-
-    private var tagline: some View {
-        Text(.appTagline)
-            .font(PaeoniaTypography.wordmarkTagline(size: scaledTaglineBaseline * taglineSize / 17))
-            .foregroundStyle(taglineColor)
-    }
-}
-
-private struct PaeoniaSizePreferenceKey: PreferenceKey {
-    static let defaultValue: CGSize = .zero
-
-    static func reduce(value: inout CGSize, nextValue: () -> CGSize) {
-        let nextSize = nextValue()
-        value = CGSize(
-            width: max(value.width, nextSize.width),
-            height: max(value.height, nextSize.height)
-        )
-    }
-}
-
-private extension View {
-    func readSize(_ onChange: @escaping (CGSize) -> Void) -> some View {
-        background {
-            GeometryReader { proxy in
-                Color.clear
-                    .preference(key: PaeoniaSizePreferenceKey.self, value: proxy.size)
-            }
-        }
-        .onPreferenceChange(PaeoniaSizePreferenceKey.self) { size in
-            guard size.width > 0, size.height > 0 else {
-                return
-            }
-
-            onChange(size)
-        }
+        .accessibilityElement(children: .combine)
     }
 }
 
 #if DEBUG
 #Preview {
-    PaeoniaBrandLockup()
-        .padding()
-        .background(.paeoniaBackgroundPrimary)
-        .preferredColorScheme(.dark)
+    VStack(spacing: PaeoniaSpacing.space32) {
+        PaeoniaBrandLockup()
+            .environment(\.locale, Locale(identifier: "en"))
+        PaeoniaBrandLockup()
+            .environment(\.locale, Locale(identifier: "nb"))
+    }
+    .padding()
+    .background(.paeoniaBackgroundPrimary)
+    .preferredColorScheme(.dark)
 }
 #endif

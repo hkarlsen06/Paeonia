@@ -54,15 +54,15 @@ const ASSETS = {
 
 const SEARCH_LOCALES = {
   'en-US': {
-    headline: 'A private place<br><em>for the two of you</em>',
-    subline: 'Drawings, daily questions &amp; 11 games.',
+    headline: 'Built for <em>two.</em>',
+    subline: 'And we intend to keep it that way.',
     appName: 'Paeonia: For Couples',
     appSubtitle: 'Questions, drawings and games',
     getLabel: 'Get',
   },
   no: {
-    headline: 'Et privat sted<br><em>for dere to</em>',
-    subline: 'Tegninger, dagens spørsmål og 11 spill.',
+    headline: 'Laget for <em>to.</em>',
+    subline: 'Og sånn skal vi ha det',
     appName: 'Paeonia: For par',
     appSubtitle: 'Spørsmål, tegninger og spill',
     getLabel: 'Hent',
@@ -478,8 +478,7 @@ async function renderSearchResults(browser, { locale, variant, phones, capturesD
       <img class="prop photo-stack" src="/asset/photoStack" style="left:170px;top:1790px;width:520px;transform:rotate(-13deg);opacity:0.90">
       <img class="prop pencil" src="/asset/pencil" style="left:3310px;top:1880px;width:410px;transform:rotate(-28deg);opacity:0.92">
 
-      <!-- Left Editorial Copy Block (bold, strictly 2-line Fraunces headline, zero orphan) -->
-      <div class="copy-block">
+      <div class="copy-block" lang="${locale}">
         <div class="brand-mark">${markSvg}</div>
         <h1>${copy.headline}</h1>
         <p class="subline">${copy.subline}</p>
@@ -581,9 +580,10 @@ async function renderSearchResults(browser, { locale, variant, phones, capturesD
 
     .copy-block {
       position: absolute;
-      left: 360px;
-      top: 785px;
-      width: 1440px;
+      left: ${SEARCH_SAFE.x + 20}px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 900px;
       z-index: 25;
     }
     .brand-mark {
@@ -595,7 +595,7 @@ async function renderSearchResults(browser, { locale, variant, phones, capturesD
     h1 {
       font-family: FrauncesDisplay, Georgia, serif;
       font-weight: 600;
-      font-size: 164px;
+      font-size: 152px;
       line-height: 1.05;
       letter-spacing: -0.024em;
       color: #fbf3f7;
@@ -607,14 +607,16 @@ async function renderSearchResults(browser, { locale, variant, phones, capturesD
       color: #f27eb2;
     }
     .subline {
-      margin-top: 52px;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif;
-      font-weight: 500;
-      font-size: 66px;
+      margin-top: 30px;
+      font-family: FrauncesDisplay, Georgia, serif;
+      font-weight: 600;
+      font-size: 58px;
+      white-space: nowrap;
       line-height: 1.26;
       letter-spacing: -0.012em;
       color: rgba(251, 243, 247, 0.84);
     }
+    .copy-block:lang(no) .subline { font-size: 70px; }
 
     .phone { position: absolute; pointer-events: none; }
     .phone-back { z-index: 12; filter: drop-shadow(0 64px 90px rgba(14, 2, 10, 0.72)); }
@@ -641,6 +643,16 @@ async function renderSearchResults(browser, { locale, variant, phones, capturesD
   </body></html>`;
 
   const tab = await openAssetPage(browser, { width: W, height: H, html, capturesDir });
+  if (copy) {
+    await tab.locator('.copy-block').evaluate(async (block, safe) => {
+      await document.fonts.ready;
+      const { left, top, right, bottom } = block.getBoundingClientRect();
+      if (left < safe.x || top < safe.y || right > safe.x + safe.w || bottom > safe.y + safe.h ||
+          block.scrollWidth > block.clientWidth) {
+        throw new Error(`Search copy exceeds its safe area for ${block.lang}`);
+      }
+    }, SEARCH_SAFE);
+  }
   await tab.evaluate(async () => {
     await document.fonts.ready;
     await Promise.all([...document.images].map(img => (img.complete ? Promise.resolve() : img.decode())));

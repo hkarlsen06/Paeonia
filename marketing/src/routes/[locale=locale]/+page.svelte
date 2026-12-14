@@ -98,11 +98,14 @@
       <div
         class="mx-auto grid w-full max-w-6xl items-center gap-12 pb-16 pt-8 sm:pt-14 lg:min-h-[calc(100dvh-5rem)] lg:grid-cols-[minmax(0,1fr)_26rem] lg:gap-12 lg:py-10 xl:grid-cols-[minmax(0,1fr)_29rem]"
       >
-        <div>
-          <h1 class="text-balance text-[2.75rem] font-semibold leading-[1.04] tracking-[-0.04em] sm:text-6xl lg:text-[4.5rem] xl:text-[5rem]">
+        <div class="@container">
+          <h1 class="text-balance text-[clamp(2.5rem,14cqw,5rem)] font-semibold leading-[1.04] tracking-[-0.04em]">
             {titleStart}<em
               class="bg-[linear-gradient(100deg,#f59ac4,var(--color-brand-pink)_45%,#c4a1ff)] bg-clip-text not-italic text-transparent">{hero.titleEmphasis}</em
             >{titleEnd}
+            <span class="mt-3 block text-[clamp(1.0625rem,6cqw,2.125rem)] font-medium leading-tight tracking-[-0.025em]">
+              {hero.subtitle}
+            </span>
           </h1>
           <p class="mt-6 max-w-[34ch] text-pretty text-lg leading-relaxed text-text-secondary sm:text-xl">
             {hero.description}
