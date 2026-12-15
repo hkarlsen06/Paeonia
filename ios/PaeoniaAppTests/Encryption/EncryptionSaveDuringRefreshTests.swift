@@ -161,6 +161,23 @@ struct EncryptionSaveDuringRefreshTests {
         #expect(try !test.saved())
     }
 
+    @Test func aLiveRefusalDuringTheSaveKeepsTheRemovalNotice() async throws {
+        let test = try await Phone()
+        defer { test.clean() }
+        let started = await test.remote.pauseNext()
+        let save = Task { await test.access.perform(.enableCloudRecovery(device: test.device)) }
+        for await _ in started { break }
+        #expect(test.access.activity == .savingKey)
+        test.access.directoryFailed(PaeoniaConvexError.server(code: "42501", message: "access denied"))
+        #expect(test.access.issue == .revoked)
+        await test.remote.resume()
+        #expect(await save.value == .revoked)
+        #expect(test.access.issue == .revoked)
+        #expect(test.access.activeIdentity == nil)
+        #expect(!test.access.savingKey)
+        #expect(try !test.saved())
+    }
+
     @Test func cancellingAfterASignedPinNeverWritesTheKey() async throws {
         let test = try await Phone(cancelAfterPin: true)
         defer { test.clean() }

@@ -52,10 +52,10 @@ final class EncryptionAccess {
 
     func cancelCloudSave() { cloudSave.cancel() }
 
-    func requireRefresh() {
+    func requireRefresh(because reason: EncryptionAccessIssue = .unavailable) {
         lock()
         state.phase = .unavailable
-        issue = .unavailable
+        issue = reason
     }
 
     func close() {
@@ -185,14 +185,14 @@ final class EncryptionAccess {
                 guard directory.account.userID == user else { continue }
                 await perform(.refresh)
             case .failure(let error):
-                needsConnection = true
-                if LiveQueryService.isPermanentRefusal(error) {
-                    lock()
-                    state.phase = .unavailable
-                    issue = .revoked
-                }
+                directoryFailed(error)
             }
         }
+    }
+
+    func directoryFailed(_ error: any Error) {
+        needsConnection = true
+        if LiveQueryService.isPermanentRefusal(error) { requireRefresh(because: .revoked) }
     }
 
     @discardableResult
@@ -209,12 +209,7 @@ final class EncryptionAccess {
             guard activeIdentity?.deviceID == device else { return .unavailable }
             let granted = await save.begin(behind: activity, lifetime: consentLifetime)
             guard generation == token else { return .unavailable }
-            guard granted else {
-                // A refresh can revoke this installation while its turn is queued.
-                return activeIdentity?.deviceID == device
-                    ? present(.unavailable, for: action)
-                    : issue ?? .unavailable
-            }
+            guard granted else { return present(.unavailable, for: action) }
         } else if isWorking {
             needsRefresh = needsRefresh || action.isRefresh
             return action.isRefresh ? nil : .unavailable
@@ -414,6 +409,10 @@ extension EncryptionAccess {
     }
 
     private func present(_ failure: EncryptionAccessIssue, for action: EncryptionAction) -> EncryptionAccessIssue {
+        // A directory update can lock the device while a save waits or reads.
+        if case .enableCloudRecovery(let device) = action, activeIdentity?.deviceID != device {
+            return issue ?? .unavailable
+        }
         if failure == .cloudUnconfirmed { state.cloudSaveUnconfirmed = true }
         if !action.reportsFailureInline(in: state) { issue = failure }
         return failure
