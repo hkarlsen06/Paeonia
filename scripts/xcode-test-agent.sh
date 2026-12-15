@@ -132,6 +132,35 @@ for arg in ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}; do
   fi
   case "$arg" in
     -destination) AUTO_DEVICE=0; EXPECT_DESTINATION=1 ;;
+    # Explicit hardware only. Synthetic accounts and temporary files. The two
+    # WebRTC peers use loopback, generated frames and a private audio source.
+    -only-testing:PaeoniaAppTests/RealKeychainTests|\
+    -only-testing:PaeoniaAppTests/CallLoopbackTests|\
+    -only-testing:PaeoniaAppTests/CallSignalSealTests|\
+    -only-testing:PaeoniaAppTests/EncryptedMediaTests|\
+    -only-testing:PaeoniaAppTests/WidgetProjectionApprovalTests|\
+    -only-testing:PaeoniaAppTests/WidgetProjectionTests|\
+    "-only-testing:PaeoniaAppTests/DataExportTransferTests/completeFileProtectionOnPhysicalDevice()"|\
+    -only-testing:PaeoniaAppTests/LocalStorePrivacyTests|\
+    -only-testing:PaeoniaAppTests/LocalStoreDuplicateTests|\
+    -only-testing:PaeoniaAppTests/EncryptionRestoreTests|\
+    -only-testing:PaeoniaAppTests/EncryptionSecondaryRestoreTests|\
+    -only-testing:PaeoniaAppTests/EncryptionSuffixRestoreTests|\
+    -only-testing:PaeoniaAppTests/EncryptionRewindRecoveryTests|\
+    -only-testing:PaeoniaAppTests/EncryptionCapacityTests|\
+    -only-testing:PaeoniaAppTests/EncryptionReplacementRetryTests|\
+    -only-testing:PaeoniaAppTests/EncryptionProposalRestoreTests|\
+    -only-testing:PaeoniaAppTests/EncryptionDeviceTests|\
+    -only-testing:PaeoniaAppTests/EncryptionPairQRTests|\
+    -only-testing:PaeoniaAppTests/EncryptionIllustrationTests|\
+    -only-testing:PaeoniaAppTests/EncryptionCodeEntryTests|\
+    -only-testing:PaeoniaAppTests/ContentRotationTests|\
+    -only-testing:PaeoniaAppTests/EncryptionTrustTests|\
+    -only-testing:PaeoniaAppTests/ContentKeyAccessTests|\
+    -only-testing:PaeoniaAppTests/EncryptionLifecycleTests|\
+    "-only-testing:PaeoniaAppTests/AppStoragePrivacyTests/oldAndRecreatedStoryFilesAreExcludedAndProtectedWithoutLosingTheSnapshot()"|\
+    "-only-testing:PaeoniaAppTests/AppStoragePrivacyTests/leftoverPlaybackCopiesAreRemovedWithoutDisturbingPendingOrUnrelatedFiles()")
+      AUTO_DEVICE=0; SAFE_SELECTION=1 ;;
     -only-testing:PaeoniaAppTests/ProfilePhotoFramingTests|-only-testing:PaeoniaAppTests/ProfilePhotoFramingTests/*|-only-testing:PaeoniaAppTests/WidgetLiveConnectionParseTests|-only-testing:PaeoniaAppTests/WidgetLiveConnectionParseTests/*) SAFE_SELECTION=1 ;;
     -only-testing*|-skip-testing*|-testPlan*|-xctestrun*) AUTO_DEVICE=0; UNSAFE_SELECTION=1 ;;
   esac
@@ -175,6 +204,11 @@ COMMON_ARGS=(
   -scheme "$SCHEME_NAME"
   -configuration "$CONFIGURATION"
 )
+# A generic physical destination alone lets the app's SDKROOT=auto select
+# a different platform from the test host on Xcode 27.
+if [ "$BUILD_DESTINATION" = "generic/platform=iOS" ]; then
+  COMMON_ARGS+=(-sdk iphoneos)
+fi
 
 # Only the unit tests run by default. The UI tests take about a minute more, so
 # they run with --ui, or when an -only-testing or -skip-testing argument picks tests.

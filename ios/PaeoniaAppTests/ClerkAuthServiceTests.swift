@@ -231,7 +231,9 @@ struct ClerkAuthServiceTests {
         }
         #expect(await sessionCache.currentSession == nil)
     }
+}
 
+extension ClerkAuthServiceTests {
     @Test func appleSignInGivesUpWhenTheConnectionStalls() async throws {
         let gateway = FakeAuthGateway(
             remoteSession: .test(provider: .apple, accountID: "clerk-user"),
@@ -282,11 +284,13 @@ struct ClerkAuthServiceTests {
         #expect(ContinuousClock.now - started < .seconds(10))
     }
 
-    @Test func restoreSessionDoesNotBringBackASessionSignedOutWhileTheProfileLoaded() async throws {
-        let sessionCache = FakeAuthSessionCache()
+    @Test(arguments: [false, true])
+    func restoreSessionDoesNotBringBackASessionSignedOutWhileTheProfileLoaded(offline: Bool) async throws {
+        let sessionCache = FakeAuthSessionCache(session: .test(profileStatus: .complete), accountID: "clerk-user")
         let gateway = FakeAuthGateway(
             remoteSession: .test(provider: .apple, accountID: "clerk-user"),
-            profile: .test(onboardingCompletedAt: Date())
+            profile: .test(onboardingCompletedAt: Date()),
+            loadProfileError: offline ? URLError(.cannotLoadFromNetwork) : nil
         )
         await gateway.endSessionDuringProfileLoad()
         let service = ClerkAuthService(gateway: gateway, sessionCache: sessionCache)

@@ -91,11 +91,11 @@ actor FakeAuthGateway: AuthGateway {
         if let loadProfileDelay {
             try await Task.sleep(for: loadProfileDelay)
         }
-        if let loadProfileError {
-            throw loadProfileError
-        }
         if endsSessionDuringProfileLoad {
             remoteSession = nil
+        }
+        if let loadProfileError {
+            throw loadProfileError
         }
         return profile
     }

@@ -2,16 +2,29 @@ import Foundation
 import Testing
 @testable import PaeoniaApp
 
-/// Records which cached media files the chat asked to remove.
-actor EvictionRecorder: DailyAnswerMediaImageCacheWriting {
+/// The sent copies that are still available after a send or takeback.
+actor EvictionRecorder {
+    struct Copy: Equatable, Sendable {
+        let data: Data
+        let context: MediaReadContext
+    }
+
     private(set) var evicted: [UUID] = []
+    private(set) var cached: [UUID: Copy] = [:]
 
     func evict(mediaAssetIDs: [UUID]) {
         evicted.append(contentsOf: mediaAssetIDs)
+        for id in mediaAssetIDs { cached[id] = nil }
     }
 
-    func cacheImageData(_: Data, for _: UUID, context _: MediaReadContext) {}
+    func cacheImageData(
+        _ data: Data, for mediaAssetID: UUID, context: MediaReadContext, generation _: PurgeableImageCache.Generation
+    ) {
+        cached[mediaAssetID] = Copy(data: data, context: context)
+    }
 }
+
+extension EvictionRecorder: DailyAnswerMediaImageCacheWriting {}
 
 @MainActor
 struct ThreadChatDeleteTests {

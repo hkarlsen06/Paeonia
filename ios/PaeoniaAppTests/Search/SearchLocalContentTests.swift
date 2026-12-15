@@ -1,0 +1,230 @@
+import Foundation
+import Testing
+@testable import PaeoniaApp
+
+/// Search reads the phone's real caches through `SearchLocalContentLoader` and applies the
+/// screens' rules on the phone. Every text here is synthetic.
+@MainActor
+struct SearchLocalContentTests {
+    private let owner = UUID()
+    private let partner = UUID()
+    private let couple = UUID()
+    private let questionID = UUID()
+    private let threadID = UUID()
+    private let chatCache = InMemoryThreadChatCache()
+    private let snapshotCache = InMemoryDailyChallengeSnapshotCache()
+    private let storyChainCache = InMemoryStoryChainCache()
+    private let topicsDirectory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("SearchLocalContentTests-\(UUID().uuidString)", isDirectory: true)
+
+    @Test func findsAnswersAndChatsOnlyWhereTheQuestionsPageWouldShowThem() async {
+        let shared = round(own: UUID(), partner: UUID())
+        await saveRounds(
+            [shared.row],
+            answers: [
+                answer(shared, isOwn: true, body: "Zephyrmark own words"),
+                answer(shared, isOwn: false, body: "Zephyrmark partner words"),
+            ]
+        )
+        await saveChat(body: "Zephyrmark in the chat")
+
+        let content = await load()
+        let results = LocalContentSearch.search(SearchQuery("zephyrmark"), in: content)
+
+        #expect(Set(results.filter { $0.kind == .answer }.compactMap(\.title))
+            == ["Zephyrmark own words", "Zephyrmark partner words"])
+        #expect(results.first { $0.kind == .message }?.destination == .question(questionID))
+        #expect(LocalContentSearch.search(SearchQuery("quillon"), in: content).map(\.kind) == [.question])
+    }
+
+    @Test func aPartnersHiddenAnswerAndAnUnsharedQuestionNeverMatch() async {
+        // The partner answered, this person did not, so the server let the phone keep only that
+        // the answer exists. Nobody can open the question's page yet.
+        let unshared = round(own: nil, partner: UUID())
+        await saveRounds([unshared.row], answers: [answer(unshared, isOwn: false, body: "Zephyrmark", canView: false)])
+        await saveChat(body: "Zephyrmark before both answered")
+
+        let results = LocalContentSearch.search(SearchQuery("zephyrmark"), in: await load())
+        #expect(results.isEmpty)
+        #expect(LocalContentSearch.search(SearchQuery("quillon"), in: await load()).isEmpty)
+    }
+
+    @Test func aTakenBackMessageAndAChatOfADeletedStoryNoLongerMatch() async {
+        let shared = round(own: UUID(), partner: UUID())
+        await saveRounds([shared.row], answers: [])
+        let message = await saveChat(body: "Zephyrmark taken back")
+        await chatCache.markDeleted(ownerUserID: owner, subjectID: questionID, messageID: message.id, at: .now)
+
+        let storyID = UUID()
+        let storyThread = UUID()
+        let reply = chatMessage(subjectID: storyID, threadID: storyThread, body: "Zephyrmark on a story")
+        let storySummary = summary(.story(storyID), thread: storyThread, last: reply)
+        let kept = await chatCache.summaries(ownerUserID: owner)
+        await chatCache.saveSummaries(kept + [storySummary], ownerUserID: owner)
+        await chatCache.saveMessages([reply], ownerUserID: owner, subjectID: storyID)
+
+        // The story is gone from the phone, so its replies are too.
+        #expect(LocalContentSearch.search(SearchQuery("zephyrmark"), in: await load()).isEmpty)
+
+        let story = Story(id: storyID, authorUserID: partner, mediaAssetID: UUID(), caption: "Lake", createdAt: .now)
+        let found = LocalContentSearch.search(SearchQuery("zephyrmark"), in: await load(stories: [story]))
+        #expect(found.map(\.destination) == [.storyReplies(storyID)])
+    }
+
+    @Test func anotherCouplesCopiesAreNotSearched() async {
+        let shared = round(own: UUID(), partner: UUID(), couple: UUID())
+        await saveRounds([shared.row], answers: [answer(shared, isOwn: true, body: "Zephyrmark")])
+        let earlier = chatMessage(subjectID: questionID, threadID: threadID, body: "Zephyrmark")
+        await chatCache.saveSummaries(
+            [summary(.question(questionID), thread: threadID, last: earlier, couple: UUID())],
+            ownerUserID: owner
+        )
+        await chatCache.saveMessages([earlier], ownerUserID: owner, subjectID: questionID)
+
+        #expect(LocalContentSearch.search(SearchQuery("zephyrmark"), in: await load()).isEmpty)
+    }
+
+    @Test func leavingTheRelationshipClearsWhatSearchFinds() async {
+        let shared = round(own: UUID(), partner: UUID())
+        await saveRounds([shared.row], answers: [answer(shared, isOwn: true, body: "Zephyrmark")])
+        await saveChat(body: "Zephyrmark")
+        #expect(!LocalContentSearch.search(SearchQuery("zephyrmark"), in: await load()).isEmpty)
+
+        // What `LocalPrivacyPurgeService` does to these caches on sign-out and on leaving.
+        await chatCache.clearAll()
+        snapshotCache.clearAll()
+        await storyChainCache.clearAll()
+
+        #expect(LocalContentSearch.search(SearchQuery("zephyrmark"), in: await load()).isEmpty)
+    }
+
+    @Test func aChatWhoseOlderMessagesAreNotOnThePhoneMakesTheHistoryPartial() async {
+        snapshotCache.save(emptySnapshot(), ownerUserID: owner)
+        await storyChainCache.saveState(storyChainState(currentStory: nil), ownerUserID: owner)
+        #expect(await load().historyIsPartial == false)
+
+        // A summary names its newest message, but none of the chat was read on this phone.
+        let shared = round(own: UUID(), partner: UUID())
+        await saveRounds([shared.row], answers: [])
+        let newest = chatMessage(subjectID: questionID, threadID: threadID, body: "Zephyrmark newest")
+        let newestSummary = summary(.question(questionID), thread: threadID, last: newest)
+        await chatCache.saveSummaries([newestSummary], ownerUserID: owner)
+
+        let content = await load()
+        #expect(content.historyIsPartial)
+        // The newest message is still found from the summary.
+        #expect(LocalContentSearch.search(SearchQuery("zephyrmark"), in: content).map(\.kind) == [.message])
+    }
+
+    @Test func finishedStoryChainLinesAreFound() async {
+        let story = RemoteStoryChainStory(
+            id: UUID(), storyNumber: 1, starterUserID: owner, openingID: nil, openingText: "Once",
+            state: .finished,
+            lines: [RemoteStoryLine(id: UUID(), number: 1, authorUserID: partner, text: "a zephyrmark sang",
+                                    dareWord: nil, createdAt: .now)],
+            title: "Night", seenByMe: true, createdAt: .now, updatedAt: .now
+        )
+        await storyChainCache.saveState(storyChainState(currentStory: story), ownerUserID: owner)
+
+        let results = LocalContentSearch.search(SearchQuery("zephyrmark"), in: await load())
+        #expect(results.map(\.destination) == [.storyChain(story.id)])
+        #expect(results.first?.title == "Night")
+    }
+
+    // MARK: - Fixtures
+
+    private func load(stories: [Story] = []) async -> SearchLocalContent {
+        let service = ThreadChatService(
+            gateway: ChatTestGateway(threadID: threadID, messageID: UUID()),
+            cache: chatCache,
+            pendingOperationStore: InMemoryPendingSyncOperationRepository()
+        )
+        let loader = SearchLocalContentLoader(
+            chatService: service,
+            snapshotCache: snapshotCache,
+            topicsCache: FileTopicsCache(directoryURL: topicsDirectory),
+            storyChainCache: storyChainCache
+        )
+        return await loader.load(
+            ownerUserID: owner, coupleID: couple, memories: [], stories: stories, locale: Locale(identifier: "en")
+        )
+    }
+
+    private struct Round {
+        let row: DailyQuestionRow
+    }
+
+    private func round(own: UUID?, partner partnerAnswer: UUID?, couple roundCouple: UUID? = nil) -> Round {
+        Round(row: DailyQuestionRow(
+            coupleDayID: UUID(), coupleID: roundCouple ?? couple, localDate: "2026-11-02", effectiveLocalDate: nil,
+            startsAt: Date(timeIntervalSince1970: 1_000), endsAt: Date(timeIntervalSince1970: 90_000),
+            instanceID: UUID(), instanceStatus: "active", questionID: questionID, questionVersionID: UUID(),
+            questionKey: "synthetic", promptEN: "Where would a quillon take us?", shortPromptEN: "A quillon",
+            promptNB: "Hvor tar en quillon oss?", shortPromptNB: "En quillon", answerKinds: [.text],
+            ownAnswerID: own, ownAnsweredAt: own.map { _ in .now },
+            partnerAnswerID: partnerAnswer, partnerAnsweredAt: partnerAnswer.map { _ in .now },
+            canViewPartnerAnswer: own != nil, isCurrentDay: false
+        ))
+    }
+
+    private func answer(_ round: Round, isOwn: Bool, body: String, canView: Bool = true) -> DailyAnswerDetailRow {
+        DailyAnswerDetailRow(
+            coupleDayID: round.row.coupleDayID, instanceID: round.row.instanceID,
+            answerUserID: isOwn ? owner : partner,
+            answerID: (isOwn ? round.row.ownAnswerID : round.row.partnerAnswerID) ?? UUID(),
+            answeredAt: .now, isOwnAnswer: isOwn, canViewAnswer: canView,
+            textBody: canView ? body : nil, selectedUserID: nil, mediaAssetIDs: []
+        )
+    }
+
+    private func saveRounds(_ rows: [DailyQuestionRow], answers: [DailyAnswerDetailRow]) async {
+        let rounds = DailyQuestionChatRoundsRow(
+            threadID: threadID, questions: rows, answerDetails: answers, reactions: []
+        )
+        let generation = await chatCache.purgeGeneration()
+        _ = await chatCache.saveLiveRounds(
+            rounds, ownerUserID: owner, subjectID: questionID, unlessPurgedSince: generation
+        )
+    }
+
+    @discardableResult
+    private func saveChat(body: String) async -> ThreadChatMessage {
+        let message = chatMessage(subjectID: questionID, threadID: threadID, body: body)
+        let chatSummary = summary(.question(questionID), thread: threadID, last: message)
+        await chatCache.saveSummaries([chatSummary], ownerUserID: owner)
+        await chatCache.saveMessages([message], ownerUserID: owner, subjectID: questionID)
+        return message
+    }
+
+    private func chatMessage(subjectID: UUID, threadID: UUID, body: String) -> ThreadChatMessage {
+        ThreadChatMessage(
+            id: UUID(), threadID: threadID, subjectID: subjectID, senderUserID: partner, body: body,
+            createdAt: .now, clientOperationID: nil, delivery: .sent
+        )
+    }
+
+    private func summary(
+        _ subject: ThreadChatSubject,
+        thread: UUID,
+        last: ThreadChatMessage,
+        couple summaryCouple: UUID? = nil
+    ) -> ThreadChatSummary {
+        ThreadChatSummary(
+            threadID: thread, coupleID: summaryCouple ?? couple, subject: subject,
+            createdAt: last.createdAt, updatedAt: last.createdAt,
+            lastMessageID: last.id, lastMessageAt: last.createdAt,
+            lastMessageSenderUserID: last.senderUserID, lastMessageBody: last.body
+        )
+    }
+
+    private func storyChainState(currentStory: RemoteStoryChainStory?) -> RemoteStoryChainState {
+        RemoteStoryChainState(
+            userID: owner, partnerUserID: partner, coupleID: couple, dataEpoch: "1", game: nil,
+            currentStory: currentStory, openingChoices: nil, wordChoices: nil
+        )
+    }
+
+    private func emptySnapshot() -> DailyChallengeRemoteSnapshotRow {
+        DailyChallengeRemoteSnapshotRow(questions: [], answerDetails: [], streak: nil, generatedAt: .now)
+    }
+}

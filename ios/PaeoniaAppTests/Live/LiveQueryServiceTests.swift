@@ -90,7 +90,8 @@ struct LiveQueryServiceTests {
                 delays.mutate { $0.append(delay) }
                 try await Task.sleep(for: .milliseconds(1))
             },
-            jitter: { 1 }
+            jitter: { 1 },
+            reconnects: nil
         )
     }
 
@@ -332,7 +333,7 @@ extension LiveQueryServiceTests {
 
     @Test func networkReconnectWakesRetryBackoffImmediately() async {
         let transport = ScriptedTransport([
-            .init(values: [], ending: .fail(LiveQueryError.transport("dropped"))),
+            .init(values: [], ending: .fail(LiveQueryError.transport)),
             .init(values: ["42"], ending: .stayOpen),
         ])
         let (reconnectStream, reconnectContinuation) = AsyncStream<Void>.makeStream()
@@ -351,11 +352,46 @@ extension LiveQueryServiceTests {
             return
         }
         reconnectContinuation.yield(())
+        guard await waitUntil({ transport.openedPaths.value.count == 2 }) else {
+            Issue.record("The reconnect did not wake the retry")
+            return
+        }
         let recovered = await iterator.next()
         guard case let .value(value)? = recovered else {
             Issue.record("Expected immediate recovery on reconnect")
             return
         }
         #expect(value == 42)
+    }
+
+    @Test func reconnectCannotReuseAReaderProofAfterLock() async throws {
+        let pair = EncryptionFixture.Pair()
+        var session = pair.session(for: pair.alice)
+        session.hasReplacedKeys = true
+        let keys = PaeoniaEncryption.inMemory()
+        keys.install(session)
+        let transport = ScriptedTransport([
+            .init(values: [], ending: .fail(LiveQueryError.transport)),
+            .init(values: ["null"], ending: .stayOpen),
+        ])
+        let signal = AsyncStream<Void>.makeStream()
+        let service = LiveQueryService(
+            transport: transport, encryption: keys,
+            sleep: { _ in try await Task.sleep(for: .seconds(30)) },
+            reconnects: { signal.stream }
+        )
+        var iterator = service.subscribe("stories:get_stories", as: Int?.self).makeAsyncIterator()
+        guard case .failure? = await iterator.next() else {
+            Issue.record("Expected a dropped subscription")
+            return
+        }
+        try #require(transport.openedArgs.value.first?["p_reader"] != nil)
+        keys.lock()
+        keys.install(session)
+        signal.continuation.yield(())
+        // Leave the consumer idle so its own generation check cannot mask a stale resubscription.
+        let replayed = await waitUntil(timeout: .milliseconds(250)) { transport.openedPaths.value.count > 1 }
+        #expect(!replayed)
+        #expect(await iterator.next() == nil)
     }
 }

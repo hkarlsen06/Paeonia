@@ -14,17 +14,18 @@ struct DailyChallengeSubmitHandlerTests {
         let answerID = UUID()
         let assetID = UUID()
         let mediaStore = InMemoryDailyAnswerMediaDraftStore()
-        try mediaStore.writeStagedMedia(Data([0x09, 0x09, 0x09]), instanceID: instanceID)
+        let photo = Data([0x09, 0x09, 0x09])
+        try mediaStore.writeStagedMedia(photo, instanceID: instanceID)
 
         let uploader = RecordingMediaUploadService(assetID: assetID)
         let gateway = RecordingDailyChallengeGateway()
+        let copies = EvictionRecorder()
         let handler = DailySubmitAnswerPendingOperationHandler(
-            mediaUploadService: uploader, gateway: gateway, mediaDraftStore: mediaStore
+            mediaUploadService: uploader, gateway: gateway, mediaDraftStore: mediaStore, imageCache: copies
         )
 
         let payload = DailySubmitAnswerOperationPayload(
-            instanceID: instanceID,
-            answerID: answerID,
+            instanceID: instanceID, answerID: answerID,
             content: .media(
                 DailySubmitAnswerOperationPayload.Media(
                     draft: DailyAnswerMediaDraft(
@@ -32,8 +33,7 @@ struct DailyChallengeSubmitHandlerTests {
                         durationMs: nil, accessibilityText: "A red boat beside the dock"
                     ),
                     coupleID: TestDailyChallengeIDs.couple,
-                    reserveOperation: dailyFixedClientOperation(),
-                    finalizeOperation: dailyFixedClientOperation()
+                    reserveOperation: dailyFixedClientOperation(), finalizeOperation: dailyFixedClientOperation()
                 )
             )
         )
@@ -50,6 +50,8 @@ struct DailyChallengeSubmitHandlerTests {
         )
         #expect(await gateway.submittedPayloads == [expected])
         #expect(await gateway.submittedAnswerIDs == [answerID])
+        let context = MediaReadContext(.daily, parentID: answerID, authorID: operation.ownerUserID)
+        #expect(await copies.cached[assetID] == .init(data: photo, context: context))
         // The staged copy is removed once the answer is sent.
         #expect(mediaStore.stagedMediaData(instanceID: instanceID) == nil)
     }
@@ -62,24 +64,18 @@ struct DailyChallengeSubmitHandlerTests {
         let mediaStore = InMemoryDailyAnswerMediaDraftStore()
         let uploader = RecordingMediaUploadService(assetID: assetID)
         let gateway = RecordingDailyChallengeGateway()
+        let copies = EvictionRecorder()
         let handler = DailySubmitAnswerPendingOperationHandler(
-            mediaUploadService: uploader,
-            gateway: gateway,
-            mediaDraftStore: mediaStore
+            mediaUploadService: uploader, gateway: gateway, mediaDraftStore: mediaStore, imageCache: copies
         )
 
         let queuedBytes = Data([0x07, 0x08, 0x09])
         let payload = DailySubmitAnswerOperationPayload(
-            instanceID: instanceID,
-            answerID: answerID,
+            instanceID: instanceID, answerID: answerID,
             content: .media(
                 DailySubmitAnswerOperationPayload.Media(
                     draft: DailyAnswerMediaDraft(
-                        purpose: .voice,
-                        mimeType: "audio/mp4",
-                        fileExtension: "m4a",
-                        width: nil,
-                        height: nil,
+                        purpose: .voice, mimeType: "audio/mp4", fileExtension: "m4a", width: nil, height: nil,
                         durationMs: 1_200, accessibilityText: "I miss you. A dog barks."
                     ),
                     coupleID: TestDailyChallengeIDs.couple,
@@ -98,6 +94,8 @@ struct DailyChallengeSubmitHandlerTests {
             mediaAssetIDs: [assetID], mediaAccessibilityText: "I miss you. A dog barks.", destination: destination
         )
         #expect(await gateway.submittedPayloads == [expected])
+        let context = MediaReadContext(.voice, parentID: answerID, authorID: operation.ownerUserID)
+        #expect(await copies.cached[assetID] == .init(data: queuedBytes, context: context))
         #expect(mediaStore.stagedMediaData(instanceID: instanceID) == nil)
     }
 

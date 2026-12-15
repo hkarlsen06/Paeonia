@@ -236,16 +236,20 @@ struct PendingSyncOperationDrainRunTests {
         let locationOp = try await enqueue(1, kind: .updateLatestPartnerLocation, owner: ownerUserID, in: pendingStore)
         let storyOp = try await enqueue(2, kind: .postStory, owner: ownerUserID, in: pendingStore)
         let answerOp = try await enqueue(3, kind: .submitDailyAnswer, owner: ownerUserID, in: pendingStore)
+        let consent = try await enqueue(
+            4, kind: .updateLocationSharingPreference, owner: ownerUserID, in: pendingStore
+        )
         let order = LockedBox<[UUID]>([])
         let stream = PendingSyncOperationDrainStream(handlers: [
             OrderRecordingHandler(operationKind: .updateLatestPartnerLocation, order: order),
+            OrderRecordingHandler(operationKind: .updateLocationSharingPreference, order: order),
             OrderRecordingHandler(operationKind: .postStory, order: order),
             OrderRecordingHandler(operationKind: .submitDailyAnswer, order: order),
         ])
 
         try await stream.push(context: Self.context(owner: ownerUserID, store: pendingStore))
 
-        #expect(order.value == [answerOp.id, storyOp.id, locationOp.id])
+        #expect(order.value == [answerOp.id, consent.id, storyOp.id, locationOp.id])
     }
 
     private static func context(

@@ -51,17 +51,21 @@ struct ThreadChatVoiceTests {
 
         let assetID = UUID()
         let uploader = ChatVoiceUploader(assetID: assetID)
+        let copies = EvictionRecorder()
         let queued = try #require(try await fixture.queuedOperations(.sendThreadMessage).first)
         let result = try await SendChatMessageOperationHandler(
             gateway: fixture.gateway,
             cache: fixture.cache,
-            mediaUploadService: uploader
+            mediaUploadService: uploader,
+            imageCache: copies
         ).send(queued, context: chatSyncContext(ownerUserID: fixture.ownerUserID))
 
         #expect(result == .succeeded)
         #expect(await uploader.uploadedParentIDs == [fixture.messageID])
         #expect(await uploader.uploadedAccessibilityTexts == ["Jeg savner deg. En hund bjeffer."])
         #expect(await fixture.gateway.lastMediaAssetIDs == [assetID])
+        let context = MediaReadContext(.voice, parentID: fixture.messageID, authorID: fixture.ownerUserID)
+        #expect(await copies.cached[assetID] == .init(data: recording, context: context))
         let cached = await fixture.cachedMessages()
         #expect(cached.first?.delivery == .sent)
         #expect(cached.first?.voice?.transcript == "Jeg savner deg. En hund bjeffer.")
@@ -135,26 +139,54 @@ struct ThreadChatVoiceTests {
         ]
 
         #expect(await viewModel.send("Look", attachments: attachments))
-        let pending = viewModel.messages.last
-        #expect(pending?.attachments?.map(\.localBytes) == [Data([1]), Data([2])])
-        #expect(pending?.body == "Look")
+        let pending = try #require(viewModel.messages.last)
+        #expect(pending.attachments?.map(\.localBytes) == [Data([1]), Data([2])])
+        #expect(pending.body == "Look")
 
-        let uploader = ChatVoiceUploader(assetID: UUID())
+        let copies = EvictionRecorder()
+        let uploader = OutOfOrderPhotoUploader(copies: copies)
         let queued = try #require(try await fixture.queuedOperations(.sendThreadMessage).first)
         let result = try await SendChatMessageOperationHandler(
-            gateway: fixture.gateway,
-            cache: fixture.cache,
-            mediaUploadService: uploader
+            gateway: fixture.gateway, cache: fixture.cache, mediaUploadService: uploader, imageCache: copies
         ).send(queued, context: chatSyncContext(ownerUserID: fixture.ownerUserID))
 
         #expect(result == .succeeded)
-        #expect(await uploader.uploadedPurposes == [.threadPhoto, .threadPhoto])
-        #expect(await uploader.uploadedAccessibilityTexts == ["The red boat", "The old dock"])
-        // Both photos are reserved under the message's own id, which the server requires.
-        let parentIDs = await uploader.uploadedParentIDs
-        #expect(Set(parentIDs).count == 1)
-        #expect(parentIDs.first == pending?.id)
-        #expect(await fixture.gateway.lastMediaAssetIDs?.count == 2)
+        let ids = try #require(await fixture.gateway.lastMediaAssetIDs)
+        let uploaded = await uploader.uploaded
+        let sent = ids.compactMap { uploaded[$0] }
+        #expect(sent.map(\.purpose) == [.threadPhoto, .threadPhoto])
+        #expect(sent.map(\.accessibilityText) == ["The red boat", "The old dock"])
+        #expect(await uploader.parentIDs == [pending.id])
+        let context = MediaReadContext(.chat, parentID: pending.id, authorID: fixture.ownerUserID)
+        let cached = await copies.cached
+        #expect(ids.compactMap { cached[$0]?.data } == [Data([1]), Data([2])])
+        #expect(ids.compactMap { cached[$0]?.context } == [context, context])
+    }
+
+    @Test func aViewOncePhotoLeavesNoSentCopyForItsAuthor() async throws {
+        let fixture = ChatTestFixture()
+        let item = ThreadChatAttachmentsPayload.Item(
+            kind: .photo, local: .bytes(Data([1])), width: 400, height: 300,
+            reserveOperation: fixture.operationProvider.makeOperation(),
+            finalizeOperation: fixture.operationProvider.makeOperation()
+        )
+        _ = try await fixture.makeService().queueViewOnceMessage(
+            ownerUserID: fixture.ownerUserID, coupleID: fixture.question.coupleID,
+            subject: .question(fixture.question.questionID), threadID: nil,
+            attachments: .init(messageID: fixture.messageID, items: [item]),
+            createThread: true, operation: fixture.operationProvider.makeOperation()
+        )
+        let queued = try #require(try await fixture.queuedOperations(.createChatThreadWithMessage).first)
+        let copies = EvictionRecorder()
+        let assetID = UUID()
+        let result = try await CreateChatThreadOperationHandler(
+            gateway: fixture.gateway, cache: fixture.cache,
+            mediaUploadService: ChatVoiceUploader(assetID: assetID), imageCache: copies
+        ).send(queued, context: chatSyncContext(ownerUserID: fixture.ownerUserID))
+
+        #expect(result == .succeeded)
+        #expect(await fixture.gateway.lastMediaAssetIDs == [assetID])
+        #expect(await copies.cached.isEmpty)
     }
 
     @Test func aQueuedVideoKeepsItsKindAndFileUntilTheSendIsSaved() async throws {
@@ -228,3 +260,30 @@ struct ThreadChatVoiceTests {
         #expect(claimed.first?.clientOperationID == second.clientOperationID)
     }
 }
+
+/// Hold the first upload until the second has reached the local cache.
+private actor OutOfOrderPhotoUploader {
+    let copies: EvictionRecorder
+    private(set) var uploaded: [UUID: DailyAnswerUploadMedia] = [:]
+    private(set) var parentIDs: Set<UUID> = []
+
+    init(copies: EvictionRecorder) {
+        self.copies = copies
+    }
+
+    func uploadMedia(
+        _ media: DailyAnswerUploadMedia, answerID: UUID, coupleID _: UUID,
+        reserveOperation: SyncClientOperation, finalizeOperation _: SyncClientOperation
+    ) async throws -> UUID {
+        if media.data == Data([1]) {
+            guard await waitUntil({ [copies] in await copies.cached.count == 1 }) else {
+                throw ChatTestError.requested
+            }
+        }
+        parentIDs.insert(answerID)
+        uploaded[reserveOperation.id] = media
+        return reserveOperation.id
+    }
+}
+
+extension OutOfOrderPhotoUploader: DailyAnswerMediaUploading {}

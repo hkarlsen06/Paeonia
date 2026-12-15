@@ -152,6 +152,7 @@ struct ThreadChatTakeBackTests {
         let service = makeService(fixture)
         let photoReserve = fixture.operationProvider.makeOperation()
         let unfinishedReserve = fixture.operationProvider.makeOperation()
+        let lastReserve = fixture.operationProvider.makeOperation()
         let item = { (reserve: SyncClientOperation) in
             ThreadChatAttachmentsPayload.Item(
                 kind: .photo, local: .bytes(Data("a photo".utf8)), width: 600, height: 800,
@@ -159,13 +160,16 @@ struct ThreadChatTakeBackTests {
             )
         }
         let photos = ThreadChatAttachmentsPayload(messageID: UUID(), items: [
-            item(photoReserve), item(unfinishedReserve), item(fixture.operationProvider.makeOperation()),
+            item(photoReserve), item(unfinishedReserve), item(lastReserve),
         ])
         _ = try await takeBackATriedMessage(fixture, service: service, body: "", attachments: photos)
         let queued = try #require(try await fixture.queuedOperations(.sendThreadMessage).first)
         let finishedAssetID = UUID()
         let evictions = EvictionRecorder()
-        let uploader = ChatVoiceUploader(assetID: UUID(), finishedAssetIDs: [photoReserve.id: finishedAssetID])
+        let lastAssetID = UUID()
+        let uploader = ChatVoiceUploader(
+            assetID: UUID(), finishedAssetIDs: [photoReserve.id: finishedAssetID, lastReserve.id: lastAssetID]
+        )
         let handler = SendChatMessageOperationHandler(
             gateway: fixture.gateway,
             cache: fixture.cache,
@@ -178,13 +182,13 @@ struct ThreadChatTakeBackTests {
             context: chatSyncContext(ownerUserID: fixture.ownerUserID, pendingStore: fixture.pendingStore)
         )
 
-        // The second photo never finished, so the message stops here, and the first photo's
-        // copy in the caches goes with it. The third upload never started, so nothing asks about it.
+        // The third photo finished ahead of the second. Both completed copies must go.
         var isTerminal = false
         if case .terminalFailure = result { isTerminal = true }
         #expect(isTerminal)
-        #expect(await evictions.evicted == [finishedAssetID])
-        #expect(await uploader.askedReserveOperationIDs == [photoReserve.id, unfinishedReserve.id])
+        #expect(await evictions.evicted == [finishedAssetID, lastAssetID])
+        #expect(await uploader.askedReserveOperationIDs == [photoReserve.id, unfinishedReserve.id, lastReserve.id])
+        #expect(await uploader.uploadedMimeTypes.isEmpty)
         #expect(await fixture.gateway.lastMediaAssetIDs == nil)
     }
 

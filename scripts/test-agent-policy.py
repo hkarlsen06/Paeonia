@@ -153,6 +153,8 @@ elif args[:2] == ["simctl", "launch"] and "-paeonia-scenario-shown" in args:
         expected = "generic/platform=iOS" if expected_physical else "generic/platform=iOS Simulator"
         assert phases[0][phases[0].index("-destination") + 1] == expected, phases
         if expected_physical:
+            if REPO == "Paeonia":
+                assert all(phase[phase.index("-sdk") + 1] == "iphoneos" for phase in phases), commands
             assert not any(command[0] == "xcrun" and command[1:3] in (["simctl", "uninstall"], ["simctl", "bootstatus"])
                            for command in commands), commands
         assert json.loads(result.stdout.splitlines()[-1])["status"] == "SUCCESS", result.stdout
@@ -192,6 +194,37 @@ elif args[:2] == ["simctl", "launch"] and "-paeonia-scenario-shown" in args:
     if REPO == "Paeonia":
         commands = check_test(("--ui",), expected_physical=False)
         assert ["ios-agent", "physical-destination"] not in commands
+        # Hardware privacy checks run only when a specific phone is requested. No other
+        # suite gains device access by being selected alongside an audited check.
+        privacy = ("--", "-only-testing:PaeoniaAppTests/RealKeychainTests",
+                   "-only-testing:PaeoniaAppTests/LocalStoreDuplicateTests",
+                   "-only-testing:PaeoniaAppTests/CallLoopbackTests",
+                   "-only-testing:PaeoniaAppTests/CallSignalSealTests",
+                   "-only-testing:PaeoniaAppTests/EncryptedMediaTests",
+                   "-only-testing:PaeoniaAppTests/WidgetProjectionApprovalTests",
+                   "-only-testing:PaeoniaAppTests/WidgetProjectionTests",
+                   "-only-testing:PaeoniaAppTests/DataExportTransferTests/completeFileProtectionOnPhysicalDevice()",
+                   "-only-testing:PaeoniaAppTests/EncryptionRestoreTests",
+                   "-only-testing:PaeoniaAppTests/EncryptionSecondaryRestoreTests",
+                   "-only-testing:PaeoniaAppTests/EncryptionSuffixRestoreTests",
+                   "-only-testing:PaeoniaAppTests/EncryptionRewindRecoveryTests",
+                   "-only-testing:PaeoniaAppTests/EncryptionCapacityTests",
+                   "-only-testing:PaeoniaAppTests/EncryptionReplacementRetryTests",
+                   "-only-testing:PaeoniaAppTests/EncryptionProposalRestoreTests",
+                   "-only-testing:PaeoniaAppTests/EncryptionDeviceTests",
+                   "-only-testing:PaeoniaAppTests/EncryptionPairQRTests",
+                   "-only-testing:PaeoniaAppTests/EncryptionIllustrationTests",
+                   "-only-testing:PaeoniaAppTests/EncryptionCodeEntryTests",
+                   "-only-testing:PaeoniaAppTests/ContentRotationTests",
+                   "-only-testing:PaeoniaAppTests/AppStoragePrivacyTests/leftoverPlaybackCopiesAreRemovedWithoutDisturbingPendingOrUnrelatedFiles()")
+        commands = check_test(privacy, expected_physical=False)
+        assert ["ios-agent", "physical-destination"] not in commands
+        commands = check_test(privacy, XCODE_TEST_AGENT_DESTINATION="platform=iOS,id=explicit")
+        assert ["ios-agent", "physical-destination"] not in commands
+        result, commands = run("xcode-test-agent.sh", "--json", *privacy,
+                               "-only-testing:PaeoniaAppTests/LocalPrivacyPurgeTests", expected=2,
+                               XCODE_TEST_AGENT_DESTINATION="platform=iOS,id=explicit")
+        assert "device-safe" in result.stderr and not builds(commands)
     commands = check_test(safe_selection, XCODE_TEST_AGENT_DESTINATION="platform=iOS,id=explicit")
     assert ["ios-agent", "physical-destination"] not in commands
     commands = check_test(safe_selection + ("-destination", "platform=iOS,id=explicit"))
@@ -344,7 +377,9 @@ elif args[:2] == ["simctl", "launch"] and "-paeonia-scenario-shown" in args:
             result, commands = run("scenario-screenshot", "example", "--wait", "0", "--out", str(image))
             assert image.read_bytes() == b"mock screenshot"
             assert not (root / "sim-locks/simulator").exists()
-            assert "installing " + root.name + "'s build from 0 s ago on Shared iPhone" in result.stderr, result.stderr
+            # The simulator can start across a wall-clock second boundary.
+            assert any("installing " + root.name + f"'s build from {age} s ago on Shared iPhone" in result.stderr
+                       for age in range(2)), result.stderr
             # --no-build reuses that build until the sources change.
             _, commands = run("scenario-screenshot", "example", "--wait", "0", "--out", str(image), "--no-build")
             assert not any("build" in command for command in builds(commands)) and any(command[2:3] == ["install"] for command in commands), commands
