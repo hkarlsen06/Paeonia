@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import PaeoniaApp
 
@@ -129,8 +130,9 @@ struct EncryptionSaveDuringRefreshTests {
             for await _ in started { break }
             test.access.cancelCloudSave()
             await test.remote.resume()
-            _ = await save.value
+            #expect(await save.value == .unavailable)
         }
+        #expect(!test.access.needsConnection)
         await refresh?.value
         #expect(try test.vault.storage.names(synchronized: true).sorted() == synchronized)
         #expect(try !test.saved())
@@ -140,6 +142,34 @@ struct EncryptionSaveDuringRefreshTests {
         #expect(try !test.saved())
         await screen.perform(.enableCloudRecovery(device: test.device))
         #expect(try test.saved())
+    }
+
+    @Test func aQueuedSavePreservesTheReasonTheDeviceWasLocked() async throws {
+        let test = try await Phone()
+        defer { test.clean() }
+        let refresh = try await test.holdRead()
+        let release = Task { @MainActor in
+            #expect(test.access.savingKey)
+            await test.remote.resume(revoked: true)
+        }
+        await test.access.perform(.enableCloudRecovery(device: test.device))
+        await release.value
+        await refresh.value
+        #expect(test.access.activeIdentity == nil)
+        #expect(test.access.issue == .revoked)
+        #expect(!test.access.savingKey)
+        #expect(try !test.saved())
+    }
+
+    @Test func cancellingAfterASignedPinNeverWritesTheKey() async throws {
+        let test = try await Phone(cancelAfterPin: true)
+        defer { test.clean() }
+        let issue = await test.access.perform(.enableCloudRecovery(device: test.device))
+        #expect(issue == .unavailable)
+        #expect(test.keychain.wrotePin.withLock { $0 })
+        #expect(try !test.saved())
+        #expect(!test.access.needsConnection)
+        #expect(test.access.state.cloudRecoveryOffer == test.device)
     }
 
     @Test func aQueuedConfirmationExpiresWithoutWaitingForTheNetwork() async throws {
@@ -174,6 +204,22 @@ struct EncryptionSaveDuringRefreshTests {
         #expect(test.access.state.cloudSaveUnconfirmed)
     }
 
+    @Test(arguments: [true, false])
+    func theNextReadSettlesAnUnconfirmedSave(present: Bool) async throws {
+        let test = try await Phone(loseReadback: true)
+        defer { test.clean() }
+        let issue = await test.access.perform(.enableCloudRecovery(device: test.device))
+        #expect(issue == .cloudUnconfirmed)
+        test.access.deferCloudRecovery(for: test.device)
+        #expect(!test.vault.deferredCloudRecovery(for: test.device))
+        test.keychain.readback.withLock { $0 = present ? .available : .absent }
+        await test.access.perform(.refresh)
+        #expect(!test.access.state.cloudSaveUnconfirmed)
+        #expect(test.access.state.cloudRecoveryEnabled == present)
+        #expect(test.access.state.cloudRecoveryOffer == (present ? nil : test.device))
+        #expect(test.access.issue == nil)
+    }
+
     @Test func closingDuringTheReadCancelsTheWaitingSave() async throws {
         let test = try await Phone()
         defer { test.clean() }
@@ -190,26 +236,33 @@ struct EncryptionSaveDuringRefreshTests {
         #expect(try !test.saved())
         #expect(!test.access.isWorking)
     }
+}
 
-    @MainActor private struct Phone {
+private extension EncryptionSaveDuringRefreshTests {
+    @MainActor struct Phone {
         let access: EncryptionAccess
         let remote: SaveDirectory
+        let keychain: InterruptingKeychain
         let vault: EncryptionVault
         let archive: UUID
         let device: UUID
         private let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
 
-        init(failPin: Bool = false, loseReadback: Bool = false, consentLifetime: Duration = .seconds(30)) async throws {
+        init(
+            failPin: Bool = false, loseReadback: Bool = false, cancelAfterPin: Bool = false,
+            consentLifetime: Duration = .seconds(30)
+        ) async throws {
             let phone = RestorePhone(user: UUID(), peer: UUID(), server: RestoreDirectory())
             await phone.server.rewind(RestoreSnapshot(couple: nil))
             _ = try await phone.resolve(.create)
             let rotation = try await phone.resolve(.rotate)
             device = try #require(rotation.state.cloudRecoveryOffer)
             archive = try #require(rotation.session?.archiveID)
-            let storage = InterruptingKeychain(
-                base: phone.storage, failPin: failPin, unreadable: loseReadback ? "secret." + archive.encryptionID : nil
+            keychain = InterruptingKeychain(
+                base: phone.storage, failPin: failPin, cancelAfterPin: cancelAfterPin,
+                unreadable: loseReadback ? "secret." + archive.encryptionID : nil
             )
-            vault = EncryptionVault(user: phone.user, storage: storage)
+            vault = EncryptionVault(user: phone.user, storage: keychain)
             remote = SaveDirectory(phone)
             access = EncryptionAccess(
                 encryption: .inMemory(), approvals: OfflineApprovalStore(in: root),
@@ -244,6 +297,7 @@ private actor SaveDirectory: EncryptionRemote {
     private var held: CheckedContinuation<Void, Never>?
     private var entered: AsyncStream<Void>.Continuation?
     private var disconnectAfter: Int?
+    private var revoked = false
 
     init(_ phone: RestorePhone) { self.phone = phone }
 
@@ -253,7 +307,8 @@ private actor SaveDirectory: EncryptionRemote {
         return signal.stream
     }
 
-    func resume() {
+    func resume(revoked: Bool = false) {
+        self.revoked = revoked
         held?.resume()
         held = nil
     }
@@ -269,6 +324,8 @@ private actor SaveDirectory: EncryptionRemote {
                 entered.finish()
             }
         }
+        if Task.isCancelled { throw URLError(.cancelled) }
+        if revoked { throw ContentProtectionError.revoked }
         if let remaining = disconnectAfter {
             if remaining == 0 {
                 disconnectAfter = nil
@@ -296,24 +353,51 @@ private actor SaveDirectory: EncryptionRemote {
     func restoreArchives(_ repair: VaultRestoration) throws { throw RestoreError.unexpected }
 }
 
-private nonisolated struct InterruptingKeychain: EncryptionStorage {
+private nonisolated final class InterruptingKeychain: EncryptionStorage {
+    enum Readback { case locked, available, absent }
+    let readback = Mutex<Readback>(.locked)
+    let wrotePin = Mutex(false)
+    let cancelAfterPin: Bool
     let base: LifecycleStore
     let failPin: Bool
     let unreadable: String?
 
+    init(base: LifecycleStore, failPin: Bool, cancelAfterPin: Bool, unreadable: String?) {
+        self.base = base
+        self.failPin = failPin
+        self.cancelAfterPin = cancelAfterPin
+        self.unreadable = unreadable
+    }
+
+    // A device may have all its local pins before any arrive from iCloud.
+    private var needsPin: Bool { failPin || (cancelAfterPin && !wrotePin.withLock { $0 }) }
+
     func read(_ name: String, synchronized: Bool) throws -> Data? {
-        if synchronized, failPin, name.hasPrefix("pin.") { return nil }
+        if synchronized, needsPin, name.hasPrefix("pin.") { return nil }
         let bytes = try base.read(name, synchronized: synchronized)
-        if synchronized, bytes != nil, name == unreadable { throw ContentProtectionError.locked }
+        if synchronized, bytes != nil, name == unreadable {
+            switch readback.withLock({ $0 }) {
+            case .locked: throw ContentProtectionError.locked
+            case .absent: return nil
+            case .available: break
+            }
+        }
         return bytes
     }
 
     func insert(_ value: Data, name: String, synchronized: Bool) throws {
         if synchronized, failPin, name.hasPrefix("pin.") { throw ContentProtectionError.locked }
         try base.insert(value, name: name, synchronized: synchronized)
+        if cancelAfterPin, synchronized, name.hasPrefix("pin.") {
+            wrotePin.withLock { $0 = true }
+            withUnsafeCurrentTask { $0?.cancel() }
+        }
     }
 
     func names(synchronized: Bool) throws -> [String] {
-        try base.names(synchronized: synchronized).filter { !synchronized || !failPin || !$0.hasPrefix("pin.") }
+        try base.names(synchronized: synchronized).filter { name in
+            if synchronized, name == unreadable, readback.withLock({ $0 == .absent }) { return false }
+            return !synchronized || !needsPin || !name.hasPrefix("pin.")
+        }
     }
 }

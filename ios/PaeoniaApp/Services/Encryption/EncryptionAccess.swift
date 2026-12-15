@@ -209,7 +209,12 @@ final class EncryptionAccess {
             guard activeIdentity?.deviceID == device else { return .unavailable }
             let granted = await save.begin(behind: activity, lifetime: consentLifetime)
             guard generation == token else { return .unavailable }
-            guard granted else { return present(.unavailable, for: action) }
+            guard granted else {
+                // A refresh can revoke this installation while its turn is queued.
+                return activeIdentity?.deviceID == device
+                    ? present(.unavailable, for: action)
+                    : issue ?? .unavailable
+            }
         } else if isWorking {
             needsRefresh = needsRefresh || action.isRefresh
             return action.isRefresh ? nil : .unavailable
@@ -417,7 +422,7 @@ extension EncryptionAccess {
     private func handle(_ error: any Error, action: EncryptionAction) -> EncryptionAccessIssue? {
         if error is CancellationError, !action.isCloudSave { return nil }
         if let result = action.recoverableIssue(error, in: state.phase) {
-            if result == .offline || error is URLError {
+            if result == .offline || (!action.isCloudSave && error is URLError) {
                 needsConnection = true
                 if state.phase == .checking { state.phase = .unavailable }
             }

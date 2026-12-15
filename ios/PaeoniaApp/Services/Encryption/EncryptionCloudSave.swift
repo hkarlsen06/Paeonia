@@ -65,7 +65,7 @@ final class EncryptionCloudSave {
         if let failure = error as? EncryptionCoordinator.CloudWriteFailure {
             return failure.mayHaveSaved ? .cloudUnconfirmed : .cloudUnavailable
         }
-        if error is URLError || PaeoniaFailure(error) == .offline { return .offline }
+        if PaeoniaFailure(error) == .offline { return .offline }
         if case ContentProtectionError.revoked = error { return .revoked }
         return .unavailable
     }

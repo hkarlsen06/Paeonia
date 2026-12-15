@@ -1,6 +1,26 @@
 import XCTest
 
 extension EncryptionJourneyUITests {
+    func testAnUnconfirmedSaveStaysReadableInSettingsAtAX5() throws {
+        try SimulatorTextSizeSettings(testCase: self).require(.largestAccessibility)
+        for norwegian in [false, true] {
+            let app = launch("settings-uncertain", norwegian: norwegian)
+            visible("settings.cloud.enable", in: app)
+            let save = item("settings.cloud.enable", in: app)
+            revealFully(save, in: app)
+            tap("settings.cloud.enable", in: app)
+            tap("cloud.confirm", in: app)
+            XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
+            let status = item("settings.cloud", in: app)
+            revealFully(status, in: app)
+            let expected = norwegian ? "Kunne ikke bekrefte lagringen" : "Couldn’t confirm the save"
+            XCTAssertTrue(status.label.contains(expected) || (status.value as? String)?.contains(expected) == true)
+            XCTAssertLessThanOrEqual(status.frame.maxY, save.frame.minY)
+            XCTAssertTrue(save.isEnabled)
+            capture(app, norwegian ? "uncertain-status-ax5-nb" : "uncertain-status-ax5-en")
+        }
+    }
+
     func testCompactKeyChoiceInEnglish() throws {
         try checkCompactChoice(norwegian: false, atAX5: false)
     }

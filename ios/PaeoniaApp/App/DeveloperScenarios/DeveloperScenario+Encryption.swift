@@ -84,6 +84,9 @@
       encryptionScene("encryption-unpaired", "Before pairing", "Personal device with iCloud recovery off") {
         DeveloperEncryptionScreen(fixture: .init(.ready, comparison: nil))
       },
+      encryptionScene("encryption-settings-uncertain", "Save status", "Settings after an unconfirmed save") {
+        DeveloperEncryptionScreen(fixture: .init(.ready, comparison: nil, saveFailure: .cloudUnconfirmed))
+      },
       encryptionScene("encryption-recheck", "Check again", "Compare the partner’s code without changing access") {
         NavigationStack { EncryptionPairCheck(pair: DeveloperEncryptionFixture.pair) }
       },
