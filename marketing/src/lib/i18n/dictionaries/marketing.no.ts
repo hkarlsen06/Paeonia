@@ -63,11 +63,11 @@ export const marketingNo = {
       },
       {
         title: 'Små veddemål',
-        description: 'Avtal hva dere spiller om før første trekk.',
+        description: 'Avtal hva dere spiller om.',
       },
       {
         title: 'Poeng og seire',
-        description: 'Samle poeng sammen eller tell seire. Poengene nullstilles aldri.',
+        description: 'Få poeng sammen eller tell seire.',
       },
     ],
     listHeading: 'Alle spill er inkludert',
@@ -96,8 +96,12 @@ export const marketingNo = {
       src: 'home-live',
       alt: 'Oss-fanen mens Elena har Ludo åpent. Et stort Ludo-kort over dagens spørsmål sier at Elena er her nå og at det er din tur, med en Spill-knapp.',
     },
-    events: ['Elena er her', 'Elena kastet en sekser', 'Elena gjettet tegningen din', 'Elena ringer'],
-    now: 'nå',
+    pill: {
+      place: 'Ludo',
+      typing: 'Skriver i chatten i Ludo',
+      chat: 'I chatten i Ludo',
+      message: 'Klar for en runde til?',
+    },
     items: [
       {
         title: 'Se hva partneren gjør',
@@ -190,6 +194,7 @@ export const marketingNo = {
   },
   privacy: {
     heading: tagline,
+    description: 'Når Paeonia lanseres, blir meldingene, bildene og svarene deres ende-til-ende-kryptert.',
     items: [
       {
         title: 'Ingen offentlige profiler',
@@ -223,6 +228,13 @@ export const marketingNo = {
         answers: [
           'Nei. Én av dere må abonnere. Begge får tilgang til alt.',
           'Det eneste tillegget er et valgfritt engangskjøp for å få tilbake en tapt rekke.',
+        ],
+      },
+      {
+        question: 'Hvordan vil ende-til-ende-kryptering (E2EE) fungere?',
+        answers: [
+          'Ved lansering vil enheten din kryptere meldinger, bilder, tegninger og svar før den sender dem. Bare enheter dere har godkjent, kan åpne dem.',
+          'Vi vil fortsatt se når meldinger kommer fram, poeng i spill og kopier dere legger ved i rapporter.',
         ],
       },
       {

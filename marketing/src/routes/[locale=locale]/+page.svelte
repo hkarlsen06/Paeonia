@@ -2,6 +2,7 @@
   import type { ClassValue } from 'svelte/elements';
   import Icon, { type IconName } from '#lib/components/Icon.svelte';
   import PageHead from '#lib/components/PageHead.svelte';
+  import PartnerPill from '#lib/components/PartnerPill.svelte';
   import PhoneScreenshot from '#lib/components/PhoneScreenshot.svelte';
   import SiteShell from '#lib/components/SiteShell.svelte';
   import { buildLocalizedPath } from '#lib/paths.ts';
@@ -197,11 +198,11 @@
           {/each}
         </div>
 
-        <div class="mt-12 grid gap-8 sm:grid-cols-3 sm:gap-10">
+        <div class="mt-12 grid gap-8 lg:grid-cols-3 lg:gap-10">
           {#each games.points as point (point.title)}
-            <div class="reveal border-t border-white/25 pt-5">
+            <div class="reveal border-t border-white/25 pt-5 sm:max-lg:grid sm:max-lg:grid-cols-[1fr_2fr] sm:max-lg:gap-6">
               <h3 class="text-lg font-semibold tracking-[-0.02em]">{point.title}</h3>
-              <p class="mt-2 text-base leading-7 text-white/75">{point.description}</p>
+              <p class="mt-2 text-base leading-7 text-white/75 sm:max-lg:mt-0">{point.description}</p>
             </div>
           {/each}
         </div>
@@ -280,24 +281,9 @@
             </ul>
           </div>
 
-          <div class="relative mx-auto w-full max-w-[22rem]">
-            <!-- Notices take turns over the phone, the way a partner's moves arrive. -->
-            <ul aria-hidden="true" class="absolute -left-2 top-[40%] z-10 h-16 w-[18rem] sm:-left-10">
-              {#each live.events as event, index (event)}
-                <li
-                  class="live-notice absolute inset-x-0 top-0 flex items-center gap-3 rounded-2xl bg-white/90 p-2.5 pr-4 text-text-inverse shadow-[0_20px_40px_-12px_rgba(0,0,0,0.6)] backdrop-blur"
-                  style:--delay={`${index * 3}s`}
-                >
-                  <img src={art('elena')} alt="" width="40" height="40" class="h-10 w-10 rounded-full ring-2 ring-brand-pink" />
-                  <span class="flex-1 text-sm font-semibold">{event}</span>
-                  <span class="flex items-center gap-1.5 text-xs text-text-inverse/60">
-                    <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-                    {live.now}
-                  </span>
-                </li>
-              {/each}
-            </ul>
-            <PhoneScreenshot src={screen(live.screenshot.src)} alt={live.screenshot.alt} class="reveal mx-auto w-[min(72vw,18rem)] rotate-2" />
+          <div class="reveal relative mx-auto w-full max-w-[22rem]">
+            <PartnerPill copy={live.pill} />
+            <PhoneScreenshot src={screen(live.screenshot.src)} alt={live.screenshot.alt} class="mx-auto w-[min(72vw,18rem)] rotate-2" />
           </div>
         </div>
       </div>
@@ -376,11 +362,12 @@
 
     <section aria-labelledby="privacy-heading" class="px-5 sm:px-8">
       <div
-        class="mx-auto grid max-w-6xl gap-10 border-t border-white/8 py-16 sm:py-20 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:gap-20"
+        class="mx-auto grid max-w-6xl gap-10 border-t border-white/8 py-16 sm:py-20 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:items-center lg:gap-20"
       >
         <div class="reveal">
           <img src={art('wax-seal')} alt="" loading="lazy" decoding="async" class="mb-6 w-20 drop-shadow-[0_12px_20px_rgba(10,2,8,0.5)]" />
           <h2 id="privacy-heading" class="text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">{privacy.heading}</h2>
+          <p class="mt-4 max-w-[46ch] text-pretty text-base leading-7 text-text-secondary">{privacy.description}</p>
           <a
             href={buildLocalizedPath(data.locale, 'privacy')}
             class="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-text-primary transition-colors hover:text-brand-highlight"
@@ -389,11 +376,11 @@
             <Icon name="arrow-right" class="h-3.5 w-3.5" />
           </a>
         </div>
-        <ul class="reveal border-t border-white/10">
+        <ul class="reveal grid gap-x-10 gap-y-7 sm:grid-cols-2 sm:gap-y-10">
           {#each privacy.items as item (item.title)}
-            <li class="grid gap-1 border-b border-white/10 py-6 sm:grid-cols-[14rem_minmax(0,1fr)] sm:gap-8">
+            <li>
               <h3 class="text-base font-semibold tracking-[-0.01em] sm:text-lg">{item.title}</h3>
-              <p class="text-base leading-7 text-text-secondary">{item.description}</p>
+              <p class="mt-1 text-pretty text-base leading-7 text-text-secondary">{item.description}</p>
             </li>
           {/each}
         </ul>
@@ -415,11 +402,11 @@
           </a>
         </div>
 
-        <div class="border-t border-white/10">
+        <div class="divide-y divide-white/10">
           {#each faq.items as item, index (item.question)}
-            <details name="faq" open={index === 0} class="group border-b border-white/10">
+            <details name="faq" open={index === 0} class="group">
               <summary
-                class="group/question flex cursor-pointer list-none items-start gap-4 py-5 sm:gap-6 sm:py-6 [&::-webkit-details-marker]:hidden"
+                class="group/question flex cursor-pointer list-none items-start gap-4 py-5 group-first:pt-0 sm:gap-6 sm:py-6 [&::-webkit-details-marker]:hidden"
               >
                 <span
                   class="mt-1 w-6 shrink-0 text-xs font-medium tabular-nums text-text-muted transition-colors group-open:text-brand-highlight sm:mt-1.5"

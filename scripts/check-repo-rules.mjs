@@ -313,6 +313,7 @@ const isEntitlements = (path) => path.endsWith(".entitlements");
 const isPbxproj = (path) => path.endsWith("/project.pbxproj");
 const isJsTest = (path) => /^(backend|relay|marketing)\/.*\.(test|spec)\.[cm]?[jt]s$/.test(path);
 const isDeveloperScenario = (path) => /^ios\/PaeoniaApp\/App\/DeveloperScenarios\/.*\.swift$/.test(path);
+const isHomepageCopy = (path) => /^marketing\/src\/lib\/i18n\/dictionaries\/marketing\.(en|no)\.ts$/.test(path);
 const lib = (name) => `backend/convex/lib/${name}`;
 const PALETTE_FILE = "ios/PaeoniaShared/PaeoniaPalette.swift";
 const COLORS_FILE = "ios/PaeoniaApp/Shared/DesignSystem/PaeoniaColors.swift";
@@ -429,9 +430,14 @@ const LINE_RULES = [
     message: "starts a call without CallStarter. Go through CallStarter.start, so the night question, rejoin, answering a ringing call and the already-in-a-call check apply.",
   },
   {
-    files: (path) => path.endsWith(".xcstrings") || /^(ios\/app-store\/metadata|marketing\/src)\//.test(path),
-    line: /(?<!\b(?:not|ikke)\b[^.]{0,20})\b(?:end-to-end|ende-til-ende)/gi,
-    message: 'says "end-to-end". Paeonia is not end-to-end encrypted. Say "not end-to-end encrypted" or drop the claim.',
+    files: (path) => !isHomepageCopy(path) && (path.endsWith(".xcstrings") || /^(ios\/app-store\/metadata|marketing\/src)\//.test(path)),
+    line: /(?<!\b(?:not|ikke)\b[^.\n]{0,20})\b(?:end[- ]to[- ]end|ende-til-ende|E2EE)\b/gi,
+    message: "claims end-to-end encryption for existing builds. Keep launch plans on the homepage until the encrypted build ships.",
+  },
+  {
+    files: isHomepageCopy,
+    line: /^(?![ \t]*(?:description: ['"](?:Paeonia will launch with |Når Paeonia lanseres, )|question: ['"](?:How will |Hvordan vil ))).*\b(?:end[- ]to[- ]end|ende-til-ende|E2EE)\b/gi,
+    message: "claims encryption outside the launch description or future-tense FAQ question. Describe what will be encrypted at launch.",
   },
   {
     files: (path) => isIosSwift(path) || isEntitlements(path),

@@ -351,24 +351,6 @@
   }
 }
 
-/* Four live notices take turns: each slides in, stays, and leaves within its quarter of the loop. */
-@keyframes live-notice {
-  0%,
-  100% {
-    opacity: 0;
-    transform: translateY(14px) scale(0.96);
-  }
-  4%,
-  21% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  25% {
-    opacity: 0;
-    transform: translateY(-10px) scale(0.98);
-  }
-}
-
 @keyframes reveal-up {
   from {
     opacity: 0;
@@ -396,10 +378,6 @@
   animation: sticker-float 6s ease-in-out infinite;
 }
 
-.live-notice {
-  animation: live-notice 12s ease-out var(--delay, 0s) infinite both;
-}
-
 @supports (animation-timeline: view()) {
   .reveal {
     animation: reveal-up linear both;
@@ -417,15 +395,5 @@
 
   .petal {
     display: none;
-  }
-
-  /* Without motion, show the first notice and hide the rest. */
-  .live-notice {
-    animation: none;
-    opacity: 0;
-  }
-
-  .live-notice:first-child {
-    opacity: 1;
   }
 }

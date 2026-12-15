@@ -59,7 +59,7 @@ export const marketingEn = {
     points: [
       {
         title: 'Your pieces',
-        description: 'Draw your mark once for all board games.',
+        description: 'Draw one mark for all your pieces.',
       },
       {
         title: 'Friendly bets',
@@ -67,7 +67,7 @@ export const marketingEn = {
       },
       {
         title: 'Keep score',
-        description: 'Share a score or count wins. Neither resets.',
+        description: 'Share a score or count wins.',
       },
     ],
     listHeading: 'All games included',
@@ -96,8 +96,12 @@ export const marketingEn = {
       src: 'home-live',
       alt: "The Us tab while Elena has Ludo open. A large Ludo card above Today's question says Elena is here now, Your turn, with a Play button.",
     },
-    events: ['Elena is here', 'Elena rolled a six', 'Elena guessed your drawing', 'Elena is calling'],
-    now: 'now',
+    pill: {
+      place: 'Ludo',
+      typing: 'Typing in the Ludo chat',
+      chat: 'In the Ludo chat',
+      message: 'Ready for a rematch?',
+    },
     items: [
       {
         title: 'See what your partner has open',
@@ -190,6 +194,7 @@ export const marketingEn = {
   },
   privacy: {
     heading: tagline,
+    description: 'Paeonia will launch with end-to-end encryption for your messages, photos, and answers.',
     items: [
       {
         title: 'No public profiles',
@@ -223,6 +228,13 @@ export const marketingEn = {
         answers: [
           'Only one partner needs to subscribe. Both get every feature.',
           'The only extra is an optional one-time payment to restore a streak.',
+        ],
+      },
+      {
+        question: 'How will end-to-end encryption (E2EE) work?',
+        answers: [
+          'At launch, your device will encrypt messages, photos, drawings, and answers before sending them. Only devices you and your partner approve can open them.',
+          "We'll still see delivery times, game scores, and any copies you include in reports.",
         ],
       },
       {

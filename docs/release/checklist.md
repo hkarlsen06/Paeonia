@@ -19,6 +19,7 @@ Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scri
 
 ## Before launch
 
+- [ ] Verify the homepage's encryption summary and FAQ against the first public build. Update the privacy policy and terms in both languages before changing the launch copy to describe encryption as available.
 - [ ] Measure mixed traffic from several couples with realistic histories and devices on `down-south`, to set a capacity budget and find the next bottleneck.
 
 ## App Store Connect
@@ -53,4 +54,4 @@ The developer decided on 2026-11-19, 2026-11-27 and 2026-11-29 not to run these 
 
 ## Out of scope
 
-Not planned unless the product decision changes: AI, public profiles, searchable users, multiple couples, a prompt marketplace, advanced photo editing, Android, a web companion app, a public social feed, ads, an external media scanning vendor, and end-to-end encryption.
+Not planned unless the product decision changes: AI, public profiles, searchable users, multiple couples, a prompt marketplace, advanced photo editing, Android, a web companion app, a public social feed, ads, and an external media scanning vendor.
