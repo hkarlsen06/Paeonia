@@ -22,6 +22,7 @@ actor WidgetRevisionThumbnailLoader: WidgetRevisionThumbnailLoading {
     private let pixelWidth: CGFloat
     private let exportPixelWidth: CGFloat
     private var cache: [UUID: Data] = [:]
+    private var payloadCache: [UUID: Data] = [:]
     private var inFlight: [UUID: Task<Data?, Never>] = [:]
 
     init(
@@ -63,9 +64,19 @@ actor WidgetRevisionThumbnailLoader: WidgetRevisionThumbnailLoading {
     }
 
     private func render(mediaAssetID: UUID, canvasSide: CGFloat, pixelWidth: CGFloat) async -> Data? {
-        guard let url = try? await gateway.signedPayloadURL(mediaAssetID: mediaAssetID),
-              let payload = try? await downloader.download(from: url) else {
-            return nil
+        let payload: Data
+        if let cached = payloadCache[mediaAssetID] {
+            payload = cached
+        } else {
+            let gateway = self.gateway
+            guard let url = try? await MediaLinkPacing.shared.run({
+                try await gateway.signedPayloadURL(mediaAssetID: mediaAssetID)
+            }),
+                  let downloaded = try? await downloader.download(from: url) else {
+                return nil
+            }
+            payloadCache[mediaAssetID] = downloaded
+            payload = downloaded
         }
         return await rasterizer.renderPNG(
             fromDrawingData: payload,

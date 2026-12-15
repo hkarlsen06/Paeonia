@@ -10,6 +10,7 @@ extension ThreadChatService {
         let previous = await cache.gameTimeline(ownerUserID: ownerUserID, subjectID: subject.id)
         var version = gameTimelineVersions[subject, default: 0]
         var validated = try await gateway.loadGameTimeline(subject: subject, before: nil)
+        var pagesRead = 0
         while true {
             guard version == gameTimelineVersions[subject, default: 0] else { return }
             guard
@@ -17,15 +18,21 @@ extension ThreadChatService {
                     validated, ownerUserID: ownerUserID, subject: subject,
                     older: false, generation: generation, expectedVersion: version)
             else { return }
+            if pagesRead == 0 {
+                LocalStoreChanges.post(.threadChat, ownerUserID: ownerUserID)
+            }
             version = gameTimelineVersions[subject, default: 0]
-            // Revalidate the range loaded on an earlier visit, so a removed result leaves its old position too.
-            guard let previous, validated.hasMore, let cursor = validated.nextBefore else { return }
+            // Revalidate the range loaded on an earlier visit, bounded like chat revalidation
+            // so a deep history cannot spin indefinitely on a slow link.
+            guard pagesRead < ThreadChatService.revalidationPageLimit,
+                  let previous, validated.hasMore, let cursor = validated.nextBefore else { return }
             if let oldest = previous.nextBefore,
                 (cursor.at, cursor.itemKind, cursor.key) <= (oldest.at, oldest.itemKind, oldest.key)
             {
                 return
             }
             let page = try await gateway.loadGameTimeline(subject: subject, before: cursor)
+            pagesRead += 1
             validated = validated.merging(page, older: true)
         }
     }

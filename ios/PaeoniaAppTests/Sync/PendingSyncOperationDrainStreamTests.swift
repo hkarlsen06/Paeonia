@@ -230,6 +230,24 @@ struct PendingSyncOperationDrainRunTests {
         #expect(await handler.sentOperationIDs == [first.id])
     }
 
+    @Test func interactiveWritesDrainAheadOfBulkUploadsAndLocationUpdates() async throws {
+        let ownerUserID = testUUID("11111111-1111-1111-1111-111111111111")
+        let pendingStore = InMemoryPendingSyncOperationRepository()
+        let locationOp = try await enqueue(1, kind: .updateLatestPartnerLocation, owner: ownerUserID, in: pendingStore)
+        let storyOp = try await enqueue(2, kind: .postStory, owner: ownerUserID, in: pendingStore)
+        let answerOp = try await enqueue(3, kind: .submitDailyAnswer, owner: ownerUserID, in: pendingStore)
+        let order = LockedBox<[UUID]>([])
+        let stream = PendingSyncOperationDrainStream(handlers: [
+            OrderRecordingHandler(operationKind: .updateLatestPartnerLocation, order: order),
+            OrderRecordingHandler(operationKind: .postStory, order: order),
+            OrderRecordingHandler(operationKind: .submitDailyAnswer, order: order),
+        ])
+
+        try await stream.push(context: Self.context(owner: ownerUserID, store: pendingStore))
+
+        #expect(order.value == [answerOp.id, storyOp.id, locationOp.id])
+    }
+
     private static func context(
         owner: UUID,
         store: any PendingSyncOperationPersisting,
@@ -342,6 +360,19 @@ private actor PurgingPendingOperationHandler: PendingSyncOperationHandling {
     ) async throws -> PendingSyncOperationSendResult {
         sentOperationIDs.append(operation.operation.id)
         try await purger.purgeRelationshipContent(ownerUserID: operation.ownerUserID, clearAccessSnapshot: false)
+        return .succeeded
+    }
+}
+
+private struct OrderRecordingHandler: PendingSyncOperationHandling {
+    nonisolated let operationKind: SyncPendingOperationKind
+    let order: LockedBox<[UUID]>
+
+    func send(
+        _ operation: PendingSyncOperationSnapshot,
+        context _: SyncContext
+    ) throws -> PendingSyncOperationSendResult {
+        order.mutate { $0.append(operation.operation.id) }
         return .succeeded
     }
 }

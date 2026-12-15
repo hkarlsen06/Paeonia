@@ -36,8 +36,8 @@ class WidgetLiveConnection {
 
         var interval: Duration {
             switch self {
-            case .standard: .seconds(25)
-            case .presence: .seconds(4)
+            case .standard: .seconds(15)
+            case .presence: .seconds(5)
             case .call: .seconds(2)
             }
         }
@@ -46,7 +46,7 @@ class WidgetLiveConnection {
         var silenceLimit: Duration? {
             switch self {
             case .standard, .call: nil
-            case .presence: .seconds(10)
+            case .presence: .seconds(15)
             }
         }
     }
@@ -191,9 +191,11 @@ class WidgetLiveConnection {
     private func run() async {
         var attempt = 0
         func waitBeforeRetry() async {
-            // Phones that dropped together do not all connect again at once.
-            try? await Task.sleep(for: backoff.delay(forAttempt: attempt) * Double.random(in: 0.5...1))
-            attempt += 1
+            // Phones that dropped together do not all connect again at once,
+            // and a network reconnect wakes this wait right away.
+            let delay = backoff.delay(forAttempt: attempt) * Double.random(in: 0.5...1)
+            let woke = await Self.sleepOrReconnect(for: delay)
+            attempt = woke ? 0 : attempt + 1
         }
         while !Task.isCancelled {
             let ticket: WidgetLiveTicket?
@@ -229,7 +231,13 @@ class WidgetLiveConnection {
                     // Cancelling makes receive return, so the loop reconnects.
                     switch keepAlive {
                     case .standard:
+                        let pingTimer = Task {
+                            try? await Task.sleep(for: .seconds(8))
+                            guard !Task.isCancelled else { return }
+                            socket.cancel(with: .goingAway, reason: nil)
+                        }
                         socket.sendPing { error in
+                            pingTimer.cancel()
                             if error != nil { socket.cancel(with: .goingAway, reason: nil) }
                         }
                     case .presence, .call:
@@ -261,6 +269,25 @@ class WidgetLiveConnection {
             if !isCleanSessionRollover {
                 await waitBeforeRetry()
             }
+        }
+    }
+
+    private nonisolated static func sleepOrReconnect(for duration: Duration) async -> Bool {
+        await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                try? await Task.sleep(for: duration)
+                return false
+            }
+            group.addTask {
+                for await _ in NetworkReconnectSignal.shared.reconnects() {
+                    return true
+                }
+                try? await Task.sleep(for: .seconds(86_400))
+                return false
+            }
+            let woke = await group.next() ?? false
+            group.cancelAll()
+            return woke
         }
     }
 

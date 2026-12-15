@@ -20,7 +20,11 @@ nonisolated protocol WidgetPayloadDownloading: Sendable {
 
 struct URLSessionWidgetPayloadDownloader: WidgetPayloadDownloading {
     func download(from url: URL) async throws -> Data {
-        let (data, response) = try await URLSession.paeonia.data(from: url)
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 30
+        let (data, response) = try await PaeoniaConvexClient.withDeadline(.seconds(45)) { [request] in
+            try await URLSession.paeonia.data(for: request)
+        }
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
         }
@@ -43,6 +47,7 @@ actor WidgetCanvasSyncService: WidgetCanvasSyncing {
     private let downloader: any WidgetPayloadDownloading
     private let pendingStore: WidgetPendingUploadStore
     private let pendingUploader: (any WidgetCanvasUploading)?
+    private var pendingRetryTask: Task<Void, Never>?
     private let defaults: UserDefaults
     private nonisolated static let lastSyncedKey = "paeonia.widgetCanvas.lastSyncedRevisionID"
     /// A revision whose drawing did not decode. It is not downloaded again.
@@ -192,8 +197,14 @@ actor WidgetCanvasSyncService: WidgetCanvasSyncing {
 
         // Don't overwrite a local save that hasn't reached the server yet.
         if let pendingSnapshot = pendingStore.pendingSnapshot {
-            guard await retryPendingUploadIfNeeded(pendingSnapshot) else { return false }
+            guard await retryPendingUploadIfNeeded(pendingSnapshot) else {
+                schedulePendingRetry(identity: identity)
+                return false
+            }
+            pendingRetryTask?.cancel()
+            pendingRetryTask = nil
         } else if pendingStore.hasPending {
+            schedulePendingRetry(identity: identity)
             return false
         }
 
@@ -303,6 +314,41 @@ actor WidgetCanvasSyncService: WidgetCanvasSyncing {
             #endif
             return false
         }
+    }
+
+    private func schedulePendingRetry(identity: WidgetSyncIdentity) {
+        guard pendingRetryTask == nil else { return }
+        pendingRetryTask = Task { [weak self] in
+            await Self.waitBeforePendingRetry()
+            guard !Task.isCancelled, let self else { return }
+            await self.clearPendingRetryTask()
+            if await self.hasPendingUpload() {
+                await self.sync(identity: identity)
+            }
+        }
+    }
+
+    private nonisolated static func waitBeforePendingRetry() async {
+        // Retry after a short delay or immediately when the network path changes.
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { try? await Task.sleep(for: .seconds(5)) }
+            group.addTask {
+                for await _ in NetworkReconnectSignal.shared.reconnects() {
+                    return
+                }
+                try? await Task.sleep(for: .seconds(86_400))
+            }
+            _ = await group.next()
+            group.cancelAll()
+        }
+    }
+
+    private func clearPendingRetryTask() {
+        pendingRetryTask = nil
+    }
+
+    private func hasPendingUpload() -> Bool {
+        pendingStore.hasPending
     }
 
     nonisolated static func authorName(for authorID: UUID?, identity: WidgetSyncIdentity) -> String? {

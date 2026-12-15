@@ -87,11 +87,27 @@ final class HomeMapTileStatus {
         await checkIfDue()
         while let delay = nextCheck {
             do {
-                try await Task.sleep(for: delay)
+                try await Self.sleepOrReconnect(for: delay)
             } catch {
                 return
             }
             await checkTiles()
+        }
+    }
+
+    private nonisolated static func sleepOrReconnect(for delay: Duration) async throws {
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask {
+                try await Task.sleep(for: delay)
+            }
+            group.addTask {
+                for await _ in NetworkReconnectSignal.shared.reconnects() {
+                    return
+                }
+                try await Task.sleep(for: .seconds(86_400))
+            }
+            defer { group.cancelAll() }
+            _ = try await group.next()
         }
     }
 
@@ -128,7 +144,9 @@ final class HomeMapTileStatus {
                 Map endpoint check failed: domain=\(underlying.domain, privacy: .public) \
                 code=\(underlying.code) detail=\(underlying.localizedDescription, privacy: .private)
                 """)
-            failure = PaeoniaFailure(error)
+            // Transient timeouts and DNS/connect blips in a tunnel are flaky-network conditions,
+            // not a server outage, so keep the map header mounted instead of collapsing Home.
+            failure = Self.isTransientNetworkError(error) ? .offline : PaeoniaFailure(error)
         }
         // A completed map takes precedence over an older probe.
         guard loadRevision == revision, !Task.isCancelled else { return }
@@ -148,6 +166,23 @@ final class HomeMapTileStatus {
         case .other:
             update(.unavailable(retryAfter: .now.addingTimeInterval(Self.retryDelay)))
         }
+    }
+
+    private nonisolated static func isTransientNetworkError(_ error: any Error) -> Bool {
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .notConnectedToInternet, .networkConnectionLost, .timedOut,
+                 .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+                 .dataNotAllowed, .internationalRoamingOff, .callIsActive:
+                return true
+            default:
+                return false
+            }
+        }
+        if let underlying = (error as NSError).userInfo[NSUnderlyingErrorKey] as? any Error {
+            return isTransientNetworkError(underlying)
+        }
+        return false
     }
 
     private func update(_ next: HomeMapTiles) {

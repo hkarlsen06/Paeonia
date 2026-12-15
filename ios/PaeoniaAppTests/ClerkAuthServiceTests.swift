@@ -55,6 +55,27 @@ struct ClerkAuthServiceTests {
         #expect(await gateway.updatedProfileDisplayName == nil)
     }
 
+    @Test func restoreSessionUsesCachedProfileWhenNetworkErrorIsWrapped() async throws {
+        let cachedSession = AuthSession.test(profileStatus: .complete)
+        let sessionCache = FakeAuthSessionCache(session: cachedSession, accountID: "clerk-user")
+        let wrappedOffline = NSError(
+            domain: "ClerkKit.Network",
+            code: -1,
+            userInfo: [NSUnderlyingErrorKey: URLError(.notConnectedToInternet)]
+        )
+        let gateway = FakeAuthGateway(
+            remoteSession: .test(provider: .apple, accountID: "clerk-user"),
+            profile: .test(onboardingCompletedAt: Date()),
+            loadProfileError: wrappedOffline
+        )
+        let service = ClerkAuthService(gateway: gateway, sessionCache: sessionCache)
+
+        let restoredSession = try await service.restoreSession()?.session
+
+        #expect(restoredSession == cachedSession)
+        #expect(await sessionCache.currentSession == cachedSession)
+    }
+
     @Test func restoreSessionUsesMatchingCachedProfileWhenProfileLoadFails() async throws {
         let cachedSession = AuthSession.test(profileStatus: .complete)
         let sessionCache = FakeAuthSessionCache(session: cachedSession, accountID: "clerk-user")

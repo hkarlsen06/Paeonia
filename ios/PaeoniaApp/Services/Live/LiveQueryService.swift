@@ -85,6 +85,8 @@ nonisolated final class LiveQueryService: Sendable {
     private let sleep: @Sendable (Duration) async throws -> Void
     /// Scales each backoff delay, so phones that dropped together do not resubscribe together.
     private let jitter: @Sendable () -> Double
+    /// Wakes a waiting retry immediately when the network path changes or the app foregrounds.
+    private let reconnects: (@Sendable () -> AsyncStream<Void>)?
 
     private static let logger = Logger(subsystem: "no.paeonia.app", category: "Live")
 
@@ -92,12 +94,14 @@ nonisolated final class LiveQueryService: Sendable {
         transport: any LiveQueryTransport,
         backoff: LiveBackoff = .standard,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-        jitter: @escaping @Sendable () -> Double = { .random(in: 0.5...1) }
+        jitter: @escaping @Sendable () -> Double = { .random(in: 0.5...1) },
+        reconnects: (@Sendable () -> AsyncStream<Void>)? = NetworkReconnectSignal.shared.reconnects
     ) {
         self.transport = transport
         self.backoff = backoff
         self.sleep = sleep
         self.jitter = jitter
+        self.reconnects = reconnects
     }
 
     /// The backend refused the call because the couple has no access. A retry
@@ -171,11 +175,35 @@ nonisolated final class LiveQueryService: Sendable {
             let delay = backoff.delay(forAttempt: attempt) * jitter()
             Self.logFailure(failure, path: path, attempt: attempt + 1, delay: delay)
             do {
-                try await sleep(delay)
+                let wokenByReconnect = try await waitForRetry(delay: delay)
+                attempt = wokenByReconnect ? 0 : attempt + 1
             } catch {
                 return
             }
-            attempt += 1
+        }
+    }
+
+    /// Waits out `delay` or returns `true` right away if the network reconnects first.
+    private func waitForRetry(delay: Duration) async throws -> Bool {
+        guard let reconnects else {
+            try await sleep(delay)
+            return false
+        }
+        let sleep = self.sleep
+        return try await withThrowingTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                try await sleep(delay)
+                return false
+            }
+            group.addTask {
+                for await _ in reconnects() {
+                    return true
+                }
+                try await Task.sleep(for: .seconds(86_400))
+                return false
+            }
+            defer { group.cancelAll() }
+            return try await group.next() ?? false
         }
     }
 

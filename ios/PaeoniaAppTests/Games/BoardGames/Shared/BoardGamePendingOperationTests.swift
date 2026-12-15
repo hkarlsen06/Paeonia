@@ -141,6 +141,7 @@ struct BoardGamePendingOperationTests {
 
     @Test(arguments: [
         PaeoniaConvexError.server(code: "42501", message: "active entitled game access is required"),
+        .server(code: "53300", message: "too many requests"),
         .server(code: "55P03", message: "another request is in progress"),
         .notAuthenticated,
         .http(status: 503, body: "")
@@ -148,8 +149,10 @@ struct BoardGamePendingOperationTests {
     func aMoveThatMayStillWorkKeepsRetrying(error: PaeoniaConvexError) async throws {
         gateway.setMoveError(error)
 
-        await #expect(throws: PaeoniaConvexError.self) { try await sendMove() }
-        #expect(await notices().isEmpty)
+        for _ in 1...4 {
+            await #expect(throws: PaeoniaConvexError.self) { try await sendMove() }
+            #expect(await notices().isEmpty)
+        }
     }
 
     @Test func aMoveThatCouldNotReachTheServerKeepsRetrying() async throws {

@@ -172,10 +172,14 @@ actor VideoFileCache: MediaCacheEvicting {
         let holdsPosterTurn = await takeDownloadTurn(for: mediaAssetID)
         defer { if holdsPosterTurn { endDownloadTurn() } }
         try Task.checkCancellation()
-        guard let url = try await client.signedMediaURL(for: mediaAssetID, expiresInSeconds: expiresInSeconds) else {
+        guard let url = try await MediaLinkPacing.shared.run({ [client, expiresInSeconds] in
+            try await client.signedMediaURL(for: mediaAssetID, expiresInSeconds: expiresInSeconds)
+        }) else {
             throw VideoFileCacheError.unavailable
         }
-        let (downloadedURL, response) = try await URLSession.paeonia.download(from: url)
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 30
+        let (downloadedURL, response) = try await URLSession.paeonia.download(for: request)
         defer { try? FileManager.default.removeItem(at: downloadedURL) }
         guard !Task.isCancelled, requested == privacyGeneration else { throw CancellationError() }
 

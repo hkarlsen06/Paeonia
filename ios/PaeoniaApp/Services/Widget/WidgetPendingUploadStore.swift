@@ -80,8 +80,8 @@ nonisolated final class WidgetPendingUploadStore: @unchecked Sendable {
     init(
         defaults: UserDefaults? = nil,
         key: String = WidgetPendingPublication.storageKey,
-        // Short enough that a reconnect soon after a failed send retries it.
-        retryDelay: TimeInterval = 20
+        // Short enough that exiting a tunnel retries right away without leaving drawings stranded.
+        retryDelay: TimeInterval = 3
     ) {
         self.defaults = defaults
             ?? UserDefaults(suiteName: PaeoniaAppGroup.identifier)

@@ -61,8 +61,8 @@ enum MemoryPendingOperationRefresh {
         return .succeeded
     }
 
-    // ponytail: pages through every memory of the couple. A single-memory query on the
-    // backend would make this one request.
+    /// Refreshes the written memory in one targeted query (`memories:get_memory`) when supported,
+    /// falling back to the full paged scan only for older backends or test doubles.
     nonisolated static func refresh(
         gateway: any MemoryGateway,
         memoryStore: any MemoryRecordPersisting,
@@ -73,6 +73,18 @@ enum MemoryPendingOperationRefresh {
     ) async throws {
         let confirmedOperationID = operation.operation.id
         let writtenMemoryID = operation.requestData.flatMap(memoryID(in:))
+        if let writtenMemoryID,
+           try await refreshSingleMemory(
+            writtenMemoryID,
+            gateway: gateway,
+            memoryStore: memoryStore,
+            ownerUserID: ownerUserID,
+            confirmed: operation,
+            pendingStore: pendingStore
+           ) {
+            return
+        }
+
         var cursor = SyncCursor()
 
         while true {
@@ -112,6 +124,31 @@ enum MemoryPendingOperationRefresh {
                 return
             }
             cursor = next
+        }
+    }
+
+    // swiftlint:disable:next function_parameter_count
+    private nonisolated static func refreshSingleMemory(
+        _ memoryID: UUID,
+        gateway: any MemoryGateway,
+        memoryStore: any MemoryRecordPersisting,
+        ownerUserID: UUID,
+        confirmed operation: PendingSyncOperationSnapshot,
+        pendingStore: any PendingSyncOperationPersisting
+    ) async throws -> Bool {
+        switch try await gateway.loadMemory(id: memoryID) {
+        case let .row(row):
+            let isStillWriting = try await hasOtherWrites(to: memoryID, than: operation, in: pendingStore)
+            try await memoryStore.saveRemote(
+                [row],
+                ownerUserID: ownerUserID,
+                mergePolicy: isStillWriting ? .preserveLocalChanges : .overwriteLocalChanges
+            )
+            return true
+        case .notFound:
+            return true
+        case .unsupported:
+            return false
         }
     }
 
@@ -192,6 +229,14 @@ enum MemoryPendingOperationRefresh {
         gateway: any MemoryGateway,
         pageSize: Int = 100
     ) async throws -> MemoryRemoteRow? {
+        switch try await gateway.loadMemory(id: memoryID) {
+        case let .row(row):
+            return row
+        case .notFound:
+            return nil
+        case .unsupported:
+            break
+        }
         var cursor = SyncCursor()
         while true {
             let rows = try await gateway.loadMemories(

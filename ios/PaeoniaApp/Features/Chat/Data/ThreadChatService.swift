@@ -104,7 +104,8 @@ protocol ThreadChatServicing: ThreadChatViewOnceServicing {
     /// Tells the partner's phone this person has the chat on screen, or has left it.
     func setChatOpen(coupleID: UUID, subject: ThreadChatSubject, isOpen: Bool) async
     /// Tells the server this person has read the thread up to `messageID`, for read receipts.
-    func markThreadReadOnServer(threadID: UUID, messageID: UUID) async
+    @discardableResult
+    func markThreadReadOnServer(threadID: UUID, messageID: UUID) async -> Bool
     /// Tells the server this person has seen the partner's answer, so it stops showing
     /// as new on their other devices and the partner sees it was read. Returns whether
     /// the server took it.
@@ -174,7 +175,8 @@ extension ThreadChatServicing {
 
     func setTyping(coupleID _: UUID, subject _: ThreadChatSubject, isTyping _: Bool) {}
     func setChatOpen(coupleID _: UUID, subject _: ThreadChatSubject, isOpen _: Bool) {}
-    func markThreadReadOnServer(threadID _: UUID, messageID _: UUID) {}
+    @discardableResult
+    func markThreadReadOnServer(threadID _: UUID, messageID _: UUID) -> Bool { true }
     @discardableResult
     func markPartnerAnswerSeenOnServer(instanceID _: UUID) -> Bool { true }
     nonisolated func livePresence(coupleID _: UUID, subject _: ThreadChatSubject) -> AsyncStream<ThreadChatPresence> {
@@ -244,6 +246,7 @@ actor ThreadChatService: ThreadChatServicing {
             let page = try await gateway.loadThreadSummaryPage(after: cursor)
             await cache.saveSummaryPage(page, ownerUserID: ownerUserID, unlessPurgedSince: generation)
             guard await cache.purgeGeneration() == generation else { return [] }
+            LocalStoreChanges.post(.threadChat, ownerUserID: ownerUserID)
             // A page that ends where it started would come back the same.
             guard let next = page.cursor, next != cursor else { break }
             cursor = next
@@ -261,6 +264,9 @@ actor ThreadChatService: ThreadChatServicing {
         threadID: UUID
     ) async throws -> [ThreadChatMessage] {
         let newest = try await refreshNewestMessages(ownerUserID: ownerUserID, subjectID: subjectID, threadID: threadID)
+        // Notify observers right after the newest page lands so new messages render and live
+        // subscriptions attach without waiting behind up to 20 older-page revalidation fetches.
+        LocalStoreChanges.post(.threadChat, ownerUserID: ownerUserID)
         await revalidateOlderCachedMessages(
             ownerUserID: ownerUserID,
             subjectID: subjectID,
@@ -447,8 +453,9 @@ actor ThreadChatService: ThreadChatServicing {
         try? await gateway.setChatOpen(coupleID: coupleID, subject: subject, isOpen: isOpen)
     }
 
-    func markThreadReadOnServer(threadID: UUID, messageID: UUID) async {
-        try? await gateway.markThreadRead(threadID: threadID, messageID: messageID)
+    @discardableResult
+    func markThreadReadOnServer(threadID: UUID, messageID: UUID) async -> Bool {
+        (try? await gateway.markThreadRead(threadID: threadID, messageID: messageID)) != nil
     }
 
     @discardableResult

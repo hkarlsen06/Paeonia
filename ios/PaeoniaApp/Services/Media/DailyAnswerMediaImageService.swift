@@ -116,7 +116,11 @@ actor DailyAnswerMediaImageService: DailyAnswerMediaImageProviding, DailyAnswerM
         }
 
         do {
-            let (data, response) = try await URLSession.paeonia.data(from: url)
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 25
+            let (data, response) = try await PaeoniaConvexClient.withDeadline(.seconds(35)) { [request] in
+                try await URLSession.paeonia.data(for: request)
+            }
             guard !Task.isCancelled else {
                 return nil
             }
@@ -128,9 +132,9 @@ actor DailyAnswerMediaImageService: DailyAnswerMediaImageProviding, DailyAnswerM
             }
 
             // A sign-in page from a captive portal answers 200 too, and would otherwise
-            // become a permanent broken photo or voice note.
+            // become a permanent broken photo or voice note. Do not record it as a lasting miss
+            // so switching off train Wi-Fi to cellular recovers immediately on retry.
             guard !MediaDownloadCheck.isWebPage(data, mimeType: response.mimeType) else {
-                misses.record(mediaAssetID)
                 return nil
             }
 

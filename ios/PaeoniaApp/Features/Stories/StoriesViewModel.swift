@@ -270,16 +270,29 @@ final class StoriesViewModel {
         error = nil
     }
 
+    /// Reuses the same client operation when retrying an identical note text after a
+    /// dropped response, so retries stay idempotent on flaky connections.
+    @ObservationIgnored private var pendingNoteOperation: (text: String?, operation: SyncClientOperation)?
+
     /// Sets this person's note, or removes it when `text` is blank. Returns false and sets
     /// `error` when it could not be sent, so the editor stays open with the text.
     func setNote(_ text: String) async -> Bool {
         guard !isSavingNote, let ownerUserID, let gateway else { return false }
         let text = Self.cleanNote(text)
+        let operation: SyncClientOperation
+        if let pending = pendingNoteOperation, pending.text == text {
+            operation = pending.operation
+        } else {
+            let fresh = operationProvider.makeOperation()
+            pendingNoteOperation = (text, fresh)
+            operation = fresh
+        }
         isSavingNote = true
         defer { isSavingNote = false }
         let stamp = await writeStamp()
         do {
-            let note = try await gateway.setNote(text, operation: operationProvider.makeOperation())
+            let note = try await gateway.setNote(text, operation: operation)
+            pendingNoteOperation = nil
             await save(stamp: stamp) { snapshot in
                 snapshot.notes.removeAll { $0.userID == ownerUserID }
                 if let note { snapshot.notes.append(note) }

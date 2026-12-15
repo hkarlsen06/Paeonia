@@ -647,9 +647,32 @@ describe("get_media_signed_url and GET /media", () => {
     const response = await t.fetch(pathOf(row.signed_url));
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("image/jpeg");
+    expect(response.headers.get("Accept-Ranges")).toBe("bytes");
     expect(response.headers.get("Cache-Control")).toMatch(/^private/);
     expect(response.headers.get("Content-Length")).toBe(String(up.bytes.length));
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(up.bytes);
+  });
+
+  test("serves byte ranges for resumable media downloads and rejects out-of-bounds ranges", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const up = await memoryWithPhoto(t, couple);
+    const [row] = await couple.first.as.mutation(api.media.get_media_signed_url, {
+      p_media_asset_id: up.assetId,
+    });
+    const partial = await t.fetch(pathOf(row.signed_url), { headers: { Range: "bytes=2-5" } });
+    expect(partial.status).toBe(206);
+    expect(partial.headers.get("Content-Range")).toBe(`bytes 2-5/${up.bytes.length}`);
+    expect(partial.headers.get("Content-Length")).toBe("4");
+    expect(new Uint8Array(await partial.arrayBuffer())).toEqual(up.bytes.slice(2, 6));
+
+    const openEnded = await t.fetch(pathOf(row.signed_url), { headers: { Range: `bytes=${up.bytes.length - 3}-` } });
+    expect(openEnded.status).toBe(206);
+    expect(new Uint8Array(await openEnded.arrayBuffer())).toEqual(up.bytes.slice(up.bytes.length - 3));
+
+    const invalid = await t.fetch(pathOf(row.signed_url), { headers: { Range: `bytes=${up.bytes.length + 10}-` } });
+    expect(invalid.status).toBe(416);
+    expect(invalid.headers.get("Content-Range")).toBe(`bytes */${up.bytes.length}`);
   });
 
   test("an expired link is refused", async () => {

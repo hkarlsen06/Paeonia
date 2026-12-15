@@ -652,18 +652,66 @@ export const serve_media = httpAction(async (ctx, request) => {
   const blob = target ? await ctx.storage.get(target.storage_id) : null;
   if (!target || !blob) return new Response("not found", { status: 404 });
   const maxAge = Math.max(0, Math.floor((expiresAtMs - Date.now()) / 1000));
+  const baseHeaders: Record<string, string> = {
+    "Content-Type": target.mime_type,
+    "Accept-Ranges": "bytes",
+    "Cache-Control": `private, max-age=${maxAge}`,
+    "X-Content-Type-Options": "nosniff",
+  };
+  const rangeHeader = request.headers.get("range");
+  if (rangeHeader) {
+    const parsed = parseByteRange(rangeHeader, blob.size);
+    if (parsed === "unsatisfiable") {
+      return new Response(null, {
+        status: 416,
+        headers: { ...baseHeaders, "Content-Range": `bytes */${blob.size}` },
+      });
+    }
+    if (parsed !== null) {
+      const slice = blob.slice(parsed.start, parsed.end + 1, target.mime_type);
+      return new Response(slice.stream(), {
+        status: 206,
+        headers: {
+          ...baseHeaders,
+          "Content-Length": String(parsed.end - parsed.start + 1),
+          "Content-Range": `bytes ${parsed.start}-${parsed.end}/${blob.size}`,
+        },
+      });
+    }
+  }
   // `private`: a shared cache would keep serving the file after the relationship ends, which
   // `get_media_serve_target` refuses.
   return new Response(blob.stream(), {
     status: 200,
     headers: {
-      "Content-Type": target.mime_type,
+      ...baseHeaders,
       "Content-Length": String(blob.size),
-      "Cache-Control": `private, max-age=${maxAge}`,
-      "X-Content-Type-Options": "nosniff",
     },
   });
 });
+
+/** Parses a single HTTP `Range: bytes=start-end` header against `size`. */
+function parseByteRange(
+  header: string,
+  size: number,
+): { start: number; end: number } | "unsatisfiable" | null {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(header.trim());
+  if (!match) return null;
+  const [, rawStart, rawEnd] = match;
+  if (rawStart === "" && rawEnd === "") return null;
+  if (size <= 0) return "unsatisfiable";
+  if (rawStart === "") {
+    const suffixLength = Number(rawEnd);
+    if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) return "unsatisfiable";
+    const start = Math.max(0, size - suffixLength);
+    return { start, end: size - 1 };
+  }
+  const start = Number(rawStart);
+  if (!Number.isSafeInteger(start) || start >= size) return "unsatisfiable";
+  const end = rawEnd === "" ? size - 1 : Math.min(Number(rawEnd), size - 1);
+  if (!Number.isSafeInteger(end) || end < start) return "unsatisfiable";
+  return { start, end };
+}
 
 // --- Deletion ---------------------------------------------------------------
 

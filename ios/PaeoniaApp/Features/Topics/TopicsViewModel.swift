@@ -72,6 +72,20 @@ final class TopicsViewModel {
     /// Ties answering to the daily challenge, which owns drafts and the send queue.
     func attach(dailyChallenge: DailyChallengeViewModel) {
         self.dailyChallenge = dailyChallenge
+        dailyChallenge.onTopicAnswerSynced = { [weak self] topicKey in
+            await self?.refreshTopic(topicKey)
+        }
+    }
+
+    /// One-shot refresh of a single topic after an answer finishes sending over HTTP,
+    /// so the reveal lands even while the live WebSocket is still reconnecting.
+    func refreshTopic(_ key: String) async {
+        guard let gateway, let currentUserID else { return }
+        guard let detail = try? await gateway.loadTopic(key: key),
+              self.currentUserID == currentUserID
+        else { return }
+        await store(detail, ownerUserID: currentUserID)
+        failedTopics[key] = nil
     }
 
     /// Loads the phone's copy for this person, then follows changes. A change of the

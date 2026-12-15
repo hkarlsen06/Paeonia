@@ -67,9 +67,19 @@ nonisolated final class PaeoniaConvexClient: Sendable {
         var request = URLRequest(url: uploadURL)
         request.httpMethod = "POST"
         request.setValue(contentType, forHTTPHeaderField: "Content-Type")
-        let (body, response) = try await session.upload(for: request, from: data)
+        request.timeoutInterval = 30
+        let deadline = Self.uploadDeadline(forByteCount: data.count)
+        let (body, response) = try await Self.withDeadline(deadline) { [session, request, data] in
+            try await session.upload(for: request, from: data)
+        }
         try Self.requireSuccessStatus(response, body: body)
         return try Self.decoder.decode(UploadResponse.self, from: body).storageId
+    }
+
+    /// Wall-clock deadline for one upload: at least 45 s, plus time for 32 KB/s (256 kbit/s)
+    /// so a trickling connection cannot hang forever while a large video on slow mobile still finishes.
+    static func uploadDeadline(forByteCount byteCount: Int) -> Duration {
+        max(.seconds(45), .seconds(Int64(max(0, byteCount)) / 32_000 + 30))
     }
 
     private func call<Result: Decodable>(
@@ -89,11 +99,7 @@ nonisolated final class PaeoniaConvexClient: Sendable {
                 RequestBody(path: path, args: args, format: "json")
             )
 
-            request.timeoutInterval = try Self.remainingTime(forKind: kind, since: start)
-            // URLSession resets its idle timer for every chunk. Keep an absolute deadline too.
-            let (body, response) = try await Self.withDeadline(.seconds(request.timeoutInterval)) { [session, request] in
-                try await session.data(for: request)
-            }
+            let (body, response) = try await send(request, kind: kind, since: start)
             try Self.requireSuccessStatus(response, body: body)
 
             let envelope = try Self.decoder.decode(ResponseEnvelope<Result>.self, from: body)
@@ -122,6 +128,53 @@ nonisolated final class PaeoniaConvexClient: Sendable {
                 Self.callObserver.withLock { $0 }?(.failed(kind: kind, path: path, error: error))
             }
             throw error
+        }
+    }
+
+    /// Sends one HTTP call within its total budget. Read-only queries get one quick retry
+    /// on a transient socket drop or stale-connection timeout so a brief tunnel hiccup
+    /// recovers without waiting 20 seconds or surfacing a failure banner.
+    private func send(
+        _ baseRequest: URLRequest,
+        kind: String,
+        since start: ContinuousClock.Instant
+    ) async throws -> (Data, URLResponse) {
+        let maxAttempts = kind == "query" ? 2 : 1
+        var attempt = 1
+        while true {
+            var request = baseRequest
+            let remaining = try Self.remainingTime(forKind: kind, since: start)
+            let attemptTimeout = (kind == "query" && attempt == 1) ? min(remaining, 10) : remaining
+            request.timeoutInterval = attemptTimeout
+            do {
+                // URLSession resets its idle timer for every chunk. Keep an absolute deadline too.
+                return try await Self.withDeadline(.seconds(attemptTimeout)) { [session, request] in
+                    try await session.data(for: request)
+                }
+            } catch {
+                guard attempt < maxAttempts,
+                      Self.isRetryableTransientError(error),
+                      (try? Self.remainingTime(forKind: kind, since: start)) ?? 0 > 2
+                else {
+                    throw error
+                }
+                try await Task.sleep(for: .milliseconds(350))
+                attempt += 1
+            }
+        }
+    }
+
+    /// Transient socket/connection errors where a fresh connection attempt is likely to succeed
+    /// once a momentary cellular blip passes. `.notConnectedToInternet` is excluded because
+    /// retrying 350 ms later while offline only adds latency.
+    static func isRetryableTransientError(_ error: any Error) -> Bool {
+        guard let urlError = error as? URLError else { return false }
+        switch urlError.code {
+        case .networkConnectionLost, .timedOut, .cannotConnectToHost,
+             .cannotFindHost, .dnsLookupFailed, .secureConnectionFailed:
+            return true
+        default:
+            return false
         }
     }
 

@@ -3,12 +3,17 @@ import Foundation
 extension DailyChallengeViewModel {
     /// Queued answers are already durable locally, so the answering flow should
     /// not wait for sync before moving on to the next question.
-    private func syncQueuedAnswerInBackground() {
+    private func syncQueuedAnswerInBackground(for question: DailyChallengeQuestion) {
         guard let localChangeSyncHandler else { return }
+        let topicKey = question.isTopicQuestion ? question.topicKey : nil
         Task { @MainActor [weak self] in
             guard let self else { return }
             await localChangeSyncHandler()
-            await reload()
+            if let topicKey {
+                await onTopicAnswerSynced?(topicKey)
+            } else {
+                await reload()
+            }
         }
     }
 
@@ -181,7 +186,7 @@ extension DailyChallengeViewModel {
         }
         clearDraft(for: question.id)
         submittingQuestionID = nil
-        syncQueuedAnswerInBackground()
+        syncQueuedAnswerInBackground(for: question)
     }
 
     /// Whether an answer sent since the last call still waits for the partner's

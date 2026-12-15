@@ -232,6 +232,19 @@ extension MainTabView {
         isLoadingQuestionInPlace = true
         PresentingInPlace.begin { isAnswerFlowPresented = true }
         Task { await loadQuestionOpenedInPlace() }
+        if curtain == .launchScreen {
+            // Never trap cold launch behind the launch screen for 20 seconds when a new
+            // couple day is slow to start in a tunnel. Fall back to Home after 2.5 s.
+            Task {
+                try? await Task.sleep(for: .seconds(2.5))
+                guard isLoadingQuestionInPlace,
+                      dailyChallengeViewModel.snapshot.todayQuestion == nil,
+                      isAnswerFlowPresented
+                else { return }
+                isLoadingQuestionInPlace = false
+                closeAnswerFlow()
+            }
+        }
         if launchScreenHold == .holding {
             Task { await releaseLaunchScreenIfCoverFails() }
         }

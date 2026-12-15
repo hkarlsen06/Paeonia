@@ -1013,6 +1013,21 @@ export const get_memories = query({
   },
 });
 
+/** Single-memory read by UUID so post-write refresh and conflict checks do 1 lookup instead of scanning all memories. */
+export const get_memory = query({
+  args: {
+    p_memory_id: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireUserId(ctx);
+    const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+    const memory = await getByUuid(ctx, "memories", uuidArg(args.p_memory_id));
+    if (!memory || memory.couple_id !== coupleId) return null;
+    const { row } = await buildMemoryRow(ctx, userId, memory);
+    return row;
+  },
+});
+
 /** About how many photos one `get_memories` page reads before it stops. */
 const MEDIA_PER_MEMORY_PAGE = 1000;
 /**

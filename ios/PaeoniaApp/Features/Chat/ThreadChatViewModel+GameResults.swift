@@ -1,25 +1,40 @@
 import Foundation
 
 extension ThreadChatViewModel {
-    /// Expanded old results follow their own query, even outside the newest timeline page.
-    func observeExpandedGameResults() async {
-        guard let ownerID = participants.currentUserID else { return }
-        let sources = gameReferences.filter { expandedGameResultIDs.contains($0.id) }.map(\.source)
-        await withTaskGroup(of: Void.self) { group in
-            for source in sources {
-                group.addTask { [weak self, service, coupleID] in
-                    await self?.loadGameResult(source)
-                    guard !Task.isCancelled else { return }
-                    let updates = service.liveGameResultUpdates(
-                        ownerUserID: ownerID, coupleID: coupleID, source: source)
-                    for await _ in updates {
-                        guard !Task.isCancelled else { break }
-                        let result = await service.cachedGameResult(ownerUserID: ownerID, source: source)
-                        await self?.applyExpandedGameResult(result, source: source)
-                    }
+    /// Keeps one live observer task per expanded game result without tearing down
+    /// already-expanded cards whenever another card toggles.
+    func syncExpandedGameResultObservers() {
+        guard let ownerID = participants.currentUserID else {
+            stopExpandedGameResultObservers()
+            return
+        }
+        let wantedByID = Dictionary(
+            uniqueKeysWithValues: gameReferences
+                .filter { expandedGameResultIDs.contains($0.id) }
+                .map { ($0.id, $0.source) }
+        )
+        for (id, task) in expandedGameResultTasks where wantedByID[id] == nil {
+            task.cancel()
+            expandedGameResultTasks[id] = nil
+        }
+        for (id, source) in wantedByID where expandedGameResultTasks[id] == nil {
+            expandedGameResultTasks[id] = Task { @MainActor [weak self, service, coupleID] in
+                await self?.loadGameResult(source)
+                guard !Task.isCancelled else { return }
+                let updates = service.liveGameResultUpdates(
+                    ownerUserID: ownerID, coupleID: coupleID, source: source)
+                for await _ in updates {
+                    guard !Task.isCancelled else { break }
+                    let result = await service.cachedGameResult(ownerUserID: ownerID, source: source)
+                    self?.applyExpandedGameResult(result, source: source)
                 }
             }
         }
+    }
+
+    func stopExpandedGameResultObservers() {
+        expandedGameResultTasks.values.forEach { $0.cancel() }
+        expandedGameResultTasks = [:]
     }
 
     private func applyExpandedGameResult(_ result: GameConversationResult?, source: GameConversationSource) {
@@ -70,13 +85,13 @@ extension ThreadChatViewModel {
         focusedGameResultID = source.id
     }
 
-    func toggleGameResult(_ reference: GameChatResultReference) async {
+    func toggleGameResult(_ reference: GameChatResultReference) {
         if expandedGameResultIDs.contains(reference.id) {
             expandedGameResultIDs.remove(reference.id)
         } else {
             expandedGameResultIDs.insert(reference.id)
-            await loadGameResult(reference.source)
         }
+        syncExpandedGameResultObservers()
     }
 
     /// Closing a run closes the games opened inside it too, so it folds back to one line.

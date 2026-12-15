@@ -21,6 +21,8 @@ final class ReactionEditor {
 
     @ObservationIgnored private let gateway: any ReactionGateway
     @ObservationIgnored private let palette: ReactionPalette
+    /// Serializes writes per target so rapid taps on a jittery network reach the server in order.
+    @ObservationIgnored private var inFlightByTarget: [ReactionTarget: Task<Void, Never>] = [:]
 
     init(gateway: any ReactionGateway = LiveReactionGateway(), palette: ReactionPalette = .shared) {
         self.gateway = gateway
@@ -61,20 +63,32 @@ final class ReactionEditor {
         on target: ReactionTarget,
         saved: [EmojiReaction],
         userID: UUID?,
-        send: (String?) async throws -> Void
+        send: @escaping (String?) async throws -> Void
     ) async -> PaeoniaFailure? {
         let next = ownReaction(on: target, saved: saved, userID: userID) == emoji ? nil : emoji
         let change = Pending(emoji: next)
         pending[target] = change
         PaeoniaHaptics.selection()
         if let next { palette.recordSelection(next) }
-        do {
-            try await send(next)
-            return nil
-        } catch {
-            if pending[target] == change { pending[target] = nil }
-            return PaeoniaFailure(error)
+        let previous = inFlightByTarget[target]
+        var failure: PaeoniaFailure?
+        let task = Task { @MainActor in
+            await previous?.value
+            // Skip superseded taps: only the latest pending choice for this target needs to go out.
+            guard pending[target] == change else { return }
+            do {
+                try await send(next)
+            } catch {
+                if pending[target] == change { pending[target] = nil }
+                failure = PaeoniaFailure(error)
+            }
         }
+        inFlightByTarget[target] = task
+        await task.value
+        if inFlightByTarget[target] == task {
+            inFlightByTarget[target] = nil
+        }
+        return failure
     }
 
     /// Forgets the changes the saved reactions now show, once a read brings them. `saved`

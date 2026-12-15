@@ -185,13 +185,19 @@ extension MainTabView {
         )
     }
 
-    /// Keep the daily challenge refresh visually responsive. Read the challenge first
-    /// so partner answers and day rollover appear without waiting for broader app sync,
-    /// then sync and read once more in case that sync flushed a queued local answer.
+    /// Keep the daily challenge refresh visually responsive. When an answer is waiting
+    /// in the outbox, flush sync first and then reload once so the revealed state lands
+    /// in a single round-trip; otherwise run reload and sync concurrently.
     func refreshDailyChallenge() async {
-        await dailyChallengeViewModel.reload()
-        await actions.refreshDailyChallenge()
-        await dailyChallengeViewModel.reload()
+        if !dailyChallengeViewModel.sendingAnswers.isEmpty {
+            await actions.refreshDailyChallenge()
+            await dailyChallengeViewModel.reload()
+        } else {
+            let reload = Task { await dailyChallengeViewModel.reload() }
+            let sync = Task { await actions.refreshDailyChallenge() }
+            await reload.value
+            await sync.value
+        }
     }
 
     /// Matches the Home card's label. "See partner's answers" goes straight to the

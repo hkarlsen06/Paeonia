@@ -166,10 +166,10 @@ struct GameChatTimelineTests {
             participants: .init(currentUserID: ownerID, partnerDisplayName: "Robin"), service: service)
         await model.prepare()
         #expect(model.gameResultCards.allSatisfy { !$0.isExpanded })
-        await model.toggleGameResult(older)
+        model.toggleGameResult(older)
         await model.prepare()
         #expect(model.gameResultCards.filter(\.isExpanded).map(\.reference.id) == [older.id])
-        await model.toggleGameResult(older)
+        model.toggleGameResult(older)
         #expect(model.gameResultCards.allSatisfy { !$0.isExpanded })
     }
 

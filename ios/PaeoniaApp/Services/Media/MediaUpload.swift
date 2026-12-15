@@ -159,14 +159,31 @@ nonisolated struct MediaUploader: Sendable {
         let reservation = try await reserve(upload, operation: reserveOperation)
         if reservation.isFinalized { return reservation.mediaAssetID }
         let storageID = try await client.upload(data, contentType: upload.mimeType, to: reservation.requireUploadURL())
-        return try await finalize(
-            upload,
-            reservation: reservation,
-            storageID: storageID,
-            content: MediaUploadContent(data),
-            reservedBy: reserveOperation.id,
-            operation: finalizeOperation
-        )
+        let content = MediaUploadContent(data)
+        // Finalize is idempotent via `finalizeOperation`. Retry briefly on transient blips so a
+        // dropped response after uploading a large photo or video never re-uploads all bytes.
+        let retryDelays: [Duration] = [.milliseconds(500), .milliseconds(1_500)]
+        var attempt = 0
+        while true {
+            do {
+                return try await finalize(
+                    upload,
+                    reservation: reservation,
+                    storageID: storageID,
+                    content: content,
+                    reservedBy: reserveOperation.id,
+                    operation: finalizeOperation
+                )
+            } catch {
+                guard attempt < retryDelays.count,
+                      PaeoniaConvexClient.isRetryableTransientError(error)
+                else {
+                    throw error
+                }
+                try await Task.sleep(for: retryDelays[attempt])
+                attempt += 1
+            }
+        }
     }
 
     func reserve(_ upload: MediaUpload, operation: SyncClientOperation) async throws -> MediaUploadReservation {

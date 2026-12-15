@@ -228,11 +228,17 @@ extension GamesViewModel {
         await refreshGames(userID: userID)
     }
 
-    /// Reads every game's state at the same time, then shows them.
+    /// Reads games' state in small waves so pull-to-refresh does not fire 11 concurrent
+    /// HTTP queries at once onto a weak cellular link.
     private func refreshGames(userID: UUID) async {
         // Tasks on the main actor, because a hub model can't cross to a task group's child.
-        let refreshes = games.map { game in Task { await game.refresh() } }
-        for refresh in refreshes { await refresh.value }
+        let batchSize = 3
+        for start in stride(from: 0, to: games.count, by: batchSize) {
+            guard currentUserID == userID, !Task.isCancelled else { return }
+            let batch = games[start..<min(start + batchSize, games.count)]
+            let refreshes = batch.map { game in Task { await game.refresh() } }
+            for refresh in refreshes { await refresh.value }
+        }
         guard currentUserID == userID, !Task.isCancelled else { return }
         await reload()
     }
@@ -329,14 +335,19 @@ extension GamesViewModel {
     }
 
     /// "Sounds good" on the moment that shows what the partner picked.
-    /// When that does not reach the server, the game still opens, and the moment
-    /// shows again before the next game.
+    /// Opens the game immediately and marks settings seen in the background so
+    /// a slow/tunnel network never freezes the tap for 20 seconds.
     func acknowledgePartnerPicked() async {
-        let marked = (try? await dependencies.gateway.markSettingsSeen()) != nil
+        let userID = currentUserID
         finishIntro()
-        guard marked, let userID = currentUserID else { return }
-        _ = try? await dependencies.cache.fetchOverview(from: dependencies.gateway, ownerUserID: userID)
-        await reload()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            guard (try? await dependencies.gateway.markSettingsSeen()) != nil,
+                  let userID, self.currentUserID == userID
+            else { return }
+            _ = try? await dependencies.cache.fetchOverview(from: dependencies.gateway, ownerUserID: userID)
+            await reload()
+        }
     }
 
     func clearNotice() {

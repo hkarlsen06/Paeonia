@@ -72,17 +72,21 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
             if let question { chat.refreshQuestion(question) }
         }
         .task(id: partnerHasAnswered) {
-            // Keep the filled composer while the answer uploads. When the partner has
-            // answered, that wait is for the reveal, so it lasts longer. Either way a
-            // slow upload opens the waiting page so the person can move on.
+            // Keep the filled composer briefly while a quick answer uploads and unlocks
+            // the partner's reply. On a slow connection, open the waiting conversation
+            // after 2 seconds instead of leaving the Send spinner frozen.
             do {
-                try await Task.sleep(for: partnerHasAnswered ? .seconds(8) : .seconds(1))
+                try await Task.sleep(for: partnerHasAnswered ? .seconds(2) : .milliseconds(600))
                 didWaitForReveal = true
             } catch { }
         }
         .task(id: revealedPhotoIDs) {
-            for photoID in revealedPhotoIDs {
-                await DailyAnswerImageView.preload(photoID)
+            await withTaskGroup(of: Void.self) { group in
+                for photoID in revealedPhotoIDs {
+                    group.addTask {
+                        await DailyAnswerImageView.preload(photoID)
+                    }
+                }
             }
             guard !Task.isCancelled else { return }
             preloadedPhotoIDs = revealedPhotoIDs

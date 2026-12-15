@@ -111,8 +111,11 @@ struct ThreadChatView: View {
         .favoriteToolbarItem(questionFavorite, identifier: "dailyChat.star")
         .task(id: viewModel.isChatAvailable) {
             guard viewModel.isChatAvailable else { return }
-            await viewModel.load()
-            await viewModel.observeLiveUpdates()
+            // Observe live updates and store changes concurrently with load so newest messages
+            // and partner updates show right away without waiting behind older-page revalidation.
+            async let loading: Void = viewModel.load()
+            async let observing: Void = viewModel.observeLiveUpdates()
+            _ = await (loading, observing)
         }
         .onChange(of: participants) { _, participants in
             viewModel.refreshParticipants(participants)
@@ -124,8 +127,11 @@ struct ThreadChatView: View {
             guard viewModel.isChatAvailable else { return }
             await viewModel.presence.observe()
         }
-        .task(id: viewModel.expandedGameResultIDs) {
-            await viewModel.observeExpandedGameResults()
+        .onChange(of: viewModel.expandedGameResultIDs, initial: true) {
+            viewModel.syncExpandedGameResultObservers()
+        }
+        .onChange(of: viewModel.gameReferences.map(\.id)) {
+            viewModel.syncExpandedGameResultObservers()
         }
         .onAppear {
             isVisible = true
@@ -136,6 +142,7 @@ struct ThreadChatView: View {
             isVisible = false
             readViewport.isReady = false
             openingReadTask?.cancel()
+            viewModel.stopExpandedGameResultObservers()
             updateVisibility()
         }
         .onChange(of: scenePhase) { updateVisibility() }
@@ -303,7 +310,7 @@ extension ThreadChatView {
             onOpenViewOnce: rowTap { viewOnceMessage = $0 },
             viewOnceZoomNamespace: reduceMotion ? nil : viewOnceZoom, viewOncePhotos: viewOncePhotos,
             onOpenHeader: onOpenHeader.map { rowTap($0) },
-            onToggleGameResult: rowTap { reference in Task { await viewModel.toggleGameResult(reference) } },
+            onToggleGameResult: rowTap { reference in viewModel.toggleGameResult(reference) },
             onToggleGameRun: rowTap { viewModel.toggleGameRun($0) },
             onReplyGameResult: rowTap { viewModel.setReplyTarget($0) },
             onReloadGameResult: rowTap { reference in Task { await viewModel.loadGameResult(reference.source) } },

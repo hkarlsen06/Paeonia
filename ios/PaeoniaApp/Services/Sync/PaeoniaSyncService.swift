@@ -44,7 +44,7 @@ actor PaeoniaSyncService: PaeoniaSyncing {
         pendingOperationHandlers: [any PendingSyncOperationHandling] = [],
         minimumForegroundSyncInterval: TimeInterval = 60,
         syncTimeout: Duration = .seconds(30),
-        failedRunRetryDelay: TimeInterval = 60,
+        failedRunRetryDelay: TimeInterval = 5,
         liveSync: (any LiveSyncCoordinating)? = nil,
         networkPaths: @escaping @Sendable () -> AsyncStream<NetworkPathSnapshot> = NetworkPathSnapshot.updates
     ) {

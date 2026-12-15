@@ -61,9 +61,20 @@ nonisolated struct MediaMissLog: Sendable {
     }
 
     /// Whether a failed signed URL request is worth remembering. A lost connection, a timeout,
-    /// a cancelled request and a refusal for too many requests are likely to work on a later try.
+    /// a transient 5xx/408/429 gateway error, a cancelled request and a refusal for too many
+    /// requests are likely to work on a later try.
     static func isLasting(_ error: any Error) -> Bool {
-        !(error is URLError) && !error.isCancellation && !MediaLinkPacing.isTooManyRequests(error)
+        if error is URLError || error.isCancellation || MediaLinkPacing.isTooManyRequests(error) {
+            return false
+        }
+        if case let PaeoniaConvexError.http(status, _) = error,
+           status >= 500 || status == 408 || status == 429 {
+            return false
+        }
+        if case PaeoniaConvexError.server(code: nil, _) = error {
+            return false
+        }
+        return true
     }
 
     /// Whether an HTTP status means the file is not there or not allowed.

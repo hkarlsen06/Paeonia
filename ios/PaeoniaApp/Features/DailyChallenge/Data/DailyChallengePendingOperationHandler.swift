@@ -98,17 +98,20 @@ struct DailySubmitAnswerPendingOperationHandler: PendingSyncOperationHandling {
     private let mediaUploadService: any DailyAnswerMediaUploading
     private let gateway: any DailyChallengeGateway
     private let mediaDraftStore: any DailyAnswerMediaDraftStoring
+    private let imageCache: (any DailyAnswerMediaImageCacheWriting)?
     private let restoreDraft: DraftRestorer
 
     init(
         mediaUploadService: any DailyAnswerMediaUploading,
         gateway: any DailyChallengeGateway,
         mediaDraftStore: any DailyAnswerMediaDraftStoring,
+        imageCache: (any DailyAnswerMediaImageCacheWriting)? = nil,
         restoreDraft: @escaping DraftRestorer = Self.restoreToSharedDraftStore
     ) {
         self.mediaUploadService = mediaUploadService
         self.gateway = gateway
         self.mediaDraftStore = mediaDraftStore
+        self.imageCache = imageCache
         self.restoreDraft = restoreDraft
     }
 
@@ -205,6 +208,9 @@ struct DailySubmitAnswerPendingOperationHandler: PendingSyncOperationHandling {
             reserveOperation: media.reserveOperation,
             finalizeOperation: media.finalizeOperation
         )
+        // Keep the bytes this phone just uploaded in the local media cache so the reveal
+        // never re-downloads our own photo or voice note over a slow connection.
+        await imageCache?.cacheImageData(bytes, for: assetID)
 
         let result = try await submit(
             DailyAnswerPayload(

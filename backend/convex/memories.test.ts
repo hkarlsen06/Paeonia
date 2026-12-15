@@ -847,6 +847,19 @@ describe("get_memories", () => {
       });
     }
   });
+
+  test("get_memory reads one memory of the couple and hides other couples' memories", async () => {
+    const t = newTest();
+    const firstCouple = await createCouple(t);
+    const otherCouple = await createCouple(t);
+    const memoryId = await createMemory(firstCouple.first, { p_title: "Train ride" });
+
+    const found = await firstCouple.second.as.query(api.memories.get_memory, { p_memory_id: memoryId });
+    expect(found).toMatchObject({ memory_id: memoryId, title: "Train ride" });
+
+    const foreign = await otherCouple.first.as.query(api.memories.get_memory, { p_memory_id: memoryId });
+    expect(foreign).toBeNull();
+  });
 });
 
 const bryggen = { name: "Bryggen", latitude: 60.3975, longitude: 5.3245, city: "Bergen", country_code: "NO" };

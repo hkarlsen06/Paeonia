@@ -16,6 +16,9 @@ nonisolated enum PaeoniaClerk {
     static let convexTokenTemplate = "convex"
 
     @MainActor private static var isConfigured = false
+    /// Coalesces concurrent template token fetches for the same Clerk session so
+    /// a launch burst after >15 minutes idle makes one network call to Clerk.
+    @MainActor private static var inFlightTokenFetches: [String: Task<String?, Error>] = [:]
 
     /// An HTTP call needs its token to outlive the request, not the next refresh.
     /// Clerk's own default for this buffer is 10 seconds.
@@ -84,9 +87,16 @@ nonisolated enum PaeoniaClerk {
                 }
             }
             guard let session = await activeSession(),
-                  sessionID == nil || session.id == sessionID,
-                  let token = try await convexToken(for: session, minimumLifetime: httpTokenMinimumLifetime)
+                  sessionID == nil || session.id == sessionID
             else {
+                throw PaeoniaConvexError.notAuthenticated
+            }
+            guard let token = try await convexToken(for: session, minimumLifetime: httpTokenMinimumLifetime) else {
+                // If the session is still active locally, Clerk could not vend a token (e.g. offline)
+                // rather than signing the user out. Throw a transport error so cached launch stays alive.
+                if await activeSession()?.id == session.id {
+                    throw URLError(.cannotLoadFromNetwork)
+                }
                 throw PaeoniaConvexError.notAuthenticated
             }
             return token
@@ -168,17 +178,32 @@ nonisolated enum PaeoniaClerk {
            let saved = ConvexTokenStore.token(sessionID: session.id, minimumLifetime: minimumLifetime) {
             return saved
         }
+        if !skipSaved, let inFlight = inFlightTokenFetches[session.id] {
+            return try await inFlight.value
+        }
+        let sessionID = session.id
         let options = Session.GetTokenOptions(
             template: convexTokenTemplate,
             expirationBuffer: minimumLifetime,
             skipCache: skipSaved
         )
-        let token = try await session.getToken(options)
-        // Clerk's session may have changed while the token was on its way.
-        if let token, Clerk.shared.session?.id == session.id {
-            ConvexTokenStore.save(token, sessionID: session.id)
+        let fetchTask = Task<String?, Error> { @MainActor in
+            let token = try await session.getToken(options)
+            // Clerk's session may have changed while the token was on its way.
+            if let token, Clerk.shared.session?.id == sessionID {
+                ConvexTokenStore.save(token, sessionID: sessionID)
+            }
+            return token
         }
-        return token
+        if !skipSaved {
+            inFlightTokenFetches[sessionID] = fetchTask
+        }
+        defer {
+            if !skipSaved, inFlightTokenFetches[sessionID] == fetchTask {
+                inFlightTokenFetches[sessionID] = nil
+            }
+        }
+        return try await fetchTask.value
     }
 
     @MainActor

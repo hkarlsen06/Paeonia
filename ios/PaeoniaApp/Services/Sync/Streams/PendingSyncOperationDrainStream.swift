@@ -151,15 +151,13 @@ struct PendingSyncOperationDrainStream: SyncStream {
         while !isNetworkDown {
             try Task.checkCancellation()
             let now = Date()
-            let operations = try await context.pendingOperationStore.readyOperations(
+            let operations = try await nextReadyBatch(
                 ownerUserID: ownerUserID,
-                limit: seen.count + batchSize,
-                // The store leaves out every write that waits for its retry date, which
-                // suits a run for a new write or the retry timer. Other runs read them all,
-                // and `waitsForItsRetry` decides.
-                now: context.reason == .localChange ? now : .distantFuture
+                reason: context.reason,
+                now: now,
+                store: context.pendingOperationStore,
+                seen: &seen
             )
-            .filter { seen.insert($0.operation.id).inserted }
             guard !operations.isEmpty else {
                 break
             }
@@ -402,6 +400,29 @@ struct PendingSyncOperationDrainStream: SyncStream {
 }
 
 extension PendingSyncOperationDrainStream {
+    private func nextReadyBatch(
+        ownerUserID: UUID,
+        reason: SyncRequestReason,
+        now: Date,
+        store: any PendingSyncOperationPersisting,
+        seen: inout Set<UUID>
+    ) async throws -> [PendingSyncOperationSnapshot] {
+        let fetchLimit = batchSize >= 25 ? max(seen.count + batchSize, 100) : seen.count + batchSize
+        let fetched = try await store.readyOperations(
+            ownerUserID: ownerUserID,
+            limit: fetchLimit,
+            now: reason == .localChange ? now : .distantFuture
+        )
+        return fetched.enumerated()
+            .sorted { lhs, rhs in
+                let lhsPriority = lhs.element.operationKind?.drainPriority ?? 0
+                let rhsPriority = rhs.element.operationKind?.drainPriority ?? 0
+                return lhsPriority != rhsPriority ? lhsPriority < rhsPriority : lhs.offset < rhs.offset
+            }
+            .map(\.element)
+            .filter { seen.insert($0.operation.id).inserted }
+    }
+
     /// True when the server refused because this person sent too much at once. Nothing is
     /// wrong with the write, so it never gives up. It waits at least its full delay, because
     /// trying sooner spends the account's budget again.
@@ -419,7 +440,7 @@ extension PendingSyncOperationDrainStream {
             operation: operation,
             attemptNumber: attemptNumber,
             failure: .retryLater,
-            nextRetryAt: retryPolicy.nextRetryDate(
+            nextRetryAt: retryPolicy.nextRateLimitRetryDate(
                 attemptNumber: attemptNumber, now: Date(), scale: .random(in: 1...1.5)
             ),
             mayGiveUp: false,
@@ -457,6 +478,9 @@ nonisolated struct PendingSyncOperationRetryPolicy: Equatable, Sendable {
     let maximumAgeSeconds: TimeInterval?
     let baseDelaySeconds: TimeInterval
     let maximumDelaySeconds: TimeInterval
+    /// Floor delay for `53300` rate-limit responses so transient retries stay fast without
+    /// hammering an exhausted server bucket.
+    let rateLimitBaseDelaySeconds: TimeInterval
     /// A write that ran out of its time limit this many times with the app in front shows as
     /// not sent. The limit already allows a slow connection, so trying more only spends data
     /// again.
@@ -464,15 +488,17 @@ nonisolated struct PendingSyncOperationRetryPolicy: Equatable, Sendable {
 
     init(
         maximumAgeSeconds: TimeInterval? = 24 * 60 * 60,
-        baseDelaySeconds: TimeInterval = 60,
-        // Retries only run while the app is open. Five minutes keeps a write made
-        // offline from waiting long after the connection comes back.
-        maximumDelaySeconds: TimeInterval = 300,
+        baseDelaySeconds: TimeInterval = 3,
+        // Fast initial backoff (1.5-3s, 3-6s, 6-12s...) recovers immediately after a brief
+        // tunnel or flaky cell blip, capping at two minutes while offline.
+        maximumDelaySeconds: TimeInterval = 120,
+        rateLimitBaseDelaySeconds: TimeInterval = 60,
         maximumTimeouts: Int = 3
     ) {
         self.maximumAgeSeconds = maximumAgeSeconds
         self.baseDelaySeconds = baseDelaySeconds
         self.maximumDelaySeconds = maximumDelaySeconds
+        self.rateLimitBaseDelaySeconds = rateLimitBaseDelaySeconds
         self.maximumTimeouts = maximumTimeouts
     }
 
@@ -495,5 +521,35 @@ nonisolated struct PendingSyncOperationRetryPolicy: Equatable, Sendable {
         let multiplier = pow(2.0, Double(min(exponent, 10)))
         let delay = min(baseDelaySeconds * multiplier, maximumDelaySeconds)
         return now.addingTimeInterval(delay * scale)
+    }
+
+    /// Rate-limit (`53300`) retry delay, honoring `baseDelaySeconds == 0` in tests while keeping
+    /// real rate-limited writes backed off politely (`rateLimitBaseDelaySeconds` up to `300 s`).
+    func nextRateLimitRetryDate(attemptNumber: Int, now: Date, scale: Double = .random(in: 1...1.5)) -> Date {
+        guard baseDelaySeconds > 0 else {
+            return now
+        }
+        let exponent = max(0, attemptNumber - 1)
+        let multiplier = pow(2.0, Double(min(exponent, 10)))
+        let base = max(baseDelaySeconds, rateLimitBaseDelaySeconds)
+        let delay = min(base * multiplier, max(maximumDelaySeconds, 300))
+        return now.addingTimeInterval(delay * scale)
+    }
+}
+
+extension SyncPendingOperationKind {
+    /// Drain priority lane. Lower runs first while preserving strict FIFO order within
+    /// every lane (so entity-dependent ops like Memories, Chat, and Location stay ordered).
+    nonisolated var drainPriority: Int {
+        switch self {
+        case .postStory,
+             .createMemory, .updateMemory, .setMemoryPlace, .hideMemory,
+             .upsertMemoryNote, .deleteMemoryNote, .attachMemoryMedia, .removeMemoryMedia:
+            1
+        case .updateLocationSharingPreference, .updateLatestPartnerLocation:
+            2
+        default:
+            0
+        }
     }
 }

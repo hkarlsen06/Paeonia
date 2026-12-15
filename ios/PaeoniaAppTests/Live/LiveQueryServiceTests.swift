@@ -312,4 +312,33 @@ extension LiveQueryServiceTests {
         #expect(delays.value.isEmpty)
         #expect(transport.openedPaths.value.count == 1)
     }
+
+    @Test func networkReconnectWakesRetryBackoffImmediately() async {
+        let transport = ScriptedTransport([
+            .init(values: [], ending: .fail(LiveQueryError.transport("dropped"))),
+            .init(values: ["42"], ending: .stayOpen),
+        ])
+        let (reconnectStream, reconnectContinuation) = AsyncStream<Void>.makeStream()
+        let service = LiveQueryService(
+            transport: transport,
+            backoff: LiveBackoff(base: .seconds(30), cap: .seconds(30)),
+            sleep: { _ in try await Task.sleep(for: .seconds(30)) },
+            jitter: { 1 },
+            reconnects: { reconnectStream }
+        )
+        var iterator = service.subscribe("a:b", as: Int.self).makeAsyncIterator()
+
+        let first = await iterator.next()
+        guard case .failure? = first else {
+            Issue.record("Expected initial transport failure")
+            return
+        }
+        reconnectContinuation.yield(())
+        let recovered = await iterator.next()
+        guard case let .value(value)? = recovered else {
+            Issue.record("Expected immediate recovery on reconnect")
+            return
+        }
+        #expect(value == 42)
+    }
 }

@@ -119,8 +119,14 @@ struct ThreadChatAttachmentCard: View {
         let data: Data
     }
 
+    private struct LoadKey: Equatable {
+        let cacheKey: String?
+        let retryNonce: Int
+    }
+
     @State private var load = ImageLoad<String>.loading
     @State private var gif: LoadedGIF?
+    @State private var retryNonce = 0
 
     init(
         attachment: ThreadChatAttachment,
@@ -156,7 +162,18 @@ struct ThreadChatAttachmentCard: View {
                 )
             }
             .overlay(alignment: showsVideoLength ? .bottomLeading : .center) { videoMark }
-            .task(id: ThreadChatAttachmentLayout.cacheKey(for: attachment)) { await loadPicture() }
+            .task(id: LoadKey(cacheKey: ThreadChatAttachmentLayout.cacheKey(for: attachment), retryNonce: retryNonce)) {
+                await loadPicture()
+            }
+            .task(id: hasFailedCurrentAttachment) {
+                guard hasFailedCurrentAttachment else { return }
+                // Retry automatically once the network reconnects so failed thumbnails recover on their own.
+                for await _ in NetworkReconnectSignal.shared.reconnects() {
+                    guard !Task.isCancelled else { return }
+                    retryNonce += 1
+                    return
+                }
+            }
             .accessibilityElement()
             .accessibilityLabel(Text(verbatim: accessibilityLabel))
             .accessibilityAddTraits(.isImage)
@@ -175,10 +192,21 @@ struct ThreadChatAttachmentCard: View {
                 .frame(width: size.width, height: size.height)
                 .accessibilityHidden(true)
         } else if key.map({ load.hasFailed(for: $0) }) ?? true {
-            Image(systemName: attachment.kind == .video ? "video" : "photo")
-                .font(.title3)
+            Button {
+                retryNonce += 1
+            } label: {
+                VStack(spacing: PaeoniaSpacing.space4) {
+                    Image(systemName: attachment.kind == .video ? "video" : "photo")
+                        .font(.title3)
+                    Image(systemName: "arrow.clockwise")
+                        .font(.caption2.weight(.semibold))
+                }
                 .foregroundStyle(.paeoniaTextTertiary)
-                .accessibilityHidden(true)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHidden(true)
         } else {
             PaeoniaLoadingState { ProgressView() }
         }
@@ -208,6 +236,11 @@ struct ThreadChatAttachmentCard: View {
         case .video:
             return VideoBadge.accessibilityLabel(durationMs: attachment.durationMs, description: description)
         }
+    }
+
+    private var hasFailedCurrentAttachment: Bool {
+        guard let key = ThreadChatAttachmentLayout.cacheKey(for: attachment) else { return false }
+        return load.hasFailed(for: key)
     }
 
     private func loadPicture() async {

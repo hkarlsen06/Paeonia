@@ -191,7 +191,11 @@ actor MemoryMediaImageService: MemoryMediaImageProviding, MemoryMediaImageCacheC
         }
 
         do {
-            let (data, response) = try await URLSession.paeonia.data(from: url)
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 25
+            let (data, response) = try await PaeoniaConvexClient.withDeadline(.seconds(35)) { [request] in
+                try await URLSession.paeonia.data(for: request)
+            }
             guard !Task.isCancelled, requested == privacyGeneration else {
                 return nil
             }
@@ -203,9 +207,11 @@ actor MemoryMediaImageService: MemoryMediaImageProviding, MemoryMediaImageCacheC
             }
 
             // Only an image is worth keeping. A sign-in page from a captive portal
-            // answers 200 too, and would otherwise become a permanent broken photo.
+            // answers 200 too, and must not poison the miss log when switching to cellular.
             guard ProfilePhotoImageService.isDecodableImage(data) else {
-                misses.record(mediaAssetID)
+                if !MediaDownloadCheck.isWebPage(data, mimeType: response.mimeType) {
+                    misses.record(mediaAssetID)
+                }
                 return nil
             }
             return data

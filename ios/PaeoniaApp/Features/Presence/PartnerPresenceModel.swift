@@ -273,22 +273,28 @@ final class PartnerPresenceModel {
         let background = BackgroundTaskToken(name: "App presence")
         let write = enqueueInApp(false)
         Task {
-            await write.value
+            // Bound leave-room wait so a stalled tunnel socket doesn't burn the full background task window.
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { await write.value }
+                group.addTask { try? await Task.sleep(for: .seconds(5)) }
+                _ = await group.next()
+                group.cancelAll()
+            }
             background.end()
         }
     }
 
     @discardableResult
     private func enqueueInApp(_ isInApp: Bool) -> Task<Void, Never> {
-        let previous = lastWrite
+        // Cancel superseded in-flight presence writes so stalled 20 s heartbeats never pile up serially.
+        lastWrite?.cancel()
         let gateway = gateway
         // The full call screen covers the drawing and the photo, so the server hears neither under it.
         let isShowingScreen = isInApp && callCover != .fullScreen
         let isDrawing = isShowingScreen && viewer.isDrawing
         let memoryPhoto = isShowingScreen ? self.memoryPhoto : nil
         let write = Task {
-            await previous?.value
-            try? await gateway.setInApp(isInApp, isDrawing: isDrawing, memoryPhoto: memoryPhoto)
+            _ = try? await gateway.setInApp(isInApp, isDrawing: isDrawing, memoryPhoto: memoryPhoto)
         }
         lastWrite = write
         return write

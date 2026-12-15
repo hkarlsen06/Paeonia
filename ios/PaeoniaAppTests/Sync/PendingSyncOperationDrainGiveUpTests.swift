@@ -8,8 +8,8 @@ struct PendingSyncOperationRetryPolicyTests {
         let policy = PendingSyncOperationRetryPolicy()
         let now = Date()
         for _ in 0..<100 {
-            #expect((30...60).contains(policy.nextRetryDate(attemptNumber: 1, now: now).timeIntervalSince(now)))
-            #expect((150...300).contains(policy.nextRetryDate(attemptNumber: 9, now: now).timeIntervalSince(now)))
+            #expect((1.5...3).contains(policy.nextRetryDate(attemptNumber: 1, now: now).timeIntervalSince(now)))
+            #expect((60...120).contains(policy.nextRetryDate(attemptNumber: 9, now: now).timeIntervalSince(now)))
         }
     }
 }

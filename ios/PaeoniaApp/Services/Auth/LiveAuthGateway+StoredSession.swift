@@ -12,6 +12,8 @@ extension LiveAuthGateway {
         guard Clerk.shared.client == nil, ClerkKeychainState.current() == .stored else {
             return
         }
-        _ = try? await Clerk.shared.refreshClient()
+        _ = try? await AuthNetworkDeadline.run(within: AuthNetworkDeadline.cachedRestore) { @MainActor in
+            try await Clerk.shared.refreshClient()
+        }
     }
 }

@@ -81,13 +81,19 @@ nonisolated struct LiveGameDrawingTransfer: GameDrawingTransferring {
     }
 
     func downloadDrawing(mediaAssetID: UUID) async throws -> Data {
-        guard let url = try await client.signedMediaURL(
-            for: mediaAssetID,
-            expiresInSeconds: Self.signedURLExpiresInSeconds
-        ) else {
+        guard let url = try await MediaLinkPacing.shared.run({ [client] in
+            try await client.signedMediaURL(
+                for: mediaAssetID,
+                expiresInSeconds: Self.signedURLExpiresInSeconds
+            )
+        }) else {
             throw GameDrawingTransferError.downloadUnavailable
         }
-        let (data, response) = try await URLSession.paeonia.data(from: url)
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 25
+        let (data, response) = try await PaeoniaConvexClient.withDeadline(.seconds(35)) { [request] in
+            try await URLSession.paeonia.data(for: request)
+        }
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw GameDrawingTransferError.downloadUnavailable
         }

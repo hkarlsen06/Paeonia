@@ -31,7 +31,11 @@ nonisolated protocol ProfilePhotoDataDownloading: Sendable {
 
 nonisolated struct URLSessionProfilePhotoDataDownloader: ProfilePhotoDataDownloading {
     func download(from url: URL) async throws -> ProfilePhotoDownload {
-        let (data, response) = try await URLSession.paeonia.data(from: url)
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 25
+        let (data, response) = try await PaeoniaConvexClient.withDeadline(.seconds(35)) { [request] in
+            try await URLSession.paeonia.data(for: request)
+        }
         return ProfilePhotoDownload(
             data: data,
             statusCode: (response as? HTTPURLResponse)?.statusCode

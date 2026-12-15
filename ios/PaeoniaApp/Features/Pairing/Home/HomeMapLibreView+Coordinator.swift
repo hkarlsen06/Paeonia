@@ -216,10 +216,10 @@ extension HomeMapLibreView {
             guard didFail, !isLoaded, parent?.tiles.tiles == .available,
                   UIApplication.shared.applicationState == .active, retryTask == nil else { return }
             // An actual style failure needs a reload. Space retries so a reachable but
-            // invalid style cannot cause a reload loop.
+            // invalid style cannot cause a reload loop, while tunnel recovery stays quick.
             retryTask = Task { [weak self, weak map] in
                 do {
-                    try await Task.sleep(for: .seconds(30))
+                    try await Task.sleep(for: .seconds(3))
                 } catch {
                     return
                 }

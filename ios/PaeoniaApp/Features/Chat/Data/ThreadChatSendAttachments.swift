@@ -142,34 +142,78 @@ enum ThreadChatSendAttachments {
         let generations = (
             video: await VideoFileCache.shared?.privacyGeneration ?? 0, image: PaeoniaImageMemoryCache.generation
         )
-        var assetIDs: [UUID] = []
-        for item in payload.attachments?.items ?? [] {
-            let media = try uploadMedia(for: item)
-            let assetID = try await uploader.uploadMedia(
-                media,
-                answerID: payload.attachments?.messageID ?? UUID(),
-                coupleID: payload.coupleID,
-                reserveOperation: item.reserveOperation,
-                finalizeOperation: item.finalizeOperation
-            )
-            assetIDs.append(assetID)
-            // The sender of a view-once message doesn't see it again unless somebody keeps it.
-            if !payload.viewOnce {
-                await cacheSentCopy(
-                    of: item, media: media, as: assetID, imageCache: imageCache, generations: generations
-                )
-            }
-        }
+        var orderedAssetIDs = try await uploadAttachmentItems(
+            payload.attachments?.items ?? [],
+            messageID: payload.attachments?.messageID ?? UUID(),
+            coupleID: payload.coupleID,
+            isViewOnce: payload.viewOnce,
+            uploader: uploader,
+            imageCache: imageCache,
+            generations: generations
+        )
         if let voice = payload.voice {
-            assetIDs.append(try await uploader.uploadMedia(
+            let voiceAssetID = try await uploader.uploadMedia(
                 voiceMedia(voice),
                 answerID: voice.messageID,
                 coupleID: payload.coupleID,
                 reserveOperation: voice.reserveOperation,
                 finalizeOperation: voice.finalizeOperation
-            ))
+            )
+            // Keep our own uploaded voice note in the local media cache so playback never re-downloads it.
+            if (await VideoFileCache.shared?.privacyGeneration ?? 0) == generations.video {
+                await imageCache?.cacheImageData(voice.data, for: voiceAssetID)
+            }
+            orderedAssetIDs.append(voiceAssetID)
         }
-        return assetIDs
+        return orderedAssetIDs
+    }
+
+    /// Uploads up to 3 attachments concurrently so multi-photo messages avoid 3N sequential
+    /// round-trips on high-latency links, returning asset IDs in the original item order.
+    // swiftlint:disable:next function_parameter_count
+    private static func uploadAttachmentItems(
+        _ items: [ThreadChatAttachmentsPayload.Item],
+        messageID: UUID,
+        coupleID: UUID,
+        isViewOnce: Bool,
+        uploader: any DailyAnswerMediaUploading,
+        imageCache: (any DailyAnswerMediaImageCacheWriting)?,
+        generations: (video: UInt64, image: PurgeableImageCache.Generation)
+    ) async throws -> [UUID] {
+        guard !items.isEmpty else { return [] }
+        var assetIDs = [UUID?](repeating: nil, count: items.count)
+        let maxConcurrentUploads = 3
+        try await withThrowingTaskGroup(of: (Int, UUID).self) { group in
+            var nextIndex = 0
+            func enqueueNext() {
+                guard nextIndex < items.count else { return }
+                let index = nextIndex
+                let item = items[index]
+                nextIndex += 1
+                group.addTask {
+                    let media = try uploadMedia(for: item)
+                    let assetID = try await uploader.uploadMedia(
+                        media,
+                        answerID: messageID,
+                        coupleID: coupleID,
+                        reserveOperation: item.reserveOperation,
+                        finalizeOperation: item.finalizeOperation
+                    )
+                    if !isViewOnce {
+                        await cacheSentCopy(
+                            of: item, media: media, as: assetID, imageCache: imageCache, generations: generations
+                        )
+                    }
+                    return (index, assetID)
+                }
+            }
+            for _ in 0..<min(maxConcurrentUploads, items.count) { enqueueNext() }
+            for try await (index, assetID) in group {
+                assetIDs[index] = assetID
+                enqueueNext()
+            }
+        }
+        return assetIDs.compactMap { $0 }
     }
 
     /// The sender's own copy then shows from this phone, with no download or flash when the

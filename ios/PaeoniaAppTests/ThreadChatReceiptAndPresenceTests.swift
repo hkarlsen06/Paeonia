@@ -83,7 +83,11 @@ struct ThreadChatPresenceModelTests {
             if isTyping, delaysStart { await withCheckedContinuation { start = $0 } }
             typingCalls.append(isTyping)
         }
-        func markThreadReadOnServer(threadID _: UUID, messageID: UUID) { readMarks.append(messageID) }
+        @discardableResult
+        func markThreadReadOnServer(threadID _: UUID, messageID: UUID) -> Bool {
+            readMarks.append(messageID)
+            return true
+        }
 
         func cachedThreadSummaries(ownerUserID _: UUID) -> [ThreadChatSummary] { [] }
         func refreshThreadSummaries(ownerUserID _: UUID) throws -> [ThreadChatSummary] { [] }

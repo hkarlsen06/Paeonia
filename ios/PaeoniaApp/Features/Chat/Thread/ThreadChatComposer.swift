@@ -78,7 +78,6 @@ struct ThreadChatComposer: View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             if editingMessage != nil {
                 ThreadChatEditBanner(onCancel: cancelEdit)
-                    .disabled(isSubmitting)
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
             } else if let replyPreview {
                 replyBanner(replyPreview)

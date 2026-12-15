@@ -97,7 +97,8 @@ nonisolated enum PaeoniaSyncServiceDefaults {
             DailySubmitAnswerPendingOperationHandler(
                 mediaUploadService: LiveDailyAnswerMediaUploadService(client: client),
                 gateway: LiveDailyChallengeGateway(client: client),
-                mediaDraftStore: FileDailyAnswerMediaDraftStore.live()
+                mediaDraftStore: FileDailyAnswerMediaDraftStore.live(),
+                imageCache: DailyAnswerMediaImageService.shared
             ),
             CreateChatThreadOperationHandler(
                 gateway: threadChatGateway,

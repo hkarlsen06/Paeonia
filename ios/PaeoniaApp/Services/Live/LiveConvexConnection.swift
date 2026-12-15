@@ -54,10 +54,23 @@ final class LiveConvexConnection {
     // Shared by every waiting feed, so seven subscriptions make one login attempt per delay.
     @ObservationIgnored private var loginBackoff = LiveLoginBackoff()
     @ObservationIgnored private var nextLoginAttemptAt: ContinuousClock.Instant?
+    @ObservationIgnored private var reconnectTask: Task<Void, Never>?
+    @ObservationIgnored private var sleepWaiters: [UUID: CheckedContinuation<Void, Never>] = [:]
     @ObservationIgnored private let bundle: Bundle
 
     init(bundle: Bundle = .main) {
         self.bundle = bundle
+    }
+
+    /// Resets login backoff and wakes waiting feeds right away when the network returns.
+    func wakeOnReconnect() {
+        loginBackoff.reset()
+        nextLoginAttemptAt = nil
+        let waiters = Array(sleepWaiters.values)
+        sleepWaiters.removeAll()
+        for waiter in waiters {
+            waiter.resume()
+        }
     }
 
     /// Returns the client once Convex accepts the Clerk session, or `nil` when
@@ -105,9 +118,36 @@ final class LiveConvexConnection {
                 await task.value
                 continue
             }
-            try? await Task.sleep(for: Self.wait(untilNextLoginAt: nextLoginAttemptAt, now: .now))
+            await sleepOrWake(for: Self.wait(untilNextLoginAt: nextLoginAttemptAt, now: .now))
         }
         return nil
+    }
+
+    private func sleepOrWake(for duration: Duration) async {
+        let id = UUID()
+        let timer = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: duration)
+            self?.resumeWaiter(id)
+        }
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if Task.isCancelled {
+                    continuation.resume()
+                    return
+                }
+                sleepWaiters[id] = continuation
+            }
+        } onCancel: {
+            timer.cancel()
+            Task { @MainActor [weak self] in
+                self?.resumeWaiter(id)
+            }
+        }
+        timer.cancel()
+    }
+
+    private func resumeWaiter(_ id: UUID) {
+        sleepWaiters.removeValue(forKey: id)?.resume()
     }
 
     /// How long a waiting feed sleeps before it checks again. During a failed-login
@@ -153,6 +193,14 @@ final class LiveConvexConnection {
         authProvider.bind(client: client)
         self.client = client
         connectionState = .connecting
+        if reconnectTask == nil {
+            reconnectTask = Task { @MainActor [weak self] in
+                for await _ in NetworkReconnectSignal.shared.reconnects() {
+                    guard !Task.isCancelled else { return }
+                    self?.wakeOnReconnect()
+                }
+            }
+        }
         observers = [
             client.watchWebSocketState()
                 .receive(on: DispatchQueue.main)

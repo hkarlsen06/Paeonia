@@ -203,6 +203,7 @@ struct RootView: View {
                 }
                 // A no given on another phone stops counting here too.
                 if phase == .active, allowsSystemIntegrations {
+                    NetworkReconnectSignal.shared.notifyForegrounded()
                     Task {
                         await usageSharing.refresh()
                     }

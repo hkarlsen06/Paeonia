@@ -40,6 +40,11 @@ nonisolated enum AuthSessionFallbackPolicy {
             return true
         }
         guard let urlError = error as? URLError else {
+            // ClerkKit and Foundation can wrap a URLError inside an outer error.
+            // Unwrap so an offline token fetch never wipes the cached session.
+            if let underlying = (error as NSError).userInfo[NSUnderlyingErrorKey] as? any Error {
+                return allowsCachedSession(for: underlying)
+            }
             return false
         }
 

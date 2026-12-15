@@ -22,23 +22,17 @@ nonisolated enum AuthNetworkDeadline {
     static let cleanup: Duration = .seconds(5)
 
     /// Runs `operation` and throws `URLError(.timedOut)` once `deadline` passes.
-    /// The operation is cancelled at that point.
+    /// Uses `PaeoniaConvexClient.withDeadline` so a shared Clerk task that ignores
+    /// cancellation cannot hold up the timeout.
     static func run<Value: Sendable>(
         until deadline: ContinuousClock.Instant,
         _ operation: @escaping @Sendable () async throws -> Value
     ) async throws -> Value {
-        try await withThrowingTaskGroup(of: Value.self) { group in
-            group.addTask { try await operation() }
-            group.addTask {
-                try await Task.sleep(until: deadline, clock: .continuous)
-                throw URLError(.timedOut)
-            }
-            defer { group.cancelAll() }
-            guard let value = try await group.next() else {
-                throw URLError(.timedOut)
-            }
-            return value
+        let remaining = deadline - .now
+        guard remaining > .zero else {
+            throw URLError(.timedOut)
         }
+        return try await PaeoniaConvexClient.withDeadline(remaining, operation: operation)
     }
 
     static func run<Value: Sendable>(

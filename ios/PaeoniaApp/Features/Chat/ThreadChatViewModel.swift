@@ -124,6 +124,9 @@ final class ThreadChatViewModel {
     /// Failed messages the screen has already shown. `nil` until the first read, so
     /// a failure from an earlier visit shows its red icon but raises no banner.
     private var seenFailedOperationIDs: Set<UUID>?
+    /// One live observer task per expanded game result, so expanding or collapsing one
+    /// card never tears down and re-fetches every other expanded card.
+    @ObservationIgnored var expandedGameResultTasks: [UUID: Task<Void, Never>] = [:]
 
     /// Opens the chat of `subject`. A question's chat passes its `question`, the day the page
     /// opened from. `focusesNewest` targets the latest message for a message-driven opening.
@@ -504,7 +507,8 @@ extension ThreadChatViewModel {
             await service.discardFailedMessage(ownerUserID: ownerUserID, clientOperationID: failedOperationID)
         }
         PaeoniaHaptics.selection()
-        await presence.stopTyping()
+        // Never block optimistic message display or composer reset on a stalled typing HTTP write.
+        Task { await presence.stopTyping() }
         await readStore(ownerUserID: ownerUserID)
         syncInBackground()
     }

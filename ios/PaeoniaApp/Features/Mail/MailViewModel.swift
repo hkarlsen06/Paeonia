@@ -210,7 +210,11 @@ final class MailViewModel {
             deliveryOptions = try await gateway.deliveryOptions(at: .now)
             deliveryOptionsFailure = nil
         } catch {
-            deliveryOptions = nil
+            // Keep previously loaded options across transient transport/offline failures;
+            // only clear them if the server explicitly refused the request.
+            if error is PaeoniaConvexError {
+                deliveryOptions = nil
+            }
             deliveryOptionsFailure = PaeoniaFailure(error)
         }
         if composer.draft?.step == .delivery { suggestDelivery() }

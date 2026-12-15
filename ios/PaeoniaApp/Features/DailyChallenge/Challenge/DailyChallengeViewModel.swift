@@ -37,6 +37,9 @@ final class DailyChallengeViewModel {
     )
     #endif
     private(set) var localChangeSyncHandler: (@MainActor () async -> Void)?
+    /// Refreshes a topic over HTTP after a queued topic answer finishes syncing, so
+    /// the reveal does not wait on a reconnecting WebSocket.
+    @ObservationIgnored var onTopicAnswerSynced: (@MainActor (_ topicKey: String) async -> Void)?
     private(set) var currentUserID: UUID?
     var reloadTask: Task<Void, Never>?
     var reloadTaskUserID: UUID?

@@ -1,11 +1,20 @@
 import Foundation
 
+/// Result of fetching a single memory by id. `.unsupported` lets test doubles or older
+/// backends fall back cleanly to the paged `loadMemories` scan.
+nonisolated enum MemorySingleLookup: Sendable {
+    case row(MemoryRemoteRow)
+    case notFound
+    case unsupported
+}
+
 protocol MemoryGateway: Actor {
     func loadMemories(
         updatedAfter: Date?,
         cursorMemoryID: UUID?,
         limit: Int
     ) async throws -> [MemoryRemoteRow]
+    func loadMemory(id: UUID) async throws -> MemorySingleLookup
     func createMemory(
         _ payload: CreateMemoryOperationPayload,
         operation: SyncClientOperation
@@ -40,6 +49,12 @@ protocol MemoryGateway: Actor {
     ) async throws -> UUID
 }
 
+extension MemoryGateway {
+    func loadMemory(id _: UUID) -> MemorySingleLookup {
+        .unsupported
+    }
+}
+
 actor LiveMemoryGateway: MemoryGateway {
     private let client: PaeoniaConvexClient
     private let isSignedIn: PaeoniaSignedInCheck
@@ -62,6 +77,19 @@ actor LiveMemoryGateway: MemoryGateway {
                 limit: limit
             )
         )
+    }
+
+    func loadMemory(id: UUID) async throws -> MemorySingleLookup {
+        do {
+            let row: MemoryRemoteRow? = try await client.query(
+                "memories:get_memory",
+                args: ["p_memory_id": id.uuidString.lowercased()]
+            )
+            return row.map(MemorySingleLookup.row) ?? .notFound
+        } catch let PaeoniaConvexError.server(code: nil, message)
+            where message.localizedCaseInsensitiveContains("could not find public function") {
+            return .unsupported
+        }
     }
 
     func createMemory(

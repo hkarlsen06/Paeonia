@@ -23,6 +23,11 @@ struct PaeoniaVideoViewerPage: View {
     let onFailureChanged: (Bool) -> Void
     let onTap: () -> Void
 
+    private struct VideoLoadKey: Equatable {
+        let attempt: Int
+        let isSelected: Bool
+    }
+
     private enum Load {
         case loading
         case loaded(AVPlayer, size: CGSize)
@@ -59,7 +64,11 @@ struct PaeoniaVideoViewerPage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityHidden(true, isEnabled: !isSelected)
         .contentShape(Rectangle())
-        .task(id: loadAttempt) { await loadVideo() }
+        .task(id: VideoLoadKey(attempt: loadAttempt, isSelected: isSelected)) {
+            guard isSelected else { return }
+            if case .loaded = load { return }
+            await loadVideo()
+        }
         .onChange(of: isSelected) { _, _ in updatePlayback() }
         .onAppear(perform: updatePlayback)
         .onDisappear {
