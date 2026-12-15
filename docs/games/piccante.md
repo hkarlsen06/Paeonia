@@ -11,6 +11,9 @@ Each partner hides one chili in a shared chocolate box. Partners take turns biti
 - Once per game, on their turn, a player may sniff the chocolate they picked instead of biting it, unless it is their own chili. Only they learn the answer. The partner never learns a sniff happened. They see only the pick, like any other (2026-11-26, the developer's decision).
 - The sniff's answer card shows only until the bite that ends that turn. After that, the tile's private mark is the only trace, because a card that stayed all game was in the way (2026-11-30, the developer's call).
 - Hiding and every bite count toward the streak.
+- For an encrypted couple, the server never learns where a chili is before the bite that finds it (2026-12-14). Each hider commits to every tile and seals one opening per tile. The server hands out a tile's openings once it is bitten, and the partner's opening for one's own sniff. Either phone then sends both openings, and the server checks them against the commitments to settle the bite. Notes always travel sealed and padded, so nobody but the partner learns whether one was written. The server still sees box sizes, bite and sniff tiles, who sniffed, and every outcome.
+- When a round has an older unencrypted hide, starting encryption opens a fresh box and keeps the wins. A box with nothing hidden can continue. Finished rounds keep their result.
+- A round that stops during the upgrade or after key loss has no reveal. Each player can download their own hidden chili and note. Earlier choices are encrypted with the owner's personal key when that player imports. A choice that was already encrypted still needs its original key.
 - Either partner can start a rematch. The last non-starter is suggested to choose, but either may choose and become the starter. The last unseen result survives a rematch.
 
 ## Shared sound timing

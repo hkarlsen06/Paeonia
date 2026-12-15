@@ -6,6 +6,8 @@ The `paeonia-ios-checks` skill says how much to check and how to run builds, tes
 
 Never sign a simulator in to a real account on `api.paeonia.no`. End-to-end checks send pushes and write content. Sign in the test couple with `scripts/sim-sign-in` against `scripts/local-backend`, using a Debug build from the same worktree.
 
+The local fixture pairs two test identities and gives them a subscription. Neither has a key or photo on first use. Set up encryption on each device and check the two codes. Use the normal profile screen for a photo. Keep the working installations while you need their history. Resetting a Keychain can cost access. The [automated rehearsals](../backend/encryption-checks.md) use separate databases and keys.
+
 The backend URL is fixed at build time. A build from another worktree, or from before `scripts/local-backend` started, still talks to `api.paeonia.no`. Uninstall the app first (`xcrun simctl uninstall "$SIM" no.paeonia.app`) when it last ran against another backend. Never erase a shared simulator.
 
 ## Checking how a change moves

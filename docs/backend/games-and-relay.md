@@ -16,6 +16,8 @@ Read this before changing game functions, presence rooms, the Cloudflare relay o
 
 `relay/` is a Cloudflare Worker that forwards messages between the two partners of one couple. Its rules are in `relay/src/room.ts`.
 
+For an encrypted account the ticket names the couple's epoch, and the room forwards only frames sealed for it (`admitsFrame`, used in `relay/src/index.ts`). Any mutation that changes a couple's keys (epoch, device, enrollment, reset) must call `revokeLiveRooms` in `backend/convex/liveRelay.ts`.
+
 The Worker secret `RELAY_TICKET_SECRET` must equal Convex's `PAEONIA_LIVE_RELAY_SECRET`. To rotate it, set one new value in both places (`../scripts/wrangler secret put RELAY_TICKET_SECRET` from `relay/`, and `npx convex env set`).
 
 ## Map proxy

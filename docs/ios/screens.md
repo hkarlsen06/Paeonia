@@ -61,6 +61,7 @@ The rest (Consensio, Piccante, Dots and Boxes, Ultimate Tic-Tac-Toe, Ludo) use t
 
 Profile, partner nickname, notifications, location, sounds, accessibility, subscription and licences each have a folder in `Features/Settings/`. Elsewhere:
 
+- Encryption & devices (Kryptering og enheter), including requests and recovery, lives in `Features/Encryption/`. The setup and code checks before the tabs use the same screens.
 - App lock: `Features/AppLock/`.
 - Privacy and safety, including "Download my data": `Features/PrivacySafety/`.
 - Report a problem: `Features/Settings/ProblemReports/`. The developer answers in Admin (`Features/Admin/Cases/`).

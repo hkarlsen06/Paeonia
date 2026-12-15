@@ -15,6 +15,7 @@ It is about the couple's own places, and each round is a memory the sender chose
 - **The partner watches where the guesser looks, never where they tap** (2026-10-27). The locked guess reaches the sender through Convex, in the reveal.
 - **Scoring on a log scale** (2026-10-27). Every 10 times closer adds the same points. GeoGuessr's world scale gave nearly every guess near home almost full points, and most photos come from near home, so the street, the neighbourhood and the town now decide the round. A guess within a photo's own location error scores full points.
 - **Both reveals end on the streets around a spot.** The guesser's ends at the real spot, however far the guess was, because the place is the sender's memory. The sender's runs the other way and ends at the guess, so the moment belongs to both.
+- **For an encrypted couple, the server never sees a spot, place, date or guess** (2026-12-14). The sender seals the spot, place and date, and the server hands that envelope to the guesser only after storing their sealed guess. A phone that has opened both reports the distance, the server scores it, and the first report stands. The server keeps distances, points and totals, so it still learns how close each guess was.
 - **The guess map starts on the whole world**, so it hints at no region.
 - **Only sending counts toward the streak**, as in Consensio.
 - **The sender may delete a round** once both partners have seen its reveal. The points stay, because taking them back would change a score the partner already saw.

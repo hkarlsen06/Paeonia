@@ -6,7 +6,7 @@ Voice and video calls between partners. This file holds what the code can't say:
 
 - Every way to start a call from outside the app opens the app. No Apple source shows an intent starting a call from the background, a background CallKit start failed with `requesttransaction` error 6 and Apple DTS pointed to the app ([forum 766125](https://developer.apple.com/forums/thread/766125)), and the microphone question can't show in the background ([forum 769549](https://developer.apple.com/forums/thread/769549)).
 - Nobody's camera turns on without their own tap. A video call turns on the caller's camera. The partner answers with it off unless they tap "Answer with video", which a voice call offers too (the developer, 2026-12-02). The system's Answer has no video flag.
-- Never call calls "private". The media is DTLS-SRTP and the keys travel through Paeonia's server.
+- Never call calls "private". The media is DTLS-SRTP with keys made on the two phones, and the setup is sealed and signed, but Paeonia's server still sees who calls whom, when and for how long, and TURN sees the traffic's timing and size.
 - The developer does not want SharePlay.
 - A request that leaves the app or meets sign-in, pairing or the paywall is dropped without a word. A call never rings later by surprise. Behind a sheet with unsaved work a request waits, within its deadline, until the person closes the sheet, because dropping it there looked like the app ignored them (the developer, 2026-12-03).
 
@@ -19,8 +19,8 @@ Voice and video calls between partners. This file holds what the code can't say:
 
 ## Outside the app
 
-- Without a linked card, calls use the partner's name. The system call UI shows the handle value and ignores the display name (FB24933340), so an id showed as a long UUID. Recents keeps the name after sign-out or leaving because the app can't remove entries.
-- A call back to the partner's current name, the name their last ring showed or their Paeonia address calls them in one tap. For an unfamiliar entry, Paeonia shows the current partner's photo and asks "Call Robin?" before calling or rejoining. An old entry can belong to a previous partner.
+- Incoming calls show “Paeonia” unless the recipient has linked a contact card. The system call UI shows the handle value and ignores the display name (FB24933340). A name used for an outgoing call may remain in Recents after sign-out because the app cannot remove entries.
+- A matching partner ID, Paeonia address, linked contact or current partner name allows a direct call back. A generic or unfamiliar entry asks for confirmation because an old entry can belong to a previous partner.
 - In a Recents entry's detail screen the call buttons stay grey until the partner's card is in Contacts, because that screen is a contact card with no number or address.
 - The app reports every incoming call to the system when it starts ringing, even while the app is open, so an open app rings twice: its own pill and the system banner. The developer accepted that. Reporting only at the answer made iPadOS cover the app with its full-screen call UI when its call service had to start first (2026-11-17). Apple's Speakerbox shows the same banner on iOS 27.3 (FB25698574).
 - A caller's call that ends before it connects, whatever the reason, ends with an `EndConversationAction`, as if the caller hung up. Any other end reason makes iOS show its own "Paeonia Audio unavailable" sheet, which a declined or unanswered call showed, and which would cover the app's own reason after a failure too (2026-12-03).
@@ -39,7 +39,7 @@ The person can add the partner to Contacts so calls show the partner's photo and
 - Siri needs the Intents extension `PaeoniaSiriCalls`, because iOS lists Paeonia as a call provider, and without a handler "Ring Henrik i Paeonia" placed a Phone call to a different Henrik in Contacts.
 - The app asks for Siri once, after a call that connected ends. The Contacts card is offered after the first such call, Siri after the next (the developer's order).
 - The App Shortcuts stay beside Siri, because they serve Shortcuts, Spotlight and the Action button and need no Siri permission.
-- The call control may show the partner's name, because a locked phone already shows it for an incoming call.
+- The call controls and Siri extension receive an opaque partner ID. Contacts can still display the name chosen by the person who linked the card.
 - On a cold launch UIKit hands quick actions only to the scene's connection options ([forum 656997](https://developer.apple.com/forums/thread/656997)), so a scene delegate leaves the request.
 
 ## Ringing and connecting
@@ -47,6 +47,7 @@ The person can add the partner to Contacts so calls show the partner's photo and
 - A VoIP push goes out only for a ring, never for a cancel, with no retries, because every push must report a call and a late ring is worse than none. Report the call first and call PushKit's completion only after the report returns. In iOS 27.1 PushKit runs its kill check inside that completion handler (read from the disassembly, 2026-11-15). Check again when iOS changes PushKit. A push for a call that already rings waits for that call's report too: on iOS 27.3 two pushes for one call to a closed app killed it, because the second completed while the first report was still in flight (2026-12-06).
 - The call connects while it rings, so sound starts about as soon as someone answers. A ringing device takes the offer and gathers candidates but sends nothing until its person answers and the server accepts. So no sound leaves a ringing phone and only the answering device connects. The partner's ringing devices learn the caller's IP address before the answer, which the developer accepted (2026-11-16). One plain peer connection answers one device. Signal needed a WebRTC fork for more, and two ringing devices that both set an answer could make the caller replay the other's DTLS handshake.
 - A declined call reads "No answer" to the caller, the same as a ring that ran out, but the ring still stops at once. Only the person called sees "Declined call", and the data export leaves the reason out of the caller's copy. A decline on one device ends the person's other devices as "Declined on another device", not missed. A ring the partner's phone could not take, such as an answer on the Lock Screen with the microphone already refused, tells the caller "Their phone couldn't take the call" and offers the no-answer actions, because it was no decline. The partner's phone posts a notification that opens Settings, because nothing on a Lock Screen says why the call stopped (the developer, 2026-12-03).
+- Every setup message, the DTLS fingerprints and candidates included, is sealed for the partner's approved devices and signed by the sender's, and a phone uses nothing in one before it verifies that. A phone without verified keys for its partner can't call, with no plaintext fallback, so a 1.0 build and this one can't call each other. An answer names the offer it takes, so the server can't move it onto another offer or device. Phones whose clocks differ by more than 10 minutes can't connect, because the send time is what bounds a replay into a new start of the app.
 - When the partner's phone comes back with new DTLS keys, the phone that kept the call starts a new peer connection. WebRTC's own DTLS restart connected only sometimes, and never while the old connection stayed open, as after a crash (two connections in one process, 2026-11-20).
 - Media goes only through TURN while the person has paused location sharing, so a person hiding where they are never gives the partner their IP address. Everyone else connects directly, because relaying everyone who doesn't share would send most calls through Cloudflare TURN, which Paeonia pays for. When Cloudflare fails, calls fall back to STUN, and only a person who must relay is refused, so a TURN outage doesn't stop all calls. That person is told it is because their location is paused, so they know what would let a call through (the developer, 2026-12-03).
 
@@ -132,7 +133,7 @@ The person can add the partner to Contacts so calls show the partner's photo and
 
 - An ended screen that offers something to do or read (no answer, a refused microphone, a failure, a dropped call's Call again) stays long enough to act on, and opens full when the call was small, because 2 seconds was too short to tap Open Settings and only the full screen offers what to do next (the developer, 2026-12-03).
 - A missed call sends a push under the Messages switch with "Call back" and "Send a message". Call back opens the app and calls through the usual start, with video after a missed video call (the developer, 2026-12-03). A completed call writes a quiet row that never marks the chat unread, and grows into a card when it left photos, games or a question.
-- LiveCommunicationKit has no reply action (iOS 27.3 SDK), so a decline on the Lock Screen posts a local "Reply to Robin?" notification.
+- LiveCommunicationKit has no reply action (iOS 27.3 SDK), so a decline on the Lock Screen posts a local "Send a reply?" notification.
 - Every call sends a quality report whatever the person chose about usage statistics (the developer, 2026-11-16), so call quality can be read without the dashboard. It holds no content, location or device id, and the privacy policy describes it.
 
 ## Knowing when to call
@@ -166,7 +167,7 @@ None of these has run:
 - A video call from the Lock Screen: "Paeonia Video", the camera staying off, video marked in Recents, a call back that starts video.
 - Locked ringing, AirPods and car routes, Wi-Fi changes, an alarm or Siri mid-call, Reset Media Services, and the side button with the call on the receiver ([forum 852594](https://developer.apple.com/forums/thread/852594)).
 - A voice call answered on the Lock Screen or from a banner, then held to the ear: whether it moves from the speaker to the earpiece, because iOS may tell only an app on screen that the phone is at the ear. If it stays on the speaker, a call answered outside the app starts on the earpiece.
-- Voice and video messages right after an unanswered call, and "Reply to Robin?" after a Lock Screen decline.
+- Voice and video messages right after an unanswered call, and "Send a reply?" after a Lock Screen decline.
 - An outgoing call that ends before it connects (offline, a server refusal, the connect timeout, the partner hanging up while it connects) with no "Paeonia Audio unavailable" sheet. A Lock Screen answer with the microphone refused: the caller's "couldn't take the call", and the notification opening Settings.
 - Both partners calling at once: whether the partner's push, landing while this phone's own start is in flight, flashes an incoming call and leaves a missed call in Recents. PushKit makes the app report every VoIP push, so the code can't rule it out.
 - A share with banners, a password field and Netflix on screen.
@@ -183,6 +184,7 @@ None of these has run:
 - A screenshot taken in another app while the partner's share plays in Picture in Picture, and a screen recording during a share: whether the partner hears of either, because iOS may tell only an app in front.
 - Locking a sharing phone: whether ScreenCaptureKit stops the stream, so the call says sharing stopped, or keeps resending the last frame to the partner.
 - A weak upload over the relay: the answering phone's ask, the caller's offer that pauses its video and the message that the upload is weak travel the weak upload too, which the probe skips by renegotiating and capping in one process. Network Link Conditioner at 40 kbps up on each phone in turn, with video and with voice alone, the `CallStats` lines for the plan, the offers and the partner's cap, and the partner's camera paused and back.
+- Sealed setup between two phones: a direct call and one through TURN, an answer on the partner's second device while the first rings, the call moved back to the first, a network change and a relaunch mid-call, each connecting with no `refused a call message` in `CallStats`.
 - VoiceOver on the call screen's name block, voice and video: whether the place beside the call's time still opens where the partner is, because the block reads as one element. If it doesn't, give that element the place as an action.
 
 ## Open questions

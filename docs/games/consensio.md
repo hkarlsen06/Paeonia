@@ -13,7 +13,7 @@ Decided by the developer on 2026-10-18 unless noted.
 - **Paeonia's own game.** Only the rules of the party game it comes from are reused. It never uses that game's name, dial, colors or cards, and has no dial at all. No topic comes from a published card set.
 - **Always together.** Consensio ignores the play style and keeps one shared score. Against each other, only the guesser could score, so the placer's best move would be to hide the marker where the partner won't look, and nobody can check an honest answer. Together, both want the guess to land, so honesty wins.
 - **The marker starts in the middle.** A marker that appeared only on the first touch left people unsure what to do. The developer chose this knowing a default can pull answers toward the middle.
-- **The next placer's three topics are dealt when a round opens for a guess**, so a guess and the next placement can both be made offline.
+- **The next placer's three topics are dealt when a round opens for a guess**, so a guess and the next placement can both be made offline. Placing uses up all three, so the server never learns which one was picked.
 - **Only placing counts toward the streak**, because the turn isn't done until you place yours.
 - **One push for a guess and a placement.** The result push waits a few minutes, and a placement inside that window sends one push that covers both, because a guesser almost always places the next marker in the same sitting.
 - **The ends keep the order they were written in.** The lists mix which side is the "yes" side, so neither side reads as the right answer.
