@@ -553,7 +553,7 @@ for (const [key, entry] of Object.entries(appStrings.strings)) {
   const encryptionNotice = ["encryption.setup.message", "encryption.info.earlier.detail"];
   if (!encryptionNotice.includes(key) && Object.values(entry.localizations ?? {}).some(({ stringUnit }) =>
     /\b(?:end[- ]to[- ]end|ende-til-ende|E2EE)/i.test(stringUnit?.value ?? ""))) {
-    fail(`${APP_STRINGS_FILE} makes a new encryption claim in ${key}. Check the wording on that screen and add its key to encryptionNotice.`);
+    fail(`${APP_STRINGS_FILE} makes a new encryption claim in ${key}. Review that screen against docs/backend/encryption-checks.md and add its key to encryptionNotice.`);
   }
   const placeholder = [key, ...Object.values(entry.localizations ?? {}).map((localization) => localization.stringUnit?.value ?? "")].find((text) =>
     /coming soon|kommer snart/i.test(text),
@@ -655,6 +655,19 @@ if (!plumHex) fail(`${PALETTE_FILE}: could not find \`static let plum = Color(pa
 for (const path of plumHex ? plumCopies : []) {
   const copies = JSON.parse(read(path)).colors.map(({ color: { components: c } }) => [c.red, c.green, c.blue].map((part) => part.replace(/^0x/i, "").toUpperCase()).join(""));
   if (copies.some((hex) => hex !== plumHex)) fail(`${path} is #${copies.join(", #")}, but PaeoniaPalette.plum is #${plumHex}. Set the color set to the plum in ${PALETTE_FILE}.`);
+}
+
+// Search runs on the phone only, so what a person types never reaches the server, a log or an
+// analytics event. Nothing under Search may reach the network.
+const SEARCH_NETWORK = /\b(PaeoniaConvexClient|LiveQueryService|URLSession|PaeoniaAnalytics)\b|\.(query|mutation|action)\(\s*"/;
+for (const path of appSwift.filter((path) => path.startsWith("ios/PaeoniaApp/Features/Search/") || path === "ios/PaeoniaApp/App/MainTabView+Search.swift")) {
+  read(path)
+    .split("\n")
+    .forEach((line, index) => {
+      if (SEARCH_NETWORK.test(line)) {
+        fail(`${path}:${index + 1} reaches the network or analytics from Search. Search only reads what the phone holds (SearchLocalContentLoader), so what a person types never leaves the phone.`);
+      }
+    });
 }
 
 const docMentions = spawnSync(

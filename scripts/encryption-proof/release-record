@@ -1,0 +1,358 @@
+#!/usr/bin/env python3
+"""Record a retained Paeonia app and its local evidence. Never signs or publishes anything."""
+
+import argparse
+from contextlib import contextmanager
+import datetime
+import hashlib
+import json
+import os
+from pathlib import Path
+import plistlib
+import re
+import stat
+import struct
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = "no.paeonia.app"
+TEAM = "48ZSLD4RMP"
+GROUP = "group.no.paeonia.app"
+PLUGINS = {
+    "PaeoniaNotificationService": (APP + ".notification-service", "com.apple.usernotifications.service"),
+    "PaeoniaSiriCalls": (APP + ".siri-calls", "com.apple.intents-service"),
+    "PaeoniaWidgetExtension": (APP + ".widget", "com.apple.widgetkit-extension"),
+}
+LOCKS = {
+    "swiftpm": "ios/Paeonia.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
+    "backend": "backend/package-lock.json",
+    "relay": "relay/package-lock.json",
+    "workspace": "bun.lock",
+}
+VERSION = r"[0-9]{1,3}(?:\.[0-9]{1,3}){1,2}"
+
+
+class Refused(Exception):
+    """Only constant explanations belong in diagnostics."""
+
+
+def require(condition, reason):
+    if not condition:
+        raise Refused(reason)
+
+
+def command(program, *args):
+    # Do not copy signer identities, file names, plist dumps or Git diagnostics to the terminal.
+    if program == "/usr/bin/codesign":
+        require(sys.platform == "darwin", "distribution checks need macOS")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(LC_ALL="C", GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0",
+               GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1")
+    result = subprocess.run(
+        [program, *args], cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120,
+    )
+    reason = "Git check failed" if program == "/usr/bin/git" else "signature check failed"
+    require(result.returncode == 0, "source signature rejected" if "verify-commit" in args else reason)
+    return result.stdout, result.stderr
+
+
+def git(*args):
+    return command("/usr/bin/git", "-c", "core.fsmonitor=false", *args)[0]
+
+
+def checkout():
+    head = git("rev-parse", "--verify", "HEAD").strip().decode("ascii")
+    require(re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", head), "invalid source revision")
+    status = git("status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none")
+    # A sparse index or an assume-unchanged entry can hide a missing or modified source.
+    ordinary = all(row.startswith(b"H ") for row in git("ls-files", "-v", "-z").split(b"\0") if row)
+    return head, bool(status) or not ordinary
+
+
+def source_inputs(head, draft):
+    def read(path):
+        value = contents(safe_path(ROOT / path))
+        if not draft:
+            require(value == git("cat-file", "blob", head + ":" + path), "source input mismatch")
+        return value
+
+    locks = {name: hashlib.sha256(read(path)).hexdigest() for name, path in LOCKS.items()}
+    versions = re.findall(rb"^MARKETING_VERSION\s*=\s*([0-9.]+)\s*$", read("ios/Version.xcconfig"), re.M)
+    project = read("ios/Paeonia.xcodeproj/project.pbxproj")
+    targets = set(re.findall(rb"^\s*IPHONEOS_DEPLOYMENT_TARGET = ([0-9.]+);", project, re.M))
+    teams = set(re.findall(rb"^\s*DEVELOPMENT_TEAM = ([A-Z0-9]+);", project, re.M))
+    require(len(versions) == len(targets) == 1 and teams == {TEAM.encode()}, "unexpected project settings")
+    return locks, versions[0].decode(), targets.pop().decode()
+
+
+def safe_path(path):
+    path = Path(path)
+    require(".." not in path.parts, "unsafe path")
+    # macOS exposes /var and /tmp as aliases. Only allow those system aliases at the volume root.
+    path = path.absolute()
+    if path.parts[1:2] in (("var",), ("tmp",)):
+        path = Path("/private").joinpath(*path.parts[1:]) if sys.platform == "darwin" else path
+    require(path.resolve(strict=True) == path, "symlink path")
+    return path
+
+
+@contextmanager
+def read_file(path):
+    def fingerprint(info):
+        return info.st_dev, info.st_ino, info.st_mode, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, "expected an ordinary file")
+        yield stream
+        require(fingerprint(os.fstat(fd)) == fingerprint(info) == fingerprint(path.lstat()),
+                "file changed while reading")
+
+
+def contents(path):
+    with read_file(path) as stream:
+        value = stream.read(4 * 1024 * 1024 + 1)
+        require(0 < len(value) <= 4 * 1024 * 1024, "invalid input size")
+    return value
+
+
+def digest(path, allow_empty=False):
+    value = hashlib.sha256()
+    with read_file(path) as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            value.update(chunk)
+        require(allow_empty or stream.tell() > 0, "empty evidence")
+    return value.hexdigest()
+
+
+def plist(path):
+    result = plistlib.loads(contents(path))
+    require(isinstance(result, dict), "invalid property list")
+    return result
+
+
+def locate(path):
+    require(path.is_dir(), "expected an app or archive directory")
+    if path.suffix == ".app":
+        return path, None
+    require(path.suffix == ".xcarchive", "expected an app or archive directory")
+    properties = plist(path / "Info.plist").get("ApplicationProperties")
+    expected = "Applications/PaeoniaApp.app"
+    require(isinstance(properties, dict) and properties.get("ApplicationPath") == expected, "invalid archive")
+    app = safe_path(path / "Products" / expected)
+    require(app.is_dir() and list(app.parent.iterdir()) == [app], "unexpected archive contents")
+    return app, properties
+
+
+def scan(root, draft):
+    """Hash the entire flat iOS bundle, including resources and signature files, without following links."""
+    files = {}
+    extensions = set()
+
+    def visit(folder):
+        tree = hashlib.sha256(b"paeonia-ios-tree-v1\0")
+        for item in sorted(folder.iterdir(), key=lambda path: os.fsencode(path.name)):
+            mode = item.lstat().st_mode
+            name = os.fsencode(item.name)
+            require(stat.S_ISDIR(mode) or stat.S_ISREG(mode), "unsafe app entry")
+            if item.suffix == ".appex":
+                extensions.add(item.relative_to(root).as_posix())
+            if not draft:
+                require(item.suffix not in (".app", ".xctest") and not item.name.endswith(".debug.dylib"),
+                        "unexpected development or nested bundle")
+            if stat.S_ISDIR(mode):
+                tag, value = b"D", visit(item)
+            else:
+                tag = b"X" if mode & 0o111 else b"F"
+                value = bytes.fromhex(digest(item, allow_empty=True))
+            files[item] = value.hex()
+            tree.update(tag + struct.pack(">I", len(name)) + name + value)
+        return tree.digest()
+
+    files[root] = visit(root).hex()
+    expected = {"PlugIns/" + name + ".appex" for name in PLUGINS}
+    require(extensions == expected, "unexpected extension set")
+    if not draft:
+        require({p.relative_to(root).as_posix() for p in (root / "PlugIns").iterdir()} == expected,
+                "unexpected plug-in")
+    return files
+
+
+def field(info, key, pattern):
+    value = info.get(key)
+    require(isinstance(value, str) and re.fullmatch(pattern, value), "invalid build metadata")
+    return value
+
+
+def toolchain(info):
+    platform = field(info, "DTPlatformName", "iphoneos|iphonesimulator")
+    expected = "iPhoneOS" if platform == "iphoneos" else "iPhoneSimulator"
+    version = field(info, "DTPlatformVersion", VERSION)
+    require(info.get("CFBundleSupportedPlatforms") == [expected] and info.get("UIDeviceFamily") == [1, 2]
+            and info.get("DTSDKName") == platform + version, "inconsistent platform")
+    return {
+        "platform": platform, "sdk": version,
+        "sdk_build": field(info, "DTSDKBuild", r"[0-9]{1,3}[A-Z][0-9]{1,6}[a-z]?"),
+        "xcode": field(info, "DTXcode", r"[0-9]{4}"),
+        "xcode_build": field(info, "DTXcodeBuild", r"[0-9]{1,3}[A-Z][0-9]{1,6}[a-z]?"),
+    }
+
+
+def packed(version):
+    major, minor, patch = (list(map(int, version.split("."))) + [0])[:3]
+    require(0 < major and minor < 256 and patch < 256, "invalid version")
+    return major << 16 | minor << 8 | patch
+
+
+def executable(path, tools, deployment):
+    # The project builds thin arm64 executables. LC_BUILD_VERSION distinguishes device and
+    # simulator even when the architecture and displayed version strings are identical.
+    require(path.stat().st_mode & 0o111, "missing executable permission")
+    with read_file(path) as stream:
+        magic, cpu, _, kind, count, length, _, _ = struct.unpack("<8I", stream.read(32))
+        require((magic, cpu, kind) == (0xFEEDFACF, 0x0100000C, 2) and 0 < count <= 4096
+                and 0 < length <= 1024 * 1024, "unexpected executable")
+        commands = stream.read(length)
+        require(len(commands) == length, "truncated executable")
+        offset = 0
+        versions = []
+        for _ in range(count):
+            cmd, size = struct.unpack_from("<II", commands, offset)
+            require(size >= 8 and size % 8 == 0 and offset + size <= length, "invalid load command")
+            if cmd == 0x32:
+                require(size >= 24, "invalid build command")
+                versions.append(struct.unpack_from("<III", commands, offset + 8))
+            offset += size
+        platform = 2 if tools["platform"] == "iphoneos" else 7
+        require(offset == length and versions == [(platform, packed(deployment), packed(tools["sdk"]))],
+                "executable platform mismatch")
+
+
+def signing(bundle, identifier):
+    command("/usr/bin/codesign", "--verify", "--deep", "--strict", str(bundle))
+    requirement = f'anchor apple generic and identifier "{identifier}" and certificate leaf[subject.OU] = "{TEAM}"'
+    command("/usr/bin/codesign", "--verify", "--strict", "-R=" + requirement, str(bundle))
+    _, details = command("/usr/bin/codesign", "--display", "--verbose=4", str(bundle))
+    authorities = re.findall(rb"^Authority=(.*)$", details, re.M)
+    require(authorities and authorities[0].startswith(b"Apple Distribution: ")
+            and re.findall(rb"^TeamIdentifier=(.*)$", details, re.M) == [TEAM.encode()],
+            "expected Apple Distribution signing")
+    raw, _ = command("/usr/bin/codesign", "--display", "--entitlements", "-", "--xml", str(bundle))
+    rights = plistlib.loads(raw)
+    require(isinstance(rights, dict), "missing signed entitlements")
+    app_id = TEAM + "." + identifier
+    require(rights.get("application-identifier") == app_id and rights.get("com.apple.developer.team-identifier") == TEAM
+            and rights.get("get-task-allow", False) is False and rights.get("com.apple.security.get-task-allow", False) is False
+            and rights.get("com.apple.security.application-groups") == [GROUP], "invalid release entitlements")
+    groups = rights.get("keychain-access-groups", [])
+    if identifier in (APP, APP + ".widget"):
+        require(rights.get("aps-environment") == "production"
+                and groups == [app_id, TEAM + ".no.paeonia.shared"], "invalid push or Keychain entitlements")
+    else:
+        require(groups in ([], [app_id]) and "aps-environment" not in rights, "unexpected extension entitlement")
+    if identifier == APP:
+        require(rights.get("com.apple.developer.applesignin") == ["Default"]
+                and rights.get("com.apple.developer.associated-domains") == ["applinks:paeonia.no"]
+                and all(rights.get("com.apple.developer." + key) is True for key in
+                        ("siri", "usernotifications.communication", "usernotifications.time-sensitive", "weatherkit")),
+                "missing application capability")
+
+
+def produce(options):
+    app, archive = locate(safe_path(options.artifact))
+    draft = options.draft
+    head, dirty = checkout()
+    if not draft:
+        require(not dirty, "a clean checkout is required")
+        require(options.recipe and options.evidence, "supply a build recipe and test evidence")
+        git("verify-commit", head)
+    locks, version, deployment = source_inputs(head, draft)
+    before = scan(app, draft)
+    main = plist(app / "Info.plist")
+    declaration = main.get("ITSAppUsesNonExemptEncryption")
+    require(declaration is None or type(declaration) is bool, "invalid export declaration")
+    tools = toolchain(main)
+    build = field(main, "CFBundleVersion", r"[0-9]{1,10}(?:\.[0-9]{1,4}){0,2}")
+    stamp = field(main, "PaeoniaGitCommit", r"[a-f0-9]{4,64}(?:-dirty)?")
+    expected = git("rev-parse", "--short", head).strip().decode("ascii")
+    matches = stamp in (head, expected) and head.startswith(stamp)
+    require(re.fullmatch(VERSION, version) and re.fullmatch(VERSION, deployment)
+            and packed(deployment) <= packed(tools["sdk"]), "invalid project version")
+    if not draft:
+        require(tools["platform"] == "iphoneos", "a device build is required")
+        require(main.get("PaeoniaConvexURL") == "https://api.paeonia.no", "unexpected deployment")
+        require(re.fullmatch(r"[0-9]{8}\.[0-9]{4}", build), "invalid release build number")
+        datetime.datetime.strptime(build, "%Y%m%d.%H%M")
+        require(matches and git("rev-parse", "--verify", stamp + "^{commit}").strip().decode("ascii") == head,
+                "app revision does not match this checkout")
+    if archive is not None:
+        require(archive.get("CFBundleIdentifier") == APP and archive.get("CFBundleShortVersionString") == version
+                and archive.get("CFBundleVersion") == build, "archive metadata mismatch")
+
+    components = []
+    for name, (identifier, point) in {"PaeoniaApp": (APP, None), **PLUGINS}.items():
+        folder = app / "PlugIns" / (name + ".appex") if point else app
+        info = plist(folder / "Info.plist") if point else main
+        require(info.get("CFBundleIdentifier") == identifier and info.get("CFBundleExecutable") == name
+                and info.get("CFBundlePackageType") == ("XPC!" if point else "APPL")
+                and info.get("CFBundleShortVersionString") == version and info.get("CFBundleVersion") == build
+                and info.get("MinimumOSVersion") == deployment and toolchain(info) == tools, "component metadata mismatch")
+        if point:
+            require(info.get("NSExtension", {}).get("NSExtensionPointIdentifier") == point, "extension type mismatch")
+            require(info.get("PaeoniaGitCommit", stamp) == stamp, "extension revision mismatch")
+        binary = folder / name
+        executable(binary, tools, deployment)
+        if not draft:
+            signing(folder, identifier)
+        components.append({"id": identifier, "tree_sha256": before[folder], "executable_sha256": before[binary]})
+
+    recipe = digest(safe_path(options.recipe)) if options.recipe else None
+    evidence = sorted(digest(safe_path(path)) for path in options.evidence)
+    require(len(set(evidence)) == len(evidence) and recipe not in evidence, "duplicate recipe or evidence")
+    require(before == scan(app, draft) and (app, archive) == locate(safe_path(options.artifact)), "artifact changed")
+    require((head, dirty) == checkout() and (locks, version, deployment) == source_inputs(head, draft),
+            "checkout changed")
+    return {
+        "format": 1, "scope": "retained_app_only",
+        "kind": "draft_only" if draft else "private_distribution_candidate",
+        "source": {"head": head, "dirty": dirty, "stamp": stamp if matches else "unmatched",
+                   "signature": "not_checked" if draft else "git_verify_commit_passed"},
+        "signing": "not_checked" if draft else "apple_distribution",
+        "uses_non_exempt_encryption": declaration,
+        "version": version, "build": build, "minimum_ios": deployment, "toolchain": tools,
+        "lock_sha256": locks, "components": components, "recipe_sha256": recipe, "evidence_sha256": evidence,
+    }
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise Refused("invalid arguments, see --help")
+
+
+def main(argv=None):
+    parser = Parser(description=__doc__)
+    parser.add_argument("artifact", help="retained Paeonia .app or .xcarchive")
+    parser.add_argument("--draft", action="store_true", help="inspect local metadata only, with no signing checks")
+    parser.add_argument("--recipe", help="private file describing the actual build steps")
+    parser.add_argument("--evidence", action="append", default=[], help="private test evidence file, repeatable")
+    parser.add_argument("--check", help="require equality with the retained JSON report")
+    try:
+        options = parser.parse_args(argv)
+        encoded = (json.dumps(produce(options), sort_keys=True, separators=(",", ":")) + "\n").encode()
+        if options.check:
+            require(contents(safe_path(options.check)) == encoded, "record mismatch")
+        sys.stdout.buffer.write(encoded)
+    except Refused as exc:
+        print("release-record:", exc, file=sys.stderr)
+        return 1
+    except Exception:
+        print("release-record: unreadable or invalid input", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

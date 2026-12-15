@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Rehearse a portable restore only in a new throwaway local Convex deployment."""
+import base64
+import os
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+
+HERE = Path(__file__).resolve().parent
+proof = runpy.run_path(str(HERE / "run"))
+ROOT = proof["ROOT"]
+helpers = proof["helpers"]
+swift = proof["run_swift"]
+
+
+def directory(db, config):
+    result = []
+    for user in ["alice", "bob"]:
+        rows = db.call(config[user]["token"], "query", "encryption:directory_state", {})
+        accounts = rows["account"]["accounts"]
+        epochs = rows["epochs"]
+        [current] = [account for account in accounts if not account.get("superseded_at")]
+        if any(device["archive_id"] != current["archive_id"] and not device.get("revoked_at")
+               for device in rows["account"]["devices"]):
+            raise SystemExit("Prior installation still active")
+        [accepted] = [e for e in epochs if not e.get("ended_at") and e.get("acceptance")]
+        # Historical account rows expose the public transcript only.
+        result.append((current["archive_id"], accepted["id"], current["signature"],
+                       sorted((a["generation"], a["archive_id"], a["predecessor"],
+                               a["signing_key"], a["agreement_key"]) for a in accounts),
+                       sorted((e["id"], e["signature"], e.get("acceptance")) for e in epochs)))
+    return result
+
+
+def verify_inventory(authoritative, older):
+    # The trusted digest belongs to the source before a restore, never the
+    # database being checked. Production keeps it off that machine.
+    guard = ROOT / "scripts/check-restore-inventory"
+    reference = authoritative.with_suffix(".json")
+    subprocess.run([guard, "record", authoritative, reference], check=True, capture_output=True)
+    copy = authoritative.with_suffix(".copy.zip")
+    shutil.copyfile(authoritative, copy)
+    subprocess.run([guard, "check", copy, reference], check=True, capture_output=True)
+    if subprocess.run([guard, "check", older, reference], capture_output=True).returncode != 1:
+        raise SystemExit("An older snapshot did not fail the independent inventory comparison")
+
+
+def restore_proposal(db, config):
+    def pending():
+        state = db.call(config["alice"]["token"], "query", "encryption:directory_state", {})
+        [row] = state["epochs"]
+        if row.get("accepted_by") or row.get("acceptance") or row.get("ended_at"):
+            raise SystemExit("Unconfirmed proposal changed state")
+        return row["id"], row["signature"]
+
+    before = db.snapshot("empty-agreement", ())
+    swift(config, "restore-drop-proposal")
+    proposal = pending()
+    swift(config, "restore-repeat-proposal")
+    if pending() != proposal:
+        raise SystemExit("Rechecking changed the proposed agreement")
+    db.rewind(before)
+    swift(config, "restore-unaccepted")
+    if pending() != proposal:
+        raise SystemExit("Rewind changed the proposed agreement")
+    print("Identical proposal survived a lost reply and rewind without authorizing shared access")
+
+
+def restore_without_secret(db, config, before, needles):
+    def chain():
+        result = db.call(config["alice"]["token"], "query", "encryption:directory_state", {})
+        return sorted((a["generation"], a["archive_id"], a["predecessor"]) for a in result["account"]["accounts"])
+
+    original = chain()
+    swift(config, "restore-drop-rotation")
+    rotated = chain()
+    if len(rotated) != len(original) + 1 or rotated[:-1] != original:
+        raise SystemExit("Lost reply did not follow a committed rotation")
+    swift(config, "restore-refresh-owner")
+    verify_inventory(db.snapshot("interrupted-rotation", needles), before)
+    db.rewind(before)
+    if chain() != original:
+        raise SystemExit("Missing-key rehearsal started on the wrong generation")
+    swift(config, "restore-keyless")
+    repaired = chain()
+    if len(repaired) != len(rotated) + 1 or repaired[:-1] != rotated:
+        raise SystemExit("Replacement did not retire the exact lost suffix")
+    directory(db, config)
+    db.snapshot("keyless-repaired", needles)
+
+
+def exercise(db, clerk):
+    config = {"host": db.url, "home": (db.root / "synthetic").as_uri(), "testDevice": False, "testExport": True}
+    # The paired test fixture must work even before a phone has created keys.
+    # Running it twice must neither enroll a machine nor create a second pair.
+    couple = None
+    for _ in range(2):
+        for name, person in zip(("alice", "bob"), helpers["seed"](db, clerk)):
+            token = person["token"]
+            [access] = db.call(token, "query", "access:get_access_snapshot", {})
+            active = access["couple_entitlement"]
+            directory_state = db.call(token, "query", "encryption:directory_state", {})
+            if not active or not active["is_entitled"] or directory_state["account"]["accounts"]:
+                raise SystemExit("Seed changed access or claimed a phone's keys")
+            if couple is not None and active["couple_id"] != couple:
+                raise SystemExit("Paired fixture changed during repeat seeding")
+            couple = active["couple_id"]
+            config[name] = {"id": person["user_id"], "token": token}
+    print("Paired fixture seeded twice, both keys left to the first phones", flush=True)
+    swift(config, "setup")
+    restore_proposal(db, config)
+    marker, jpeg = swift(config, "paired")
+    if not marker or not jpeg:
+        raise SystemExit("Missing synthetic markers")
+    needles = (marker.encode(), jpeg, base64.b64encode(jpeg))
+    before = db.snapshot("before", needles)
+    original = directory(db, config)
+    config.update(marker=marker, frame=base64.b64encode(jpeg).decode())
+
+    def scenario(name, action, repair, source, base, owner=0):
+        print("Checking", name, flush=True)
+        swift(config, action)
+        if action == "partner":
+            swift(config, "restore-check-shared")
+        changed = directory(db, config)
+        if base[owner][0] == changed[owner][0] or base[owner][1] == changed[owner][1]:
+            raise SystemExit("Account and pair keys did not both advance")
+        updated = db.snapshot(name, needles)
+        verify_inventory(updated, source)
+        # Only this isolated test deployment may open a rejected backup.
+        db.rewind(source)
+        if directory(db, config) != base:
+            raise SystemExit("Rewind did not restore the exact original signed records")
+        swift(config, repair)
+        if directory(db, config) != changed:
+            raise SystemExit("Phones did not republish the exact signed successor records")
+        return db.snapshot(name + "-repaired", needles), changed
+
+    scenario("rotation", "rotate", "restore", before, original)
+    # Exercise recovery of the author archive from the newly repaired
+    # directory, using the isolated instance's normal export allowance.
+    swift(config, "restore-export")
+    # Deliberately go back past both changes, including an accepted epoch.
+    interim, head = scenario("two-rotations", "restore-second-rotation", "restore-multiple", before, original)
+    interim, head = scenario("secondary", "restore-enroll-rotate", "restore-secondary", interim, head)
+    interim, head = scenario("former-grant", "partner", "restore-released", interim, head, owner=1)
+    repaired, _ = scenario("fresh-start", "restore-start-over", "restore-reset", interim, head)
+    swift(config, "restore-remove-note")
+    deleted = db.snapshot("after-deletion", needles)
+    verify_inventory(deleted, repaired)
+    restore_without_secret(db, config, deleted, needles)
+    print("Inventory check rejected six pre-revocation snapshots and the copy predating a note deletion")
+    print(f"Verified seven rewinds and {len(db.snapshots)} snapshots, including pending and keyless scenarios")
+
+
+def main():
+    if len(os.sys.argv) != 1:
+        raise SystemExit("No arguments allowed. The rehearsal creates its own instance and snapshots.")
+    proof["verify"]("Start scripts/encryption-proof/restore")
+    os.umask(0o077)
+    hosted = helpers["hosted_env_get"]
+    issuer = hosted("CLERK_DEV_JWT_ISSUER_DOMAIN")
+    clerk = helpers["Clerk"](hosted("CLERK_DEV_SECRET_KEY"), issuer)
+    with proof["temporary_backend"](issuer) as db:
+        exercise(db, clerk)
+    proof["verify"]("End scripts/encryption-proof/restore")
+
+
+if __name__ == "__main__":
+    main()

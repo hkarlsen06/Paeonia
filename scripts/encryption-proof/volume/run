@@ -1,0 +1,21 @@
+#!/bin/bash
+# Local macOS rehearsal. Only the server and downloader are fixtures.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+proof=scripts/encryption-proof/volume
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+# Compile the fixture in the same module as the production sources.
+sed '/^@testable import PaeoniaApp$/d' ios/PaeoniaAppTests/Encryption/EncryptionFixture.swift > "$work/Pair.swift"
+sources=()
+while IFS= read -r file; do
+    [[ "$file" == */DataExportService.swift ]] || sources+=("$file")
+done < <(scripts/encryption-proof/export-sources)
+swiftc -O -swift-version 6 -default-isolation MainActor -whole-module-optimization -num-threads 3 \
+    "${sources[@]}" \
+    ios/PaeoniaShared/{PaeoniaHexString,URLSession+Paeonia}.swift \
+    ios/PaeoniaShared/Encryption/{ConsensioRules,ContentBinding,ContentCipher,ContentRetryStore,Encryption*,PaeoniaEncryption}.swift \
+    ios/PaeoniaShared/Encryption/{EncryptedMedia,EncryptedMediaMetadata,EncryptedMediaReference,EncryptedMediaStream,MediaDescriptionProtection}.swift \
+    "$work/Pair.swift" "$proof/Volume.swift" -o "$work/volume"
+"$work/volume" "$proof/archive.py"

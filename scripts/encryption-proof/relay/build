@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Build production enrollment, serialization and sealing in a disposable macOS target.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+work="$PWD/.build/e2ee/relay-integration"
+src="$work/swift/Sources/RelayProof"
+mkdir -p "$src"
+cat > "$work/swift/Package.swift" <<'SWIFT'
+// swift-tools-version: 6.2
+import PackageDescription
+let package = Package(name: "LocalRelay", platforms: [.macOS(.v15)], targets: [
+    .executableTarget(name: "RelayProof", swiftSettings: [.defaultIsolation(MainActor.self)])
+])
+SWIFT
+find "$src" -maxdepth 1 -type l -delete
+for file in scripts/encryption-proof/relay/*.swift ios/PaeoniaShared/Encryption/*.swift \
+    ios/PaeoniaShared/{PaeoniaConvexClient,PaeoniaConvexClient+Dates,PaeoniaConvexClient+Deadline,PaeoniaHexString,URLSession+Paeonia,WidgetCanvasSide}.swift \
+    ios/PaeoniaApp/Services/Encryption/EncryptionGateway.swift \
+    ios/PaeoniaApp/Services/Calls/{CallSignal,CallSignal+Together,CallSignalSeal,CallSDP,CallCameraFraming}.swift \
+    ios/PaeoniaApp/Features/Games/Live/DrawAndGuessLiveMessage.swift \
+    ios/PaeoniaApp/Services/Widget/LiveFrameSeal.swift; do
+    ln -s "$PWD/$file" "$src/"
+done
+# The signal enum also has camera, rotation, call activities and sleep cases.
+# Keep the actual wire models without importing UIKit or camera implementations.
+python3 - "$src/HostModels.swift" <<'PY'
+from pathlib import Path
+import re
+import sys
+calls = Path("ios/PaeoniaApp/Services/Calls")
+output = ["import Foundation", "import CoreGraphics"]
+def declaration(file, name, until=None):
+    code = file.read_text()
+    match = re.search(r"^nonisolated (?:struct|enum|protocol) " + name + r"\b.*?^}", code, re.M | re.S)
+    if not match:
+        raise SystemExit(f"{file.name} no longer declares {name}")
+    body = match.group()
+    output.append(body if not until else body[:body.index(until)] + "\n}")
+for source, names in {
+    "CallVideoRole": ["CallCameraLane", "CallByLane", "CallScreenShapes", "CallStripShape"],
+    "CallModels": ["CallCameraState", "CallTogether", "CallCapture"],
+    "CallCodecs": ["CallShownSize"],
+    "CallSleep": ["CallSleepMode", "CallSleepWire", "CallSleepTimer", "CallRest"],
+}.items():
+    for name in names:
+        declaration(calls / (source + ".swift"), name)
+output.extend(line for line in (calls / "CallVideoRole.swift").read_text().splitlines()
+              if line.startswith("nonisolated extension CallByLane:"))
+declaration(calls / "CallCameraMode.swift", "CallCameraSending", "static let off")
+sideways = Path("ios/PaeoniaApp/Features/Calls/CallSideways.swift")
+declaration(sideways, "CallTurn", "var angle:")
+declaration(sideways, "CallShareSideways")
+declaration(Path("ios/PaeoniaApp/Features/Topics/Models/TopicRound.swift"), "TopicRound")
+games = Path("ios/PaeoniaApp/Features/Games")
+declaration(games / "Models/GameKind.swift", "GameKind", "var name:")
+declaration(games / "Live/GameLiveChannel.swift", "GameLiveMessage")
+declaration(games / "Live/GameLiveChannel.swift", "GameLiveEnvelope")
+declaration(games / "Shared/Reactions/GameLiveReaction.swift", "GameLiveReaction", "var label:")
+Path(sys.argv[1]).write_text("\n".join(output))
+PY
+cd "$work/swift"
+swift build --jobs 2

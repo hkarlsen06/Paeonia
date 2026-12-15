@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Start this after encryption-proof/build, and run only StoriesLiveConvexIntegrationTests.
+Pass --rotated to repeat the live subscription on an installation with replacement keys.
+For the one-phone rehearsal, pass --review and run EncryptedReviewJourneyTests instead.
+Add --private-invite to use two isolated installations and the automatic invitation path.
+To select a daily response format, use e.g. --review voice or --review photo+text.
+That mode uses a different, temporary Convex. Neither mode touches App Store Connect.
+
+Wait for both results. A skipped test or missing simulator acknowledgement fails this helper.
+Each test has a fresh anonymous Convex instance, separate from the simulator fixtures.
+"""
+import base64
+import hashlib
+import json
+import os
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import runpy
+import secrets
+import signal
+import sys
+import zipfile
+from uuid import UUID
+
+ROOT = Path(__file__).resolve().parents[2]
+WORK = ROOT / ".build/e2ee"
+PROOF = runpy.run_path(str(ROOT / "scripts/encryption-proof/run"))
+HELPERS = PROOF["helpers"]
+
+
+def require(condition):
+    if not condition:
+        raise ValueError()
+
+
+def fixture(root, user, installation):
+    home = root / "synthetic" / str(UUID(user))
+    marker = home / "current"
+    require(home.resolve() == home and not marker.is_symlink())
+    if marker.is_file():
+        home /= str(UUID(marker.read_text()))
+
+    def entries(folder):
+        require(folder.resolve() == folder)
+        result = {}
+        if folder.exists():
+            for item in folder.iterdir():
+                require(not item.is_symlink() and item.is_file() and item.stat().st_uid == os.getuid())
+                result[item.name] = base64.b64encode(item.read_bytes()).decode()
+        return result
+
+    local = entries(home / installation)
+    require(local)
+    return {"local": local, "cloud": entries(home / "test-cloud")}
+
+
+def live_configuration(clerk, db, rotated):
+    # Create keys in this disposable directory, then hand them to the app once.
+    pair = PROOF["prepare"](db, clerk)
+    PROOF["run_swift"](pair, "rotate-reader" if rotated else "authorize-live")
+    require(bool(pair["reader"]) == rotated)
+    config = {"host": db.url, "rotated": rotated}
+    for name, side in [("first", "alice"), ("second", "bob")]:
+        account = pair[side]
+        config[name] = {**account, **fixture(db.root, account["id"], name)}
+    return json.dumps(config, separators=(",", ":")).encode() + b"\n"
+
+
+def review_configuration(clerk, convex, marker, private):
+    config = {"host": convex.url, "marker": marker, "privateInvite": private}
+    for name, account in zip(("first", "second"), HELPERS["ACCOUNTS"]):
+        token = clerk.convex_token(clerk.ensure_user(account))
+        owner = convex.call(token, "mutation", "identity:launch", {"p_private_client": True})["profile"]["user_id"]
+        config[name] = {"id": owner, "token": token, "local": {}, "cloud": {}}
+    convex.cli("run", "entitlementGrants:create_entitlement_grant", json.dumps({
+        "p_user_id": config["first"]["id"], "p_grant_kind": "test",
+        "p_reason": "isolated one-phone rehearsal", "p_granted_by": "scripts/encryption-proof/app-live",
+        "p_expires_at": HELPERS["iso"](datetime.now(timezone.utc) + timedelta(days=1))}))
+    return json.dumps(config, separators=(",", ":")).encode() + b"\n"
+
+
+def stop(*_):
+    raise TimeoutError()
+
+
+def handoff(channel, suite, prepare):
+    channel.mkdir(mode=0o700)  # Also excludes a concurrent helper.
+    response, acknowledgement = channel / "input", channel / "result"
+    try:
+        os.mkfifo(acknowledgement, 0o600)
+        with acknowledgement.open("r+b", buffering=0) as result:
+            os.mkfifo(response, 0o600)
+            signal.alarm(420)
+            print(f"Ready for {suite}", flush=True)
+            with response.open("wb") as pipe:
+                signal.alarm(100)
+                pipe.write(prepare())
+            require(result.read(1) == b"+")
+    finally:
+        signal.alarm(0)
+        response.unlink(missing_ok=True)
+        acknowledgement.unlink(missing_ok=True)
+        channel.rmdir()
+
+
+def check_report(archive, rows, marker):
+    # Two messages. Only the one explicitly selected can occur in a readable copy,
+    # once, inside reporter evidence. Count all entries, including saved replies.
+    selected = hashlib.sha256(("report-only:" + marker).encode()).hexdigest()
+    hits = {name: count for name in archive.namelist()
+            if (count := archive.read(name).count(selected.encode()))}
+    require(hits == {"report_snapshots/documents.jsonl": 1})
+    report, = rows("content_reports")
+    require(report["leave_requested"] and not report["block_requested"] and not report.get("note"))
+    snapshot, = rows("report_snapshots")
+    require(snapshot["report_id"] == report["id"])
+    value = snapshot["snapshot"]
+    evidence = value["reporter_evidence"]
+    target = value["target"]
+    message, = (row for row in rows("thread_messages") if row["id"] == target["message_id"])
+    require(message["sender_user_id"] == report["reported_user_id"] != report["reporter_user_id"])
+    require(evidence["target_id"] == message["id"] and target["target_kind"] == "thread_message")
+    require(target["media_asset_ids"] == [] and "body" not in target and not message.get("body"))
+    require(evidence["source"] == "reporter_provided" and evidence["independently_verified"] is False)
+    require(evidence["disclosure_version"] == 1 and evidence["files"] == [] and not rows("report_snapshot_assets"))
+    require(evidence["texts"] == [{
+        "field": "body", "text": selected, "target_revision": message["body_revision"],
+    }])
+    events = {event["user_id"]: event["reason"] for event in rows("relationship_sync_events")
+              if event["event_kind"] == "relationship_ended"}
+    require(events == {report["reporter_user_id"]: "reported", report["reported_user_id"]: "user_left"})
+
+
+def check_daily(rows, expected=()):
+    answers = rows("daily_question_answers")
+    require(len(answers) == len({a["id"] for a in answers}) == len({a["user_id"] for a in answers}) == 2)
+    instance, = (row for row in rows("daily_question_instances") if row["id"] == answers[0]["instance_id"])
+    kinds = {row["answer_kind"] for row in rows("question_answer_kinds")
+             if row["question_version_id"] == instance["question_version_id"]}
+    fields = {"text": "sealed_text", "partner_choice": "sealed_partner_choice", "either_or": "sealed_option_choice",
+              "photo": "media_accessibility_text", "voice": "media_accessibility_text"}
+    require(kinds and kinds <= fields.keys() and (not expected or kinds == set(expected)))
+    require(not any(rows("daily_answer_" + name) for name in ("text", "partner_choice", "option_choice")))
+    links = rows("daily_answer_media")
+    media = kinds & {"photo", "voice"}
+    require(len(media) <= 1 and len(links) == len({link["media_asset_id"] for link in links}) == 2 * len(media))
+    assets = rows("media_assets")
+    require(len(assets) == len({asset["id"] for asset in assets}) == 3 + len(links))
+    require(all(item["encrypted_descriptor"].startswith("p1.") for item in assets))
+    other = [asset["upload_purpose"] for asset in assets
+             if asset["id"] not in {link["media_asset_id"] for link in links}]
+    require(sorted(other) == ["profile_photo", "profile_photo", "story_photo"])
+    required = {fields[kind] for kind in kinds}
+    for answer in answers:
+        require(answer["instance_id"] == instance["id"] and answer["answer_revision"])
+        require({field for field in fields.values() if field in answer} == required)
+        require(all(answer[field].startswith("p1.g.") for field in required))
+        if media:
+            link, = (row for row in links if row["answer_id"] == answer["id"])
+            asset, = (row for row in assets if row["id"] == link["media_asset_id"])
+            require(link["sort_order"] == 1 and asset["reserved_parent_id"] == answer["id"])
+            require(asset["reserved_parent_kind"] == "daily_answer_media" and asset["owner_user_id"] == answer["user_id"])
+            require(asset["couple_id"] == instance["couple_id"] and "accessibility_text" not in asset)
+            require(asset["encrypted_descriptor"].startswith("p1.g."))
+            allowed = ("image", "daily_answer_media") if "photo" in kinds else ("voice", "voice_note")
+            require((asset["media_type"], asset["upload_purpose"]) == allowed)
+    return "+".join(sorted(kinds))
+
+
+def check_invitation(rows, private):
+    invite, = rows("pairing_invites")
+    epoch, = rows("encryption_epochs")
+    require(epoch["generation"] == 1 and epoch["predecessor"] == "-")
+    require(epoch.get("accepted_by") and epoch.get("acceptance") and epoch.get("ended_at"))
+    creator = "accepted_by_user_id" if private else "created_by_user_id"
+    require(epoch["creator_id"] == invite[creator])
+    wraps = json.loads(base64.b64decode(epoch["envelope"], validate=True))
+    require(all(wraps.get(field) for field in ("creator", "creatorHash", "recipient", "recipientHash")))
+    if private:
+        require(isinstance(wraps.get("inviteProof"), str))
+        require(len(base64.b64decode(wraps["inviteProof"], validate=True)) == 32)
+    else:
+        require("inviteProof" not in wraps)
+    require(all("private_pair" not in secret for secret in rows("pairing_invite_secrets")))
+
+
+def rehearse(clerk, db, daily, private):
+    marker = secrets.token_hex(12)
+    handoff(WORK / "app-review", "EncryptedReviewJourneyTests", lambda: review_configuration(clerk, db, marker, private))
+    backup = db.snapshot("paired", (marker.encode(), b"\xff\xd8\xff\xe0\x00\x10JFIF", b"ftypM4A ",
+                                    b"#pi1.", b"paeonia://join/", b"paeonia://connect/"))
+    with zipfile.ZipFile(backup) as archive:
+        def rows(table):
+            return [json.loads(line) for line in archive.read(table + "/documents.jsonl").splitlines()]
+
+        for table, field, size in [
+            ("profiles", "sealed_display_name", 2), ("thread_messages", "sealed_body", 2),
+            ("couple_notes", "text", 1), ("stories", "caption", 1),
+        ]:
+            values = rows(table)
+            require(len(values) == size and all(row[field].startswith("p1.") for row in values))
+        check_invitation(rows, private)
+        choice = check_daily(rows, daily)
+        check_report(archive, rows, marker)
+    route = ("four sign-ins on two installations with a private invite" if private
+             else "six sign-ins on one installation, paired approvals")
+    print(f"Simulator verified {route}, profiles, notes, photos, "
+          f"local search, daily reveal ({choice}), chat and reporting. The export held one selected text in evidence "
+          "and only a generic separation event for the other person.")
+
+
+def main():
+    os.umask(0o077)
+    signal.signal(signal.SIGALRM, stop)
+    signal.signal(signal.SIGTERM, stop)
+    options = sys.argv[1:]
+    private = "--private-invite" in options
+    if private:
+        require(options[0] == "--review")
+        options.remove("--private-invite")
+    daily = ()
+    if len(options) == 2 and options[0] == "--review":
+        daily = tuple(options.pop().split("+"))
+        require(1 <= len(daily) <= 2 and len(set(daily)) == len(daily))
+        require(set(daily) <= {"text", "voice", "photo", "partner_choice", "either_or"})
+    require(options in ([], ["--rotated"], ["--review"]) and WORK.resolve() == WORK)
+    hosted = HELPERS["hosted_env_get"]
+    secret = hosted("CLERK_DEV_SECRET_KEY")
+    require(secret.startswith("sk_test_"))
+    issuer = hosted("CLERK_DEV_JWT_ISSUER_DOMAIN")
+    clerk = HELPERS["Clerk"](secret, issuer)
+    PROOF["verify"]("Start scripts/encryption-proof/app-live " + " ".join(sys.argv[1:]))
+    with PROOF["temporary_backend"](issuer, daily=daily) as db:
+        if "--review" in sys.argv:
+            rehearse(clerk, db, daily, private)
+        else:
+            handoff(WORK / "app-live", "StoriesLiveConvexIntegrationTests",
+                    lambda: live_configuration(clerk, db, "--rotated" in sys.argv))
+            print("Simulator confirmed live note and photo delivery, signed metadata, exact JPEG, cache and lock")
+    PROOF["verify"]("End scripts/encryption-proof/app-live")
+
+
+if __name__ == "__main__":
+    # Helper exceptions and subprocess diagnostics may contain private request details.
+    with open(os.devnull, "w") as quiet:
+        os.dup2(quiet.fileno(), 2)
+        try:
+            main()
+        except BaseException:
+            print("Live proof unavailable, interrupted or unconfirmed")
+            sys.exit(1)

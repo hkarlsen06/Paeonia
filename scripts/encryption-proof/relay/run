@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Standalone WebSocket and enrollment proof. No Wrangler account or deployed endpoint.
+set -euo pipefail
+umask 077
+cd "$(git rev-parse --show-toplevel)"
+work="$PWD/.build/e2ee/relay-integration"
+mkdir -p "$work/home"
+version=$(sed -nE 's/^exec bunx wrangler@([0-9.]+) .*/\1/p' scripts/wrangler)
+modules="$(bun pm cache)/.bunx-$(id -u)/wrangler@$version/node_modules"
+if [[ -z "$version" || ! -d "$modules/miniflare" ]]; then
+    echo "The pinned Wrangler cache is required. Run scripts/wrangler --version first." >&2
+    exit 2
+fi
+scripts/encryption-proof/relay/build
+ln -sfn "$PWD/backend/node_modules" "$work/node_modules"
+cp scripts/encryption-proof/relay/fixture.ts "$work/deviceJourney.test.ts"
+env -i PATH="$PATH" HOME="$work/home" TMPDIR="$work/home" CFFIXED_USER_HOME="$work/home" \
+    node scripts/encryption-proof/relay/worker.mjs "$modules"

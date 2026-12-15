@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""Exercise a local Convex. --r2 additionally round-trips one encrypted synthetic JPEG through the EU exports bucket."""
+import base64
+import json
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.parse
+import uuid
+import zipfile
+from datetime import datetime, timedelta, timezone
+
+ROOT = Path(__file__).resolve().parents[2]
+isolated = runpy.run_path(str(ROOT / "scripts/encryption-proof/isolated.py"))
+helpers = isolated["helpers"]
+temporary_backend = isolated["temporary_backend"]
+WORK = ROOT / ".build" / "e2ee" / "proof"
+verify = runpy.run_path(str(ROOT / "scripts/encryption-proof/fingerprint.py"))["verify"]
+os.umask(0o077)
+
+
+def run_swift(config, stage):
+    sandbox = Path(urllib.parse.unquote(urllib.parse.urlparse(config["home"]).path)).parent
+    result = subprocess.run([WORK / ".build" / "debug" / "Proof"], input=json.dumps({**config, "stage": stage}),
+                            text=True, capture_output=True, env={**os.environ, "CFFIXED_USER_HOME": str(sandbox)})
+    marker = picture = None
+    for line in result.stdout.splitlines():
+        if line.startswith("CANARY="):
+            marker = line.split("=", 1)[1]
+        elif line.startswith("READER="):
+            config["reader"] = line.split("=", 1)[1]
+        elif line.startswith("SYNTHETIC-JPEG="):
+            picture = base64.b64decode(line.split("=", 1)[1], validate=True)
+        elif line.startswith("SEALED-PHOTO="):
+            config["sealed_photo"] = line.split("=", 1)[1]
+        elif line.startswith(("Both ", "Independent ", "Note ", "Separate ", "Recipient ", "Fixture enabled ", "Failed ")):
+            print(line, flush=True)
+    if result.returncode != 0:
+        raise SystemExit(f"Swift {stage} exited {result.returncode}")
+    return marker, picture
+
+
+def invite_needles(token):
+    # Never echo even a synthetic bearer into the run record.
+    if len(token) != 118:
+        raise SystemExit("Bad invitation canary length")
+    raw = base64.urlsafe_b64decode(token + b"==")
+    if len(raw) != 88 or base64.urlsafe_b64encode(raw).rstrip(b"=") != token:
+        raise SystemExit("Bad invitation canary encoding")
+    secret = raw[-32:]
+    return [token, raw, secret, base64.b64encode(secret).rstrip(b"="),
+            base64.urlsafe_b64encode(secret).rstrip(b"="), secret.hex().encode()]
+
+
+def inspect(convex, marker, picture, invite):
+    if not marker or not marker.startswith("proof-") or not picture or len(picture) < 100:
+        raise SystemExit("Missing synthetic markers")
+    needles = [marker.encode(), picture, base64.b64encode(picture), *invite_needles(invite)]
+    for path in convex.root.rglob("*"):
+        if path.is_file() and any(part.endswith(".operations") or part == "EncryptedMediaUploads" for part in path.parts):
+            data = path.read_bytes()
+            if any(needle in data for needle in needles):
+                raise SystemExit("Plaintext retry entry")
+    with tempfile.TemporaryDirectory(dir=WORK) as temporary:
+        target = Path(temporary) / "local.zip"
+        convex.cli("export", "--include-file-storage", "--path", str(target))
+        with zipfile.ZipFile(target) as archive:
+            names = archive.namelist()
+            for name in names:
+                payload = archive.read(name)
+                if any(needle in payload for needle in needles):
+                    raise SystemExit(f"Plaintext canary in {name.split('/')[0]}")
+            for table in ("couple_notes", "stories", "media_assets", "thread_messages",
+                          "client_operations", "encryption_devices"):
+                if not any(f"{table}/documents.jsonl" in name and archive.getinfo(name).file_size for name in names):
+                    raise SystemExit(f"{table} missing from snapshot")
+            print(f"Checked retry stores and {len(names)} local export entries including storage for the invite, chat, note and JPEG bytes")
+
+
+def check_events(raw, since, marker, picture, invite):
+    # Retain no log lines, identities or requests in the evidence. Require
+    # positive controls from this run so an empty log cannot pass.
+    if any(value in raw for value in (marker.encode(), picture, base64.b64encode(picture), *invite_needles(invite))):
+        raise SystemExit("Plaintext canary in function logs")
+    required = {
+        "pairing:create_pairing_invite", "pairing:preview_pairing_invite", "pairing:accept_pairing_invite",
+        "encryption:propose_epoch", "encryption:accept_epoch", "encryption:directory_state",
+        "stories:set_note", "stories:post_story", "stories:get_stories",
+        "threads:create_couple_thread_with_message", "threads:send_thread_message", "threads:edit_thread_message",
+        "threads:get_conversation_threads", "threads:get_thread_messages",
+    }
+    count = 0
+    for line in raw.splitlines():
+        try:
+            item = json.loads(line)
+        except (ValueError, UnicodeError):
+            raise SystemExit("Incomplete local log event") from None
+        if item.get("timestamp", 0) >= since:
+            count += 1
+            # Self-hosted Convex returns success: null for a query or
+            # mutation that returned bytes. An error has no returnBytes.
+            if (item.get("kind") == "Completion" and item.get("success") is not False
+                    and "error" in item and item["error"] is None and (item.get("returnBytes") or 0) > 0):
+                required.discard(item.get("identifier"))
+    if required:
+        raise SystemExit("Missing positive controls in local function logs")
+    print(f"Checked {count} local function events including private invite, note, JPEG, chat, quote, edit, preview and feed")
+
+
+def inspect_logs(convex, since, marker, picture, invite):
+    if not convex.local():
+        raise SystemExit("The test instance changed during log inspection")
+    command = [convex.binary, "logs", "--history", "4096", "--success", "--jsonl"]
+    with subprocess.Popen(command, cwd=convex.backend, env=convex.env, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL) as logs:
+        try:
+            raw, _ = logs.communicate(timeout=4)
+        except subprocess.TimeoutExpired:
+            # The CLI keeps following the live tail once history is drained.
+            logs.terminate()
+            raw, _ = logs.communicate(timeout=5)
+        else:
+            raise SystemExit("Local function log stream closed early")
+    check_events(raw, since, marker, picture, invite)
+
+
+def check_r2(config, marker, picture, ciphertext):
+    # This stage is opt-in. Only the encrypted fixture crosses this boundary.
+    # Never send a directory, authentication state, database or unencrypted file.
+    if not marker.startswith("proof-") or not 100 < len(picture) < 4096 or len(ciphertext) != len(picture) + 56:
+        raise SystemExit("Unexpected synthetic object")
+    if any(item in ciphertext for item in (picture, marker.encode(), base64.b64encode(picture))):
+        raise SystemExit("Unprotected fixture")
+    name = "paeonia-convex-exports/encryption-proof/" + str(uuid.uuid4()) + ".bin"
+
+    def remote(action, *arguments, data=None):
+        return subprocess.run([ROOT / "scripts/wrangler", "r2", "object", action, name,
+                               "--remote", "--jurisdiction", "eu", *arguments],
+                              input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=45)
+
+    try:
+        if remote("put", "--pipe", "--content-type", "application/octet-stream", data=ciphertext).returncode:
+            raise SystemExit("R2 synthetic upload failed")
+        stored = remote("get", "--pipe")
+        if stored.returncode or stored.stdout != ciphertext:
+            raise SystemExit("R2 synthetic object did not round-trip")
+    finally:
+        if remote("delete").returncode:
+            raise SystemExit("Remove only this generated synthetic object: " + name)
+        absent = remote("get", "--pipe")
+        if not absent.returncode or not any(reason in absent.stderr.lower() for reason in
+                                           (b"does not exist", b"not found", b"404", b"no such key")):
+            raise SystemExit("Could not confirm removal of " + name)
+    print(f"Checked EU R2 readback and deletion of {len(ciphertext)} synthetic encrypted bytes", flush=True)
+    run_swift({**config, "frame": base64.b64encode(picture).decode(), "marker": marker,
+               "ciphertext": base64.b64encode(stored.stdout).decode()}, "storage")
+
+
+def exercise(config, convex):
+    started = time.time()
+    run_swift(config, "private-invite")
+    path = convex.root / "synthetic" / "private-invite.canary"
+    invite = path.read_bytes().strip()
+    path.unlink()
+    invite_needles(invite)
+    node = Path(helpers["NODE_PATH"]) / "node"
+    run_swift(config, "authorize-live")
+    with subprocess.Popen([node, ROOT / "scripts/encryption-proof/listen.mjs"],
+                          stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as listener:
+        try:
+            listener.stdin.write(json.dumps({"host": convex.url, "token": config["bob"]["token"],
+                                             "reader": config.pop("reader")}) + "\n")
+            listener.stdin.close()
+            if listener.stdout.readline().strip() != "ready":
+                raise SystemExit("Local live subscription failed to start")
+            marker, picture = run_swift(config, "paired")
+            ciphertext = base64.b64decode(config.pop("sealed_photo"), validate=True)
+            frame = listener.stdout.readline().strip()
+            if not frame or not marker or marker in frame:
+                raise SystemExit("Missing or unprotected local subscription result")
+            if listener.wait(timeout=5):
+                raise SystemExit("Local subscription closed unexpectedly")
+            run_swift({**config, "frame": base64.b64encode(frame.encode()).decode(), "marker": marker}, "receive")
+        finally:
+            if listener.poll() is None:
+                listener.terminate()
+    if "--r2" in sys.argv:
+        check_r2(config, marker, picture, ciphertext)
+    replay = {**config, "frame": base64.b64encode(picture).decode(), "marker": marker}
+    if "--rotate" in sys.argv:
+        run_swift(replay, "rotate")
+    if "--export" in sys.argv:
+        run_swift(replay, "restore-export")
+    inspect(convex, marker, picture, invite)
+    inspect_logs(convex, started, marker, picture, invite)
+    if "--partner" in sys.argv:
+        run_swift(config, "partner")
+
+
+def prepare(convex, clerk, *, device=False, export=False, manual=True):
+    config = {"host": convex.url, "home": (convex.root / "synthetic").as_uri(),
+              "testDevice": device, "testExport": export}
+    for name, account in zip(("alice", "bob"), helpers["ACCOUNTS"]):
+        token = clerk.convex_token(clerk.ensure_user(account))
+        launch = convex.call(token, "mutation", "identity:launch", {})
+        config[name] = {"id": launch["profile"]["user_id"], "token": token}
+    run_swift(config, "setup")
+    convex.cli("run", "entitlementGrants:create_entitlement_grant", json.dumps({
+        "p_user_id": config["alice"]["id"], "p_grant_kind": "test", "p_reason": "local encryption proof",
+        "p_granted_by": "scripts/encryption-proof/run",
+        "p_expires_at": helpers["iso"](datetime.now(timezone.utc) + timedelta(days=30))}))
+    if not manual:
+        return config
+    first, second = config["alice"]["token"], config["bob"]["token"]
+    invite = convex.call(first, "mutation", "pairing:create_pairing_invite", helpers["operation"](3))
+    convex.call(second, "mutation", "pairing:accept_pairing_invite",
+                {"p_invite_code": invite["invite_code"], **helpers["operation"](4)})
+    return config
+
+
+def main():
+    os.chdir(ROOT)
+    if set(sys.argv[1:]) - {"--rotate", "--export", "--device", "--r2", "--partner"}:
+        raise SystemExit("Supported flags are --rotate --export --device --r2 --partner")
+    print("scripts/encryption-proof/run", *sys.argv[1:], flush=True)
+    verify("Start")
+    hosted = helpers["hosted_env_get"]
+    issuer = hosted("CLERK_DEV_JWT_ISSUER_DOMAIN")
+    clerk = helpers["Clerk"](hosted("CLERK_DEV_SECRET_KEY"), issuer)
+    with temporary_backend(issuer) as convex:
+        config = prepare(convex, clerk, device="--device" in sys.argv, export="--export" in sys.argv, manual=False)
+        exercise(config, convex)
+    verify("End")
+
+
+if __name__ == "__main__":
+    main()

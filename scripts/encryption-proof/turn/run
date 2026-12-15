@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# Local macOS check. Only missing, pinned source archives require the network.
+# Once cached, use scripts/encryption-proof/turn/run --offline.
+set -euo pipefail
+umask 077
+ulimit -c 0
+cd "$(git rev-parse --show-toplevel)"
+work="$PWD/.build/e2ee/turn-proof"
+tools="$work/tools-4.19.2-2.1.13"
+mkdir -p "$work"/{home,tmp} "$tools"
+case "${1:-}" in
+  --offline|'') ;;
+  *) echo "usage: scripts/encryption-proof/turn/run [--offline]" >&2; exit 2 ;;
+esac
+mode="${1:-}"
+
+# Fail before downloading anything if this machine lacks the app's package artifacts.
+python3 scripts/encryption-proof/turn/prepare.py
+openssl=/opt/homebrew/opt/openssl@3
+[[ -d "$openssl" ]] || openssl=/usr/local/opt/openssl@3
+if [[ ! -d "$openssl/lib/pkgconfig" ]] || ! command -v pkg-config >/dev/null; then
+  echo "The local TURN build needs an existing OpenSSL 3 Homebrew prefix and pkg-config." >&2
+  exit 2
+fi
+
+# SHA-256 pins from Homebrew formula metadata for coturn and libevent.
+archive() {
+  local name="$1" url="$2" digest="$3" file="$work/$1.tar.gz"
+  if [[ ! -f "$file" ]]; then
+    if [[ "$mode" == --offline ]]; then
+      echo "Missing $name archive in .build/e2ee/turn-proof" >&2
+      exit 2
+    fi
+    env -i HOME="$work/home" PATH=/usr/bin:/bin /usr/bin/curl -q --fail --silent --show-error --location \
+      --proto '=https' --proto-redir '=https' --max-time 90 "$url" -o "$file.partial"
+    echo "$digest  $file.partial" | shasum -a 256 -c -
+    mv "$file.partial" "$file"
+  fi
+  echo "$digest  $file" | shasum -a 256 -c -
+}
+archive libevent \
+  https://github.com/libevent/libevent/releases/download/release-2.1.13-stable/libevent-2.1.13-stable.tar.gz \
+  f7e9383b8c0baa81b687e5b5eecc01beefaf1b19b64151d95ed61647fe7a315c
+archive coturn https://github.com/coturn/coturn/archive/refs/tags/4.19.2.tar.gz \
+  2c80e4dffd0eb410951ba469f5cf8bd9b4a0658afc72d816f5c519c0c988d75c
+
+# No global installation, configuration, daemon registration or database.
+if ! (cd "$tools" && shasum -a 256 --status -c server.sha256 2>/dev/null); then
+  echo "Building local coturn and libevent"
+  env -i HOME="$work/home" TMPDIR="$work/tmp" PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin" \
+    bash -s -- "$tools" "$openssl" "$work" > "$work/server-build.log" 2>&1 <<'BUILD' || {
+set -euo pipefail
+tools="$1"; openssl="$2"; work="$3"
+mkdir -p "$tools/libevent" "$tools/coturn"
+export PKG_CONFIG_PATH="$tools/lib/pkgconfig:$openssl/lib/pkgconfig"
+export CPPFLAGS="-I$tools/include -I$openssl/include" LDFLAGS="-L$tools/lib -L$openssl/lib"
+cd "$tools/libevent"
+tar -xzf "$work/libevent.tar.gz" --strip-components=1
+./configure --prefix="$tools" --disable-shared --enable-static --disable-libevent-regress --disable-samples
+make -j2
+make install
+cd "$tools/coturn"
+tar -xzf "$work/coturn.tar.gz" --strip-components=1
+export TURN_NO_PROMETHEUS=1 TURN_NO_PQ=1 TURN_NO_MONGO=1 TURN_NO_MYSQL=1 TURN_NO_REDIS=1 TURN_NO_SQLITE=1
+./configure --prefix="$tools"
+make -j2 bin/turnserver
+cd "$tools"
+shasum -a 256 coturn/bin/turnserver > server.sha256
+BUILD
+    tail -n 15 "$work/server-build.log" >&2
+    exit 1
+  }
+fi
+(cd "$work/Journey" && swift build --build-tests --jobs 2)
+exec python3 scripts/encryption-proof/turn/exercise.py "$tools/coturn/bin/turnserver" "$work"

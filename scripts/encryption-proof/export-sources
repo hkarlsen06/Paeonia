@@ -1,0 +1,6 @@
+#!/bin/bash
+# The live subscription and share sheet stay in the app. The HTTP client and archive reader are shared.
+set -eu
+dir=ios/PaeoniaApp/Features/PrivacySafety/DataExport
+printf '%s\n' "$dir"/DataExport{Assembly,FileDownloader,Gap,Manifest,Media,Models,Owner,Part,Service,Transfer,Workspace,ZIP}.swift \
+    "$dir"/DataExportRows*.swift
