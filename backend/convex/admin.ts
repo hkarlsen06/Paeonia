@@ -22,6 +22,7 @@ import {
   queueProblemReportReplyPush,
 } from "./lib/problemReports";
 import { nowIso } from "./lib/time";
+import { namesProtected } from "./lib/profileNames";
 
 // The admin area. `lib/admins.ts` says who is an admin. Every function here checks it on
 // each call. The app only reads it to show the Admin row.
@@ -48,7 +49,8 @@ async function displayName(ctx: QueryCtx, userId: string | undefined): Promise<s
     .query("profiles")
     .withIndex("by_user_id", (q) => q.eq("user_id", userId))
     .unique();
-  return profile?.display_name ?? null;
+  // Operators never see an encrypted account's name, sealed or left over from before enrollment.
+  return profile && !await namesProtected(ctx, userId) ? profile.display_name ?? null : null;
 }
 
 /** One row of the user list. */
@@ -134,6 +136,8 @@ export const search_users = query({
         .take(SEARCH_LIMIT);
       users = [];
       for (const profile of profiles) {
+        // A name left from before enrollment must not find an encrypted account.
+        if (await namesProtected(ctx, profile.user_id)) continue;
         const user = await getByUuid(ctx, "users", profile.user_id);
         if (user) users.push(user);
       }

@@ -2,6 +2,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid } from "./db";
 import { isUsableMediaAsset } from "./mediaAssetState";
+import { mediaReference } from "./mediaEncryption";
 import { queueOrphanedMediaAssetForDelete } from "./mediaOrphans";
 import { enqueuePartnerNotification, enqueueWidgetPushForUser } from "./notifications";
 import { nameForViewer } from "./partnerNames";
@@ -16,12 +17,14 @@ export const WIDGET_PHOTO_DEEP_LINK = "paeonia://widget/photo";
 export async function widgetPhotoView(ctx: ReaderCtx, viewerUserId: string, photo: Doc<"widget_photos"> | undefined) {
   if (!photo) return null;
   const asset = await getByUuid(ctx, "media_assets", photo.media_asset_id);
-  if (!asset || !isUsableMediaAsset(asset)) return null;
+  if (!asset || !isUsableMediaAsset(asset) || asset.owner_user_id !== photo.sender_user_id ||
+      asset.couple_id !== photo.couple_id || asset.upload_purpose !== "widget_photo") return null;
   return {
     id: photo.id,
     media_asset_id: photo.media_asset_id,
-    width: photo.width,
-    height: photo.height,
+    ...(asset.encrypted_descriptor
+      ? { encrypted_media: mediaReference(asset, asset.encrypted_descriptor), sender_user_id: photo.sender_user_id }
+      : { width: photo.width, height: photo.height }),
     sent_at: photo.sent_at,
     // What the viewer calls the sender: their nickname for the partner, or the sender's own name.
     sender_name: await nameForViewer(ctx, viewerUserId, photo.sender_user_id),

@@ -1,5 +1,6 @@
+import { readerMutation, readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
-import { internalQuery, query } from "./_generated/server";
+import { internalQuery } from "./_generated/server";
 import { mutation } from "./lib/functions";
 import { canAccessCoupleContent, getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
@@ -9,6 +10,7 @@ import { runClientOperation } from "./lib/clientOperations";
 import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import type { ReaderCtx } from "./lib/db";
 import { getByUuid, withUpdatedAt } from "./lib/db";
+import { encryptionRequired, refuseEncryption } from "./lib/encryption";
 import { fail, uniqueViolation } from "./lib/errors";
 import { dataEpoch, enqueueGamePush, requirePartnerId } from "./lib/games";
 import {
@@ -16,6 +18,7 @@ import {
   countryCodeArg,
   getCoupleGame,
   haversineMeters,
+  isGuessed,
   isTakenOn,
   newestRounds,
   patchGame,
@@ -27,7 +30,9 @@ import {
   type GuessMySpotGame,
   type GuessMySpotRound,
 } from "./lib/guessMySpot";
+import { distanceArg, requireSealedGuess, requireSealedSpot } from "./lib/guessMySpotProtection";
 import { roundWithPhoto } from "./lib/gameMediaReferences";
+import { requireMediaProtection } from "./lib/mediaEncryption";
 import { newUuid, uuidArg } from "./lib/ids";
 import { queueOrphanedMediaAssetForDelete } from "./lib/mediaOrphans";
 import { applyCoupleActivity } from "./lib/streaks";
@@ -47,7 +52,7 @@ const nullableString = v.optional(v.union(v.null(), v.string()));
 async function requireRound(ctx: ReaderCtx, userId: string, roundId: string): Promise<{ round: GuessMySpotRound; game: GuessMySpotGame }> {
   const round = await getByUuid(ctx, "guess_my_spot_rounds", roundId);
   const game = round ? await getByUuid(ctx, "guess_my_spot_games", round.game_id) : null;
-  if (!round || !game || !(await canAccessCoupleContent(ctx, userId, round.couple_id))) {
+  if (!round || round.retired_at || !game || !(await canAccessCoupleContent(ctx, userId, round.couple_id))) {
     return fail("42501", "active entitled game access is required");
   }
   return { round, game };
@@ -62,10 +67,11 @@ function requireCoordinate(latitude: number, longitude: number): Coordinate {
 
 // --- Reads ------------------------------------------------------------------
 
-/** The real spot, the place name and the date go to the sender, and to the guesser only once the round has a guess. */
+/** The real spot, the place name and the date go to the sender, and to the guesser only once the round has a guess.
+ * An encrypted round carries them in `sealed_spot`, and the guess in `sealed_guess`. */
 async function roundJson(ctx: ReaderCtx, round: Omit<GuessMySpotRound, "_id" | "_creationTime">, userId: string) {
   const isSender = round.sender_user_id === userId;
-  const shows = isSender || round.guess_latitude !== undefined;
+  const shows = isSender || isGuessed(round);
   const asset = await getByUuid(ctx, "media_assets", round.photo_media_asset_id);
   // This is an authored scene clue. Hidden place/date fields never supply it. Every caller has
   // checked the caller's access to the round's couple, so only the photo itself is checked here:
@@ -73,6 +79,7 @@ async function roundJson(ctx: ReaderCtx, round: Omit<GuessMySpotRound, "_id" | "
   const photoReadable = asset !== null &&
     asset.bucket === "couple-media" &&
     asset.couple_id === round.couple_id &&
+    asset.owner_user_id === round.sender_user_id &&
     asset.reserved_parent_kind === "guess_my_spot_round" &&
     asset.reserved_parent_id === round.id &&
     asset.upload_finalized_at !== undefined &&
@@ -87,8 +94,10 @@ async function roundJson(ctx: ReaderCtx, round: Omit<GuessMySpotRound, "_id" | "
     photo_width: round.photo_width ?? null,
     photo_height: round.photo_height ?? null,
     photo_accessibility_text: description ?? null,
-    spot_latitude: shows ? round.spot_latitude : null,
-    spot_longitude: shows ? round.spot_longitude : null,
+    spot_latitude: shows ? round.spot_latitude ?? null : null,
+    spot_longitude: shows ? round.spot_longitude ?? null : null,
+    sealed_spot: shows ? round.sealed_spot ?? null : null,
+    spot_revision: shows ? round.spot_revision ?? null : null,
     place_name: shows ? round.place_name ?? null : null,
     place_city: shows ? round.place_city ?? null : null,
     place_country_code: shows ? round.place_country_code ?? null : null,
@@ -96,6 +105,8 @@ async function roundJson(ctx: ReaderCtx, round: Omit<GuessMySpotRound, "_id" | "
     sent_at: round.sent_at,
     guess_latitude: round.guess_latitude ?? null,
     guess_longitude: round.guess_longitude ?? null,
+    sealed_guess: round.sealed_guess ?? null,
+    guess_revision: round.guess_revision ?? null,
     distance_m: round.distance_m ?? null,
     points: round.points ?? null,
     guessed_at: round.guessed_at ?? null,
@@ -103,7 +114,7 @@ async function roundJson(ctx: ReaderCtx, round: Omit<GuessMySpotRound, "_id" | "
     /** The same rule `delete_guess_my_spot_round` enforces. */
     can_delete:
       isSender &&
-      round.guess_latitude !== undefined &&
+      isGuessed(round) &&
       round.deleted_at === undefined &&
       round.sender_reveal_seen_at !== undefined &&
       round.guesser_reveal_seen_at !== undefined,
@@ -118,7 +129,7 @@ async function roundJson(ctx: ReaderCtx, round: Omit<GuessMySpotRound, "_id" | "
  * the one before it, so the phone can show a reveal the caller has not seen while the next round
  * is already sent.
  */
-export const get_guess_my_spot = query({
+export const get_guess_my_spot = readerQuery("guessMySpot:get_guess_my_spot", {
   args: {},
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);
@@ -162,7 +173,7 @@ export const get_guess_my_spot = query({
  * ponytail: returns at most 500 rounds with no paging, and the records read every round. A couple
  * plays a few rounds a day. Page by round number and keep running totals on the game row if needed.
  */
-export const get_guess_my_spot_history = query({
+export const get_guess_my_spot_history = readerQuery("guessMySpot:get_guess_my_spot_history", {
   args: {},
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);
@@ -177,9 +188,9 @@ export const get_guess_my_spot_history = query({
       .withIndex("by_game_id_round_number", (q) => q.eq("game_id", game.id))
       .order("desc")
       .collect();
-    const guessed = all.filter((round) => round.distance_m !== undefined);
+    const guessed = all.filter(round => !round.retired_at && isGuessed(round));
     const records = (guesserId: string) => {
-      const distances = guessed.filter((round) => round.guesser_user_id === guesserId).map((round) => round.distance_m!);
+      const distances = guessed.filter((round) => round.guesser_user_id === guesserId && round.distance_m !== undefined).map((round) => round.distance_m!);
       if (distances.length === 0) return none;
       return {
         guesses: distances.length,
@@ -218,7 +229,7 @@ export const get_finished_round_for_conversation = internalQuery({
 // --- The game ---------------------------------------------------------------
 
 /** Makes the couple's game if there is none, with the caller sending first. Returns the game either way. */
-export const ensure_guess_my_spot_game = mutation({
+export const ensure_guess_my_spot_game = readerMutation("guessMySpot:ensure_guess_my_spot_game", {
   args: {},
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);
@@ -256,14 +267,16 @@ export const ensure_guess_my_spot_game = mutation({
  *
  * Result: the new round as `get_guess_my_spot` shows it to the caller.
  */
-export const send_guess_my_spot_photo = mutation({
+export const send_guess_my_spot_photo = readerMutation("guessMySpot:send_guess_my_spot_photo", {
   args: {
     p_round_id: v.string(),
     /** The round number this send makes, so one queued on another phone can't land in a later turn. */
     p_round_number: v.number(),
     p_media_asset_id: v.string(),
-    p_latitude: v.number(),
-    p_longitude: v.number(),
+    /** An encrypted send replaces the six legacy fields below with this gated envelope. */
+    p_sealed_spot: v.optional(v.string()),
+    p_latitude: v.optional(v.number()),
+    p_longitude: v.optional(v.number()),
     p_place_name: nullableString,
     p_place_city: nullableString,
     /** ISO 3166-1 alpha-2, such as `NO`. */
@@ -276,17 +289,9 @@ export const send_guess_my_spot_photo = mutation({
     const userId = await requireUserId(ctx);
     const roundId = uuidArg(args.p_round_id);
     const assetId = uuidArg(args.p_media_asset_id);
-    const spot = requireCoordinate(args.p_latitude, args.p_longitude);
-    const placeName = placeNameArg(args.p_place_name);
-    if (placeName === "invalid") fail("23514", "place name must be 1 to 120 plain characters");
-    const placeCity = placeNameArg(args.p_place_city, PLACE_CITY_MAX);
-    if (placeCity === "invalid") fail("23514", "place city must be 1 to 80 plain characters");
-    const placeCountry = countryCodeArg(args.p_place_country_code);
-    if (placeCountry === "invalid") fail("23514", "place country must be a two letter code");
-    const takenOn = args.p_taken_on ?? undefined;
-    if (takenOn !== undefined && !isTakenOn(takenOn, Date.now())) fail("23514", "taken on must be a date no later than tomorrow");
     // Before the replay check too, so a replay never answers someone who lost access.
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+    const place = await sendPlace(ctx, args, { userId, coupleId, roundId });
     // A replay answers with the round, so the round's own couple must be the caller's
     // current one. Someone who left and joined another couple gets nothing back.
     const existing = await getByUuid(ctx, "guess_my_spot_rounds", roundId);
@@ -299,25 +304,14 @@ export const send_guess_my_spot_photo = mutation({
       toClientOperation(args, {
         kind: "send_guess_my_spot_photo",
         scope: "games",
-        request: [
-          "send_guess_my_spot_photo",
-          roundId,
-          args.p_round_number,
-          assetId,
-          spot.latitude,
-          spot.longitude,
-          placeName ?? "",
-          placeCity ?? "",
-          placeCountry ?? "",
-          takenOn ?? "",
-        ],
+        request: ["send_guess_my_spot_photo", roundId, args.p_round_number, assetId, ...place.request],
       }),
       async () => {
         const game = await getCoupleGame(ctx, coupleId);
         if (!game) return fail("23514", "the game has not started");
         if (game.turn_user_id !== userId) fail("23514", "it isn't your turn");
         const [newest] = await newestRounds(ctx, game.id, 1);
-        if (newest && newest.guess_latitude === undefined) fail("23514", "it isn't your turn");
+        if (newest && !isGuessed(newest)) fail("23514", "it isn't your turn");
         if (args.p_round_number !== game.round_count + 1) fail("23514", "this turn already moved on");
         if (await getByUuid(ctx, "guess_my_spot_rounds", roundId)) uniqueViolation("guess_my_spot_rounds_pkey");
 
@@ -334,6 +328,7 @@ export const send_guess_my_spot_photo = mutation({
         ) {
           return fail("23514", "guess my spot photo is not usable");
         }
+        await requireMediaProtection(ctx, userId, asset);
         if (await roundWithPhoto(ctx, assetId)) uniqueViolation("guess_my_spot_rounds_photo_media_asset_id_unique_idx");
         const partnerId = await requirePartnerId(ctx, coupleId, userId);
 
@@ -348,12 +343,7 @@ export const send_guess_my_spot_photo = mutation({
           photo_media_asset_id: assetId,
           ...(asset.width !== undefined ? { photo_width: asset.width } : {}),
           ...(asset.height !== undefined ? { photo_height: asset.height } : {}),
-          spot_latitude: spot.latitude,
-          spot_longitude: spot.longitude,
-          ...(placeName !== undefined ? { place_name: placeName } : {}),
-          ...(placeCity !== undefined ? { place_city: placeCity } : {}),
-          ...(placeCountry !== undefined ? { place_country_code: placeCountry } : {}),
-          ...(takenOn !== undefined ? { taken_on: takenOn } : {}),
+          ...place.fields,
           sent_at: now,
           created_at: now,
           updated_at: now,
@@ -403,6 +393,45 @@ export const send_guess_my_spot_photo = mutation({
   },
 });
 
+type SendPlaceArgs = {
+  p_sealed_spot?: string; p_latitude?: number; p_longitude?: number; p_place_name?: string | null;
+  p_place_city?: string | null; p_place_country_code?: string | null; p_taken_on?: string | null; p_client_operation_id: string;
+};
+
+/** The round fields a send stores and the request it fingerprints. An encrypted account sends only the sealed spot. */
+async function sendPlace(ctx: ReaderCtx, args: SendPlaceArgs, scope: { userId: string; coupleId: string; roundId: string }) {
+  const plain = [args.p_latitude, args.p_longitude, args.p_place_name, args.p_place_city, args.p_place_country_code, args.p_taken_on]
+    .some((value) => value !== undefined && value !== null);
+  if (args.p_sealed_spot !== undefined || (await encryptionRequired(ctx, scope.userId))) {
+    if (plain || args.p_sealed_spot === undefined) return refuseEncryption();
+    const operationId = uuidArg(args.p_client_operation_id);
+    // Authenticated before deduplication, so a replay from a revoked device is refused too.
+    await requireSealedSpot(ctx, args.p_sealed_spot, { ...scope, operationId });
+    return { fields: { sealed_spot: args.p_sealed_spot, spot_revision: operationId }, request: [args.p_sealed_spot] };
+  }
+  if (args.p_latitude === undefined || args.p_longitude === undefined) return fail("23514", "latitude and longitude are required");
+  const spot = requireCoordinate(args.p_latitude, args.p_longitude);
+  const placeName = placeNameArg(args.p_place_name);
+  if (placeName === "invalid") fail("23514", "place name must be 1 to 120 plain characters");
+  const placeCity = placeNameArg(args.p_place_city, PLACE_CITY_MAX);
+  if (placeCity === "invalid") fail("23514", "place city must be 1 to 80 plain characters");
+  const placeCountry = countryCodeArg(args.p_place_country_code);
+  if (placeCountry === "invalid") fail("23514", "place country must be a two letter code");
+  const takenOn = args.p_taken_on ?? undefined;
+  if (takenOn !== undefined && !isTakenOn(takenOn, Date.now())) fail("23514", "taken on must be a date no later than tomorrow");
+  return {
+    fields: {
+      spot_latitude: spot.latitude,
+      spot_longitude: spot.longitude,
+      ...(placeName !== undefined ? { place_name: placeName } : {}),
+      ...(placeCity !== undefined ? { place_city: placeCity } : {}),
+      ...(placeCountry !== undefined ? { place_country_code: placeCountry } : {}),
+      ...(takenOn !== undefined ? { taken_on: takenOn } : {}),
+    },
+    request: [spot.latitude, spot.longitude, placeName ?? "", placeCity ?? "", placeCountry ?? "", takenOn ?? ""],
+  };
+}
+
 /**
  * The caller's guess for a round that waits for it. Scores it by distance, adds the points to the
  * shared total and to the caller's own total, and starts the caller's turn to send. Queues the result push a minute ahead, so a
@@ -410,14 +439,31 @@ export const send_guess_my_spot_photo = mutation({
  *
  * Result: the guessed round with the real spot.
  */
-export const submit_guess_my_spot_guess = mutation({
-  args: { p_round_id: v.string(), p_latitude: v.number(), p_longitude: v.number(), ...clientOperationArgs },
+export const submit_guess_my_spot_guess = readerMutation("guessMySpot:submit_guess_my_spot_guess", {
+  args: {
+    p_round_id: v.string(),
+    /** An encrypted guess replaces the two coordinates. */
+    p_sealed_guess: v.optional(v.string()),
+    p_latitude: v.optional(v.number()),
+    p_longitude: v.optional(v.number()),
+    ...clientOperationArgs,
+  },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const roundId = uuidArg(args.p_round_id);
-    const guess = requireCoordinate(args.p_latitude, args.p_longitude);
     // Before the replay check too, so a replay never hands the spot to someone who lost access.
     const { round, game } = await requireRound(ctx, userId, roundId);
+    const sealed = args.p_sealed_guess !== undefined || round.sealed_spot !== undefined || (await encryptionRequired(ctx, userId));
+    let guess: Coordinate | undefined;
+    const operationId = uuidArg(args.p_client_operation_id);
+    if (sealed) {
+      if (args.p_latitude !== undefined || args.p_longitude !== undefined || args.p_sealed_guess === undefined) return refuseEncryption();
+      // Authenticated before deduplication, so a replay from a revoked device is refused too.
+      await requireSealedGuess(ctx, args.p_sealed_guess, { userId, coupleId: round.couple_id, roundId, operationId });
+    } else {
+      if (args.p_latitude === undefined || args.p_longitude === undefined) return fail("23514", "latitude and longitude are required");
+      guess = requireCoordinate(args.p_latitude, args.p_longitude);
+    }
     let updatedRound = round;
 
     // The round view holds the spot, and a stored response outlives the round for 30 days.
@@ -427,28 +473,30 @@ export const submit_guess_my_spot_guess = mutation({
       toClientOperation(args, {
         kind: "submit_guess_my_spot_guess",
         scope: "games",
-        request: ["submit_guess_my_spot_guess", roundId, guess.latitude, guess.longitude],
+        request: ["submit_guess_my_spot_guess", roundId, ...(guess ? [guess.latitude, guess.longitude] : [args.p_sealed_guess])],
       }),
       async () => {
         if (round.guesser_user_id !== userId) fail("42501", "only the guesser can guess this round");
-        if (round.guess_latitude !== undefined) fail("23514", "this round already has a guess");
+        if (isGuessed(round)) fail("23514", "this round already has a guess");
 
         const now = nowIso();
-        const distance = haversineMeters(guess, { latitude: round.spot_latitude, longitude: round.spot_longitude });
-        const points = pointsFor(distance);
-        const patch = {
-          guess_latitude: guess.latitude,
-          guess_longitude: guess.longitude,
-          distance_m: distance,
-          points,
-          guessed_at: now,
-        };
+        // An encrypted guess is scored once a phone has opened the spot (`score_guess_my_spot_round`).
+        const scored = guess && round.spot_latitude !== undefined && round.spot_longitude !== undefined
+          ? haversineMeters(guess, { latitude: round.spot_latitude, longitude: round.spot_longitude })
+          : undefined;
+        if (guess && scored === undefined) return refuseEncryption();
+        const points = scored === undefined ? undefined : pointsFor(scored);
+        const patch = guess
+          ? { guess_latitude: guess.latitude, guess_longitude: guess.longitude, distance_m: scored, points, guessed_at: now }
+          : { sealed_guess: args.p_sealed_guess, guess_revision: operationId, guessed_at: now };
         const touched = withUpdatedAt(patch);
         await ctx.db.patch(round._id, touched);
         updatedRound = { ...round, ...touched };
         await patchGame(ctx, game, {
-          shared_points: game.shared_points + points,
-          points_by_user: { ...game.points_by_user, [userId]: (game.points_by_user[userId] ?? 0) + points },
+          ...(points !== undefined ? {
+            shared_points: game.shared_points + points,
+            points_by_user: { ...game.points_by_user, [userId]: (game.points_by_user[userId] ?? 0) + points },
+          } : {}),
           turn_started_at: now,
           turn_reminder_sent_at: undefined,
         });
@@ -467,18 +515,47 @@ export const submit_guess_my_spot_guess = mutation({
         return null;
       },
     );
-    return roundJson(ctx, updatedRound, userId);
+    const current = await getByUuid(ctx, "guess_my_spot_rounds", roundId);
+    return roundJson(ctx, current ?? updatedRound, userId);
+  },
+});
+
+/**
+ * Scores an encrypted round from the distance a partner's phone measured after opening the spot
+ * and the guess. Either partner may send it. The first distance stands, so a repeat is harmless.
+ *
+ * Result: the round as `get_guess_my_spot` shows it to the caller.
+ */
+export const score_guess_my_spot_round = readerMutation("guessMySpot:score_guess_my_spot_round", {
+  args: { p_round_id: v.string(), p_distance_m: v.number() },
+  handler: async (ctx, args) => {
+    const userId = await requireUserId(ctx);
+    const distance = distanceArg(args.p_distance_m);
+    const { round, game } = await requireRound(ctx, userId, uuidArg(args.p_round_id));
+    if (round.sealed_guess === undefined || !(await encryptionRequired(ctx, userId))) return refuseEncryption();
+    if (round.distance_m === undefined) {
+      const points = pointsFor(distance);
+      const touched = withUpdatedAt({ distance_m: distance, points });
+      await ctx.db.patch(round._id, touched);
+      const guesser = round.guesser_user_id;
+      await patchGame(ctx, game, {
+        shared_points: game.shared_points + points,
+        points_by_user: { ...game.points_by_user, [guesser]: (game.points_by_user[guesser] ?? 0) + points },
+      });
+    }
+    const current = await getByUuid(ctx, "guess_my_spot_rounds", round.id);
+    return roundJson(ctx, current!, userId);
   },
 });
 
 /** Keeps the first time the caller saw a guessed round's reveal. Safe to repeat. Result: `{ round_id, reveal_seen_at }`. */
-export const mark_guess_my_spot_reveal_seen = mutation({
+export const mark_guess_my_spot_reveal_seen = readerMutation("guessMySpot:mark_guess_my_spot_reveal_seen", {
   args: { p_round_id: v.string() },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     await assertNoPendingAccountDeletion(ctx, userId);
     const { round, game } = await requireRound(ctx, userId, uuidArg(args.p_round_id));
-    if (round.guess_latitude === undefined) fail("23514", "the round has no guess yet");
+    if (!isGuessed(round)) fail("23514", "the round has no guess yet");
     const field = round.sender_user_id === userId ? "sender_reveal_seen_at" : "guesser_reveal_seen_at";
     const seen = round[field];
     if (seen !== undefined) return { round_id: round.id, reveal_seen_at: seen };
@@ -522,7 +599,10 @@ export const delete_guess_my_spot_round = mutation({
           fail("23514", "this round can't be deleted yet");
         }
         const now = nowIso();
-        await ctx.db.patch(round._id, withUpdatedAt({ deleted_at: now }));
+        // The points stay. An encrypted round's place and guess go with its photo.
+        await ctx.db.patch(round._id, withUpdatedAt({ deleted_at: now,
+          ...(round.sealed_spot !== undefined ? { sealed_spot: undefined, spot_revision: undefined } : {}),
+          ...(round.sealed_guess !== undefined ? { sealed_guess: undefined, guess_revision: undefined } : {}) }));
         await patchGame(ctx, game);
         // After the round's last write, so the sweep sees it deleted.
         await queueOrphanedMediaAssetForDelete(ctx, round.photo_media_asset_id);

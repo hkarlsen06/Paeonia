@@ -1,9 +1,12 @@
 import type { Doc } from "../_generated/dataModel";
 import { canAccessCoupleContent, listActiveMembers } from "./access";
+import { toClientOperation } from "./clientOperationArgs";
+import { isSupersededClientOperation, runClientOperation } from "./clientOperations";
 import { isLive, isVisibleAnswer, visibleAnswersOf } from "./dailyQuestions";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid, withUpdatedAt } from "./db";
 import { memoryDeepLink, storyDeepLink } from "./deepLinks";
+import { encryptionRequired, refuseEncryption, requireSealed } from "./encryption";
 import { fail } from "./errors";
 import { gameDeepLink, type GameKind } from "./games";
 import { timestampArg, uuidArg } from "./ids";
@@ -177,23 +180,42 @@ const REACTION_TARGETS: Record<ReactionTargetKind, ReactionTargetSpec> = {
 
 // --- Writing ---------------------------------------------------------------------
 
-/**
- * Sets `userId`'s reaction to a thing, or takes it back with a null `emojiArg`. Access is checked
- * before the emoji, so a stranger learns nothing about what is valid. A plain write without a
- * client operation, so the same call twice changes nothing. A first reaction from this person to
- * things made by the partner tells the partner once. Changing or taking back a reaction never does.
- */
+/** Access and the device signature are checked before deduplication, including removals.
+ * An authenticated zero-byte plaintext means takeback. No other emoji content is visible here. */
 export async function setReaction(
   ctx: WriterCtx,
   userId: string,
   kind: ReactionTargetKind,
   targetIdArg: string,
   emojiArg: string | null,
+  operation?: Parameters<typeof toClientOperation>[0],
 ): Promise<void> {
   const targetId = uuidArg(targetIdArg);
   const target = await REACTION_TARGETS[kind].resolve(ctx, userId, targetId);
-  const emoji = reactionArg(emojiArg);
+  if (!operation && !emojiArg?.trimStart().startsWith("p1.") && !(await encryptionRequired(ctx, userId))) {
+    return await writeReaction(ctx, userId, kind, targetId, target, reactionArg(emojiArg));
+  }
+  if (emojiArg === null || !operation) return refuseEncryption();
+  const object = `${kind}:${targetId}`;
+  const revision = uuidArg(operation.p_client_operation_id);
+  const header = await requireSealed(ctx, emojiArg, {
+    userId, coupleId: target.coupleId, kind: "reaction", object, revision, audience: "s", maxBytes: MAX_REACTION_LENGTH * 3,
+  });
+  const input = toClientOperation(operation, {
+    kind: "set_reaction", scope: `reaction:${object}`, request: ["set_reaction", object, emojiArg],
+  });
+  await runClientOperation(ctx, userId, input, async () => {
+    if (!(await isSupersededClientOperation(ctx, userId, input))) {
+      await writeReaction(ctx, userId, kind, targetId, target, header.size === 0 ? null : emojiArg, revision);
+    }
+    return null;
+  });
+}
 
+async function writeReaction(
+  ctx: WriterCtx, userId: string, kind: ReactionTargetKind, targetId: string, target: ResolvedTarget,
+  emoji: string | null, revision?: string,
+) {
   const existing = await ctx.db
     .query("reactions")
     .withIndex("by_target_kind_target_id_user_id", (q) =>
@@ -204,14 +226,14 @@ export async function setReaction(
     if (!existing || existing.emoji === undefined) return;
     // The partner's phone learns of a taken back reaction from `get_reactions`, which sends rows
     // that changed. The chat reads its reactions whole, so its rows can go.
-    if (FEED_REACTION_KINDS.includes(kind)) await ctx.db.patch(existing._id, withUpdatedAt({ emoji: undefined }));
+    if (FEED_REACTION_KINDS.includes(kind)) await ctx.db.patch(existing._id, withUpdatedAt({ emoji: undefined, emoji_revision: undefined }));
     else await ctx.db.delete(existing._id);
     return;
   }
   if (existing?.emoji === emoji) return;
   await consumeRateLimit(ctx, "threadMessage", userId);
   if (existing) {
-    await ctx.db.patch(existing._id, withUpdatedAt({ emoji }));
+    await ctx.db.patch(existing._id, withUpdatedAt({ emoji, emoji_revision: revision }));
     return;
   }
   const now = nowIso();
@@ -221,17 +243,18 @@ export async function setReaction(
     couple_id: target.coupleId,
     user_id: userId,
     emoji,
+    emoji_revision: revision,
     created_at: now,
     updated_at: now,
   });
-  await notifyOfReaction(ctx, userId, kind, targetId, target, emoji);
+  await notifyOfReaction(ctx, userId, kind, targetId, target, revision ? undefined : emoji);
 }
 
 /**
  * The gentle push for a first reaction: "Robin reacted ❤️", "to your story". It follows the
  * notification setting of the feature the thing belongs to (memories, drawings or games). The key
  * names the person and the thing, so taking the reaction back and putting it on again stays quiet.
- * The payload holds the emoji and the kind, never the content reacted to.
+ * Only a legacy alert carries an emoji. Protected reactions never reach the notification queue.
  */
 async function notifyOfReaction(
   ctx: WriterCtx,
@@ -239,7 +262,7 @@ async function notifyOfReaction(
   kind: ReactionTargetKind,
   targetId: string,
   target: ResolvedTarget,
-  emoji: string,
+  emoji?: string,
 ): Promise<void> {
   if (target.notify.to === "none") return;
   const recipientUserId =
@@ -255,7 +278,7 @@ async function notifyOfReaction(
       couple_id: target.coupleId,
       target_kind: kind,
       target_id: targetId,
-      emoji,
+      ...(emoji ? { emoji } : {}),
       ...(gameKind ? { game_kind: gameKind } : {}),
       actor_user_id: actorUserId,
       route,
@@ -293,7 +316,11 @@ async function partnerOf(ctx: ReaderCtx, coupleId: string, userId: string): Prom
 // --- Reading -----------------------------------------------------------------------
 
 /** One person's reaction, as every read returns it. */
-export type ReactionRow = { user_id: string; emoji: string };
+export type ReactionRow = { user_id: string; emoji: string; emoji_revision?: string };
+
+function reactionRevision(row: Doc<"reactions">) {
+  return row.emoji_revision ? { emoji_revision: row.emoji_revision } : {};
+}
 
 /** Everyone's reaction to one thing. At most one row per person. */
 export async function reactionsOf(ctx: ReaderCtx, kind: ReactionTargetKind, targetId: string): Promise<ReactionRow[]> {
@@ -301,7 +328,7 @@ export async function reactionsOf(ctx: ReaderCtx, kind: ReactionTargetKind, targ
     .query("reactions")
     .withIndex("by_target_kind_target_id_user_id", (q) => q.eq("target_kind", kind).eq("target_id", targetId))
     .collect();
-  return rows.flatMap((row) => (row.emoji === undefined ? [] : [{ user_id: row.user_id, emoji: row.emoji }]));
+  return rows.flatMap((row) => (row.emoji === undefined ? [] : [{ user_id: row.user_id, emoji: row.emoji, ...reactionRevision(row) }]));
 }
 
 /** The kinds `get_reactions` returns. The question chat sends its own with its rows. */
@@ -371,7 +398,7 @@ export async function coupleReactionsChangedAfter(ctx: ReaderCtx, coupleId: stri
   return {
     reactions: read
       .filter((row) => FEED_REACTION_KINDS.includes(row.target_kind))
-      .map((row) => ({ target_kind: row.target_kind, target_id: row.target_id, user_id: row.user_id, emoji: row.emoji ?? null })),
+      .map((row) => ({ target_kind: row.target_kind, target_id: row.target_id, user_id: row.user_id, emoji: row.emoji ?? null, ...reactionRevision(row) })),
     next_cursor: last ? `${last.updated_at}|${last.target_id}|${last.user_id}|${last.target_kind}` : null,
   };
 }

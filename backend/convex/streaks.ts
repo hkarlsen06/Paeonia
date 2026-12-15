@@ -23,7 +23,7 @@ import {
   scheduleEveningReminder,
   streakReminderDay,
 } from "./lib/streaks";
-import { addHours, nowIso } from "./lib/time";
+import { addDaysToDate, addHours, endOfLocalDay, localDateOf, nowIso } from "./lib/time";
 import { pushStatus } from "./lib/pushStatus";
 import { chainIsRunning, recordChainPage, runCronItem } from "./lib/cronRuns";
 
@@ -64,6 +64,81 @@ const cronArgs = {
   cursor: v.optional(v.union(v.null(), v.string())),
 };
 
+const FIRST_ZONE = "Pacific/Kiritimati"; // UTC+14
+
+async function scheduleRefresh(ctx: MutationCtx, cursor: string | null, failedPass?: number): Promise<void> {
+  await ctx.scheduler.runAfter(0, internal.streaks.refresh_streak_rest_deadlines, { cursor, failed_refresh_pass: failedPass });
+}
+
+/** The next date in UTC+14 has not started anywhere. A replayed scan's p_now cannot backdate it. */
+async function retireStreakRest(ctx: MutationCtx): Promise<void> {
+  const row = await ctx.db.query("streak_rest_retirement").unique();
+  if (!row) {
+    await ctx.db.insert("streak_rest_retirement", {
+      retired_on: addDaysToDate(localDateOf(nowIso(), FIRST_ZONE), 1),
+      pending_refresh: {},
+    });
+  }
+  if (!row || row.pending_refresh) {
+    await scheduleRefresh(ctx, row?.pending_refresh?.cursor ?? null, row?.failed_refresh_pass);
+  }
+}
+
+/** An operator can request one new pass after repair. A duplicate request cannot start another pass. */
+export const retry_streak_rest_deadlines = internalMutation({
+  args: { failed_refresh_pass: v.number() },
+  handler: async (ctx, { failed_refresh_pass }): Promise<boolean> => {
+    const row = await ctx.db.query("streak_rest_retirement").unique();
+    if (row?.failed_refresh_pass !== failed_refresh_pass || row.pending_refresh) return false;
+    await ctx.db.patch(row._id, { pending_refresh: {} });
+    await scheduleRefresh(ctx, null, failed_refresh_pass);
+    return true;
+  },
+});
+
+/**
+ * A visit could have put the stored deadline and reminders weeks past the first required day.
+ * Refresh only deadlines later than the earliest end of that day. Commit each page with its
+ * cursor and successor. A later break scan resumes an interrupted page, and stale jobs do nothing.
+ */
+export const refresh_streak_rest_deadlines = internalMutation({
+  args: { cursor: v.union(v.null(), v.string()), failed_refresh_pass: v.optional(v.number()) },
+  handler: async (ctx, { cursor, failed_refresh_pass }): Promise<void> => {
+    const row = await ctx.db.query("streak_rest_retirement").unique();
+    if (!row?.pending_refresh || row.failed_refresh_pass !== failed_refresh_pass) return;
+    if ((row.pending_refresh.cursor ?? null) !== cursor) return;
+    let hadFailures = row.pending_refresh.had_failures;
+    const earliest = endOfLocalDay(row.retired_on, FIRST_ZONE);
+    const page = await ctx.db
+      .query("streak_states")
+      .withIndex("by_next_activity_deadline_at", (q) => q.gt("next_activity_deadline_at", earliest))
+      .paginate({ numItems: STREAK_PAGE_SIZE, cursor });
+    for (const state of page.page) {
+      if (state.current_count <= 0 || isStoredBreak(state)) continue;
+      const args = { couple_id: state.couple_id };
+      const result = await runCronItem("streak_breaks", state.couple_id, () =>
+        ctx.runMutation(internal.streaks.detect_couple_streak_break, args),
+      );
+      if (result === null) {
+        hadFailures = true;
+        // Give the couple one quick retry. It cannot certify the entire pass or clear another failure.
+        if (failed_refresh_pass === undefined) {
+          await ctx.scheduler.runAfter(60_000, internal.streaks.detect_couple_streak_break, args);
+        }
+      }
+    }
+    if (page.isDone) {
+      await ctx.db.patch(row._id, {
+        pending_refresh: undefined,
+        failed_refresh_pass: hadFailures ? (failed_refresh_pass ?? 0) + 1 : undefined,
+      });
+    } else {
+      await ctx.db.patch(row._id, { pending_refresh: { cursor: page.continueCursor, had_failures: hadFailures } });
+      await scheduleRefresh(ctx, page.continueCursor, failed_refresh_pass);
+    }
+  },
+});
+
 /**
  * Stores what happened to streaks whose deadline just passed: a used freeze, a restarted short
  * streak, or an open save and restore offer. `get_couple_streak` is a query and cannot write, so this run
@@ -73,7 +148,10 @@ export const detect_streak_breaks = internalMutation({
   args: cronArgs,
   handler: async (ctx, args): Promise<number> => {
     const now = optionalTimestampArg(args.p_now) ?? nowIso();
-    if (!args.cursor && (await chainIsRunning(ctx, "streak_breaks"))) return 0;
+    if (!args.cursor) {
+      await retireStreakRest(ctx);
+      if (await chainIsRunning(ctx, "streak_breaks")) return 0;
+    }
     // The index range holds only deadlines that passed in the lookback window.
     // Already-broken rows and ended couples keep their deadline, so skip them.
     const page = await ctx.db

@@ -433,7 +433,7 @@ describe("sendWithEnvironmentFallback", () => {
     expect(await sendWithEnvironmentFallback(request, stub)).toMatchObject({ ok: true, environment: "production" });
     expect(log).toEqual(["production:jwt-production"]);
     const none = transport([], () => true);
-    expect(await sendWithEnvironmentFallback(request, none.stub)).toEqual({ ok: false, error: "provider token: bad key" });
+    expect(await sendWithEnvironmentFallback(request, none.stub)).toEqual({ ok: false, error: "provider token unavailable" });
   });
 
   test("a network error propagates to the caller", async () => {

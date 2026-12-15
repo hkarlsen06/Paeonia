@@ -41,16 +41,29 @@ test("a socket expires only after its session ends", () => {
   assert.equal(isExpired(socket("a", now), now + 1), true);
 });
 
+const from = (userId: string, epochId?: string) => ({ userId, epochId });
+const sealedSocket = (userId: string, epochId: string): Attachment => ({
+  ...socket(userId, now + 1),
+  sealed: { coupleId: "c", epochId },
+});
+
 test("a message reaches the other person's open sockets only", () => {
-  assert.equal(deliveryFor(socket("b", now + 1), "a", now), "send");
-  assert.equal(deliveryFor(socket("a", now + 1), "a", now), "skip");
-  assert.equal(deliveryFor(socket("b", now + 1, true), "a", now), "skip");
+  assert.equal(deliveryFor(socket("b", now + 1), from("a"), now), "send");
+  assert.equal(deliveryFor(socket("a", now + 1), from("a"), now), "skip");
+  assert.equal(deliveryFor(socket("b", now + 1, true), from("a"), now), "skip");
 });
 
 test("a watcher past its session is closed instead of hearing the message", () => {
-  assert.equal(deliveryFor(socket("b", now - 1), "a", now), "expire");
+  assert.equal(deliveryFor(socket("b", now - 1), from("a"), now), "expire");
   // The sender's own expired socket is left to the sender's own check.
-  assert.equal(deliveryFor(socket("a", now - 1), "a", now), "skip");
+  assert.equal(deliveryFor(socket("a", now - 1), from("a"), now), "skip");
+});
+
+test("sealed and plaintext sockets, and sockets of different epochs, never hear each other", () => {
+  assert.equal(deliveryFor(sealedSocket("b", "e1"), from("a", "e1"), now), "send");
+  assert.equal(deliveryFor(sealedSocket("b", "e1"), from("a"), now), "skip");
+  assert.equal(deliveryFor(socket("b", now + 1), from("a", "e1"), now), "skip");
+  assert.equal(deliveryFor(sealedSocket("b", "e2"), from("a", "e1"), now), "skip");
 });
 
 test("the alarm wakes just after the first open socket expires", () => {

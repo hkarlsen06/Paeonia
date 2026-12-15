@@ -1,3 +1,4 @@
+import { readerMutation, readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
@@ -25,7 +26,8 @@ import { nameForViewer } from "./lib/partnerNames";
 import { btrim, btrimToNull, charLength } from "./lib/text";
 import { nowIso } from "./lib/time";
 import {
-  MAX_WIDGET_PAYLOAD_BYTES,
+  requireWidgetProtection,
+  validWidgetPayloadLength,
   getOrCreateWidgetCanvas,
   insertWidgetDrawingRevision,
   isUsableWidgetPayloadAsset,
@@ -68,7 +70,8 @@ async function assertWidgetDrawingRevisionAllowed(
     }
   }
   const asset = await getByUuid(ctx, "media_assets", revision.payload_media_asset_id);
-  const expectedPath = `${canvas.couple_id}/${canvas.id}/revisions/${revision.id}/drawing.pkdrawing`;
+  const extension = asset?.encrypted_descriptor ? "bin" : "pkdrawing";
+  const expectedPath = `${canvas.couple_id}/${canvas.id}/revisions/${revision.id}/drawing.${extension}`;
   if (
     !asset ||
     asset.owner_user_id !== revision.author_user_id ||
@@ -84,7 +87,7 @@ async function assertWidgetDrawingRevisionAllowed(
     !isUsableMediaAsset(asset) ||
     asset.upload_finalized_at === undefined ||
     asset.byte_size !== revision.payload_bytes ||
-    asset.byte_size > MAX_WIDGET_PAYLOAD_BYTES ||
+    !validWidgetPayloadLength(asset.byte_size, !!asset.encrypted_descriptor) ||
     asset.sha256 === undefined
   ) {
     fail("23514", "widget drawing payload asset is not usable");
@@ -127,13 +130,13 @@ export const get_or_create_widget_canvas = mutation({
  * Signs a short ticket for the live drawing relay (`lib/liveTicket.ts`) for the
  * couple's widget canvas room. Returns null when the relay is not configured.
  */
-export const create_widget_live_ticket = mutation({
+export const create_widget_live_ticket = readerMutation("widget:create_widget_live_ticket", {
   args: { p_couple_id: v.optional(v.union(v.null(), v.string())) },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = await resolveCoupleId(ctx, userId, args.p_couple_id);
     await consumeRateLimit(ctx, "liveTicket", userId);
-    return await signLiveTicket({ coupleId, userId });
+    return await signLiveTicket(ctx, { coupleId, userId });
   },
 });
 
@@ -164,7 +167,7 @@ function latest(...values: (string | undefined)[]): string {
   return values.reduce<string>((best, value) => (value !== undefined && value > best ? value : best), "");
 }
 
-export const get_widget_canvas = query({
+export const get_widget_canvas = readerQuery("widget:get_widget_canvas", {
   args: { p_couple_id: v.optional(v.union(v.null(), v.string())) },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -177,7 +180,7 @@ export const get_widget_canvas = query({
 
     const revision = await getByUuid(ctx, "widget_drawing_revisions", canvas.active_revision_id);
     const asset = revision ? await getByUuid(ctx, "media_assets", revision.payload_media_asset_id) : null;
-    const visible = payloadIsVisible(revision, asset);
+    const visible = payloadIsVisible(revision, asset, userId);
     const columns = revision ? payloadColumns(revision, asset, visible) : null;
     const { payload_media_asset_id, ...rest } = columns ?? payloadColumns({} as Revision, null, false);
     return [
@@ -225,7 +228,7 @@ export const get_lock_screen_state = query({
  * `p_created_before_revision_id` are the oldest revision the app has, and give the page just
  * before it. Deleted, hidden and unfinished revisions come back with their payload fields null.
  */
-export const get_widget_drawing_revisions = query({
+export const get_widget_drawing_revisions = readerQuery("widget:get_widget_drawing_revisions", {
   args: {
     p_canvas_id: v.string(),
     p_limit: nullableInt,
@@ -252,7 +255,7 @@ export const get_widget_drawing_revisions = query({
     const row = async (revision: Doc<"widget_drawing_revisions">) => {
       const asset = await getByUuid(ctx, "media_assets", revision.payload_media_asset_id);
       if (!asset) return null;
-      const visible = payloadIsVisible(revision, asset);
+      const visible = payloadIsVisible(revision, asset, userId);
       return {
         canvas_id: revision.canvas_id,
         revision_id: revision.id,
@@ -302,6 +305,7 @@ export const submit_widget_drawing_revision = mutation({
     const parentId = optionalUuidArg(args.p_parent_revision_id);
 
     const payload = parseWidgetDrawingPayload(args);
+    await requireWidgetProtection(ctx, userId, assetId, payload, uuidArg(args.p_client_operation_id));
 
     const stored = await runClientOperation(
       ctx,
@@ -327,7 +331,8 @@ export const submit_widget_drawing_revision = mutation({
         const asset = await getByUuid(ctx, "media_assets", assetId);
         if (!asset) return fail("22023", "widget drawing payload asset was not found");
         const revisionId = asset.reserved_parent_id;
-        const expectedPath = `${canvas.couple_id}/${canvas.id}/revisions/${revisionId}/drawing.pkdrawing`;
+        const extension = asset.encrypted_descriptor ? "bin" : "pkdrawing";
+        const expectedPath = `${canvas.couple_id}/${canvas.id}/revisions/${revisionId}/drawing.${extension}`;
         if (!isUsableWidgetPayloadAsset(asset, { ownerUserId: userId, coupleId: canvas.couple_id, storagePath: expectedPath, payload })) {
           fail("23514", "widget drawing payload asset is not usable");
         }

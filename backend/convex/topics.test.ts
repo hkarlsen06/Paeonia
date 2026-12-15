@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
+import { encryptedPair } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { nowIso } from "./lib/time";
 import { rebuildTopicCatalogs } from "./lib/topicCatalog";
@@ -190,6 +191,58 @@ describe("access", () => {
 });
 
 describe("answering", () => {
+  test("sealed picks converge on the same topic round and stop being shared when consent is withdrawn", async () => {
+    const { t, alice, bob } = await encryptedPair();
+    const topic = await seedTopic(t, "private", { private: true, count: 1, kinds: ["either_or", "text"] });
+    const question = topic.questionIds[0];
+    const request = async (user: typeof alice, pick: string) => {
+      const operation = op();
+      const id = newUuid();
+      const object = `${id}:${question}`;
+      return {
+        ...operation, p_question_id: question, p_instance_id: newUuid(),
+        p_payload: {
+          answer_id: id,
+          option_choice: await user.seal("daily_option", object, operation.p_client_operation_id, pick, "g"),
+          text: await user.seal("daily_text", object, operation.p_client_operation_id, "topic-canary", "g"),
+        },
+      };
+    };
+    const first = await request(alice, "a");
+    const send = (payload: Record<string, unknown>) =>
+      alice.as.mutation(api.topics.submit_topic_answer, { ...first, p_payload: payload });
+    expect((await failure(send(first.p_payload))).code).toBe("23514");
+    await consent(alice);
+    expect((await failure(send({ ...first.p_payload, option_choice: "a" }))).code).toBe("42501");
+    expect((await failure(send({ answer_id: first.p_payload.answer_id, text: first.p_payload.text }))).code).toBe("23514");
+    const sent = await send(first.p_payload);
+    expect(JSON.stringify(await topicOf(bob, topic.key))).not.toContain("p1.");
+    await consent(bob);
+    const second = await request(bob, "b");
+    const reply = await bob.as.mutation(api.topics.submit_topic_answer, second);
+    expect(reply.instance_id).toBe(sent.instance_id);
+    const { answer_details } = await topicOf(bob, topic.key);
+    expect(answer_details.find((row) => row.answer_id === sent.answer_id)).toMatchObject({
+      selected_option: first.p_payload.option_choice, text_body: first.p_payload.text, answer_topic_id: question,
+    });
+    await bob.as.mutation(api.favorites.set_favorite, {
+      p_kind: "daily_answer", p_target_id: sent.answer_id, p_favorited: true,
+    });
+    const [saved] = await bob.as.query(api.favorites.get_favorite_summaries, {
+      p_items: [{ kind: "daily_answer", target_id: sent.answer_id }],
+    });
+    expect(saved.summary).toMatchObject({
+      option_en: null, option_nb: null, selected_option: first.p_payload.option_choice,
+      option_labels: { option_a_en: "Sea en", option_b_en: "Mountains en" },
+    });
+    const rows = await t.run((ctx) => ctx.db.query("daily_question_answers").collect());
+    expect(JSON.stringify(rows)).not.toContain("topic-canary");
+    expect(await t.run((ctx) => ctx.db.query("daily_answer_option_choice").collect())).toEqual([]);
+    await consent(bob, false);
+    expect(JSON.stringify(await topicOf(bob, topic.key))).not.toContain("p1.");
+    expect(await t.run((ctx) => ctx.db.query("daily_question_answers").collect())).toHaveLength(1);
+  });
+
   test("the first answer starts the question and the partner joins the same instance", async () => {
     const { t, a, b } = await setup();
     const topic = await seedTopic(t, "know");

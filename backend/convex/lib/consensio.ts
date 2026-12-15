@@ -26,6 +26,10 @@ export const SPOT_ON_DISTANCE = 3;
 /** The placer gets one push for a guess and a placement made within this long of each other. */
 export const RESULT_PUSH_DELAY_MS = 5 * 60_000;
 export const CHOICE_COUNT = 3;
+/** A sealed topic is padded with trailing spaces to this many UTF-8 bytes, so no topic shows by its length. */
+export const SEALED_TOPIC_BYTES = 768;
+/** A sealed spot or guess is three digits, zero padded. */
+export const SEALED_SPOT_BYTES = 3;
 
 // --- Tables -----------------------------------------------------------------
 
@@ -62,7 +66,8 @@ export const consensioTables = {
     .index("by_turn_reminder_sent_at_turn_started_at", ["turn_reminder_sent_at", "turn_started_at"]),
 
   // FK: game_id -> consensio_games cascade. (game_id, round_number) is unique. The client makes `id`.
-  // The guesser never reads `spot` before `guess` is set.
+  // The guesser never reads `spot` or `sealed_spot` before `guessed_at` is set. A round holds either
+  // the legacy fields (`subject`, `left_end`, `right_end`, `spot`, `guess`) or the sealed ones.
   consensio_rounds: defineTable({
     id: v.string(),
     game_id: v.string(),
@@ -73,15 +78,29 @@ export const consensioTables = {
     /** The catalog topic, or none for a topic the placer wrote. The text is stored, so a catalog edit never changes a round. */
     topic_id: v.optional(v.string()),
     language: v.optional(gameLanguage),
-    subject: v.string(),
-    left_end: v.string(),
-    right_end: v.string(),
-    spot: v.number(),
+    subject: v.optional(v.string()),
+    left_end: v.optional(v.string()),
+    right_end: v.optional(v.string()),
+    spot: v.optional(v.number()),
+    /** The shared envelope of the topic (kind `consensio_topic`), a catalog topic or the placer's own. */
+    sealed_topic: v.optional(v.string()),
+    /** The gated envelope of the spot (kind `consensio_spot`). */
+    sealed_spot: v.optional(v.string()),
+    /** The placement operation id, the revision of the topic and spot envelopes. */
+    content_revision: v.optional(v.string()),
+    /** The keyed score of every possible guess (see `spotTableDistance`). Cleared at the guess. */
+    spot_table: v.optional(v.array(v.string())),
     placed_at: v.string(),
     guess: v.optional(v.number()),
+    /** The shared envelope of the guess (kind `consensio_guess`). */
+    sealed_guess: v.optional(v.string()),
+    /** The guess operation id, the revision of the guess envelope. */
+    guess_revision: v.optional(v.string()),
     distance: v.optional(v.number()),
     points: v.optional(v.number()),
     guessed_at: v.optional(v.string()),
+    /** Kept in the author’s archive after the phones could no longer finish this turn. */
+    retired_at: v.optional(v.string()),
     placer_reveal_seen_at: v.optional(v.string()),
     guesser_reveal_seen_at: v.optional(v.string()),
     created_at: v.string(),
@@ -110,6 +129,33 @@ export type TopicChoice = { topic_id: string; language: GameLanguage; subject: s
 /** One point less for every 4 positions off: 5 for 0 to 3 off, 0 from 20 off. */
 export function pointsFor(distance: number): number {
   return Math.max(0, 5 - Math.floor(distance / 4));
+}
+
+/** True once the round has a guess, legacy or sealed. */
+export function isGuessed(round: Pick<ConsensioRound, "guessed_at">): boolean {
+  return round.guessed_at !== undefined;
+}
+
+const SPOT_ENTRY = /^[0-9a-f]{34}$/;
+
+/** One entry for each spot from 0 to 100, in ascending order with no tag twice. */
+export function validSpotTable(table: string[]): boolean {
+  return table.length === MAX_SPOT + 1 &&
+    table.every((entry, i) => SPOT_ENTRY.test(entry) && (i === 0 || table[i - 1].slice(0, 32) < entry.slice(0, 32)));
+}
+
+/**
+ * The distance of a sealed guess. For every possible guess g the placer's phone sends the first 32
+ * hex characters of its keyed code K(g) and, behind them, the distance |g - spot| XOR the next byte
+ * of K(g). The guesser's phone sends K(guess). So the server learns the distance of the one guess
+ * made, and neither the spot nor the guess. Null when the key matches no entry.
+ */
+export function spotTableDistance(table: string[], guessKey: string): number | null {
+  if (!/^[0-9a-f]{64}$/.test(guessKey)) return null;
+  const entry = table.find((item) => item.slice(0, 32) === guessKey.slice(0, 32));
+  if (!entry) return null;
+  const distance = parseInt(entry.slice(32, 34), 16) ^ parseInt(guessKey.slice(32, 34), 16);
+  return distance <= MAX_SPOT ? distance : null;
 }
 
 /** True for a whole number from 0 to 100. */
@@ -212,12 +258,34 @@ export async function newestRounds(ctx: ReaderCtx, gameId: string, count: number
     .query("consensio_rounds")
     .withIndex("by_game_id_round_number", (q) => q.eq("game_id", gameId))
     .order("desc")
+    .filter(q => q.eq(q.field("retired_at"), undefined))
     .take(count);
 }
 
 /** Patches a game and bumps its version. */
 export async function patchGame(ctx: WriterCtx, game: ConsensioGame, patch: Partial<ConsensioGame> = {}): Promise<void> {
   await ctx.db.patch(game._id, withUpdatedAt({ ...patch, version: game.version + 1 }));
+}
+
+/**
+ * Takes back a legacy round still waiting for its guess, so a spot placed before the couple enrolled
+ * never waits for a sealed guess it can't be scored against. The placer places again. Call it when
+ * the couple starts encrypting. Returns true when it took a round back.
+ */
+export async function retireLegacyConsensioRound(ctx: WriterCtx, coupleId: string, language: GameLanguage): Promise<boolean> {
+  const game = await getCoupleGame(ctx, coupleId);
+  if (!game) return false;
+  const [newest] = await newestRounds(ctx, game.id, 1);
+  if (!newest || isGuessed(newest) || newest.sealed_spot !== undefined) return false;
+  await ctx.db.delete(newest._id);
+  await patchGame(ctx, game, {
+    turn_user_id: newest.placer_user_id,
+    turn_started_at: nowIso(),
+    turn_reminder_sent_at: undefined,
+    choices: await drawTopicChoices(ctx, coupleId, language),
+    round_count: newest.round_number - 1,
+  });
+  return true;
 }
 
 // --- Hooks for the shared games code ------------------------------------------
@@ -236,9 +304,10 @@ export async function consensioPushStillWanted(
 ): Promise<boolean> {
   const roundId = typeof payload.round_id === "string" ? payload.round_id : null;
   const round = await getByUuid(ctx, "consensio_rounds", roundId);
+  if (round?.retired_at) return false;
   switch (push) {
     case "game_turn_ready":
-      return round !== null && round.guesser_user_id === recipientUserId && round.guess === undefined;
+      return round !== null && round.guesser_user_id === recipientUserId && !isGuessed(round);
     case "game_result": {
       if (!round || round.placer_user_id !== recipientUserId || round.placer_reveal_seen_at !== undefined) return false;
       // The push waited 5 minutes, so the placer may have opened the game since.
@@ -265,7 +334,7 @@ export async function consensioWaitingFor(ctx: ReaderCtx, coupleId: string, user
   if (game.turn_user_id === userId) return [{ kind: "consensio", key: `turn:${game.id}:${game.turn_started_at}` }];
   const unseen = (await newestRounds(ctx, game.id, 2)).find(
     (round) =>
-      round.guess !== undefined &&
+      isGuessed(round) &&
       ((round.placer_user_id === userId && round.placer_reveal_seen_at === undefined) ||
         (round.guesser_user_id === userId && round.guesser_reveal_seen_at === undefined)),
   );

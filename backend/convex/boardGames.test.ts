@@ -207,6 +207,7 @@ describe("ensure_board_game", () => {
       winner_user_id: null,
       win_line: [],
       stake: null,
+      stake_revision: null,
       stake_by_user_id: null,
       my_color: null,
       partner_color: null,
@@ -770,12 +771,14 @@ describe("history", () => {
     tick();
     const done = await playMoves(s, withStake, ULTIMATE_WIN.slice(1));
     const expected = {
+      game_id: game.id,
       game_number: 1,
       first_user_id: s.a.userId,
       moves: ULTIMATE_WIN,
       winner_user_id: s.b.userId,
       win_line: [1, 4, 7],
       stake: "Dinner",
+      stake_revision: null,
       started_at: started,
       finished_at: done.finished_at,
     };
@@ -865,6 +868,7 @@ describe("start_rematch", () => {
       winner_user_id: null,
       win_line: [],
       stake: null,
+      stake_revision: null,
       stake_by_user_id: null,
       photo_media_asset_id: null,
       my_color: null,
@@ -880,6 +884,7 @@ describe("start_rematch", () => {
         winner_user_id: s.a.userId,
         win_line: [14, 21, 28, 35],
         stake: "Dinner",
+        stake_revision: null,
         photo_media_asset_id: null,
         finished_at: done.finished_at,
       },
@@ -1088,12 +1093,12 @@ describe("marks", () => {
     const s = await startCouple();
     const timestamp = await transactionClock(s.t);
     expect(await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: MARK })).toEqual({ updated_at: timestamp(nowIso()) });
-    expect(await marks(s.a)).toEqual({ user_id: s.a.userId, mine: { drawing: MARK, updated_at: timestamp(nowIso()) }, partner: null });
+    expect(await marks(s.a)).toEqual({ user_id: s.a.userId, mine: { drawing: MARK, drawing_revision: null, updated_at: timestamp(nowIso()) }, partner: null });
     const created = timestamp(nowIso());
 
     tick();
     expect(await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: "AAAA" })).toEqual({ updated_at: nowIso() });
-    expect((await marks(s.a)).mine).toEqual({ drawing: "AAAA", updated_at: nowIso() });
+    expect((await marks(s.a)).mine).toEqual({ drawing: "AAAA", drawing_revision: null, updated_at: nowIso() });
     const rows = await s.t.run((ctx) => ctx.db.query("board_game_marks").collect());
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ couple_id: s.couple.coupleId, user_id: s.a.userId, created_at: created, updated_at: nowIso() });
@@ -1122,8 +1127,8 @@ describe("marks", () => {
     const first = await s.a.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: MARK });
     tick();
     const second = await s.b.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: "AAAA" });
-    const mineA = { drawing: MARK, updated_at: first!.updated_at };
-    const mineB = { drawing: "AAAA", updated_at: second!.updated_at };
+    const mineA = { drawing: MARK, drawing_revision: null, updated_at: first!.updated_at };
+    const mineB = { drawing: "AAAA", drawing_revision: null, updated_at: second!.updated_at };
     expect(await marks(s.a)).toEqual({ user_id: s.a.userId, mine: mineA, partner: mineB });
     expect(await marks(s.b)).toEqual({ user_id: s.b.userId, mine: mineB, partner: mineA });
     await s.b.as.mutation(api.boardGames.set_board_game_mark, { p_drawing: null });

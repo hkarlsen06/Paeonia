@@ -1,6 +1,7 @@
+import { readerMutation, readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { internalMutation, query, type MutationCtx } from "./_generated/server";
+import { internalMutation, type MutationCtx } from "./_generated/server";
 import { mutation } from "./lib/functions";
 import { canAccessCoupleContent, getCurrentEntitledCoupleId } from "./lib/access";
 import { requireUserId } from "./lib/auth";
@@ -27,6 +28,7 @@ import {
 } from "./lib/dailyQuestions";
 import { addRoundInfo } from "./lib/dailyQuestionRounds";
 import { fail } from "./lib/errors";
+import { findFirstDayDraft, hasPendingFirstDayAnswer } from "./lib/firstDay";
 import { newUuid, optionalTimestampArg, timestampArg, uuidArg } from "./lib/ids";
 import {
   getCoupleStreakForCouple,
@@ -141,7 +143,7 @@ async function shuffleQuestion(ctx: MutationCtx, userId: string, args: Operation
 
       const active = (await activeInstanceOfDay(ctx, coupleDayId))!;
       // An answer, even the partner's, makes the question theirs to share, so it stays.
-      if ((await visibleAnswersOf(ctx, active.id)).length > 0) {
+      if ((await visibleAnswersOf(ctx, active.id)).length > 0 || await hasPendingFirstDayAnswer(ctx, coupleId, active.id)) {
         fail("23514", "answered daily questions cannot be shuffled");
       }
       const draftRoom = dailyDraftRoom(coupleId, active.id);
@@ -281,7 +283,7 @@ async function snapshotAfterOperation(ctx: MutationCtx, userId: string, coupleDa
   return await snapshotRow(ctx, userId, coupleId, source, streak);
 }
 
-export const start_daily_challenge_snapshot = mutation({
+export const start_daily_challenge_snapshot = readerMutation("daily:start_daily_challenge_snapshot", {
   args: clientOperationArgs,
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -297,7 +299,7 @@ export const start_daily_challenge_snapshot = mutation({
  * so an earlier cached result cannot keep it on an expired day. Subscribers that know their
  * couple day should use `get_daily_challenge_snapshot` instead.
  */
-export const get_today_daily_challenge_snapshot = query({
+export const get_today_daily_challenge_snapshot = readerQuery("daily:get_today_daily_challenge_snapshot", {
   args: { p_day_key: v.optional(v.string()) },
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);
@@ -311,7 +313,7 @@ export const get_today_daily_challenge_snapshot = query({
  * clock). Every write that changes it touches a row it reads, so a subscription stays current until `ends_at`.
  * After that the client calls `start_daily_challenge_snapshot` and subscribes to the new `couple_day_id`.
  */
-export const get_daily_challenge_snapshot = query({
+export const get_daily_challenge_snapshot = readerQuery("daily:get_daily_challenge_snapshot", {
   args: { p_couple_day_id: v.string() },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -324,7 +326,7 @@ export const get_daily_challenge_snapshot = query({
   },
 });
 
-export const shuffle_daily_question_snapshot = mutation({
+export const shuffle_daily_question_snapshot = readerMutation("daily:shuffle_daily_question_snapshot", {
   args: clientOperationArgs,
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -358,12 +360,16 @@ export const set_daily_draft = mutation({
 
 // ---- answers ----
 
-export const submit_daily_answer = mutation({
+export const submit_daily_answer = readerMutation("daily:submit_daily_answer", {
   args: { p_instance_id: v.string(), p_payload: v.any(), ...clientOperationArgs },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const operation = operationFrom(args);
-    return await submitDailyAnswer(ctx, userId, uuidArg(args.p_instance_id), args.p_payload, operation);
+    const instanceId = uuidArg(args.p_instance_id);
+    if ((await findFirstDayDraft(ctx, userId))?.gift_instance_id === instanceId) {
+      return fail("23505", "a first day answer is waiting for verification");
+    }
+    return await submitDailyAnswer(ctx, userId, instanceId, args.p_payload, operation);
   },
 });
 
@@ -376,7 +382,7 @@ const historyPageArgs = { p_before: v.optional(v.union(v.null(), v.string())) };
  * One page of the questions the caller answered, as `{ rows, next_before }`. Pages go by the
  * caller's own answers, newest first, and the app asks until `next_before` is null.
  */
-export const get_daily_questions_history = query({
+export const get_daily_questions_history = readerQuery("daily:get_daily_questions_history", {
   args: historyPageArgs,
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -388,7 +394,7 @@ export const get_daily_questions_history = query({
 });
 
 /** Both partners' answers on the questions of the same page as `get_daily_questions_history`. */
-export const get_daily_answer_history_details = query({
+export const get_daily_answer_history_details = readerQuery("daily:get_daily_answer_history_details", {
   args: historyPageArgs,
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);

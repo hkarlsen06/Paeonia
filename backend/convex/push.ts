@@ -7,6 +7,7 @@ import { v } from "convex/values";
 import { connect, type ClientHttp2Session } from "node:http2";
 import { internal } from "./_generated/api";
 import { internalAction, type ActionCtx } from "./_generated/server";
+import { safeDeliveryError } from "./lib/notificationPrivacy";
 import type { ClaimedPush, QueuedPush, SendOutcome } from "./pushQueue";
 import {
   apnsHeaders,
@@ -177,16 +178,16 @@ export const drain_pushes = internalAction({
 async function claim(ctx: ActionCtx, due: QueuedPush[]): Promise<{ claimed: ClaimedPush[]; unclaimed: SendOutcome[] }> {
   try {
     return { claimed: await ctx.runMutation(internal.pushQueue.claim_pushes, { pushes: due }), unclaimed: [] };
-  } catch (error) {
-    console.error("push batch claim failed", { error: String(error) });
+  } catch {
+    console.error("push batch claim failed");
   }
   const claimed: ClaimedPush[] = [];
   const unclaimed: SendOutcome[] = [];
   for (const push of due) {
     try {
       claimed.push(...(await ctx.runMutation(internal.pushQueue.claim_pushes, { pushes: [push] })));
-    } catch (error) {
-      unclaimed.push({ ...push, status: "unclaimed", error: String(error) });
+    } catch {
+      unclaimed.push({ ...push, status: "unclaimed", error: "claim failed" });
     }
   }
   return { claimed, unclaimed };
@@ -198,15 +199,15 @@ async function record(ctx: ActionCtx, outcomes: SendOutcome[]): Promise<void> {
   try {
     await ctx.runMutation(internal.pushQueue.record_pushes, { outcomes });
     return;
-  } catch (error) {
-    console.error("push batch record failed", { error: String(error) });
+  } catch {
+    console.error("push batch record failed");
   }
   for (const outcome of outcomes) {
     try {
       await ctx.runMutation(internal.pushQueue.record_pushes, { outcomes: [outcome] });
-    } catch (error) {
+    } catch {
       // The row keeps its lease, and a drain takes it again once the lease ends.
-      console.error("push record failed", { error: String(error) });
+      console.error("push record failed");
     }
   }
 }
@@ -256,8 +257,8 @@ async function send(claimed: ClaimedPush, transport: ApnsTransport, bundleId: st
   let result: ApnsSendResult;
   try {
     result = await sendWithEnvironmentFallback(request, transport);
-  } catch (error) {
-    return { ...row, status: "failed", error: error instanceof Error ? error.message : String(error) };
+  } catch {
+    return { ...row, status: "failed", error: "transport failed" };
   }
   if (result.ok) {
     return {
@@ -268,7 +269,7 @@ async function send(claimed: ClaimedPush, transport: ApnsTransport, bundleId: st
       confirmed_environment: result.environment && result.environment !== queuedEnvironment ? result.environment : undefined,
     };
   }
-  const error = result.error ?? "delivery failed";
+  const error = safeDeliveryError(result.error);
   if (result.invalidToken || result.deviceRejected) {
     return { ...row, status: "refused", device_id: deviceId, error, token: result.invalidToken ? "dead" : "rejected" };
   }
@@ -279,8 +280,8 @@ async function send(claimed: ClaimedPush, transport: ApnsTransport, bundleId: st
 async function reportRingSent(ctx: ActionCtx, callId: string, reached: number): Promise<void> {
   try {
     await ctx.runMutation(internal.calls.ring_sent, { call_id: callId, reached });
-  } catch (error) {
-    console.error("call ring report failed", { error: String(error) });
+  } catch {
+    console.error("call ring report failed");
   }
 }
 
@@ -315,9 +316,9 @@ export const send_call_ring = internalAction({
             const result = await sendWithEnvironmentFallback(buildVoipRequest(ring, config.bundleId), transport);
             if (result.invalidToken) deadTokens.push({ device_id: ring.device_id, voip_push_token: ring.voip_push_token });
             else if (result.ok) reached += 1;
-            else console.error("call ring failed", { error: result.error });
-          } catch (error) {
-            console.error("call ring failed", { error: String(error) });
+            else console.error("call ring failed", { error: safeDeliveryError(result.error) });
+          } catch {
+            console.error("call ring failed");
           }
         }),
       );

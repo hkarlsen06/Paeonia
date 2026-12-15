@@ -211,6 +211,9 @@ export async function tombstoneThreadMessage(ctx: WriterCtx, message: Doc<"threa
   await ctx.db.patch(message._id, withUpdatedAt({
       deleted_at: nowIso(),
       body: undefined,
+      sealed_body: undefined,
+      message_auth: undefined,
+      body_revision: undefined,
       edited_at: undefined,
       // Out of the expiry cron's index: nothing is left to expire.
       view_once_expires_at: undefined,

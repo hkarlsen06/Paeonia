@@ -1,5 +1,5 @@
+import { readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
-import { query } from "./_generated/server";
 import { getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
@@ -10,6 +10,7 @@ import { fail } from "./lib/errors";
 import { mutation } from "./lib/functions";
 import { newUuid, uuidArg } from "./lib/ids";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
+import { requireMediaProtection } from "./lib/mediaEncryption";
 import { queueOrphanedMediaAssetForDelete } from "./lib/mediaOrphans";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { nowIso } from "./lib/time";
@@ -40,6 +41,21 @@ export const send_widget_photo = mutation({
     const assetId = uuidArg(args.p_media_asset_id);
     // Before the replay check too, so a replay never answers someone who lost access.
     const { coupleId, partnerUserId } = await requireCoupleWithPartner(ctx, userId);
+    const asset = await getByUuid(ctx, "media_assets", assetId);
+    if (!asset || asset.owner_user_id !== userId || asset.couple_id !== coupleId) {
+      return fail("42501", "widget photo is not available");
+    }
+    if (
+      asset.upload_purpose !== "widget_photo" ||
+      asset.reserved_parent_kind !== "widget_photo" ||
+      asset.media_type !== "image" ||
+      (!asset.encrypted_descriptor && (asset.width === undefined || asset.height === undefined)) ||
+      !isUsableMediaAsset(asset)
+    ) {
+      return fail("23514", "widget photo is not usable");
+    }
+
+    await requireMediaProtection(ctx, userId, asset);
     return await runClientOperation(
       ctx,
       userId,
@@ -50,21 +66,6 @@ export const send_widget_photo = mutation({
       }),
       async () => {
         await consumeRateLimit(ctx, "widgetPhoto", userId);
-        const asset = await getByUuid(ctx, "media_assets", assetId);
-        if (!asset || asset.owner_user_id !== userId || asset.couple_id !== coupleId) {
-          return fail("42501", "widget photo is not available");
-        }
-        if (
-          asset.upload_purpose !== "widget_photo" ||
-          asset.reserved_parent_kind !== "widget_photo" ||
-          asset.media_type !== "image" ||
-          asset.width === undefined ||
-          asset.height === undefined ||
-          !isUsableMediaAsset(asset)
-        ) {
-          return fail("23514", "widget photo is not usable");
-        }
-
         const now = nowIso();
         const existing = await senderWidgetPhoto(ctx, coupleId, userId);
         const fields = { media_asset_id: assetId, width: asset.width, height: asset.height, sent_at: now, updated_at: now };
@@ -128,7 +129,7 @@ export const remove_widget_photo = mutation({
  * the partner's (`from_me`). Each is null when there is none, or while moderation hides its file.
  * Fails with 42501 without an entitled couple, which tells the widget to remove its photo.
  */
-export const get_widget_photos = query({
+export const get_widget_photos = readerQuery("widgetPhotos:get_widget_photos", {
   args: {},
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);

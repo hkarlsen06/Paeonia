@@ -1,0 +1,194 @@
+#!/usr/bin/env swift
+
+// Authorized operators only. Redirect one report_snapshots JSON row from the case store into
+// stdin. Never supply its contents as arguments. The output is a reporter-provided copy, not
+// proof of what the partner sent. Review it in private storage and remove it after review.
+import AVFoundation
+import CryptoKit
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+private struct CaseRow: Decodable {
+    struct Snapshot: Decodable {
+        struct Target: Decodable { let targetKind: String }
+        let schemaVersion: Int
+        let reportId: UUID
+        let target: Target
+        let reporterUserId: UUID
+        let reporterEvidence: Disclosure
+    }
+
+    let reportId: UUID
+    let snapshot: Snapshot
+    let deleteAfter: String?
+
+    func open(_ encrypted: Data) throws -> (Data, Attachment) {
+        let evidence = snapshot.reporterEvidence
+        guard reportId == snapshot.reportId, snapshot.schemaVersion == 1,
+              evidence.disclosureVersion == 1, evidence.source == "reporter_provided",
+              !evidence.independentlyVerified, (1...16).contains(evidence.files.count) else { throw Failure.refused }
+        if let deleteAfter {
+            let parser = ISO8601DateFormatter()
+            parser.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            guard let date = parser.date(from: deleteAfter), date > Date() else { throw Failure.refused }
+        }
+        let digest = sha256(encrypted)
+        let matches = evidence.files.filter { $0.ciphertextSha256 == digest }
+        guard matches.count == 1, let file = matches.first, let limit = file.limit,
+              (1...limit).contains(file.byteSize), encrypted.count == file.byteSize + 28,
+              let key = Data(base64Encoded: file.opening), key.count == 32,
+              key.base64EncodedString() == file.opening else { throw Failure.refused }
+        let transcript = [
+            "report-file1", snapshot.reporterUserId.canonical, snapshot.target.targetKind,
+            evidence.targetId.canonical, evidence.targetAuxId?.canonical ?? "-",
+            evidence.clientOperationId.canonical, file.targetRevision?.canonical ?? "-",
+            file.sourceMediaAssetId.canonical, file.mimeType, String(file.byteSize), file.sha256
+        ].joined(separator: ".")
+        let plain = try AES.GCM.open(
+            AES.GCM.SealedBox(combined: encrypted), using: SymmetricKey(data: key),
+            authenticating: Data(transcript.utf8)
+        )
+        guard plain.count == file.byteSize, sha256(plain) == file.sha256 else { throw Failure.refused }
+        return (plain, file)
+    }
+}
+
+private struct Disclosure: Decodable {
+    let disclosureVersion: Int
+    let source: String
+    let independentlyVerified: Bool
+    let targetId: UUID
+    let targetAuxId: UUID?
+    let clientOperationId: UUID
+    let files: [Attachment]
+}
+
+private struct Attachment: Decodable {
+    let sourceMediaAssetId: UUID
+    let targetRevision: UUID?
+    let opening: String
+    let byteSize: Int
+    let mediaType: String
+    let mimeType: String
+    let sha256: String
+    let ciphertextSha256: String
+
+    var limit: Int? {
+        switch mediaType {
+        case "image": 10_485_760
+        case "voice" where mimeType == "audio/mp4": 52_428_800
+        case "video" where mimeType == "video/mp4": 83_886_080
+        default: nil
+        }
+    }
+
+    func validate(_ bytes: Data, at url: URL) async throws -> String {
+        if mediaType == "image" { return try validateImage(bytes) }
+        let size = bytes.prefix(4).reduce(0) { ($0 << 8) | Int($1) }
+        guard (16...256).contains(size), size <= bytes.count,
+              bytes.dropFirst(4).prefix(4).elementsEqual("ftyp".utf8) else { throw Failure.refused }
+        let asset = AVURLAsset(url: url, options: [
+            AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue
+        ])
+        guard try await asset.load(.isPlayable), !(try await asset.load(.hasProtectedContent)) else {
+            throw Failure.refused
+        }
+        let duration = try await asset.load(.duration).seconds
+        let audio = try await asset.loadTracks(withMediaType: .audio)
+        let video = try await asset.loadTracks(withMediaType: .video)
+        guard duration > 0, audio.count <= 1 else { throw Failure.refused }
+        if mediaType == "voice" {
+            guard duration <= 61.5, audio.count == 1, video.isEmpty else { throw Failure.refused }
+            return "m4a"
+        }
+        guard duration <= 180, video.count == 1, let track = video.first else { throw Failure.refused }
+        let dimensions = try await track.load(.naturalSize)
+        guard (1...4096).contains(dimensions.width), (1...4096).contains(dimensions.height),
+              dimensions.width * dimensions.height <= 8_847_360 else { throw Failure.refused }
+        return "mp4"
+    }
+
+    private func validateImage(_ bytes: Data) throws -> String {
+        let formats: [String: (UTType, String)] = [
+            "image/jpeg": (.jpeg, "jpg"), "image/png": (.png, "png"), "image/webp": (.webP, "webp"),
+            "image/heic": (.heic, "heic"), "image/heif": (.heif, "heif"), "image/gif": (.gif, "gif")
+        ]
+        guard let (type, suffix) = formats[mimeType],
+              let image = CGImageSourceCreateWithData(bytes as CFData, nil),
+              CGImageSourceGetType(image) == type.identifier as CFString,
+              CGImageSourceGetStatus(image) == .statusComplete else { throw Failure.refused }
+        let count = CGImageSourceGetCount(image)
+        guard (1...(type == .gif ? 512 : 1)).contains(count) else { throw Failure.refused }
+        var remaining = 100_000_000
+        for index in 0..<count {
+            guard let header = CGImageSourceCopyPropertiesAtIndex(image, index, nil) as? [CFString: Any],
+                  let width = header[kCGImagePropertyPixelWidth] as? Int, (1...8192).contains(width),
+                  let height = header[kCGImagePropertyPixelHeight] as? Int, (1...8192).contains(height),
+                  width * height <= min(24_000_000, remaining) else { throw Failure.refused }
+            remaining -= width * height
+        }
+        return suffix
+    }
+}
+
+private extension UUID {
+    var canonical: String { uuidString.lowercased() }
+}
+
+private enum Failure: Error { case refused }
+
+private func sha256(_ bytes: Data) -> String {
+    SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+}
+
+private func read(_ handle: FileHandle, limit: Int) throws -> Data {
+    var data = Data()
+    while let next = try handle.read(upToCount: min(1 << 20, limit + 1 - data.count)), !next.isEmpty {
+        data.append(next)
+        guard data.count <= limit else { throw Failure.refused }
+    }
+    return data
+}
+
+private func review() async throws {
+    let decoder = JSONDecoder()
+    decoder.keyDecodingStrategy = .convertFromSnakeCase
+    let row = try decoder.decode(CaseRow.self, from: read(.standardInput, limit: 1 << 20))
+    let source = URL(fileURLWithPath: CommandLine.arguments[1])
+    let flags = try source.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey, .isSymbolicLinkKey])
+    let limit = 83_886_080 + 28
+    guard flags.isRegularFile == true, flags.isSymbolicLink == false, let length = flags.fileSize,
+          (29...limit).contains(length) else { throw Failure.refused }
+    let (plain, file) = try row.open(read(FileHandle(forReadingFrom: source), limit: limit))
+    let output = URL(fileURLWithPath: CommandLine.arguments[2], isDirectory: true)
+    guard mkdir(output.path, 0o700) == 0 else { throw Failure.refused }
+    var ready = false
+    defer { if !ready { try? FileManager.default.removeItem(at: output) } }
+    var directory = output
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try directory.setResourceValues(values)
+    // AVFoundation needs a container hint. Never take a path component from the snapshot.
+    let suffixHint = file.mediaType == "voice" ? "m4a" : file.mediaType == "video" ? "mp4" : "bin"
+    let temp = directory.appending(path: ".checking." + suffixHint)
+    try plain.write(to: temp, options: [.withoutOverwriting])
+    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: temp.path)
+    let suffix = try await file.validate(plain, at: temp)
+    try FileManager.default.moveItem(at: temp, to: directory.appending(path: "evidence." + suffix))
+    ready = true
+}
+
+guard CommandLine.arguments.count == 3, isatty(STDIN_FILENO) == 0 else {
+    FileHandle.standardError.write(Data("Usage: scripts/open-report-evidence SEALED_FILE NEW_PRIVATE_DIRECTORY < snapshot.json\n".utf8))
+    exit(64)
+}
+do {
+    _ = umask(0o077)
+    try await review()
+    print("Reporter-provided copy. The original was not independently verified. Remove this copy after review.")
+} catch {
+    // Do not print an exception, file path, key or any part of the case.
+    FileHandle.standardError.write(Data("Cannot open that attachment for review.\n".utf8))
+    exit(1)
+}

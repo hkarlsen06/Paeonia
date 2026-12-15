@@ -2,6 +2,8 @@ import type { Doc } from "../_generated/dataModel";
 import { listActiveMembers } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { checkViolation, fail } from "./errors";
+import { encryptionRequired } from "./encryption";
+import { privateCollapseID, privatePushPayload, privateWidgetPayload } from "./notificationPrivacy";
 import { letterDeepLink, memoryDeepLink, storyDeepLink } from "./deepLinks";
 import { isJsonObject, jsonbByteLength } from "./json";
 import { lettersEnabled } from "./letters";
@@ -11,7 +13,6 @@ import { notificationAlertBody, notificationAlertTitle, notificationLocaleLangua
 import { addMs, nowIso } from "./time";
 import { pushStatus } from "./pushStatus";
 import { wakePushDrain } from "./pushDrain";
-import { pausedTogetherAt } from "./together";
 import { rateLimiter } from "./rateLimits";
 
 export * from "./notificationCopy";
@@ -103,30 +104,6 @@ export function isNotificationKind(kind: string): kind is NotificationKind {
   return Object.hasOwn(NOTIFICATION_PAYLOAD_FIELDS, kind);
 }
 
-/**
- * Reminders that wait while a day the partners spend together pauses the streak (`lib/together.ts`).
- * A skipped one comes back the next day on its own. A held one goes out on the first day apart
- * (`pushQueue.ts`). The streak reminder needs neither, since its deadline already skips those days.
- * Pushes about something the partner did, date reminders and subscription notices still go out.
- */
-const SKIPPED_WHILE_TOGETHER: ReadonlySet<string> = new Set<NotificationKind>(["question_time_reminder"]);
-const HELD_WHILE_TOGETHER: ReadonlySet<string> = new Set<NotificationKind>(["game_turn_reminder"]);
-
-/** True when a reminder of `kind` for the couple in `payload` waits at `at`, skipped or held. */
-export async function waitsWhileTogether(
-  ctx: ReaderCtx,
-  kind: string,
-  payload: Record<string, unknown>,
-  at: string,
-  wait: "skipped" | "held",
-): Promise<boolean> {
-  return (
-    (wait === "skipped" ? SKIPPED_WHILE_TOGETHER : HELD_WHILE_TOGETHER).has(kind) &&
-    typeof payload.couple_id === "string" &&
-    (await pausedTogetherAt(ctx, payload.couple_id, at))
-  );
-}
-
 /** Sends the pending `row` at `at` instead of when it was due, with all its send attempts left. */
 export async function rescheduleNotification(ctx: WriterCtx, row: Doc<"notification_outbox">, at: string): Promise<void> {
   await ctx.db.patch(row._id, { scheduled_for: at, next_attempt_at: at, send_attempts: undefined });
@@ -187,6 +164,20 @@ export async function insertNotificationOutbox(
   row: NotificationOutboxInsert,
 ): Promise<boolean> {
   assertNotificationPayloadSafe(row.kind, row.payload);
+  if (row.kind !== "breach_notice" &&
+      (row.redaction_level === "generic" || await encryptionRequired(ctx, row.recipient_user_id))) {
+    const payload = privatePushPayload(row.kind, row.payload);
+    if (!payload) return fail("23514", UNSAFE_PAYLOAD_ERROR);
+    row = {
+      ...row, redaction_level: "generic", payload, title: null, body: null,
+      apns_collapse_id: privateCollapseID(row.apns_collapse_id),
+    };
+    if (row.kind === "date_reminder") {
+      // One generic reminder for the day. Neither a birthday nor the date of a visit belongs in a key.
+      row.dedupe_key = `date_reminder:${payload.expires_at}:${row.target_device_id}`;
+      row.apns_collapse_id = "date-reminder";
+    }
+  }
   const table = "notification_outbox";
   if (row.dedupe_key != null) {
     const length = trimmedLength(row.dedupe_key);
@@ -352,10 +343,6 @@ export async function enqueueNotificationForUser(
   }
   assertNotificationPayloadSafe(kind, args.payload);
   const pushType = args.apns_push_type ?? "alert";
-  if (await waitsWhileTogether(ctx, kind, args.payload, args.scheduled_for ?? nowIso(), "skipped")) {
-    return 0;
-  }
-
   const preference = await ctx.db
     .query("notification_preferences")
     .withIndex("by_user_id", (q) => q.eq("user_id", args.recipient_user_id!))
@@ -365,6 +352,7 @@ export async function enqueueNotificationForUser(
   }
   const dedupeBase = (args.dedupe_key ?? "").trim();
   const collapseId = (args.apns_collapse_id ?? "").trim();
+  const generic = await encryptionRequired(ctx, args.recipient_user_id);
 
   let queued = 0;
   for (const device of await listActiveUserDevices(ctx, args.recipient_user_id)) {
@@ -377,13 +365,13 @@ export async function enqueueNotificationForUser(
       push_token_hash: device.push_token_hash,
       apns_environment: device.apns_environment,
       kind,
-      redaction_level: "private",
+      redaction_level: generic ? "generic" : "private",
       payload: args.payload,
       dedupe_key: dedupeBase === "" ? null : `${dedupeBase}:${device.id}`,
       apns_push_type: pushType,
       apns_collapse_id: collapseId === "" ? null : collapseId,
-      title: pushType === "alert" ? await notificationAlertTitle(ctx, device.user_id, kind, args.payload, device.locale) : null,
-      body: pushType === "alert" ? notificationAlertBody(kind, args.payload, device.locale) : null,
+      title: pushType === "alert" && !generic ? await notificationAlertTitle(ctx, device.user_id, kind, args.payload, device.locale) : null,
+      body: pushType === "alert" && !generic ? notificationAlertBody(kind, args.payload, device.locale) : null,
       scheduled_for: args.scheduled_for ?? null,
     });
     if (inserted) queued += 1;
@@ -442,6 +430,9 @@ export async function insertWidgetPushOutbox(
   },
 ): Promise<boolean> {
   const table = "widget_push_outbox";
+  if (await encryptionRequired(ctx, row.recipient_user_id)) {
+    row = { ...row, payload: privateWidgetPayload(row.payload), apns_collapse_id: privateCollapseID(row.apns_collapse_id) };
+  }
   if (!notificationPayloadIsSafe("widget_updated", row.payload) || jsonbByteLength(row.payload) > 2048) {
     checkViolation(table, "widget_push_outbox_payload_check");
   }

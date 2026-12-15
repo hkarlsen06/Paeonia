@@ -1,4 +1,6 @@
 import { hmacSha256Hex } from "./crypto";
+import type { ReaderCtx } from "./db";
+import { currentEncryptionEpoch, encryptionAccount, encryptionRequired, refuseEncryption } from "./encryption";
 
 const LIVE_TICKET_TTL_MS = 60_000;
 
@@ -9,9 +11,14 @@ const LIVE_TICKET_TTL_MS = 60_000;
  * joins the room `<couple>:<channel>`: a game's kind (`GAME_KINDS`), `call` or `presence`. The
  * relay only accepts channels on its allowlist (`ALLOWED_CHANNELS` in relay/src/ticket.ts).
  * The ticket only has to last until the socket connects.
+ *
+ * For an account that must encrypt (`encryptionRequired`) the ticket names the couple's current
+ * accepted epoch (`ep`), and the relay then forwards only frames sealed by this user for this couple
+ * and epoch (relay/src/sealed.ts). Without such an epoch, or while the user's archive is not the one
+ * the epoch was made for, the ticket is refused, so an encrypted account never gets a plaintext room.
  * Returns null when the relay is not configured, so the app works without it.
  */
-export async function signLiveTicket(args: {
+export async function signLiveTicket(ctx: ReaderCtx, args: {
   coupleId: string;
   userId: string;
   channel?: string;
@@ -19,14 +26,26 @@ export async function signLiveTicket(args: {
   const url = process.env.PAEONIA_LIVE_RELAY_URL;
   const secret = process.env.PAEONIA_LIVE_RELAY_SECRET;
   if (!url || !secret) return null;
+  const epochId = await liveEpoch(ctx, args.userId, args.coupleId);
   const expiresAt = Date.now() + LIVE_TICKET_TTL_MS;
   const claims: Record<string, unknown> = { c: args.coupleId, u: args.userId, e: expiresAt };
   if (args.channel !== undefined) claims.ch = args.channel;
+  if (epochId !== null) claims.ep = epochId;
   return {
     url,
     ticket: await signClaims(secret, claims),
     expires_at: new Date(expiresAt).toISOString(),
   };
+}
+
+/** The epoch an encrypted user's live frames must name, or null for an isolated legacy account. */
+async function liveEpoch(ctx: ReaderCtx, userId: string, coupleId: string): Promise<string | null> {
+  if (!(await encryptionRequired(ctx, userId))) return null;
+  const [epoch, account] = await Promise.all([currentEncryptionEpoch(ctx, coupleId), encryptionAccount(ctx, userId)]);
+  if (!epoch?.accepted_by || !account) return refuseEncryption();
+  const archive = epoch.creator_id === userId ? epoch.creator_archive_id : epoch.partner_archive_id;
+  if (archive !== account.archive_id) return refuseEncryption();
+  return epoch.id;
 }
 
 /**

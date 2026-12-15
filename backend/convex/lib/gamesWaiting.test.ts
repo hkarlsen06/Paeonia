@@ -70,7 +70,7 @@ describe("Draw & Guess", () => {
     expect(await counts(s)).toEqual([0, 1]);
 
     // The solve gives the turn to the guesser and leaves the drawer a result to see.
-    await s.b.as.mutation(api.drawAndGuess.submit_guess, { ...op(), p_round_id: picked.round_id, p_guess: picked.word });
+    await s.b.as.mutation(api.drawAndGuess.submit_guess, { ...op(), p_round_id: picked.round_id, p_guess: picked.word! });
     expect(await counts(s)).toEqual([1, 1]);
 
     await s.a.as.mutation(api.drawAndGuess.mark_round_result_seen, { p_round_id: picked.round_id });

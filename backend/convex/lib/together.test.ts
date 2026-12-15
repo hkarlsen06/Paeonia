@@ -238,7 +238,7 @@ describe("whether the couple is together on a day", () => {
       const at = new Date(Date.parse("2026-05-30T00:30:00.000Z") + hour * 3_600_000).toISOString();
       const expected = await t.run(async (ctx) => {
         const today = dayOf(await streakClock(ctx, couple.coupleId), at);
-        const days = await readTogetherDays(ctx, couple.coupleId, addDaysToDate(today, -16));
+        const days = await readTogetherDays(ctx, couple.coupleId, addDaysToDate(today, -16), null);
         return days !== null && isTogether(days, today);
       });
       expect(await together(t, couple, at), at).toBe(expected);
@@ -336,8 +336,10 @@ describe("the streak's clock", () => {
 });
 
 describe("the 14-day pause", () => {
+  const retiredOn = "2026-12-16";
   const days = (from: string, spans: [string, string][]): TogetherDays => ({
     clock: ["UTC"],
+    restRetiredOn: retiredOn,
     from,
     spans: spans.map(([start_date, end_date]) => ({ start_date, end_date })),
   });
@@ -380,6 +382,18 @@ describe("the 14-day pause", () => {
     expect(restSpan(planned, "2026-10-09", "2026-10-11")).toEqual({ from: "2026-10-10", until: "2026-10-12" });
     expect(restSpan(planned, "2026-10-10", "2026-10-11")).toEqual({ from: "2026-10-11", until: "2026-10-12" });
     expect(restSpan(planned, "2026-10-12", "2026-10-13")).toBeNull();
+  });
+
+  test("from retirement on no together day rests the streak, and the days before it keep their rest", () => {
+    const day = (offset: number) => addDaysToDate(retiredOn, offset);
+    const across = days(day(-20), [[day(-3), day(20)]]);
+    expect(pausesOn(across, day(-3))).toBe(true);
+    expect(pausesOn(across, day(-1))).toBe(true);
+    expect(pausesOn(across, day(0))).toBe(false);
+    expect(pausesOn(across, day(5))).toBe(false);
+    expect(nextNeededDay(across, day(-4))).toBe(day(0));
+    expect(restSpan(across, day(-4), day(-2))).toEqual({ from: day(-3), until: day(-1) });
+    expect(restSpan(across, day(-1), day(0))).toBeNull();
   });
 });
 

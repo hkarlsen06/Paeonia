@@ -10,6 +10,9 @@ import { uuidArg } from "./ids";
 import { isJsonObject } from "./json";
 import { isChatSubjectAvailable, subjectOfThread } from "./threadSubjects";
 import { isUsableMediaAsset, MEDIA_DESCRIPTION_MAX_LENGTH } from "./mediaAssetState";
+import { encryptionRequired } from "./encryption";
+import { mediaDescription } from "./mediaEncryption";
+import { isAvailableCorpsePart } from "./exquisiteCorpse";
 
 export const mediaAlternativeTarget = v.union(
   v.object({ kind: v.literal("chat"), message_id: v.string(), media_asset_id: v.string() }),
@@ -81,7 +84,8 @@ async function writableTarget(ctx: WriterCtx, userId: string, coupleId: string, 
         userId, coupleId, ["drawing_payload"]);
       // No path check: the inviter's first drawing keeps its drafts path (`materializeDrawing`).
       if (asset.reserved_parent_kind !== "widget_drawing_revision" || asset.reserved_parent_id !== revision.id ||
-          asset.upload_purpose !== "widget_drawing_payload") {
+          asset.upload_purpose !== "widget_drawing_payload" ||
+          (asset.encrypted_descriptor && asset.storage_path.startsWith("drafts/") && !asset.shared_encrypted_descriptor)) {
         fail("42501", "media description is not writable");
       }
       return { kind: "widget", row: revision };
@@ -104,7 +108,7 @@ async function writableTarget(ctx: WriterCtx, userId: string, coupleId: string, 
       const figure = part ? await getByUuid(ctx, "exquisite_corpse_figures", part.figure_id) : null;
       const game = figure ? await getByUuid(ctx, "exquisite_corpse_games", figure.game_id) : null;
       if (!part || part.drawer_user_id !== userId || part.couple_id !== coupleId ||
-          !figure || figure.couple_id !== coupleId || !game || game.couple_id !== coupleId) {
+          !figure || !game || !isAvailableCorpsePart(game, figure, part)) {
         return fail("42501", "media description is not writable");
       }
       const asset = requireUsableAsset(await getByUuid(ctx, "media_assets", part.drawing_media_asset_id),
@@ -115,7 +119,7 @@ async function writableTarget(ctx: WriterCtx, userId: string, coupleId: string, 
     }
     case "guess_my_spot": {
       const round = await getByUuid(ctx, "guess_my_spot_rounds", target.round_id);
-      if (!round || round.sender_user_id !== userId || round.couple_id !== coupleId || round.deleted_at !== undefined) {
+      if (!round || round.retired_at || round.sender_user_id !== userId || round.couple_id !== coupleId || round.deleted_at !== undefined) {
         return fail("42501", "media description is not writable");
       }
       const asset = requireUsableAsset(await getByUuid(ctx, "media_assets", round.photo_media_asset_id), userId, coupleId);
@@ -174,9 +178,12 @@ async function writableTarget(ctx: WriterCtx, userId: string, coupleId: string, 
 /** Corrects an authored alternative, never the sent media, caption, reveal state or effective answer time. */
 export async function updateMediaAlternative(ctx: WriterCtx, userId: string, args: Input) {
   const target = normalizedTarget(args.p_target);
-  const text = args.p_text.trim();
-  if (Array.from(text).length > (target.kind === "widget_drawing" ? 500 : MEDIA_DESCRIPTION_MAX_LENGTH)) fail("23514", "media accessibility text is too long");
   const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+  const text = await mediaDescription(ctx, args.p_text, {
+    userId, coupleId, object: descriptionObject(target), revision: uuidArg(args.p_client_operation_id),
+    encrypted: await encryptionRequired(ctx, userId),
+    maximum: target.kind === "widget_drawing" ? 500 : MEDIA_DESCRIPTION_MAX_LENGTH,
+  });
   // Check access and the live reference before replay as well. An old successful write grants no access.
   const writable = await writableTarget(ctx, userId, coupleId, target);
   const input = toClientOperation(args, {
@@ -210,4 +217,16 @@ export async function updateMediaAlternative(ctx: WriterCtx, userId: string, arg
       ? bounds.accessibilityText : null, revision_description_version: Date.parse(current.row.updated_at) };
   }
   return { accessibility_text: (current.kind === "asset" ? current.row.accessibility_text : current.row.media_accessibility_text) ?? null };
+}
+
+function descriptionObject(target: Target): string {
+  switch (target.kind) {
+    case "chat": return target.media_asset_id;
+    case "daily": return target.answer_id;
+    case "story": return target.story_id;
+    case "guess_my_spot":
+    case "draw_and_guess": return target.round_id;
+    case "exquisite_corpse": return target.part_id;
+    case "widget_drawing": return target.revision_id;
+  }
 }

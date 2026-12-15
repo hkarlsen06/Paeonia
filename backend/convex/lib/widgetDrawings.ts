@@ -11,6 +11,8 @@ import { applyCoupleActivity } from "./streaks";
 import { btrim, btrimToNull, charLength } from "./text";
 import { nowIso } from "./time";
 import { isUsableMediaAsset } from "./mediaAssetState";
+import { encryptionRequired, refuseEncryption, requireSealed } from "./encryption";
+import { mediaDescription, requireMediaProtection, validEncryptedMediaLength } from "./mediaEncryption";
 
 /**
  * Widget drawing revisions: the payload checks, the canvas, and the revision insert with its
@@ -18,6 +20,11 @@ import { isUsableMediaAsset } from "./mediaAssetState";
  */
 
 export const MAX_WIDGET_PAYLOAD_BYTES = 2_097_152;
+
+export function validWidgetPayloadLength(bytes: number, encrypted: boolean) {
+  return encrypted ? validEncryptedMediaLength(bytes, MAX_WIDGET_PAYLOAD_BYTES) :
+    Number.isSafeInteger(bytes) && bytes > 0 && bytes <= MAX_WIDGET_PAYLOAD_BYTES;
+}
 /** The largest canvas the app draws on, in points. */
 const MAX_CANVAS_SIDE = 4096;
 const nullableInt = v.optional(v.union(v.null(), v.number()));
@@ -68,11 +75,13 @@ export function parseWidgetDrawingPayload(args: {
     fail("23514", "widget drawing compression is not supported");
   }
   const payloadBytes = args.p_payload_bytes;
-  if (!(payloadBytes > 0) || payloadBytes > MAX_WIDGET_PAYLOAD_BYTES) {
+  const bounds = args.p_bounds ?? undefined;
+  const encrypted = isJsonObject(bounds) && typeof bounds.sealed === "string";
+  if (!validWidgetPayloadLength(payloadBytes, encrypted)) {
     fail("23514", "widget drawing payload bytes are out of range");
   }
   const uncompressedBytes = args.p_uncompressed_bytes ?? payloadBytes;
-  if (!(uncompressedBytes > 0) || uncompressedBytes > MAX_WIDGET_PAYLOAD_BYTES) {
+  if (!validWidgetPayloadLength(uncompressedBytes, encrypted)) {
     fail("23514", "widget drawing uncompressed bytes are out of range");
   }
   if (
@@ -89,12 +98,12 @@ export function parseWidgetDrawingPayload(args: {
   if (pointCount !== undefined && (pointCount < 0 || pointCount > 200000)) {
     fail("23514", "widget drawing point count is out of range");
   }
-  const bounds = args.p_bounds ?? undefined;
   if (bounds !== undefined && (!isJsonObject(bounds) || jsonbByteLength(bounds) > 8192)) {
     fail("23514", "widget drawing bounds metadata is invalid");
   }
-  if (isJsonObject(bounds) && bounds.accessibilityText !== undefined &&
-      (typeof bounds.accessibilityText !== "string" || charLength(bounds.accessibilityText) > 500)) {
+  if (!encrypted && isJsonObject(bounds) && bounds.accessibilityText !== undefined &&
+      (typeof bounds.accessibilityText !== "string" || charLength(bounds.accessibilityText) > 500 ||
+        bounds.accessibilityText.trimStart().startsWith("p1."))) {
     fail("23514", "widget drawing description is invalid");
   }
   // The partner's phone and widget draw the payload into a bitmap of this side squared.
@@ -133,6 +142,44 @@ export function parseWidgetDrawingPayload(args: {
   };
 }
 
+/** The immutable geometry, counts and mutable alternative have separate signatures.
+ * A pre-pair drawing is private until its owner rewraps both for a verified pair. */
+export async function requireWidgetBounds(
+  ctx: ReaderCtx, asset: Doc<"media_assets">, bounds: unknown, revision: string,
+) {
+  if (!isJsonObject(bounds) || typeof bounds.sealed !== "string" ||
+      Object.keys(bounds).some((key) => key !== "sealed" && key !== "accessibilityText")) {
+    return refuseEncryption();
+  }
+  const userId = asset.owner_user_id;
+  const coupleId = asset.couple_id ?? null;
+  await requireSealed(ctx, bounds.sealed, {
+    userId, coupleId, object: asset.id, revision: asset.id, maxBytes: 512,
+    kind: coupleId ? "widget_bounds" : "widget_draft_bounds", audience: coupleId ? "s" : "p",
+  });
+  if (bounds.accessibilityText !== undefined) {
+    if (typeof bounds.accessibilityText !== "string") return refuseEncryption();
+    await mediaDescription(ctx, bounds.accessibilityText, {
+      userId, coupleId, object: asset.reserved_parent_id, revision, encrypted: true, maximum: 500,
+    });
+  }
+}
+
+export async function requireWidgetProtection(
+  ctx: ReaderCtx, userId: string, assetId: string, payload: WidgetDrawingPayload, revision: string,
+) {
+  const encrypted = isJsonObject(payload.bounds) && payload.bounds.sealed !== undefined;
+  if (!encrypted && !(await encryptionRequired(ctx, userId))) return;
+  const asset = await getByUuid(ctx, "media_assets", assetId);
+  if (!asset || !asset.encrypted_descriptor || asset.upload_purpose !== "widget_drawing_payload" ||
+      asset.owner_user_id !== userId || !isUsableMediaAsset(asset) || payload.compression !== "none" ||
+      payload.strokeCount !== undefined || payload.pointCount !== undefined ||
+      payload.rendererVersion !== "1" || payload.validationVersion !== "1" ||
+      payload.sha256 !== asset.sha256 || payload.payloadBytes !== asset.byte_size) return refuseEncryption();
+  await requireMediaProtection(ctx, userId, asset);
+  await requireWidgetBounds(ctx, asset, payload.bounds, revision);
+}
+
 /** The values the request hash of a drawing write covers, in a fixed order. */
 export function widgetDrawingPayloadHashFields(payload: WidgetDrawingPayload): unknown[] {
   return [
@@ -167,7 +214,7 @@ export function isUsableWidgetPayloadAsset(
     isUsableMediaAsset(asset) &&
     asset.upload_finalized_at !== undefined &&
     asset.byte_size === expected.payload.payloadBytes &&
-    asset.byte_size <= MAX_WIDGET_PAYLOAD_BYTES &&
+    validWidgetPayloadLength(asset.byte_size, !!asset.encrypted_descriptor) &&
     ["application/octet-stream", "application/x-pkdrawing"].includes(asset.mime_type ?? "") &&
     asset.sha256 === expected.payload.sha256
   );
@@ -222,6 +269,7 @@ async function handleWidgetDrawingRevisionCreated(
   ctx: WriterCtx,
   revision: Doc<"widget_drawing_revisions">,
   alert: boolean,
+  pendingGrant: boolean,
 ): Promise<void> {
   const canvas = await getByUuid(ctx, "widget_canvases", revision.canvas_id);
   if (!canvas) return;
@@ -234,7 +282,13 @@ async function handleWidgetDrawingRevisionCreated(
     dedupe_key: `widget_drawing_saved:${revision.id}`,
     metadata: { canvas_id: revision.canvas_id },
   });
+  if (!pendingGrant) await notifyWidgetDrawing(ctx, canvas, revision, alert);
+}
 
+/** Refresh a recipient only once the corresponding file and geometry are readable. */
+export async function notifyWidgetDrawing(
+  ctx: WriterCtx, canvas: Doc<"widget_canvases">, revision: Doc<"widget_drawing_revisions">, alert: boolean,
+): Promise<void> {
   const members = await ctx.db
     .query("couple_members")
     .withIndex("by_couple_id_status", (q) => q.eq("couple_id", canvas.couple_id).eq("status", "active"))
@@ -301,6 +355,7 @@ export async function insertWidgetDrawingRevision(
     payloadMediaAssetId: string;
     payload: WidgetDrawingPayload;
     alert: boolean;
+    pendingGrant?: boolean;
   },
 ): Promise<{ revision: Doc<"widget_drawing_revisions">; updatedAt: string }> {
   const { payload } = input;
@@ -328,7 +383,7 @@ export async function insertWidgetDrawingRevision(
     updated_at: now,
   });
   const revision = (await ctx.db.get(docId))!;
-  await handleWidgetDrawingRevisionCreated(ctx, revision, input.alert);
+  await handleWidgetDrawingRevisionCreated(ctx, revision, input.alert, input.pendingGrant ?? false);
 
   await assertWidgetCanvasActiveRevisionAllowed(ctx, canvas.id, revision.id);
   const updatedAt = nowIso();
@@ -340,12 +395,15 @@ export async function insertWidgetDrawingRevision(
 export function payloadIsVisible(
   revision: Doc<"widget_drawing_revisions"> | null,
   asset: Doc<"media_assets"> | null,
+  viewer?: string,
 ): boolean {
   return (
     revision !== null &&
     revision.deleted_at === undefined &&
     revision.moderation_status === "visible" &&
     asset !== null &&
+    (!asset.encrypted_descriptor || !asset.storage_path.startsWith("drafts/") ||
+      !!asset.shared_encrypted_descriptor || viewer === asset.owner_user_id) &&
     isUsableMediaAsset(asset)
   );
 }

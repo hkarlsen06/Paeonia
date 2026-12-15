@@ -589,7 +589,11 @@ describe("who can ask, download and delete", () => {
     expect((await t.fetch(good.replace(/sig=([0-9a-f]+)/, (_, sig: string) => `sig=${flip(sig)}`))).status).toBe(403);
     expect((await t.fetch(good.replace(/part=([0-9a-f-]+)/, (_, id: string) => `part=${flip(id)}`))).status).toBe(403);
     expect((await t.fetch("/data-export?part=nope&exp=1&sig=2")).status).toBe(400);
-    vi.setSystemTime(new Date(Date.now() + 61 * 60 * 1000));
+    const expiration = Date.parse(link!.expires_at);
+    expect(expiration).toBe((Math.floor(Date.now() / 1000) + 3600) * 1000);
+    vi.setSystemTime(expiration - 1);
+    expect((await t.fetch(good)).status).toBe(200);
+    vi.setSystemTime(expiration);
     expect((await t.fetch(good)).status).toBe(403);
   });
 
@@ -605,9 +609,16 @@ describe("who can ask, download and delete", () => {
 
     const second = await couple.first.as.mutation(api.dataExport.request_data_export, { p_include_files: true, p_language: "en" });
     expect(second.id).not.toBe(first.id);
-    await run(t);
+    // Replacement must revoke the old part immediately. Draining the next build can advance the
+    // fake clock past the link's hour, when even a valid signature must be refused with 403.
+    expect(Date.now()).toBeLessThan(Date.parse(firstLink!.expires_at));
     expect((await t.fetch(pathOf(firstLink!.url))).status).toBe(404);
-    expect(await t.run((ctx) => ctx.db.query("data_export_parts").collect())).toHaveLength(1);
+    vi.setSystemTime(Date.parse(firstLink!.expires_at));
+    await run(t);
+    expect((await t.fetch(pathOf(firstLink!.url))).status).toBe(403);
+    const parts = await t.run((ctx) => ctx.db.query("data_export_parts").collect());
+    expect(parts.map((part) => part.export_id)).toEqual([second.id]);
+    expect((await couple.first.as.query(api.dataExportStatus.get_data_export, {}))?.status).toBe("ready");
   });
 
   test("builds one download at a time, however many people ask", async () => {

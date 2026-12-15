@@ -10,7 +10,6 @@ import type { GamePushKind } from "./games";
 import { pairingInviteStillWaiting } from "./pairingInviteReminder";
 import { standingRestoreRequest } from "./relationshipRestore";
 import { firstActivityOfDay } from "./streakDeadlines";
-import { waitsWhileTogether } from "./notifications";
 import { hasStartedToday } from "./questionTimeStatus";
 import {
   accessEndingPushStillWanted,
@@ -40,10 +39,6 @@ export async function notificationStillWanted(
   }
   if (typeof payload.couple_id === "string" && !(await isActiveCoupleMember(ctx, recipientUserId, payload.couple_id))) {
     return { wanted: false, reason: "ineligible" };
-  }
-  // The couple may have met since the reminder was queued.
-  if (await waitsWhileTogether(ctx, row.kind, payload, now, "skipped")) {
-    return { wanted: false, reason: "out_of_date" };
   }
   // A message its sender took back before the alert went out needs no alert.
   // A missed call the callee already saw in the chat needs no alert either.

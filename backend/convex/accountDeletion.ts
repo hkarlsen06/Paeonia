@@ -29,6 +29,7 @@ import { removePresenceRooms } from "./lib/presence";
 import { pushStatus } from "./lib/pushStatus";
 import { clearedForAccountDeletion, findProfile, updateProfile } from "./lib/profiles";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
+import { discardLegacyMediaTicket } from "./lib/legacyMediaTickets";
 import { deleteUserRelationshipRecords } from "./lib/relationshipRecords";
 import { tombstoneReportTargets } from "./lib/reports";
 import { nowIso } from "./lib/time";
@@ -212,6 +213,9 @@ export async function requestAccountDeletion(
     await ctx.db.patch(invite._id, withUpdatedAt({ status: "revoked" as const, revoked_at: invite.revoked_at ?? now }));
   }
   await deleteFirstDayDraft(ctx, userId);
+  const tickets = await ctx.db.query("legacy_media_uploads")
+    .withIndex("by_owner_user_id", q => q.eq("owner_user_id", userId)).take(16);
+  for (const ticket of tickets) await discardLegacyMediaTicket(ctx, ticket);
 
   // Remove every delivery and location path before the identity job runs.
   const widgetDevices = await ctx.db
@@ -527,6 +531,11 @@ const DELETED_USER_ROWS: UserRows[] = [
       .take(limit),
   (ctx, userId, limit) =>
     ctx.db.query("relationship_blocks").withIndex("by_blocked_user_id", (q) => q.eq("blocked_user_id", userId)).take(limit),
+  (ctx, id, limit) => ctx.db.query("encryption_history_pages").withIndex("by_user_id", (q) => q.eq("user_id", id)).take(limit),
+  (ctx, id, limit) => ctx.db.query("encryption_requests").withIndex("by_user_id", (q) => q.eq("user_id", id)).take(limit),
+  (ctx, id, limit) => ctx.db.query("encryption_requests").withIndex("by_approver_time", (q) => q.eq("approver_id", id)).take(limit),
+  (ctx, id, limit) => ctx.db.query("encryption_devices").withIndex("by_user_id", (q) => q.eq("user_id", id)).take(limit),
+  (ctx, id, limit) => ctx.db.query("encryption_accounts").withIndex("by_user_current", (q) => q.eq("user_id", id)).take(limit),
 ];
 
 /**

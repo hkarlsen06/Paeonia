@@ -1,5 +1,5 @@
 import type { Doc } from "../_generated/dataModel";
-import { canAccessCoupleContent, isActiveCoupleMember } from "./access";
+import { canAccessCoupleContent, getCurrentEntitledCoupleId, isActiveCoupleMember } from "./access";
 import { runClientOperation } from "./clientOperations";
 import { getOrCreateCoupleDayAt } from "./coupleDays";
 import type { ReaderCtx, WriterCtx } from "./db";
@@ -9,6 +9,8 @@ import { newUuid, uuidArg } from "./ids";
 import { deleteFavoritesOfTarget } from "./favoriteRows";
 import { jsonbByteLength, jsonbText } from "./json";
 import { enqueueDailyPartnerPush } from "./dailyPartnerPush";
+import { verifyAnswerProtection, type ProtectedAnswer } from "./dailyAnswerProtection";
+import { encryptionRequired, refuseEncryption, requireSealed } from "./encryption";
 import { deleteReactionsOf } from "./reactions";
 import { tombstoneReportTargets } from "./reports";
 import { applyCoupleActivity } from "./streaks";
@@ -46,8 +48,9 @@ export type DailyAnswerDetailRow = {
   text_body: string | null;
   media_accessibility_text: string | null;
   selected_user_id: string | null;
-  /** The option a "pick one of two" answer picked. */
-  selected_option: "a" | "b" | null;
+  selected_option: string | null;
+  answer_revision?: string;
+  answer_topic_id?: string;
   media_asset_ids: string[];
 };
 
@@ -117,9 +120,14 @@ export async function detailRow(
 ): Promise<DailyAnswerDetailRow> {
   let textBody: string | null = null;
   let selectedUserId: string | null = null;
-  let selectedOption: "a" | "b" | null = null;
+  let selectedOption: string | null = null;
   let mediaAssetIds: string[] = [];
-  if (canView) {
+  if (canView && answer.answer_revision) {
+    textBody = answer.sealed_text ?? null;
+    selectedUserId = answer.sealed_partner_choice ?? null;
+    selectedOption = answer.sealed_option_choice ?? null;
+    mediaAssetIds = await visibleMediaAssetIds(ctx, answer.id);
+  } else if (canView) {
     const [text, choice, option, mediaIds] = await Promise.all([
       ctx.db
         .query("daily_answer_text")
@@ -148,6 +156,10 @@ export async function detailRow(
     answered_at: answer.created_at,
     is_own_answer: answer.user_id === userId,
     can_view_answer: canView,
+    ...(canView && answer.answer_revision ? {
+      answer_revision: answer.answer_revision,
+      ...(isTopicInstance(instance) ? { answer_topic_id: instance.question_id } : {}),
+    } : {}),
     text_body: textBody,
     media_accessibility_text: canView && mediaAssetIds.length > 0 ? answer.media_accessibility_text ?? null : null,
     selected_user_id: selectedUserId,
@@ -247,7 +259,7 @@ export async function getDailyAnswerHistoryDetails(
       if (!isVisibleAnswer(ownAnswer)) return [];
       const instance = await getByUuid(ctx, "daily_question_instances", ownAnswer.instance_id);
       // Topic answers live only in their topic, so the daily history leaves them out.
-      if (!instance || isTopicInstance(instance)) return [];
+      if (!instance || instance.status !== "active" || isTopicInstance(instance)) return [];
       const [day, answers] = await Promise.all([
         getByUuid(ctx, "couple_days", instance.couple_day_id),
         visibleAnswersOf(ctx, instance.id),
@@ -428,6 +440,7 @@ export function assertAnswerPayloadShape(payload: unknown): Record<string, unkno
 }
 
 export type ParsedAnswer = {
+  protection?: ProtectedAnswer;
   answerId: string;
   textBody: string;
   selectedPartnerUserId: string | null;
@@ -445,30 +458,31 @@ export async function parseAnswerPayload(
   userId: string,
   instance: Doc<"daily_question_instances">,
   body: Record<string, unknown>,
+  protection: ProtectedAnswer | undefined,
 ): Promise<ParsedAnswer> {
   const allowedKinds = await answerKindsOf(ctx, instance.question_version_id);
   const providedKinds: string[] = [];
 
-  const textBody = btrim(payloadText(body.text));
-  if (textBody !== "") {
+  const textBody = protection ? "" : btrim(payloadText(body.text));
+  if (textBody !== "" || protection?.sealed_text) {
     if (charLength(textBody) > 2000) {
       fail("23514", "answer text is too long");
     }
     providedKinds.push("text");
   }
 
-  const partnerChoiceText = payloadText(body.partner_choice_user_id);
+  const partnerChoiceText = protection ? "" : payloadText(body.partner_choice_user_id);
   const selectedPartnerUserId = partnerChoiceText === "" ? null : uuidArg(partnerChoiceText);
-  if (selectedPartnerUserId !== null) {
+  if (selectedPartnerUserId !== null || protection?.sealed_partner_choice) {
     providedKinds.push("partner_choice");
   }
 
-  const optionText = payloadText(body.option_choice);
+  const optionText = protection ? "" : payloadText(body.option_choice);
   if (optionText !== "" && optionText !== "a" && optionText !== "b") {
     fail("23514", "option choice must be a or b");
   }
   const selectedOption = optionText === "" ? null : (optionText as "a" | "b");
-  if (selectedOption !== null) {
+  if (selectedOption !== null || protection?.sealed_option_choice) {
     providedKinds.push("either_or");
   }
 
@@ -505,7 +519,7 @@ export async function parseAnswerPayload(
     }
   }
   // A "pick one of two" answer always picks. The why line on its own is not an answer.
-  if (allowedKinds.includes("either_or") && selectedOption === null) {
+  if (allowedKinds.includes("either_or") && !providedKinds.includes("either_or")) {
     fail("23514", "option choice is required");
   }
 
@@ -513,8 +527,8 @@ export async function parseAnswerPayload(
   if (accessibility !== undefined && typeof accessibility !== "string") {
     fail("23514", "media accessibility text must be text");
   }
-  const mediaAccessibilityText = typeof accessibility === "string" ? accessibility.trim() : undefined;
-  if (mediaAccessibilityText && (charLength(mediaAccessibilityText) > MEDIA_DESCRIPTION_MAX_LENGTH || mediaAssetIds.length !== 1)) {
+  const mediaAccessibilityText = typeof accessibility === "string" ? (protection ? accessibility : accessibility.trim()) : undefined;
+  if (!protection && mediaAccessibilityText && (charLength(mediaAccessibilityText) > MEDIA_DESCRIPTION_MAX_LENGTH || mediaAssetIds.length !== 1)) {
     fail("23514", `media accessibility text requires one attachment and at most ${MEDIA_DESCRIPTION_MAX_LENGTH} characters`);
   }
   const answerIdText = payloadText(body.answer_id);
@@ -529,7 +543,7 @@ export async function parseAnswerPayload(
   if (existingOwn) {
     uniqueViolation("daily_question_answers_instance_user_unique");
   }
-  return { answerId, textBody, selectedPartnerUserId, selectedOption, mediaAssetIds, mediaAccessibilityText };
+  return { answerId, textBody, selectedPartnerUserId, selectedOption, mediaAssetIds, mediaAccessibilityText, protection };
 }
 
 /** Port of `internal.submit_daily_answer`. Returns the answer id. */
@@ -541,6 +555,7 @@ export async function submitDailyAnswer(
   operation: ClientOperationArgs,
 ): Promise<string> {
   const body = assertAnswerPayloadShape(payload);
+  const protection = await verifyAnswerProtection(ctx, userId, body, operation.clientOperationId, { instanceId });
 
   const result = await runClientOperation(
     ctx,
@@ -572,7 +587,7 @@ export async function submitDailyAnswer(
         fail("42501", "answer user must be an active couple member");
       }
 
-      const parsed = await parseAnswerPayload(ctx, userId, instance, body);
+      const parsed = await parseAnswerPayload(ctx, userId, instance, body, protection);
       // assert_daily_question_answer_member: the author is an active member (checked above).
       // An answer counts for the streak on the day it was written when it reaches the server within a
       // day of that, which covers a phone that was offline overnight or on a flight. Later than that
@@ -596,15 +611,9 @@ export async function submitDailyAnswer(
  */
 export async function insertDailyAnswer(
   ctx: WriterCtx,
-  input: {
+  input: ParsedAnswer & {
     userId: string;
     instance: Doc<"daily_question_instances">;
-    answerId: string;
-    textBody: string;
-    selectedPartnerUserId: string | null;
-    selectedOption: "a" | "b" | null;
-    mediaAssetIds: string[];
-    mediaAccessibilityText?: string;
     notifyPartner: boolean;
     /** When the person answered, for the streak day. Topic answers count their own activity. */
     answeredAt: string;
@@ -613,6 +622,7 @@ export async function insertDailyAnswer(
   const { userId, instance } = input;
   const now = nowIso();
   const answerDocId = await ctx.db.insert("daily_question_answers", {
+    ...input.protection,
     id: input.answerId,
     media_accessibility_text: input.mediaAccessibilityText || undefined,
     instance_id: instance.id,
@@ -659,13 +669,22 @@ export async function updateDailyAnswerText(
   instanceId: string,
   text: string | null | undefined,
   operation: ClientOperationArgs,
+  edit?: { answerId: string; previous: string; proof: string },
 ): Promise<string> {
-  const body = btrim(text ?? "");
-  if (body === "") {
-    fail("23514", "answer text is required");
-  }
-  if (charLength(body) > 2000) {
-    fail("23514", "answer text is too long");
+  const body = edit ? text ?? "" : btrim(text ?? "");
+  if (edit) {
+    const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+    const expected = { userId, coupleId, audience: "g" as const, object: `${edit.answerId}:${instanceId}` };
+    const revision = operation.clientOperationId;
+    const [message, proof] = await Promise.all([
+      requireSealed(ctx, body, { ...expected, kind: "daily_text", revision, maxBytes: 8_000 }),
+      requireSealed(ctx, edit.proof, { ...expected, kind: "first_day_edit", revision: `${revision}:${edit.previous}`, maxBytes: 1 }),
+    ]);
+    if (!message.size || proof.size !== 1 || proof.device !== message.device) return refuseEncryption();
+  } else {
+    if (body.trimStart().startsWith("p1.") || await encryptionRequired(ctx, userId)) return refuseEncryption();
+    if (body === "") fail("23514", "answer text is required");
+    if (charLength(body) > 2000) fail("23514", "answer text is too long");
   }
   const result = await runClientOperation(
     ctx,
@@ -677,7 +696,7 @@ export async function updateDailyAnswerText(
       local_created_at: operation.localCreatedAt,
       operation_kind: "update_daily_answer_text",
       idempotency_scope: "daily_challenges",
-      request: { kind: "update_daily_answer_text", instance_id: instanceId, text: body },
+      request: { kind: "update_daily_answer_text", instance_id: instanceId, text: body, ...(edit ? { edit } : {}) },
     },
     async () => {
       const { instance, day } = await instanceContext(ctx, instanceId, "shuffled daily questions cannot be edited");
@@ -703,8 +722,19 @@ export async function updateDailyAnswerText(
       if (partnerAnswered) {
         fail("23514", "answers cannot be edited after your partner has answered");
       }
-      if (!(await answerKindsOf(ctx, instance.question_version_id)).includes("text")) {
+      const kinds = await answerKindsOf(ctx, instance.question_version_id);
+      if (!kinds.includes("text")) {
         fail("23514", "answer kind is not allowed for this question");
+      }
+      if (edit) {
+        if (kinds.length !== 1 || !isVisibleAnswer(own) || own.id !== edit.answerId || !own.sealed_text) {
+          return refuseEncryption();
+        }
+        if (own.answer_revision !== edit.previous) return fail("23505", "answer revision has changed");
+        await ctx.db.patch(own._id, withUpdatedAt({
+          sealed_text: body, answer_revision: operation.clientOperationId, created_at: nowIso(),
+        }));
+        return { answer_id: own.id };
       }
       await upsertAnswerText(ctx, own, instance, body);
       // Restate the answer's effective time so "answered at" follows the edit.

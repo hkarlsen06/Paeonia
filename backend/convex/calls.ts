@@ -1,3 +1,4 @@
+import { readerMutation } from "./lib/protectedReader";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
@@ -17,6 +18,9 @@ import {
   RING_MS,
   RING_REACH_GRACE_MS,
 } from "./lib/calls";
+import { authorizeThreadSend } from "./lib/chatEncryption";
+import { toClientOperation } from "./lib/clientOperationArgs";
+import { runClientOperation } from "./lib/clientOperations";
 import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid } from "./lib/db";
@@ -291,10 +295,16 @@ export const decline_call = mutation({
   args: {
     p_call_id: v.string(),
     p_reply: v.optional(v.string()),
+    p_message_auth: v.optional(v.string()),
     p_client_operation_id: v.optional(v.string()),
+    p_client_id: v.optional(v.string()),
+    p_client_sequence: v.optional(v.number()),
+    p_local_created_at: v.optional(v.string()),
     p_could_not_answer: v.optional(v.boolean()),
   },
-  handler: async (ctx, args): Promise<{ reply_message_id: string | null; thread_id: string } | null> => {
+  handler: async (ctx, args): Promise<{
+    reply_message_id: string | null; thread_id: string; unavailable?: boolean;
+  } | null> => {
     const userId = await requireUserId(ctx);
     const callId = uuidArg(args.p_call_id);
     const call = await memberCallOrNull(ctx, userId, callId);
@@ -307,33 +317,75 @@ export const decline_call = mutation({
 
     // Everything that can refuse the reply runs before the call ends, so a refusal undoes nothing.
     if (args.p_client_operation_id === undefined) return fail("23514", "a reply needs a client operation id");
-    if (charLength(reply) > MAX_REPLY_LENGTH) return fail("23514", "thread message body is too long");
     const messageId = uuidArg(args.p_client_operation_id);
     const coupleId = await coupleOfCallTo(ctx, userId, callId, call);
-    const sent = await getByUuid(ctx, "thread_messages", messageId);
-    if (sent) {
-      if (sent.sender_user_id !== userId || sent.couple_id !== coupleId) return fail("23505", "client operation replay mismatch");
-      return { reply_message_id: sent.id, thread_id: sent.thread_id };
-    }
-    await consumeRateLimit(ctx, "threadMessage", userId);
-
-    if (call?.state === "ringing") await endCall(ctx, call, "declined");
-    const threadId = await coupleChatThreadId(ctx, coupleId, userId);
-    if (!(await canWriteInThread(ctx, userId, await getByUuid(ctx, "conversation_threads", threadId)))) {
-      return { reply_message_id: null, thread_id: threadId };
-    }
-    // One mutation reads one time, so the reply is dated a millisecond after the call's row, which
-    // puts it under that row in the chat. It replies to that row, so the chat quotes the call.
-    const callRow = await getByUuid(ctx, "thread_messages", callId);
-    const now = nowIso();
-    const createdAt = callRow && callRow.created_at >= now ? addMs(callRow.created_at, 1) : now;
-    const quotesCall =
-      callRow?.thread_id === threadId && callRow.deleted_at === undefined && callRow.moderation_status === "visible";
-    await insertThreadMessage(ctx, userId, threadId, reply, null, quotesCall ? { messageId: callId } : {}, {
-      id: messageId,
-      createdAt,
+    const content = await authorizeThreadSend(ctx, userId, coupleId, `call:${callId}`, {
+      p_client_operation_id: messageId, p_message_auth: args.p_message_auth, p_body: args.p_reply,
     });
-    return { reply_message_id: messageId, thread_id: threadId };
+    if (!content.sealed_body && charLength(reply) > MAX_REPLY_LENGTH) return fail("23514", "thread message body is too long");
+    const decline = async () => {
+      const sent = await getByUuid(ctx, "thread_messages", messageId);
+      if (sent) {
+        if (sent.sender_user_id !== userId || sent.couple_id !== coupleId || sent.sealed_body !== content.sealed_body ||
+            (content.sealed_body && sent.message_auth?.route !== `call:${callId}`) ||
+            (sent.reply_to_message_id !== undefined && sent.reply_to_message_id !== callId)) {
+          return fail("23505", "client operation replay mismatch");
+        }
+        return { reply_message_id: sent.id, thread_id: sent.thread_id };
+      }
+      await consumeRateLimit(ctx, "threadMessage", userId);
+
+      if (call?.state === "ringing") await endCall(ctx, call, "declined");
+      const threadId = await coupleChatThreadId(ctx, coupleId, userId);
+      if (!(await canWriteInThread(ctx, userId, await getByUuid(ctx, "conversation_threads", threadId)))) {
+        return { reply_message_id: null, thread_id: threadId };
+      }
+      // A call and its reply share one transaction. Keep the reply just below the call's row.
+      const callRow = await getByUuid(ctx, "thread_messages", callId);
+      const now = nowIso();
+      const createdAt = callRow && callRow.created_at >= now ? addMs(callRow.created_at, 1) : now;
+      const quotesCall =
+        callRow?.thread_id === threadId && callRow.deleted_at === undefined && callRow.moderation_status === "visible";
+      await insertThreadMessage(ctx, userId, threadId, content, null, quotesCall ? { messageId: callId } : {}, {
+        id: messageId,
+        createdAt,
+      });
+      return { reply_message_id: messageId, thread_id: threadId };
+    };
+
+    if (!content.sealed_body) return decline();
+    const { p_client_id, p_client_sequence, p_local_created_at } = args;
+    if (p_client_id === undefined || p_client_sequence === undefined || !Number.isSafeInteger(p_client_sequence) ||
+        p_local_created_at === undefined) {
+      return fail("23514", "an encrypted reply needs a client operation");
+    }
+    const kind = "decline_call_with_reply";
+    const operation = toClientOperation({
+      p_client_operation_id: messageId, p_client_id, p_client_sequence, p_local_created_at,
+    }, {
+      kind, scope: "conversation_threads",
+      request: [kind, coupleId, callId, content.sealed_body, p_client_id, p_client_sequence, p_local_created_at],
+    });
+    const result = await runClientOperation(ctx, userId, operation, async () => ({
+      ...await decline(), call_id: callId,
+    }));
+    if (result.call_id !== callId || (result.reply_message_id !== null && result.reply_message_id !== messageId)) {
+      return fail("23505", "client operation replay mismatch");
+    }
+    const { reply_message_id, thread_id } = result;
+    if (reply_message_id === null) return { reply_message_id, thread_id };
+
+    // The first response can arrive after an edit or a deletion. Telling this phone to
+    // confirm its queued text in that case would put the older version back in the chat.
+    const current = await getByUuid(ctx, "thread_messages", messageId);
+    const thread = await getByUuid(ctx, "conversation_threads", thread_id);
+    if (!current || current.deleted_at || current.edited_at || current.moderation_status !== "visible" ||
+        current.sender_user_id !== userId || current.thread_id !== thread_id || current.couple_id !== coupleId ||
+        current.sealed_body !== content.sealed_body || current.message_auth?.route !== `call:${callId}` ||
+        !await canWriteInThread(ctx, userId, thread)) {
+      return { reply_message_id: null, thread_id, unavailable: true };
+    }
+    return { reply_message_id, thread_id };
   },
 });
 
@@ -443,13 +495,13 @@ export const get_call_context = query({
  * A relay ticket for the call's setup messages, on the couple's `call` channel. Only for a member of
  * the live call. Null while the relay is not configured, like the game ticket.
  */
-export const create_call_live_ticket = mutation({
+export const create_call_live_ticket = readerMutation("calls:create_call_live_ticket", {
   args: { p_call_id: v.string() },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const call = await requireLiveCallMember(ctx, userId, uuidArg(args.p_call_id));
     await consumeRateLimit(ctx, "liveTicket", userId);
-    return await signLiveTicket({ coupleId: call.couple_id, userId, channel: "call" });
+    return await signLiveTicket(ctx, { coupleId: call.couple_id, userId, channel: "call" });
   },
 });
 

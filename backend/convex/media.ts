@@ -1,7 +1,8 @@
+import { readerMutation } from "./lib/protectedReader";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { httpAction, internalMutation, internalQuery } from "./_generated/server";
+import { httpAction, internalMutation, internalQuery, query } from "./_generated/server";
 import { mutation } from "./lib/functions";
 import type { MutationCtx } from "./_generated/server";
 import { canAccessCoupleContent } from "./lib/access";
@@ -9,9 +10,22 @@ import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
 import { runClientOperation } from "./lib/clientOperations";
-import { hmacSha256Hex, timingSafeEqual } from "./lib/crypto";
-import { signMediaUrl } from "./lib/mediaLinks";
-import { getByUuid, withUpdatedAt } from "./lib/db";
+import { hmacSha256Hex, sha256Hex, timingSafeEqual } from "./lib/crypto";
+import { mediaLinkMessage, signMediaUrl } from "./lib/mediaLinks";
+import { prePairMedia, requireTransferScope, sharePrePairMedia, transferScope } from "./lib/mediaTransfers";
+import { encryptionAccount, encryptionRequired, refuseEncryption } from "./lib/encryption";
+import {
+  authorizedMediaReference,
+  encryptedMediaExtension,
+  encryptedMediaType,
+  mediaDescription,
+  mediaReader,
+  requireMediaDescriptor,
+  requireMediaReservation,
+  requireMediaTransfer,
+  type MediaRole,
+} from "./lib/mediaEncryption";
+import { getByUuid, type ReaderCtx, withUpdatedAt } from "./lib/db";
 import { checkViolation, fail, uniqueViolation } from "./lib/errors";
 import { isJsonObject } from "./lib/json";
 import { newUuid, optionalTimestampArg, optionalUuidArg, uuidArg } from "./lib/ids";
@@ -37,8 +51,9 @@ import { assertFirstDayDraftAllowed, firstDayDrawingPath } from "./lib/firstDay"
 import { btrim } from "./lib/text";
 import { addMs, nowIso } from "./lib/time";
 import { updateMediaAlternative, updateMediaAlternativeArgs } from "./lib/mediaAlternatives";
-import { isUsableMediaAsset, MEDIA_DESCRIPTION_MAX_LENGTH } from "./lib/mediaAssetState";
+import { isUsableMediaAsset } from "./lib/mediaAssetState";
 import { addStoredMediaBytes, releaseStoredMediaBytes } from "./lib/mediaStorage";
+import { mediaReservationStage, mediaStageOperation, retireMediaReservation } from "./lib/mediaRotation";
 
 type MediaAsset = Doc<"media_assets">;
 
@@ -71,14 +86,48 @@ export const create_pending_media_upload = mutation({
     p_path_context: v.optional(v.union(v.null(), v.any())),
     /** The asset id to give the upload. A memory saved offline names its photos before they upload. */
     p_media_asset_id: v.optional(v.string()),
+    p_encrypted_reservation: v.optional(v.string()),
+    p_encrypted_rotation: v.optional(v.string()),
+    p_support_disclosure: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const requestedAssetId = optionalUuidArg(args.p_media_asset_id);
-    const accessibilityText = args.p_accessibility_text?.trim();
-    if (accessibilityText && Array.from(accessibilityText).length > MEDIA_DESCRIPTION_MAX_LENGTH) {
-      fail("23514", "media accessibility text is too long");
+    const parentId = uuidArg(args.p_reserved_parent_id);
+    const coupleArg = optionalUuidArg(args.p_couple_id);
+    const reservedBy = uuidArg(args.p_client_operation_id);
+    const intent = args.p_encrypted_reservation;
+    const encrypted = intent !== undefined;
+    const support = args.p_upload_purpose === "problem_report_screenshot";
+    const disclosure = args.p_support_disclosure === true;
+    if (!encrypted && args.p_encrypted_rotation !== undefined) return refuseEncryption();
+    if (support && (encrypted || args.p_accessibility_text !== undefined)) return refuseEncryption();
+    if (disclosure && !support) return refuseEncryption();
+    if (!encrypted && !disclosure && await encryptionRequired(ctx, userId)) return refuseEncryption();
+    const pathContext = args.p_path_context ?? {};
+    if (!isJsonObject(pathContext)) fail("23514", "path context must be an object");
+    const extension = normalizeMediaFileExtension(args.p_file_extension);
+    let signature: Awaited<ReturnType<typeof requireMediaReservation>> | undefined;
+    if (encrypted) {
+      if (!requestedAssetId || args.p_file_extension !== encryptedMediaExtension) return refuseEncryption();
+      const allowed = args.p_upload_purpose === "widget_drawing_payload"
+        ? [coupleArg ? "canvas_id" : "first_day_draft"]
+        : args.p_reserved_parent_kind === "game_move" || args.p_reserved_parent_kind === "exquisite_corpse_part"
+          ? ["game_id"] : [];
+      if (Object.keys(pathContext).some((key) => !allowed.includes(key))) return refuseEncryption();
+      signature = await requireMediaReservation(ctx, {
+        id: requestedAssetId, owner_user_id: userId, reserved_parent_id: parentId, couple_id: coupleArg,
+        reserved_by_client_operation_id: reservedBy, upload_purpose: args.p_upload_purpose, media_type: args.p_media_type,
+      }, intent, args.p_encrypted_rotation);
+    } else if (!mediaExtensionMatchesType(args.p_media_type, extension, args.p_upload_purpose)) {
+      fail("23514", "file extension does not match media type");
     }
+    const accessibilityText = args.p_accessibility_text === undefined ? undefined : await mediaDescription(
+      ctx, args.p_accessibility_text, {
+        userId, coupleId: coupleArg ?? null, revision: reservedBy, encrypted,
+        object: ["thread_message_media", "memory_media"].includes(args.p_reserved_parent_kind) ? requestedAssetId ?? parentId : parentId,
+      },
+    );
     if (args.p_upload_purpose === "exquisite_corpse_strip" && accessibilityText) {
       fail("23514", "a folded strip cannot carry a full drawing description");
     }
@@ -86,14 +135,6 @@ export const create_pending_media_upload = mutation({
     if (args.p_upload_purpose === "profile_photo" && accessibilityText) {
       fail("23514", "a profile photo cannot carry a description");
     }
-    const parentId = uuidArg(args.p_reserved_parent_id);
-    const pathContext = args.p_path_context ?? {};
-    if (!isJsonObject(pathContext)) fail("23514", "path context must be an object");
-    const extension = normalizeMediaFileExtension(args.p_file_extension);
-    if (!mediaExtensionMatchesType(args.p_media_type, extension, args.p_upload_purpose)) {
-      fail("23514", "file extension does not match media type");
-    }
-    const coupleArg = optionalUuidArg(args.p_couple_id);
     const requestedExpiry = optionalTimestampArg(args.p_upload_expires_at);
     const nowMs = Date.now();
     const expiresAt = requestedExpiry ?? new Date(nowMs + HOUR_MS).toISOString();
@@ -101,9 +142,8 @@ export const create_pending_media_upload = mutation({
       fail("23514", "upload expiration is out of range");
     }
 
-    const stored = await runClientOperation(
-      ctx,
-      userId,
+    const stage = await mediaReservationStage(
+      ctx, userId,
       toClientOperation(args, {
         kind: "create_pending_media_upload",
         scope: "media_assets",
@@ -119,9 +159,19 @@ export const create_pending_media_upload = mutation({
           pathContext,
           accessibilityText ?? "",
           requestedAssetId ?? "server_generated",
+          ...(encrypted ? [args.p_encrypted_reservation] : []),
+          ...(disclosure ? ["support_disclosure"] : []),
         ],
       }),
+      signature, {
+        id: requestedAssetId, parentId, coupleId: coupleArg, kind: args.p_reserved_parent_kind,
+        purpose: args.p_upload_purpose, mediaType: args.p_media_type,
+      },
+    );
+    const stored = await runClientOperation(
+      ctx, userId, stage.operation,
       async () => {
+        if (stage.replaced) await retireMediaReservation(ctx, stage.replaced);
         await limitPendingUploads(ctx, userId, args.p_upload_purpose);
         if (requestedAssetId !== undefined && (await getByUuid(ctx, "media_assets", requestedAssetId))) {
           uniqueViolation("media_assets_id_unique_idx");
@@ -266,6 +316,9 @@ export const create_pending_media_upload = mutation({
           return fail("23514", "upload purpose is not supported");
         }
 
+        if (stage.replaced && (stage.replaced.bucket !== bucket || stage.replaced.storage_path !== storagePath)) {
+          return refuseEncryption();
+        }
         const clash = await ctx.db
           .query("media_assets")
           .withIndex("by_bucket_storage_path", (q) => q.eq("bucket", bucket).eq("storage_path", storagePath))
@@ -279,7 +332,10 @@ export const create_pending_media_upload = mutation({
           couple_id: coupleId,
           reserved_parent_kind: kind as MediaAsset["reserved_parent_kind"],
           reserved_parent_id: parentId,
-          reserved_by_client_operation_id: uuidArg(args.p_client_operation_id),
+          reserved_by_client_operation_id: reservedBy,
+          reservation_device_id: signature?.device,
+          reservation_epoch_id: signature?.epoch,
+          reservation_previous_epoch_id: stage.replaced?.reservation_epoch_id,
           bucket,
           storage_path: storagePath,
           media_type: mediaType as MediaAsset["media_type"],
@@ -307,6 +363,10 @@ export const create_pending_media_upload = mutation({
       .unique();
     if (!asset || asset.owner_user_id !== userId) {
       return fail("42501", "media upload reservation is not available");
+    }
+    if (signature && (asset.reservation_device_id !== signature.device ||
+        asset.reservation_epoch_id !== signature.epoch || asset.reserved_by_client_operation_id !== reservedBy)) {
+      return refuseEncryption();
     }
     if (asset.couple_id !== undefined && !(await canAccessCoupleContent(ctx, userId, asset.couple_id))) {
       fail("42501", "active entitled couple access is required");
@@ -353,6 +413,10 @@ export const create_pending_media_upload = mutation({
     // no file goes up only to be refused. A reservation carries no size, so this asks for a byte.
     if (!(await rateLimiter.check(ctx, "mediaBytes", { key: userId })).ok) fail("53300", "too many requests: mediaBytes");
     reservation.upload_url = await ctx.storage.generateUploadUrl();
+    const oldBlob = stage.replaced?.storage_id;
+    if (oldBlob && !(await blobIsReferenced(ctx, oldBlob)) && await ctx.db.system.get(oldBlob)) {
+      await ctx.storage.delete(oldBlob);
+    }
     return [reservation];
   },
 });
@@ -408,6 +472,9 @@ export const finalize_media_upload = mutation({
     p_width: nullableInt,
     p_height: nullableInt,
     p_duration_ms: nullableInt,
+    p_encrypted_descriptor: v.optional(v.string()),
+    p_shared_encrypted_descriptor: v.optional(v.string()),
+    p_support_disclosure: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -423,10 +490,74 @@ export const finalize_media_upload = mutation({
     const height = args.p_height ?? undefined;
     const durationMs = args.p_duration_ms ?? undefined;
 
+    // Authentication and live access run before deduplication, including after a lost response.
+    const asset = await getByUuid(ctx, "media_assets", assetId);
+    if (!asset) return fail("22023", "media asset was not found");
+    if (asset.owner_user_id !== userId) fail("42501", "media asset is owned by another user");
+    if (asset.couple_id !== undefined && !(await canAccessCoupleContent(ctx, userId, asset.couple_id))) {
+      fail("42501", "active entitled couple access is required");
+    }
+    if (asset.couple_id === undefined && asset.upload_purpose === "widget_drawing_payload") {
+      // A first day drawing: the rules from the reservation must still hold.
+      await assertFirstDayDraftAllowed(ctx, userId, { entitled: true });
+    }
+    if (
+      asset.reserved_by_client_operation_id !== reservedBy ||
+      asset.bucket !== args.p_bucket ||
+      asset.storage_path !== args.p_storage_path ||
+      asset.reserved_parent_kind !== args.p_reserved_parent_kind ||
+      asset.reserved_parent_id !== parentId ||
+      asset.upload_purpose !== args.p_upload_purpose ||
+      asset.expected_media_type !== args.p_media_type ||
+      asset.expected_bucket !== args.p_bucket
+    ) {
+      fail("23514", "finalize request does not match the reserved upload");
+    }
+    if (asset.upload_status === "finalized" && !isUsableMediaAsset(asset)) {
+      fail("42501", "media asset is not available");
+    }
+    const descriptor = args.p_encrypted_descriptor;
+    const encrypted = descriptor !== undefined;
+    const disclosure = args.p_support_disclosure === true;
+    const support = asset.upload_purpose === "problem_report_screenshot";
+    if (encrypted !== asset.storage_path.endsWith(".bin") || (disclosure && !support) ||
+        (encrypted && support) || (!encrypted && args.p_shared_encrypted_descriptor !== undefined)) {
+      return refuseEncryption();
+    }
+    if (encrypted) {
+      if (args.p_mime_type !== encryptedMediaType || width !== undefined || height !== undefined ||
+          durationMs !== undefined) return refuseEncryption();
+      await requireMediaDescriptor(ctx, asset, descriptor, args.p_byte_size, sha256);
+      if (args.p_shared_encrypted_descriptor !== undefined) {
+        if (asset.upload_purpose !== "profile_photo") return refuseEncryption();
+        await requireMediaTransfer(ctx, asset, args.p_shared_encrypted_descriptor, args.p_byte_size, sha256);
+      }
+    } else {
+      if (!disclosure && await encryptionRequired(ctx, userId)) return refuseEncryption();
+      if (!(args.p_byte_size > 0) || args.p_byte_size > mediaByteLimit(args.p_media_type, args.p_upload_purpose)) {
+        fail("23514", "byte size is out of range");
+      }
+      if (!mediaMimeMatchesType(args.p_media_type, mimeType, args.p_upload_purpose)) {
+        fail("23514", "mime type does not match media type");
+      }
+      if (args.p_media_type === "image" && (width === undefined || height === undefined)) {
+        fail("23514", "image uploads require dimensions");
+      }
+      if (args.p_media_type === "voice" && durationMs === undefined) {
+        fail("23514", "voice uploads require duration");
+      }
+      if (args.p_media_type === "video") {
+        if (width === undefined || height === undefined || durationMs === undefined) {
+          fail("23514", "video uploads require dimensions and duration");
+        }
+        if (durationMs > MAX_VIDEO_DURATION_MS) fail("23514", "video is too long");
+      }
+    }
+
     const stored = await runClientOperation(
       ctx,
       userId,
-      toClientOperation(args, {
+      await mediaStageOperation(toClientOperation(args, {
         kind: "finalize_media_upload",
         scope: "media_assets",
         request: [
@@ -445,50 +576,11 @@ export const finalize_media_upload = mutation({
           width ?? "",
           height ?? "",
           durationMs ?? "",
+          ...(encrypted ? [args.p_encrypted_descriptor, args.p_shared_encrypted_descriptor ?? ""] : []),
+          ...(disclosure ? ["support_disclosure"] : []),
         ],
-      }),
+      }), asset.reservation_epoch_id, asset.reservation_previous_epoch_id),
       async () => {
-        const asset = await getByUuid(ctx, "media_assets", assetId);
-        if (!asset) return fail("22023", "media asset was not found");
-        if (asset.owner_user_id !== userId) fail("42501", "media asset is owned by another user");
-        if (asset.couple_id !== undefined && !(await canAccessCoupleContent(ctx, userId, asset.couple_id))) {
-          fail("42501", "active entitled couple access is required");
-        }
-        if (asset.couple_id === undefined && asset.upload_purpose === "widget_drawing_payload") {
-          // A first day drawing: the rules from the reservation must still hold.
-          await assertFirstDayDraftAllowed(ctx, userId, { entitled: true });
-        }
-        if (
-          asset.reserved_by_client_operation_id !== reservedBy ||
-          asset.bucket !== args.p_bucket ||
-          asset.storage_path !== args.p_storage_path ||
-          asset.reserved_parent_kind !== args.p_reserved_parent_kind ||
-          asset.reserved_parent_id !== parentId ||
-          asset.upload_purpose !== args.p_upload_purpose ||
-          asset.expected_media_type !== args.p_media_type ||
-          asset.expected_bucket !== args.p_bucket
-        ) {
-          fail("23514", "finalize request does not match the reserved upload");
-        }
-        if (!(args.p_byte_size > 0) || args.p_byte_size > mediaByteLimit(args.p_media_type, args.p_upload_purpose)) {
-          fail("23514", "byte size is out of range");
-        }
-        if (!mediaMimeMatchesType(args.p_media_type, mimeType, args.p_upload_purpose)) {
-          fail("23514", "mime type does not match media type");
-        }
-        if (args.p_media_type === "image" && (width === undefined || height === undefined)) {
-          fail("23514", "image uploads require dimensions");
-        }
-        if (args.p_media_type === "voice" && durationMs === undefined) {
-          fail("23514", "voice uploads require duration");
-        }
-        if (args.p_media_type === "video") {
-          if (width === undefined || height === undefined || durationMs === undefined) {
-            fail("23514", "video uploads require dimensions and duration");
-          }
-          if (durationMs > MAX_VIDEO_DURATION_MS) fail("23514", "video is too long");
-        }
-
         // The reserved object must exist. A finalized asset checks its own blob, so a retry
         // that uploaded the bytes again does not fail.
         const storageId =
@@ -505,7 +597,10 @@ export const finalize_media_upload = mutation({
             asset.sha256 === sha256 &&
             asset.width === width &&
             asset.height === height &&
-            asset.duration_ms === durationMs
+            asset.duration_ms === durationMs &&
+            asset.encrypted_descriptor === args.p_encrypted_descriptor &&
+            (args.p_shared_encrypted_descriptor === undefined ||
+              asset.shared_encrypted_descriptor === args.p_shared_encrypted_descriptor)
           ) {
             return {
               media_asset_id: asset.id,
@@ -548,6 +643,8 @@ export const finalize_media_upload = mutation({
             width,
             height,
             duration_ms: durationMs,
+            encrypted_descriptor: args.p_encrypted_descriptor,
+            shared_encrypted_descriptor: args.p_shared_encrypted_descriptor,
             upload_finalized_at: finalizedAt,
             orphan_check_at: orphanCheckAfterUpload(asset.upload_purpose, finalizedAt),
             storage_id: storageId,
@@ -571,7 +668,15 @@ function mediaLinkCost(byteSize: number | undefined): number {
   return Math.min(MAX_MEDIA_LINK_COST, Math.max(1, Math.ceil((byteSize ?? 0) / 1024 ** 2)));
 }
 
-export const get_media_signed_url = mutation({
+// Keep the identity out of the URL. An already issued URL stops working if
+// this reader replaces their keys, even before the short link lifetime ends.
+async function mediaGrant(ctx: ReaderCtx, user: string, descriptor: string) {
+  const reader = await encryptionAccount(ctx, user);
+  if (!reader) return null;
+  return sha256Hex(["media1", user, reader.archive_id, descriptor].join("."));
+}
+
+export const get_media_signed_url = readerMutation("media:get_media_signed_url", {
   args: {
     p_media_asset_id: v.string(),
     p_expires_in_seconds: nullableInt,
@@ -586,6 +691,11 @@ export const get_media_signed_url = mutation({
     if (!asset || !(await canReadMediaAsset(ctx, userId, asset))) {
       return fail("42501", "media asset is not available");
     }
+    const media = await authorizedMediaReference(ctx, userId, asset);
+    const reader = media && {
+      role: (userId === asset.owner_user_id ? "owner" : "partner") as MediaRole,
+      grant: await mediaGrant(ctx, userId, media.encrypted_descriptor) ?? refuseEncryption(),
+    };
     await consumeRateLimit(ctx, "mediaLink", userId, mediaLinkCost(asset.byte_size));
     const expiresAtSeconds = Math.floor(Date.now() / 1000) + expiresIn;
     return [
@@ -595,15 +705,34 @@ export const get_media_signed_url = mutation({
         storage_path: asset.storage_path,
         expires_in_seconds: expiresIn,
         signed_url_expires_at: new Date(expiresAtSeconds * 1000).toISOString(),
-        signed_url: await signMediaUrl(asset.id, expiresAtSeconds),
+        signed_url: await signMediaUrl(asset.id, expiresAtSeconds, reader),
+        ...(media ? { media } : {}),
       },
     ];
   },
 });
 
+/** A link issued by an older build can still be within its lifetime when
+ * either person enrolls. Only an explicitly attached support screenshot
+ * remains readable outside the signed migration flow. */
+async function mayServePlaintext(ctx: ReaderCtx, asset: Doc<"media_assets">): Promise<boolean> {
+  if (asset.upload_purpose !== "problem_report_screenshot") {
+    return !(await encryptionRequired(ctx, asset.owner_user_id));
+  }
+  if (asset.reserved_parent_kind !== "problem_report" || asset.couple_id !== undefined) return false;
+  const screenshot = await ctx.db.query("problem_report_screenshots")
+    .withIndex("by_media_asset_id", q => q.eq("media_asset_id", asset.id)).unique();
+  if (!screenshot || screenshot.report_id !== asset.reserved_parent_id) return false;
+  const report = await getByUuid(ctx, "problem_reports", screenshot.report_id);
+  return report?.user_id === asset.owner_user_id;
+}
+
 /** What `GET /media` needs to serve an asset, or null when it cannot be served. */
 export const get_media_serve_target = internalQuery({
-  args: { media_asset_id: v.string() },
+  args: {
+    media_asset_id: v.string(), reader: v.optional(v.union(v.literal("owner"), v.literal("partner"))),
+    grant: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     const asset = await getByUuid(ctx, "media_assets", args.media_asset_id);
     if (
@@ -616,6 +745,16 @@ export const get_media_serve_target = internalQuery({
     // A relationship that ends hides its content at once. That covers leaving, a block, a ban and a
     // deleted account, so a link signed before any of them stops working here.
     if (asset.couple_id !== undefined && (await getByUuid(ctx, "couples", asset.couple_id))?.status !== "active") {
+      return null;
+    }
+    if (asset.encrypted_descriptor) {
+      // A profile asset can outlive a relationship. Its old link cannot follow a new recipient.
+      const descriptor = args.reader === "partner"
+        ? asset.shared_encrypted_descriptor ?? asset.encrypted_descriptor : asset.encrypted_descriptor;
+      const userId = args.reader && await mediaReader(ctx, asset, args.reader);
+      if (!userId || args.grant !== await mediaGrant(ctx, userId, descriptor) ||
+          !(await canReadMediaAsset(ctx, userId, asset))) return null;
+    } else if (args.reader !== undefined || !(await mayServePlaintext(ctx, asset))) {
       return null;
     }
     // A link signed before a view-once message was opened stops working at the open.
@@ -636,26 +775,34 @@ export const serve_media = httpAction(async (ctx, request) => {
   const asset = params.get("asset") ?? "";
   const exp = params.get("exp") ?? "";
   const sig = params.get("sig") ?? "";
+  const role = params.get("reader");
+  if (role !== null && role !== "owner" && role !== "partner") return new Response("invalid media link", { status: 400 });
+  const reader: MediaRole | undefined = role ?? undefined;
+  const grant = params.get("grant") ?? undefined;
+  if (reader ? !grant || !/^[0-9a-f]{64}$/.test(grant) : grant !== undefined) {
+    return new Response("invalid media link", { status: 400 });
+  }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(asset) || !/^\d{1,12}$/.test(exp)) {
     return new Response("invalid media link", { status: 400 });
   }
   const secret = process.env.PAEONIA_MEDIA_URL_SECRET;
   if (!secret) return new Response("media links are not configured", { status: 500 });
-  const expected = await hmacSha256Hex(secret, `${asset}.${exp}`);
+  const expected = await hmacSha256Hex(secret, mediaLinkMessage(asset, exp, reader, grant));
   if (!timingSafeEqual(expected, sig.toLowerCase())) {
     return new Response("invalid media link", { status: 403 });
   }
   const expiresAtMs = Number(exp) * 1000;
   if (expiresAtMs < Date.now()) return new Response("media link expired", { status: 403 });
 
-  const target = await ctx.runQuery(internal.media.get_media_serve_target, { media_asset_id: asset });
+  const target = await ctx.runQuery(internal.media.get_media_serve_target, { media_asset_id: asset, reader, grant });
   const blob = target ? await ctx.storage.get(target.storage_id) : null;
   if (!target || !blob) return new Response("not found", { status: 404 });
-  const maxAge = Math.max(0, Math.floor((expiresAtMs - Date.now()) / 1000));
+  // An HTTP cache must not bypass the next access check, even on a device
+  // that used an older build when this link was first opened.
   const baseHeaders: Record<string, string> = {
     "Content-Type": target.mime_type,
     "Accept-Ranges": "bytes",
-    "Cache-Control": `private, max-age=${maxAge}`,
+    "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
   };
   const rangeHeader = request.headers.get("range");
@@ -679,8 +826,6 @@ export const serve_media = httpAction(async (ctx, request) => {
       });
     }
   }
-  // `private`: a shared cache would keep serving the file after the relationship ends, which
-  // `get_media_serve_target` refuses.
   return new Response(blob.stream(), {
     status: 200,
     headers: {
@@ -1012,5 +1157,25 @@ export const sweep_orphan_blobs = internalMutation({
       await recordChainPage(ctx, "orphan_blob_sweep", await ctx.scheduler.runAfter(BLOB_PAGE_GAP_MS, internal.media.sweep_orphan_blobs, { ...args, cursor: continueCursor }));
     }
     return removed;
+  },
+});
+
+/** The trusted owner device grants a verified partner access to these personal files. */
+export const list_pre_pair_media = query({
+  args: { ...transferScope, p_cursor: v.optional(v.string()) },
+  handler: async (ctx, args) => {
+    const scope = await requireTransferScope(ctx, await requireUserId(ctx), args);
+    return await prePairMedia(ctx, scope, args.p_cursor ?? null);
+  },
+});
+
+export const share_pre_pair_media = mutation({
+  args: {
+    ...transferScope, p_media_asset_id: v.string(), p_shared_descriptor: v.string(),
+    p_bounds: v.optional(v.object({ sealed: v.string(), accessibilityText: v.optional(v.string()) })),
+  },
+  handler: async (ctx, args) => {
+    const scope = await requireTransferScope(ctx, await requireUserId(ctx), args);
+    await sharePrePairMedia(ctx, scope, args);
   },
 });

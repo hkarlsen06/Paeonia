@@ -1,6 +1,5 @@
 import { v } from "convex/values";
-import { query } from "./_generated/server";
-import { mutation } from "./lib/functions";
+import { readerMutation, readerQuery } from "./lib/protectedReader";
 import { canAccessCoupleContent, getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
@@ -10,28 +9,39 @@ import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import type { ReaderCtx } from "./lib/db";
 import { getByUuid } from "./lib/db";
 import {
+  ANSWER_TAG,
   beginTurn,
+  drawerPicksOnDevice,
   drawWordChoices,
   FIRST_TRY_BONUS_POINTS,
   gameJson,
   getGame,
   getMovesByCouple,
   getMovesByGame,
+  guessTextJson,
   isPersonalBest,
+  isSealedRound,
   listGuesses,
   MAX_ATTEMPTS,
   MAX_GUESS_LENGTH,
   MAX_HISTORY_PAGE,
+  MAX_WORD_HISTORY_BYTES,
   patchGame,
   patchMove,
   playerRecords,
   roundJson,
   roundOutcomeJson,
+  roundWordJson,
   scoreSolve,
+  SEALED_GUESS_KIND,
+  SEALED_TEXT_BYTES,
+  SEALED_WORD_KIND,
+  WORD_HISTORY_KIND,
   wordLetterCount,
   type Game,
   type GameMove,
 } from "./lib/drawAndGuess";
+import { encryptionRequired, refuseEncryption, requireSealed } from "./lib/encryption";
 import { fail, uniqueViolation } from "./lib/errors";
 import { favoritesByOrdinalDesc } from "./lib/favoriteRows";
 import { gameDrawingDescription } from "./lib/gameDrawingDescriptions";
@@ -42,9 +52,10 @@ import { gameRoom, onlineUserIds } from "./lib/presence";
 import { applyCoupleActivity } from "./lib/streaks";
 import { charLength } from "./lib/text";
 import { nowIso } from "./lib/time";
-import { literals } from "./lib/validators";
+import { gameLanguage, literals } from "./lib/validators";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
 import { queueOrphanedMediaAssetForDelete } from "./lib/mediaOrphans";
+import { requireMediaProtection } from "./lib/mediaEncryption";
 import { refreshGameActivityTurns } from "./lib/liveActivities";
 
 // Draw & Guess functions. The rules and decisions are in the paeonia-games skill and
@@ -85,7 +96,7 @@ async function requireGameById(ctx: ReaderCtx, userId: string, gameId: string): 
  * Gets or creates the couple's Draw & Guess game. The caller draws first. Needs the game
  * settings, so the app runs setup before this.
  */
-export const ensure_draw_and_guess_game = mutation({
+export const ensure_draw_and_guess_game = readerMutation("drawAndGuess:ensure_draw_and_guess_game", {
   args: {},
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);
@@ -105,7 +116,9 @@ export const ensure_draw_and_guess_game = mutation({
       state: "choosing_word",
       turn_user_id: userId,
       turn_number: 1,
-      word_choices: await drawWordChoices(ctx, { id, couple_id: coupleId }, settings.language),
+      word_choices: (await drawerPicksOnDevice(ctx, userId))
+        ? undefined
+        : await drawWordChoices(ctx, { id, couple_id: coupleId }, settings.language),
       shared_points: 0,
       points_by_user: {},
       turn_started_at: now,
@@ -123,7 +136,7 @@ export const ensure_draw_and_guess_game = mutation({
  * `ensure_draw_and_guess_game`. It does not read the clock: the presence component marks a
  * closed screen offline, and the app decides what counts as a recent `last_invite_at`.
  */
-export const get_draw_and_guess = query({
+export const get_draw_and_guess = readerQuery("drawAndGuess:get_draw_and_guess", {
   args: {},
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);
@@ -145,6 +158,8 @@ export const get_draw_and_guess = query({
       )
       .unique();
     const online = await onlineUserIds(ctx, gameRoom(coupleId, "draw_and_guess"));
+    const choosing = game?.state === "choosing_word" && game.turn_user_id === userId;
+    const onDevice = choosing && (await drawerPicksOnDevice(ctx, userId));
 
     // The latest round first. It is the current round, whatever its state. Only the first two carry
     // their attempts: the current round, and the round before it, whose result the phone may still
@@ -164,7 +179,7 @@ export const get_draw_and_guess = query({
       recent_rounds: rounds.slice(1),
       // Only the drawer whose turn it is may see the three choices.
       choices:
-        game?.state === "choosing_word" && game.turn_user_id === userId
+        choosing && !onDevice
           ? (game.word_choices ?? []).map((choice) => ({
               difficulty: choice.difficulty,
               word_id: choice.word_id,
@@ -172,6 +187,10 @@ export const get_draw_and_guess = query({
               points: DIFFICULTY_POINTS[choice.difficulty],
             }))
           : null,
+      // A drawer who picks on the phone gets the turn and their own sealed history instead.
+      word_offer: onDevice
+        ? { game_id: game.id, turn_number: game.turn_number, history: game.word_histories?.[userId] ?? null }
+        : null,
       my_present: online.includes(userId),
       partner_present: partnerId !== null && online.includes(partnerId),
       last_invite_at: invite?.sent_at ?? null,
@@ -181,8 +200,15 @@ export const get_draw_and_guess = query({
 
 // --- Draw & Guess: the turn --------------------------------------------------
 
-/** Picks the word and starts the round. The round exists from this moment, so the partner can start guessing. */
-export const pick_draw_word = mutation({
+/**
+ * Picks the word and starts the round. The round exists from this moment, so the partner can start guessing.
+ *
+ * A legacy drawer names an offered `p_word_id` or a `p_custom_word`. A drawer who picks on the phone
+ * sends `p_sealed_word` (the answer for both phones), `p_word_tag` (the keyed code a correct guess
+ * must match), the game language the choices came from, and `p_sealed_word_history`, their own
+ * history with the three offered words added. Only `p_choice` is readable, for the points.
+ */
+export const pick_draw_word = readerMutation("drawAndGuess:pick_draw_word", {
   args: {
     p_game_id: v.string(),
     p_round_id: v.string(),
@@ -190,23 +216,35 @@ export const pick_draw_word = mutation({
     p_custom_word: nullableString,
     /** The `word_id` of the offered choice the drawer saw. Required unless the choice is custom. */
     p_word_id: nullableString,
+    p_language: v.optional(v.union(v.null(), gameLanguage)),
+    p_sealed_word: nullableString,
+    p_word_tag: nullableString,
+    p_sealed_word_history: nullableString,
     ...clientOperationArgs,
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const gameId = uuidArg(args.p_game_id);
     const roundId = uuidArg(args.p_round_id);
-    const customWord = args.p_choice === "custom" ? normalizeCustomWord(args.p_custom_word ?? "") : null;
-    const seenWordId = args.p_choice === "custom" ? "" : (args.p_word_id ?? "");
+    const sealedWord = args.p_sealed_word ?? null;
+    const sealed = sealedWord !== null || args.p_word_tag != null || args.p_sealed_word_history != null;
+    if (sealed && (args.p_custom_word != null || args.p_word_id != null)) refuseEncryption();
+    if (!sealed && (await encryptionRequired(ctx, userId))) refuseEncryption();
+    if (sealed) {
+      if (sealedWord === null || !ANSWER_TAG.test(args.p_word_tag ?? "")) refuseEncryption();
+      if (args.p_choice !== "custom" && args.p_language == null) fail("23514", "word choice is out of date");
+    }
+    const customWord = !sealed && args.p_choice === "custom" ? normalizeCustomWord(args.p_custom_word ?? "") : null;
+    const seenWordId = sealed || args.p_choice === "custom" ? "" : (args.p_word_id ?? "");
+    const request = sealed
+      ? ["pick_draw_word_sealed", gameId, roundId, args.p_choice, args.p_language ?? "", sealedWord, args.p_word_tag,
+        args.p_sealed_word_history ?? ""]
+      : ["pick_draw_word", gameId, roundId, args.p_choice, customWord ?? "", seenWordId];
 
     return await runClientOperation(
       ctx,
       userId,
-      toClientOperation(args, {
-        kind: "pick_draw_word",
-        scope: "games",
-        request: ["pick_draw_word", gameId, roundId, args.p_choice, customWord ?? "", seenWordId],
-      }),
+      toClientOperation(args, { kind: "pick_draw_word", scope: "games", request }),
       async () => {
         const game = await requireGameById(ctx, userId, gameId);
         if (game.turn_user_id !== userId) fail("42501", "it is not your turn");
@@ -214,18 +252,39 @@ export const pick_draw_word = mutation({
         if (await getByUuid(ctx, "game_moves", roundId)) uniqueViolation("game_moves_pkey");
         const guesserId = await requirePartnerId(ctx, game.couple_id, userId);
 
-        let word: string;
-        let wordId: string | undefined;
-        if (customWord !== null) {
-          word = customWord;
+        let word: { word?: string; word_id?: string; sealed_word?: string; word_tag?: string };
+        let gamePatch: Partial<Game> = {};
+        if (sealed) {
+          // The choices change when the partner switches the game language. Never start a
+          // round with a word the drawer didn't see.
+          const settings = await requireGameSettings(ctx, game.couple_id);
+          if (args.p_choice !== "custom" && args.p_language !== settings.language) {
+            return fail("23514", "word choice is out of date");
+          }
+          const header = await requireSealed(ctx, sealedWord!, {
+            userId, coupleId: game.couple_id, kind: SEALED_WORD_KIND, object: roundId, revision: roundId,
+            audience: "s", maxBytes: SEALED_TEXT_BYTES,
+          });
+          if (header.size !== SEALED_TEXT_BYTES) refuseEncryption();
+          word = { sealed_word: sealedWord!, word_tag: args.p_word_tag! };
+          if (args.p_sealed_word_history != null) {
+            await requireSealed(ctx, args.p_sealed_word_history, {
+              userId, coupleId: null, kind: WORD_HISTORY_KIND, object: game.id, revision: roundId,
+              audience: "p", maxBytes: MAX_WORD_HISTORY_BYTES,
+            });
+            gamePatch = {
+              word_histories: { ...game.word_histories, [userId]: { revision: roundId, sealed: args.p_sealed_word_history } },
+            };
+          }
+        } else if (customWord !== null) {
+          word = { word: customWord };
         } else {
           const choice = game.word_choices?.find((item) => item.difficulty === args.p_choice);
           if (!choice) return fail("23514", "word choice is not available");
           // The choices change when the partner switches the game language. Never start a
           // round with a word the drawer didn't see.
           if (choice.word_id !== seenWordId) return fail("23514", "word choice is out of date");
-          word = choice.word;
-          wordId = choice.word_id;
+          word = { word: choice.word, word_id: choice.word_id };
         }
         const points = DIFFICULTY_POINTS[args.p_choice];
         const now = nowIso();
@@ -239,8 +298,7 @@ export const pick_draw_word = mutation({
           state: "drawing",
           chat_result_available: false,
           difficulty: args.p_choice,
-          word_id: wordId,
-          word,
+          ...word,
           points,
           started_at: now,
           speed_bonus: 0,
@@ -248,14 +306,23 @@ export const pick_draw_word = mutation({
           created_at: now,
           updated_at: now,
         });
-        await patchGame(ctx, game, { state: "drawing", current_round_id: roundId, word_choices: undefined });
-        return { round_id: roundId, round_number: game.turn_number, difficulty: args.p_choice, word, points };
+        await patchGame(ctx, game, { ...gamePatch, state: "drawing", current_round_id: roundId, word_choices: undefined });
+        return {
+          round_id: roundId,
+          round_number: game.turn_number,
+          difficulty: args.p_choice,
+          ...roundWordJson(word),
+          points,
+        };
       },
     );
   },
 });
 
-/** The finished drawing as a usable `game-drawings` asset of this round, owned by the caller. */
+/**
+ * The finished drawing as a usable `game-drawings` asset of this round, owned by the caller, sealed
+ * whenever the caller's account requires it.
+ */
 async function assertDrawingAssetUsable(
   ctx: ReaderCtx,
   userId: string,
@@ -285,6 +352,7 @@ async function assertDrawingAssetUsable(
     .withIndex("by_drawing_media_asset_id", (q) => q.eq("drawing_media_asset_id", assetId))
     .first();
   if (taken) uniqueViolation("game_moves_drawing_media_asset_id_unique_idx");
+  await requireMediaProtection(ctx, userId, asset!);
 }
 
 /**
@@ -292,7 +360,7 @@ async function assertDrawingAssetUsable(
  * the partner gets a push unless the game is open on their phone. A round the partner already
  * solved live only gets its drawing attached. Both count as the streak activity.
  */
-export const submit_drawing = mutation({
+export const submit_drawing = readerMutation("drawAndGuess:submit_drawing", {
   args: { p_round_id: v.string(), p_media_asset_id: v.string(), ...clientOperationArgs },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -363,7 +431,7 @@ export const submit_drawing = mutation({
  *
  * Result: `{ round_id, round_state }`. A round already back in drawing returns the same.
  */
-export const reopen_drawing = mutation({
+export const reopen_drawing = readerMutation("drawAndGuess:reopen_drawing", {
   args: { p_round_id: v.string(), ...clientOperationArgs },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -403,7 +471,7 @@ export const reopen_drawing = mutation({
   },
 });
 
-export const mark_round_seen = mutation({
+export const mark_round_seen = readerMutation("drawAndGuess:mark_round_seen", {
   args: { p_round_id: v.string() },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -435,13 +503,20 @@ const MAX_STORED_SOLVE_MS = 30 * 24 * 60 * 60 * 1000;
  * correct guess stores the count, and any hint zeroes the speed bonus and the first-try bonus.
  * A wrong guess ignores `p_hints_used`. The first-try bonus is +1 for a correct first attempt.
  *
+ * A sealed round takes `p_guess_id`, `p_sealed_guess` and `p_guess_tag` instead of `p_guess`. The
+ * guess is correct when its tag matches the drawer's, and the guess tag is not stored. The server
+ * can't count the word's letters there, so it only caps the hint count at the longest guess.
+ *
  * Result: `{ guess_id, correct, round_state, points, speed_bonus, first_try_bonus, hints_used,
  * personal_best, solve_ms, created_at }`. A wrong guess returns zeros, `false`, and a null solve time.
  */
-export const submit_guess = mutation({
+export const submit_guess = readerMutation("drawAndGuess:submit_guess", {
   args: {
     p_round_id: v.string(),
-    p_guess: v.string(),
+    p_guess: v.optional(v.string()),
+    p_guess_id: nullableString,
+    p_sealed_guess: nullableString,
+    p_guess_tag: nullableString,
     p_speed_bonus: v.optional(v.union(v.null(), v.number())),
     p_solve_ms: v.optional(v.union(v.null(), v.number())),
     p_hints_used: v.optional(v.union(v.null(), v.number())),
@@ -450,8 +525,14 @@ export const submit_guess = mutation({
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const roundId = uuidArg(args.p_round_id);
-    const guess = normalizeWordText(args.p_guess);
-    if (guess === "" || charLength(guess) > MAX_GUESS_LENGTH) fail("23514", "guess must be 1 to 40 characters");
+    const sealedGuess = args.p_sealed_guess ?? null;
+    const sealed = sealedGuess !== null || args.p_guess_id != null || args.p_guess_tag != null;
+    if (sealed && args.p_guess !== undefined) refuseEncryption();
+    if (sealed && (sealedGuess === null || !ANSWER_TAG.test(args.p_guess_tag ?? ""))) refuseEncryption();
+    const sealedGuessId = sealed ? uuidArg(args.p_guess_id ?? "") : null;
+    if (!sealed && (await encryptionRequired(ctx, userId))) refuseEncryption();
+    const guess = sealed ? "" : normalizeWordText(args.p_guess ?? "");
+    if (!sealed && (guess === "" || charLength(guess) > MAX_GUESS_LENGTH)) fail("23514", "guess must be 1 to 40 characters");
     const claimedBonus = args.p_speed_bonus ?? null;
     const claimedSolveMs = args.p_solve_ms ?? null;
     const claimedHints = args.p_hints_used ?? null;
@@ -473,28 +554,46 @@ export const submit_guess = mutation({
       toClientOperation(args, {
         kind: "submit_guess",
         scope: "games",
-        request: ["submit_guess", roundId, guess, claimedBonus, claimedSolveMs, claimedHints],
+        request: sealed
+          ? ["submit_guess_sealed", roundId, sealedGuessId, sealedGuess, args.p_guess_tag, claimedBonus, claimedSolveMs, claimedHints]
+          : ["submit_guess", roundId, guess, claimedBonus, claimedSolveMs, claimedHints],
       }),
       async () => {
         const { move, game } = await requireRound(ctx, userId, roundId);
         if (move.guesser_user_id !== userId) fail("42501", "only the guesser can guess");
         if (move.state !== "drawing" && move.state !== "guessing") fail("23514", "this round is already finished");
+        // Legacy and sealed writes never mix in one round.
+        if (sealed !== isSealedRound(move)) refuseEncryption();
 
         const now = nowIso();
-        const correct = guess === move.word;
-        // A hint can reveal at most all letters but one, or the hints would give the word away.
-        if (correct && claimedHints !== null && claimedHints > wordLetterCount(move.word) - 1) {
-          fail("23514", "hints used is more than the word allows");
+        let correct: boolean;
+        if (sealed) {
+          const header = await requireSealed(ctx, sealedGuess!, {
+            userId, coupleId: move.couple_id, kind: SEALED_GUESS_KIND, object: move.id, revision: sealedGuessId!,
+            audience: "s", maxBytes: SEALED_TEXT_BYTES,
+          });
+          if (header.size !== SEALED_TEXT_BYTES) refuseEncryption();
+          if ((await listGuesses(ctx, move.id)).some((row) => row.id === sealedGuessId)) uniqueViolation("game_guesses_pkey");
+          correct = move.word_tag !== undefined && args.p_guess_tag === move.word_tag;
+          if (correct && claimedHints !== null && claimedHints > MAX_GUESS_LENGTH - 1) {
+            fail("23514", "hints used is more than the word allows");
+          }
+        } else {
+          correct = guess === move.word;
+          // A hint can reveal at most all letters but one, or the hints would give the word away.
+          if (correct && claimedHints !== null && claimedHints > wordLetterCount(move.word ?? "") - 1) {
+            fail("23514", "hints used is more than the word allows");
+          }
         }
         if (move.attempt_count >= MAX_ATTEMPTS) fail("23514", "this round takes no more guesses");
         const firstAttempt = move.attempt_count === 0;
-        const guessId = newUuid();
+        const guessId = sealedGuessId ?? newUuid();
         await ctx.db.insert("game_guesses", {
           id: guessId,
           move_id: move.id,
           couple_id: move.couple_id,
           user_id: userId,
-          text: guess,
+          ...(sealed ? { sealed_text: sealedGuess! } : { text: guess }),
           correct,
           created_at: now,
         });
@@ -525,6 +624,7 @@ export const submit_guess = mutation({
           state: "solved",
           attempt_count: move.attempt_count + 1,
           ended_at: now,
+          word_tag: undefined,
           solve_ms: solveMs,
           speed_bonus: speedBonus,
           first_try_bonus: firstTryBonus,
@@ -566,7 +666,7 @@ export const submit_guess = mutation({
 });
 
 /** "Show me": the guesser gives up. The round counts as missed, scores nothing, and the guesser draws next. */
-export const give_up_round = mutation({
+export const give_up_round = readerMutation("drawAndGuess:give_up_round", {
   args: { p_round_id: v.string(), ...clientOperationArgs },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -579,7 +679,7 @@ export const give_up_round = mutation({
         const { move, game } = await requireRound(ctx, userId, roundId);
         if (move.guesser_user_id !== userId) fail("42501", "only the guesser can give up");
         if (move.state !== "drawing" && move.state !== "guessing") fail("23514", "this round is already finished");
-        await patchMove(ctx, move, { state: "missed", ended_at: nowIso() });
+        await patchMove(ctx, move, { state: "missed", ended_at: nowIso(), word_tag: undefined });
         await beginTurn(ctx, game, userId);
         return { round_id: move.id, round_state: "missed" as const };
       },
@@ -599,7 +699,7 @@ function assertFinished(move: GameMove): void {
  * or the guesser. It sets the caller's own field once and keeps the first time, so a second
  * device or a retry changes nothing. Result: `{ round_id, result_seen_at }`.
  */
-export const mark_round_result_seen = mutation({
+export const mark_round_result_seen = readerMutation("drawAndGuess:mark_round_result_seen", {
   args: { p_round_id: v.string() },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -629,7 +729,7 @@ export const mark_round_result_seen = mutation({
  * `attempt_count`, `personal_best`,
  * `started_at`, and `ended_at`.
  */
-export const get_draw_and_guess_history = query({
+export const get_draw_and_guess_history = readerQuery("drawAndGuess:get_draw_and_guess_history", {
   args: {
     p_starred_only: v.boolean(),
     p_before_round_number: v.optional(v.union(v.null(), v.number())),
@@ -686,17 +786,19 @@ export const get_draw_and_guess_history = query({
  * uses it to open a saved or searched drawing that is not in a loaded page. Null when the couple
  * has no such finished round.
  */
-export const get_draw_and_guess_history_round = query({
+export const get_draw_and_guess_history_round = readerQuery("drawAndGuess:get_draw_and_guess_history_round", {
   args: { p_round_id: v.string() },
-  handler: async (ctx, args) => {
-    const userId = await requireUserId(ctx);
-    const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    const move = await getByUuid(ctx, "game_moves", uuidArg(args.p_round_id));
-    if (!move || move.couple_id !== coupleId) return null;
-    if ((move.state !== "solved" && move.state !== "missed") || move.drawing_media_asset_id === undefined) return null;
-    return await historyRoundJson(ctx, move);
-  },
+  handler: readDrawAndGuessHistoryRound,
 });
+
+export async function readDrawAndGuessHistoryRound(ctx: ReaderCtx, args: { p_round_id: string }) {
+  const userId = await requireUserId(ctx);
+  const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+  const move = await getByUuid(ctx, "game_moves", uuidArg(args.p_round_id));
+  if (!move || move.couple_id !== coupleId) return null;
+  if ((move.state !== "solved" && move.state !== "missed") || move.drawing_media_asset_id === undefined) return null;
+  return await historyRoundJson(ctx, move);
+}
 
 async function historyRoundJson(ctx: ReaderCtx, move: GameMove) {
   const guesses = await listGuesses(ctx, move.id);
@@ -705,7 +807,7 @@ async function historyRoundJson(ctx: ReaderCtx, move: GameMove) {
     round_number: move.round_number,
     drawer_user_id: move.drawer_user_id,
     guesser_user_id: move.guesser_user_id,
-    word: move.word,
+    ...roundWordJson(move),
     difficulty: move.difficulty,
     points: move.points,
     state: move.state,
@@ -713,7 +815,11 @@ async function historyRoundJson(ctx: ReaderCtx, move: GameMove) {
     drawing_accessibility_text: await gameDrawingDescription(ctx, move.drawing_media_asset_id),
     ...roundOutcomeJson(move),
     attempt_count: move.attempt_count,
-    guesses: guesses.map(guess => guess.text),
+    guesses: isSealedRound(move) ? [] : guesses.map((guess) => guess.text ?? ""),
+    // A sealed round's guesses, oldest first, for the phone to open as `guesses`.
+    ...(isSealedRound(move)
+      ? { sealed_guesses: guesses.map((guess) => ({ id: guess.id, ...guessTextJson(guess) })) }
+      : {}),
     started_at: move.started_at,
     ended_at: move.ended_at ?? null,
   };
@@ -729,7 +835,7 @@ async function historyRoundJson(ctx: ReaderCtx, move: GameMove) {
  * Result: `{ partners: [{ user_id, solves, first_try_solves, average_solve_ms, fastest_solve_ms,
  * fastest_solve_word, drawings_solved }] }`.
  */
-export const get_draw_and_guess_records = query({
+export const get_draw_and_guess_records = readerQuery("drawAndGuess:get_draw_and_guess_records", {
   args: {},
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);

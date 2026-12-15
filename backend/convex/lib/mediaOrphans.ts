@@ -13,7 +13,7 @@ import type { Doc, Id } from "../_generated/dataModel";
  */
 
 /** True when a profile that is not deleted shows the asset, as its photo or its provider photo. */
-export async function profileShowsPhoto(ctx: ReaderCtx, assetId: string): Promise<boolean> {
+export async function profileShowsPhoto(ctx: ReaderCtx, assetId: string, scope: "live" | "all" = "live"): Promise<boolean> {
   const byPhoto = await ctx.db
     .query("profiles")
     .withIndex("by_profile_photo_asset_id", (q) => q.eq("profile_photo_asset_id", assetId))
@@ -22,7 +22,7 @@ export async function profileShowsPhoto(ctx: ReaderCtx, assetId: string): Promis
     .query("profiles")
     .withIndex("by_provider_profile_photo_asset_id", (q) => q.eq("provider_profile_photo_asset_id", assetId))
     .collect();
-  return [...byPhoto, ...byProvider].some((profile) => profile.deleted_at === undefined);
+  return [...byPhoto, ...byProvider].some((profile) => scope === "all" || profile.deleted_at === undefined);
 }
 
 /**
@@ -41,20 +41,27 @@ function showsMedia<Row extends { deleted_at?: string; moderation_status?: Doc<"
  * read it. Nothing else holds a file that moderation removed.
  */
 export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string): Promise<boolean> {
+  return mediaAssetHasReference(ctx, assetId, "live");
+}
+
+/** An upload may be superseded only if it was never attached. Even a
+ * historical link whose parent is gone protects that attachment's identity. */
+export async function mediaAssetHasReference(ctx: ReaderCtx, assetId: string, scope: "live" | "all"): Promise<boolean> {
+  const all = scope === "all";
   for await (const copy of ctx.db
     .query("report_snapshot_assets")
     .withIndex("by_source_media_asset_id", (q) => q.eq("source_media_asset_id", assetId))) {
-    if (copy.copy_status === "pending_copy") return true;
+    if (all || copy.copy_status === "pending_copy") return true;
   }
-  if ((await getByUuid(ctx, "media_assets", assetId))?.moderation_status === "removed") return false;
-  if (await profileShowsPhoto(ctx, assetId)) return true;
+  if (!all && (await getByUuid(ctx, "media_assets", assetId))?.moderation_status === "removed") return false;
+  if (await profileShowsPhoto(ctx, assetId, scope)) return true;
 
   const answerMedia = await ctx.db
     .query("daily_answer_media")
     .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", assetId))
     .collect();
   for (const link of answerMedia) {
-    if (showsMedia(await getByUuid(ctx, "daily_question_answers", link.answer_id))) return true;
+    if (all || showsMedia(await getByUuid(ctx, "daily_question_answers", link.answer_id))) return true;
   }
 
   const memoryMedia = await ctx.db
@@ -66,14 +73,14 @@ export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string
     .withIndex("by_motion_media_asset_id", (q) => q.eq("motion_media_asset_id", assetId))
     .collect();
   for (const link of [...memoryMedia, ...memoryMotion]) {
-    if (showsMedia(link) && showsMedia(await getByUuid(ctx, "memories", link.memory_id))) return true;
+    if (all || (showsMedia(link) && showsMedia(await getByUuid(ctx, "memories", link.memory_id)))) return true;
   }
 
   const stories = await ctx.db
     .query("stories")
     .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", assetId))
     .collect();
-  if (stories.some(showsMedia)) return true;
+  if (stories.some(row => all || showsMedia(row))) return true;
 
   const widgetPhoto = await ctx.db
     .query("widget_photos")
@@ -91,13 +98,14 @@ export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string
     .query("letters")
     .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", assetId))
     .collect();
-  if (letters.some(showsMedia)) return true;
+  if (letters.some(row => all || showsMedia(row))) return true;
 
   const messageMedia = await ctx.db
     .query("thread_message_media")
     .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", assetId))
     .collect();
   for (const link of messageMedia) {
+    if (all) return true;
     const message = await getByUuid(ctx, "thread_messages", link.message_id);
     if (!showsMedia(message)) continue;
     if (showsMedia(await getByUuid(ctx, "conversation_threads", message.thread_id))) return true;
@@ -108,7 +116,7 @@ export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string
     .withIndex("by_payload_media_asset_id", (q) => q.eq("payload_media_asset_id", assetId))
     .collect();
   for (const revision of revisions) {
-    if (showsMedia(revision) && showsMedia(await getByUuid(ctx, "widget_canvases", revision.canvas_id))) return true;
+    if (all || (showsMedia(revision) && showsMedia(await getByUuid(ctx, "widget_canvases", revision.canvas_id)))) return true;
   }
 
   const draft = await ctx.db
@@ -122,7 +130,7 @@ export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string
     .withIndex("by_drawing_media_asset_id", (q) => q.eq("drawing_media_asset_id", assetId))
     .first();
   if (moves !== null) return true;
-  if ((await roundWithPhoto(ctx, assetId)) !== null) return true;
+  if ((await roundWithPhoto(ctx, assetId, scope)) !== null) return true;
   return await isCorpseAssetReferenced(ctx, assetId);
 }
 

@@ -58,7 +58,8 @@ export const guessMySpotTables = {
 
   // FK: game_id -> guess_my_spot_games cascade; photo_media_asset_id -> media_assets. (game_id, round_number)
   // and photo_media_asset_id are unique. The client makes `id`. The guesser never reads the spot,
-  // the place name or the date before `guess_latitude` is set.
+  // the place name or the date before `guessed_at` is set. A round holds either the legacy plain
+  // fields or the sealed ones, never both (lib/guessMySpotProtection.ts).
   guess_my_spot_rounds: defineTable({
     id: v.string(),
     game_id: v.string(),
@@ -69,8 +70,13 @@ export const guessMySpotTables = {
     photo_media_asset_id: v.string(),
     photo_width: v.optional(v.number()),
     photo_height: v.optional(v.number()),
-    spot_latitude: v.number(),
-    spot_longitude: v.number(),
+    /** Legacy rounds only. An encrypted round keeps the spot, place and date in `sealed_spot`. */
+    spot_latitude: v.optional(v.number()),
+    spot_longitude: v.optional(v.number()),
+    /** Gated envelope of the spot, place and date, released to the guesser with the guess. */
+    sealed_spot: v.optional(v.string()),
+    /** The send's client operation id, the revision `sealed_spot` is bound to. */
+    spot_revision: v.optional(v.string()),
     place_name: v.optional(v.string()),
     place_city: v.optional(v.string()),
     /** ISO 3166-1 alpha-2, such as `NO`. */
@@ -80,9 +86,15 @@ export const guessMySpotTables = {
     sent_at: v.string(),
     guess_latitude: v.optional(v.number()),
     guess_longitude: v.optional(v.number()),
+    /** The guesser's sealed pin, shared with the sender once guessed. */
+    sealed_guess: v.optional(v.string()),
+    guess_revision: v.optional(v.string()),
+    /** For an encrypted round, a partner's phone reports the distance once it opened both spots. */
     distance_m: v.optional(v.number()),
     points: v.optional(v.number()),
     guessed_at: v.optional(v.string()),
+    /** Kept in the author’s archive after the phones could no longer finish this turn. */
+    retired_at: v.optional(v.string()),
     sender_reveal_seen_at: v.optional(v.string()),
     guesser_reveal_seen_at: v.optional(v.string()),
     /** The sender deleted it from "Our places". Its photo is gone, its points stay. */
@@ -100,6 +112,9 @@ export const guessMySpotTables = {
 export type GuessMySpotGame = Doc<"guess_my_spot_games">;
 export type GuessMySpotRound = Doc<"guess_my_spot_rounds">;
 export type Coordinate = { latitude: number; longitude: number };
+
+/** Whether the guesser has locked a guess, for legacy and encrypted rounds alike. */
+export const isGuessed = (round: Pick<GuessMySpotRound, "guessed_at">) => round.guessed_at !== undefined;
 
 // --- Scoring ----------------------------------------------------------------
 
@@ -168,6 +183,7 @@ export async function newestRounds(ctx: ReaderCtx, gameId: string, count: number
     .query("guess_my_spot_rounds")
     .withIndex("by_game_id_round_number", (q) => q.eq("game_id", gameId))
     .order("desc")
+    .filter(q => q.eq(q.field("retired_at"), undefined))
     .take(count);
 }
 
@@ -176,13 +192,16 @@ export async function patchGame(ctx: WriterCtx, game: GuessMySpotGame, patch: Pa
   await ctx.db.patch(game._id, withUpdatedAt({ ...patch, version: game.version + 1 }));
 }
 
-/** A partner reads a round's photo while they can reach the couple's content. */
+/** A partner reads a round's photo while they can reach the couple's content. The photo must be the sender's
+ * own upload, so a sealed descriptor is always the round author's. */
 export async function canReadGuessMySpotPhoto(ctx: ReaderCtx, userId: string, asset: Doc<"media_assets">): Promise<boolean> {
   const round = await roundWithPhoto(ctx, asset.id);
   return (
     round !== null &&
+    !round.retired_at &&
     round.id === asset.reserved_parent_id &&
     round.couple_id === asset.couple_id &&
+    round.sender_user_id === asset.owner_user_id &&
     (await canAccessCoupleContent(ctx, userId, round.couple_id))
   );
 }
@@ -202,9 +221,10 @@ export async function guessMySpotPushStillWanted(
   recipientUserId: string,
 ): Promise<boolean> {
   const round = await getByUuid(ctx, "guess_my_spot_rounds", typeof payload.round_id === "string" ? payload.round_id : null);
+  if (round?.retired_at) return false;
   switch (push) {
     case "game_turn_ready":
-      if (!round || round.guesser_user_id !== recipientUserId || round.guess_latitude !== undefined) return false;
+      if (!round || round.guesser_user_id !== recipientUserId || isGuessed(round)) return false;
       // The partner may have opened the game between the send and the delivery.
       return !(await isGamePresent(ctx, round.couple_id, "guess_my_spot", recipientUserId));
     case "game_result": {
@@ -236,7 +256,7 @@ export async function guessMySpotWaitingFor(ctx: ReaderCtx, coupleId: string, us
   if (game.turn_user_id === userId) return [{ kind: "guess_my_spot", key: `turn:${game.id}:${game.turn_started_at}` }];
   const unseen = (await newestRounds(ctx, game.id, 2)).find(
     (round) =>
-      round.guess_latitude !== undefined &&
+      isGuessed(round) &&
       round.deleted_at === undefined &&
       ((round.sender_user_id === userId && round.sender_reveal_seen_at === undefined) ||
         (round.guesser_user_id === userId && round.guesser_reveal_seen_at === undefined)),

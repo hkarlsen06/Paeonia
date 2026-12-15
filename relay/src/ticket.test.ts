@@ -88,3 +88,17 @@ test("a ticket that may have been signed before the revocation is refused", () =
   assert.equal(signedBeforeRevocation(now + TICKET_TTL_MS + 1, revokedAt), false);
   assert.equal(signedBeforeRevocation(now + 30_000, undefined), false);
 });
+
+test("a ticket names the epoch an encrypted account must seal for", async () => {
+  const epoch = "0b6c1a52-8f3e-4f1a-9d2b-6a7c8e9f0a1b";
+  const ticket = await verifyTicket(sign({ c: "couple-1", u: "user-1", e: now + 60_000, ch: "call", ep: epoch }), secret, now);
+  assert.deepEqual(ticket, { coupleId: "couple-1", userId: "user-1", expiresAt: now + 60_000, channel: "call", epochId: epoch });
+  assert.equal((await verifyTicket(sign({ c: "couple-1", u: "user-1", e: now + 60_000 }), secret, now))?.epochId, undefined);
+  for (const ep of ["", "not-a-uuid", epoch.toUpperCase(), 7, null, [epoch]]) {
+    assert.equal(await verifyTicket(sign({ c: "couple-1", u: "user-1", e: now + 60_000, ep }), secret, now), null, JSON.stringify(ep));
+  }
+  // The epoch is signed: stripping it to get a plaintext room breaks the signature.
+  const valid = sign({ c: "couple-1", u: "user-1", e: now + 60_000, ep: epoch });
+  const stripped = `${Buffer.from(JSON.stringify({ c: "couple-1", u: "user-1", e: now + 60_000 })).toString("base64url")}.${valid.split(".")[1]}`;
+  assert.equal(await verifyTicket(stripped, secret, now), null);
+});

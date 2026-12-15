@@ -1,12 +1,14 @@
 /**
  * Tickets come from `widget:create_widget_live_ticket`, `games:create_game_live_ticket`,
  * `calls:create_call_live_ticket` and `appPresence:create_presence_live_ticket` in Convex:
- * `base64url(JSON {c: coupleId, u: userId, e: expiresAtMs, ch?: channel}).hex(hmacSha256(payload))`.
+ * `base64url(JSON {c: coupleId, u: userId, e: expiresAtMs, ch?: channel, ep?: epochId}).hex(hmacSha256(payload))`.
  * Convex already checked that the user may draw with this couple.
  * Without `ch` the socket joins the couple's widget canvas room. With `ch` it joins the
  * couple's room for that channel, so a game or a call does not share the canvas room's socket cap.
+ * With `ep` the account must encrypt, and the socket may send only frames sealed for that epoch
+ * (`admitsFrame` in sealed.ts).
  */
-export type Ticket = { coupleId: string; userId: string; expiresAt: number; channel?: string };
+export type Ticket = { coupleId: string; userId: string; expiresAt: number; channel?: string; epochId?: string };
 
 /**
  * The channels a ticket may name: every game kind, `call` and `presence`. A game's channel is its
@@ -106,10 +108,18 @@ export async function verifyTicket(raw: string, secret: string, now: number): Pr
   if (!claims || claims.rv !== undefined) return null;
   if (typeof claims.c !== "string" || typeof claims.u !== "string" || typeof claims.e !== "number") return null;
   if (claims.e <= now) return null;
-  if (claims.ch === undefined) return { coupleId: claims.c, userId: claims.u, expiresAt: claims.e };
-  if (!isAllowedChannel(claims.ch)) return null;
-  return { coupleId: claims.c, userId: claims.u, expiresAt: claims.e, channel: claims.ch };
+  if (claims.ep !== undefined && !(typeof claims.ep === "string" && epochPattern.test(claims.ep))) return null;
+  if (claims.ch !== undefined && !isAllowedChannel(claims.ch)) return null;
+  return {
+    coupleId: claims.c,
+    userId: claims.u,
+    expiresAt: claims.e,
+    ...(claims.ch !== undefined && { channel: claims.ch }),
+    ...(claims.ep !== undefined && { epochId: claims.ep }),
+  };
 }
+
+const epochPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 
 function isAllowedChannel(channel: unknown): channel is string {
   return typeof channel === "string" && allowedChannelSet.has(channel);

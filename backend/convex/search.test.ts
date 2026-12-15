@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { answeredRound, seedQuestion } from "./dailyChat.setup";
 import { newUuid } from "./lib/ids";
+import { encryptedPair } from "./encryption.testHelpers";
 import { failure, op, photo, setMediaEnv, uploadAsset } from "./media.testing";
 import { createCouple, createSignedInUser, newTest, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
 
@@ -19,6 +20,13 @@ const OCTOBER = "2026-10-09T12:00:00.000Z";
 
 const search = (user: TestUser, text: string, locale: "en" | "nb" = "en") =>
   user.as.query(api.search.search_couple_content, { p_query: text, p_locale: locale });
+
+test("enrolled accounts cannot submit searches to the legacy endpoint", async () => {
+  const { alice, bob } = await encryptedPair();
+  for (const user of [alice, bob]) {
+    await expect(search(user, "synthetic")).rejects.toThrow(/verified encryption/);
+  }
+});
 
 /** A round both partners answered, with the given texts. */
 async function sharedRound(t: TestConvex, couple: TestCouple, key: string, first: string, second: string, at = OCTOBER) {

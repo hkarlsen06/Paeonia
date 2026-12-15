@@ -1,5 +1,5 @@
+import { readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
-import { query } from "./_generated/server";
 import { canAccessCoupleContent } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import { detailRow, type DailyAnswerDetailRow } from "./lib/dailyAnswers";
@@ -24,7 +24,7 @@ type AnswerReactionRow = { answer_id: string; user_id: string; emoji: string };
  * or null before anyone has written in it or while no round has both answers.
  * `reactions` holds the emoji reactions on the answers the viewer can read.
  */
-export const get_daily_question_chat = query({
+export const get_daily_question_chat = readerQuery("dailyQuestionChat:get_daily_question_chat", {
   args: { p_couple_id: v.string(), p_question_id: v.string() },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);

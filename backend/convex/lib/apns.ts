@@ -5,10 +5,13 @@ import { addMs, localWallClockMs } from "./time";
 import type { GameKind } from "./games";
 import type { GameTurn } from "./liveActivities";
 import type { NotificationKind } from "./notifications";
+import { privateDevicePayload, safeDeliveryError } from "./notificationPrivacy";
 
 export type ApnsEnvironment = "sandbox" | "production";
 
 export type PreparedNotification = {
+  /** A protected account uses generic copy and never asks the extension to attach personal details. */
+  generic?: boolean;
   outbox_id: string;
   target_device_id: string;
   push_token: string;
@@ -96,10 +99,6 @@ export function isQuietNight(instant: string | number, timeZone: string): boolea
   return hour >= QUIET_NIGHT_START_HOUR || hour < QUIET_NIGHT_END_HOUR;
 }
 
-export function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /**
  * Alert kinds that `NotificationService` upgrades into communication notifications
  * (`ios/PaeoniaNotificationService/NotificationService.swift`). Keep the two lists the same so
@@ -114,8 +113,9 @@ const COMMUNICATION_ALERT_KINDS: ReadonlySet<unknown> = new Set(["widget_updated
  * The payload privacy rules were applied at queue time, so this adds only `aps`.
  */
 export function buildAppApsPayload(notification: PreparedNotification): Record<string, unknown> {
+  const payload = notification.generic ? privateDevicePayload(notification.payload) : notification.payload;
   if (notification.apns_push_type === "background") {
-    return { aps: { "content-available": 1 }, ...notification.payload };
+    return { aps: { "content-available": 1 }, ...payload };
   }
   if (isBadgeUpdate(notification)) {
     return { aps: { badge: notification.badge ?? 0, "content-available": 1 }, type: "badge_update" };
@@ -132,13 +132,13 @@ export function buildAppApsPayload(notification: PreparedNotification): Record<s
     aps: {
       alert,
       ...interruption,
-      ...(COMMUNICATION_ALERT_KINDS.has(notification.payload.type) ? { "mutable-content": 1 } : {}),
+      ...(!notification.generic && COMMUNICATION_ALERT_KINDS.has(payload.type) ? { "mutable-content": 1 } : {}),
       "content-available": 1,
       ...notificationGrouping(notification.payload, notification.lock_screen_detail_level),
       ...(notification.badge === null ? {} : { badge: notification.badge }),
     },
-    ...notification.payload,
-    sender_name: notification.title ?? undefined,
+    ...payload,
+    sender_name: notification.generic ? undefined : notification.title ?? undefined,
     notification_id: notification.outbox_id,
     notification_expires_at: notificationStaleAt(notification.payload) ?? undefined,
   };
@@ -560,8 +560,8 @@ export async function sendWithEnvironmentFallback(
     let jwt: string;
     try {
       jwt = await transport.providerToken(environment);
-    } catch (error) {
-      lastError = `provider token: ${errorMessage(error)}`;
+    } catch {
+      lastError = "provider token unavailable";
       unreachedHostError = lastError;
       continue;
     }
@@ -571,12 +571,12 @@ export async function sendWithEnvironmentFallback(
       return { ok: true, providerMessageId: response.apnsId, environment };
     }
 
-    const reason = response.reason || `status ${response.status}`;
+    const reason = safeDeliveryError(response.reason || `status ${response.status}`);
     lastError = reason;
 
     if (response.status === 400 && reason === "BadDeviceToken") {
       if (!isLastAttempt) continue;
-      if (unreachedHostError) return { ok: false, error: `${reason}, other host ${unreachedHostError}`, environment };
+      if (unreachedHostError) return { ok: false, error: unreachedHostError, environment };
       return { ok: false, error: reason, invalidToken: true, environment };
     }
     if (response.status === 410) {

@@ -2,6 +2,7 @@ import type { Doc } from "../_generated/dataModel";
 import { canAccessCoupleContent, listActiveMembers } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid } from "./db";
+import { refuseEncryption } from "./encryption";
 import { fail, uniqueViolation } from "./errors";
 import { EXQUISITE_CORPSE_IDEAS, type Idea, type IdeaLanguage, type IdeaPart } from "./exquisiteCorpseIdeas";
 import type { GameBackend } from "./gameRegistry";
@@ -10,6 +11,7 @@ import { uuidArg } from "./ids";
 import { gameDrawingDescription } from "./gameDrawingDescriptions";
 import { addMs, nowIso } from "./time";
 import { isUsableMediaAsset } from "./mediaAssetState";
+import { requireMediaProtection } from "./mediaEncryption";
 
 // Exquisite corpse: the rules, the json shapes, the media hooks, and the hooks the shared games code
 // calls (`exquisiteCorpseBackend` at the end). The registered functions are in convex/exquisiteCorpse.ts.
@@ -22,7 +24,7 @@ export type CorpsePart = Doc<"exquisite_corpse_parts">;
 /** The parts of a figure in drawing order. The index is the part's `part_index`. */
 export const PART_NAMES = ["head", "body", "legs", "feet"] as const satisfies readonly IdeaPart[];
 const FEET_INDEX = 3;
-/** How many ideas the server deals for one part. */
+/** How many ideas to deal for one part. */
 export const DECK_SIZE = 12;
 /** The finished figures `get_exquisite_corpse` returns. */
 export const RECENT_FIGURES = 10;
@@ -100,7 +102,11 @@ export function deckSeed(game: Pick<CorpseGame, "id" | "figure_number" | "part_i
 
 /** The deck for a part in a language. */
 export function dealIdeas(language: IdeaLanguage, partIndex: number, seed: string): Idea[] {
-  return shuffledDeck(EXQUISITE_CORPSE_IDEAS[language][PART_NAMES[partIndex]], seed);
+  return shuffledDeck(ideaCatalog(language, partIndex), seed);
+}
+
+export function ideaCatalog(language: IdeaLanguage, partIndex: number): Idea[] {
+  return [...EXQUISITE_CORPSE_IDEAS[language][PART_NAMES[partIndex]]];
 }
 
 /**
@@ -147,7 +153,8 @@ export function revealSeenAt(
 export function partJson(
   part: Pick<
     CorpsePart,
-    "id" | "part_index" | "drawer_user_id" | "created_at" | "strip_media_asset_id" | "drawing_media_asset_id" | "idea_id" | "idea_text"
+    "id" | "part_index" | "drawer_user_id" | "created_at" | "strip_media_asset_id" | "drawing_media_asset_id" |
+    "idea_id" | "idea_text" | "idea_revision"
   >,
   userId: string,
   figureFinished: boolean,
@@ -161,6 +168,7 @@ export function partJson(
     strip_media_asset_id: part.strip_media_asset_id ?? null,
     drawing_media_asset_id: visible ? part.drawing_media_asset_id : null,
     idea: visible && part.idea_id !== undefined && part.idea_text !== undefined ? { id: part.idea_id, text: part.idea_text } : null,
+    ...(visible && part.idea_revision && { idea_revision: part.idea_revision }),
   };
 }
 
@@ -197,6 +205,39 @@ export function corpseGameJson(game: CorpseGame) {
   };
 }
 
+function belongsToFigure(part: CorpsePart, figure: CorpseFigure) {
+  return part.couple_id === figure.couple_id && part.game_id === figure.game_id &&
+    part.figure_number === figure.number && isPartIndex(part.part_index) &&
+    (part.part_index % 2 === 0) === (part.drawer_user_id === figure.starter_user_id);
+}
+
+/** Detached, unfinished parts stay in their maker's export but leave both partners' game. */
+export function isAvailableCorpsePart(game: CorpseGame, figure: CorpseFigure, part: CorpsePart): boolean {
+  return game.couple_id === figure.couple_id && game.id === figure.game_id && part.figure_id === figure.id &&
+    belongsToFigure(part, figure) && (figure.finished_at !== undefined ||
+      (game.figure_id === figure.id && game.figure_number === figure.number && part.part_index < game.part_index));
+}
+
+/** A figure in progress when a couple enrolls must migrate in full before another
+ * part or the name is added. Prior uploads can belong to older device keys. */
+export async function requireProtectedParts(ctx: ReaderCtx, figureId: string, count: number) {
+  const parts = await ctx.db.query("exquisite_corpse_parts")
+    .withIndex("by_figure_id_part_index", (q) => q.eq("figure_id", figureId)).take(4);
+  if (parts.length !== count) return refuseEncryption();
+  await Promise.all(parts.map(async (part, index) => {
+    if (part.part_index !== index || hasStrip(index) !== !!part.strip_media_asset_id ||
+        ((part.idea_text !== undefined || part.idea_id !== undefined) && !part.idea_revision)) {
+      return refuseEncryption();
+    }
+    const ids = [part.drawing_media_asset_id, ...(part.strip_media_asset_id ? [part.strip_media_asset_id] : [])];
+    await Promise.all(ids.map(async (id) => {
+      const asset = await getByUuid(ctx, "media_assets", id);
+      if (!asset?.encrypted_descriptor || asset.owner_user_id !== part.drawer_user_id ||
+          asset.reserved_parent_id !== part.id) return refuseEncryption();
+    }));
+  }));
+}
+
 /** One figure with its parts for `userId`, See `partJson` for what stays hidden. */
 export async function figureJson(ctx: ReaderCtx, figure: CorpseFigure, userId: string) {
   const parts = await ctx.db
@@ -204,13 +245,18 @@ export async function figureJson(ctx: ReaderCtx, figure: CorpseFigure, userId: s
     .withIndex("by_figure_id_part_index", (q) => q.eq("figure_id", figure.id))
     .collect();
   const finished = figure.finished_at !== undefined;
+  // The drawer field alone must not unlock a folded part.
+  if (parts.some((part) => part.couple_id !== figure.couple_id || (!finished && !belongsToFigure(part, figure)))) {
+    return fail("42501", "the figure is not available");
+  }
   return {
     id: figure.id,
     number: figure.number,
     starter_user_id: figure.starter_user_id,
     created_at: figure.created_at,
     finished_at: figure.finished_at ?? null,
-    name: figure.name ?? null,
+    name: finished ? figure.name ?? null : null,
+    ...(finished && figure.named_by_user_id && { named_by_user_id: figure.named_by_user_id }),
     my_reveal_seen_at: revealSeenAt(figure, userId) ?? null,
     parts: await Promise.all(parts.map(async (part) => ({
       ...partJson(part, userId, finished),
@@ -261,6 +307,13 @@ export async function reserveCorpseUpload(
   const gameId = uuidArg(rawGameId);
   const game = await getByUuid(ctx, "exquisite_corpse_games", gameId);
   if (!game || game.couple_id !== coupleId) return fail("42501", "active entitled game access is required");
+  const part = await getByUuid(ctx, "exquisite_corpse_parts", args.partId);
+  if (part && part.couple_id === coupleId && part.game_id === game.id) {
+    const figure = await getByUuid(ctx, "exquisite_corpse_figures", part.figure_id);
+    if (!figure || !isAvailableCorpsePart(game, figure, part)) {
+      return fail("42501", "the part is not available");
+    }
+  }
   return `${coupleId}/${gameId}/parts/${args.partId}/${args.assetId}.${args.extension}`;
 }
 
@@ -289,29 +342,36 @@ export async function assertCorpseAssetUsable(
     !isUsableMediaAsset(asset) ||
     asset.upload_finalized_at === undefined
   ) {
-    fail("23514", `exquisite corpse ${label} asset is not usable`);
+    return fail("23514", `exquisite corpse ${label} asset is not usable`);
   }
+  await requireMediaProtection(ctx, userId, asset);
   const taken =
     purpose === "exquisite_corpse_drawing"
       ? await ctx.db.query("exquisite_corpse_parts").withIndex("by_drawing_media_asset_id", (q) => q.eq("drawing_media_asset_id", assetId)).first()
       : await ctx.db.query("exquisite_corpse_parts").withIndex("by_strip_media_asset_id", (q) => q.eq("strip_media_asset_id", assetId)).first();
-  if (taken) uniqueViolation(`exquisite_corpse_parts_${label}_media_asset_id_unique_idx`);
+  // A retry authenticates both media again, even when this exact part was accepted.
+  if (taken && taken.id !== part.id) uniqueViolation(`exquisite_corpse_parts_${label}_media_asset_id_unique_idx`);
 }
 
 /**
- * Whether `userId` may read the asset of a sent part. Any member of the couple reads a strip at once.
- * The full drawing is for its drawer, and for both partners once the figure is finished.
+ * Both can read a strip on the current figure. Its full drawing is only for its drawer.
+ * A finished figure opens for both. Detached figures never open in the game.
  */
 export async function canReadCorpseAsset(ctx: ReaderCtx, userId: string, asset: Doc<"media_assets">): Promise<boolean> {
-  if (asset.couple_id === undefined || !(await canAccessCoupleContent(ctx, userId, asset.couple_id))) return false;
+  if (asset.couple_id === undefined || !isCorpseUploadPurpose(asset.upload_purpose) ||
+      asset.reserved_parent_kind !== "exquisite_corpse_part" || asset.media_type !== "drawing_payload" ||
+      !(await canAccessCoupleContent(ctx, userId, asset.couple_id))) return false;
   const isStrip = asset.upload_purpose === "exquisite_corpse_strip";
   const part = isStrip
     ? await ctx.db.query("exquisite_corpse_parts").withIndex("by_strip_media_asset_id", (q) => q.eq("strip_media_asset_id", asset.id)).first()
     : await ctx.db.query("exquisite_corpse_parts").withIndex("by_drawing_media_asset_id", (q) => q.eq("drawing_media_asset_id", asset.id)).first();
-  if (!part || part.id !== asset.reserved_parent_id || part.couple_id !== asset.couple_id) return false;
-  if (isStrip) return true;
+  if (!part || part.id !== asset.reserved_parent_id || part.couple_id !== asset.couple_id ||
+      part.drawer_user_id !== asset.owner_user_id ||
+      !asset.storage_path.startsWith(`${part.couple_id}/${part.game_id}/parts/${part.id}/`)) return false;
   const figure = await getByUuid(ctx, "exquisite_corpse_figures", part.figure_id);
-  return figure !== null && canSeePartContent(part, userId, figure.finished_at !== undefined);
+  const game = figure ? await getByUuid(ctx, "exquisite_corpse_games", figure.game_id) : null;
+  return figure !== null && game !== null && isAvailableCorpsePart(game, figure, part) &&
+    (isStrip ? hasStrip(part.part_index) : canSeePartContent(part, userId, figure.finished_at !== undefined));
 }
 
 /**
@@ -334,6 +394,7 @@ export const exquisiteCorpseBackend: GameBackend = {
     const figureId = typeof payload.round_id === "string" ? payload.round_id : null;
     const gameId = typeof payload.game_id === "string" ? payload.game_id : null;
     const game = gameId ? await getByUuid(ctx, "exquisite_corpse_games", gameId) : null;
+    if (game && game.couple_id !== payload.couple_id) return false;
     switch (push) {
       case "game_turn_ready":
         return game !== null && game.turn_user_id === recipientUserId && figureId !== null && game.figure_id === figureId;
@@ -342,6 +403,7 @@ export const exquisiteCorpseBackend: GameBackend = {
         return (
           figure !== null &&
           figure.couple_id === payload.couple_id &&
+          figure.game_id === game?.id &&
           figure.finished_at !== undefined &&
           revealSeenAt(figure, recipientUserId) === undefined
         );
@@ -367,7 +429,7 @@ export const exquisiteCorpseBackend: GameBackend = {
       .query("exquisite_corpse_figures")
       .withIndex("by_game_id_number", (q) => q.eq("game_id", game.id))
       .order("desc")
-      .filter((q) => q.neq(q.field("finished_at"), undefined))
+      .filter((q) => q.and(q.eq(q.field("couple_id"), coupleId), q.neq(q.field("finished_at"), undefined)))
       .first();
     return finished !== null && revealSeenAt(finished, userId) === undefined
       ? [{ kind: "exquisite_corpse", key: `result:${finished.id}` }]

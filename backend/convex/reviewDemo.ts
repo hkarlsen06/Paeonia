@@ -21,6 +21,7 @@ import { newUuid } from "./lib/ids";
 import { parseLetterBody } from "./lib/letters";
 import { ludoMove } from "./lib/ludo";
 import { addStoredMediaBytes } from "./lib/mediaStorage";
+import { encryptionRequired, refuseEncryption } from "./lib/encryption";
 import { matchKey, normalizeWord, patchGame as patchMindMeldGame, validateWord } from "./lib/mindMeld";
 import { applyPiccanteAction, newPiccanteState, type PiccanteAction } from "./lib/piccante";
 import { REVIEW_DEMO_MEDIA, type ReviewDemoMediaKey, type ReviewDemoPhotoKey } from "./lib/reviewDemoMedia";
@@ -127,6 +128,9 @@ export const seed_review_demo_couple = internalMutation({
     media: reviewDemoStagedMedia,
   },
   handler: async (ctx, args): Promise<null> => {
+    if (await encryptionRequired(ctx, args.reviewer_user_id) || await encryptionRequired(ctx, args.partner_user_id)) {
+      return refuseEncryption();
+    }
     const now = nowIso();
     const day = (await getByUuid(ctx, "couple_days", await getOrCreateCoupleDayAt(ctx, args.couple_id, now)))!;
     const demo: Demo = {

@@ -1,7 +1,14 @@
+import { readerQuery } from "./lib/protectedReader";
 import type { RegisteredQuery } from "convex/server";
 import { v } from "convex/values";
-import { api, internal } from "./_generated/api";
-import { query } from "./_generated/server";
+import { internal } from "./_generated/api";
+import { readBoardGameHistory } from "./boardGames";
+import { readConsensioHistory } from "./consensio";
+import { readDrawAndGuessHistoryRound } from "./drawAndGuess";
+import { readExquisiteCorpseFigure } from "./exquisiteCorpse";
+import { readMindMeldHistory } from "./mindMeld";
+import { readPiccanteResult } from "./piccante";
+import { readStoryChainStory } from "./storyChain";
 import { canAccessCoupleContent } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import { getByUuid } from "./lib/db";
@@ -25,7 +32,7 @@ type Result =
   | { kind: "connect_four" | "dots_and_boxes" | "ultimate_tic_tac_toe" | "ludo"; result: Returned<typeof import("./boardGames").get_board_game_history>["games"][number] };
 
 /** Full finished results load only while their conversation is open. */
-export const get_game_conversation = query({
+export const get_game_conversation = readerQuery("gameConversations:get_game_conversation", {
   args: { p_couple_id: v.string(), p_source: gameChatSource },
   handler: async (ctx, args): Promise<Result | null> => {
     const userId = await requireUserId(ctx);
@@ -42,18 +49,18 @@ export const get_game_conversation = query({
     }
     switch (game.kind) {
       case "mind_meld": {
-        const page = await ctx.runQuery(api.mindMeld.get_mind_meld_history, { p_before_game_number: game.row.game_number + 1, p_limit: 1 });
+        const page = await readMindMeldHistory(ctx, { p_before_game_number: game.row.game_number + 1, p_limit: 1 });
         const result = page.games[0];
         if (!result || result.id !== game.row.id) return fail("42501", "finished game is not available");
         return { kind: game.kind, result };
       }
       case "draw_and_guess": {
-        const result = await ctx.runQuery(api.drawAndGuess.get_draw_and_guess_history_round, { p_round_id: game.row.id });
+        const result = await readDrawAndGuessHistoryRound(ctx, { p_round_id: game.row.id });
         if (!result) return fail("42501", "finished drawing is not available");
         return { kind: game.kind, result, guesses: result.guesses };
       }
       case "consensio": {
-        const page = await ctx.runQuery(api.consensio.get_consensio_history, { p_before_round_number: game.row.round_number + 1, p_limit: 1 });
+        const page = await readConsensioHistory(ctx, { p_before_round_number: game.row.round_number + 1, p_limit: 1 });
         const result = page.rounds[0];
         if (!result || result.id !== game.row.id) return fail("42501", "finished round is not available");
         return { kind: game.kind, result };
@@ -64,22 +71,22 @@ export const get_game_conversation = query({
         return { kind: game.kind, result };
       }
       case "story_chain": {
-        const result = await ctx.runQuery(api.storyChain.get_story_chain_story, { p_story_id: game.row.id });
+        const result = await readStoryChainStory(ctx, { p_story_id: game.row.id });
         if (!result) return fail("42501", "finished story is not available");
         return { kind: game.kind, result };
       }
       case "exquisite_corpse": {
-        const result = await ctx.runQuery(api.exquisiteCorpse.get_exquisite_corpse_figure, { p_figure_id: game.row.id });
+        const result = await readExquisiteCorpseFigure(ctx, { p_figure_id: game.row.id });
         if (!result) return fail("42501", "finished creature is not available");
         return { kind: game.kind, result };
       }
       case "piccante": {
-        const result = await ctx.runQuery(api.piccante.get_piccante_result, { p_game_number: game.row.game_number });
+        const result = await readPiccanteResult(ctx, { p_game_number: game.row.game_number });
         if (!result) return fail("42501", "finished game is not available");
         return { kind: game.kind, result };
       }
       case "board": {
-        const page = await ctx.runQuery(api.boardGames.get_board_game_history, { p_kind: game.row.kind, p_before_game_number: game.row.game_number + 1, p_limit: 1 });
+        const page = await readBoardGameHistory(ctx, { p_kind: game.row.kind, p_before_game_number: game.row.game_number + 1, p_limit: 1 });
         const result = page.games[0];
         if (!result || result.game_number !== game.row.game_number) return fail("42501", "finished game is not available");
         return { kind: game.row.kind, result };
@@ -89,7 +96,7 @@ export const get_game_conversation = query({
 });
 
 /** One common page boundary over messages and finished result references. */
-export const get_game_chat_timeline = query({
+export const get_game_chat_timeline = readerQuery("gameConversations:get_game_chat_timeline", {
   args: { p_couple_id: v.string(), p_game_kind: gameKind, p_limit: v.optional(v.number()), p_before: v.optional(gameChatCursor) },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);

@@ -11,12 +11,13 @@ import { earliestLocalDate, openVisits } from "./visits";
 // match stores today, a visit counts from the day its dates were saved, and `keepVisitDays` stores
 // the ended days a visit covered before its dates change or it goes.
 //
-// The first MAX_TOGETHER_PAUSE_DAYS together days in a row rest the streak and the reminders. From
-// the next one the ordinary rules apply until the couple has had a day apart.
+// Before the date in streak_rest_retirement, the first MAX_TOGETHER_PAUSE_DAYS together days in
+// a row rest the streak. From that date on each day needs both partners wherever they are.
+// Letters still ask whether the partners are together today (`isCoupleTogetherAt`).
 
 /** Partners closer than this are together. The Lock Screen distance widget draws the same line. */
 export const TOGETHER_RADIUS_METERS = 1000;
-/** Together days in a row that rest the streak and the reminders. */
+/** Together days in a row that rest the streak. */
 export const MAX_TOGETHER_PAUSE_DAYS = 14;
 /**
  * How long a date in `together_days` is kept. The streak reads back to 16 days before its last
@@ -28,6 +29,11 @@ export const TOGETHER_LOOKBACK_DAYS = MAX_TOGETHER_PAUSE_DAYS + 2;
 
 const later = (a: string, b: string) => (b > a ? b : a);
 
+/** No cutoff until the first break scan. Even a late rollout leaves earned rest intact. */
+export async function restRetiredOn(ctx: ReaderCtx): Promise<string | null> {
+  return (await ctx.db.query("streak_rest_retirement").unique())?.retired_on ?? null;
+}
+
 /** A fix this old or newer can start a together day. */
 const FIX_MAX_AGE_MS = 60 * 60_000;
 /** The partner's latest fix can be this old, since a phone at rest sends nothing. */
@@ -38,6 +44,10 @@ const FIX_MAX_ACCURACY_METERS = 500;
 const EARTH_RADIUS_METERS = 6_371_000;
 
 type Coordinates = { latitude: number; longitude: number };
+
+export function hasCoordinates(fix: Fix): fix is Fix & Coordinates {
+  return fix.latitude !== undefined && fix.longitude !== undefined;
+}
 
 /** Great-circle distance between two coordinates in whole meters (haversine). */
 export function distanceMeters(a: Coordinates, b: Coordinates): number {
@@ -52,14 +62,18 @@ type Fix = Pick<Doc<"latest_partner_locations">, "latitude" | "longitude" | "acc
 
 const isPrecise = (fix: Fix) => fix.accuracy_m !== undefined && fix.accuracy_m <= FIX_MAX_ACCURACY_METERS;
 
+export function fixesAreRecent(capturedAt: string, partnerCapturedAt: string, now: string): boolean {
+  return capturedAt >= addMs(now, -FIX_MAX_AGE_MS) && partnerCapturedAt >= addMs(now, -PARTNER_FIX_MAX_AGE_MS);
+}
+
 /**
  * The later capture time of the two fixes, which dates the together day, when `fix` arrived
  * fresh, the partner's fix is recent, both are precise and they are closer than the radius. Null
  * otherwise.
  */
 export function togetherCaptureAt(fix: Fix, partnerFix: Fix, now: string): string | null {
-  const fresh =
-    fix.captured_at >= addMs(now, -FIX_MAX_AGE_MS) && partnerFix.captured_at >= addMs(now, -PARTNER_FIX_MAX_AGE_MS);
+  if (!hasCoordinates(fix) || !hasCoordinates(partnerFix)) return null;
+  const fresh = fixesAreRecent(fix.captured_at, partnerFix.captured_at, now);
   const close = isPrecise(fix) && isPrecise(partnerFix) && distanceMeters(fix, partnerFix) < TOGETHER_RADIUS_METERS;
   if (!fresh || !close) return null;
   return fix.captured_at > partnerFix.captured_at ? fix.captured_at : partnerFix.captured_at;
@@ -99,6 +113,7 @@ type Span = { start_date: string; end_date: string };
 /** The couple's together days from `from` on, read once, with the clock their dates are on. */
 export type TogetherDays = {
   clock: StreakClock;
+  restRetiredOn: string | null;
   /** A date before this was not read and counts as a day apart. */
   from: string;
   spans: readonly Span[];
@@ -109,7 +124,12 @@ export type TogetherDays = {
  * one's `together_from`. Null when it has none, which costs two empty index reads and no document,
  * so a couple that is never together reads what it did before.
  */
-export async function readTogetherDays(ctx: ReaderCtx, coupleId: string, from: string): Promise<TogetherDays | null> {
+export async function readTogetherDays(
+  ctx: ReaderCtx,
+  coupleId: string,
+  from: string,
+  retiredOn: string | null,
+): Promise<TogetherDays | null> {
   const rows = await ctx.db
     .query("together_days")
     .withIndex("by_couple_id_end_date", (q) => q.eq("couple_id", coupleId).gte("end_date", from))
@@ -125,16 +145,19 @@ export async function readTogetherDays(ctx: ReaderCtx, coupleId: string, from: s
     ...rows,
     ...visits.map((visit) => ({ ...visit, start_date: later(visit.start_date, visit.together_from) })),
   ];
-  return { clock: await streakClock(ctx, coupleId), from, spans };
+  return { clock: await streakClock(ctx, coupleId), restRetiredOn: retiredOn, from, spans };
 }
 
 export function isTogether(days: TogetherDays, date: string): boolean {
   return date >= days.from && days.spans.some((span) => span.start_date <= date && date <= span.end_date);
 }
 
-/** True when `date` rests the streak: a together day among the first MAX_TOGETHER_PAUSE_DAYS of its run. */
+/**
+ * True when `date` rests the streak: a together day before retirement among the first
+ * MAX_TOGETHER_PAUSE_DAYS of its run.
+ */
 export function pausesOn(days: TogetherDays, date: string): boolean {
-  if (!isTogether(days, date)) return false;
+  if ((days.restRetiredOn !== null && date >= days.restRetiredOn) || !isTogether(days, date)) return false;
   for (let back = 1; back <= MAX_TOGETHER_PAUSE_DAYS; back++) {
     if (!isTogether(days, addDaysToDate(date, -back))) return true;
   }
@@ -173,12 +196,6 @@ export function restSpan(days: TogetherDays, after: string, today: string): Rest
   return { from, until };
 }
 
-/** The couple's together days around `at` and the date `at` is on, or null when it has none. */
-async function togetherDaysAt(ctx: ReaderCtx, coupleId: string, at: string) {
-  const days = await readTogetherDays(ctx, coupleId, addDaysToDate(at.slice(0, 10), -TOGETHER_LOOKBACK_DAYS));
-  return days === null ? null : { days, today: dayOf(days.clock, at) };
-}
-
 /**
  * True when the partners are together on the day `at` is on, by a visit or by location. Reads the
  * stored days that reach that day and the visits that are not over, and the clock only when one of
@@ -198,12 +215,6 @@ export async function isCoupleTogetherAt(ctx: ReaderCtx, coupleId: string, at: s
   return spans.some((span) => span.start_date <= today && today <= span.end_date);
 }
 
-/** True when the day `at` is on rests the streak and the reminders. */
-export async function pausedTogetherAt(ctx: ReaderCtx, coupleId: string, at: string): Promise<boolean> {
-  const found = await togetherDaysAt(ctx, coupleId, at);
-  return found !== null && pausesOn(found.days, found.today);
-}
-
 /** The date `now` is on, on the couple's streak clock. */
 export async function todayOnStreakClock(ctx: ReaderCtx, coupleId: string, now: string): Promise<string> {
   return dayOf(await streakClock(ctx, coupleId), now);
@@ -217,14 +228,15 @@ const rowsEndingFrom = (ctx: ReaderCtx, coupleId: string, date: string) =>
     .order("desc");
 
 /**
- * Keeps the together days that `visit` made of days that ended before `today`, so changing its
- * dates or deleting it changes only today and later. Call before every such change. The days join
- * a row the visit's earlier change kept when they follow it.
+ * Keeps the together days that `visit` made of days that ended before `today` and before
+ * retirement, so changing its dates or deleting it takes no rest the streak had. Call before
+ * every such change. The days join a row the visit's earlier change kept when they follow it.
  */
 export async function keepVisitDays(ctx: WriterCtx, visit: Doc<"visits">, today: string, now: string): Promise<void> {
   const firstDay = [visit.start_date, visit.together_from, addDaysToDate(today, -TOGETHER_DAYS_KEPT)].reduce(later);
-  const yesterday = addDaysToDate(today, -1);
-  const lastDay = visit.end_date < yesterday ? visit.end_date : yesterday;
+  const retiredOn = await restRetiredOn(ctx);
+  const until = retiredOn !== null && retiredOn < today ? retiredOn : today;
+  const lastDay = visit.end_date < until ? visit.end_date : addDaysToDate(until, -1);
   if (lastDay < firstDay) return;
   const kept = (await rowsEndingFrom(ctx, visit.couple_id, addDaysToDate(firstDay, -1)).collect()).find(
     (row) => row.source === "visit" && row.start_date <= firstDay,

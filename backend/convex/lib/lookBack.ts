@@ -29,6 +29,8 @@ const EXCERPT_LENGTH = 200;
 
 export type LookBackAnswer = {
   user_id: string;
+  answer_id?: string;
+  answer_revision?: string;
   text: string | null;
   selected_user_id: string | null;
   has_photo: boolean;
@@ -53,10 +55,14 @@ export type LookBackItem = {
     media_asset_id: string;
     author_user_id: string;
     canvas_side: number | null;
+    bounds?: unknown;
   } | null;
   memory: {
     memory_id: string;
     title: string;
+    /** What an encrypted title was sealed for (`memory_title`). */
+    title_revision?: string;
+    title_object?: string | null;
     photo_media_asset_id: string | null;
   } | null;
 };
@@ -284,7 +290,9 @@ async function answerSummary(ctx: ReaderCtx, row: DailyAnswerDetailRow): Promise
   }
   return {
     user_id: row.answer_user_id,
-    text: excerpt(row.text_body),
+    // Swift makes the excerpt after authenticating and opening the complete answer.
+    ...(row.answer_revision ? { answer_id: row.answer_id, answer_revision: row.answer_revision } : {}),
+    text: row.answer_revision ? row.text_body : excerpt(row.text_body),
     selected_user_id: row.selected_user_id,
     has_photo: hasPhoto,
     has_voice: hasVoice,
@@ -386,6 +394,7 @@ async function loadDrawing(
   const asset = await getByUuid(frame.ctx, "media_assets", revision.payload_media_asset_id);
   if (
     !asset ||
+    (asset.encrypted_descriptor && asset.storage_path.startsWith("drafts/") && !asset.shared_encrypted_descriptor) ||
     !isUsableMediaAsset(asset)
   ) {
     return null;
@@ -401,6 +410,7 @@ async function loadDrawing(
       media_asset_id: asset.id,
       author_user_id: revision.author_user_id,
       canvas_side: typeof side === "number" && Number.isFinite(side) ? side : null,
+      ...(asset.encrypted_descriptor ? { bounds: revision.bounds } : {}),
     },
     memory: null,
   };
@@ -470,6 +480,9 @@ async function loadMemory(frame: Frame, memory: Doc<"memories">): Promise<LookBa
     memory: {
       memory_id: memory.id,
       title: memory.title,
+      ...(memory.title_revision !== undefined && {
+        title_revision: memory.title_revision, title_object: memory.title_object ?? null,
+      }),
       photo_media_asset_id: await firstPhotoAssetId(frame.ctx, memory.id),
     },
   };

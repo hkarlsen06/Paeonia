@@ -1,3 +1,4 @@
+import { readerMutation } from "./lib/protectedReader";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { query } from "./_generated/server";
@@ -152,7 +153,7 @@ export const get_partner_presence = query({
  * the partner at once when this phone comes to Paeonia, leaves it or moves between screens. Null
  * while either partner hides their presence, or while the relay is not configured.
  */
-export const create_presence_live_ticket = mutation({
+export const create_presence_live_ticket = readerMutation("appPresence:create_presence_live_ticket", {
   args: {},
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);
@@ -161,6 +162,6 @@ export const create_presence_live_ticket = mutation({
     await consumeRateLimit(ctx, "liveTicket", userId);
     const { shows, partner } = await presenceSettings(ctx, coupleId, userId);
     if (!shows || !partner?.shows) return null;
-    return await signLiveTicket({ coupleId, userId, channel: "presence" });
+    return await signLiveTicket(ctx, { coupleId, userId, channel: "presence" });
   },
 });

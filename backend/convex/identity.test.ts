@@ -11,6 +11,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 async function expectFail(promise: Promise<unknown>, code: string, message?: string) {
@@ -67,7 +68,10 @@ describe("profile", () => {
     expect(preferences.user_id).toBe(first?.user_id);
   });
 
-  test("a new account records the terms it agreed to, and a later launch leaves an account as it is", async () => {
+  test.each([
+    "1", undefined,
+  ])("a new account records the published terms only once, regardless of enrollment policy (legacy %s)", async (legacy) => {
+    vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", legacy);
     const t = newTest();
     const usersRow = (subject: string) =>
       t.run((ctx) =>

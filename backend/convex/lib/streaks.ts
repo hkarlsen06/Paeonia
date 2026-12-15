@@ -33,6 +33,7 @@ import {
   dayOf,
   nextNeededDay,
   readTogetherDays,
+  restRetiredOn,
   restSpan,
   TOGETHER_LOOKBACK_DAYS,
   type TogetherDays,
@@ -154,15 +155,18 @@ const NEEDED_DAYS = 5;
 
 /**
  * The couple's together days that a streak whose last qualified date is `lastQualifiedDate` can
- * need, or null when it has none there. Null costs no document.
+ * need. A couple day follows the profiles, and its date can be two days ahead of the phones'
+ * streak clock (UTC+14 and UTC-12). Skip the history once even its next day cannot rest.
  */
-function togetherDaysAfter(
+async function togetherDaysAfter(
   ctx: ReaderCtx,
   coupleId: string,
   lastQualifiedDate: string | undefined,
 ): Promise<TogetherDays | null> {
-  if (lastQualifiedDate === undefined) return Promise.resolve(null);
-  return readTogetherDays(ctx, coupleId, addDaysToDate(lastQualifiedDate, -TOGETHER_LOOKBACK_DAYS));
+  if (lastQualifiedDate === undefined) return null;
+  const retiredOn = await restRetiredOn(ctx);
+  if (retiredOn !== null && lastQualifiedDate > retiredOn) return null;
+  return readTogetherDays(ctx, coupleId, addDaysToDate(lastQualifiedDate, -TOGETHER_LOOKBACK_DAYS), retiredOn);
 }
 
 /**
@@ -691,8 +695,9 @@ export type CoupleStreak = {
   /** When a live streak breaks unless both partners show up first, or null when there is no live streak. */
   next_activity_deadline_at: string | null;
   /**
-   * When a live streak starts and stops resting because the partners are together (`lib/together.ts`):
-   * the resting days that hold now, or else the next ones. Null for both without them.
+   * When a live streak starts and stops resting on together days before retirement
+   * (`lib/together.ts`): the resting days that hold now, or else the next ones. Null for both
+   * without them, and always from then on. Builds from before then read it, and newer ones ignore it.
    */
   rest_starts_at: string | null;
   rest_ends_at: string | null;

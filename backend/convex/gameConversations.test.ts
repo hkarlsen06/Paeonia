@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
+import { activate, makePeriod, makeVault, paired, replacement, signedItem } from "./encryptionTrust.testing";
+import { sha256Hex } from "./lib/crypto";
 import { gameChatResultId, gameChatSubjectId, type GameChatSource } from "./lib/gameChatSubjects";
 import { getByUuid } from "./lib/db";
 import { purgeCoupleContent } from "./lib/relationshipCleanup";
@@ -20,7 +22,7 @@ afterEach(async () => {
 });
 
 /** Finished history records, including a restarted Mind Meld's unrevealed word. */
-async function seedGames(t: TestConvex, couple: TestCouple): Promise<GameChatSource[]> {
+async function seedGames(t: TestConvex, couple: Omit<TestCouple, "pairId">): Promise<GameChatSource[]> {
   return await t.run(async ctx => {
     const a = couple.first.userId;
     const b = couple.second.userId;
@@ -121,6 +123,97 @@ async function seedGames(t: TestConvex, couple: TestCouple): Promise<GameChatSou
     return sources;
   });
 }
+
+type Owner = Awaited<ReturnType<typeof makeVault>>;
+type Period = Awaited<ReturnType<typeof makePeriod>>;
+
+async function proof(owner: Owner, period: Period, route: string) {
+  const prefix = ["read1", owner.userId, owner.account.archive_id, owner.phone.device.id,
+    period.epoch.couple_id, period.epoch.id, route].join(".");
+  return { p_reader: prefix + "." + await owner.phone.sign(prefix) };
+}
+
+function standaloneRead(owner: Owner, source: GameChatSource, reader: { p_reader: string }): Promise<unknown> {
+  switch (source.kind) {
+    case "mind_meld": return owner.as.query(api.mindMeld.get_mind_meld_history, { p_limit: 1, ...reader });
+    case "draw_and_guess":
+      return owner.as.query(api.drawAndGuess.get_draw_and_guess_history_round, { p_round_id: source.id, ...reader });
+    case "consensio": return owner.as.query(api.consensio.get_consensio_history, { p_limit: 1, ...reader });
+    case "guess_my_spot": return owner.as.query(api.guessMySpot.get_guess_my_spot_history, reader);
+    case "story_chain":
+      return owner.as.query(api.storyChain.get_story_chain_story, { p_story_id: source.id, ...reader });
+    case "exquisite_corpse":
+      return owner.as.query(api.exquisiteCorpse.get_exquisite_corpse_figure, { p_figure_id: source.id, ...reader });
+    case "piccante":
+      return owner.as.query(api.piccante.get_piccante_result, { p_game_number: source.game_number, ...reader });
+    default:
+      return owner.as.query(api.boardGames.get_board_game_history, { p_kind: source.kind, p_limit: 1, ...reader });
+  }
+}
+
+/** The legacy fixture's Piccante result isn't readable after enrollment. Use two sealed hides
+ * for this test so the reader must respect the existing unseen-result rules. */
+async function protectPiccante(t: TestConvex, period: Period, a: Owner, b: Owner) {
+  const result = await t.run(ctx => ctx.db.query("piccante_results").unique());
+  if (!result) throw new Error("missing Piccante result");
+  const object = result.game_id + ":1";
+  async function hide(owner: Owner, chili: number) {
+    const revision = newUuid();
+    const tiles = Array.from({ length: 9 }, (_, i) => i);
+    const salts = tiles.map(() => newUuid().replaceAll("-", ""));
+    const seal = (kind: string, subject: string, text: string) =>
+      signedItem(owner, period, kind, subject, revision, text, "g");
+    const commitments = await Promise.all(tiles.map(i =>
+      sha256Hex(["piccante_tile", object, owner.userId, i, Number(i === chili), salts[i]].join(":"))));
+    const openings = await Promise.all(tiles.map(i =>
+      seal("piccante_tile", object + ":" + i, Number(i === chili) + salts[i].slice(0, 16))));
+    return { user_id: owner.userId, sealed: {
+      revision, commitments, openings,
+      chili: await seal("piccante_chili", object, String.fromCharCode(65 + chili) + salts[chili].slice(0, 16)),
+      note: await seal("piccante_note", object, "Private note".padEnd(240, " ")),
+    } };
+  }
+  const state = { ...result.state, sealed: true, chilis: [await hide(a, 0), await hide(b, 8)] };
+  await t.run(async ctx => {
+    const game = (await getByUuid(ctx, "piccante_games", result.game_id))!;
+    await ctx.db.patch(game._id, { state });
+    await ctx.db.patch(result._id, { state });
+  });
+}
+
+test("a replacement device needs only the conversation proof for every finished game", async () => {
+  vi.stubEnv("INVITE_CODE_PEPPER", "synthetic-game-chat-invite");
+  const { t, alice, bob, coupleId, period } = await paired().finally(() => vi.unstubAllEnvs());
+  const sources = await seedGames(t, { first: alice, second: bob, coupleId });
+  await protectPiccante(t, period, alice, bob);
+  const next = await makeVault(alice, alice.account);
+  await alice.as.mutation(api.encryption.replace_vault, await replacement(alice, next, "rotate"));
+  const current = await makePeriod(bob, next, coupleId, period);
+  await activate(bob, next, current);
+  const query = api.gameConversations.get_game_conversation;
+  const route = "gameConversations:get_game_conversation";
+  const reader = await proof(next, current, route);
+  const args = { p_couple_id: coupleId, p_source: sources[0] };
+  const historyReader = await proof(next, current, "mindMeld:get_mind_meld_history");
+  for (const input of [args, { ...args, ...await proof(alice, period, route) }, { ...args, ...historyReader }]) {
+    expect((await failure(next.as.query(query, input))).code).toBe("42501");
+  }
+  const direct = await next.as.query(api.mindMeld.get_mind_meld_history, { p_limit: 1, ...historyReader });
+  expect(direct.games).toHaveLength(1);
+  for (const source of sources) {
+    expect((await failure(standaloneRead(next, source, reader))).code).toBe("42501");
+    const context = await next.as.query(query, { ...args, p_source: source, ...reader });
+    expect(context?.kind).toBe(source.kind);
+    expect(JSON.stringify(context)).not.toMatch(/Ocean|Sushi|Secret|umbrella|quiet night|You pick dinner|Tea\?/);
+    if (context?.kind === "mind_meld") expect(context.result).toEqual(direct.games[0]);
+    if (context?.kind === "draw_and_guess") expect(context.guesses).toEqual([]);
+    if (context?.kind === "piccante") {
+      expect(context.result).toMatchObject({
+        phase: "biting", winner_user_id: null, sealed: { mine: null, openings: [], results: [] },
+      });
+    }
+  }
+});
 
 test("every finished game supports one shared conversation and refuses another couple", async () => {
   const t = newTest(); scheduled = t;

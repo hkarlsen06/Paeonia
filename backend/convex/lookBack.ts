@@ -1,5 +1,5 @@
+import { readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
-import { query } from "./_generated/server";
 import { getCurrentEntitledCoupleId } from "./lib/access";
 import { requireUserId } from "./lib/auth";
 import { coupleDayAt } from "./lib/coupleDays";
@@ -17,7 +17,7 @@ import { pickLookBack } from "./lib/lookBack";
  * Returns `{ item, ends_at }`. `item` is the look-back item or null when the couple has nothing old
  * enough. `ends_at` is when the couple day of `p_now` ends, which is when the app should ask again.
  */
-export const get_look_back = query({
+export const get_look_back = readerQuery("lookBack:get_look_back", {
   args: { p_now: v.string() },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);

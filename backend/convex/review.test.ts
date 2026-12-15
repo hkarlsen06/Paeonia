@@ -86,6 +86,18 @@ async function signedFile(t: TestConvex, user: TestUser, assetId: string): Promi
 }
 
 describe("redeem_review_access", () => {
+  test("never installs legacy fixtures on an encrypted deployment", async () => {
+    const t = newTest();
+    const { reviewer, codeId } = await demoSetup(t);
+    vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
+    try {
+      await expect(redeem(t, codeId, reviewer.userId)).rejects.toThrow(/verified encryption/);
+      expect(await t.run(ctx => ctx.db.query("latest_partner_locations").first())).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   test("seeds a paired, paywalled demo couple", async () => {
     const t = newTest();
     const { partner, reviewer, codeId } = await demoSetup(t);

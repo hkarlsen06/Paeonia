@@ -165,6 +165,26 @@ describe("the developer's side", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
+  test("a support link survives cutover only while the person’s report still includes the screenshot", async () => {
+    const t = newTest();
+    const admin = await createSignedInUser(t, { subject: ADMIN_SUBJECT, name: "Admin" });
+    const { reportId, assetId } = await report(t, await createSignedInUser(t, {}));
+    vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
+    const [screenshot] = await admin.as.mutation(api.admin.get_problem_report_screenshots, { p_report_id: reportId });
+    const url = new URL(screenshot.signed_url);
+    const read = () => t.fetch(url.pathname + url.search);
+    const response = await read();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toContain("no-store");
+    await t.run(async ctx => {
+      const item = await ctx.db.query("problem_report_screenshots")
+        .withIndex("by_media_asset_id", q => q.eq("media_asset_id", assetId)).unique();
+      await ctx.db.delete(item!._id);
+    });
+    expect((await read()).status).toBe(404);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("a reply reaches the person as a push and a badge on the You tab until they open their reports", async () => {
     const t = newTest();
     const admin = await createSignedInUser(t, { subject: ADMIN_SUBJECT, name: "Admin" });

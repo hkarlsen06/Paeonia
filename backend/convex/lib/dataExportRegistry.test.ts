@@ -39,6 +39,15 @@ describe("the export registry covers the schema", () => {
     }
   });
 
+  test("device trust material and import tickets stay outside the export", () => {
+    for (const table of [
+      "encryption_accounts", "encryption_devices", "encryption_requests", "encryption_epochs",
+      "encryption_history_pages", "legacy_media_uploads",
+    ] as const) {
+      expect(TABLE_EXPORTS[table].kind, table).toBe("excluded");
+    }
+  });
+
   test("every exported table ties its rows to the person through a real field and index", () => {
     for (const [table, spec] of exported()) {
       const fields = fieldsOf(table);
@@ -108,6 +117,15 @@ describe("what a shared row shows", () => {
     expect(row).toEqual({ id: "d", locale: "nb" });
   });
 
+  test("media reservation identifiers and partner descriptors are internal", () => {
+    const row = shapeRow(spec("media_assets"), {
+      id: "m", owner_user_id: me, encrypted_descriptor: "owner",
+      reserved_by_client_operation_id: "operation", shared_encrypted_descriptor: "partner",
+      reservation_epoch_id: "epoch", reservation_previous_epoch_id: "previous", reservation_device_id: "device", storage_id: "storage",
+    }, me);
+    expect(row).toEqual({ id: "m", owner_user_id: me, encrypted_descriptor: "owner" });
+  });
+
   test("a row I wrote does not show the report that got it moderated", () => {
     const hidden = { id: "m", moderation_status: "hidden", moderated_by: "staff", moderation_report_id: "r" };
     expect(shapeRow(spec("memories"), hidden, me)).toEqual({ id: "m", moderation_status: "hidden" });
@@ -151,11 +169,29 @@ describe("what a shared row shows", () => {
     expect(JSON.stringify(finished)).not.toContain('"tile":5');
   });
 
+  test("game exports strip verification data and withhold undisclosed choices before transport", () => {
+    const waiting = { placer_user_id: partner, sealed_spot: "sealed", spot_table: ["code"] };
+    const round = spec("consensio_rounds");
+    expect(shapeRow(round, waiting, me)).toEqual({ placer_user_id: partner });
+    expect(shapeRow(round, { ...waiting, guessed_at: "now" }, me)).toEqual({
+      placer_user_id: partner, sealed_spot: "sealed", guessed_at: "now",
+    });
+    expect(shapeRow(round, waiting, partner)).not.toHaveProperty("spot_table");
+    expect(shapeRow(spec("guess_my_spot_rounds"), {
+      sender_user_id: partner, sealed_spot: "sealed", spot_revision: "rev", sealed_guess: "mine",
+    }, me)).toEqual({ sender_user_id: partner, sealed_guess: "mine" });
+    const state = { phase: "finished", chilis: [{ user_id: partner, sealed: { note: "secret" } }], pending_bite: { tile: 2 } };
+    const box = shapeRow(spec("piccante_results"), { state }, me);
+    expect(box).toEqual({ state: { phase: "finished", chilis: [{ user_id: partner }] } });
+    const word = shapeRow(spec("mind_meld_words"), { sealed_word: "mine", word_tags: {}, match_key: "tag" }, me);
+    expect(word).toEqual({ sealed_word: "mine" });
+  });
+
   test("a Consensio spot stays hidden from the guesser until they guess", () => {
     const round = spec("consensio_rounds");
     const waiting = { placer_user_id: partner, spot: 0.4 };
     expect(shapeRow(round, waiting, me)).not.toHaveProperty("spot");
-    expect(shapeRow(round, { ...waiting, guess: 0.5 }, me)).toHaveProperty("spot", 0.4);
+    expect(shapeRow(round, { ...waiting, guess: 0.5, guessed_at: "now" }, me)).toHaveProperty("spot", 0.4);
     expect(shapeRow(round, { placer_user_id: me, spot: 0.4 }, me)).toHaveProperty("spot", 0.4);
     expect(shapeRow(spec("consensio_games"), { turn_user_id: partner, choices: [1] }, me)).not.toHaveProperty("choices");
   });
@@ -278,6 +314,17 @@ describe("the README", () => {
     mediaCount: 3,
     mediaSkippedCount: 1,
   };
+
+  test("device copies explain why an item was left out in both languages", () => {
+    for (const locale of ["en", "nb"] as const) {
+      const text = renderReadme({ ...input, locale, deviceAssembly: true });
+      for (const token of ["unavailable.json", "unavailable_fields", "missing_key", "older_format", "verification_failed"]) {
+        expect(text).toContain(`\`${token}\``);
+      }
+      expect(text).toContain(locale === "en" ? "could not confirm that it was unchanged" : "ikke kunne bekrefte at det var uendret");
+      expect(renderReadme({ ...input, locale })).not.toContain("verification_failed");
+    }
+  });
 
   test("names the files, the processors, the retention and Datatilsynet in both languages", () => {
     const en = renderReadme({ ...input, locale: "en" });

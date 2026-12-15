@@ -4,6 +4,7 @@ import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import { chainIsRunning, recordChainPage } from "./lib/cronRuns";
 import { getByUuid } from "./lib/db";
+import { encryptionAccount } from "./lib/encryption";
 import { optionalTimestampArg } from "./lib/ids";
 import { deleteProblemReport } from "./lib/problemReports";
 import { removeOfflineRooms } from "./lib/presence";
@@ -42,6 +43,22 @@ const deleteTaken = async (ctx: MutationCtx, rows: { _id: Id<TableNames> }[]) =>
 };
 
 const PRUNE_STEPS: PruneStep[] = [
+  async (ctx, now, limit) => {
+    const pages = await ctx.db.query("encryption_history_pages")
+      .withIndex("by_expires_at", q => q.gt("expires_at", "").lte("expires_at", now))
+      .take(Math.min(50, limit));
+    for (const page of pages) {
+      const account = await encryptionAccount(ctx, page.user_id);
+      if (account?.history_id === page.grant_id || account?.history_update?.grant_id === page.grant_id) {
+        await ctx.db.patch(page._id, { expires_at: undefined });
+      } else await ctx.db.delete(page._id);
+    }
+    // History pages can be large. Continue this table next turn after a full page.
+    return pages.length === 50 ? limit : pages.length;
+  },
+  async (ctx, now, limit) => await deleteTaken(
+    ctx, await ctx.db.query("encryption_requests").withIndex("by_expires_at", (q) => q.lte("expires_at", now)).take(limit),
+  ),
   async (ctx, now, limit) =>
     await deleteTaken(
       ctx,

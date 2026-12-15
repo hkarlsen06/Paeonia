@@ -3,6 +3,10 @@ import { internal } from "../_generated/api";
 import type { WriterCtx } from "./db";
 import { withUpdatedAt } from "./db";
 import { fail } from "./errors";
+import { retireEpoch } from "./encryptionTrust";
+import { encryptionAccount } from "./encryption";
+import { discardLegacyMediaTicket } from "./legacyMediaTickets";
+import { deleteFirstDayDraft, findFirstDayDraft } from "./firstDay";
 import { deleteCoupleCallReports, endLiveCallOfCouple } from "./calls";
 import { deleteHeartsForCouple } from "./hearts";
 import { deleteMemberStatusForCouple } from "./memberStatus";
@@ -14,6 +18,7 @@ import { removePresenceRooms } from "./presence";
 import { createRelationshipSyncEvent } from "./syncEvents";
 import { addDaysToInstant, nowIso } from "./time";
 import type { relationshipEndReason } from "./validators";
+import { clearSharedProfileNames } from "./profileNames";
 
 export type RelationshipEndReason = Infer<typeof relationshipEndReason>;
 
@@ -61,10 +66,11 @@ export async function clearPartnerNicknames(ctx: WriterCtx, coupleId: string): P
     .query("couple_members")
     .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId))
     .collect();
-  const withNickname = members.filter((member) => member.partner_nickname !== undefined);
+  const withNickname = members.filter((member) => member.partner_nickname !== undefined || member.nickname_revision !== undefined);
   for (const member of withNickname) {
-    await ctx.db.patch(member._id, withUpdatedAt({ partner_nickname: undefined }));
+    await ctx.db.patch(member._id, withUpdatedAt({ partner_nickname: undefined, nickname_revision: undefined }));
   }
+  await clearSharedProfileNames(ctx, coupleId, members.map((member) => member.user_id));
   return withNickname.length;
 }
 
@@ -108,6 +114,20 @@ export async function endRelationshipForPair(
 
   // The live call ends first, while its row can still go in the couple chat.
   await endLiveCallOfCouple(ctx, couple.id);
+  await retireEpoch(ctx, couple.id, now);
+  // Any remaining short-lived tickets are unusable as soon as the couple
+  // closes. Bound this work so a leave request can always proceed.
+  const tickets = await ctx.db.query("legacy_media_uploads")
+    .withIndex("by_couple_id", q => q.eq("couple_id", couple.id)).take(16);
+  for (const ticket of tickets) await discardLegacyMediaTicket(ctx, ticket);
+  for (const member of members) {
+    const vault = await encryptionAccount(ctx, member.user_id);
+    if (vault?.history_update?.couple_id === couple.id) {
+      await ctx.db.patch(vault._id, { history_update: undefined });
+    }
+    const gift = await findFirstDayDraft(ctx, member.user_id);
+    if (gift?.gift_couple_id === couple.id) await deleteFirstDayDraft(ctx, member.user_id);
+  }
   await ctx.db.patch(
     couple._id,
     withUpdatedAt({ status: "ended" as const, ended_at: now, end_reason: reason, delete_after: cleanupDeadline }),

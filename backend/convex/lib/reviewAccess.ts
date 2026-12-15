@@ -5,6 +5,7 @@ import { assertNoPendingAccountDeletion } from "./accountDeletion";
 import { sha256Hex } from "./crypto";
 import { getByUuid, type ReaderCtx, type WriterCtx } from "./db";
 import { fail, uniqueViolation } from "./errors";
+import { encryptionRequired, refuseEncryption } from "./encryption";
 import type { FirstDayGift } from "./firstDay";
 import { newUuid } from "./ids";
 import { INVITE_CODE_PATTERN } from "./inviteCodes";
@@ -118,6 +119,9 @@ export async function redeemReviewAccess(
   const partnerId = code.seeded_partner_user_id;
   if (!partnerId) {
     return fail("23514", "review access code has no seeded partner");
+  }
+  if (await encryptionRequired(ctx, reviewerUserId) || await encryptionRequired(ctx, partnerId)) {
+    return refuseEncryption();
   }
   if (partnerId === reviewerUserId) {
     return fail("23514", "reviewer cannot be the seeded partner");

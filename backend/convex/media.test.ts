@@ -61,6 +61,15 @@ async function reserveAndStore(t: TestConvex, user: TestUser, coupleId: string, 
 }
 
 describe("create_pending_media_upload", () => {
+  test("even a legacy reservation rejects a forged envelope as a description", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    await expect(couple.first.as.mutation(api.media.create_pending_media_upload, {
+      ...reserveArgs(couple.coupleId), p_accessibility_text: "p1.g.forged",
+    })).rejects.toThrow();
+    expect(await t.run((ctx) => ctx.db.query("media_assets").collect())).toEqual([]);
+  });
+
   test("keeps authored attachment text on an idempotent reservation and refuses outsiders", async () => {
     const t = newTest();
     const couple = await createCouple(t);
@@ -317,6 +326,16 @@ describe("create_pending_media_upload", () => {
 });
 
 describe("finalize_media_upload", () => {
+  test("a stored success cannot finalize a replay after losing access", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const up = await reserveAndStore(t, couple.first, couple.coupleId);
+    const args = up.finalize({ p_sha256_hex: up.sha });
+    await couple.first.as.mutation(api.media.finalize_media_upload, args);
+    await endCouple(t, couple.coupleId, couple.first.userId);
+    await expect(couple.first.as.mutation(api.media.finalize_media_upload, args)).rejects.toThrow(/42501/);
+  });
+
   test("finalizes an upload and records what the blob holds", async () => {
     const t = newTest();
     const couple = await createCouple(t);

@@ -3,6 +3,7 @@ import type { Doc } from "./_generated/dataModel";
 import { query } from "./_generated/server";
 import { getCurrentEntitledCoupleId } from "./lib/access";
 import { requireUserId } from "./lib/auth";
+import { encryptionRequired, refuseEncryption } from "./lib/encryption";
 import { isSharedRound, loadQuestionRounds, type QuestionRound } from "./lib/dailyQuestionRounds";
 import { isLive, isVisibleAnswer } from "./lib/dailyQuestions";
 import type { ReaderCtx } from "./lib/db";
@@ -450,6 +451,7 @@ export const search_couple_content = query({
   args: { p_query: v.string(), p_locale: literals("en", "nb") },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
+    if (await encryptionRequired(ctx, userId)) return refuseEncryption();
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     const tokens = searchTokens(args.p_query);
     if (tokens.length === 0) return { questions: [], answers: [], messages: [], story_chain: [] };

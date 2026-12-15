@@ -9,7 +9,7 @@ import { runClientOperation } from "./lib/clientOperations";
 import { hmacSha256Hex } from "./lib/crypto";
 import { getByUuid, type ReaderCtx, withUpdatedAt } from "./lib/db";
 import { fail, uniqueViolation } from "./lib/errors";
-import { newUuid, optionalDateArg, optionalTimestampArg, timestampArg, uuidArg } from "./lib/ids";
+import { newUuid, optionalDateArg, optionalTimestampArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
 import { type FirstDayGift, findFirstDayGifts, materializeFirstDayDrafts } from "./lib/firstDay";
 import { enqueueNotificationForUser } from "./lib/notifications";
 import { INVITE_CODE_ALPHABET, INVITE_CODE_PATTERN } from "./lib/inviteCodes";
@@ -19,9 +19,13 @@ import { createRelationshipSyncEvent } from "./lib/syncEvents";
 import { consumeRateLimit, rateLimiter } from "./lib/rateLimits";
 import { scheduleDailyReminders } from "./lib/reminderTimes";
 import { addDaysToInstant, nowIso } from "./lib/time";
+import { encryptionRequired } from "./lib/encryption";
+import { accountNameOf } from "./lib/partnerNames";
+import { namesProtected } from "./lib/profileNames";
 import { signMediaUrl } from "./lib/mediaLinks";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
 import { findRestorableCouple, reopenCouple, standingRestoreRequest } from "./lib/relationshipRestore";
+import { recordPrivateInvite } from "./lib/privateInvites";
 
 /**
  * Port of `internal.hash_pairing_invite_code`: HMAC-SHA256 of the six-character
@@ -260,12 +264,18 @@ async function profilePhotoUrl(ctx: ReaderCtx, profile: Doc<"profiles"> | null):
   if (!profile || profile.moderation_status !== "visible" || profile.deleted_at !== undefined) return null;
   const asset = await getByUuid(ctx, "media_assets", profile.profile_photo_asset_id ?? profile.provider_profile_photo_asset_id);
   if (
-    !asset ||
+    !asset || asset.encrypted_descriptor || await encryptionRequired(ctx, asset.owner_user_id) ||
     !isUsableMediaAsset(asset)
   ) {
     return null;
   }
   return await signMediaUrl(asset.id, Math.floor(Date.now() / 1000) + 900);
+}
+
+/** Before a pair exists nothing can be shared, so an encrypted name stays off the preview. */
+async function previewName(ctx: ReaderCtx, viewerUserId: string, profile: Doc<"profiles"> | null) {
+  if (profile?.moderation_status !== "visible" || await namesProtected(ctx, viewerUserId, profile.user_id)) return null;
+  return accountNameOf(profile);
 }
 
 export const preview_pairing_invite = mutation({
@@ -291,7 +301,7 @@ export const preview_pairing_invite = mutation({
         {
           invite_id: reviewCode.id,
           inviter_user_id: reviewCode.seeded_partner_user_id ?? null,
-          inviter_display_name: partner?.moderation_status === "visible" ? partner.display_name ?? null : null,
+          inviter_display_name: await previewName(ctx, userId, partner),
           inviter_photo_url: await profilePhotoUrl(ctx, partner),
           expires_at: reviewCode.expires_at ?? addDaysToInstant(now, 1),
           has_safety_warning: false,
@@ -326,7 +336,7 @@ export const preview_pairing_invite = mutation({
       {
         invite_id: invite.id,
         inviter_user_id: invite.created_by_user_id,
-        inviter_display_name: inviter?.moderation_status === "visible" ? inviter.display_name ?? null : null,
+        inviter_display_name: await previewName(ctx, userId, inviter),
         inviter_photo_url: await profilePhotoUrl(ctx, inviter),
         expires_at: invite.expires_at,
         has_safety_warning: flagged,
@@ -457,6 +467,7 @@ type JoinResult = { couple_id: string | null; refusal: string | null };
 export const accept_pairing_invite = mutation({
   args: {
     p_invite_code: v.string(),
+    p_private_invite_id: v.optional(v.string()),
     ...clientOperationArgs,
     p_started_on: v.optional(v.union(v.null(), v.string())),
     p_restore: v.optional(v.boolean()),
@@ -469,25 +480,32 @@ export const accept_pairing_invite = mutation({
     await assertPairingInviteAttemptAllowed(ctx, userId, prefix);
     const startedOn = optionalDateArg(args.p_started_on);
     const restore = args.p_restore === true;
+    const privateInviteId = optionalUuidArg(args.p_private_invite_id);
 
     const input = toClientOperation(args, {
       kind: "accept_pairing_invite",
       scope: "pairing_invites",
-      request: { kind: "accept_pairing_invite", code_hash: codeHash, started_on: startedOn ?? "unset", restore },
+      request: {
+        kind: "accept_pairing_invite", code_hash: codeHash, started_on: startedOn ?? "unset", restore,
+        ...(privateInviteId ? { private_invite_id: privateInviteId } : {}),
+      },
     });
     return await runClientOperation(ctx, userId, input, async (): Promise<JoinResult> => {
-      // An App Review demo code is looked up only here, after every check that can throw. A throw
-      // between the lookup and the counted refusal would tell a guesser the code is wrong for free.
-      const reviewCode = await findActiveReviewAccessCode(ctx, args.p_invite_code);
-      if (reviewCode) {
-        return { couple_id: await redeemReviewAccess(ctx, reviewCode.id, userId), refusal: null };
-      }
       const refuse = async (refusal: string): Promise<JoinResult> => {
         await recordAttempt(ctx, userId, prefix, false);
         return { couple_id: null, refusal };
       };
+      // An App Review demo code is looked up only here, after every check that can throw. A throw
+      // between the lookup and the counted refusal would tell a guesser the code is wrong for free.
+      const reviewCode = await findActiveReviewAccessCode(ctx, args.p_invite_code);
+      if (reviewCode) {
+        if (privateInviteId) return await refuse("pairing invite is not available");
+        return { couple_id: await redeemReviewAccess(ctx, reviewCode.id, userId), refusal: null };
+      }
       const invite = await findInviteByCodeHash(ctx, codeHash);
-      if (!invite) return await refuse("pairing invite is not available");
+      if (!invite || (privateInviteId && privateInviteId !== invite.id)) {
+        return await refuse("pairing invite is not available");
+      }
       if (invite.created_by_user_id === userId) fail("23514", "users cannot accept their own invite");
       const joined = await coupleJoinedThrough(ctx, invite, userId);
       if (joined) return { couple_id: joined.id, refusal: null };
@@ -511,6 +529,9 @@ export const accept_pairing_invite = mutation({
       }
 
       const coupleId = await pairAsNewCouple(ctx, invite, pairId, userId, startedOn);
+      if (privateInviteId && !knownPairId && !restore && !invite.restore_requested_by_user_id) {
+        await recordPrivateInvite(ctx, invite, userId, coupleId);
+      }
       await enqueueNotificationForUser(ctx, {
         recipient_user_id: invite.created_by_user_id,
         kind: "partner_joined",

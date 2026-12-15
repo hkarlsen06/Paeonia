@@ -126,7 +126,7 @@ async function readablePhotoId(ctx: ReaderCtx, userId: string, coupleId: string,
 
 /**
  * One game as the caller sees it. Absent values are null. The tallies are the caller's and the partner's.
- * The photo ids are null once the photo can no longer be read.
+ * The photo ids are null once the photo can no longer be read. A sealed stake comes with its `stake_revision`.
  */
 export async function boardGameView(ctx: ReaderCtx, game: BoardGame, userId: string, partnerId: string | null) {
   const previous = game.previous;
@@ -142,6 +142,7 @@ export async function boardGameView(ctx: ReaderCtx, game: BoardGame, userId: str
     winner_user_id: game.winner_user_id ?? null,
     win_line: game.win_line,
     stake: game.stake ?? null,
+    stake_revision: game.stake_revision ?? null,
     stake_by_user_id: game.stake_by_user_id ?? null,
     my_color: game.colors_by_user?.[userId] ?? null,
     partner_color: partnerId ? (game.colors_by_user?.[partnerId] ?? null) : null,
@@ -158,6 +159,7 @@ export async function boardGameView(ctx: ReaderCtx, game: BoardGame, userId: str
           winner_user_id: previous.winner_user_id ?? null,
           win_line: previous.win_line,
           stake: previous.stake ?? null,
+          stake_revision: previous.stake_revision ?? null,
           photo_media_asset_id: await readablePhotoId(ctx, userId, game.couple_id, previous.photo_media_asset_id),
           finished_at: previous.finished_at,
         }

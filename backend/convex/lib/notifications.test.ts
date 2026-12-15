@@ -332,7 +332,7 @@ describe("while the partners are together", () => {
     return { t, couple };
   }
 
-  test("a question time reminder is not queued", async () => {
+  test("a question time reminder is queued", async () => {
     const { t, couple } = await togetherCouple();
     await t.run(async (ctx) => {
       const preference = await ctx.db
@@ -350,8 +350,6 @@ describe("while the partners are together", () => {
           dedupe_key: `question_time_reminder:${newUuid()}`,
         }),
       );
-    expect(await remind()).toBe(0);
-    vi.setSystemTime(new Date("2026-10-11T12:00:00.000Z"));
     expect(await remind()).toBe(1);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });

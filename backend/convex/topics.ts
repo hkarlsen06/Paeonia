@@ -1,3 +1,4 @@
+import { readerMutation, readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { query } from "./_generated/server";
@@ -7,6 +8,7 @@ import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
 import { runClientOperation } from "./lib/clientOperations";
 import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
+import { verifyAnswerProtection } from "./lib/dailyAnswerProtection";
 import {
   assertAnswerPayloadShape,
   detailRow,
@@ -88,7 +90,7 @@ export const get_topics_overview = query({
 });
 
 /** One topic's questions, with the started ones as daily-shaped rows and their answers under the reveal rule. */
-export const get_topic = query({
+export const get_topic = readerQuery("topics:get_topic", {
   args: { p_topic_key: v.string() },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -187,7 +189,7 @@ async function requireTopicQuestion(ctx: Parameters<typeof topicOfQuestion>[0], 
  * An answer in a private topic needs the person's yes (`set_private_topics_consent`) and fails with
  * `23514` without it. The app treats that code as final and puts the answer back in the composer.
  */
-export const submit_topic_answer = mutation({
+export const submit_topic_answer = readerMutation("topics:submit_topic_answer", {
   args: {
     p_question_id: v.string(),
     p_instance_id: v.string(),
@@ -207,11 +209,13 @@ export const submit_topic_answer = mutation({
     const localCreatedAt = timestampArg(args.p_local_created_at);
     const body = assertAnswerPayloadShape(args.p_payload);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+    const revision = uuidArg(args.p_client_operation_id);
+    const protection = await verifyAnswerProtection(ctx, userId, body, revision, { questionId });
     return await runClientOperation(
       ctx,
       userId,
       {
-        client_operation_id: uuidArg(args.p_client_operation_id),
+        client_operation_id: revision,
         client_id: uuidArg(args.p_client_id),
         client_sequence: args.p_client_sequence,
         local_created_at: localCreatedAt,
@@ -248,7 +252,7 @@ export const submit_topic_answer = mutation({
           });
           instance = (await getByUuid(ctx, "daily_question_instances", instanceId))!;
         }
-        const parsed = await parseAnswerPayload(ctx, userId, instance, body);
+        const parsed = await parseAnswerPayload(ctx, userId, instance, body, protection);
         await insertDailyAnswer(ctx, { userId, instance, ...parsed, notifyPartner: false, answeredAt: now });
         // Answering a question the couple put aside brings it back.
         const skip = await skipRow(ctx, coupleId, questionId);

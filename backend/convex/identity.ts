@@ -10,7 +10,7 @@ import { alertAdminsOfNewCase } from "./lib/adminAlerts";
 import { isApnsToken, MAX_ACTIVE_DEVICES_PER_USER } from "./lib/apns";
 import { readAccessSnapshot } from "./lib/accessSnapshot";
 import { fetchLinkedSignInProviders } from "./lib/accountDeletionProviders";
-import { activeUserIdForSubject, authProviderFromIdentity, ensureCurrentUser, ensureCurrentUserWithStatus, requireUserId, requireUserIdIncludingDeleted } from "./lib/auth";
+import { activeUserIdForSubject, authProviderFromIdentity, ensureCurrentUserWithStatus, requireUserId, requireUserIdIncludingDeleted } from "./lib/auth";
 import { consumeGlobalRateLimit, consumeRateLimit } from "./lib/rateLimits";
 import { type ReaderCtx, withTouch } from "./lib/db";
 import { checkViolation, fail, uniqueViolation } from "./lib/errors";
@@ -21,7 +21,9 @@ import { isValidQuestionTimeMinutes } from "./lib/questionTime";
 import { scheduleDailyReminders } from "./lib/reminderTimes";
 import { lettersEnabled } from "./lib/letters";
 import { literals } from "./lib/validators";
-import { findProfile, profileRow, profileSummaryRow, updateProfile } from "./lib/profiles";
+import { findProfile, ownProfileRow, ownProfileSummaryRow, updateProfile } from "./lib/profiles";
+import { findCurrentCouple } from "./lib/access";
+import { isEnvelope, namesProtected, requireLostName, sealedNamePatch, shareProfileName, sharedNameFor } from "./lib/profileNames";
 import { refreshStreakAfterDeviceTimeZoneChange } from "./lib/streaks";
 import { nowIso } from "./lib/time";
 
@@ -41,12 +43,12 @@ async function requireActiveProfile(ctx: MutationCtx, userId: string) {
 // ---- profile ----
 
 export const ensure_current_user = mutation({
-  args: {},
-  handler: async (ctx) => {
+  args: { p_private_client: v.optional(v.literal(true)) },
+  handler: async (ctx, { p_private_client }) => {
     // ensureCurrentUser refuses accounts with a pending or finished deletion.
-    const userId = await ensureCurrentUser(ctx);
+    const { userId } = await ensureCurrentUserWithStatus(ctx, p_private_client);
     const profile = await findProfile(ctx, userId);
-    return profile ? profileRow(profile) : null;
+    return profile ? await ownProfileRow(ctx, profile) : null;
   },
 });
 
@@ -58,12 +60,12 @@ export const ensure_current_user = mutation({
  * A banned account gets its profile and a banned access row.
  */
 export const launch = mutation({
-  args: {},
-  handler: async (ctx) => {
-    const { userId, isBanned } = await ensureCurrentUserWithStatus(ctx);
+  args: { p_private_client: v.optional(v.literal(true)) },
+  handler: async (ctx, { p_private_client }) => {
+    const { userId, isBanned } = await ensureCurrentUserWithStatus(ctx, p_private_client);
     const profile = await findProfile(ctx, userId);
     return {
-      profile: profile ? profileRow(profile) : null,
+      profile: profile ? await ownProfileRow(ctx, profile) : null,
       access: await readAccessSnapshot(ctx, { userId, isBanned, ownProfile: profile }),
     };
   },
@@ -88,27 +90,103 @@ export const complete_profile_onboarding = mutation({
       onboarding_completed_at: now,
       ...(photoId ? { profile_photo_asset_id: photoId } : {}),
     });
-    return profileRow(updated);
+    return await ownProfileRow(ctx, updated);
   },
 });
 
+const sealedNameArgs = {
+  p_name_revision: v.optional(v.string()),
+  // The partner's copy, present only when the device has verified the current pair.
+  p_shared_display_name: v.optional(v.union(v.null(), v.string())),
+};
+
+/** A legacy account sends text. An encrypted one sends envelopes the device already checked. */
+async function nameFromArgs(
+  ctx: MutationCtx,
+  userId: string,
+  args: { p_display_name: string; p_name_revision?: string; p_shared_display_name?: string | null },
+) {
+  if (isEnvelope(args.p_display_name) || await namesProtected(ctx, userId)) {
+    return await sealedNamePatch(ctx, userId, {
+      name: args.p_display_name, revision: args.p_name_revision, shared: args.p_shared_display_name,
+    });
+  }
+  // One or two words, so a double name like "Anne Marie" fits but a surname does not.
+  const words = args.p_display_name.split(/\s+/u).filter((word) => word !== "");
+  const displayName = words.join(" ");
+  if (words.length < 1 || words.length > 2 || charLength(displayName) > 80) {
+    fail("23514", "display name must be one or two names and at most 80 characters");
+  }
+  return { display_name: displayName };
+}
+
 export const update_own_profile = mutation({
-  args: { p_display_name: v.string(), p_profile_photo_asset_id: v.optional(v.union(v.null(), v.string())) },
+  args: {
+    p_display_name: v.string(),
+    p_profile_photo_asset_id: v.optional(v.union(v.null(), v.string())),
+    ...sealedNameArgs,
+  },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
-    // One or two words, so a double name like "Anne Marie" fits but a surname does not.
-    const words = args.p_display_name.split(/\s+/u).filter((word) => word !== "");
-    const displayName = words.join(" ");
-    if (words.length < 1 || words.length > 2 || charLength(displayName) > 80) {
-      fail("23514", "display name must be one or two names and at most 80 characters");
-    }
+    const name = await nameFromArgs(ctx, userId, args);
     const photoId = optionalUuidArg(args.p_profile_photo_asset_id);
     const profile = await requireActiveProfile(ctx, userId);
     const updated = await updateProfile(ctx, profile, {
-      display_name: displayName,
+      ...name,
       profile_photo_asset_id: photoId,
     });
-    return [profileSummaryRow(updated)];
+    return [await ownProfileSummaryRow(ctx, updated)];
+  },
+});
+
+/**
+ * Seals a name on an encrypted account from what the provider told the device. With `p_if_absent` an
+ * existing sealed name wins, so a second device never overwrites a chosen one. `p_replaces_revision`
+ * replaces only that revision, after the device found it sealed to a personal key it no longer has.
+ */
+export const set_profile_name = mutation({
+  args: {
+    p_display_name: v.string(), p_if_absent: v.optional(v.boolean()), p_replaces_revision: v.optional(v.string()),
+    ...sealedNameArgs,
+  },
+  handler: async (ctx, args) => {
+    const userId = await requireUserId(ctx);
+    const profile = await requireActiveProfile(ctx, userId);
+    const name = await sealedNamePatch(ctx, userId, {
+      name: args.p_display_name, revision: args.p_name_revision, shared: args.p_shared_display_name,
+    });
+    if (profile.sealed_display_name === name.sealed_display_name) return [await ownProfileSummaryRow(ctx, profile)];
+    if (args.p_replaces_revision !== undefined) {
+      if (args.p_if_absent) fail("23514", "a name is either seeded or replaced");
+      await requireLostName(ctx, profile, args.p_replaces_revision);
+    } else if (args.p_if_absent && isEnvelope(profile.sealed_display_name) && profile.name_revision) {
+      return [await ownProfileSummaryRow(ctx, profile)];
+    }
+    return [await ownProfileSummaryRow(ctx, await updateProfile(ctx, profile, name))];
+  },
+});
+
+/** What the device needs to decide whether the partner has a copy of the current name. */
+export const get_profile_name_share = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await requireUserId(ctx);
+    const profile = await findProfile(ctx, userId);
+    if (!profile || profile.deleted_at !== undefined || !await namesProtected(ctx, userId)) return null;
+    const couple = await findCurrentCouple(ctx, userId);
+    const shared = couple ? await sharedNameFor(ctx, profile, couple.id) : { name: null };
+    return { ...await ownProfileSummaryRow(ctx, profile), couple_id: couple?.id ?? null, shared: shared.name !== null };
+  },
+});
+
+/** Adds the partner's copy of the caller's current sealed name after the device verified the pair. */
+export const share_profile_name = mutation({
+  args: { p_name_revision: v.string(), p_shared_display_name: v.string() },
+  handler: async (ctx, args) => {
+    const userId = await requireUserId(ctx);
+    const profile = await requireActiveProfile(ctx, userId);
+    await shareProfileName(ctx, profile, { revision: args.p_name_revision, shared: args.p_shared_display_name });
+    return null;
   },
 });
 
@@ -125,7 +203,7 @@ export const set_own_provider_profile_photo = mutation({
       provider_profile_photo_asset_id: photoId,
       provider_profile_photo_source: "google",
     });
-    return [profileSummaryRow(updated)];
+    return [await ownProfileSummaryRow(ctx, updated)];
   },
 });
 

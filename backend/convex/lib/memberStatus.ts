@@ -4,7 +4,10 @@ import type { MutationCtx } from "../_generated/server";
 import { listActiveMembers } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { withUpdatedAt } from "./db";
+import { encryptionRequired } from "./encryption";
 import { isSharingUnpaused, locationPreference } from "./locationPause";
+import { latestPosition, protectedPosition } from "./locationProtection";
+import { hasCoordinates } from "./together";
 import { findProfile } from "./profiles";
 import { rateLimiter } from "./rateLimits";
 import { nowIso } from "./time";
@@ -12,8 +15,7 @@ import { nowIso } from "./time";
 // The battery and weather each person shares with their partner (`memberStatus.ts`), and when they
 // last left the app (`appPresence.ts`). One row per person in a couple. The partner reads the
 // battery and weather through `partnerStatusFor`, so the app and the widgets apply the same rules.
-// The phone reports its battery, and the server looks up the weather at the person's last shared
-// position (`memberStatusWeather.ts`).
+// Enrolled devices look up weather locally. The old WeatherKit action runs only for legacy accounts.
 
 export type BatteryStatus = NonNullable<Doc<"member_status">["battery"]>;
 export type WeatherStatus = NonNullable<Doc<"member_status">["weather"]>;
@@ -83,12 +85,7 @@ export function isOlderThan(reportedAt: string | undefined, now: string, ageMs: 
  * couple is not active, either person does not share their location or paused it, or the position
  * is too old to say where the person is.
  */
-export async function weatherLookupPosition(
-  ctx: ReaderCtx,
-  coupleId: string,
-  userId: string,
-  now: string,
-): Promise<Doc<"latest_partner_locations"> | null> {
+async function allowedWeatherPosition(ctx: ReaderCtx, coupleId: string, userId: string, now?: string) {
   const members = await listActiveMembers(ctx, coupleId);
   const partnerId = members.find((member) => member.user_id !== userId)?.user_id;
   if (partnerId === undefined || !members.some((member) => member.user_id === userId)) return null;
@@ -96,12 +93,21 @@ export async function weatherLookupPosition(
   if (!own || !isSharingUnpaused(own) || !isSharingUnpaused(await locationPreference(ctx, coupleId, partnerId))) {
     return null;
   }
-  const position = await ctx.db
-    .query("latest_partner_locations")
-    .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", userId))
-    .unique();
+  const position = await latestPosition(ctx, coupleId, userId);
   const maxAge = own.updates_while_closed ? POSITION_MAX_AGE_WHILE_CLOSED_MS : POSITION_MAX_AGE_MS;
-  return position && !isOlderThan(position.captured_at, now, maxAge) ? position : null;
+  return position && (now === undefined || !isOlderThan(position.captured_at, now, maxAge)) ? position : null;
+}
+
+/** Also gate old jobs already queued when a member enrolled, including the result of an in-flight lookup. */
+export async function weatherLookupPosition(ctx: ReaderCtx, coupleId: string, userId: string, now: string) {
+  if (await encryptionRequired(ctx, userId)) return null;
+  const position = await allowedWeatherPosition(ctx, coupleId, userId, now);
+  return position && !position.sealed_fix && hasCoordinates(position) ? position : null;
+}
+
+/** The subscription only carries an opaque change ID. Recheck age and both permissions before a lookup. */
+export async function weatherFix(ctx: ReaderCtx, coupleId: string, partnerId: string, now?: string) {
+  return protectedPosition(await allowedWeatherPosition(ctx, coupleId, partnerId, now));
 }
 
 /**
@@ -154,7 +160,9 @@ export async function writeMemberStatus(
   coupleId: string,
   userId: string,
   existing: Doc<"member_status"> | null,
-  patch: { battery: BatteryStatus } | { weather: WeatherStatus } | { left_app_at: string },
+  patch: { battery: BatteryStatus } | { weather: WeatherStatus } | { left_app_at: string }
+    | { sealed_battery: NonNullable<Doc<"member_status">["sealed_battery"]>; battery: undefined; weather: undefined }
+    | { sealed_talk: NonNullable<Doc<"member_status">["sealed_talk"]> },
 ): Promise<void> {
   if (existing) {
     await ctx.db.patch(existing._id, withUpdatedAt(patch));
@@ -174,12 +182,13 @@ export async function clearMemberStatusPart(
   part: "battery" | "weather" | "left_app_at",
 ): Promise<boolean> {
   const row = await findMemberStatus(ctx, coupleId, userId);
-  if (row?.[part] === undefined) return false;
-  const rest = (["battery", "weather", "left_app_at"] as const).filter((name) => name !== part && row[name] !== undefined);
-  if (rest.length === 0) {
-    await ctx.db.delete(row._id);
+  if (!row || (row[part] === undefined && !(part === "battery" && row.sealed_battery !== undefined))) return false;
+  const patch = part === "battery" ? { battery: undefined, sealed_battery: undefined } : { [part]: undefined };
+  const fields = ["battery", "sealed_battery", "weather", "left_app_at", "sealed_talk"] as const;
+  if (fields.some(name => !(name in patch) && row[name] !== undefined)) {
+    await ctx.db.patch(row._id, withUpdatedAt(patch));
   } else {
-    await ctx.db.patch(row._id, withUpdatedAt({ [part]: undefined }));
+    await ctx.db.delete(row._id);
   }
   return true;
 }

@@ -1,7 +1,8 @@
+import { readerMutation, readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { internalMutation, query } from "./_generated/server";
+import { internalMutation } from "./_generated/server";
 import { coupleHasEntitledMember, getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserId } from "./lib/auth";
@@ -18,11 +19,13 @@ import {
 import type { ReaderCtx } from "./lib/db";
 import { getByUuid } from "./lib/db";
 import { coupleChatDeepLink } from "./lib/deepLinks";
+import { encryptionRequired, refuseEncryption } from "./lib/encryption";
 import { fail } from "./lib/errors";
 import { mutation } from "./lib/functions";
-import { dateArg, timestampArg, uuidArg } from "./lib/ids";
+import { dateArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
 import { shownPartnerTimeZone } from "./lib/locationPause";
 import { enqueueNotificationForUser } from "./lib/notifications";
+import { protectedText } from "./lib/planProtection";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { charLength } from "./lib/text";
 import { addMs, isValidTimeZone, nowIso } from "./lib/time";
@@ -57,6 +60,7 @@ function planView(plan: Doc<"call_plans">, viewerId: string, saverZoneShown: boo
   return {
     plan_id: plan.id,
     title: plan.title ?? null,
+    ...(plan.title_revision !== undefined && { title_revision: plan.title_revision }),
     repeat: plan.repeat,
     next_at: plan.next_at ?? null,
     last_occurrence_at: plan.last_occurrence_at ?? null,
@@ -109,6 +113,7 @@ function timingOf(args: PlanArgs): PlanTiming {
 function cleanTitle(title: string | null | undefined): string | undefined {
   const text = (title ?? "").trim();
   if (text === "") return undefined;
+  if (text.startsWith("p1.")) return refuseEncryption();
   if (charLength(text) > MAX_TITLE_LENGTH) return fail("23514", "call plan title is too long");
   return text;
 }
@@ -124,7 +129,7 @@ const sameTiming = (a: PlanTiming, b: PlanTiming) =>
  * raises the revision, so the old reminder job does nothing, and a reminder already sent for a time
  * is not sent again (`send_plan_reminder`'s dedupe key). Fails with 42501 outside an entitled couple.
  */
-export const save_call_plan = mutation({
+export const save_call_plan = readerMutation("callPlans:save_call_plan", {
   args: {
     p_plan_id: v.string(),
     p_title: v.optional(v.union(v.null(), v.string())),
@@ -133,6 +138,8 @@ export const save_call_plan = mutation({
     p_time_zone_id: v.string(),
     p_weekday: v.optional(v.union(v.null(), v.number())),
     p_date: v.optional(v.union(v.null(), v.string())),
+    /** The id an encrypted account sealed `p_title` for, new for each save. The plan has no client operation. */
+    p_title_revision: v.optional(v.union(v.null(), v.string())),
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -141,7 +148,16 @@ export const save_call_plan = mutation({
     await consumeRateLimit(ctx, "contentEdit", userId);
     const planId = uuidArg(args.p_plan_id);
     const timing = timingOf(args);
-    const title = cleanTitle(args.p_title);
+    // The time stays readable, because the server sends the reminder. The title never goes into it.
+    const encrypted = await encryptionRequired(ctx, userId);
+    const sealedTitle = encrypted && args.p_title != null ? args.p_title : undefined;
+    const titleRevision = optionalUuidArg(args.p_title_revision);
+    if ((sealedTitle === undefined) !== (titleRevision === undefined)) return refuseEncryption();
+    const title = sealedTitle === undefined ? cleanTitle(args.p_title) : await protectedText(
+      ctx, { encrypted, userId, coupleId }, sealedTitle,
+      { kind: "call_plan_title", object: planId, revision: titleRevision!, maxCodePoints: MAX_TITLE_LENGTH },
+      (value) => value,
+    );
     const now = nowIso();
     const existing = await getByUuid(ctx, "call_plans", planId);
     if (existing && existing.couple_id !== coupleId) return fail("P0002", "call plan not found");
@@ -155,6 +171,7 @@ export const save_call_plan = mutation({
         weekday: timing.weekday,
         date: timing.date,
         title,
+        title_revision: titleRevision,
         saved_by_user_id: userId,
         revision: existing.revision + 1,
         updated_at: now,
@@ -166,6 +183,7 @@ export const save_call_plan = mutation({
         id: planId,
         couple_id: coupleId,
         title,
+        title_revision: titleRevision,
         ...timing,
         created_by_user_id: userId,
         saved_by_user_id: userId,
@@ -184,7 +202,7 @@ export const save_call_plan = mutation({
  * Skips one time of a weekly plan, named by its instant (`next_at` or a later time the app worked
  * out), so the partner needs no time zone to skip. Its reminder does not go, and the plan moves on.
  */
-export const skip_call_plan = mutation({
+export const skip_call_plan = readerMutation("callPlans:skip_call_plan", {
   args: { p_plan_id: v.string(), p_occurs_at: v.string() },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -224,7 +242,7 @@ export const delete_call_plan = mutation({
  * they share their location, for "(14:00 for Robin)". It reads no clock: the app decides from its
  * own whether the last time or the next one shows.
  */
-export const get_call_plans = query({
+export const get_call_plans = readerQuery("callPlans:get_call_plans", {
   args: {},
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);

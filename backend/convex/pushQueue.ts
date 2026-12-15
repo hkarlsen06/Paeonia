@@ -12,10 +12,12 @@ import {
 import type { WriterCtx } from "./lib/db";
 import { canAccessCoupleContent, findCurrentCouple } from "./lib/access";
 import { badgeCountForUser } from "./lib/badges";
+import { encryptionRequired } from "./lib/encryption";
+import { privateCollapseID, privatePushPayload, privateWidgetPayload, safeDeliveryError } from "./lib/notificationPrivacy";
 import { getByUuid, withTouch } from "./lib/db";
 import { dailyPartnerPushFollowsUp, isDailyPartnerPushKind, resolveDailyPartnerPush } from "./lib/dailyPartnerPush";
 import { activitySaysYourTurn, GAME_PUSH_HOLD_MS } from "./lib/liveActivities";
-import { liveActivityAlert, notificationAlertTitle, notificationLocaleLanguage, subscriptionTrialReminderBody } from "./lib/notificationCopy";
+import { liveActivityAlert, notificationAlertBody, notificationAlertTitle, notificationLocaleLanguage, subscriptionTrialReminderBody } from "./lib/notificationCopy";
 import { notificationStillWanted } from "./lib/notificationState";
 import { uuidArg } from "./lib/ids";
 import { apnsEnvironment, GAME_KINDS } from "./lib/validators";
@@ -25,7 +27,6 @@ import {
   reactionPreferenceAllows,
   rescheduleNotification,
   UNSAFE_PAYLOAD_ERROR,
-  waitsWhileTogether,
 } from "./lib/notifications";
 import { nameAndSourceForViewer } from "./lib/partnerNames";
 import { refreshStreakAfterDeviceTimeZoneChange } from "./lib/streaks";
@@ -210,7 +211,11 @@ async function freshTitle(
   row: Doc<"notification_outbox">,
   device: Doc<"user_devices">,
 ): Promise<string | null> {
-  if (row.apns_push_type !== "alert" || row.title === undefined) return null;
+  if (row.apns_push_type !== "alert" || row.kind === "badge_update") return null;
+  if (row.redaction_level === "generic") {
+    return await notificationAlertTitle(ctx, device.user_id, row.kind, row.payload, device.locale, true);
+  }
+  if (row.title === undefined) return null;
   // An operator wrote this title, and it holds no name that could have changed.
   if (row.kind === "breach_notice") return row.title;
   return await notificationAlertTitle(ctx, device.user_id, row.kind, row.payload, device.locale);
@@ -227,7 +232,10 @@ async function freshBody(
   row: Doc<"notification_outbox">,
   device: Doc<"user_devices">,
 ): Promise<string | null> {
-  if (row.kind !== "subscription_trial_reminder") return row.body ?? null;
+  if (row.kind !== "subscription_trial_reminder") {
+    if (row.redaction_level !== "generic") return row.body ?? null;
+    return row.apns_push_type === "alert" ? notificationAlertBody(row.kind, row.payload, device.locale) : null;
+  }
   const now = nowIso();
   const waitingForPartner =
     (await findCurrentCouple(ctx, device.user_id)) === null &&
@@ -252,11 +260,33 @@ export async function prepareNotification(
   outboxId: string,
   badgeCache?: Map<string, Promise<number | null>>,
 ): Promise<PreparedNotification | null> {
-  const row = await pendingRow(ctx, "notification_outbox", outboxId);
+  let row = await pendingRow(ctx, "notification_outbox", outboxId);
   if (!row) return null;
   const device = await getByUuid(ctx, "user_devices", row.target_device_id);
   // A deleted device cascaded its outbox rows in Postgres, so a missing one is ineligible too.
-  if (!device || device.disabled_at !== undefined) return await drop(ctx, row, TARGET_INELIGIBLE);
+  if (!device || device.disabled_at !== undefined || row.recipient_user_id !== device.user_id) {
+    return await drop(ctx, row, TARGET_INELIGIBLE);
+  }
+  // A retry may have been queued before enrollment. Never reuse its copy or reaction.
+  const generic = row.kind !== "breach_notice" &&
+    (row.redaction_level === "generic" || await encryptionRequired(ctx, device.user_id));
+  if (generic) {
+    if (!notificationPayloadIsSafe(row.kind, row.payload)) return await drop(ctx, row, UNSAFE_PAYLOAD_ERROR);
+    const payload = privatePushPayload(row.kind, row.payload);
+    if (!payload) return await drop(ctx, row, UNSAFE_PAYLOAD_ERROR);
+    const patch = {
+      redaction_level: "generic" as const, payload, title: undefined, body: undefined,
+      apns_collapse_id: privateCollapseID(row.apns_collapse_id),
+      ...(row.kind === "date_reminder" ? {
+        apns_collapse_id: "date-reminder", dedupe_key: `date_reminder:retry:${row.id}`,
+      } : {}),
+    };
+    if (row.redaction_level !== "generic" || row.title || row.body || row.payload.emoji !== undefined
+        || row.apns_collapse_id !== patch.apns_collapse_id) {
+      await ctx.db.patch(row._id, patch);
+    }
+    row = { ...row, ...patch };
+  }
   const preference = await ctx.db
     .query("notification_preferences")
     .withIndex("by_user_id", (q) => q.eq("user_id", device.user_id))
@@ -283,11 +313,6 @@ export async function prepareNotification(
     await rescheduleNotification(ctx, row, addMs(now, GAME_PUSH_HOLD_MS));
     return null;
   }
-  // A reminder held while the partners are together asks again a day later, at the same time of day.
-  if (await waitsWhileTogether(ctx, sendable.kind, sendable.payload ?? {}, now, "held")) {
-    await rescheduleNotification(ctx, row, addMs(now, 86_400_000));
-    return null;
-  }
   const staleAt = notificationStaleAt(sendable.payload);
   if (staleAt !== null && Date.parse(staleAt) <= Date.now()) return await drop(ctx, row, OUT_OF_DATE);
   const [title, body, deliver_quietly, badge] = await Promise.all([
@@ -297,6 +322,7 @@ export async function prepareNotification(
     sendBadge(ctx, sendable, device.user_id, badgeCache),
   ]);
   return {
+    ...(generic ? { generic: true } : {}),
     outbox_id: row.id,
     target_device_id: row.target_device_id,
     push_token: device.push_token,
@@ -317,14 +343,22 @@ export async function prepareWidgetPush(ctx: WriterCtx, outboxId: string): Promi
   const row = await pendingRow(ctx, "widget_push_outbox", outboxId);
   if (!row) return null;
   const device = await getByUuid(ctx, "widget_push_devices", row.target_widget_device_id);
-  if (!device || device.disabled_at !== undefined) return await drop(ctx, row, TARGET_INELIGIBLE);
+  if (!device || device.disabled_at !== undefined || row.recipient_user_id !== device.user_id) {
+    return await drop(ctx, row, TARGET_INELIGIBLE);
+  }
+  const generic = await encryptionRequired(ctx, device.user_id);
+  const payload = generic ? privateWidgetPayload(row.payload) : row.payload;
+  const collapse = generic ? privateCollapseID(row.apns_collapse_id) : row.apns_collapse_id;
+  if (generic && (Object.keys(row.payload).length !== 1 || payload.type !== row.payload.type || collapse !== row.apns_collapse_id)) {
+    await ctx.db.patch(row._id, { payload, apns_collapse_id: collapse });
+  }
   return {
     outbox_id: row.id,
     target_widget_device_id: device.id,
     widget_push_token: device.widget_push_token,
     apns_environment: row.apns_environment,
-    apns_collapse_id: row.apns_collapse_id ?? null,
-    payload: row.payload,
+    apns_collapse_id: collapse ?? null,
+    payload,
   };
 }
 
@@ -338,20 +372,23 @@ export async function prepareLiveActivityPush(ctx: WriterCtx, outboxId: string):
   const row = await pendingRow(ctx, "live_activity_push_outbox", outboxId);
   if (!row) return null;
   const token = await getByUuid(ctx, "live_activity_tokens", row.target_token_id);
-  if (!token) return await drop(ctx, row, TARGET_INELIGIBLE);
+  if (!token || token.user_id !== row.recipient_user_id) return await drop(ctx, row, TARGET_INELIGIBLE);
   let shown: Pick<PreparedLiveActivityPush, "game_kind" | "turn"> = { game_kind: row.game_kind, turn: "none" };
   let start: PreparedLiveActivityPush["start"] = null;
   let alert: PreparedLiveActivityPush["alert"] = null;
   if (row.event !== "end") {
     const activity = await getByUuid(ctx, "game_live_activities", row.activity_id);
     if (!activity) return await drop(ctx, row, OUT_OF_DATE);
+    if (activity.viewer_user_id !== token.user_id || !(await canAccessCoupleContent(ctx, token.user_id, activity.couple_id))) {
+      return await drop(ctx, row, TARGET_INELIGIBLE);
+    }
     shown = { game_kind: activity.game_kind, turn: activity.turn };
     if (row.event === "start") {
       const preference = await ctx.db
         .query("notification_preferences")
         .withIndex("by_user_id", (q) => q.eq("user_id", token.user_id))
         .unique();
-      if (!(preference?.games_enabled ?? false) || !(await canAccessCoupleContent(ctx, token.user_id, activity.couple_id))) {
+      if (!(preference?.games_enabled ?? false)) {
         return await drop(ctx, row, TARGET_INELIGIBLE);
       }
     }
@@ -573,7 +610,7 @@ async function failRow(ctx: WriterCtx, push: QueuedPush, error: string): Promise
 }
 
 function cleanError(error: string): string {
-  return cleanText(error, 2000) ?? "delivery failed";
+  return safeDeliveryError(error);
 }
 
 function errorText(error: unknown): string {

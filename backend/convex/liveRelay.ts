@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
-import { internalAction, internalQuery } from "./_generated/server";
+import { internalAction, internalQuery, type MutationCtx } from "./_generated/server";
 import { getByUuid } from "./lib/db";
 import { signRelayRevocation } from "./lib/liveTicket";
 
@@ -66,6 +66,35 @@ export const revoke_presence = internalAction({
     return null;
   },
 });
+
+/**
+ * Closes every live room of the couple and makes the relay refuse the tickets signed before, when
+ * the keys their frames are sealed with change: an epoch rotated or accepted, a device revoked, an
+ * account enrolled or reset. The sockets reconnect, and the new tickets name the epoch current then
+ * (`signLiveTicket`). Call it from the mutation that commits the change (`revokeLiveRooms`). A
+ * failure tries again a few times. Each socket ends on its own within 10 minutes regardless.
+ */
+export const revoke_rooms = internalAction({
+  args: {
+    couple_id: v.string(),
+    /** When the first try ran, after the change committed. Retries sign the same time. */
+    revoked_at: v.optional(v.number()),
+    attempt: v.optional(v.number()),
+  },
+  handler: async (ctx, args): Promise<null> => {
+    const revokedAt = args.revoked_at ?? Date.now();
+    const failure = await postRevocation({ coupleId: args.couple_id, revokedAtMs: revokedAt });
+    if (failure === null) return null;
+    await tryAgain(`revoking the rooms of couple ${args.couple_id}`, failure, args.attempt, (delay, attempt) =>
+      ctx.scheduler.runAfter(delay, internal.liveRelay.revoke_rooms, { ...args, revoked_at: revokedAt, attempt }));
+    return null;
+  },
+});
+
+/** Schedules `revoke_rooms` from the mutation that changed the couple's keys, so it runs only once that commits. */
+export async function revokeLiveRooms(ctx: Pick<MutationCtx, "scheduler">, coupleId: string): Promise<void> {
+  await ctx.scheduler.runAfter(0, internal.liveRelay.revoke_rooms, { couple_id: coupleId });
+}
 
 /** Posts a signed revocation. Returns why it failed, or null when it went through or the relay is not configured. */
 async function postRevocation(args: Parameters<typeof signRelayRevocation>[0]): Promise<string | null> {

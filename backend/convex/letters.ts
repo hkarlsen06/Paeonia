@@ -1,4 +1,5 @@
-import { v } from "convex/values";
+import { readerMutation, readerQuery } from "./lib/protectedReader";
+import { type ObjectType, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalMutation, query } from "./_generated/server";
@@ -9,6 +10,7 @@ import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
 import { runClientOperation } from "./lib/clientOperations";
 import { getByUuid, type ReaderCtx, type WriterCtx } from "./lib/db";
+import { encryptionRequired, refuseEncryption, requireSealed } from "./lib/encryption";
 import { fail } from "./lib/errors";
 import { optionalTimestampArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
 import { locationPreference, sharesLocationAsPartnerSees } from "./lib/locationPause";
@@ -18,6 +20,7 @@ import {
   LETTER_DELIVERY_KINDS,
   LETTER_TEMPLATE_KEYS,
   MAILBOX_FIRST_PAGE,
+  MAX_LETTER_BODY_CODE_POINTS,
   MAX_LETTER_WAIT_MS,
   MAX_OLDER_PAGE,
   MAX_WAITING_LETTERS,
@@ -30,6 +33,7 @@ import {
   type LetterTemplateKey,
 } from "./lib/letters";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
+import { requireMediaProtection } from "./lib/mediaEncryption";
 import { queueOrphanedMediaAssetForDelete } from "./lib/mediaOrphans";
 import { enqueueLetterNotification } from "./lib/notifications";
 import { consumeRateLimit } from "./lib/rateLimits";
@@ -73,7 +77,8 @@ function letterForViewer(row: Doc<"letters">, viewer: LetterViewer) {
     id: row.id,
     author_user_id: row.author_user_id,
     recipient_user_id: row.recipient_user_id,
-    template_key: showsContent ? row.template_key ?? null : null,
+    ...(showsContent && row.content_revision ? { content_revision: row.content_revision } : {}),
+    template_key: showsContent ? row.sealed_template ?? row.template_key ?? null : null,
     body: showsContent ? row.body ?? null : null,
     media_asset_id: showsContent ? row.media_asset_id ?? null : null,
     delivery_kind: isAuthor ? row.delivery_kind : null,
@@ -148,7 +153,7 @@ async function letterPage(
  * device. A letter appears for the recipient when it is delivered, and a sealed letter is outside
  * every range the recipient reads. Fails with `42501` without an entitled couple.
  */
-export const get_letters = query({
+export const get_letters = readerQuery("letters:get_letters", {
   args: {},
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);
@@ -172,7 +177,7 @@ export const get_letters = query({
  * with id `p_before_id`, as `next_before` of the page before gave them. At most 50 letters, in the
  * shape of a `get_letters` list. Fails with `42501` without an entitled couple.
  */
-export const get_older_letters = query({
+export const get_older_letters = readerQuery("letters:get_older_letters", {
   args: { p_list: v.string(), p_before_at: v.string(), p_before_id: v.string(), p_limit: v.number() },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -290,6 +295,61 @@ async function assertLetterImage(ctx: ReaderCtx, assetId: string, userId: string
   ) {
     return fail("23514", "letter image is not usable");
   }
+  await requireMediaProtection(ctx, userId, asset);
+}
+
+const letterWriteArgs = {
+  p_letter_id: v.string(),
+  p_template_key: v.string(),
+  p_body: v.string(),
+  p_media_asset_id: v.optional(v.union(v.null(), v.string())),
+  p_delivery_kind: v.string(),
+  p_deliver_at: v.optional(v.union(v.null(), v.string())),
+  p_delivery_proof: v.optional(v.string()),
+  ...clientOperationArgs,
+};
+
+/** The scheduler needs the delivery rule. The author's signature binds it to this write and photo. */
+async function letterWrite(ctx: ReaderCtx, userId: string, action: "send" | "edit", args: ObjectType<typeof letterWriteArgs>) {
+  const letterId = uuidArg(args.p_letter_id);
+  const assetId = optionalUuidArg(args.p_media_asset_id);
+  const nowMs = Date.now();
+  const delivery = parseDelivery(args.p_delivery_kind, args.p_deliver_at, nowMs);
+  const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+  const encrypted = await encryptionRequired(ctx, userId);
+  const revision = uuidArg(args.p_client_operation_id);
+  if (encrypted) {
+    if (!args.p_delivery_proof || (delivery.kind !== "at" && args.p_deliver_at != null)) return refuseEncryption();
+    const expected = { userId, coupleId, object: letterId, revision, audience: "g" as const };
+    const when = delivery.kind === "at" ? Date.parse(delivery.at) : "-";
+    const intent = [letterId, action, delivery.kind, when, assetId ?? "-"].join(":");
+    const [body, card, proof] = await Promise.all([
+      requireSealed(ctx, args.p_body, { ...expected, kind: "letter_body", maxBytes: MAX_LETTER_BODY_CODE_POINTS * 4 }),
+      requireSealed(ctx, args.p_template_key, { ...expected, kind: "letter_template", maxBytes: 16 }),
+      requireSealed(ctx, args.p_delivery_proof, { ...expected, kind: "letter_delivery", object: intent, maxBytes: 1 }),
+    ]);
+    // All cards occupy the same number of bytes so their lengths don't identify the template.
+    if (!body.size || card.size !== 16 || proof.size !== 1 ||
+        body.device !== card.device || body.device !== proof.device) return refuseEncryption();
+  } else if (args.p_delivery_proof !== undefined || args.p_body.trimStart().startsWith("p1.") ||
+             args.p_template_key.trimStart().startsWith("p1.")) {
+    return refuseEncryption();
+  }
+  const content = {
+    template_key: encrypted ? undefined : parseTemplateKey(args.p_template_key),
+    sealed_template: encrypted ? args.p_template_key : undefined,
+    body: encrypted ? args.p_body : parseLetterBody(args.p_body),
+    content_revision: encrypted ? revision : undefined,
+  };
+  const kind = `${action}_letter`;
+  const input = toClientOperation(args, {
+    kind, scope: `letter:${letterId}`,
+    request: {
+      kind, couple_id: coupleId, id: letterId, ...content, media_asset_id: assetId ?? null, delivery,
+      delivery_proof: args.p_delivery_proof,
+    },
+  });
+  return { coupleId, letterId, assetId, nowMs, delivery, content, input };
 }
 
 /**
@@ -373,39 +433,11 @@ async function deliverVisitLetters(ctx: WriterCtx, visit: Doc<"visits">, now: st
  * `letter_image` upload reserved for this letter. Returns the letter as its author sees it now, or
  * null when the author deleted it since.
  */
-export const send_letter = mutation({
-  args: {
-    p_letter_id: v.string(),
-    p_template_key: v.string(),
-    p_body: v.string(),
-    p_media_asset_id: v.optional(v.union(v.null(), v.string())),
-    p_delivery_kind: v.string(),
-    p_deliver_at: v.optional(v.union(v.null(), v.string())),
-    ...clientOperationArgs,
-  },
+export const send_letter = readerMutation("letters:send_letter", {
+  args: letterWriteArgs,
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
-    const letterId = uuidArg(args.p_letter_id);
-    const assetId = optionalUuidArg(args.p_media_asset_id);
-    const templateKey = parseTemplateKey(args.p_template_key);
-    const body = parseLetterBody(args.p_body);
-    const nowMs = Date.now();
-    const delivery = parseDelivery(args.p_delivery_kind, args.p_deliver_at, nowMs);
-    const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-
-    const input = toClientOperation(args, {
-      kind: "send_letter",
-      scope: `letter:${letterId}`,
-      request: {
-        kind: "send_letter",
-        couple_id: coupleId,
-        id: letterId,
-        template_key: templateKey,
-        body,
-        media_asset_id: assetId ?? null,
-        delivery,
-      },
-    });
+    const { coupleId, letterId, assetId, nowMs, delivery, content, input } = await letterWrite(ctx, userId, "send", args);
     await runClientOperation(ctx, userId, input, async () => {
       await consumeRateLimit(ctx, "letterSend", userId);
       await assertNoPendingAccountDeletion(ctx, userId);
@@ -431,8 +463,7 @@ export const send_letter = mutation({
         couple_id: coupleId,
         author_user_id: userId,
         recipient_user_id: recipientId,
-        template_key: templateKey,
-        body,
+        ...content,
         media_asset_id: assetId,
         delivery_kind: delivery.kind,
         deliver_at: deliverAt ?? undefined,
@@ -508,39 +539,11 @@ export const deliver_meeting_letters = internalMutation({
  * deleted or missing one with `P0002`, and someone else's with `42501`. Returns the letter as its
  * author sees it now, also on a replay after it arrived.
  */
-export const edit_letter = mutation({
-  args: {
-    p_letter_id: v.string(),
-    p_template_key: v.string(),
-    p_body: v.string(),
-    p_media_asset_id: v.optional(v.union(v.null(), v.string())),
-    p_delivery_kind: v.string(),
-    p_deliver_at: v.optional(v.union(v.null(), v.string())),
-    ...clientOperationArgs,
-  },
+export const edit_letter = readerMutation("letters:edit_letter", {
+  args: letterWriteArgs,
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
-    const letterId = uuidArg(args.p_letter_id);
-    const assetId = optionalUuidArg(args.p_media_asset_id);
-    const templateKey = parseTemplateKey(args.p_template_key);
-    const body = parseLetterBody(args.p_body);
-    const nowMs = Date.now();
-    const delivery = parseDelivery(args.p_delivery_kind, args.p_deliver_at, nowMs);
-    const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-
-    const input = toClientOperation(args, {
-      kind: "edit_letter",
-      scope: `letter:${letterId}`,
-      request: {
-        kind: "edit_letter",
-        couple_id: coupleId,
-        id: letterId,
-        template_key: templateKey,
-        body,
-        media_asset_id: assetId ?? null,
-        delivery,
-      },
-    });
+    const { coupleId, letterId, assetId, nowMs, delivery, content, input } = await letterWrite(ctx, userId, "edit", args);
     await runClientOperation(ctx, userId, input, async () => {
       await consumeRateLimit(ctx, "letterEdit", userId);
       const letter = await getByUuid(ctx, "letters", letterId);
@@ -554,7 +557,7 @@ export const edit_letter = mutation({
       if (startsWaiting && !offersMeetingLetter(await meetingOptions(ctx, coupleId, letter.recipient_user_id, now))) {
         return fail("55000", "a letter for the next meeting needs a visit ahead or both sharing location, while apart");
       }
-      if (assetId !== undefined && assetId !== letter.media_asset_id) {
+      if (assetId !== undefined && (assetId !== letter.media_asset_id || content.content_revision)) {
         await assertLetterImage(ctx, assetId, userId, coupleId, letterId);
       }
 
@@ -563,8 +566,7 @@ export const edit_letter = mutation({
         ? letter.deliver_at
         : deliverAtFor(delivery, nowMs, await resolveMemberStreakTimeZone(ctx, letter.recipient_user_id));
       await ctx.db.patch(letter._id, {
-        template_key: templateKey,
-        body,
+        ...content,
         media_asset_id: assetId,
         delivery_kind: delivery.kind,
         deliver_at: deliverAt ?? undefined,
@@ -663,7 +665,7 @@ export const notify_letter_arrived = internalMutation({
  * changes nothing. Returns the whole letter. A letter its author deleted fails with `P0002`. A
  * sealed, hidden or someone else's letter fails with `42501`.
  */
-export const open_letter = mutation({
+export const open_letter = readerMutation("letters:open_letter", {
   args: { p_letter_id: v.string() },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
@@ -711,7 +713,10 @@ export const delete_letter = mutation({
       }
       if (!existing || existing.deleted_at !== undefined) return null;
       await cancelDelivery(ctx, existing);
-      await ctx.db.patch(existing._id, { deleted_at: nowIso(), template_key: undefined, body: undefined, media_asset_id: undefined });
+      await ctx.db.patch(existing._id, {
+        deleted_at: nowIso(), template_key: undefined, sealed_template: undefined,
+        body: undefined, content_revision: undefined, media_asset_id: undefined,
+      });
       // After the patch above, so the image no longer counts as shown by this letter.
       await queueOrphanedMediaAssetForDelete(ctx, existing.media_asset_id);
       return null;

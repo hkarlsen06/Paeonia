@@ -1,6 +1,6 @@
+import { readerMutation, readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { query } from "./_generated/server";
 import { mutation } from "./lib/functions";
 import { getCurrentEntitledCoupleId } from "./lib/access";
 import { requireUserId } from "./lib/auth";
@@ -9,10 +9,12 @@ import { isSupersededClientOperation, runClientOperation } from "./lib/clientOpe
 import { consumeRateLimit } from "./lib/rateLimits";
 import { daysBetweenDates } from "./lib/coupleDates";
 import { getByUuid, withUpdatedAt, type ReaderCtx, type WriterCtx } from "./lib/db";
+import { encryptionRequired } from "./lib/encryption";
 import { fail } from "./lib/errors";
 import { dateArg, uuidArg } from "./lib/ids";
 import { enqueueLockScreenRefreshForPartner, LOCK_SCREEN_REFRESH_DELAY_SECONDS } from "./lib/notifications";
-import { normalizePlace, placeArg } from "./lib/places";
+import { NO_PLACE, placeArg, placeView, protectedPlace } from "./lib/places";
+import { protectedText } from "./lib/planProtection";
 import { detectStreakBreak } from "./lib/streaks";
 import { requireTitle } from "./lib/text";
 import { nowIso } from "./lib/time";
@@ -52,7 +54,7 @@ function visitRow(row: Doc<"visits">, userId: string) {
     id: row.id,
     start_date: row.start_date,
     end_date: row.end_date,
-    place: row.place ?? null,
+    ...placeView(row),
     created_by_user_id: row.created_by_user_id,
     memory_prompt_dismissed: row.memory_prompt_dismissed_user_ids?.includes(userId) ?? false,
     updated_at: row.updated_at,
@@ -82,7 +84,7 @@ const byCreatedAt = (a: Doc<"together_list_items">, b: Doc<"together_list_items"
  * earliest first, and the list, oldest item first. The phone works out which visit is next on its
  * own day. The app subscribes to this. Fails with `42501` without an entitled couple.
  */
-export const get_visits = query({
+export const get_visits = readerQuery("visits:get_visits", {
   args: {},
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);
@@ -120,13 +122,14 @@ function checkVisitDates(startDate: string, endDate: string) {
  * visit keeps the others, so partners who edit different fields at once both keep their change.
  * `p_place: null` removes the place. The last day may equal the first and may not be before it,
  * both fall from `FIRST_VISIT_DATE` to `LAST_VISIT_DATE`, and a visit spans at most `MAX_VISIT_DAYS`
- * days, or this fails with `23514`. A visit in the past is fine, and it rests the streak only from today on. At most
+ * days, or this fails with `23514`. Past visits are fine. Streaks retain only earlier credit
+ * earned on or after the day the visit was saved. At most
  * `MAX_OPEN_VISITS_PER_COUPLE` visits end on or after `earliestLocalDate`, so a save that adds one
  * fails with `23514` when that many do. A deleted visit stays deleted, and a write that a newer one
  * from the same phone already replaced changes nothing. Returns the visit as stored now, also on a
  * replay, or null when it is deleted or was never saved.
  */
-export const save_visit = mutation({
+export const save_visit = readerMutation("visits:save_visit", {
   args: {
     p_visit_id: v.string(),
     p_start_date: v.optional(v.string()),
@@ -139,8 +142,13 @@ export const save_visit = mutation({
     const visitId = uuidArg(args.p_visit_id);
     const startDate = args.p_start_date === undefined ? undefined : dateArg(args.p_start_date);
     const endDate = args.p_end_date === undefined ? undefined : dateArg(args.p_end_date);
-    const place = args.p_place === undefined ? undefined : normalizePlace(args.p_place, "visit");
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+    // The days stay readable for the countdown, reminders and next-meeting letters. The place does not.
+    const encrypted = await encryptionRequired(ctx, userId);
+    const place = args.p_place === undefined ? undefined : await protectedPlace(ctx, args.p_place, {
+      encrypted, owner: "visit", userId, coupleId, kind: "visit_place", object: visitId,
+      revision: encrypted ? uuidArg(args.p_client_operation_id) : "",
+    });
 
     const input = toClientOperation(args, {
       kind: "save_visit",
@@ -170,10 +178,11 @@ export const save_visit = mutation({
           return fail("23514", `a couple can have at most ${MAX_OPEN_VISITS_PER_COUPLE} visits that are not over`);
         }
       }
+      const kept = existing && { place: existing.place, sealed_place: existing.sealed_place, place_revision: existing.place_revision };
       const fields = {
         start_date: start,
         end_date: end,
-        place: place === undefined ? existing?.place : (place ?? undefined),
+        ...(place === undefined ? kept ?? {} : { ...NO_PLACE, ...place }),
         last_edited_by_user_id: userId,
       };
       const now = nowIso();
@@ -275,6 +284,19 @@ export const delete_visit = mutation({
   },
 });
 
+/**
+ * An item's title never changes. Its add and a tick that can arrive first both
+ * bind the title to the item id, each with its own retryable envelope.
+ */
+async function itemTitle(ctx: ReaderCtx, userId: string, coupleId: string, itemId: string, title: string) {
+  const encrypted = await encryptionRequired(ctx, userId);
+  return await protectedText(
+    ctx, { encrypted, userId, coupleId }, title,
+    { kind: "together_item", object: itemId, revision: itemId, maxCodePoints: MAX_TOGETHER_ITEM_TITLE_CODE_POINTS },
+    (value) => requireTitle(value, MAX_TOGETHER_ITEM_TITLE_CODE_POINTS, "list item title"),
+  );
+}
+
 /** Adds `itemId` with `title`, ticked by `userId` when `done`, unless the list is full. */
 async function insertItem(ctx: WriterCtx, coupleId: string, userId: string, itemId: string, title: string, done: boolean) {
   if ((await liveTogetherItems(ctx, coupleId)).length >= MAX_TOGETHER_ITEMS_PER_COUPLE) {
@@ -293,21 +315,19 @@ async function insertItem(ctx: WriterCtx, coupleId: string, userId: string, item
   });
 }
 
-const itemTitle = (title: string) => requireTitle(title, MAX_TOGETHER_ITEM_TITLE_CODE_POINTS, "list item title");
-
 /**
  * Adds the list item `p_item_id`. An item that exists, deleted or not, stays as it is, and so does
  * one that a later tick or delete from the same phone already wrote. Fails with `23514` for an
  * empty or long title, or when the list is full. Returns the item as stored now, or null when it is
  * deleted or was never added.
  */
-export const save_together_item = mutation({
+export const save_together_item = readerMutation("visits:save_together_item", {
   args: { p_item_id: v.string(), p_title: v.string(), ...clientOperationArgs },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const itemId = uuidArg(args.p_item_id);
-    const title = itemTitle(args.p_title);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+    const title = await itemTitle(ctx, userId, coupleId, itemId, args.p_title);
 
     const input = toClientOperation(args, {
       kind: "save_together_item",
@@ -334,13 +354,13 @@ export const save_together_item = mutation({
  * `save_together_item` for a bad title or a full list. Returns the item as stored now, or null when
  * it is deleted.
  */
-export const set_together_item_done = mutation({
+export const set_together_item_done = readerMutation("visits:set_together_item_done", {
   args: { p_item_id: v.string(), p_title: v.string(), p_done: v.boolean(), ...clientOperationArgs },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const itemId = uuidArg(args.p_item_id);
-    const title = itemTitle(args.p_title);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+    const title = await itemTitle(ctx, userId, coupleId, itemId, args.p_title);
 
     const input = toClientOperation(args, {
       kind: "set_together_item_done",

@@ -6,10 +6,13 @@ import { httpAction, internalMutation, internalQuery, type MutationCtx } from ".
 import { mutation } from "./lib/functions";
 import { assertNoPendingAccountDeletion } from "./lib/accountDeletion";
 import { requireUserIdIncludingBanned } from "./lib/auth";
-import { hmacSha256Hex, timingSafeEqual } from "./lib/crypto";
+import { hmacSha256Hex, sha256Hex, timingSafeEqual } from "./lib/crypto";
 import { EXPORT_VALID_DAYS, TABLE_EXPORTS, isExportableMedia, mediaFilePath, shapeRow } from "./lib/dataExportRegistry";
 import { expireDataExport, removeExportChunks, removeExportParts } from "./lib/dataExportFiles";
-import { getByUuid, withUpdatedAt, type ReaderCtx } from "./lib/db";
+import { exportAuthority, exportCoupleScope, hasExportAuthority } from "./lib/dataExportScope";
+import { ownedRows, protectExportRow, requireOwnerDescriptor } from "./lib/dataExportProtection";
+import { storageSha256Hex } from "./lib/mediaAssets";
+import { getByUuid, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
 import { newUuid, uuidArg } from "./lib/ids";
 import { enqueueNotificationForUser, notificationLocaleLanguage } from "./lib/notifications";
@@ -43,21 +46,27 @@ const cursorArg = v.union(v.null(), v.string());
  * without a subscription. Limited to a few a day.
  */
 export const request_data_export = mutation({
-  args: { p_include_files: v.boolean(), p_language: v.string() },
+  args: { p_include_files: v.boolean(), p_language: v.string(), p_device_assembly: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const userId = await requireUserIdIncludingBanned(ctx);
     await assertNoPendingAccountDeletion(ctx, userId);
     const latest = await latestExport(ctx, userId);
-    if (latest?.status === "preparing") return exportRow(latest);
+    const authority = await exportAuthority(ctx, userId);
+    const deviceAssembly = authority.encrypted || args.p_device_assembly === true;
+    if (latest?.status === "preparing" && latest.scope_hash === authority.hash && !!latest.device_assembly === deviceAssembly) {
+      return exportRow(latest);
+    }
 
     await consumeRateLimit(ctx, "dataExportRequest", userId);
-    if (latest?.status === "ready") await expireDataExport(ctx, latest);
+    if (latest?.status === "ready" || latest?.status === "preparing") await expireDataExport(ctx, latest);
 
     const now = nowIso();
     const id = newUuid();
     await ctx.db.insert("data_exports", {
       id,
       user_id: userId,
+      scope_hash: authority.hash,
+      device_assembly: deviceAssembly,
       status: "preparing",
       locale: notificationLocaleLanguage(args.p_language),
       include_files: args.p_include_files,
@@ -124,32 +133,49 @@ function signingSecret(): string {
   return secret;
 }
 
-const signedMessage = (partId: string, expiresAtSeconds: number | string) => `data-export.${partId}.${expiresAtSeconds}`;
+function signedMessage(partId: string, expires: number | string, proofHash?: string): string {
+  return proofHash ? `data-export3.${partId}.${expires}.${proofHash}` : `data-export.${partId}.${expires}`;
+}
 
 /**
- * One signed `GET /data-export` link for each zip file of a finished download. A link works for an
- * hour without an auth header, so the phone can hand it to a background download.
+ * A new phone binds each link to a fresh random proof. The proof stays out of the URL, server
+ * arguments and database. An old client can use a link alone only for a legacy copy.
  */
 export const create_data_export_download_links = mutation({
-  args: { p_export_id: v.string() },
+  args: { p_export_id: v.string(), p_proof_hash: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const userId = await requireUserIdIncludingBanned(ctx);
     const row = await getByUuid(ctx, "data_exports", uuidArg(args.p_export_id));
-    if (!row || row.user_id !== userId || row.status !== "ready" || (row.expires_at ?? "") <= nowIso()) {
+    if (!row || row.user_id !== userId || row.status !== "ready" || !(await hasExportAuthority(ctx, row))) {
+      return fail("42501", "data export is not available");
+    }
+    const proofHash = args.p_proof_hash;
+    if (row.device_assembly ? !/^[a-f0-9]{64}$/.test(proofHash ?? "") : proofHash !== undefined) {
       return fail("42501", "data export is not available");
     }
     const site = process.env.CONVEX_SITE_URL;
     if (!site) throw new Error("CONVEX_SITE_URL is not set");
-    const expiresAtSeconds = Math.floor(Date.now() / 1000) + LINK_VALID_SECONDS;
+    const expiresAtSeconds = Math.min(
+      Math.floor(Date.parse(row.expires_at!) / 1000),
+      Math.floor(Date.now() / 1000) + LINK_VALID_SECONDS
+    );
     const parts = await ctx.db
       .query("data_export_parts")
       .withIndex("by_export_id_part_number", (q) => q.eq("export_id", row.id))
       .collect();
+    if (parts.length === 0 || parts.length !== row.part_count) return fail("42501", "data export is not available");
     const links = [];
     for (const part of parts) {
-      if (!part.storage_id) return fail("42501", "data export is not available");
-      const sig = await hmacSha256Hex(signingSecret(), signedMessage(part.id, expiresAtSeconds));
+      const stored = part.storage_id ? await ctx.db.system.get(part.storage_id) : null;
+      if (!stored || stored.size !== part.byte_size || part.part_number !== links.length + 1) {
+        return fail("42501", "data export is not available");
+      }
+      const sig = await hmacSha256Hex(signingSecret(), signedMessage(part.id, expiresAtSeconds, proofHash));
       links.push({
+        export_id: row.id,
+        user_id: userId,
+        scope_hash: row.scope_hash!,
+        sha256: storageSha256Hex(stored.sha256),
         part_number: part.part_number,
         file_name: part.file_name,
         byte_size: part.byte_size ?? 0,
@@ -167,13 +193,14 @@ export const get_part_for_serve = internalQuery({
   handler: async (ctx, args) => {
     const part = await getByUuid(ctx, "data_export_parts", args.part_id);
     const row = part ? await getByUuid(ctx, "data_exports", part.export_id) : null;
-    if (!part?.storage_id || !row || row.status !== "ready" || (row.expires_at ?? "") <= nowIso()) return null;
+    if (!part?.storage_id || !row || row.status !== "ready" || !(await hasExportAuthority(ctx, row))) return null;
     const stored = await ctx.db.system.get(part.storage_id);
-    return { storage_id: part.storage_id, file_name: part.file_name, byte_size: stored?.size ?? part.byte_size ?? null };
+    if (!stored || stored.size !== part.byte_size) return null;
+    return { storage_id: part.storage_id, file_name: part.file_name, byte_size: stored.size, sealed: !!row.device_assembly };
   },
 });
 
-/** `GET /data-export?part=&exp=&sig=`. The signature from `create_data_export_download_links` is the only credential. */
+/** The origin rechecks current authority even for a link it signed only a moment ago. */
 export const serve_data_export = httpAction(async (ctx, request) => {
   const params = new URL(request.url).searchParams;
   const part = params.get("part") ?? "";
@@ -184,19 +211,21 @@ export const serve_data_export = httpAction(async (ctx, request) => {
   }
   const secret = process.env.PAEONIA_MEDIA_URL_SECRET;
   if (!secret) return new Response("downloads are not configured", { status: 500 });
-  const expected = await hmacSha256Hex(secret, signedMessage(part, exp));
+  const proof = request.headers.get("X-Paeonia-Export-Proof");
+  if (proof !== null && !/^[a-f0-9]{64}$/.test(proof)) return new Response("invalid download link", { status: 403 });
+  const expected = await hmacSha256Hex(secret, signedMessage(part, exp, proof ? await sha256Hex(proof) : undefined));
   if (!timingSafeEqual(expected, sig.toLowerCase())) return new Response("invalid download link", { status: 403 });
-  if (Number(exp) * 1000 < Date.now()) return new Response("download link expired", { status: 403 });
+  if (Number(exp) * 1000 <= Date.now()) return new Response("download link expired", { status: 403 });
 
   const target = await ctx.runQuery(internal.dataExport.get_part_for_serve, { part_id: part });
-  const blob = target ? await ctx.storage.get(target.storage_id) : null;
+  const blob = target && target.sealed === (proof !== null) ? await ctx.storage.get(target.storage_id) : null;
   if (!target || !blob) return new Response("not found", { status: 404 });
   return new Response(blob.stream(), {
     status: 200,
     headers: {
-      "Content-Type": "application/zip",
-      "Content-Disposition": `attachment; filename="${target.file_name}"`,
-      ...(target.byte_size === null ? {} : { "Content-Length": String(target.byte_size) }),
+      "Content-Type": target.sealed ? "application/octet-stream" : "application/zip",
+      "Content-Disposition": target.sealed ? "attachment" : `attachment; filename="${target.file_name}"`,
+      "Content-Length": String(target.byte_size),
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff",
     },
@@ -207,23 +236,6 @@ export const serve_data_export = httpAction(async (ctx, request) => {
 // These are internal. The action passes the user id of the export job, and every read below
 // takes its scope from the registry and the user's own memberships, never from the arguments.
 
-/** The couples the person is or was in: `all`, and the ones they are in now: `active`. */
-export async function exportCoupleScope(ctx: ReaderCtx, userId: string): Promise<{ all: string[]; active: string[] }> {
-  const memberships = await ctx.db
-    .query("couple_members")
-    .withIndex("by_user_id_status_couple_id", (q) => q.eq("user_id", userId))
-    .collect();
-  const all: string[] = [];
-  const active: string[] = [];
-  for (const member of memberships) {
-    const couple = await getByUuid(ctx, "couples", member.couple_id);
-    if (!couple) continue;
-    all.push(couple.id);
-    if (member.status === "active" && couple.status === "active") active.push(couple.id);
-  }
-  return { all, active };
-}
-
 export const export_scope = internalQuery({
   args: { user_id: v.string() },
   handler: async (ctx, args) => await exportCoupleScope(ctx, args.user_id),
@@ -231,17 +243,17 @@ export const export_scope = internalQuery({
 
 /** One page of an `own` or `couple` table. `scope_value` is the couple id for a couple table. */
 export const export_rows = internalQuery({
-  args: { user_id: v.string(), table: v.string(), scope_value: v.optional(v.string()), cursor: cursorArg },
+  args: { user_id: v.string(), table: v.string(), scope_value: v.optional(v.string()), cursor: cursorArg, device_assembly: v.boolean() },
   handler: async (ctx, args): Promise<{ rows: Row[]; cursor: string | null }> => {
     const spec = TABLE_EXPORTS[args.table as TableNames];
     if (!spec || spec.kind === "excluded" || spec.kind === "child") return fail("22023", "table is not exported by page");
+    const scope = await exportCoupleScope(ctx, args.user_id);
     let field: string;
     let value: string;
     if (spec.kind === "own") {
       field = spec.field;
       value = args.user_id;
     } else {
-      const scope = await exportCoupleScope(ctx, args.user_id);
       value = args.scope_value ?? "";
       if (!(spec.author ? scope.all : scope.active).includes(value)) return fail("42501", "couple is not part of this export");
       field = "couple_id";
@@ -250,10 +262,20 @@ export const export_rows = internalQuery({
       .withIndex(spec.index, (q: any) => q.eq(field, value))
       .paginate({ numItems: PAGE_SIZE, cursor: args.cursor });
     const rows: Row[] = [];
-    for (const doc of page.page as Row[]) {
+    const documents = page.page as Row[];
+    const eligible = spec.kind === "own" ? await ownedRows(ctx, args.table, documents, scope) : documents;
+    for (const doc of eligible) {
       if (spec.kind === "couple" && spec.author && doc[spec.author] !== args.user_id) continue;
       const shaped = shapeRow(spec, doc, args.user_id);
-      if (shaped) rows.push(shaped);
+      if (!shaped) continue;
+      if (args.table === "media_assets" && args.device_assembly) {
+        if (doc.encrypted_descriptor && eligibleFile(doc as Doc<"media_assets">, scope.all, true)) {
+          shaped.reserved_by_client_operation_id = doc.reserved_by_client_operation_id;
+        } else {
+          delete shaped.encrypted_descriptor;
+        }
+      }
+      rows.push(args.device_assembly ? protectExportRow(args.table, shaped, args.user_id, scope) : shaped);
     }
     return { rows, cursor: page.isDone ? null : page.continueCursor };
   },
@@ -261,11 +283,12 @@ export const export_rows = internalQuery({
 
 /** The rows of a `child` table that hang off the given parent keys. */
 export const export_children = internalQuery({
-  args: { user_id: v.string(), table: v.string(), keys: v.array(v.string()) },
+  args: { user_id: v.string(), table: v.string(), keys: v.array(v.string()), device_assembly: v.boolean() },
   handler: async (ctx, args): Promise<Row[]> => {
     const spec = TABLE_EXPORTS[args.table as TableNames];
     if (!spec || spec.kind !== "child") return fail("22023", "table is not exported through a parent");
     if (args.keys.length > CHILD_BATCH_MAX) return fail("22023", "too many parent keys");
+    const scope = args.device_assembly ? await exportCoupleScope(ctx, args.user_id) : null;
     const rows: Row[] = [];
     for (const key of args.keys) {
       const docs = (await (ctx.db.query(args.table as never) as any)
@@ -274,7 +297,7 @@ export const export_children = internalQuery({
       if (docs.length > CHILD_MAX) return fail("54000", `${args.table} has too many rows for one parent`);
       for (const doc of docs) {
         const shaped = shapeRow(spec, doc, args.user_id);
-        if (shaped) rows.push(shaped);
+        if (shaped) rows.push(scope ? protectExportRow(args.table, shaped, args.user_id, scope) : shaped);
       }
     }
     return rows;
@@ -309,15 +332,27 @@ export const export_referenced_rows = internalQuery({
   },
 });
 
+function eligibleFile(asset: Doc<"media_assets">, scope: string[], deviceAssembly: boolean) {
+  if (!isExportableMedia(asset) || (asset.couple_id && !scope.includes(asset.couple_id))) return false;
+  if (!deviceAssembly) return true;
+  if (asset.encrypted_descriptor) {
+    requireOwnerDescriptor(asset, asset.encrypted_descriptor);
+    return true;
+  }
+  return asset.upload_purpose === "problem_report_screenshot" && asset.reserved_parent_kind === "problem_report" &&
+    asset.media_type === "image" && !!asset.sha256;
+}
+
 /** The archive path of each of the person's files that the export includes, for the `file` field of `media_assets` rows. */
 export const export_media_paths = internalQuery({
-  args: { user_id: v.string(), asset_ids: v.array(v.string()) },
+  args: { user_id: v.string(), asset_ids: v.array(v.string()), device_assembly: v.boolean() },
   handler: async (ctx, args): Promise<{ id: string; path: string }[]> => {
     if (args.asset_ids.length > MEDIA_PAGE_SIZE) return fail("22023", "too many ids");
     const found = [];
+    const { all } = await exportCoupleScope(ctx, args.user_id);
     for (const id of args.asset_ids) {
       const asset = await getByUuid(ctx, "media_assets", id);
-      if (!asset || asset.owner_user_id !== args.user_id || !isExportableMedia(asset) || !asset.storage_id) continue;
+      if (!asset || asset.owner_user_id !== args.user_id || !eligibleFile(asset, all, args.device_assembly) || !asset.storage_id) continue;
       if (await ctx.db.system.get(asset.storage_id)) found.push({ id, path: mediaFilePath(asset) });
     }
     return found;
@@ -331,17 +366,18 @@ export type MediaPlanEntry = { id: string; path: string; size: number };
  * archive and their stored size, and how many finished uploads it has to leave out.
  */
 export const export_media_page = internalQuery({
-  args: { user_id: v.string(), cursor: cursorArg },
+  args: { user_id: v.string(), cursor: cursorArg, device_assembly: v.boolean() },
   handler: async (ctx, args): Promise<{ files: MediaPlanEntry[]; skipped: number; cursor: string | null }> => {
     const page = await ctx.db
       .query("media_assets")
       .withIndex("by_owner_user_id_created_at", (q) => q.eq("owner_user_id", args.user_id))
       .paginate({ numItems: MEDIA_PAGE_SIZE, cursor: args.cursor });
+    const { all } = await exportCoupleScope(ctx, args.user_id);
     const files: MediaPlanEntry[] = [];
     let skipped = 0;
     for (const asset of page.page) {
       if (asset.upload_status !== "finalized" || asset.bucket === "report-snapshots") continue;
-      const stored = isExportableMedia(asset) && asset.storage_id ? await ctx.db.system.get(asset.storage_id) : null;
+      const stored = eligibleFile(asset, all, args.device_assembly) && asset.storage_id ? await ctx.db.system.get(asset.storage_id) : null;
       if (stored) files.push({ id: asset.id, path: mediaFilePath(asset), size: stored.size });
       else skipped += 1;
     }
@@ -351,12 +387,13 @@ export const export_media_page = internalQuery({
 
 /** The files of one zip part, read again by id so the part never trusts the plan's paths. */
 export const export_assets = internalQuery({
-  args: { user_id: v.string(), asset_ids: v.array(v.string()) },
+  args: { user_id: v.string(), asset_ids: v.array(v.string()), device_assembly: v.boolean() },
   handler: async (ctx, args) => {
     const found = [];
+    const { all } = await exportCoupleScope(ctx, args.user_id);
     for (const id of args.asset_ids) {
       const asset = await getByUuid(ctx, "media_assets", id);
-      if (asset?.owner_user_id === args.user_id && isExportableMedia(asset) && asset.storage_id) {
+      if (asset?.owner_user_id === args.user_id && eligibleFile(asset, all, args.device_assembly) && asset.storage_id) {
         found.push({ id: asset.id, path: mediaFilePath(asset), storage_id: asset.storage_id });
       }
     }
@@ -366,11 +403,16 @@ export const export_assets = internalQuery({
 
 // ---- the job ----
 
-export const get_export_job = internalQuery({
+export const get_export_job = internalMutation({
   args: { export_id: v.string() },
   handler: async (ctx, args) => {
     const row = await getByUuid(ctx, "data_exports", args.export_id);
-    return row ? { ...exportRow(row), user_id: row.user_id, locale: row.locale } : null;
+    if (!row || row.status !== "preparing") return null;
+    if (!(await hasExportAuthority(ctx, row))) {
+      await expireDataExport(ctx, row);
+      return null;
+    }
+    return { ...exportRow(row), locale: row.locale, scope_hash: row.scope_hash! };
   },
 });
 
@@ -540,6 +582,10 @@ export const finish_export = internalMutation({
   handler: async (ctx, args): Promise<boolean> => {
     const row = await getByUuid(ctx, "data_exports", args.export_id);
     if (!row || row.status !== "preparing") return false;
+    if (!(await hasExportAuthority(ctx, row))) {
+      await expireDataExport(ctx, row);
+      return false;
+    }
     const parts = await ctx.db
       .query("data_export_parts")
       .withIndex("by_export_id_part_number", (q) => q.eq("export_id", row.id))

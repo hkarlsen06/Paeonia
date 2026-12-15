@@ -1,3 +1,4 @@
+import { readerMutation } from "./lib/protectedReader";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import { query } from "./_generated/server";
@@ -333,12 +334,12 @@ async function recordPlayDay(ctx: WriterCtx, coupleId: string, userId: string): 
  * share the widget canvas room. The relay channel is the game kind. Returns null while the relay
  * is not configured.
  */
-export const create_game_live_ticket = mutation({
+export const create_game_live_ticket = readerMutation("games:create_game_live_ticket", {
   args: { p_kind: gameKind },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     await consumeRateLimit(ctx, "liveTicket", userId);
-    return await signLiveTicket({ coupleId, userId, channel: args.p_kind });
+    return await signLiveTicket(ctx, { coupleId, userId, channel: args.p_kind });
   },
 });

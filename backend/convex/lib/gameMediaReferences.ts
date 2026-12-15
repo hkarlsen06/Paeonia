@@ -5,13 +5,15 @@ import type { ReaderCtx } from "./db";
 // reached from modules with live queries (memories, widget). These two reads stay out of the game
 // libraries so the sweep does not pull every game's code into those modules' import graph.
 
-/** The Guess My Spot round that shows `assetId`, if one does. A deleted round shows no photo. */
-export async function roundWithPhoto(ctx: ReaderCtx, assetId: string): Promise<Doc<"guess_my_spot_rounds"> | null> {
+/** A deleted round no longer shows its photo, but its upload cannot be reassigned. */
+export async function roundWithPhoto(
+  ctx: ReaderCtx, assetId: string, scope: "live" | "all" = "live",
+): Promise<Doc<"guess_my_spot_rounds"> | null> {
   const round = await ctx.db
     .query("guess_my_spot_rounds")
     .withIndex("by_photo_media_asset_id", (q) => q.eq("photo_media_asset_id", assetId))
     .first();
-  return round && round.deleted_at === undefined ? round : null;
+  return round && (scope === "all" || round.deleted_at === undefined) ? round : null;
 }
 
 /** Whether an Exquisite Corpse part holds the asset as its drawing or its strip. The orphan sweep leaves such assets alone. */

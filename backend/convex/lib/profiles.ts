@@ -6,6 +6,8 @@ import { queueOldMediaAssetIfOrphaned } from "./mediaOrphans";
 import { enqueueLockScreenRefreshForPartner, LOCK_SCREEN_REFRESH_DELAY_SECONDS } from "./notifications";
 import { refreshStreakAfterProfileTimeZoneChange } from "./streaks";
 import { isUsableMediaAsset } from "./mediaAssetState";
+import { requireMediaProtection } from "./mediaEncryption";
+import { namesProtected, ownSealedName } from "./profileNames";
 import schema from "../schema";
 
 type ProfileColumns = Omit<Doc<"profiles">, "_id" | "_creationTime" | "user_id" | "revision" | "created_at" | "updated_at">;
@@ -40,7 +42,7 @@ export function clearedForAccountDeletion(): ProfilePatch {
   );
 }
 
-export function profileRow(profile: Doc<"profiles">) {
+function profileRow(profile: Doc<"profiles">) {
   return {
     user_id: profile.user_id,
     display_name: profile.display_name ?? null,
@@ -58,7 +60,7 @@ export function profileRow(profile: Doc<"profiles">) {
   };
 }
 
-export function profileSummaryRow(profile: Doc<"profiles">) {
+function profileSummaryRow(profile: Doc<"profiles">) {
   return {
     user_id: profile.user_id,
     display_name: profile.display_name ?? null,
@@ -71,6 +73,19 @@ export function profileSummaryRow(profile: Doc<"profiles">) {
   };
 }
 
+/** The caller's own name: sealed on an encrypted account (with its revision), else the legacy text. */
+async function ownName(ctx: ReaderCtx, profile: Doc<"profiles">) {
+  return await namesProtected(ctx, profile.user_id) ? ownSealedName(profile) : { display_name: profile.display_name ?? null };
+}
+
+export async function ownProfileRow(ctx: ReaderCtx, profile: Doc<"profiles">) {
+  return { ...profileRow(profile), ...await ownName(ctx, profile) };
+}
+
+export async function ownProfileSummaryRow(ctx: ReaderCtx, profile: Doc<"profiles">) {
+  return { ...profileSummaryRow(profile), ...await ownName(ctx, profile) };
+}
+
 export async function findProfile(ctx: ReaderCtx, userId: string): Promise<Doc<"profiles"> | null> {
   return await ctx.db
     .query("profiles")
@@ -80,6 +95,7 @@ export async function findProfile(ctx: ReaderCtx, userId: string): Promise<Doc<"
 
 async function assertProfilePhotoAssetOwner(
   ctx: WriterCtx,
+  previous: Doc<"profiles">,
   next: Doc<"profiles">,
 ): Promise<{ clear: boolean }> {
   if (next.deleted_at !== undefined) {
@@ -91,7 +107,8 @@ async function assertProfilePhotoAssetOwner(
   if (next.provider_profile_photo_source !== undefined && next.provider_profile_photo_source !== "google") {
     fail("23514", "provider profile photo source is not supported");
   }
-  for (const assetId of [next.profile_photo_asset_id, next.provider_profile_photo_asset_id]) {
+  for (const column of ["profile_photo_asset_id", "provider_profile_photo_asset_id"] as const) {
+    const assetId = next[column];
     if (assetId === undefined) {
       continue;
     }
@@ -107,6 +124,7 @@ async function assertProfilePhotoAssetOwner(
     ) {
       fail("23514", "profile photo asset is not usable");
     }
+    if (assetId !== previous[column]) await requireMediaProtection(ctx, next.user_id, asset);
   }
   return { clear: false };
 }
@@ -119,7 +137,7 @@ export async function updateProfile(
   let effective: ProfilePatch = patch;
   const photoRelated = PHOTO_COLUMNS.some((column) => column in patch);
   if (photoRelated) {
-    const { clear } = await assertProfilePhotoAssetOwner(ctx, { ...profile, ...patch });
+    const { clear } = await assertProfilePhotoAssetOwner(ctx, profile, { ...profile, ...patch });
     if (clear) {
       effective = {
         ...patch,

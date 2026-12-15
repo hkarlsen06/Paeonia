@@ -142,17 +142,20 @@ function letterExport(row: Row): Row {
 /** A Draw & Guess round shows its word to the guesser only once the round is over. */
 function drawAndGuessRound(row: Row, me: string): Row {
   const over = row.state === "solved" || row.state === "missed";
-  return row.drawer_user_id === me || over ? row : without(row, ["word", "word_id"]);
+  return without(row, row.drawer_user_id === me || over ? ["word_tag"] : ["word", "word_id", "sealed_word", "word_tag"]);
 }
 
 /** Export only the person's hidden choices and their written note. */
 function piccanteExport(row: Row, me: string): Row {
   if (!isRecord(row.state)) return row;
-  const state = { ...row.state };
+  const state = without(row.state, ["pending_bite"]);
   if (Array.isArray(state.chilis)) state.chilis = state.chilis.flatMap(chili => {
     if (!isRecord(chili)) return [];
-    if (chili.user_id === me) return [chili];
-    return state.phase === "finished" ? [without(chili, ["note"])] : [];
+    if (chili.user_id === me) {
+      if (!isRecord(chili.sealed)) return [chili];
+      return [{ ...chili, sealed: without(chili.sealed, ["commitments", "openings"]) }];
+    }
+    return state.phase === "finished" ? [without(chili, ["note", "sealed"])] : [];
   });
   if (Array.isArray(state.sniffs)) state.sniffs = state.sniffs.filter(sniff => isRecord(sniff) && sniff.user_id === me);
   return { ...row, state };
@@ -160,8 +163,8 @@ function piccanteExport(row: Row, me: string): Row {
 
 /** Consensio: the guesser never sees the spot before guessing. */
 function consensioRound(row: Row, me: string): Row {
-  const hidden = row.placer_user_id !== me && row.guess === undefined;
-  return hidden ? without(row, ["spot", "distance", "points"]) : row;
+  const hidden = row.placer_user_id !== me && row.guessed_at === undefined;
+  return without(row, hidden ? ["spot", "sealed_spot", "spot_table", "distance", "points"] : ["spot_table"]);
 }
 
 /** Consensio: only the person whose turn it is reads the three topic choices. */
@@ -178,6 +181,8 @@ function guessMySpotRound(row: Row, me: string): Row {
     "photo_height",
     "spot_latitude",
     "spot_longitude",
+    "sealed_spot",
+    "spot_revision",
     "place_name",
     "place_city",
     "place_country_code",
@@ -222,6 +227,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   }),
   profiles: own("user_id", "by_user_id", {
     group: "account",
+    hide: ["shared_display_name"],
     about: {
       en: "Your profile: name, profile photo, time zone, when you finished setup, your answer about sharing usage statistics, and when you said yes to private topics such as Flirt.",
       nb: "Profilen din: navn, profilbilde, tidssone, når du var ferdig med oppsettet, svaret ditt om å dele bruksstatistikk, og når du sa ja til private temaer som Flørt.",
@@ -243,6 +249,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
     hide: ["admin_user_id", "operator_identifier"],
   }),
   first_day_drafts: own("user_id", "by_user_id", {
+    hide: ["gift_couple_id", "gift_partner_id", "gift_instance_id", "gift_answer_id"],
     group: "account",
     about: {
       en: "What you prepared for your first day together before your partner joined.",
@@ -540,7 +547,10 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
       nb: "Meldingene du har sendt. Partnerens meldinger er ikke med.",
     },
     // A call's row belongs to the caller, who never learns whether the partner declined or the ring ran out.
-    select: (row) => (isRecord(row.call) ? { ...row, call: without(row.call, ["end"]) } : row),
+    select: (row) => {
+      const message = without(row, ["message_auth"]);
+      return isRecord(row.call) ? { ...message, call: without(row.call, ["end"]) } : message;
+    },
   }),
   thread_message_media: child("thread_messages", "id", "message_id", "by_message_id_sort_order", {
     group: "chat",
@@ -651,8 +661,8 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   member_status: own("user_id", "by_user_id", {
     group: "location",
     about: {
-      en: "The battery level your phone last shared with your partner, the weather where you last shared your location, and when you last left the app while you show when you're here. Only the temperature and the kind of weather, never the place. We keep no history.",
-      nb: "Batterinivået telefonen din sist delte med partneren din, været der du sist delte posisjonen din, og når du sist gikk ut av appen mens du viser når du er her. Bare temperaturen og hva slags vær, aldri stedet. Vi lagrer ingen historikk.",
+      en: "Your latest shared battery and availability, and when you last left the app if you share your activity. Earlier versions also saved local weather.",
+      nb: "Batterinivået og tilgjengeligheten du sist delte, og når du sist gikk ut av appen hvis du deler aktiviteten din. Tidligere versjoner lagret også lokalt vær.",
     },
   }),
   latest_partner_locations: own("user_id", "by_user_id_updated_at", {
@@ -665,8 +675,8 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   together_days: shared("by_couple_id_end_date", {
     group: "location",
     about: {
-      en: "The days in the last 45 days that you and your partner were together, from a visit or from your shared locations. Only the date, never the place.",
-      nb: "Dagene de siste 45 dagene da du og partneren din var sammen, fra et besøk eller fra posisjonene dere delte. Bare datoen, aldri stedet.",
+      en: "Days earlier versions recorded from visits or shared locations. These dates preserve streaks you already earned.",
+      nb: "Dager tidligere versjoner registrerte ut fra besøk eller delte posisjoner. Datoene tar vare på rekker dere allerede har oppnådd.",
     },
   }),
 
@@ -783,7 +793,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   games: shared("by_couple_id_kind", {
     group: "games",
     about: { en: "Your Draw & Guess game: whose turn it is and the score.", nb: "Tegn og gjett-spillet deres: hvem sin tur det er og stillingen." },
-    hide: ["word_choices"],
+    hide: ["word_choices", "word_histories"],
   }),
   game_moves: shared("by_couple_id", {
     group: "games",
@@ -819,10 +829,17 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   }),
   mind_meld_words: yours("by_couple_id", "user_id", {
     group: "games",
+    hide: ["word_tags", "match_key"],
     about: { en: "The words you picked in Mind Meld.", nb: "Ordene du valgte i Tenk likt." },
   }),
   piccante_games: shared("by_couple_id", {
     group: "games", about: { en: "Your Piccante game, including your own hidden chili and note.", nb: "Piccante-spillet deres, med din egen skjulte chili og beskjed." }, select: piccanteExport,
+  }),
+  piccante_retired_hides: yours("by_couple_id_user_id", "user_id", {
+    group: "games", about: {
+      en: "Your hidden chilis and notes from interrupted Piccante games.",
+      nb: "De skjulte chiliene og beskjedene dine fra avbrutte Piccante-spill.",
+    },
   }),
   piccante_results: shared("by_couple_id", {
     group: "games", about: { en: "Finished Piccante boxes, bite order and your notes.", nb: "Ferdige Piccante-esker, rekkefølgen på bitene og beskjedene dine." }, select: piccanteExport,
@@ -891,7 +908,10 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
       en: "Every photo, video, voice message and drawing file you uploaded. The `file` field says where the file is in this download.",
       nb: "Hvert bilde, hver video, hver talemelding og hver tegningsfil du har lastet opp. Feltet `file` sier hvor filen ligger i denne nedlastingen.",
     },
-    hide: ["storage_id", "reserved_by_client_operation_id"],
+    hide: [
+      "storage_id", "reserved_by_client_operation_id", "shared_encrypted_descriptor",
+      "reservation_epoch_id", "reservation_previous_epoch_id", "reservation_device_id",
+    ],
   }),
 
   // ---- not exported ----
@@ -903,6 +923,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   ),
   rate_limits: excluded("How many writes of each kind the person has left right now. It holds no content."),
   job_chains: excluded("Which page of a scheduled server job runs next. It holds nothing about a person."),
+  streak_rest_retirement: excluded("The date when streak rest ends for everyone and the progress of the deadline refresh."),
   push_drain: excluded("When the server sends its next batch of push notifications. It holds nothing about a person."),
   media_storage_usage: excluded(
     "A running total of the bytes of the person's uploaded files, which the server keeps to refuse uploads past a ceiling. The files themselves are exported.",
@@ -910,6 +931,12 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   calls: excluded(
     "A call that rings or runs right now, deleted when it ends. The call's row in the couple chat is exported with the chat.",
   ),
+  encryption_accounts: excluded("Encrypted account backups and trust anchors unlock the export on approved devices."),
+  encryption_devices: excluded("Installation certificates verify authorship on the device. They contain no content."),
+  encryption_requests: excluded("Short-lived device approval challenges and wrapped recovery material."),
+  encryption_epochs: excluded("Wrapped relationship keys are for the trusted device, never the readable download."),
+  encryption_history_pages: excluded("Only an approved device can open the grant for previously released items."),
+  legacy_media_uploads: excluded("Short-lived verification tickets for the device importing an older file."),
   client_operations: excluded(
     "Short-lived copies of the answers to what the phone sent, kept 30 days to stop a write from running twice. The content is exported from the real tables. Location updates are never stored here.",
   ),
@@ -919,7 +946,9 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   pair_safety_warning_flags: excluded(
     "Internal safety flags on a pair of accounts. They can show who reported, whose rights Art. 15(4) protects.",
   ),
-  pairing_invite_secrets: excluded("Hashed invite codes. Secrets, and they hold no information about the person."),
+  pairing_invite_secrets: excluded(
+    "Invite lookup hashes and routing data. An accepted invite can reference both account key records.",
+  ),
   report_snapshot_assets: excluded(
     "Copies of reported files, kept up to 180 days for review. They hold other people's content, protected by Art. 15(4).",
   ),

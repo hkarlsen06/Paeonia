@@ -3,6 +3,8 @@ import { QuestionContentReader, visibleAnswersOf } from "./dailyQuestions";
 import type { ReaderCtx } from "./db";
 import { getByUuid } from "./db";
 import { reactionsOf } from "./reactions";
+import { canReadMediaAsset } from "./mediaAssets";
+import { authorizedMediaReference } from "./mediaEncryption";
 import { isUsableMediaAsset } from "./mediaAssetState";
 import { talkOfMessage } from "./talk";
 
@@ -196,16 +198,26 @@ export async function projectThreadMessages(
         if (!asset) continue;
         if (
           messageVisible &&
+          asset.owner_user_id === message.sender_user_id &&
+          asset.couple_id === thread.couple_id &&
           asset.reserved_parent_kind === "thread_message_media" &&
           asset.reserved_parent_id === message.id &&
           isUsableMediaAsset(asset)
         ) {
+          // A view-once descriptor belongs only in its separately authorized download, never
+          // in a cached message page. The same applies to a description of the single-use photo.
+          let reference;
+          if (!message.view_once && asset.encrypted_descriptor) {
+            if (!(await canReadMediaAsset(ctx, viewerUserId, asset))) continue;
+            reference = await authorizedMediaReference(ctx, viewerUserId, asset);
+          }
           mediaAssetIds.push(link.media_asset_id);
           media.push({
             media_asset_id: link.media_asset_id,
             media_type: asset.media_type,
             mime_type: asset.mime_type ?? null,
-            accessibility_text: asset.accessibility_text ?? null,
+            accessibility_text: message.view_once ? null : asset.accessibility_text ?? null,
+            ...(reference ? { encrypted_media: reference } : {}),
             width: asset.width ?? null,
             height: asset.height ?? null,
             duration_ms: asset.duration_ms ?? null,
@@ -224,7 +236,9 @@ export async function projectThreadMessages(
         thread_id: thread.id,
         message_id: message.id,
         sender_user_id: message.sender_user_id,
-        body: messageVisible ? message.body ?? null : null,
+        body: messageVisible ? message.sealed_body ?? message.body ?? null : null,
+        ...(messageVisible && message.body_revision ? { body_revision: message.body_revision } : {}),
+        ...(messageVisible && !mediaGone && message.message_auth ? { message_auth: message.message_auth } : {}),
         reply_to_message_id: message.reply_to_message_id ?? null,
         reply_to_answer_id: message.reply_to_answer_id ?? null,
         reply_to_game_result_source: message.reply_to_game_result_source ?? null,

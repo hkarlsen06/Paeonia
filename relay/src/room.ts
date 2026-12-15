@@ -16,6 +16,11 @@ export type Attachment = {
    * socket opened or last sent a message.
    */
   liveness?: { heardAt: number };
+  /**
+   * Set when the ticket named an epoch: the socket may send only frames sealed for it (`admitsFrame`),
+   * and hears only sockets of the same epoch.
+   */
+  sealed?: { coupleId: string; epochId: string; channel?: string };
 };
 
 /**
@@ -28,6 +33,7 @@ export const ROOM_CLOSES = {
   budget: { code: 4003, text: "too many messages" },
   revoked: { code: 4004, text: "access revoked" },
   quiet: { code: 4005, text: "no ping" },
+  refused: { code: 4006, text: "sealed frames only" },
 } as const;
 export type RoomClose = keyof typeof ROOM_CLOSES;
 export type LeaveReason = RoomClose | "closed";
@@ -46,9 +52,11 @@ export const MAX_SOCKETS_PER_USER = MAX_SOCKETS_PER_ROOM / 2;
 /**
  * The largest message the room forwards. The largest the app sends is a whole canvas for a partner
  * who joins: a drawing of up to 2 MiB (`MAX_WIDGET_PAYLOAD_BYTES` in the backend), base64 in JSON,
- * which is about 2.7 MiB, with the keys of strokes erased on the sender's phone.
+ * which is about 2.7 MiB, with the keys of strokes erased on the sender's phone. The app seals up to
+ * 3 MiB of it (`LiveFrameSeal.maxFrameBytes`), which base64 and the sealed header make at most about
+ * 4 MiB and 1 KiB.
  */
-export const MAX_MESSAGE_BYTES = 3 * 1_048_576;
+export const MAX_MESSAGE_BYTES = 4 * 1_048_576 + 65_536;
 
 /**
  * What a person may send in a room, as two token buckets that refill every second. All of the
@@ -166,13 +174,19 @@ export function isExpired(attachment: Attachment, now: number): boolean {
 }
 
 /**
- * What a message from `senderUserId` does to one socket in the room. The sender's own sockets
- * and sockets that already left are skipped, and a socket past its session is closed instead of
- * hearing the message.
+ * What a message from `sender` does to one socket in the room. The sender's own sockets, sockets
+ * that already left and sockets of another epoch are skipped, and a socket past its session is
+ * closed instead of hearing the message.
  */
-export function deliveryFor(peer: Attachment, senderUserId: string, now: number): "send" | "expire" | "skip" {
-  if (peer.userId === senderUserId || peer.hasLeft) return "skip";
-  return isExpired(peer, now) ? "expire" : "send";
+export function deliveryFor(
+  peer: Attachment,
+  sender: { userId: string; epochId: string | undefined },
+  now: number,
+): "send" | "expire" | "skip" {
+  if (peer.userId === sender.userId || peer.hasLeft) return "skip";
+  if (isExpired(peer, now)) return "expire";
+  // A sealed frame reaches only a socket that can open it, and a plaintext one never reaches an encrypted socket.
+  return peer.sealed?.epochId === sender.epochId ? "send" : "skip";
 }
 
 /**

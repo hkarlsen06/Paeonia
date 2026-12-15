@@ -2,6 +2,7 @@ import type { Doc } from "../_generated/dataModel";
 import { canAccessCoupleContent, listActiveMembers } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid } from "./db";
+import { encryptionRequired } from "./encryption";
 import { pickWordChoices, WORD_DIFFICULTIES, type GameLanguage, type WordChoice, type WordDifficulty } from "./gameWords";
 import type { GameBackend } from "./gameRegistry";
 import { enqueueGamePush, remindEachTurn, requireGameSettings, TURN_REMINDER_AFTER_MS } from "./games";
@@ -28,6 +29,35 @@ export const AVERAGE_SOLVE_MAX_MS = 10 * 60_000;
 /** The most rounds one history page returns. */
 export const MAX_HISTORY_PAGE = 50;
 export const MAX_GUESS_LENGTH = 40;
+
+// --- Sealed rounds ----------------------------------------------------------
+//
+// An encrypted couple's round holds its word and guesses only as `p1` envelopes, and the server
+// decides a guess by comparing two keyed codes the phones made with the pair secret. The drawer's
+// phone picks the three choices from the bundled catalog and the drawer's own sealed history, so the
+// server never learns the offered words or which one was drawn. Bindings: `DrawGuessProtection.swift`.
+
+export const SEALED_WORD_KIND = "draw_guess_word";
+export const SEALED_GUESS_KIND = "draw_guess_guess";
+export const WORD_HISTORY_KIND = "draw_guess_history";
+/**
+ * Every sealed word and guess is padded with trailing spaces to exactly this many UTF-8 bytes,
+ * room for 40 characters of 4 bytes, so its length says nothing about the word.
+ */
+export const SEALED_TEXT_BYTES = 160;
+export const MAX_WORD_HISTORY_BYTES = 65_536;
+/** `authenticationCode` output: HMAC-SHA256 in lowercase hex. */
+export const ANSWER_TAG = /^[0-9a-f]{64}$/;
+
+/** A round whose word is sealed. Every write to it must be sealed too. */
+export function isSealedRound(move: Pick<GameMove, "sealed_word">): boolean {
+  return move.sealed_word !== undefined;
+}
+
+/** Whether a turn for this drawer is offered on the phone instead of from `game_used_words`. */
+export async function drawerPicksOnDevice(ctx: ReaderCtx, drawerUserId: string): Promise<boolean> {
+  return await encryptionRequired(ctx, drawerUserId);
+}
 
 // --- Lookups ----------------------------------------------------------------
 
@@ -132,12 +162,13 @@ export async function beginTurn(
   extra: Partial<Omit<Game, "_id" | "_creationTime">> = {},
 ): Promise<Game> {
   const settings = await requireGameSettings(ctx, game.couple_id);
+  const onDevice = await drawerPicksOnDevice(ctx, drawerUserId);
   return await patchGame(ctx, game, {
     ...extra,
     state: "choosing_word",
     turn_user_id: drawerUserId,
     turn_number: game.turn_number + 1,
-    word_choices: await drawWordChoices(ctx, game, settings.language),
+    word_choices: onDevice ? undefined : await drawWordChoices(ctx, game, settings.language),
     turn_started_at: nowIso(),
     turn_reminder_sent_at: undefined,
   });
@@ -191,6 +222,14 @@ export function playerRecords(moves: GameMove[], userId: string) {
     average_solve_ms: average.length === 0 ? null : Math.round(average.reduce((sum, move) => sum + move.solve_ms!, 0) / average.length),
     fastest_solve_ms: fastest?.solve_ms ?? null,
     fastest_solve_word: fastest?.word ?? null,
+    // A sealed round's word, for the phone to open. Legacy rounds keep the old shape.
+    ...(fastest?.sealed_word === undefined
+      ? {}
+      : {
+          fastest_solve_sealed_word: {
+            round_id: fastest.id, drawer_user_id: fastest.drawer_user_id, sealed_word: fastest.sealed_word,
+          },
+        }),
     drawings_solved: moves.filter((move) => move.drawer_user_id === userId && move.state === "solved").length,
   };
 }
@@ -243,7 +282,7 @@ export async function roundJson(ctx: ReaderCtx, move: GameMove, withAttempts = t
     guesser_user_id: move.guesser_user_id,
     state: move.state,
     difficulty: move.difficulty,
-    word: move.word,
+    ...roundWordJson(move),
     points: move.points,
     drawing_media_asset_id: move.drawing_media_asset_id ?? null,
     drawing_accessibility_text: await gameDrawingDescription(ctx, move.drawing_media_asset_id),
@@ -259,11 +298,21 @@ export async function roundJson(ctx: ReaderCtx, move: GameMove, withAttempts = t
     attempts: guesses.map((guess) => ({
       id: guess.id,
       user_id: guess.user_id,
-      text: guess.text,
+      ...guessTextJson(guess),
       correct: guess.correct,
       created_at: guess.created_at,
     })),
   };
+}
+
+/** A legacy round's word, or a sealed round's envelope with `word` null. Never the answer tag. */
+export function roundWordJson(move: Pick<GameMove, "word" | "sealed_word">) {
+  return move.sealed_word === undefined ? { word: move.word ?? "" } : { word: null, sealed_word: move.sealed_word };
+}
+
+/** A legacy guess's text, or a sealed guess's envelope with `text` null. */
+export function guessTextJson(guess: Pick<Doc<"game_guesses">, "text" | "sealed_text">) {
+  return guess.sealed_text === undefined ? { text: guess.text ?? "" } : { text: null, sealed_text: guess.sealed_text };
 }
 
 // --- Hooks for the shared games code ----------------------------------------
@@ -351,10 +400,13 @@ export const drawAndGuessBackend: GameBackend = {
     return unseen ? [{ kind: "draw_and_guess", key: `result:${unseen.id}` }] : [];
   },
 
-  /** Words already offered for the open turn come from the old language. */
+  /**
+   * Words already offered for the open turn come from the old language. A drawer who picks on the
+   * phone gets choices for the new language from the settings in the next read.
+   */
   async onLanguageChanged(ctx, coupleId, language) {
     const game = await getGame(ctx, coupleId, "draw_and_guess");
-    if (game?.state === "choosing_word") {
+    if (game?.state === "choosing_word" && !(await drawerPicksOnDevice(ctx, game.turn_user_id))) {
       await patchGame(ctx, game, { word_choices: await drawWordChoices(ctx, game, language) });
     }
   },

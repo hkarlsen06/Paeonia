@@ -4,6 +4,7 @@ import { coupleDayAt, userLocalDate } from "./coupleDays";
 import { activeInstanceOfDay, visibleAnswersOf } from "./dailyQuestions";
 import type { ReaderCtx } from "./db";
 import { getByUuid } from "./db";
+import { encryptionRequired } from "./encryption";
 import { newestGame as newestMindMeldGame } from "./mindMeld";
 import { nameAndSourceForViewer } from "./partnerNames";
 import { isSharingUnpaused, locationPreference, shownPartnerTimeZone } from "./locationPause";
@@ -11,7 +12,7 @@ import { partnerStatusFor } from "./memberStatus";
 import { findProfile } from "./profiles";
 import { getCoupleStreakParticipationForDay, readCoupleStreak } from "./streaks";
 import { addDaysToDate } from "./time";
-import { distanceMeters } from "./together";
+import { distanceMeters, hasCoordinates } from "./together";
 import { openVisits } from "./visits";
 
 // Everything the Lock Screen widgets show, in one read. It carries no question text, answer text,
@@ -86,7 +87,7 @@ async function distanceBetween(ctx: ReaderCtx, coupleId: string, userId: string,
       .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", partnerId))
       .unique(),
   ]);
-  if (!mine || !theirs) return null;
+  if (!mine || !theirs || !hasCoordinates(mine) || !hasCoordinates(theirs)) return null;
   return {
     meters: distanceMeters(mine, theirs),
     as_of: mine.captured_at < theirs.captured_at ? mine.captured_at : theirs.captured_at,
@@ -166,20 +167,24 @@ export async function readLockScreenState(ctx: ReaderCtx, userId: string, now: s
     readCoupleStreak(ctx, coupleId, now),
     myTurnGames(ctx, coupleId, userId),
   ]);
+  // The extension has no archive key. Keep operational progress available without fetching a profile,
+  // location, weather, birthdays or visits, even during an upgrade that still has old rows.
+  const protectedAccount = await encryptionRequired(ctx, userId);
   const partnerId = members.find((member) => member.user_id !== userId)?.user_id ?? null;
+  const visiblePartner = protectedAccount ? null : partnerId;
   const existingDay = "id" in window ? window : null;
 
   const [partnerProfile, partnerName, partnerTimeZone, participation, status, dates, distance, dailyQuestion] =
     await Promise.all([
-      partnerId === null ? Promise.resolve(null) : findProfile(ctx, partnerId),
-      partnerId === null ? Promise.resolve(null) : nameAndSourceForViewer(ctx, userId, partnerId),
-      partnerId === null ? Promise.resolve(null) : shownPartnerTimeZone(ctx, coupleId, partnerId),
+      visiblePartner === null ? null : findProfile(ctx, visiblePartner),
+      visiblePartner === null ? null : nameAndSourceForViewer(ctx, userId, visiblePartner),
+      visiblePartner === null ? null : shownPartnerTimeZone(ctx, coupleId, visiblePartner),
       existingDay
         ? getCoupleStreakParticipationForDay(ctx, coupleId, userId, existingDay.id)
         : Promise.resolve({ current_user_contributed_today: false, partner_contributed_today: false }),
-      partnerId === null ? Promise.resolve(null) : partnerStatusFor(ctx, coupleId, userId, partnerId),
-      coupleDates(ctx, coupleId, userId, now, members),
-      partnerId === null ? Promise.resolve(null) : distanceBetween(ctx, coupleId, userId, partnerId),
+      visiblePartner === null ? null : partnerStatusFor(ctx, coupleId, userId, visiblePartner),
+      protectedAccount ? { countdowns: [], birthdays: [], visits: [] } : coupleDates(ctx, coupleId, userId, now, members),
+      visiblePartner === null ? null : distanceBetween(ctx, coupleId, userId, visiblePartner),
       existingDay ? dailyQuestionState(ctx, existingDay.id, userId, partnerId) : Promise.resolve(null),
     ]);
 
@@ -189,6 +194,7 @@ export async function readLockScreenState(ctx: ReaderCtx, userId: string, now: s
 
   return {
     generated_at: now,
+    ...(protectedAccount ? { couple_id: coupleId } : {}),
     partner: partnerProfile
       ? {
           // The viewer's nickname for the partner when set. The widget shows a nickname whole and cuts a
@@ -198,7 +204,7 @@ export async function readLockScreenState(ctx: ReaderCtx, userId: string, now: s
           time_zone_id: partnerTimeZone,
         }
       : null,
-    started_on: couple?.started_on ?? null,
+    started_on: protectedAccount ? null : couple?.started_on ?? null,
     dates,
     distance,
     // The partner's battery and weather, as the Us tab shows them. Each carries its `reported_at`, and
@@ -210,7 +216,7 @@ export async function readLockScreenState(ctx: ReaderCtx, userId: string, now: s
       current_count: streak.current_count,
       me_active_today: participation.current_user_contributed_today,
       partner_active_today: participation.partner_contributed_today,
-      // When the streak rests because the partners are together, so the widget stops asking for an answer.
+      // Older builds still display earned rest on the Lock Screen.
       rest_starts_at: streak.rest_starts_at,
       rest_ends_at: streak.rest_ends_at,
     },

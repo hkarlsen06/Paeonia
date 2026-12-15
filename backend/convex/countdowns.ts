@@ -1,6 +1,6 @@
+import { readerMutation, readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { query } from "./_generated/server";
 import { mutation } from "./lib/functions";
 import { getCurrentEntitledCoupleId, listActiveMembers } from "./lib/access";
 import { requireUserId } from "./lib/auth";
@@ -9,8 +9,10 @@ import { isSupersededClientOperation, runClientOperation } from "./lib/clientOpe
 import { consumeRateLimit } from "./lib/rateLimits";
 import { getByUuid, withUpdatedAt, type ReaderCtx, type WriterCtx } from "./lib/db";
 import { fail } from "./lib/errors";
+import { encryptionRequired } from "./lib/encryption";
 import { dateArg, uuidArg } from "./lib/ids";
 import { enqueueLockScreenRefreshForPartner, LOCK_SCREEN_REFRESH_DELAY_SECONDS } from "./lib/notifications";
+import { protectedText } from "./lib/planProtection";
 import { requireTitle } from "./lib/text";
 import { addDaysToDate, nowIso } from "./lib/time";
 import { countdownRepeat } from "./lib/validators";
@@ -35,6 +37,7 @@ function countdownRow(row: Doc<"countdowns">) {
   return {
     id: row.id,
     title: row.title,
+    ...(row.title_revision !== undefined && { title_revision: row.title_revision }),
     target_date: row.target_date,
     repeats: row.repeats ?? null,
     created_by_user_id: row.created_by_user_id,
@@ -55,7 +58,7 @@ async function liveCountdowns(ctx: ReaderCtx, coupleId: string) {
  * The phone works out its next occurrence. The app subscribes to this. Fails with `42501`
  * without an entitled couple.
  */
-export const get_countdowns = query({
+export const get_countdowns = readerQuery("countdowns:get_countdowns", {
   args: {},
   handler: async (ctx) => {
     const userId = await requireUserId(ctx);
@@ -83,7 +86,7 @@ async function currentCountdown(ctx: ReaderCtx, countdownId: string, coupleId: s
  * whose first send failed while the delete after it went through. Returns the countdown as
  * stored now, also on a replay, or null when it was deleted.
  */
-export const save_countdown = mutation({
+export const save_countdown = readerMutation("countdowns:save_countdown", {
   args: {
     p_countdown_id: v.string(),
     p_title: v.string(),
@@ -95,9 +98,16 @@ export const save_countdown = mutation({
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const countdownId = uuidArg(args.p_countdown_id);
-    const title = requireTitle(args.p_title, MAX_TITLE_CODE_POINTS, "countdown title");
     const targetDate = dateArg(args.p_target_date);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+    // The date and how it repeats stay readable: the morning reminder counts the countdowns of a day.
+    const encrypted = await encryptionRequired(ctx, userId);
+    const titleRevision = encrypted ? uuidArg(args.p_client_operation_id) : undefined;
+    const title = await protectedText(
+      ctx, { encrypted, userId, coupleId }, args.p_title,
+      { kind: "countdown_title", object: countdownId, revision: titleRevision ?? "", maxCodePoints: MAX_TITLE_CODE_POINTS },
+      (value) => requireTitle(value, MAX_TITLE_CODE_POINTS, "countdown title"),
+    );
 
     const input = toClientOperation(args, {
       kind: "save_countdown",
@@ -126,6 +136,7 @@ export const save_countdown = mutation({
           existing._id,
           withUpdatedAt({
             title,
+            title_revision: titleRevision,
             target_date: targetDate,
             repeats: args.p_repeats ?? undefined,
             last_edited_by_user_id: userId,
@@ -142,6 +153,7 @@ export const save_countdown = mutation({
         id: countdownId,
         couple_id: coupleId,
         title,
+        title_revision: titleRevision,
         target_date: targetDate,
         repeats: args.p_repeats ?? undefined,
         created_by_user_id: userId,

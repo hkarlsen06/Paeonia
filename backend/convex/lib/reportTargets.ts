@@ -72,6 +72,8 @@ export type ResolvedReportTarget = {
   couple_id: string;
   pair_id: string;
   snapshot: Record<string, unknown>;
+  /** The revision of the target's sealed content, which disclosed evidence must name. Null without one. */
+  evidence_revision: string | null;
 };
 
 function stripNulls(value: Record<string, unknown>): Record<string, unknown> {
@@ -152,8 +154,10 @@ export async function resolveContentReportTarget(
           created_at: answer.created_at,
           moderation_status: answer.moderation_status,
           text_body: text?.body,
+          answer_revision: answer.answer_revision,
           media_asset_ids: await reportableMediaIds(ctx, links),
         }),
+        evidence_revision: answer.answer_revision ?? null,
       };
     }
     case "memory": {
@@ -190,6 +194,7 @@ export async function resolveContentReportTarget(
             ),
           ),
         },
+        evidence_revision: null,
       };
     }
     case "memory_note": {
@@ -212,6 +217,7 @@ export async function resolveContentReportTarget(
           body: note.body,
           moderation_status: note.moderation_status,
         },
+        evidence_revision: null,
       };
     }
     case "memory_media": {
@@ -235,6 +241,7 @@ export async function resolveContentReportTarget(
           owner_user_id: link.owner_user_id,
           moderation_status: link.moderation_status,
         },
+        evidence_revision: null,
       };
     }
     case "thread_message": {
@@ -262,9 +269,11 @@ export async function resolveContentReportTarget(
           thread_id: message.thread_id,
           sender_user_id: message.sender_user_id,
           body: message.body ?? null,
+          ...(message.body_revision === undefined ? {} : { body_revision: message.body_revision }),
           moderation_status: message.moderation_status,
           media_asset_ids: await reportableMediaIds(ctx, links),
         },
+        evidence_revision: message.body_revision ?? null,
       };
     }
     case "thread_message_media": {
@@ -293,6 +302,7 @@ export async function resolveContentReportTarget(
           media_asset_id: link.media_asset_id,
           sender_user_id: message.sender_user_id,
         },
+        evidence_revision: null,
       };
     }
     case "widget_drawing_revision": {
@@ -317,6 +327,7 @@ export async function resolveContentReportTarget(
           payload_media_asset_id: revision.payload_media_asset_id,
           moderation_status: revision.moderation_status,
         },
+        evidence_revision: null,
       };
     }
     case "letter": {
@@ -337,10 +348,12 @@ export async function resolveContentReportTarget(
           author_user_id: letter.author_user_id,
           template_key: letter.template_key,
           body: letter.body,
+          content_revision: letter.content_revision,
           created_at: letter.created_at,
           moderation_status: letter.moderation_status,
           media_asset_ids: await reportableMediaIds(ctx, letter.media_asset_id ? [{ media_asset_id: letter.media_asset_id }] : []),
         }),
+        evidence_revision: letter.content_revision ?? null,
       };
     }
     case "media_asset": {
@@ -363,6 +376,7 @@ export async function resolveContentReportTarget(
           upload_purpose: asset.upload_purpose,
           moderation_status: asset.moderation_status,
         },
+        evidence_revision: null,
       };
     }
     case "profile":
@@ -388,6 +402,7 @@ export async function resolveContentReportTarget(
           profile_photo_asset_id: profile?.profile_photo_asset_id,
           profile_moderation_status: profile?.moderation_status,
         }),
+        evidence_revision: null,
       };
     }
     default:
@@ -409,8 +424,8 @@ const TARGET_INDEX = {
 } as const;
 
 /**
- * The id of a report `reporterUserId` made on this target that nobody resolved yet, or null. A
- * repeat of it would copy the same media again, so the caller returns this one instead.
+ * The id of an unresolved report on this target with the same reason and note, or null.
+ * The caller uses this shortcut only when no new evidence was submitted.
  */
 export async function openReportOnTarget(
   ctx: ReaderCtx,
@@ -418,6 +433,8 @@ export async function openReportOnTarget(
   targetKind: string,
   targetId: string,
   targetAuxId: string | undefined,
+  reason: string,
+  note: string | undefined,
 ): Promise<string | null> {
   let rows: Doc<"content_report_targets">[];
   if (targetKind === "thread_message_media") {
@@ -439,12 +456,13 @@ export async function openReportOnTarget(
   for (const row of rows) {
     if (row.target_kind !== targetKind) continue;
     const report = await getByUuid(ctx, "content_reports", row.report_id);
-    if (report && report.reporter_user_id === reporterUserId && report.resolved_at === undefined) return report.id;
+    if (report && report.reporter_user_id === reporterUserId && report.resolved_at === undefined &&
+        report.reason === reason && report.note === note) return report.id;
   }
   return null;
 }
 
-function snapshotMediaIds(snapshot: Record<string, unknown>): string[] {
+export function snapshotMediaIds(snapshot: Record<string, unknown>): string[] {
   const candidates: unknown[] = [
     ...(Array.isArray(snapshot.media_asset_ids) ? snapshot.media_asset_ids : []),
     snapshot.media_asset_id,
@@ -481,6 +499,8 @@ export async function enqueueReportSnapshotAssets(
     if (
       !isReportableAsset(asset) ||
       asset.owner_user_id !== reportedUserId ||
+      asset.encrypted_descriptor !== undefined ||
+      asset.shared_encrypted_descriptor !== undefined ||
       asset.bucket === "report-snapshots" ||
       asset.upload_finalized_at === undefined ||
       asset.byte_size === undefined ||
@@ -495,7 +515,8 @@ export async function enqueueReportSnapshotAssets(
       .query("report_snapshot_assets")
       .withIndex("by_source_media_asset_id", (q) => q.eq("source_media_asset_id", asset.id))
       .collect();
-    const copy = copies.find((row) => row.copy_status === "copied" && row.storage_id !== undefined && row.sha256 === asset.sha256);
+    const copy = copies.find((row) => row.provenance === undefined && row.copy_status === "copied" &&
+      row.storage_id !== undefined && row.sha256 === asset.sha256);
     if (copy) {
       await ctx.db.insert("report_snapshot_assets", {
         id,
@@ -537,13 +558,17 @@ export async function enqueueReportSnapshotAssets(
       created_at: now,
       updated_at: now,
     });
-    await backgroundWorkpool.enqueueAction(
-      ctx,
-      internal.moderation.copy_report_snapshot_asset,
-      { p_snapshot_asset_id: id },
-      { onComplete: internal.moderation.report_snapshot_copy_finished, context: { snapshot_asset_id: id } },
-    );
+    await enqueueSnapshotCopy(ctx, id);
   }
+}
+
+export async function enqueueSnapshotCopy(ctx: WriterCtx, id: string): Promise<void> {
+  await backgroundWorkpool.enqueueAction(
+    ctx,
+    internal.moderation.copy_report_snapshot_asset,
+    { p_snapshot_asset_id: id },
+    { onComplete: internal.moderation.report_snapshot_copy_finished, context: { snapshot_asset_id: id } },
+  );
 }
 
 /** Retention for snapshots after the first moderation action: 180 days. */

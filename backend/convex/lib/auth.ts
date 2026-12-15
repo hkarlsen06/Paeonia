@@ -8,6 +8,7 @@ import { nowIso } from "./time";
 import { assertNoPendingAccountDeletion } from "./accountDeletion";
 import { DEFAULT_QUESTION_TIME_MINUTES } from "./questionTime";
 import { TERMS_VERSION } from "./terms";
+import { encryptionRequired } from "./encryption";
 
 type AuthProvider = "apple" | "google" | "unknown";
 
@@ -155,6 +156,7 @@ export function authProviderFromIdentity(identity: UserIdentity): AuthProvider {
  */
 export async function ensureCurrentUserWithStatus(
   ctx: MutationCtx,
+  privateClient = false,
 ): Promise<{ userId: string; isBanned: boolean }> {
   const identity = await ctx.auth.getUserIdentity();
   if (!identity) {
@@ -166,7 +168,10 @@ export async function ensureCurrentUserWithStatus(
   if (existing) {
     // A pending or finished deletion must never hand the account back out.
     await assertNoPendingAccountDeletion(ctx, existing.id);
-    if (existing.claim_display_name !== displayName) {
+    // The provider still knows the name, but an encrypted account keeps no server copy of it.
+    if (privateClient || await encryptionRequired(ctx, existing.id)) {
+      if (existing.claim_display_name !== undefined) await ctx.db.patch(existing._id, { claim_display_name: undefined });
+    } else if (existing.claim_display_name !== displayName) {
       await ctx.db.patch(existing._id, { claim_display_name: displayName });
       const profile = await ctx.db
         .query("profiles")
@@ -181,6 +186,8 @@ export async function ensureCurrentUserWithStatus(
 
   const userId = newUuid();
   const now = nowIso();
+  // The app seals the provider name on the device once its keys exist.
+  const claimName = privateClient || await encryptionRequired(ctx, userId) ? undefined : displayName;
   await ctx.db.insert("users", {
     id: userId,
     clerk_user_id: identity.subject,
@@ -188,11 +195,11 @@ export async function ensureCurrentUserWithStatus(
     created_at: now,
     // The sign-in step says that continuing agrees to the terms, and this call follows it.
     accepted_terms_version: TERMS_VERSION,
-    claim_display_name: displayName,
+    claim_display_name: claimName,
   });
   await ctx.db.insert("profiles", {
     user_id: userId,
-    display_name: displayName,
+    display_name: claimName,
     revision: 1,
     moderation_status: "visible",
     created_at: now,

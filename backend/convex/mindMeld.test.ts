@@ -978,9 +978,9 @@ describe("get_mind_meld_history", () => {
     const [ended, melded] = result.games;
     expect(ended).toMatchObject({ game_number: 2, ended_by_user_id: s.b.userId, rounds: [{ round_number: 1, my_word: "salt", partner_word: "pepper", outcome: "miss", counted_by_user_id: null }] });
     expect(ended.ended_at).toBeTruthy();
-    expect(melded.rounds).toEqual([
-      { round_number: 1, my_word: "ocean", partner_word: "sushi", outcome: "miss", counted_by_user_id: null },
-      { round_number: 2, my_word: "fish", partner_word: "fish", outcome: "match", counted_by_user_id: null },
+    expect(melded.rounds.map(({ id, ...round }) => [typeof id, round])).toEqual([
+      ["string", { round_number: 1, my_word: "ocean", partner_word: "sushi", outcome: "miss", counted_by_user_id: null }],
+      ["string", { round_number: 2, my_word: "fish", partner_word: "fish", outcome: "match", counted_by_user_id: null }],
     ]);
 
     const theirs = await history(s.b);
@@ -992,7 +992,7 @@ describe("get_mind_meld_history", () => {
     const { round } = await playRound(s, "dog", "dogs");
     await count(s.b, round.id);
     expect((await history(s.a)).games[0].rounds).toEqual([
-      { round_number: 1, my_word: "dog", partner_word: "dogs", outcome: "near", counted_by_user_id: s.b.userId },
+      { id: round.id, round_number: 1, my_word: "dog", partner_word: "dogs", outcome: "near", counted_by_user_id: s.b.userId },
     ]);
   });
 

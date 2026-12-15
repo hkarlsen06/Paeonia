@@ -6,6 +6,7 @@ import type { Doc } from "../_generated/dataModel";
 import { canAccessCoupleContent, listActiveMembers } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid } from "./db";
+import { currentEncryptionEpoch } from "./encryption";
 import { fail } from "./errors";
 import type { GameBackend } from "./gameRegistry";
 import { enqueueGamePush, remindEachTurn, TURN_REMINDER_AFTER_MS } from "./games";
@@ -138,7 +139,7 @@ export async function getStoryChainGame(ctx: ReaderCtx, coupleId: string): Promi
     .unique();
 }
 
-/** Every change to the game goes through here, so `version` always moves forward. */
+/** Each game change, including the separate key-loss reset, advances `version`. */
 export async function patchStoryChainGame(
   ctx: WriterCtx,
   game: StoryChainGame,
@@ -163,17 +164,20 @@ export function storyJson(story: Story, userId: string) {
     starter_user_id: story.starter_user_id,
     opening_id: story.opening_id ?? null,
     opening_text: story.opening_text ?? null,
+    ...(story.opening_revision && { opening_revision: story.opening_revision }),
     state: story.state,
     lines: story.lines.map((line) => ({
       id: line.id,
       number: line.number,
       author_user_id: line.author_user_id,
       text: line.text,
+      ...(line.revision && { revision: line.revision }),
       dare_word: line.dare_word ?? null,
       created_at: line.created_at,
     })),
     last_line_user_id: story.last_line_user_id ?? null,
     title: story.title ?? null,
+    ...(story.title_revision && { title_revision: story.title_revision }),
     titled_by_user_id: story.titled_by_user_id ?? null,
     finished_at: story.finished_at ?? null,
     seen_by_me: story.seen_by.includes(userId),
@@ -218,6 +222,18 @@ async function usedIds(ctx: ReaderCtx, gameId: string, kind: ContentKind, langua
     .withIndex("by_game_id_language_kind", (q) => q.eq("game_id", gameId).eq("language", language).eq("kind", kind))
     .collect();
   return new Set(rows.map((row) => row.content_id));
+}
+
+/** The phone shuffles the public catalog using the couple's secret and filters used
+ * entries by their keyed tags. Old plaintext ids never enter this feed. */
+export async function protectedChoices(ctx: ReaderCtx, game: StoryChainGame, kind: ContentKind, language: GameLanguage) {
+  const used = await usedIds(ctx, game.id, kind, language);
+  return {
+    choice_language: language,
+    used_choice_tags: [...used].filter((tag) => /^[0-9a-f]{64}$/.test(tag)),
+    opening_choices: kind === "opening" ? STORY_OPENINGS[language].map(({ id, text }) => ({ opening_id: id, text })) : null,
+    word_choices: kind === "word" ? STORY_WORDS[language].map(({ id, text }) => ({ word_id: id, word: text })) : null,
+  };
 }
 
 /** The three openings of the turn: a pick from the unused ones, seeded by the game and the turn. */
@@ -280,23 +296,28 @@ export const storyChainBackend: GameBackend = {
     const gameId = typeof payload.game_id === "string" ? payload.game_id : null;
     const roundId = typeof payload.round_id === "string" ? payload.round_id : null;
     const game = gameId ? await getByUuid(ctx, "story_chain_games", gameId) : null;
+    if (game && game.couple_id !== payload.couple_id) return false;
     switch (push) {
       case "game_turn_ready": {
         if (game === null || game.turn_user_id !== recipientUserId || !game.current_story_id) return false;
         const story = await getByUuid(ctx, "story_chain_stories", game.current_story_id);
         return (
           story !== null &&
+          story.couple_id === game.couple_id && story.game_id === game.id &&
           story.lines.at(-1)?.id === roundId &&
           game.state === (payload.step === "last_line" ? "titling" : "writing")
         );
       }
       case "game_result": {
         const story = roundId ? await getByUuid(ctx, "story_chain_stories", roundId) : null;
-        return story !== null && story.state === "finished" && !story.seen_by.includes(recipientUserId);
+        return story !== null && story.game_id === game?.id && story.couple_id === payload.couple_id &&
+          story.state === "finished" && !story.seen_by.includes(recipientUserId);
       }
       case "game_turn_reminder":
-        // A new turn clears turn_reminder_sent_at, so a set value means the reminded turn still waits.
-        return game !== null && game.turn_user_id === recipientUserId && game.turn_reminder_sent_at !== undefined;
+        // The same person can hold a fresh turn after key loss. Old clients have no step.
+        if (!game || game.turn_user_id !== recipientUserId || game.turn_reminder_sent_at === undefined) return false;
+        return payload.step === `turn_${game.turn_number}` ||
+          (payload.step === undefined && !(await currentEncryptionEpoch(ctx, game.couple_id)));
       case "game_invite":
         return true;
     }
@@ -311,7 +332,7 @@ export const storyChainBackend: GameBackend = {
       .query("story_chain_stories")
       .withIndex("by_game_id_story_number", (q) => q.eq("game_id", game.id))
       .order("desc")
-      .filter((q) => q.eq(q.field("state"), "finished"))
+      .filter((q) => q.and(q.eq(q.field("couple_id"), coupleId), q.eq(q.field("state"), "finished")))
       .first();
     return finished !== null && !finished.seen_by.includes(userId) ? [{ kind: "story_chain", key: `result:${finished.id}` }] : [];
   },
@@ -343,6 +364,7 @@ export const storyChainBackend: GameBackend = {
         game_kind: "story_chain",
         couple_id: game.couple_id,
         game_id: game.id,
+        ...(await currentEncryptionEpoch(ctx, game.couple_id) && { step: `turn_${game.turn_number}` }),
         actor_user_id: partner.user_id,
         recipient_user_id: game.turn_user_id,
         dedupe_key: `game_turn_reminder:story_chain:${game.id}:${game.turn_started_at}`,

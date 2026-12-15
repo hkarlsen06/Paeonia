@@ -16,7 +16,11 @@ const MAY_READ_DISPLAY_NAME: Record<string, string> = {
   "./review.ts": "creates the App Review demo partner",
   "./admin.ts": "operator tools, which show account names on purpose",
   "./lib/reportTargets.ts": "moderation snapshots show the reported account name",
-  "./pairing.ts": "the invite preview, shown before the two people are a couple",
+  "./lib/profileNames.ts": "sealed own and shared names on encrypted accounts",
+  "./lib/encryptionTrust.ts": "checks whether a personal name needs an on-device import at first enrollment",
+  "./lib/legacyPersonal.ts": "the owner-authorized import reads and replaces the owner's earlier name",
+  "./lib/dataExportProtection.ts": "names the sealed column the device opens for the owner's export",
+  "./lib/reportEvidence.ts": "names the sealed column a reporter may disclose",
 };
 
 const sources = import.meta.glob(

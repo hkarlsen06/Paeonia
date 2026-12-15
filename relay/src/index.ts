@@ -25,6 +25,7 @@ import {
   type RoomClose,
 } from "./room.ts";
 import { limiterKey, MAP_PREFIX, proxyMap } from "./map.ts";
+import { admitsFrame } from "./sealed.ts";
 import { STATUS_PATH, statusResponse } from "./status.ts";
 import { roomName, roomNames, signedBeforeRevocation, TICKET_TTL_MS, verifyRevocation, verifyTicket } from "./ticket.ts";
 
@@ -53,6 +54,14 @@ import { roomName, roomNames, signedBeforeRevocation, TICKET_TTL_MS, verifyRevoc
  * sockets with 4004 and refuses the tickets Convex may have signed before (`signedBeforeRevocation`),
  * so neither partner can keep a live connection to the other. A revocation that names a channel
  * reaches that room only, as when a partner turns "Show when I'm here" on or off.
+ *
+ * A ticket that names an epoch belongs to an account that must encrypt. Its socket may send only
+ * frames sealed by its user for its couple, epoch and room (`admitsFrame` in sealed.ts), and a room
+ * closes one that sends anything else with 4006. Sockets of different epochs never hear each other,
+ * so no plaintext from an old build reaches an encrypted phone and no frame of a rotated epoch
+ * reaches the new one. Convex revokes every room of the couple when its keys change
+ * (`revoke_rooms` in backend/convex/liveRelay.ts), so the sockets reconnect with tickets of the new
+ * epoch.
  *
  * The Worker also answers `/map/...`, the proxy for the Us tab's map (`map.ts`), and `/status`, the
  * minimum build and maintenance notice the app obeys while the backend is down (`status.ts`).
@@ -98,6 +107,8 @@ export default {
     headers.set("X-Paeonia-User", ticket.userId);
     headers.set("X-Paeonia-Ticket-Expires", String(ticket.expiresAt));
     headers.set("X-Paeonia-Channel", ticket.channel ?? "");
+    headers.set("X-Paeonia-Couple", ticket.coupleId);
+    headers.set("X-Paeonia-Epoch", ticket.epochId ?? "");
     // Rooms run in the EU only, so what the partners draw and say never leaves it on the way.
     return env.ROOMS.jurisdiction("eu").getByName(roomName(ticket)).fetch(new Request(request, { headers }));
   },
@@ -146,7 +157,10 @@ export class CanvasRoom extends DurableObject<Env> {
   async fetch(request: Request): Promise<Response> {
     const userId = request.headers.get("X-Paeonia-User") ?? "";
     const ticketExpiresAt = Number(request.headers.get("X-Paeonia-Ticket-Expires"));
-    const checksLiveness = request.headers.get("X-Paeonia-Channel") === "presence";
+    const channel = request.headers.get("X-Paeonia-Channel") || undefined;
+    const checksLiveness = channel === "presence";
+    const epochId = request.headers.get("X-Paeonia-Epoch") || undefined;
+    const coupleId = request.headers.get("X-Paeonia-Couple") ?? "";
     const key = budgetKey(userId);
     let revocation: KeptRevocation | undefined;
     let prefetchedKept: Budget | undefined;
@@ -181,7 +195,10 @@ export class CanvasRoom extends DurableObject<Env> {
       sockets = sockets.filter((socket) => socket !== stale);
       replacedAny = true;
     }
-    const peers = sockets.filter((socket) => this.getAttachment(socket).userId !== userId);
+    const peers = sockets.filter((socket) => {
+      const peer = this.getAttachment(socket);
+      return peer.userId !== userId && peer.sealed?.epochId === epochId;
+    });
     // If a socket just closed above, it may have written a newer budget to storage; otherwise reuse prefetched value.
     const kept =
       usedPrefetchedKept && !closedAnyBefore && !replacedAny
@@ -200,6 +217,7 @@ export class CanvasRoom extends DurableObject<Env> {
       budget,
       ticketExpiresAt,
       ...(checksLiveness && { liveness: { heardAt: now } }),
+      ...(epochId !== undefined && { sealed: { coupleId, epochId, ...(channel !== undefined && { channel }) } }),
     };
     this.setAttachment(server, newAttachment, true);
     server.send(JSON.stringify({ type: "welcome", id: socketId, peers: peers.length }));
@@ -305,8 +323,18 @@ export class CanvasRoom extends DurableObject<Env> {
       this.persistState.set(ws, { count: nextCount, heardAt: state.heardAt });
     }
     // The runtime answers a ping before it gets here, unless the answer was not set yet.
-    if (message === PING) trySend(ws, PONG);
-    else if (bytes <= MAX_MESSAGE_BYTES) this.broadcast(ws, message, sockets, attachment.userId, now);
+    if (message === PING) {
+      trySend(ws, PONG);
+    } else if (bytes > MAX_MESSAGE_BYTES) {
+      // Dropped unread, so the gate's time is bounded by the largest frame the room forwards. The app
+      // never seals one this large (`LiveFrameSeal.maxSealedBytes`).
+    } else if (attachment.sealed && !admitsFrame({ userId: attachment.userId, ...attachment.sealed }, message)) {
+      // An encrypted account's socket sent something readable, or a frame for another couple, epoch or room.
+      this.close(ws, "refused");
+      return;
+    } else {
+      this.broadcast(ws, message, sockets, attachment, now);
+    }
     // Forward first: the message may be an erase or a clear, and dropping it
     // would bring the strokes back when the app reconnects.
     if (isExpired(attachment, now)) this.expire(ws);
@@ -402,18 +430,19 @@ export class CanvasRoom extends DurableObject<Env> {
       // waitUntil the room could be evicted first and keep the budget until it next wakes.
       this.ctx.waitUntil(this.keepBudget(attachment.userId, next.keep));
     }
-    this.broadcast(ws, JSON.stringify({ type: "left", id: attachment.socketId, reason }), sockets, attachment.userId);
+    this.broadcast(ws, JSON.stringify({ type: "left", id: attachment.socketId, reason }), sockets, attachment);
   }
 
   private broadcast(
     sender: WebSocket,
     message: string | ArrayBuffer,
     sockets: WebSocket[] = this.ctx.getWebSockets(),
-    senderUserId: string = this.getAttachment(sender).userId,
+    from: Attachment = this.getAttachment(sender),
     now: number = Date.now(),
   ): void {
+    const origin = { userId: from.userId, epochId: from.sealed?.epochId };
     for (const peer of sockets) {
-      const delivery = deliveryFor(this.getAttachment(peer), senderUserId, now);
+      const delivery = deliveryFor(this.getAttachment(peer), origin, now);
       if (delivery === "expire") {
         this.expire(peer);
       } else if (delivery === "send") {

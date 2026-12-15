@@ -1,3 +1,4 @@
+import { readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
 import { query } from "./_generated/server";
 import { mutation } from "./lib/functions";
@@ -80,7 +81,7 @@ export const list_favorites = query({
  * resolved, and an item that is gone, hidden or no longer readable is left out. The order of
  * `p_items` is kept. Result: `[{ kind, target_id, created_at, summary }]`, see `FavoriteSummary`.
  */
-export const get_favorite_summaries = query({
+export const get_favorite_summaries = readerQuery("favorites:get_favorite_summaries", {
   args: { p_items: v.array(v.object({ kind: favoriteKind, target_id: v.string() })) },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);

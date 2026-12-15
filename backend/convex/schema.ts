@@ -1,4 +1,6 @@
 import { defineSchema, defineTable } from "convex/server";
+import { encryptionTables } from "./lib/encryptionTables";
+import { legacyMediaTables } from "./lib/legacyMediaSchema";
 import { v } from "convex/values";
 import {
   activityKind,
@@ -96,6 +98,8 @@ const moderation = {
 };
 
 export default defineSchema({
+  ...encryptionTables,
+  ...legacyMediaTables,
   // Maps the Clerk subject to the Paeonia user id. Replaces auth.users.
   users: defineTable({
     id: uuid,
@@ -340,9 +344,15 @@ export default defineSchema({
   pairing_invite_secrets: defineTable({
     invite_id: uuid,
     code_hash: v.string(),
+    private_pair: v.optional(v.object({
+      couple_id: uuid,
+      inviter_archive_id: uuid,
+      joiner_archive_id: uuid,
+    })),
     created_at: ts,
   })
     .index("by_invite_id", ["invite_id"])
+    .index("by_private_couple_id", ["private_pair.couple_id"])
     .index("by_code_hash", ["code_hash"]),
 
   // FK: request_id -> privacy_requests restrict
@@ -359,6 +369,7 @@ export default defineSchema({
 
   // FK: report_id -> content_reports cascade; source_media_asset_id -> media_assets set null
   report_snapshot_assets: defineTable({
+    provenance: v.optional(v.literal("reporter_disclosed")),
     id: uuid,
     report_id: uuid,
     source_media_asset_id: optUuid,
@@ -382,6 +393,7 @@ export default defineSchema({
     updated_at: ts,
   })
     .index("by_uuid", ["id"])
+    .index("by_copy_status", ["copy_status"])
     .index("by_report_id_source_media_asset_id", ["report_id", "source_media_asset_id"])
     .index("by_source_media_asset_id", ["source_media_asset_id"])
     .index("by_storage_id", ["storage_id"])
@@ -737,6 +749,7 @@ export default defineSchema({
 
   // FK: couple_id -> couples cascade. (couple_id, user_id) is unique; one active couple per user.
   couple_members: defineTable({
+    nickname_revision: optUuid,
     couple_id: uuid,
     user_id: uuid,
     role: literals("creator", "partner"),
@@ -845,6 +858,11 @@ export default defineSchema({
 
   // FK: instance_id -> daily_question_instances cascade. (instance_id, user_id) is unique.
   daily_question_answers: defineTable({
+    sealed_text: optString,
+    sealed_partner_choice: optString,
+    sealed_option_choice: optString,
+    answer_revision: optUuid,
+    answer_topic_id: optUuid,
     id: uuid,
     media_accessibility_text: v.optional(v.string()),
     instance_id: uuid,
@@ -920,10 +938,11 @@ export default defineSchema({
 
   // FK: couple_id -> couples cascade; user_id -> users cascade. (couple_id, user_id) is unique.
   latest_partner_locations: defineTable({
+    sealed_fix: optString,
     couple_id: uuid,
     user_id: uuid,
-    latitude: v.number(),
-    longitude: v.number(),
+    latitude: v.optional(v.number()),
+    longitude: v.optional(v.number()),
     accuracy_m: v.optional(v.number()),
     captured_at: ts,
     received_at: ts,
@@ -943,6 +962,8 @@ export default defineSchema({
   // Weather is kept only while the person shares their location and has not paused it. FK: couple_id ->
   // couples cascade; user_id -> users cascade. (couple_id, user_id) is unique.
   member_status: defineTable({
+    sealed_battery: v.optional(v.object({ value: v.string(), reported_at: ts, device: literals("phone", "pad") })),
+    sealed_talk: v.optional(v.object({ value: v.string(), set_at: ts, quiet_through: ts })),
     couple_id: uuid,
     user_id: uuid,
     battery: v.optional(
@@ -1003,6 +1024,8 @@ export default defineSchema({
     id: uuid,
     couple_id: uuid,
     title: v.string(),
+    // The operation an encrypted account sealed `title` for (`countdown_title`).
+    title_revision: optUuid,
     target_date: date,
     // How often the day comes back (every year for the day they met). target_date stays the day
     // it was made for, and every later occurrence is counted from it. Omitted for a one-off.
@@ -1028,6 +1051,8 @@ export default defineSchema({
     id: uuid,
     couple_id: uuid,
     title: optString,
+    // The revision an encrypted account sealed `title` for (`call_plan_title`).
+    title_revision: optUuid,
     repeat: literals("weekly", "once"),
     local_time: v.string(),
     time_zone_id: v.string(),
@@ -1074,6 +1099,9 @@ export default defineSchema({
     together_from: date,
     first_day_set_at: ts,
     place: v.optional(placeField),
+    // An encrypted account's place (`visit_place`), sealed for the operation in place_revision. Never with `place`.
+    sealed_place: optString,
+    place_revision: optUuid,
     memory_prompt_dismissed_user_ids: v.optional(v.array(uuid)),
     created_by_user_id: uuid,
     last_edited_by_user_id: uuid,
@@ -1178,6 +1206,7 @@ export default defineSchema({
   // Delete sets deleted_at and only the author may delete.
   // FK: couple_id -> couples cascade; author_user_id -> users cascade; media_asset_id -> media_assets restrict.
   stories: defineTable({
+    caption_revision: optUuid,
     id: uuid,
     couple_id: uuid,
     author_user_id: uuid,
@@ -1201,6 +1230,7 @@ export default defineSchema({
   // delete-expired-notes cron deletes it once its 24 hours are over.
   // FK: couple_id -> couples cascade; user_id -> users cascade. (couple_id, user_id) is unique.
   couple_notes: defineTable({
+    text_revision: optUuid,
     couple_id: uuid,
     user_id: uuid,
     text: v.string(),
@@ -1219,6 +1249,8 @@ export default defineSchema({
   // FK: couple_id -> couples cascade; author_user_id, recipient_user_id -> users cascade;
   // media_asset_id -> media_assets restrict.
   letters: defineTable({
+    sealed_template: optString,
+    content_revision: optUuid,
     id: uuid,
     couple_id: uuid,
     author_user_id: uuid,
@@ -1276,6 +1308,8 @@ export default defineSchema({
 
   // FK: couple_id -> couples cascade; user_id -> users cascade. (couple_id, user_id) is unique.
   location_sharing_preferences: defineTable({
+    rejected_through: optTs,
+    choice_at: optTs,
     couple_id: uuid,
     user_id: uuid,
     is_enabled: v.boolean(),
@@ -1303,6 +1337,11 @@ export default defineSchema({
   // FK: couple_id -> couples cascade.
   // (bucket, storage_path) is unique.
   media_assets: defineTable({
+    reservation_previous_epoch_id: optUuid,
+    reservation_epoch_id: optUuid,
+    reservation_device_id: optUuid,
+    encrypted_descriptor: optString,
+    shared_encrypted_descriptor: optString,
     id: uuid,
     accessibility_text: v.optional(v.string()),
     owner_user_id: uuid,
@@ -1400,6 +1439,10 @@ export default defineSchema({
     id: uuid,
     couple_id: uuid,
     title: v.string(),
+    // The operation an encrypted account sealed `title` for (`memory_title`), and the memory id it was
+    // sealed for when a call's photos had to get a new memory (`create_memory`).
+    title_revision: optUuid,
+    title_object: optUuid,
     memory_date: date,
     // Where the memory happened, picked by a partner. City and country are stored with it so the
     // memories map can count places without looking addresses up.
@@ -1412,6 +1455,9 @@ export default defineSchema({
         country_code: optString,
       }),
     ),
+    // An encrypted account's place (`memory_place`), sealed for the operation in place_revision. Never with `place`.
+    sealed_place: optString,
+    place_revision: optUuid,
     // The visit the partners made this memory for, from `create_memory`'s `p_visit_id`. Not a
     // foreign key: the visit may be deleted later, or its save may still be on its way.
     visit_id: optUuid,
@@ -1467,6 +1513,8 @@ export default defineSchema({
     memory_id: uuid,
     user_id: uuid,
     body: v.string(),
+    // The operation an encrypted account sealed `body` for (`memory_note`).
+    body_revision: optUuid,
     revision: v.number(),
     ...moderation,
     created_at: ts,
@@ -1631,6 +1679,10 @@ export default defineSchema({
   // FK: user_id -> users cascade; profile_photo_asset_id -> media_assets set null;
   // provider_profile_photo_asset_id -> media_assets restrict
   profiles: defineTable({
+    sealed_display_name: optString,
+    battery_choice_at: optTs,
+    name_revision: optUuid,
+    shared_display_name: optString,
     avatar_decoration: v.optional(avatarDecoration),
     user_id: uuid,
     display_name: optString,
@@ -1859,6 +1911,14 @@ export default defineSchema({
     .index("by_couple_id_created_at_id", ["couple_id", "created_at", "id"])
     .index("by_user_id_created_at_id", ["user_id", "created_at", "id"]),
 
+  // The first scan fixes the date. A pending refresh without a cursor starts at the first
+  // page. Only a complete clean pass clears the number of the last failed pass.
+  streak_rest_retirement: defineTable({
+    retired_on: date,
+    pending_refresh: v.optional(v.object({ cursor: v.optional(v.string()), had_failures: v.optional(v.boolean()) })),
+    failed_refresh_pass: v.optional(v.number()),
+  }),
+
   // FK: couple_id -> couples cascade; last_qualified_couple_day_id -> couple_days set null
   streak_states: defineTable({
     couple_id: uuid,
@@ -1946,6 +2006,7 @@ export default defineSchema({
   // day reset, the relationship purge and account deletion remove the rows (`deleteReactionsOf` and friends).
   // couple_id -> couples cascade; user_id -> users cascade.
   reactions: defineTable({
+    emoji_revision: optUuid,
     target_kind: reactionTargetKind,
     target_id: uuid,
     couple_id: uuid,
@@ -2051,6 +2112,11 @@ export default defineSchema({
   // reply_to_answer_id -> daily_question_answers of the thread's question, kept the same way.
   // A message replies to at most one message, answer or finished game result.
   thread_messages: defineTable({
+    sealed_body: optString,
+    message_auth: v.optional(v.object({
+      proof: v.string(), route: v.string(), links: v.string(), original: v.string(),
+    })),
+    body_revision: optUuid,
     id: uuid,
     thread_id: uuid,
     // The thread's couple, repeated so `search_body` can search one couple's messages.
@@ -2174,8 +2240,8 @@ export default defineSchema({
     couple_id: uuid,
     sender_user_id: uuid,
     media_asset_id: uuid,
-    width: v.number(),
-    height: v.number(),
+    width: v.optional(v.number()),
+    height: v.optional(v.number()),
     sent_at: ts,
     updated_at: ts,
   })
@@ -2187,6 +2253,11 @@ export default defineSchema({
   // What the inviter makes before their partner joins (firstDay.ts). accept_pairing_invite turns it
   // into couple content and deletes the row.
   first_day_drafts: defineTable({
+    gift_couple_id: optUuid,
+    gift_partner_id: optUuid,
+    gift_instance_id: optUuid,
+    gift_answer_id: optUuid,
+    answer_revision: optUuid,
     user_id: uuid,
     started_on: v.optional(date),
     // Picked once by start_first_day_draft. It becomes the couple's question on the day the partner joins.
@@ -2237,6 +2308,7 @@ export default defineSchema({
 
   // FK: couple_id -> couples cascade. (couple_id, kind) is unique.
   games: defineTable({
+    word_histories: v.optional(v.record(v.string(), v.object({ revision: uuid, sealed: v.string() }))),
     id: uuid,
     couple_id: uuid,
     kind: v.literal("draw_and_guess"),
@@ -2266,6 +2338,8 @@ export default defineSchema({
 
   // FK: game_id -> games cascade. One row per round. (game_id, round_number) is unique.
   game_moves: defineTable({
+    sealed_word: optString,
+    word_tag: optString,
     id: uuid,
     game_id: uuid,
     couple_id: uuid,
@@ -2279,7 +2353,7 @@ export default defineSchema({
     // Absent for a custom word.
     word_id: optString,
     // Lowercase, single spaces.
-    word: v.string(),
+    word: optString,
     points: v.number(),
     // FK: media_assets restrict. A pkdrawing in the game-drawings bucket.
     drawing_media_asset_id: optUuid,
@@ -2311,12 +2385,13 @@ export default defineSchema({
 
   // FK: move_id -> game_moves cascade
   game_guesses: defineTable({
+    sealed_text: optString,
     id: uuid,
     move_id: uuid,
     couple_id: uuid,
     user_id: uuid,
     // Trimmed, lowercase, single spaces.
-    text: v.string(),
+    text: optString,
     correct: v.boolean(),
     created_at: ts,
   })
@@ -2490,6 +2565,7 @@ export default defineSchema({
     starter_user_id: uuid,
     opening_id: optString,
     opening_text: optString,
+    opening_revision: optUuid,
     state: literals("writing", "titling", "finished"),
     lines: v.array(
       v.object({
@@ -2497,6 +2573,7 @@ export default defineSchema({
         number: v.number(),
         author_user_id: uuid,
         text: v.string(),
+        revision: optUuid,
         // The word this line gave to the next line.
         dare_word: optString,
         dare_word_id: optString,
@@ -2505,6 +2582,7 @@ export default defineSchema({
     ),
     last_line_user_id: optUuid,
     title: optString,
+    title_revision: optUuid,
     titled_by_user_id: optUuid,
     finished_at: optTs,
     // The partners who have seen the finished story.
@@ -2567,6 +2645,7 @@ export default defineSchema({
     created_at: ts,
     finished_at: optTs,
     name: optString,
+    named_by_user_id: optUuid,
     starter_reveal_seen_at: optTs,
     partner_reveal_seen_at: optTs,
     updated_at: ts,
@@ -2589,6 +2668,7 @@ export default defineSchema({
     strip_media_asset_id: optUuid,
     idea_id: optString,
     idea_text: optString,
+    idea_revision: optUuid,
     created_at: ts,
   })
     .index("by_uuid", ["id"])
@@ -2617,6 +2697,7 @@ export default defineSchema({
     win_line: v.array(v.number()),
     // Written with the first move by the starter. 1 to 60 characters on one line.
     stake: optString,
+    stake_revision: optUuid,
     stake_by_user_id: optUuid,
     // Ludo only. Each partner's piece color by user id, always two different colors. It stays across rematches, and a partner changes theirs with the first move of a game.
     colors_by_user: v.optional(v.record(v.string(), literals(...LUDO_COLORS))),
@@ -2631,6 +2712,7 @@ export default defineSchema({
         winner_user_id: optUuid,
         win_line: v.array(v.number()),
         stake: optString,
+        stake_revision: optUuid,
         photo_media_asset_id: optUuid,
         finished_at: ts,
       }),
@@ -2656,6 +2738,7 @@ export default defineSchema({
   // FK: couple_id -> couples cascade. (couple_id, kind, game_number) is unique.
   // Every finished board game, written by the move that ends it, so the couple can look back and watch it again.
   board_game_history: defineTable({
+    game_id: optUuid,
     couple_id: uuid,
     kind: literals("connect_four", "dots_and_boxes", "ultimate_tic_tac_toe", "ludo"),
     game_number: v.number(),
@@ -2665,6 +2748,7 @@ export default defineSchema({
     winner_user_id: optUuid,
     win_line: v.array(v.number()),
     stake: optString,
+    stake_revision: optUuid,
     started_at: ts,
     finished_at: ts,
   })
@@ -2677,6 +2761,7 @@ export default defineSchema({
     couple_id: uuid,
     user_id: uuid,
     drawing: v.string(),
+    drawing_revision: optUuid,
     created_at: ts,
     updated_at: ts,
   }).index("by_couple_id_user_id", ["couple_id", "user_id"]),
@@ -2685,6 +2770,8 @@ export default defineSchema({
   // and files into zip parts, and the parts expire three days after they are ready. `progress` runs from 0 to 1.
   // FK: user_id -> users cascade.
   data_exports: defineTable({
+    scope_hash: optString,
+    device_assembly: v.optional(v.boolean()),
     id: uuid,
     user_id: uuid,
     status: literals("preparing", "ready", "failed", "expired"),

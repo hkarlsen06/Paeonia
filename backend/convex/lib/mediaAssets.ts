@@ -7,6 +7,7 @@ import { canReadCorpseAsset } from "./exquisiteCorpse"; // Exquisite corpse
 import { canReadGuessMySpotPhoto } from "./guessMySpot"; // Guess my spot
 import { isUsableMediaAsset } from "./mediaAssetState";
 import { isAskedToRestoreBy } from "./relationshipRestore";
+import { isChatSubjectAvailable, subjectOfThread } from "./threadSubjects";
 import { nowIso } from "./time";
 
 /**
@@ -83,11 +84,15 @@ export function normalizeMediaFileExtension(extension: string | null | undefined
 }
 
 /** Port of `internal.can_view_daily_answer` for `userId`. */
-export async function canViewDailyAnswer(ctx: ReaderCtx, userId: string, answerId: string): Promise<boolean> {
+export async function canViewDailyAnswer(
+  ctx: ReaderCtx, userId: string, answerId: string, media?: Doc<"media_assets">,
+): Promise<boolean> {
   const answer = await getByUuid(ctx, "daily_question_answers", answerId);
   if (!answer || answer.deleted_at !== undefined || answer.moderation_status !== "visible") return false;
   const instance = await getByUuid(ctx, "daily_question_instances", answer.instance_id);
   if (!instance || !(await canAccessCoupleContent(ctx, userId, instance.couple_id))) return false;
+  if (media?.encrypted_descriptor && (instance.status !== "active" || media.couple_id !== instance.couple_id ||
+      media.reserved_parent_id !== answerId || answer.user_id !== media.owner_user_id)) return false;
   if (answer.user_id === userId) return true;
   const own = await ctx.db
     .query("daily_question_answers")
@@ -105,6 +110,7 @@ async function canReadProfilePhoto(ctx: ReaderCtx, userId: string, asset: Doc<"m
   if (
     !profile ||
     (profile.profile_photo_asset_id !== asset.id && profile.provider_profile_photo_asset_id !== asset.id) ||
+    (asset.encrypted_descriptor && (profile.profile_photo_asset_id ?? profile.provider_profile_photo_asset_id) !== asset.id) ||
     profile.moderation_status !== "visible" ||
     profile.deleted_at !== undefined
   ) {
@@ -128,7 +134,7 @@ async function canReadDailyAnswerMedia(ctx: ReaderCtx, userId: string, asset: Do
     .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", asset.id))
     .collect();
   for (const link of links) {
-    if (await canViewDailyAnswer(ctx, userId, link.answer_id)) return true;
+    if (await canViewDailyAnswer(ctx, userId, link.answer_id, asset)) return true;
   }
   return false;
 }
@@ -143,6 +149,7 @@ async function canReadThreadMessageMedia(ctx: ReaderCtx, userId: string, asset: 
     if (
       !message ||
       asset.reserved_parent_id !== message.id ||
+      (asset.encrypted_descriptor && message.sender_user_id !== asset.owner_user_id) ||
       message.deleted_at !== undefined ||
       message.moderation_status !== "visible" ||
       // A view-once file is seen once on the partner's phone, which downloads it before the open.
@@ -163,6 +170,10 @@ async function canReadThreadMessageMedia(ctx: ReaderCtx, userId: string, asset: 
       !(await canAccessCoupleContent(ctx, userId, thread.couple_id))
     ) {
       continue;
+    }
+    if (asset.encrypted_descriptor) {
+      const subject = await subjectOfThread(ctx, thread);
+      return !!subject && await isChatSubjectAvailable(ctx, thread.couple_id, subject);
     }
     if (thread.kind !== "memory") return true;
     const memoryLink = await ctx.db
@@ -186,6 +197,7 @@ async function canReadMemoryMedia(ctx: ReaderCtx, userId: string, asset: Doc<"me
     .withIndex("by_motion_media_asset_id", (q) => q.eq("motion_media_asset_id", asset.id))
     .collect();
   for (const link of [...stills, ...motions]) {
+    if (asset.encrypted_descriptor && link.owner_user_id !== asset.owner_user_id) continue;
     if (asset.reserved_parent_id !== link.id || link.deleted_at !== undefined || link.moderation_status !== "visible") {
       continue;
     }
@@ -214,6 +226,7 @@ async function canReadWidgetPayload(ctx: ReaderCtx, userId: string, asset: Doc<"
     .withIndex("by_payload_media_asset_id", (q) => q.eq("payload_media_asset_id", asset.id))
     .collect();
   for (const revision of revisions) {
+    if (asset.encrypted_descriptor && revision.author_user_id !== asset.owner_user_id) continue;
     if (asset.reserved_parent_id !== revision.id || revision.deleted_at !== undefined || revision.moderation_status !== "visible") {
       continue;
     }
@@ -235,7 +248,8 @@ async function canReadGameDrawing(ctx: ReaderCtx, userId: string, asset: Doc<"me
     .query("game_moves")
     .withIndex("by_drawing_media_asset_id", (q) => q.eq("drawing_media_asset_id", asset.id))
     .collect();
-  return moves.some((move) => move.id === asset.reserved_parent_id && move.couple_id === asset.couple_id) &&
+  return moves.some((move) => move.id === asset.reserved_parent_id && move.couple_id === asset.couple_id &&
+      (!asset.encrypted_descriptor || move.drawer_user_id === asset.owner_user_id)) &&
     (await canAccessCoupleContent(ctx, userId, asset.couple_id!));
 }
 
@@ -245,7 +259,8 @@ async function canReadStoryPhoto(ctx: ReaderCtx, userId: string, asset: Doc<"med
     .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", asset.id))
     .collect();
   return (
-    stories.some((story) => story.id === asset.reserved_parent_id && story.deleted_at === undefined && story.couple_id === asset.couple_id) &&
+    stories.some((story) => story.id === asset.reserved_parent_id && story.deleted_at === undefined &&
+      story.couple_id === asset.couple_id && (!asset.encrypted_descriptor || story.author_user_id === asset.owner_user_id)) &&
     (await canAccessCoupleContent(ctx, userId, asset.couple_id!))
   );
 }
@@ -259,7 +274,7 @@ async function canReadLetterImage(ctx: ReaderCtx, userId: string, asset: Doc<"me
   const letter = letters.find((row) =>
     row.id === asset.reserved_parent_id && row.deleted_at === undefined && row.couple_id === asset.couple_id &&
     row.moderation_status === "visible");
-  if (!letter) return false;
+  if (!letter || (asset.encrypted_descriptor && letter.author_user_id !== asset.owner_user_id)) return false;
   const mayRead = userId === letter.author_user_id || (userId === letter.recipient_user_id && letter.state === "opened");
   return mayRead && (await canAccessCoupleContent(ctx, userId, letter.couple_id));
 }
@@ -270,7 +285,9 @@ async function canReadWidgetPhoto(ctx: ReaderCtx, userId: string, asset: Doc<"me
     .query("widget_photos")
     .withIndex("by_media_asset_id", (q) => q.eq("media_asset_id", asset.id))
     .first();
-  return photo !== null && photo.couple_id === asset.couple_id && (await canAccessCoupleContent(ctx, userId, photo.couple_id));
+  return photo !== null && photo.couple_id === asset.couple_id &&
+    (!asset.encrypted_descriptor || photo.sender_user_id === asset.owner_user_id) &&
+    (await canAccessCoupleContent(ctx, userId, photo.couple_id));
 }
 
 /** Before pairing, only the inviter reads the drawing their first day draft holds. */
@@ -282,7 +299,7 @@ async function canReadFirstDayDrawing(ctx: ReaderCtx, userId: string, asset: Doc
     .query("first_day_drafts")
     .withIndex("by_drawing_media_asset_id", (q) => q.eq("drawing.media_asset_id", asset.id))
     .first();
-  return draft?.user_id === userId;
+  return draft?.user_id === userId && (!asset.encrypted_descriptor || draft.drawing?.revision_id === asset.reserved_parent_id);
 }
 
 /**

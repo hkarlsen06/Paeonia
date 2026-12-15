@@ -134,6 +134,8 @@ const tombstoned =
  */
 const COUPLE_TABLES = (): CoupleRows[] => [
   ...coupleGameRows(),
+  (ctx, coupleId) => ctx.db.query("encryption_history_pages").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
+  (ctx, coupleId) => ctx.db.query("encryption_epochs").withIndex("by_couple_current", (q) => q.eq("couple_id", coupleId)),
   (ctx, coupleId) => ctx.db.query("couple_hearts").withIndex("by_couple_id_sender_user_id", (q) => q.eq("couple_id", coupleId)),
   (ctx, coupleId) => ctx.db.query("member_status").withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId)),
   (ctx, coupleId) => ctx.db.query("call_reports").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
@@ -159,8 +161,12 @@ async function clearMembers(chunk: Chunk): Promise<void> {
     .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", couple.id))
     .collect();
   for (const member of members) {
-    if (member.birthday === undefined && member.partner_nickname === undefined) continue;
-    await ctx.db.patch(member._id, withUpdatedAt({ birthday: undefined, partner_nickname: undefined }));
+    if (member.birthday === undefined && member.partner_nickname === undefined && member.nickname_revision === undefined) {
+      continue;
+    }
+    await ctx.db.patch(member._id, withUpdatedAt({
+      birthday: undefined, partner_nickname: undefined, nickname_revision: undefined,
+    }));
     chunk.budget.left -= 1;
   }
   const ended = await endCoupleGameActivities(ctx, couple.id);

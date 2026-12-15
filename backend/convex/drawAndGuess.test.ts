@@ -60,7 +60,8 @@ async function pick(user: TestUser, gameId: string, choice: "easy" | "medium" | 
     p_custom_word: custom ?? null,
     p_word_id: offered?.word_id ?? null,
   });
-  return result;
+  // These rounds are legacy, so the word is readable.
+  return { ...result, word: result.word! };
 }
 
 async function uploadDrawing(s: Setup, user: TestUser, roundId: string) {

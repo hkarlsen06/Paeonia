@@ -17,8 +17,26 @@ import { literals } from "./validators";
 export const MAX_ROUNDS = 10;
 export const MAX_WORD_LENGTH = 30;
 export const MAX_WORD_COUNT = 3;
+/** A sealed word is padded with trailing spaces to this many UTF-8 bytes, so its length never shows. */
+export const SEALED_WORD_BYTES = 128;
+/** Each list of edit tags holds this many, the rest filled with pads. Longer keys send only pads. */
+export const EDIT_TAG_SLOTS = 48;
 
 // --- Tables -----------------------------------------------------------------
+
+/**
+ * Keyed tags of one sealed word, made on the phone with the couple's verified key for this round
+ * only. Each is 32 lowercase hex characters. Only the
+ * server compares them, and it drops them once the round is revealed.
+ */
+export const wordTags = v.object({
+  exact: v.string(),
+  stem: v.string(),
+  edit: v.string(),
+  substitute: v.array(v.string()),
+  delete: v.array(v.string()),
+});
+export type WordTags = { exact: string; stem: string; edit: string; substitute: string[]; delete: string[] };
 
 /** Spread into `defineSchema` in schema.ts. */
 export const mindMeldTables = {
@@ -67,15 +85,23 @@ export const mindMeldTables = {
     .index("by_couple_id", ["couple_id"])
     .index("by_reminder_sent_at_waiting_since", ["reminder_sent_at", "waiting_since"]),
 
-  // FK: round_id -> mind_meld_rounds cascade. (round_id, user_id) is unique. The partner never reads `word` before the round is revealed.
+  // FK: round_id -> mind_meld_rounds cascade. (round_id, user_id) is unique. The partner never reads
+  // `word` or `sealed_word` before the round is revealed. A row holds either the legacy pair
+  // (`word`, `match_key`) or the sealed trio (`sealed_word`, `word_revision`, `word_tags`).
   mind_meld_words: defineTable({
     round_id: v.string(),
     game_id: v.string(),
     couple_id: v.string(),
     user_id: v.string(),
-    /** As typed, with single spaces. */
-    word: v.string(),
-    match_key: v.string(),
+    /** Legacy only. As typed, with single spaces. */
+    word: v.optional(v.string()),
+    match_key: v.optional(v.string()),
+    /** The gated envelope of the word, kind `mind_meld_word`, object the round id. */
+    sealed_word: v.optional(v.string()),
+    /** The lock-in operation id, the envelope's revision. */
+    word_revision: v.optional(v.string()),
+    /** Cleared when the round is revealed. */
+    word_tags: v.optional(wordTags),
     locked_at: v.string(),
     /** The first time this person saw the revealed round. */
     reveal_seen_at: v.optional(v.string()),
@@ -183,6 +209,29 @@ export function levenshteinAtMostOne(a: string, b: string): boolean {
 
 export type RoundOutcome = "match" | "near" | "miss";
 
+const TAG = /^[0-9a-f]{32}$/;
+
+/** Every tag well formed and each list exactly `EDIT_TAG_SLOTS` long, in ascending order with no repeats. */
+export function validWordTags(tags: WordTags): boolean {
+  const sorted = (list: string[]) => list.length === EDIT_TAG_SLOTS && list.every((tag, i) => TAG.test(tag) && (i === 0 || list[i - 1] < tag));
+  return [tags.exact, tags.stem, tags.edit].every((tag) => TAG.test(tag)) && sorted(tags.substitute) && sorted(tags.delete);
+}
+
+/**
+ * `roundOutcome` over keyed tags. The same key gives the same exact tag, and the same stem the same
+ * stem tag. A changed character leaves one equal substitute tag, which carries its position, and an
+ * added or removed character makes one word's edit tag equal one of the other's delete tags. Words
+ * whose keys are shorter than 5 characters send pads, so they never count as an edit apart.
+ */
+export function sealedRoundOutcome(a: WordTags, b: WordTags): RoundOutcome {
+  if (a.exact === b.exact) return "match";
+  if (a.stem === b.stem) return "near";
+  const substitutes = new Set(a.substitute);
+  if (b.substitute.some((tag) => substitutes.has(tag))) return "near";
+  if (a.delete.includes(b.edit) || b.delete.includes(a.edit)) return "near";
+  return "miss";
+}
+
 /** Takes words or match keys. A near miss shows "So close!" and either partner may count it. */
 export function roundOutcome(wordA: string, wordB: string): RoundOutcome {
   const a = matchKey(wordA);
@@ -217,6 +266,34 @@ export async function patchGame(ctx: WriterCtx, game: MindMeldGame, patch: Parti
   if (newest && newest._id !== game._id) {
     await ctx.db.patch(newest._id, withUpdatedAt({ version: newest.version + 1 }));
   }
+}
+
+/**
+ * Drops plaintext words waiting in the open round of the game in play, so a word locked in before
+ * the couple enrolled is never compared with a sealed one. The partner who locked it in writes it
+ * again. Call it when the couple starts encrypting. Returns how many words it dropped.
+ */
+export async function retireLegacyMindMeldWords(ctx: WriterCtx, coupleId: string): Promise<number> {
+  const game = await newestGame(ctx, coupleId);
+  if (game?.state !== "playing") return 0;
+  const round = await ctx.db
+    .query("mind_meld_rounds")
+    .withIndex("by_game_id_round_number", (q) => q.eq("game_id", game.id))
+    .order("desc")
+    .first();
+  if (round?.state !== "open") return 0;
+  const words = await ctx.db
+    .query("mind_meld_words")
+    .withIndex("by_round_id_user_id", (q) => q.eq("round_id", round.id))
+    .collect();
+  const legacy = words.filter((word) => word.sealed_word === undefined);
+  if (legacy.length === 0) return 0;
+  for (const word of legacy) await ctx.db.delete(word._id);
+  if (legacy.length === words.length) {
+    await ctx.db.patch(round._id, withUpdatedAt({ waiting_since: undefined, reminder_sent_at: undefined }));
+  }
+  await patchGame(ctx, game);
+  return legacy.length;
 }
 
 // --- Hooks for the shared games code ------------------------------------------

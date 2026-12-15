@@ -10,8 +10,15 @@ import { requireUserId } from "./lib/auth";
 import { runClientOperation } from "./lib/clientOperations";
 import { getByUuid, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
+import { encryptionRequired, refuseEncryption } from "./lib/encryption";
+import {
+  latestPosition, meetingPositions, partnerForPendingMeeting, protectedPosition, requireSignedFix, verifyMeeting,
+} from "./lib/locationProtection";
 import { optionalTimestampArg, timestampArg, uuidArg } from "./lib/ids";
-import { isSharingUnpaused, MAX_LOCATION_PAUSE_MS, sharesLocationAsPartnerSees } from "./lib/locationPause";
+import {
+  choiceMetadata, choiceVersion, isPriorGrant, nextChoice, preferenceRow, requireApproval,
+} from "./lib/locationConsent";
+import { isSharingUnpaused, locationPreference, MAX_LOCATION_PAUSE_MS, sharesLocationAsPartnerSees } from "./lib/locationPause";
 import { clearMemberStatusPart, requestWeatherLookup } from "./lib/memberStatus";
 import {
   enqueueLockScreenRefreshForPartner,
@@ -47,13 +54,19 @@ function roundTo(value: number, scale: number): number {
   return (Math.sign(value) * Math.round(Math.abs(value) * factor)) / factor;
 }
 
-function locationRow(row: Doc<"latest_partner_locations">) {
+function locationRow(
+  row: Doc<"latest_partner_locations">,
+  partner?: ReturnType<typeof protectedPosition>,
+) {
   return {
     couple_id: row.couple_id,
     user_id: row.user_id,
-    latitude: row.latitude,
-    longitude: row.longitude,
-    accuracy_m: row.accuracy_m ?? null,
+    latitude: row.sealed_fix ? null : row.latitude,
+    longitude: row.sealed_fix ? null : row.longitude,
+    accuracy_m: row.sealed_fix ? null : row.accuracy_m ?? null,
+    ...(row.sealed_fix ? {
+      sealed_fix: row.sealed_fix, client_operation_id: row.client_operation_id, meeting_partner: partner ?? null,
+    } : {}),
     captured_at: row.captured_at,
     received_at: row.received_at,
     updated_at: row.updated_at,
@@ -92,6 +105,7 @@ async function endLocationPause(ctx: WriterCtx, preference: Doc<"location_sharin
 export const update_latest_partner_location = mutation({
   args: {
     p_couple_id: v.string(),
+    p_sealed_fix: v.optional(v.string()),
     p_latitude: nullable(v.number()),
     p_longitude: nullable(v.number()),
     p_accuracy_m: nullable(v.number()),
@@ -110,22 +124,34 @@ export const update_latest_partner_location = mutation({
     }
     const source = resolveSource(args.p_source, "foreground_open");
 
-    const latitude = args.p_latitude ?? null;
-    const longitude = args.p_longitude ?? null;
-    const accuracy = args.p_accuracy_m ?? null;
-    const capturedAtInput = optionalTimestampArg(args.p_captured_at);
-    if (
-      latitude === null ||
-      !(latitude >= -90 && latitude <= 90) ||
-      longitude === null ||
-      !(longitude >= -180 && longitude <= 180) ||
-      (accuracy !== null && !(accuracy >= 0 && accuracy <= 100000)) ||
-      capturedAtInput === undefined ||
-      capturedAtInput > addMs(nowIso(), 5 * 60_000)
-    ) {
-      fail("23514", "location payload is out of range");
+    const capturedAt = optionalTimestampArg(args.p_captured_at);
+    if (capturedAt === undefined || capturedAt > addMs(nowIso(), 5 * 60_000)) {
+      return fail("23514", "location payload is out of range");
     }
-    const capturedAt = capturedAtInput;
+    const operationId = uuidArg(args.p_client_operation_id);
+    const protectedAccount = await encryptionRequired(ctx, userId);
+    let position;
+    if (protectedAccount || args.p_sealed_fix !== undefined) {
+      if (!args.p_sealed_fix || args.p_latitude != null || args.p_longitude != null || args.p_accuracy_m != null) {
+        return refuseEncryption();
+      }
+      await requireSignedFix(ctx, {
+        couple_id: coupleId, user_id: userId, client_operation_id: operationId,
+        sealed_fix: args.p_sealed_fix, captured_at: capturedAt,
+      });
+      position = { sealed_fix: args.p_sealed_fix, latitude: undefined, longitude: undefined, accuracy_m: undefined };
+    } else {
+      const { p_latitude: latitude, p_longitude: longitude, p_accuracy_m: accuracy } = args;
+      if (latitude == null || !(latitude >= -90 && latitude <= 90) ||
+        longitude == null || !(longitude >= -180 && longitude <= 180) ||
+        (accuracy != null && !(accuracy >= 0 && accuracy <= 100000))) {
+        return fail("23514", "location payload is out of range");
+      }
+      position = {
+        latitude: roundTo(latitude, 6), longitude: roundTo(longitude, 6),
+        accuracy_m: accuracy == null ? undefined : roundTo(accuracy, 2),
+      };
+    }
 
     const preference = await ctx.db
       .query("location_sharing_preferences")
@@ -143,9 +169,12 @@ export const update_latest_partner_location = mutation({
       await endLocationPause(ctx, preference);
     }
 
+    if (position.sealed_fix && preference.rejected_through && capturedAt <= preference.rejected_through) {
+      return fail("23514", "location predates the current sharing period");
+    }
+
     // Nothing about a location update goes in `client_operations`, which keeps what it holds for 30
     // days. The stored row names the operation that wrote it, and that is all a retry needs.
-    const operationId = uuidArg(args.p_client_operation_id);
     const clientId = uuidArg(args.p_client_id);
     timestampArg(args.p_local_created_at);
 
@@ -157,16 +186,20 @@ export const update_latest_partner_location = mutation({
 
     // A newer stored location wins, and a retry of the stored one changes nothing. Either way the
     // answer is the stored row.
-    if (existing && (existing.captured_at > capturedAt || existing.client_operation_id === operationId)) {
+    if (existing && (existing.captured_at > capturedAt || existing.client_operation_id === operationId ||
+      (existing.sealed_fix && existing.captured_at === capturedAt))) {
+      if (protectedAccount && !existing.sealed_fix) return [];
+      if (existing.sealed_fix && existing.client_operation_id === operationId) {
+        if (existing.sealed_fix !== args.p_sealed_fix) return refuseEncryption();
+        return [locationRow(existing, await partnerForPendingMeeting(ctx, existing))];
+      }
       return [locationRow(existing)];
     }
     await consumeRateLimit(ctx, "locationUpdate", userId);
 
     const now = nowIso();
     const values = {
-      latitude: roundTo(latitude, 6),
-      longitude: roundTo(longitude, 6),
-      accuracy_m: accuracy === null ? undefined : roundTo(accuracy, 2),
+      ...position,
       captured_at: capturedAt,
       received_at: now,
       source,
@@ -187,6 +220,10 @@ export const update_latest_partner_location = mutation({
       });
       row = (await ctx.db.get(id))!;
     }
+
+    // The encrypted map follows its live query. Locked widgets have no relationship key,
+    // and WeatherKit is only consulted by the authorized viewer's device.
+    if (row.sealed_fix) return [locationRow(row, await partnerForPendingMeeting(ctx, row))];
 
     // Tell the partner only when they share their own location too.
     const members = await ctx.db
@@ -236,6 +273,31 @@ export const update_latest_partner_location = mutation({
   },
 });
 
+/** The composer applies the distance check to the same pair of fixes the map is allowed to show. */
+export const get_meeting_positions = query({
+  args: {},
+  handler: async (ctx) => {
+    const userId = await requireUserId(ctx);
+    const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+    const positions = await meetingPositions(ctx, coupleId, userId, false);
+    return positions && { author: positions.author, partner: positions.partner };
+  },
+});
+
+/** A fresh, signed reply from the device that uploaded the author's own position. */
+export const confirm_meeting = mutation({
+  args: { p_couple_id: v.string(), p_assertion: v.string(), p_confirmed_at: v.string() },
+  handler: async (ctx, args) => {
+    const userId = await requireUserId(ctx);
+    const coupleId = uuidArg(args.p_couple_id);
+    if (!(await canAccessCoupleContent(ctx, userId, coupleId))) return refuseEncryption();
+    await assertNoPendingAccountDeletion(ctx, userId);
+    const meeting = await verifyMeeting(ctx, coupleId, userId, args.p_assertion, timestampArg(args.p_confirmed_at), nowIso());
+    if (meeting) await deliverMeetingLetters(ctx, coupleId, meeting.recipientId, meeting.writtenBefore);
+    return null;
+  },
+});
+
 /**
  * Port of both `update_location_sharing_preference` overloads. The overload
  * without `p_consent_version` is the same function with the argument omitted.
@@ -243,7 +305,10 @@ export const update_latest_partner_location = mutation({
 export const update_location_sharing_preference = mutation({
   args: {
     p_couple_id: v.string(),
+    p_expected_owner_id: v.optional(v.string()),
     p_is_enabled: nullable(v.boolean()),
+    p_approval: v.optional(v.string()),
+    p_expected_choice_at: nullable(v.string()),
     p_consent_version: nullable(v.string()),
     p_source: nullable(v.string()),
     // Pauses sharing until this time. Only valid with `p_is_enabled: true`. Omitted or null ends a pause.
@@ -255,6 +320,10 @@ export const update_location_sharing_preference = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
+    if (args.p_expected_owner_id !== undefined &&
+        (args.p_is_enabled !== false || uuidArg(args.p_expected_owner_id) !== userId)) {
+      fail("42501", "only the person who queued this change can stop sharing");
+    }
     if (args.p_is_enabled === null || args.p_is_enabled === undefined) {
       fail("23514", "location sharing state is required");
     }
@@ -282,14 +351,33 @@ export const update_location_sharing_preference = mutation({
       fail("42501", "active couple membership is required");
     }
 
+    const operationId = uuidArg(args.p_client_operation_id);
+    const clientId = uuidArg(args.p_client_id);
+    const createdAt = timestampArg(args.p_local_created_at);
+    const existing = await locationPreference(ctx, coupleId, userId);
+    const protectedAccount = await encryptionRequired(ctx, userId);
+    if (isEnabled && (protectedAccount || args.p_approval !== undefined)) {
+      if (consentVersion !== "location-sharing-v4") return refuseEncryption();
+      const expected = optionalTimestampArg(args.p_expected_choice_at);
+      await requireApproval(ctx, userId, coupleId, args.p_approval, "location_consent", [
+        operationId, clientId, args.p_client_sequence, Date.parse(createdAt),
+        choiceVersion(expected), choiceVersion(pausedUntilInput), source, consentVersion!,
+      ]);
+      if (isPriorGrant(existing, expected, createdAt, nowIso())) {
+        if (!existing) return fail("40001", "location sharing choice changed");
+        return [preferenceRow(existing)];
+      }
+    } else if (args.p_approval !== undefined) {
+      return refuseEncryption();
+    }
     const stored = await runClientOperation(
       ctx,
       userId,
       {
-        client_operation_id: uuidArg(args.p_client_operation_id),
-        client_id: uuidArg(args.p_client_id),
+        client_operation_id: operationId,
+        client_id: clientId,
         client_sequence: args.p_client_sequence,
-        local_created_at: optionalTimestampArg(args.p_local_created_at)!,
+        local_created_at: createdAt,
         operation_kind: "update_location_sharing_preference",
         idempotency_scope: "location",
         request: {
@@ -307,15 +395,16 @@ export const update_location_sharing_preference = mutation({
         const now = nowIso();
         // A pause that is already over when it arrives, such as one queued offline, changes nothing.
         const pausedUntil = pausedUntilInput !== undefined && pausedUntilInput > now ? pausedUntilInput : undefined;
-        const existing = await ctx.db
-          .query("location_sharing_preferences")
-          .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", userId))
-          .unique();
+        const metadata = protectedAccount ? choiceMetadata(
+          existing, isEnabled, pausedUntil, now,
+          isEnabled ? undefined : (await latestPosition(ctx, coupleId, userId))?.captured_at,
+        ) : {};
         let row: Doc<"location_sharing_preferences">;
         if (existing) {
           await ctx.db.patch(
             existing._id,
             withUpdatedAt({
+              ...metadata,
               is_enabled: isEnabled,
               // A pause or an end of a pause does not restart "enabled".
               enabled_at: isEnabled ? (existing.is_enabled ? (existing.enabled_at ?? now) : now) : existing.enabled_at,
@@ -330,6 +419,7 @@ export const update_location_sharing_preference = mutation({
           row = (await ctx.db.get(existing._id))!;
         } else {
           const id = await ctx.db.insert("location_sharing_preferences", {
+            ...metadata,
             couple_id: coupleId,
             user_id: userId,
             is_enabled: isEnabled,
@@ -375,17 +465,14 @@ export const update_location_sharing_preference = mutation({
             delay_seconds: LOCK_SCREEN_REFRESH_DELAY_SECONDS,
           });
         }
-        return {
-          couple_id: row.couple_id,
-          user_id: row.user_id,
-          is_enabled: row.is_enabled,
-          enabled_at: row.enabled_at ?? null,
-          disabled_at: row.disabled_at ?? null,
-          paused_until: row.paused_until ?? null,
-          updated_at: row.updated_at,
-        };
+        return preferenceRow(row);
       },
     );
+    // A retry can hit a receipt from before a later opt-out. The caller must see the current choice.
+    if (protectedAccount) {
+      const current = await locationPreference(ctx, coupleId, userId);
+      return current ? [preferenceRow(current)] : [];
+    }
     return [stored];
   },
 });
@@ -405,7 +492,12 @@ export const get_own_location_sharing = query({
       .query("location_sharing_preferences")
       .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", couple.id).eq("user_id", userId))
       .unique();
-    return { couple_id: couple.id, is_enabled: preference?.is_enabled ?? false };
+    return {
+      couple_id: couple.id, is_enabled: preference?.is_enabled ?? false,
+      ...(await encryptionRequired(ctx, userId) ? {
+        choice_at: preference?.choice_at ?? null, device_state_at: preference?.device_state_reported_at ?? null,
+      } : {}),
+    };
   },
 });
 
@@ -453,6 +545,9 @@ export const report_location_device_state = mutation({
   args: {
     p_couple_id: v.string(),
     p_updates_while_closed: v.union(v.null(), v.boolean()),
+    p_approval: v.optional(v.string()),
+    p_expected_choice_at: nullable(v.string()),
+    p_expected_device_state_at: nullable(v.string()),
     p_permission: locationPermission,
     p_reported_at: v.string(),
   },
@@ -472,11 +567,25 @@ export const report_location_device_state = mutation({
       .query("location_sharing_preferences")
       .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", userId))
       .unique();
+    const protectedAccount = await encryptionRequired(ctx, userId);
+    if (args.p_updates_while_closed && (protectedAccount || args.p_approval !== undefined)) {
+      const expected = optionalTimestampArg(args.p_expected_choice_at);
+      const deviceState = optionalTimestampArg(args.p_expected_device_state_at);
+      await requireApproval(ctx, userId, coupleId, args.p_approval, "location_background", [
+        Date.parse(reportedAt), choiceVersion(expected), choiceVersion(deviceState), args.p_permission,
+      ]);
+      if (deviceState !== existing?.device_state_reported_at || isPriorGrant(existing, expected, reportedAt, nowIso())) {
+        return { updates_while_closed: existing?.updates_while_closed ?? false };
+      }
+    } else if (args.p_approval !== undefined) {
+      return refuseEncryption();
+    }
     // Without a row, sharing was never turned on, so there is nothing to keep.
     if (!existing) {
       return { updates_while_closed: false };
     }
-    if (existing.device_state_reported_at !== undefined && existing.device_state_reported_at >= reportedAt) {
+    const revoke = protectedAccount && args.p_updates_while_closed === false;
+    if (!revoke && existing.device_state_reported_at !== undefined && existing.device_state_reported_at >= reportedAt) {
       return { updates_while_closed: existing.updates_while_closed };
     }
     const updatesWhileClosed =
@@ -487,7 +596,8 @@ export const report_location_device_state = mutation({
     await ctx.db.patch(existing._id, {
       updates_while_closed: updatesWhileClosed,
       location_permission: args.p_permission,
-      device_state_reported_at: reportedAt,
+      // A background opt-out invalidates pending background grants independently of a map pause.
+      device_state_reported_at: revoke ? nextChoice(existing.device_state_reported_at, reportedAt) : reportedAt,
     });
     return { updates_while_closed: updatesWhileClosed };
   },
@@ -544,9 +654,10 @@ export const get_partner_location_visibility = query({
         partner_sharing_enabled: partnerEnabled,
         // Only the viewer's own pause. Nothing in this result tells the viewer the partner paused.
         viewer_paused_until: viewerPausedUntil ?? null,
-        partner_location_latitude: location?.latitude ?? null,
-        partner_location_longitude: location?.longitude ?? null,
-        partner_location_accuracy_m: location?.accuracy_m ?? null,
+        ...(location?.sealed_fix ? { partner_location_fix: protectedPosition(location) } : {}),
+        partner_location_latitude: location?.sealed_fix ? null : location?.latitude ?? null,
+        partner_location_longitude: location?.sealed_fix ? null : location?.longitude ?? null,
+        partner_location_accuracy_m: location?.sealed_fix ? null : location?.accuracy_m ?? null,
         partner_location_captured_at: location?.captured_at ?? null,
         // Query results are cached, so clients should recompute staleness from partner_location_captured_at.
         partner_location_is_stale: location ? location.captured_at < addMs(now, -24 * 3_600_000) : false,
@@ -588,7 +699,9 @@ export const get_partner_location_visibility = query({
       .query("latest_partner_locations")
       .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", partner.user_id))
       .unique();
-    if (!location) return result("not_sharing", true, true, preferencesUpdatedAt);
+    if (!location || (!location.sealed_fix && await encryptionRequired(ctx, userId))) {
+      return result("not_sharing", true, true, preferencesUpdatedAt);
+    }
     return result("visible", true, true, preferencesUpdatedAt, location);
   },
 });

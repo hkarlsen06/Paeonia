@@ -1,7 +1,7 @@
+import { readerMutation, readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { query } from "./_generated/server";
 import { mutation } from "./lib/functions";
 import {
   canAccessCoupleContent,
@@ -10,6 +10,7 @@ import {
   listActiveMembers,
 } from "./lib/access";
 import { requireUserId } from "./lib/auth";
+import { authorizeThreadEdit, authorizeThreadSend, type ThreadContent } from "./lib/chatEncryption";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
 import { runClientOperation } from "./lib/clientOperations";
 import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
@@ -40,6 +41,7 @@ import { saveWindowHasEnded, VIEW_ONCE_SAVE_WINDOW_MS, viewOnceExpiryOf } from "
 import { topicOfQuestion } from "./lib/topics";
 
 import { finishedGameForChat, gameChatSource, gameChatSubjectId, normalizeGameChatSource, type GameChatSource } from "./lib/gameChatSubjects";
+import { requireMediaProtection } from "./lib/mediaEncryption";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
 
 const nullableMediaIds = v.optional(v.union(v.null(), v.array(v.string())));
@@ -98,6 +100,7 @@ async function assertThreadMessageMediaAllowed(ctx: ReaderCtx, messageId: string
   ) {
     fail("23514", "thread message media asset is not usable");
   }
+  await requireMediaProtection(ctx, message.sender_user_id, asset);
 }
 
 /** Inserts a conversation_threads row after `assert_conversation_thread_allowed`. */
@@ -280,7 +283,7 @@ export async function insertThreadMessage(
   ctx: WriterCtx,
   userId: string,
   threadId: string,
-  body: string | null | undefined,
+  content: ThreadContent,
   mediaAssetIds: string[] | null | undefined,
   reply: ThreadMessageReply = {},
   fixed: { id?: string; createdAt?: string } = {},
@@ -295,16 +298,17 @@ export async function insertThreadMessage(
   const mediaIds = (mediaAssetIds ?? []).map(uuidArg);
   if (mediaIds.length > 10) fail("23514", "thread messages can include at most 10 media assets");
   if (new Set(mediaIds).size !== mediaIds.length) fail("23514", "thread message media asset ids must be unique");
-  const normalizedBody = btrimToNull(body);
+  const normalizedBody = btrimToNull(content.body);
   if (normalizedBody !== null && charLength(normalizedBody) > 4000) {
     fail("23514", "thread message body is too long");
   }
-  if (normalizedBody === null && mediaIds.length === 0) fail("23514", "thread message must include text or media");
+  if (normalizedBody === null && !content.sealed_body && mediaIds.length === 0) fail("23514", "thread message must include text or media");
 
-  let messageId = fixed.id ?? newUuid();
+  let messageId = content.id ?? fixed.id ?? newUuid();
   if (mediaIds.length > 0) {
     const firstAsset = await getByUuid(ctx, "media_assets", mediaIds[0]);
     if (!firstAsset) fail("23514", "thread message media asset is not usable");
+    if (content.id && content.id !== firstAsset.reserved_parent_id) return fail("42501", "message attachment mismatch");
     messageId = firstAsset.reserved_parent_id;
     if (viewOnce && firstAsset.media_type !== "image" && firstAsset.media_type !== "video") {
       fail("23514", "a view-once message must be a photo or a video");
@@ -312,7 +316,7 @@ export async function insertThreadMessage(
   }
   if (viewOnce) {
     const hasReply = [reply.messageId, reply.answerId, reply.gameResultSource].some(target => target !== undefined);
-    if (normalizedBody !== null || mediaIds.length !== 1 || hasReply) {
+    if (normalizedBody !== null || content.sealed_body || mediaIds.length !== 1 || hasReply) {
       fail("23514", "a view-once message is one photo or video, with no text and no reply");
     }
   }
@@ -326,7 +330,10 @@ export async function insertThreadMessage(
   if (reply.messageId !== undefined) await assertReplyTargetAllowed(ctx, thread.id, reply.messageId);
   if (reply.answerId !== undefined) await assertAnswerReplyTargetAllowed(ctx, thread.id, userId, reply.answerId);
   if (reply.gameResultSource !== undefined) await assertGameResultReplyAllowed(ctx, thread, reply.gameResultSource);
-  if (await getByUuid(ctx, "thread_messages", messageId)) uniqueViolation("thread_messages_pkey");
+  // A live call reserves its id for the chat entry written when the call ends.
+  if (await getByUuid(ctx, "thread_messages", messageId) || await getByUuid(ctx, "calls", messageId)) {
+    uniqueViolation("thread_messages_pkey");
+  }
   const now = fixed.createdAt ?? nowIso();
   const docId = await ctx.db.insert("thread_messages", {
     id: messageId,
@@ -334,6 +341,9 @@ export async function insertThreadMessage(
     couple_id: thread.couple_id,
     sender_user_id: userId,
     body: normalizedBody ?? undefined,
+    sealed_body: content.sealed_body,
+    message_auth: content.message_auth,
+    body_revision: content.body_revision,
     reply_to_message_id: reply.messageId,
     reply_to_answer_id: reply.answerId,
     reply_to_game_result_source: reply.gameResultSource,
@@ -385,6 +395,7 @@ export const send_thread_message = mutation({
     p_thread_id: v.string(),
     p_body: v.optional(v.union(v.null(), v.string())),
     p_media_asset_ids: nullableMediaIds,
+    p_message_auth: v.optional(v.string()),
     p_reply_to_game_result_source: v.optional(v.union(v.null(), gameChatSource)),
     p_reply_to_message_id: v.optional(v.union(v.null(), v.string())),
     p_reply_to_answer_id: v.optional(v.union(v.null(), v.string())),
@@ -407,6 +418,7 @@ export const send_thread_message = mutation({
     if ([reply.messageId, reply.answerId, reply.gameResultSource].filter(target => target !== undefined).length > 1) {
       return fail("23514", "a message can reply to one target");
     }
+    const content = await authorizeThreadSend(ctx, userId, thread.couple_id, `thread:${threadId}`, args, reply);
     const stored = await runClientOperation(
       ctx,
       userId,
@@ -423,7 +435,7 @@ export const send_thread_message = mutation({
       }),
       async () => {
         await consumeRateLimit(ctx, "threadMessage", userId);
-        const messageId = await insertThreadMessage(ctx, userId, threadId, args.p_body, args.p_media_asset_ids, reply, {}, viewOnce, thread);
+        const messageId = await insertThreadMessage(ctx, userId, threadId, content, args.p_media_asset_ids, reply, {}, viewOnce, thread);
         return { thread_id: threadId, message_id: messageId };
       },
     );
@@ -441,7 +453,13 @@ export const MESSAGE_EDIT_WINDOW_MS = 5 * 60 * 1000;
  * the edit to both phones, so there is no push.
  */
 export const edit_thread_message = mutation({
-  args: { p_message_id: v.string(), p_body: v.string() },
+  args: {
+    p_message_id: v.string(),
+    p_body: v.string(),
+    p_message_auth: v.optional(v.string()),
+    p_expected_revision: v.optional(v.string()),
+    p_body_revision: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const message = await getByUuid(ctx, "thread_messages", uuidArg(args.p_message_id));
@@ -463,7 +481,7 @@ export const edit_thread_message = mutation({
     if (Date.now() - Date.parse(message.created_at) > MESSAGE_EDIT_WINDOW_MS) {
       fail("23514", "messages can only be edited for 5 minutes after sending");
     }
-    if (message.body === undefined) fail("23514", "only messages with text can be edited");
+    if (message.body === undefined && message.sealed_body === undefined) fail("23514", "only messages with text can be edited");
     // A photo's or a video's caption can change. A voice message has nothing to read, so it can't.
     for (const link of await ctx.db
       .query("thread_message_media")
@@ -473,14 +491,20 @@ export const edit_thread_message = mutation({
         fail("23514", "only messages with text can be edited");
       }
     }
-    const body = btrimToNull(args.p_body);
-    if (body === null) fail("23514", "an edited message must keep its text");
-    if (charLength(body) > 4000) fail("23514", "thread message body is too long");
-    if (body === message.body) return null;
+    const encrypted = await authorizeThreadEdit(ctx, message, args);
+    let body: string | undefined;
+    if (encrypted) {
+      if (encrypted.sealed_body === message.sealed_body) return null;
+    } else {
+      body = btrimToNull(args.p_body) ?? undefined;
+      if (body === undefined) fail("23514", "an edited message must keep its text");
+      if (charLength(body) > 4000) fail("23514", "thread message body is too long");
+      if (body === message.body) return null;
+    }
 
     await consumeRateLimit(ctx, "threadMessage", userId);
     const now = nowIso();
-    await ctx.db.patch(message._id, { body, edited_at: now, updated_at: now });
+    await ctx.db.patch(message._id, { body, ...encrypted, edited_at: now, updated_at: now });
     await refreshThreadSummary(ctx, message.thread_id);
     return null;
   },
@@ -540,7 +564,7 @@ export const delete_thread_message = mutation({
  * - `screenshot`: the partner took a screenshot or recorded the screen while it was open.
  * The row's `updated_at` and the chat's summary move, so both phones see the change live.
  */
-export const act_on_view_once_message = mutation({
+export const act_on_view_once_message = readerMutation("threads:act_on_view_once_message", {
   args: {
     p_message_id: v.string(),
     p_action: v.union(v.literal("open"), v.literal("save"), v.literal("screenshot")),
@@ -665,6 +689,7 @@ export const create_daily_question_thread_with_message = mutation({
     p_question_id: v.string(),
     p_body: v.optional(v.union(v.null(), v.string())),
     p_media_asset_ids: nullableMediaIds,
+    p_message_auth: v.optional(v.string()),
     p_reply_to_answer_id: v.optional(v.union(v.null(), v.string())),
     p_view_once: v.optional(v.boolean()),
     ...clientOperationArgs,
@@ -675,6 +700,10 @@ export const create_daily_question_thread_with_message = mutation({
     const questionId = uuidArg(args.p_question_id);
     const viewOnce = args.p_view_once === true;
     const reply = { answerId: optionalUuidArg(args.p_reply_to_answer_id) };
+    if (!(await canAccessCoupleContent(ctx, userId, coupleId))) {
+      return fail("42501", "active entitled couple access is required");
+    }
+    const content = await authorizeThreadSend(ctx, userId, coupleId, `daily:${questionId}`, args, reply);
     const stored = await runClientOperation(
       ctx,
       userId,
@@ -692,9 +721,6 @@ export const create_daily_question_thread_with_message = mutation({
       }),
       async () => {
         await consumeRateLimit(ctx, "threadMessage", userId);
-        if (!(await canAccessCoupleContent(ctx, userId, coupleId))) {
-          return fail("42501", "active entitled couple access is required");
-        }
         if (!(await getByUuid(ctx, "questions", questionId))) {
           return fail("22023", "daily question was not found");
         }
@@ -724,7 +750,7 @@ export const create_daily_question_thread_with_message = mutation({
           });
         }
         const messageId = await insertThreadMessage(
-          ctx, userId, threadId, args.p_body, args.p_media_asset_ids, reply, {}, viewOnce,
+          ctx, userId, threadId, content, args.p_media_asset_ids, reply, {}, viewOnce,
         );
         return { thread_id: threadId, message_id: messageId };
       },
@@ -743,7 +769,7 @@ async function startSubjectThreadWithMessage(
   ctx: WriterCtx,
   userId: string,
   subject: ThreadSubject & { kind: "memory" | "story" },
-  body: string | null | undefined,
+  content: ThreadContent,
   mediaAssetIds: string[] | null | undefined,
   viewOnce: boolean,
 ) {
@@ -773,7 +799,7 @@ async function startSubjectThreadWithMessage(
       await ctx.db.insert("story_threads", { story_id: subject.id, ...link });
     }
   }
-  const messageId = await insertThreadMessage(ctx, userId, threadId, body, mediaAssetIds, {}, {}, viewOnce);
+  const messageId = await insertThreadMessage(ctx, userId, threadId, content, mediaAssetIds, {}, {}, viewOnce);
   return { thread_id: threadId, message_id: messageId };
 }
 
@@ -782,12 +808,18 @@ export const create_memory_thread_with_message = mutation({
     p_memory_id: v.string(),
     p_body: v.optional(v.union(v.null(), v.string())),
     p_media_asset_ids: nullableMediaIds,
+    p_message_auth: v.optional(v.string()),
     p_view_once: v.optional(v.boolean()),
     ...clientOperationArgs,
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const memoryId = uuidArg(args.p_memory_id);
+    const memory = await getByUuid(ctx, "memories", memoryId);
+    if (!memory || !(await canAccessCoupleContent(ctx, userId, memory.couple_id))) {
+      return fail("42501", "active entitled memory access is required");
+    }
+    const content = await authorizeThreadSend(ctx, userId, memory.couple_id, `memory:${memoryId}`, args);
     const stored = await runClientOperation(
       ctx,
       userId,
@@ -807,7 +839,7 @@ export const create_memory_thread_with_message = mutation({
           ctx,
           userId,
           { kind: "memory", id: memoryId },
-          args.p_body,
+          content,
           args.p_media_asset_ids,
           args.p_view_once === true,
         );
@@ -822,12 +854,18 @@ export const create_story_thread_with_message = mutation({
     p_story_id: v.string(),
     p_body: v.optional(v.union(v.null(), v.string())),
     p_media_asset_ids: nullableMediaIds,
+    p_message_auth: v.optional(v.string()),
     p_view_once: v.optional(v.boolean()),
     ...clientOperationArgs,
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const storyId = uuidArg(args.p_story_id);
+    const story = await getByUuid(ctx, "stories", storyId);
+    if (!story || !(await canAccessCoupleContent(ctx, userId, story.couple_id))) {
+      return fail("42501", "active entitled story access is required");
+    }
+    const content = await authorizeThreadSend(ctx, userId, story.couple_id, `story:${storyId}`, args);
     const stored = await runClientOperation(
       ctx,
       userId,
@@ -847,7 +885,7 @@ export const create_story_thread_with_message = mutation({
           ctx,
           userId,
           { kind: "story", id: storyId },
-          args.p_body,
+          content,
           args.p_media_asset_ids,
           args.p_view_once === true,
         );
@@ -864,6 +902,7 @@ export const create_game_thread_with_message = mutation({
     p_reply_to_game_result_source: v.optional(v.union(v.null(), gameChatSource)),
     p_body: v.optional(v.union(v.null(), v.string())),
     p_media_asset_ids: nullableMediaIds,
+    p_message_auth: v.optional(v.string()),
     p_view_once: v.optional(v.boolean()),
     ...clientOperationArgs,
   },
@@ -876,6 +915,7 @@ export const create_game_thread_with_message = mutation({
     }
     const reply = { gameResultSource: args.p_reply_to_game_result_source ? normalizeGameChatSource(args.p_reply_to_game_result_source) : undefined };
     const viewOnce = args.p_view_once === true;
+    const content = await authorizeThreadSend(ctx, userId, coupleId, `game:${args.p_game_kind}`, args, reply);
     const stored = await runClientOperation(ctx, userId, toClientOperation(args, {
       kind: "create_game_thread_with_message", scope: "conversation_threads",
       request: [
@@ -891,7 +931,7 @@ export const create_game_thread_with_message = mutation({
           subject_id: subjectId, couple_id: coupleId, game_kind: args.p_game_kind, thread_id: threadId, created_at: nowIso(),
         });
       }
-      const messageId = await insertThreadMessage(ctx, userId, threadId, args.p_body, args.p_media_asset_ids, reply, {}, viewOnce);
+      const messageId = await insertThreadMessage(ctx, userId, threadId, content, args.p_media_asset_ids, reply, {}, viewOnce);
       return { thread_id: threadId, message_id: messageId };
     });
     return [stored];
@@ -909,6 +949,7 @@ export const create_couple_thread_with_message = mutation({
     p_couple_id: v.string(),
     p_body: v.optional(v.union(v.null(), v.string())),
     p_media_asset_ids: nullableMediaIds,
+    p_message_auth: v.optional(v.string()),
     p_view_once: v.optional(v.boolean()),
     ...clientOperationArgs,
   },
@@ -919,6 +960,7 @@ export const create_couple_thread_with_message = mutation({
     if (!(await canAccessCoupleContent(ctx, userId, coupleId))) {
       return fail("42501", "active entitled couple access is required");
     }
+    const content = await authorizeThreadSend(ctx, userId, coupleId, `couple:${coupleId}`, args);
     const stored = await runClientOperation(ctx, userId, toClientOperation(args, {
       kind: "create_couple_thread_with_message", scope: "conversation_threads",
       request: [
@@ -930,7 +972,7 @@ export const create_couple_thread_with_message = mutation({
       const threadId =
         (await threadIdOfSubject(ctx, coupleId, { kind: "couple" })) ??
         (await insertConversationThread(ctx, { couple_id: coupleId, kind: "couple", created_by_user_id: userId }));
-      const messageId = await insertThreadMessage(ctx, userId, threadId, args.p_body, args.p_media_asset_ids, {}, {}, viewOnce);
+      const messageId = await insertThreadMessage(ctx, userId, threadId, content, args.p_media_asset_ids, {}, {}, viewOnce);
       return { thread_id: threadId, message_id: messageId };
     });
     return [stored];
@@ -949,7 +991,7 @@ const THREAD_PAGE_SIZE = 100;
  * with `available` false. The app keeps what it got and subscribes again from the last row while a
  * page has any. Each row has the newest message for the preview and whether the chat waits for the caller.
  */
-export const get_conversation_threads = query({
+export const get_conversation_threads = readerQuery("threads:get_conversation_threads", {
   args: {
     p_updated_after: v.optional(v.union(v.null(), v.string())),
     p_cursor_thread_id: v.optional(v.union(v.null(), v.string())),
@@ -1042,7 +1084,9 @@ export const get_conversation_threads = query({
           last_message_sender_user_id: last?.sender_user_id ?? null,
           last_message_deleted_at: last?.deleted_at ?? null,
           last_message_moderation_status: last?.moderation_status ?? null,
-          last_message_body: visible ? last.body ?? null : null,
+          last_message_body: visible ? last.sealed_body ?? last.body ?? null : null,
+          ...(visible && last.body_revision ? { last_message_body_revision: last.body_revision } : {}),
+          ...(visible && last.message_auth ? { last_message_auth: last.message_auth } : {}),
           last_message_media_type: lastMediaAsset?.media_type ?? null,
           last_message_call: visible ? callOfMessage(last, userId) : null,
           last_message_talk: visible ? talkOfMessage(last) : null,
@@ -1066,7 +1110,7 @@ const MAX_MESSAGE_PAGE = 100;
  * `p_before_created_at` and `p_before_message_id` are the oldest message the app has, and
  * give the page just before it. `has_more` is true when older messages remain.
  */
-export const get_thread_messages = query({
+export const get_thread_messages = readerQuery("threads:get_thread_messages", {
   args: {
     p_thread_id: v.string(),
     p_limit: v.number(),

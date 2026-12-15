@@ -1,3 +1,4 @@
+import { readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
@@ -67,7 +68,7 @@ export const get_recaps = query({
  * the app uses today. A moment that was deleted, hidden, or that the caller may no longer read is
  * left out. Returns an empty list when the couple has no such recap.
  */
-export const get_recap_moments = query({
+export const get_recap_moments = readerQuery("recap:get_recap_moments", {
   args: { p_anniversary_date: v.string() },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);

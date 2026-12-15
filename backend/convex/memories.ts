@@ -1,6 +1,6 @@
+import { readerQuery } from "./lib/protectedReader";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
-import { query } from "./_generated/server";
 import { mutation } from "./lib/functions";
 import { canAccessCoupleContent, getCurrentEntitledCoupleId, isActiveCoupleMember } from "./lib/access";
 import { requireUserId } from "./lib/auth";
@@ -9,6 +9,7 @@ import { runClientOperation } from "./lib/clientOperations";
 import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid, withTouch, withUpdatedAt } from "./lib/db";
+import { encryptionRequired } from "./lib/encryption";
 import { checkViolation, fail, uniqueViolation } from "./lib/errors";
 import { dateArg, newUuid, optionalTimestampArg, optionalUuidArg, uuidArg } from "./lib/ids";
 import { queueMemoryMediaAssetsIfOrphaned } from "./lib/mediaOrphans";
@@ -22,7 +23,9 @@ import { jsonbByteLength } from "./lib/json";
 import { btrimToNull, charLength } from "./lib/text";
 import { nowIso } from "./lib/time";
 import { isUsableMediaAsset, MEDIA_DESCRIPTION_MAX_LENGTH } from "./lib/mediaAssetState";
-import { normalizePlace, placeArg, type Place } from "./lib/places";
+import { mediaDescription, requireMediaProtection } from "./lib/mediaEncryption";
+import { NO_PLACE, placeArg, placeView, protectedPlace, type StoredPlace } from "./lib/places";
+import { protectedText, type TextProtection } from "./lib/planProtection";
 import { coupleChatThread } from "./lib/threadSubjects";
 import { liveCallOfCouple } from "./lib/calls";
 import { QuestionContentReader, visibleAnswersOf } from "./lib/dailyQuestions";
@@ -37,7 +40,7 @@ const MAX_NOTE_CODE_POINTS = 4000;
 export function normalizeMemoryTitle(title: string | null | undefined): string {
   const normalized = btrimToNull(title);
   if (normalized === null) return fail("23514", "memory title is required");
-  if (charLength(normalized) > 160) return fail("23514", "memory title is too long");
+  if (charLength(normalized) > MAX_TITLE_CODE_POINTS) return fail("23514", "memory title is too long");
   return normalized;
 }
 
@@ -48,6 +51,26 @@ export function normalizeMemoryNoteBody(body: string | null | undefined): string
   if (charLength(normalized) > MAX_NOTE_CODE_POINTS) return fail("23514", "memory note body is too long");
   return normalized;
 }
+
+const MAX_TITLE_CODE_POINTS = 160;
+
+/** How a write protects its text, decided before deduplication. Legacy accounts get the plaintext rules. */
+async function memoryProtection(ctx: ReaderCtx, userId: string): Promise<TextProtection & { revision: string }> {
+  const encrypted = await encryptionRequired(ctx, userId);
+  return { encrypted, userId, coupleId: encrypted ? await getCurrentEntitledCoupleId(ctx, userId) : "", revision: "" };
+}
+
+/** A title for the memory `memoryId`: an envelope sealed for this operation, or legacy plaintext. */
+const memoryTitle = (ctx: ReaderCtx, protection: TextProtection & { revision: string }, title: string, memoryId: string) =>
+  protectedText(ctx, protection, title, {
+    kind: "memory_title", object: memoryId, revision: protection.revision, maxCodePoints: MAX_TITLE_CODE_POINTS,
+  }, normalizeMemoryTitle);
+
+/** The caller's note on the memory `memoryId`, bound to the memory so it cannot move to another one. */
+const memoryNoteBody = (ctx: ReaderCtx, protection: TextProtection & { revision: string }, body: string, memoryId: string) =>
+  protectedText(ctx, protection, body, {
+    kind: "memory_note", object: memoryId, revision: protection.revision, maxCodePoints: MAX_NOTE_CODE_POINTS,
+  }, normalizeMemoryNoteBody);
 
 /** Port of `assert_memory_member_allowed`. */
 export async function assertMemoryMemberAllowed(
@@ -150,13 +173,14 @@ export async function insertMemory(
     id: string;
     couple_id: string;
     title: string;
+    title_revision?: string;
+    title_object?: string;
     memory_date: string;
-    place?: Place;
     visit_id?: string;
     call_id?: string;
     created_by_user_id: string;
     last_edited_by_user_id: string;
-  },
+  } & Partial<StoredPlace>,
   notify = true,
 ): Promise<Doc<"memories">> {
   await assertMemoryMemberAllowed(ctx, row.couple_id, row.created_by_user_id, row.last_edited_by_user_id);
@@ -181,7 +205,14 @@ export async function insertMemory(
 export async function patchMemory(
   ctx: WriterCtx,
   memory: Doc<"memories">,
-  patch: { title?: string; memory_date?: string; last_edited_by_user_id: string; deleted_at?: string },
+  patch: {
+    title?: string;
+    title_revision?: string;
+    title_object?: string;
+    memory_date?: string;
+    last_edited_by_user_id: string;
+    deleted_at?: string;
+  },
 ): Promise<Doc<"memories">> {
   await assertMemoryMemberAllowed(ctx, memory.couple_id, memory.created_by_user_id, patch.last_edited_by_user_id);
   await ctx.db.patch(memory._id, withTouch(memory, patch));
@@ -200,7 +231,7 @@ export async function touchMemoryForSync(ctx: WriterCtx, memoryId: string): Prom
 
 export async function insertMemoryNote(
   ctx: WriterCtx,
-  row: { memory_id: string; user_id: string; body: string },
+  row: { memory_id: string; user_id: string; body: string; body_revision?: string },
 ): Promise<Doc<"memory_notes">> {
   await assertMemoryNoteAllowed(ctx, row.memory_id, row.user_id);
   const existing = await ctx.db
@@ -365,7 +396,11 @@ async function attachMemoryMediaAssets(
     ) {
       return fail("23514", "memory media asset is not usable");
     }
+    await requireMediaProtection(ctx, userId, asset);
     assets.push(asset);
+  }
+  for (const motion of loadedMotions) {
+    if (motion) await requireMediaProtection(ctx, userId, motion);
   }
   const mediaIdSet = new Set(mediaIds);
   // insertMemoryMedia checks the rest of the motion asset against its row.
@@ -511,12 +546,15 @@ async function joinVisitMemory(
   ctx: WriterCtx,
   userId: string,
   memory: Doc<"memories">,
-  input: { title: string; noteBody: string | null; mediaIds: string[]; motionIds: string[]; place: Place | null },
+  input: { title: string; noteBody: string | null; mediaIds: string[]; motionIds: string[]; place: StoredPlace | null },
+  encrypted: boolean,
 ): Promise<boolean> {
-  const parts = [input.title === memory.title ? null : input.title, input.noteBody];
+  // Sealed titles cannot be compared here. Leave the second memory intact if the author
+  // already wrote a note. Otherwise the phone reseals the contribution for the joined ID.
+  const parts = encrypted ? [] : [input.title === memory.title ? null : input.title, input.noteBody];
   const note = parts.filter((part) => part !== null).join("\n\n") || null;
-  if (note !== null) {
-    if (charLength(note) > MAX_NOTE_CODE_POINTS) return false;
+  if (encrypted || note !== null) {
+    if (note !== null && charLength(note) > MAX_NOTE_CODE_POINTS) return false;
     const ownNote = await ctx.db
       .query("memory_notes")
       .withIndex("by_memory_id_user_id", (q) => q.eq("memory_id", memory.id).eq("user_id", userId))
@@ -526,7 +564,9 @@ async function joinVisitMemory(
 
   if (note !== null) await insertMemoryNote(ctx, { memory_id: memory.id, user_id: userId, body: note });
   await attachMemoryMediaAssets(ctx, userId, memory.id, input.mediaIds, input.motionIds);
-  const place = memory.place === undefined && input.place !== null ? { place: input.place, last_edited_by_user_id: userId } : {};
+  const place = memory.place === undefined && input.place?.place !== undefined
+    ? { place: input.place.place, last_edited_by_user_id: userId }
+    : {};
   await ctx.db.patch(memory._id, withUpdatedAt(place));
   return true;
 }
@@ -554,22 +594,36 @@ export const create_memory = mutation({
     p_motion_asset_ids: v.optional(v.array(v.string())),
     p_place: placeArg,
     p_visit_id: v.optional(v.union(v.null(), v.string())),
+    p_keep_separate: v.optional(v.boolean()),
     p_call_id: v.optional(v.union(v.null(), v.string())),
     ...clientOperationArgs,
   },
   handler: async (ctx, args): Promise<string> => {
     const userId = await requireUserId(ctx);
-    const title = normalizeMemoryTitle(args.p_title);
     const memoryId = uuidArg(args.p_memory_id);
     const memoryDate = dateArg(args.p_memory_date);
-    const noteBody = btrimToNull(args.p_note_body);
-    if (noteBody !== null && charLength(noteBody) > MAX_NOTE_CODE_POINTS) fail("23514", "memory note body is too long");
-    const place = normalizePlace(args.p_place, "memory");
+    // The day stays readable: the timeline pages and the anniversary recap count by it.
+    const protection = { ...(await memoryProtection(ctx, userId)), revision: uuidArg(args.p_client_operation_id) };
+    const { encrypted } = protection;
+    const title = await memoryTitle(ctx, protection, args.p_title, memoryId);
+    const noteBody = encrypted
+      ? (args.p_note_body == null ? null : await memoryNoteBody(ctx, protection, args.p_note_body, memoryId))
+      : btrimToNull(args.p_note_body);
+    if (!encrypted && noteBody !== null && charLength(noteBody) > MAX_NOTE_CODE_POINTS) {
+      fail("23514", "memory note body is too long");
+    }
+    const place = await protectedPlace(ctx, args.p_place, {
+      encrypted, owner: "memory", userId, coupleId: protection.coupleId, kind: "memory_place", object: memoryId,
+      revision: protection.revision,
+    });
     const mediaIds = (args.p_media_asset_ids ?? []).map(uuidArg);
     const motionIds = (args.p_motion_asset_ids ?? []).map(uuidArg);
     if (noteBody === null && mediaIds.length === 0) fail("23514", "memory must include a note or media");
     const visitId = optionalUuidArg(args.p_visit_id);
     const callId = optionalUuidArg(args.p_call_id);
+    if (args.p_keep_separate !== undefined && (!encrypted || visitId === undefined)) {
+      fail("22023", "only a protected visit memory can request a separate note");
+    }
     if (callId !== undefined && (noteBody !== null || visitId !== undefined)) {
       fail("22023", "a memory of a call holds only photos");
     }
@@ -582,7 +636,7 @@ export const create_memory = mutation({
         scope: "memories",
         request: [
           "create_memory", memoryId, title, memoryDate, noteBody ?? "", mediaIds, place, visitId ?? "", callId ?? "",
-          motionIds,
+          motionIds, ...(args.p_keep_separate ? [true] : []),
         ],
       }),
       async () => {
@@ -604,8 +658,8 @@ export const create_memory = mutation({
         if (visitId !== undefined) {
           const visit = await getByUuid(ctx, "visits", visitId);
           if (visit && visit.couple_id !== coupleId) fail("42501", "visit belongs to another couple");
-          const joined = await visitMemory(ctx, coupleId, visitId);
-          if (joined && (await joinVisitMemory(ctx, userId, joined, { title, noteBody, mediaIds, motionIds, place }))) {
+          const joined = args.p_keep_separate ? null : await visitMemory(ctx, coupleId, visitId);
+          if (joined && (await joinVisitMemory(ctx, userId, joined, { title, noteBody, mediaIds, motionIds, place }, encrypted))) {
             return await recordActivity(joined.id);
           }
         }
@@ -621,21 +675,33 @@ export const create_memory = mutation({
             await recordMemoryEdit(ctx, userId, joined);
             return { memory_id: joined.id };
           }
-          if (await getByUuid(ctx, "memories", memoryId)) insertedId = newUuid();
+          if (await getByUuid(ctx, "memories", memoryId)) {
+            // Both phones can choose the same id for a call whose earlier
+            // memory was hidden. Only the signed creation revision can be
+            // the replacement id, so a reader can verify either destination.
+            insertedId = encrypted ? protection.revision : newUuid();
+          }
         }
+        // A place sealed for the old id cannot follow. Call memories have none.
+        const moved = encrypted && insertedId !== memoryId;
         const createdMemory = await insertMemory(ctx, {
           id: insertedId,
           couple_id: coupleId,
           title,
+          ...(encrypted && { title_revision: protection.revision.toLowerCase() }),
+          ...(moved && { title_object: memoryId }),
           memory_date: memoryDate,
-          ...(place === null ? {} : { place }),
+          ...(place === null || moved ? {} : place),
           ...(visitId === undefined ? {} : { visit_id: visitId }),
           ...(callId === undefined ? {} : { call_id: callId }),
           created_by_user_id: userId,
           last_edited_by_user_id: userId,
         });
         if (noteBody !== null) {
-          await insertMemoryNote(ctx, { memory_id: insertedId, user_id: userId, body: noteBody });
+          await insertMemoryNote(ctx, {
+            memory_id: insertedId, user_id: userId, body: noteBody,
+            ...(encrypted && { body_revision: protection.revision.toLowerCase() }),
+          });
         }
         await attachMemoryMediaAssets(ctx, userId, insertedId, mediaIds, motionIds, callId, createdMemory);
         return await recordActivity(insertedId);
@@ -657,14 +723,20 @@ export const update_memory = mutation({
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     if (!(args.p_expected_revision >= 1)) fail("23514", "expected memory revision is required");
-    const title = normalizeMemoryTitle(args.p_title);
     const memoryDate = dateArg(args.p_memory_date);
     const memoryId = uuidArg(args.p_memory_id);
+    const protection = { ...(await memoryProtection(ctx, userId)), revision: uuidArg(args.p_client_operation_id) };
+    const title = await memoryTitle(ctx, protection, args.p_title, memoryId);
     const descriptions = args.p_photo_descriptions ?? [];
     if (descriptions.length > MAX_MEMORY_MEDIA) fail("23514", "too many photo descriptions");
     if (new Set(descriptions.map((description) => uuidArg(description.media_asset_id))).size !== descriptions.length) {
       fail("23514", "photo descriptions must name each photo once");
     }
+    // An edited description is sealed for its photo's asset id and this operation, like a chat photo's.
+    const describedTexts = await Promise.all(descriptions.map((description) => description.text === "" ? "" : mediaDescription(ctx, description.text, {
+      userId, coupleId: protection.encrypted ? protection.coupleId : null, object: uuidArg(description.media_asset_id),
+      revision: protection.revision, encrypted: protection.encrypted,
+    })));
 
     const stored = await runClientOperation(
       ctx,
@@ -678,19 +750,20 @@ export const update_memory = mutation({
         const memory = await requireWritableMemory(ctx, userId, memoryId);
         if (memory.revision !== args.p_expected_revision) fail("40001", "memory revision conflict");
         await consumeRateLimit(ctx, "contentEdit", userId);
-        for (const description of args.p_photo_descriptions ?? []) {
+        for (const [index, description] of descriptions.entries()) {
           const assetId = uuidArg(description.media_asset_id);
           const link = await ctx.db.query("memory_media")
             .withIndex("by_memory_id_media_asset_id", (q) => q.eq("memory_id", memoryId).eq("media_asset_id", assetId)).unique();
           const asset = await getByUuid(ctx, "media_assets", assetId);
           if (!link || link.owner_user_id !== userId || link.deleted_at !== undefined || !asset ||
               asset.owner_user_id !== userId || asset.deleted_at !== undefined) fail("42501", "photo description is not writable");
-          const text = description.text.trim();
-          if (Array.from(text).length > MEDIA_DESCRIPTION_MAX_LENGTH) fail("23514", "photo description is too long");
+          const text = describedTexts[index]!;
           await ctx.db.patch(asset._id, withUpdatedAt({ accessibility_text: text || undefined }));
         }
         const updated = await patchMemory(ctx, memory, {
           title,
+          title_revision: protection.encrypted ? protection.revision.toLowerCase() : undefined,
+          title_object: undefined,
           memory_date: memoryDate,
           last_edited_by_user_id: userId,
         });
@@ -711,12 +784,20 @@ export const set_memory_place = mutation({
   args: {
     p_memory_id: v.string(),
     p_place: placeArg,
+    p_only_if_absent: v.optional(v.boolean()),
     ...clientOperationArgs,
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const memoryId = uuidArg(args.p_memory_id);
-    const place = normalizePlace(args.p_place, "memory");
+    const protection = { ...(await memoryProtection(ctx, userId)), revision: uuidArg(args.p_client_operation_id) };
+    const place = await protectedPlace(ctx, args.p_place, {
+      encrypted: protection.encrypted, owner: "memory", userId, coupleId: protection.coupleId, kind: "memory_place",
+      object: memoryId, revision: protection.revision,
+    });
+    if (args.p_only_if_absent !== undefined && (!protection.encrypted || !place)) {
+      fail("22023", "a protected place is required to fill a missing place");
+    }
 
     const stored = await runClientOperation(
       ctx,
@@ -724,14 +805,18 @@ export const set_memory_place = mutation({
       toClientOperation(args, {
         kind: "set_memory_place",
         scope: "memories",
-        request: ["set_memory_place", memoryId, place],
+        request: ["set_memory_place", memoryId, place, ...(args.p_only_if_absent ? [true] : [])],
       }),
       async () => {
         const memory = await requireWritableMemory(ctx, userId, memoryId);
         await assertMemoryMemberAllowed(ctx, memory.couple_id, memory.created_by_user_id, userId);
+        // Another phone may have set one since the join, including an older client before import.
+        if (args.p_only_if_absent && (memory.place !== undefined || memory.sealed_place !== undefined)) {
+          return { memory_id: memory.id, revision: memory.revision, updated_at: memory.updated_at };
+        }
         await consumeRateLimit(ctx, "contentEdit", userId);
         // Patching a field to undefined removes it.
-        await ctx.db.patch(memory._id, withUpdatedAt({ place: place ?? undefined, last_edited_by_user_id: userId }));
+        await ctx.db.patch(memory._id, withUpdatedAt({ ...NO_PLACE, ...place, last_edited_by_user_id: userId }));
         const updated = (await ctx.db.get(memory._id))!;
         await recordMemoryEdit(ctx, userId, updated);
         return { memory_id: updated.id, revision: updated.revision, updated_at: updated.updated_at };
@@ -784,8 +869,10 @@ export const upsert_memory_note = mutation({
   },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
-    const body = normalizeMemoryNoteBody(args.p_body);
     const memoryId = uuidArg(args.p_memory_id);
+    const protection = { ...(await memoryProtection(ctx, userId)), revision: uuidArg(args.p_client_operation_id) };
+    const body = await memoryNoteBody(ctx, protection, args.p_body, memoryId);
+    const bodyRevision = protection.encrypted ? protection.revision.toLowerCase() : undefined;
     const expected = args.p_expected_revision ?? null;
 
     const stored = await runClientOperation(
@@ -809,11 +896,11 @@ export const upsert_memory_note = mutation({
             fail("42501", "memory note is not editable");
           }
           if (expected === null || note.revision !== expected) fail("40001", "memory note revision conflict");
-          await ctx.db.patch(note._id, withTouch(note, { body }));
+          await ctx.db.patch(note._id, withTouch(note, { body, body_revision: bodyRevision }));
           result = (await ctx.db.get(note._id))!;
         } else {
           if (expected !== null && expected !== 0) fail("40001", "memory note revision conflict");
-          result = await insertMemoryNote(ctx, { memory_id: memory.id, user_id: userId, body });
+          result = await insertMemoryNote(ctx, { memory_id: memory.id, user_id: userId, body, body_revision: bodyRevision });
         }
         await ctx.db.patch(memory._id, withUpdatedAt({}));
         await recordMemoryEdit(ctx, userId, memory);
@@ -959,7 +1046,7 @@ export const remove_memory_media = mutation({
   },
 });
 
-export const get_memories = query({
+export const get_memories = readerQuery("memories:get_memories", {
   args: {
     p_updated_after: v.optional(v.union(v.null(), v.string())),
     p_cursor_memory_id: v.optional(v.union(v.null(), v.string())),
@@ -1014,7 +1101,7 @@ export const get_memories = query({
 });
 
 /** Single-memory read by UUID so post-write refresh and conflict checks do 1 lookup instead of scanning all memories. */
-export const get_memory = query({
+export const get_memory = readerQuery("memories:get_memory", {
   args: {
     p_memory_id: v.string(),
   },
@@ -1052,8 +1139,10 @@ async function buildMemoryRow(ctx: ReaderCtx, userId: string, memory: Doc<"memor
   ]);
   const ownNote = notes.find((note) => note.user_id === userId) ?? null;
   const partnerNote = notes.filter((note) => note.user_id !== userId).at(-1) ?? null;
-  const noteBody = (note: Doc<"memory_notes"> | null) =>
-    note && visibleMemory && note.deleted_at === undefined && note.moderation_status === "visible" ? note.body : null;
+  const shownNote = (note: Doc<"memory_notes"> | null) =>
+    note && visibleMemory && note.deleted_at === undefined && note.moderation_status === "visible" ? note : null;
+  const noteBody = (note: Doc<"memory_notes"> | null) => shownNote(note)?.body ?? null;
+  const noteBodyRevision = (note: Doc<"memory_notes"> | null) => shownNote(note)?.body_revision ?? null;
 
   const links = rawLinks.sort((a, b) =>
     a.owner_user_id !== b.owner_user_id ? (a.owner_user_id < b.owner_user_id ? -1 : 1) : a.sort_order - b.sort_order);
@@ -1127,8 +1216,12 @@ async function buildMemoryRow(ctx: ReaderCtx, userId: string, memory: Doc<"memor
     memory_id: memory.id,
     couple_id: memory.couple_id,
     title: visibleMemory ? memory.title : null,
+    // What an encrypted title was sealed for: this operation, and the memory id when it differs.
+    ...(visibleMemory && memory.title_revision !== undefined && {
+      title_revision: memory.title_revision, title_object: memory.title_object ?? null,
+    }),
     memory_date: memory.memory_date,
-    place: visibleMemory ? (memory.place ?? null) : null,
+    ...(visibleMemory ? placeView(memory) : { place: null }),
     visit_id: memory.visit_id ?? null,
     created_by_user_id: memory.created_by_user_id,
     last_edited_by_user_id: memory.last_edited_by_user_id,
@@ -1140,6 +1233,7 @@ async function buildMemoryRow(ctx: ReaderCtx, userId: string, memory: Doc<"memor
     sync_updated_at: memory.updated_at,
     own_note_id: ownNote?.id ?? null,
     own_note_body: noteBody(ownNote),
+    ...(noteBodyRevision(ownNote) !== null && { own_note_body_revision: noteBodyRevision(ownNote) }),
     own_note_revision: ownNote?.revision ?? null,
     own_note_updated_at: ownNote?.updated_at ?? null,
     own_note_deleted_at: ownNote?.deleted_at ?? null,
@@ -1147,6 +1241,7 @@ async function buildMemoryRow(ctx: ReaderCtx, userId: string, memory: Doc<"memor
     partner_note_id: partnerNote?.id ?? null,
     partner_note_user_id: partnerNote?.user_id ?? null,
     partner_note_body: noteBody(partnerNote),
+    ...(noteBodyRevision(partnerNote) !== null && { partner_note_body_revision: noteBodyRevision(partnerNote) }),
     partner_note_revision: partnerNote?.revision ?? null,
     partner_note_updated_at: partnerNote?.updated_at ?? null,
     partner_note_deleted_at: partnerNote?.deleted_at ?? null,

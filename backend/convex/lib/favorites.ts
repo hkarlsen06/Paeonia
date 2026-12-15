@@ -31,6 +31,11 @@ export type FavoriteSummary = {
   author_user_id: string | null;
   /** Daily answer: the written text, when it has any. */
   answer_text: string | null;
+  answer_revision?: string;
+  answer_topic_id?: string;
+  instance_id?: string;
+  selected_option?: string;
+  option_labels?: ReturnType<typeof optionLabels>;
   /** Daily answer: the label of the picked option, for a "pick one of two" question. */
   option_en: string | null;
   option_nb: string | null;
@@ -44,6 +49,10 @@ export type FavoriteSummary = {
   /** Game items: the round, creature or story number, and the word, name or title when there is one. */
   number: number | null;
   title: string | null;
+  sealed_title?: string;
+  title_round_id?: string;
+  title_author?: string;
+  title_revision?: string;
   /** When the saved thing was made. */
   occurred_at: string;
 };
@@ -117,6 +126,12 @@ const LOADERS: Record<FavoriteKind, Loader> = {
         prompt_nb: content.nb.prompt,
         author_user_id: answer.user_id,
         answer_text: detail.text_body,
+        ...(detail.answer_revision ? {
+          answer_revision: detail.answer_revision,
+          instance_id: instance.id,
+          ...(detail.answer_topic_id ? { answer_topic_id: detail.answer_topic_id } : {}),
+          ...(picked ? { selected_option: picked, option_labels: options } : {}),
+        } : {}),
         option_en: picked === "a" ? options.option_a_en : picked === "b" ? options.option_b_en : null,
         option_nb: picked === "a" ? options.option_a_nb : picked === "b" ? options.option_b_nb : null,
         media_kind: mediaAsset?.media_type === "image" ? "photo" : mediaAsset?.media_type === "voice" ? "voice" : null,
@@ -147,14 +162,23 @@ const LOADERS: Record<FavoriteKind, Loader> = {
     if (move.state !== "solved" && move.state !== "missed") return null;
     return {
       ordinal: move.round_number,
-      summary: summary(move.ended_at ?? move.started_at, { number: move.round_number, title: move.word }),
+      summary: summary(move.ended_at ?? move.started_at, {
+        number: move.round_number, title: move.word ?? null,
+        ...(move.sealed_word ? { sealed_title: move.sealed_word, title_round_id: move.id, title_author: move.drawer_user_id } : {}),
+      }),
     };
   },
 
   corpse_figure: async (ctx, _userId, coupleId, figureId) => {
     const figure = await getByUuid(ctx, "exquisite_corpse_figures", figureId);
     if (!figure || figure.couple_id !== coupleId || figure.finished_at === undefined) return null;
-    return { ordinal: figure.number, summary: summary(figure.finished_at, { number: figure.number, title: figure.name ?? null }) };
+    return {
+      ordinal: figure.number,
+      summary: summary(figure.finished_at, {
+        number: figure.number, title: figure.name ?? null,
+        ...(figure.named_by_user_id ? { title_author: figure.named_by_user_id } : {}),
+      }),
+    };
   },
 
   story_chain_story: async (ctx, _userId, coupleId, storyId) => {
@@ -162,7 +186,10 @@ const LOADERS: Record<FavoriteKind, Loader> = {
     if (!story || story.couple_id !== coupleId || story.state !== "finished") return null;
     return {
       ordinal: story.story_number,
-      summary: summary(story.finished_at ?? story.updated_at, { number: story.story_number, title: story.title ?? null }),
+      summary: summary(story.finished_at ?? story.updated_at, {
+        number: story.story_number, title: story.title ?? null,
+        ...(story.title_revision ? { title_author: story.titled_by_user_id, title_revision: story.title_revision } : {}),
+      }),
     };
   },
 };

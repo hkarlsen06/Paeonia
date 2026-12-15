@@ -46,11 +46,11 @@ export async function finishedGameForChat(ctx: ReaderCtx, coupleId: string, sour
     }
     case "consensio": {
       const row = await getByUuid(ctx, "consensio_rounds", source.id);
-      return row?.couple_id === coupleId && row.guess !== undefined ? { kind: source.kind, row } : null;
+      return row?.couple_id === coupleId && !row.retired_at && row.guessed_at !== undefined ? { kind: source.kind, row } : null;
     }
     case "guess_my_spot": {
       const row = await getByUuid(ctx, "guess_my_spot_rounds", source.id);
-      return row?.couple_id === coupleId && row.guessed_at !== undefined && row.deleted_at === undefined ? { kind: source.kind, row } : null;
+      return row?.couple_id === coupleId && !row.retired_at && row.guessed_at !== undefined && row.deleted_at === undefined ? { kind: source.kind, row } : null;
     }
     case "story_chain": {
       const row = await getByUuid(ctx, "story_chain_stories", source.id);

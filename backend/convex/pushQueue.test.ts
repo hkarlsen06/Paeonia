@@ -186,7 +186,7 @@ describe("prepareNotification", () => {
     expect(await prepare(t, "upcoming")).not.toBeNull();
   });
 
-  test("drops a queued question time reminder when the partners are together by the time it is due", async () => {
+  test("sends a queued question time reminder though the partners are together by the time it is due", async () => {
     const t = newTest();
     const couple = await createCouple(t, { timeZones: ["UTC", "UTC"] });
     const device = await addDevice(t, couple.first.userId);
@@ -221,8 +221,7 @@ describe("prepareNotification", () => {
       p_client_sequence: 1,
       p_local_created_at: EARLIER,
     });
-    expect(await prepare(t, "question-time")).toBeNull();
-    expect(await rowByDedupe(t, "question-time")).toMatchObject({ last_error: "notification is out of date" });
+    expect(await prepare(t, "question-time")).not.toBeNull();
   });
 
   test("silent widget updates do not need the widget alert preference", async () => {
@@ -469,7 +468,7 @@ describe("drain_pushes", () => {
     await drain(t);
 
     expect(send).toHaveBeenCalledTimes(5);
-    expect((await rowByDedupe(t, "unreached")).last_error).toContain("provider token: bad key");
+    expect((await rowByDedupe(t, "unreached")).last_error).toContain("provider token unavailable");
     const row = await deviceRow(t, device.id);
     expect(row.disabled_at).toBeUndefined();
     expect(row.push_failures).toBeUndefined();

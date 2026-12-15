@@ -528,9 +528,10 @@ export async function notificationAlertTitle(
   kind: string,
   payload: Record<string, unknown>,
   locale: string | null | undefined,
+  generic = false,
 ): Promise<string> {
   const nb = notificationLocaleLanguage(locale) === "nb";
-  const actorName = await notificationActorDisplayName(ctx, recipientUserId, payload);
+  const actorName = generic ? null : await notificationActorDisplayName(ctx, recipientUserId, payload);
   // `name` starts a title. `inSentence` goes later in one, so a missing name reads "your partner".
   const name = actorName ?? (nb ? "Partneren din" : "Your partner");
   const inSentence = actorName ?? (nb ? "partneren din" : "your partner");
@@ -568,7 +569,7 @@ export async function notificationAlertTitle(
     case "call_plan_reminder":
       return nb ? `På tide å ringe ${inSentence}` : `Time to call ${inSentence}`;
     case "reaction_added": {
-      const emoji = typeof payload.emoji === "string" ? ` ${payload.emoji}` : "";
+      const emoji = !generic && typeof payload.emoji === "string" ? ` ${payload.emoji}` : "";
       return nb ? `${name} reagerte${emoji}` : `${name} reacted${emoji}`;
     }
     case "game_turn_ready":

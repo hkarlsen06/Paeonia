@@ -1,5 +1,6 @@
 import type { Doc } from "../_generated/dataModel";
 import type { ReaderCtx } from "./db";
+import { encryptionRequired } from "./encryption";
 import { fail } from "./errors";
 
 /**
@@ -80,13 +81,20 @@ export async function nameAndSourceForViewer(
   viewerUserId: string,
   subjectUserId: string,
 ): Promise<{ name: string | null; usesNickname: boolean }> {
+  // Only a trusted client can resolve an encrypted profile. A former partner's archive
+  // can also be protected when this recipient hasn't enrolled yet.
+  if (await encryptionRequired(ctx, viewerUserId) || await encryptionRequired(ctx, subjectUserId)) {
+    return { name: null, usesNickname: false };
+  }
   const nickname = await nicknameForViewer(ctx, viewerUserId, subjectUserId);
+  if (nickname?.startsWith("p1.")) return { name: null, usesNickname: false };
   if (nickname) return { name: nickname, usesNickname: true };
   const profile = await ctx.db
     .query("profiles")
     .withIndex("by_user_id", (q) => q.eq("user_id", subjectUserId))
     .unique();
-  return { name: accountNameOf(profile), usesNickname: false };
+  const name = accountNameOf(profile);
+  return { name: name?.startsWith("p1.") ? null : name, usesNickname: false };
 }
 
 /**
