@@ -88,6 +88,7 @@ for name in ["CallRelay", "CallSignalSeal", "CallSignal", "CallSignal+Together",
 for name in ["PaeoniaEncryption", "ContentBinding", "ContentCipher", "ContentRetryStore", "EncryptionSession"]:
     link(Path("ios/PaeoniaShared/Encryption") / (name + ".swift"))
 link(Path("ios/PaeoniaShared/URLSession+Paeonia.swift"))
+link(app / "Services/Sync/NetworkPathSnapshot.swift")
 for name in ["LiveFrameSeal", "WidgetLiveConnection"]:
     link(app / "Services/Widget" / (name + ".swift"))
 
