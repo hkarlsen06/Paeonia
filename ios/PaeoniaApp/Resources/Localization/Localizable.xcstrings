@@ -19610,13 +19610,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask your partner to open Paeonia. Your phones will check the invite together."
+            "value" : "Ask your partner to open Paeonia. Your devices will check the invite together."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Be partneren din åpne Paeonia. Telefonene sjekker invitasjonen sammen."
+            "value" : "Be partneren din åpne Paeonia. Enhetene sjekker invitasjonen sammen."
           }
         }
       }
@@ -21914,7 +21914,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This phone checked your private invite."
+            "value" : "This device checked your private invite."
           }
         },
         "nb" : {
