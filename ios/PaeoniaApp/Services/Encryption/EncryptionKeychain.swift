@@ -54,6 +54,16 @@ nonisolated struct EncryptionKeychain: EncryptionStorage, PrivateInvitationRemov
         ]
     }
 
+    /// Only an interaction restriction is a reason to wait for unlock on
+    /// a private invite. Keep the vault's existing enrollment retry policy.
+    static func failure(_ status: OSStatus, for name: String) -> any Error {
+        guard EncryptionInvitationStore.isCredential(name), status != errSecInteractionNotAllowed else {
+            return ContentProtectionError.locked
+        }
+        if status == errSecSuccess { return ContentProtectionError.malformed }
+        return NSError(domain: NSOSStatusErrorDomain, code: Int(status))
+    }
+
     func read(_ name: String, synchronized: Bool) throws -> Data? {
         var query = query(synchronized: synchronized)
         query[kSecAttrAccount as String] = name
@@ -62,7 +72,7 @@ nonisolated struct EncryptionKeychain: EncryptionStorage, PrivateInvitationRemov
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let bytes = result as? Data else { throw ContentProtectionError.locked }
+        guard status == errSecSuccess, let bytes = result as? Data else { throw Self.failure(status, for: name) }
         return bytes
     }
 
@@ -84,7 +94,7 @@ nonisolated struct EncryptionKeychain: EncryptionStorage, PrivateInvitationRemov
                 throw ContentProtectionError.conflictingRevision
             }
         } else if status != errSecSuccess {
-            throw ContentProtectionError.locked
+            throw Self.failure(status, for: name)
         }
     }
 
@@ -93,7 +103,7 @@ nonisolated struct EncryptionKeychain: EncryptionStorage, PrivateInvitationRemov
         var query = query(synchronized: false)
         query[kSecAttrAccount as String] = name
         let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else { throw ContentProtectionError.locked }
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw Self.failure(status, for: name) }
     }
 
     func names(synchronized: Bool) throws -> [String] {

@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Synchronization
 import Testing
 @testable import PaeoniaApp
@@ -98,7 +99,46 @@ struct EncryptionInvitationLifecycleTests {
         #expect(await phones.server.attempts.isEmpty)
     }
 
-    @Test func aLockedInvitationWaitsForUnlockBeforeAcceptingThePartnersProposal() async throws {
+    nonisolated enum Failure: CaseIterable, Sendable { case bearer, lostObservation, reservation }
+
+    @Test(arguments: Failure.allCases, [true, false])
+    func aFailedInvitationRequiresCodeComparison(failure: Failure, inviter: Bool) async throws {
+        let invitation = try await Invitation()
+        let phones = invitation.phones
+        let phone = inviter ? phones.alice : phones.bob
+        let other = inviter ? phones.bob : phones.alice
+        let waiting = try await other.resolve()
+        guard case .awaitingConfirmation(let theirs) = waiting.state.phase else { throw RestoreError.unexpected }
+        #expect(waiting.state.waitingForInviteProposal == !inviter)
+        if failure == .reservation {
+            // Persist the observation so the failed insert is the claim before propose or accept.
+            let store = EncryptionInvitationStore(phone.storage)
+            let pair = try await phone.directory().activePair()
+            try #require(try store.credential(invitation.route, pair: pair) != nil)
+        }
+        let storage = InvitationStorage(phone.storage, failure: failure)
+        let client = EncryptionCoordinator(vault: .init(user: phone.user, storage: storage), remote: phone)
+        let manual = try await client.resolve()
+        guard case .verify(let mine) = manual.state.phase else { throw RestoreError.unexpected }
+        #expect(manual.state.automaticCheck == nil && manual.state.needsOnlyTheirCode == inviter)
+        #expect(manual.session?.identity.epochID == nil && manual.verifiedDirectory == nil)
+        await #expect(throws: ContentProtectionError.unverified) { try await client.resolve(.verify(code: mine)) }
+        #expect(await phones.server.attempts == (inviter ? [.propose] : []))
+
+        _ = try await client.resolve(.verify(code: theirs))
+        if !inviter {
+            guard case .verify = try await other.resolve().state.phase else { throw RestoreError.unexpected }
+            _ = try await other.resolve(.verify(code: mine))
+        }
+        let confirmed = try await client.resolve()
+        let peer = try await other.ready()
+        #expect(confirmed.state.phase == .ready && confirmed.state.checkedPair?.method == nil)
+        #expect(confirmed.session?.identity.epochID == peer.identity.epochID)
+        #expect(await phones.server.attempts == [.propose, .accept])
+    }
+
+    @Test(arguments: [true, false])
+    func aLockedInvitationWaitsForUnlockBeforeAcceptingThePartnersProposal(reservation: Bool) async throws {
         let invitation = try await Invitation()
         let phones = invitation.phones
         let phone = phones.alice
@@ -109,7 +149,11 @@ struct EncryptionInvitationLifecycleTests {
         _ = try await phones.bob.resolve()
         let bearers = try storage.invitationNames().filter(EncryptionInvitationStore.isBearer)
         try #require(!bearers.isEmpty)
-        storage.block(bearers)
+        if reservation {
+            storage.lockInvitationWrites(true)
+        } else {
+            storage.block(bearers)
+        }
         let blocked = try await client.resolve()
         #expect(blocked.state.phase == initial.state.phase)
         #expect(blocked.state.automaticCheck == .invitation)
@@ -118,6 +162,7 @@ struct EncryptionInvitationLifecycleTests {
         #expect(await phones.server.state.epochs.first?.acceptedBy == nil)
         #expect(await phones.server.attempts == [.propose])
         storage.block([])
+        storage.lockInvitationWrites(false)
         let confirmed = try await client.resolve()
         #expect(confirmed.state.phase == .ready)
         #expect(confirmed.state.checkedPair?.method == .invitation)
@@ -205,8 +250,15 @@ private nonisolated final class InvitationStorage: EncryptionStorage, PrivateInv
     private let base: LifecycleStore
     private let locked = Mutex<Set<String>>([])
     private let retained = Mutex<String?>(nil)
+    private let writesLocked = Mutex(false)
+    private let failure: EncryptionInvitationLifecycleTests.Failure?
 
-    init(_ base: LifecycleStore) { self.base = base }
+    init(_ base: LifecycleStore, failure: EncryptionInvitationLifecycleTests.Failure? = nil) {
+        self.base = base
+        self.failure = failure
+    }
+
+    func lockInvitationWrites(_ locked: Bool) { writesLocked.withLock { $0 = locked } }
 
     func block(_ names: Set<String>) { locked.withLock { $0 = names } }
 
@@ -221,11 +273,23 @@ private nonisolated final class InvitationStorage: EncryptionStorage, PrivateInv
     }
 
     func read(_ name: String, synchronized: Bool) throws -> Data? {
-        if locked.withLock({ $0.contains(name) }) { throw ContentProtectionError.locked }
+        if locked.withLock({ $0.contains(name) }) {
+            throw EncryptionKeychain.failure(errSecInteractionNotAllowed, for: name)
+        }
+        if failure == .bearer, EncryptionInvitationStore.isBearer(name) {
+            throw EncryptionKeychain.failure(errSecDecode, for: name)
+        }
         return try base.read(name, synchronized: synchronized)
     }
 
     func insert(_ value: Data, name: String, synchronized: Bool) throws {
+        if EncryptionInvitationStore.isCredential(name) {
+            if writesLocked.withLock({ $0 }) {
+                throw EncryptionKeychain.failure(errSecInteractionNotAllowed, for: name)
+            }
+            if failure == .lostObservation { return }
+            if failure == .reservation { throw EncryptionKeychain.failure(errSecAuthFailed, for: name) }
+        }
         try base.insert(value, name: name, synchronized: synchronized)
     }
 

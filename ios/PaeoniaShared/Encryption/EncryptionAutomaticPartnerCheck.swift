@@ -92,9 +92,17 @@ nonisolated struct AutomaticPartnerCheck: Sendable {
         _ = try epoch.open(archive: endpoint.archive, creator: sender)
     }
 
+    enum InvitationReservationError: Error { case locked, failed }
+
     func reserve(_ epoch: RelationshipEpoch, vault: EncryptionVault) throws {
         if let invitation {
-            try EncryptionInvitationStore(vault.storage).reserve(epoch, for: invitation)
+            do {
+                try EncryptionInvitationStore(vault.storage).reserve(epoch, for: invitation)
+            } catch ContentProtectionError.locked {
+                throw InvitationReservationError.locked
+            } catch {
+                throw InvitationReservationError.failed
+            }
         } else {
             try vault.rememberRotatedProposal(epoch)
         }

@@ -234,7 +234,9 @@ nonisolated struct EncryptionInvitationStore: Sendable {
         } else {
             try storage.insert(data, name: name, synchronized: false)
         }
-        guard try storage.read(name, synchronized: false) == data else { throw ContentProtectionError.locked }
+        guard try storage.read(name, synchronized: false) == data else {
+            throw ContentProtectionError.conflictingRevision
+        }
     }
 }
 

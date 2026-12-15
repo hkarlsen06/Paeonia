@@ -99,15 +99,23 @@ extension EncryptionCoordinator {
         let decision = allowAutomatic ? AutomaticPartnerCheck.decision(
             directory, pair: pair, endpoint: endpoint, vault: vault, pins: history.all
         ) : .manual
+        let waitForInvitation: Bool
         switch decision {
         case .confirm(let check):
-            try await confirm(.automatic(check), directory: directory, endpoint: endpoint)
-            return try await verified(fetch(), endpoint: endpoint, allowAutomatic: false)
-        case .waitForInvitation:
+            do {
+                try await confirm(.automatic(check), directory: directory, endpoint: endpoint)
+                return try await verified(fetch(), endpoint: endpoint, allowAutomatic: false)
+            } catch let failure as AutomaticPartnerCheck.InvitationReservationError {
+                waitForInvitation = failure == .locked
+            }
+        case .waitForInvitation: waitForInvitation = true
+        case .manual: waitForInvitation = false
+        }
+        if waitForInvitation {
             waiting.phase = .awaitingConfirmation(code: code)
             waiting.automaticCheck = .invitation
             waiting.waitingForInviteProposal = directory.privateInvite?.inviterID == vault.user
-        case .manual:
+        } else {
             waiting.change = try .init(since: EncryptionPin.highest(history.all, for: pair.coupleID), in: pair)
             waiting.phase = .verify(code: code)
             waiting.needsOnlyTheirCode = pair.active?.creatorID == pair.peer.userID || pair.active?.acceptedBy != nil
