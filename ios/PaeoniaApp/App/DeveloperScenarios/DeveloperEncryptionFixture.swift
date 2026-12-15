@@ -8,7 +8,7 @@
     static let partner = checkedPair(own: robin, peer: alex)
 
     private let comparison: EncryptionAccessState.CheckedPair?
-    private var failNextSave: Bool
+    private var saveFailure: EncryptionAccessIssue?
     let offline: Bool
     private(set) var state: EncryptionAccessState
     private(set) var deviceChange: EncryptionDeviceChange?
@@ -17,11 +17,11 @@
       _ phase: EncryptionAccessState.Phase,
       comparison: EncryptionAccessState.CheckedPair? = Self.pair,
       change: EncryptionAccessState.Change? = nil, requests: [RecoveryScope] = [], offline: Bool = false,
-      missingHistory: Bool = false, failNextSave: Bool = false
+      missingHistory: Bool = false, saveFailure: EncryptionAccessIssue? = nil
     ) {
       self.comparison = comparison
       self.offline = offline
-      self.failNextSave = failNextSave
+      self.saveFailure = saveFailure
       let now = DeveloperScenarioFixture.now
       state = EncryptionAccessState(
         phase: phase,
@@ -115,9 +115,9 @@
 
     private mutating func saveKey(on device: UUID) -> EncryptionAccessIssue? {
       guard state.devices.contains(where: { $0.current && $0.id == device }) else { return .unavailable }
-      if failNextSave {
-        failNextSave = false
-        return .cloudUnavailable
+      if let saveFailure {
+        self.saveFailure = nil
+        return saveFailure
       }
       state.cloudRecoveryEnabled = true
       state.rotationRecovery = nil

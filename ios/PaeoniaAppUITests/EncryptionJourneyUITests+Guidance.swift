@@ -46,6 +46,33 @@ extension EncryptionJourneyUITests {
         XCTAssertFalse(item("verify.next", in: app).exists)
     }
 
+    func testAnInterruptedSaveExplainsTheConnectionAndRequiresFreshConsent() {
+        for norwegian in [false, true] {
+            let app = launch("renew-offline", norwegian: norwegian, compact: true)
+            tap("renew.remove", in: app)
+            tap("remove.confirm", in: app)
+            tap("rotation.save", in: app)
+            tap("cloud.confirm", in: app)
+            checkSaveContext(in: app, norwegian: norwegian, retry: true)
+            let problem = item("rotation.retry", in: app).label
+            XCTAssertTrue(problem.contains(norwegian ? "nettet" : "connection"))
+            XCTAssertFalse(problem.contains("iCloud"))
+            visible("rotation.later", in: app)
+            capture(app, norwegian ? "save-offline-nb" : "save-offline-en")
+            tap("rotation.save", in: app)
+            tap("cloud.cancel", in: app)
+            checkStep(2, in: app, norwegian: norwegian)
+            tap("rotation.later", in: app)
+            checkIntroduction(
+                in: app, reason: "signedOut",
+                words: norwegian ? ["logget ut", "ny kode"] : ["signed out", "new code"]
+            )
+            chooseHowToCheck(in: app, norwegian: norwegian)
+            tap("verify.later", in: app)
+            visible("rotation.review", in: app)
+        }
+    }
+
     func testSaveFailureKeepsLaterAndNeedsNewConsentOnRetry() {
         let app = launch("renew-retry")
         tap("renew.remove", in: app)

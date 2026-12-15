@@ -1,6 +1,14 @@
 import SwiftUI
 
 extension EncryptionAccessIssue {
+    var cloudSaveMessage: LocalizedStringResource {
+        switch self {
+        case .offline: .commonOfflineMessage
+        case .cloudUnavailable: .encryptionRotationRetry
+        default: .commonActionFailedMessage
+        }
+    }
+
     var banner: PaeoniaBannerContent {
         switch self {
         case .signOutIncomplete:

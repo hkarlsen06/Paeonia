@@ -50,6 +50,23 @@ extension EncryptionAccess {
 }
 
 extension EncryptionAction {
+    /// These failures leave the current approval intact. A Keychain error
+    /// must come from saving the key, never from either directory fetch.
+    func recoverableIssue(_ error: any Error, in phase: EncryptionAccessState.Phase) -> EncryptionAccessIssue? {
+        if case .enableCloudRecovery = self { return EncryptionCloudSave.failure(error) }
+        if error is OtherDeviceSignIns.Incomplete { return .signOutIncomplete }
+        if case ContentProtectionError.unverified = error {
+            switch self {
+            case .approve, .verify: return .wrongCode
+            default: break
+            }
+        }
+        if case ContentProtectionError.expired = error { return .expired }
+        if PaeoniaFailure(error) == .offline { return .offline }
+        if case .request = phase { return .unavailable }
+        return error is URLError ? .unavailable : nil
+    }
+
     /// The rotation screen already presents the error beside Retry. A second
     /// message can cover the way back to recovery on the following screen.
     nonisolated func reportsFailureInline(in state: EncryptionAccessState) -> Bool {

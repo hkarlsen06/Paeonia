@@ -49,7 +49,10 @@ nonisolated struct EncryptionRotationOfferTests {
             vault: EncryptionVault(user: pair.alice.user, storage: storage), remote: pair.alice
         )
         let save = EncryptionAction.enableCloudRecovery(device: device)
-        await #expect(throws: ContentProtectionError.locked) { try await interrupted.resolve(save) }
+        let failure = await #expect(throws: EncryptionCoordinator.CloudWriteFailure.self) {
+            try await interrupted.resolve(save)
+        }
+        #expect(failure?.cause as? ContentProtectionError == .locked)
 
         let vault = EncryptionVault(user: pair.alice.user, storage: pair.alice.storage)
         let secret = try #require(try vault.secret(for: current.archiveID, synchronized: false))

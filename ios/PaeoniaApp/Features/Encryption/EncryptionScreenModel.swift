@@ -9,7 +9,7 @@ struct EncryptionScreenModel {
     var deviceChange: EncryptionDeviceChange?
     var lastChecked: Date?
     var needsConnection = false
-    var perform: @MainActor (EncryptionAction) async -> Void = { _ in }
+    private let execute: @MainActor (EncryptionAction) async -> EncryptionAccessIssue?
     var showImport: @MainActor () -> Void = {}
     var deferCloudRecovery: @MainActor (UUID) -> Void = { _ in }
     var keySavedHere: @MainActor (UUID) -> Bool? = { _ in nil }
@@ -28,11 +28,15 @@ struct EncryptionScreenModel {
         needsConnection = access.needsConnection
         activity = access.activity
         deviceChange = access.deviceChange
-        perform = { await access.perform($0, userInitiated: true) }
+        let session = access.generation
+        execute = { action in
+            guard session == access.generation else { return .unavailable }
+            return await access.perform(action, userInitiated: true)
+        }
         showImport = { access.showImport() }
         deferCloudRecovery = { access.deferCloudRecovery(for: $0) }
         keySavedHere = { device in
-            guard access.activeIdentity?.deviceID == device else { return nil }
+            guard session == access.generation, access.activeIdentity?.deviceID == device else { return nil }
             return access.state.cloudRecoveryEnabled
         }
     }
@@ -40,11 +44,16 @@ struct EncryptionScreenModel {
     init(
         state: EncryptionAccessState,
         activity: EncryptionActivity? = nil,
-        perform: @escaping @MainActor (EncryptionAction) async -> Void = { _ in }
+        perform: @escaping @MainActor (EncryptionAction) async -> EncryptionAccessIssue? = { _ in nil }
     ) {
         self.state = state
         self.activity = activity
-        self.perform = perform
+        execute = perform
+    }
+
+    @MainActor @discardableResult
+    func perform(_ action: EncryptionAction) async -> EncryptionAccessIssue? {
+        await execute(action)
     }
 
     @MainActor

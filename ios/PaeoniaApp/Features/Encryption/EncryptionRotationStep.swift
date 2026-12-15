@@ -13,6 +13,7 @@ struct EncryptionRotationStep: View {
     @State private var confirming = false
     @State private var help: Help?
     @State private var retryAnchor: RetryAnchor?
+    @State private var retryMessage: LocalizedStringResource?
     @AccessibilityFocusState(for: .voiceOver) private var readsFailure: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -28,7 +29,7 @@ struct EncryptionRotationStep: View {
                 isLoading: model.activity == .savingKey, isEnabled: !model.isWorking,
                 identifier: "encryption.rotation.save"
             ) { confirming = true },
-            primaryContext: retryAnchor == nil ? .encryptionRotationIfLostHere : .encryptionRotationRetry,
+            primaryContext: retryMessage ?? .encryptionRotationIfLostHere,
             secondary: OnboardingStepAction(
                 title: .encryptionRotationLater, isEnabled: !model.isWorking,
                 identifier: "encryption.rotation.later"
@@ -44,8 +45,8 @@ struct EncryptionRotationStep: View {
                 .accessibilityIdentifier("encryption.rotation.consequences")
 
             recoveryHelp
-            if let retryAnchor {
-                Text(.encryptionRotationRetry)
+            if let retryAnchor, let retryMessage {
+                Text(retryMessage)
                     .font(PaeoniaTypography.bodyEmphasis)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -59,10 +60,12 @@ struct EncryptionRotationStep: View {
                     .id(retryAnchor)
             }
         }
-        .confirmCloudSave(isPresented: $confirming, model: model, device: device) {
+        .confirmCloudSave(isPresented: $confirming, model: model, device: device) { issue in
+            let message = issue.cloudSaveMessage
+            retryMessage = message
             retryAnchor = .failure(UUID())
             if !UIAccessibility.isVoiceOverRunning {
-                AccessibilityNotification.Announcement(String(localized: .encryptionRotationRetry)).post()
+                AccessibilityNotification.Announcement(String(localized: message)).post()
             }
         }
     }

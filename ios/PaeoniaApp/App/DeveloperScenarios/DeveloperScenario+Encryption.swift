@@ -16,7 +16,10 @@
         DeveloperEncryptionScreen(fixture: .init(.renewDevices(archive: UUID())))
       },
       encryptionScene("encryption-renew-retry", "Try saving again", "The first Keychain save cannot be confirmed") {
-        DeveloperEncryptionScreen(fixture: .init(.renewDevices(archive: UUID()), failNextSave: true))
+        DeveloperEncryptionScreen(fixture: .init(.renewDevices(archive: UUID()), saveFailure: .cloudUnavailable))
+      },
+      encryptionScene("encryption-renew-offline", "Connection lost", "The connection drops before saving the new key") {
+        DeveloperEncryptionScreen(fixture: .init(.renewDevices(archive: UUID()), saveFailure: .offline))
       },
       encryptionScene("encryption-repair-missing", "Missing key", "An older backup and a lost device") {
         DeveloperEncryptionScreen(fixture: .init(.missingRepairKey(.init(previous: "old", latest: "last"))))
@@ -65,7 +68,7 @@
         DeveloperEncryptionScreen(fixture: .init(.ready))
       },
       encryptionScene("encryption-lost-retry", "Lost device", "A save needs another attempt after removal") {
-        DeveloperEncryptionScreen(fixture: .init(.ready, failNextSave: true))
+        DeveloperEncryptionScreen(fixture: .init(.ready, saveFailure: .cloudUnavailable))
       },
       encryptionScene("encryption-unconfirmed", "Unconfirmed changes", "Review two saved copies while offline") {
         DeveloperEncryptionScreen(
@@ -172,11 +175,13 @@
 
     private var model: EncryptionScreenModel {
       var model = EncryptionScreenModel(state: fixture.state) { action in
-        if let issue = fixture.perform(action), !action.reportsFailureInline(in: fixture.state) {
+        let issue = fixture.perform(action)
+        if let issue, !action.reportsFailureInline(in: fixture.state) {
           banners.show(issue.banner)
         } else {
           banners.dismiss()
         }
+        return issue
       }
       model.lastChecked = fixture.offline ? nil : DeveloperScenarioFixture.now
       model.needsConnection = fixture.offline

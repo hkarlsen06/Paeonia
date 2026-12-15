@@ -201,6 +201,11 @@ actor EncryptionCoordinator {
         }
     }
 
+    /// Distinguish an interrupted Keychain write or readback from an unavailable directory.
+    struct CloudWriteFailure: Error {
+        let cause: any Error
+    }
+
     private func enableCloudRecovery(in directory: EncryptionDirectory, endpoint: Endpoint) throws {
         let pins = try vault.pins()
         if !directory.epochs.isEmpty, try directory.partner?.current() != nil {
@@ -211,7 +216,12 @@ actor EncryptionCoordinator {
         for pin in pins {
             try vault.record(pin, synchronize: true)
         }
-        try vault.save(endpoint.secret, for: endpoint.archive.account.archiveID, synchronized: true)
+        try Task.checkCancellation()
+        do {
+            try vault.save(endpoint.secret, for: endpoint.archive.account.archiveID, synchronized: true)
+        } catch {
+            throw CloudWriteFailure(cause: error)
+        }
     }
 
     private func approve(

@@ -23,7 +23,8 @@ final class EncryptionAccess {
     private var deferredRecoveryDevice: UUID?
     @ObservationIgnored private var importing: Task<Void, Never>?
     @ObservationIgnored private var coordinator: EncryptionCoordinator?
-    @ObservationIgnored private var generation = UUID()
+    @ObservationIgnored private(set) var generation = UUID()
+    @ObservationIgnored private var cloudSave = EncryptionCloudSave()
     @ObservationIgnored private var needsRefresh = false
     @ObservationIgnored private var eligibility: (@MainActor () async -> OfflineMembership?)?
     typealias PrepareHistory = @MainActor (EncryptionIdentity, EncryptionAccessState) async throws -> Void
@@ -69,6 +70,7 @@ final class EncryptionAccess {
         activity = nil
         needsRefresh = false
         lock()
+        cloudSave = EncryptionCloudSave()
     }
 
     func canOpen(user: UUID, couple: UUID?) -> Bool {
@@ -198,47 +200,63 @@ final class EncryptionAccess {
         }
     }
 
-    func perform(_ action: EncryptionAction, userInitiated: Bool = false) async {
-        guard let userID else { return }
-        // Earlier recovery choices and approvals can refer to an installation
-        // which was removed while this copy of the app was disconnected.
+    @discardableResult
+    func perform(_ action: EncryptionAction, userInitiated: Bool = false) async -> EncryptionAccessIssue? {
+        guard let userID else { return .unavailable }
+        // An offline approval may describe a device that has since been removed.
         guard offlineMembership == nil || action.isRefresh else {
             issue = .offline
-            return
+            return .offline
         }
+        let token = generation
         if isWorking {
-            if action.isRefresh { needsRefresh = true }
-            return
+            if action.isRefresh {
+                needsRefresh = true
+                return nil
+            }
+            guard case .enableCloudRecovery(let device) = action, activeIdentity?.deviceID == device,
+                  await cloudSave.wait(behind: activity), generation == token else { return .unavailable }
         }
         activity = EncryptionActivity(action, userInitiated: userInitiated)
-        let token = generation
-        await resolve(action, user: userID, token: token)
-        guard generation == token else { return }
-        activity = nil
-        if needsRefresh {
+        let result = await resolve(action, user: userID, token: token)
+        guard generation == token else { return .unavailable }
+        // Reserve the turn before another directory event can win it.
+        activity = cloudSave.resume() ? .savingKey : nil
+        if needsRefresh, activity == nil {
             needsRefresh = false
             await perform(.refresh)
         }
+        return result
     }
 
-    private func resolve(_ action: EncryptionAction, user: UUID, token: UUID) async {
+    private func submit(_ action: EncryptionAction, user: UUID) async throws -> EncryptionResolution {
+        let control = try controller(user: user)
+        guard case .enableCloudRecovery(let device) = action else { return try await control.resolve(action) }
+        guard activeIdentity?.deviceID == device, offlineMembership == nil else {
+            throw ContentProtectionError.staleRevision
+        }
+        return try await cloudSave.save(on: device, using: control)
+    }
+
+    private func resolve(_ action: EncryptionAction, user: UUID, token: UUID) async -> EncryptionAccessIssue? {
         let ticket = approvals.generation
         do {
-            let control = try controller(user: user)
-            let result = try await control.resolve(action)
-            guard generation == token else { return }
+            let result = try await submit(action, user: user)
+            guard generation == token else { return .unavailable }
             try await prepareIfChanged(result, user: user, token: token)
-            guard generation == token, approvals.generation == ticket else { return }
+            guard generation == token, approvals.generation == ticket else { return .unavailable }
             try await accept(result, user: user, ticket: ticket)
-            guard generation == token else { return }
+            guard generation == token else { return .unavailable }
             // An unrelated subscription event should not dismiss a typing error.
             if !action.isRefresh || issue != .wrongCode { issue = nil }
+            return nil
         } catch {
-            guard generation == token else { return }
-            handle(error, action: action)
+            guard generation == token else { return .unavailable }
+            let failure = handle(error, action: action)
             if action.isRefresh, PaeoniaFailure(error) == .offline {
                 await readOfflineIfEligible(ticket: ticket)
             }
+            return failure
         }
     }
 }
@@ -377,6 +395,7 @@ extension EncryptionAccess {
     }
 
     private func lock() {
+        cloudSave.cancel()
         importing?.cancel()
         state.rotationRecovery = nil
         deviceChange = nil
@@ -387,42 +406,15 @@ extension EncryptionAccess {
         try? approvals.invalidate()
     }
 
-    private func handle(_ error: any Error, action: EncryptionAction) {
-        if error is CancellationError || action.reportsFailureInline(in: state) { return }
-        if error is OtherDeviceSignIns.Incomplete {
-            issue = .signOutIncomplete
-            return
-        }
-        if case ContentProtectionError.unverified = error {
-            switch action {
-            case .approve, .verify:
-                issue = .wrongCode
-                return
-            default:
-                break
+    private func handle(_ error: any Error, action: EncryptionAction) -> EncryptionAccessIssue? {
+        if error is CancellationError { return nil }
+        if let result = action.recoverableIssue(error, in: state.phase) {
+            if result == .offline || error is URLError {
+                needsConnection = true
+                if state.phase == .checking { state.phase = .unavailable }
             }
-        }
-        if case ContentProtectionError.expired = error {
-            issue = .expired
-            return
-        }
-        if error is URLError || PaeoniaFailure(error) == .offline {
-            needsConnection = true
-            if state.phase == .checking { state.phase = .unavailable }
-            issue = PaeoniaFailure(error) == .offline ? .offline : .unavailable
-            return
-        }
-        handleRefusal(error, action: action)
-    }
-
-    private func handleRefusal(_ error: any Error, action: EncryptionAction) {
-        if case .enableCloudRecovery = action {
-            issue = .cloudUnavailable
-            return
-        }
-        if case .request = state.phase {
-            issue = .unavailable
-            return
+            if !action.reportsFailureInline(in: state) { issue = result }
+            return result
         }
         if action.isRefresh {
             lock()
@@ -434,5 +426,6 @@ extension EncryptionAccess {
             if state.phase == .checking { state.phase = .unavailable }
             issue = .unavailable
         }
+        return issue
     }
 }

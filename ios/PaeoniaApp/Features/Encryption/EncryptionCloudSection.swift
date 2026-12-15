@@ -57,7 +57,7 @@ private struct EncryptionSaveKeyButton: View {
 extension View {
     func confirmCloudSave(
         isPresented: Binding<Bool>, model: EncryptionScreenModel, device: UUID,
-        failed: @escaping @MainActor () -> Void = {}
+        failed: @escaping @MainActor (EncryptionAccessIssue) -> Void = { _ in }
     ) -> some View {
         modifier(CloudConfirmation(isPresented: isPresented, model: model, device: device, failed: failed))
     }
@@ -69,16 +69,15 @@ private struct CloudConfirmation: ViewModifier {
     @Binding var isPresented: Bool
     let model: EncryptionScreenModel
     let device: UUID
-    let failed: @MainActor () -> Void
+    let failed: @MainActor (EncryptionAccessIssue) -> Void
     @Environment(PaeoniaBannerCenter.self) private var banners: PaeoniaBannerCenter?
 
     func body(content: Content) -> some View {
         content.alert(Text(.encryptionCloudConfirmTitle), isPresented: $isPresented) {
             Button {
-                guard !model.isWorking else { return }
                 let center = banners
                 Task {
-                    await model.perform(.enableCloudRecovery(device: device))
+                    let issue = await model.perform(.enableCloudRecovery(device: device))
                     guard let saved = model.keySavedHere(device) else { return }
                     if saved {
                         center?.show(.info(
@@ -87,7 +86,7 @@ private struct CloudConfirmation: ViewModifier {
                             systemImage: "key.icloud"
                         ))
                     } else {
-                        failed()
+                        failed(issue ?? .unavailable)
                     }
                 }
             } label: {
