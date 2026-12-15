@@ -13,6 +13,7 @@ final class FirstStepsJourneyUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-paired"
         app.launchArguments += ["-paeonia-scenario-first-memory"]
+        leaveDraftInEarlierScenario(app)
         app.launch()
 
         // With five tabs the system tab bar drops the tabs' accessibility identifiers, so
@@ -29,9 +30,11 @@ final class FirstStepsJourneyUITests: XCTestCase {
         let cancelEditor = app.buttons["memories.editor.cancel"]
         XCTAssertTrue(cancelEditor.waitForExistence(timeout: 5))
         cancelEditor.tap()
+        XCTAssertTrue(cancelEditor.waitForNonExistence(timeout: 5))
         XCTAssertTrue(memoriesTab.waitForSelection(timeout: 5))
 
         usTab.tap()
+        XCTAssertTrue(usTab.waitForSelection(timeout: 5))
         XCTAssertTrue(memoryRow.waitForExistence(timeout: 5))
         scrollUntilHittable(memoryRow, in: app)
         // A short swipe only shows the card's button. A full swipe runs it. The drag
@@ -56,6 +59,26 @@ final class FirstStepsJourneyUITests: XCTestCase {
         scrollUntilHittable(row, in: app)
         row.tap()
         XCTAssertTrue(app.buttons["countdown.editor.cancel"].waitForExistence(timeout: 5))
+    }
+
+    /// A draft in one developer flow used to leak into the next. That made an empty
+    /// editor prompt to keep or delete the previous scenario’s work on Cancel.
+    @MainActor
+    private func leaveDraftInEarlierScenario(_ app: XCUIApplication) {
+        app.launch()
+        let row = app.buttons["home.firstSteps.memory"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        scrollUntilHittable(row, in: app)
+        row.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        app.typeText("A winter walk")
+        let cancel = app.buttons["memories.editor.cancel"]
+        cancel.tap()
+        let keep = app.alerts.buttons.matching(identifier: "memories.editor.draftCancel.keep").firstMatch
+        XCTAssertTrue(keep.waitForExistence(timeout: 5))
+        keep.tap()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 5))
+        app.terminate()
     }
 
     /// The card sits under today's question, which can push it below the fold.

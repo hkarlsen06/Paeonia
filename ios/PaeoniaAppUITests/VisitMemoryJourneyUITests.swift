@@ -28,7 +28,10 @@ final class VisitMemoryJourneyUITests: XCTestCase {
         let firstDay = Calendar.current.date(byAdding: .day, value: -5, to: Date()) ?? Date()
         let date = firstDay.formatted(.dateTime.month(.abbreviated).day().year().locale(Locale(identifier: "en_US")))
         XCTAssertTrue(element(labelled: date, in: app).waitForExistence(timeout: 5), date)
-        XCTAssertTrue(element(labelled: "Bryggen", in: app).exists)
+        // The card behind the sheet also names the place.
+        let editor = app.scrollViews.containing(.staticText, identifier: "memories.editor.requirement")
+        let place = editor.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Bryggen")).firstMatch
+        XCTAssertTrue(place.exists)
 
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         app.typeText("Rainy Bergen")

@@ -15,6 +15,44 @@ final class AccessibilityJourneyUITests: XCTestCase {
 
     @MainActor func testPrivacyAudit() throws { try audit("privacy-safety") }
 
+    @MainActor func testEncryptionSetupAudit() throws { try audit("encryption-setup") }
+
+    @MainActor func testEncryptionHistoryAudit() throws { try audit("encryption-history") }
+
+    @MainActor func testEncryptionCheckAudit() throws { try audit("encryption-changed-key") }
+
+    @MainActor func testEncryptionRecoveryAudit() throws { try audit("encryption-recovery") }
+
+    @MainActor func testEncryptionDeviceLimitAudit() throws {
+        try audit("encryption-renew", norwegian: true)
+    }
+
+    @MainActor func testEncryptionSettingsAudit() throws { try audit("encryption-settings") }
+
+    @MainActor func testEncryptionDeviceLimitAtAX5InNorwegian() throws {
+        try audit("encryption-renew", largestText: true, norwegian: true)
+    }
+
+    @MainActor func testEncryptionSettingsAtAX5InNorwegian() throws {
+        try audit("encryption-settings", largestText: true, norwegian: true)
+    }
+
+    @MainActor func testEncryptionSetupAtAX5InNorwegian() throws {
+        try audit("encryption-setup", largestText: true, norwegian: true)
+    }
+
+    @MainActor func testEncryptionHistoryAtAX5InNorwegian() throws {
+        try audit("encryption-history", largestText: true, norwegian: true)
+    }
+
+    @MainActor func testEncryptionCheckAtAX5InNorwegian() throws {
+        try audit("encryption-verify", largestText: true, norwegian: true)
+    }
+
+    @MainActor func testEncryptionGuideAtAX5InNorwegian() throws {
+        try audit("encryption-guide", largestText: true, norwegian: true)
+    }
+
     @MainActor func testHomeAtAX5InNorwegian() throws {
         try audit("paired-home", largestText: true, norwegian: true)
     }

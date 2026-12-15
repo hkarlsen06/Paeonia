@@ -74,6 +74,34 @@ final class PaeoniaAppUITests: XCTestCase {
         XCTAssertTrue(questionRow.label.contains("Answered"), questionRow.label)
     }
 
+    @MainActor
+    func testPastedPrivateInvitationWaitsForApprovalAfterSignIn() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-fresh"
+        app.launchArguments = ["-paeonia-scenario-hide-controls", "YES"]
+        // A synthetic invitation for the local flow. The app handles the paste
+        // and keeps the reference while the person signs in.
+        let url = try PairingInviteRecoveryUITests.syntheticURL()
+        UIPasteboard.general.string = "Paeonia\n\(url.absoluteString)\nhttps://apps.apple.com/app/id6779833892"
+        defer { UIPasteboard.general.items = [] }
+        app.launchWithExtraAccessibilityTools()
+        let invited = app.buttons["welcome.invited"]
+        XCTAssertTrue(invited.waitForExistence(timeout: 10))
+        invited.tap()
+        let paste = app.buttons["pairing.codeEntry.paste"]
+        XCTAssertTrue(paste.waitForExistence(timeout: 5))
+        paste.tap()
+        XCTAssertTrue(app.buttons["welcome.signIn.changeCode"].waitForExistence(timeout: 5))
+        app.buttons["auth.signIn.apple"].tap()
+        setUpTheProfileWithAPhoto(app)
+        let accept = app.buttons["pairing.join.accept"]
+        XCTAssertTrue(accept.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["paywall.primaryAction"].exists)
+        XCTAssertFalse(app.buttons["pairingCelebration.continue"].exists)
+        accept.tap()
+        XCTAssertTrue(app.buttons["pairingCelebration.continue"].waitForExistence(timeout: 12))
+    }
+
     /// Email sign-in: the address, then the 6-digit code, then profile setup.
     @MainActor
     func testEmailCodeSignInReachesProfileSetup() throws {

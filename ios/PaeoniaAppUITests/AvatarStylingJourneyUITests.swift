@@ -41,6 +41,10 @@ final class AvatarStylingJourneyUITests: XCTestCase {
         XCTAssertEqual(partner.value as? String, "New")
         partner.tap()
         XCTAssertTrue(closeViewer.waitForExistence(timeout: 5))
+        let photo = XCTAttachment(screenshot: app.screenshot())
+        photo.name = "partner-story"
+        photo.lifetime = .keepAlways
+        add(photo)
         closeViewer.tap()
         XCTAssertEqual(partner.value as? String, "Seen")
     }
