@@ -91,7 +91,9 @@ nonisolated struct PendingSyncAccess: Sendable {
     }
 
     static func waitsForAccess(_ error: any Error) -> Bool {
-        if error is RotationRequired { return true }
+        // A missing token for an active Clerk session must preserve the queued
+        // operation just as a lost sign-in does.
+        if error is RotationRequired || (error as? URLError)?.code == .cannotLoadFromNetwork { return true }
         if let protection = error as? ContentProtectionError {
             switch protection {
             case .locked, .missingKey, .unverified, .revoked, .staleRevision:

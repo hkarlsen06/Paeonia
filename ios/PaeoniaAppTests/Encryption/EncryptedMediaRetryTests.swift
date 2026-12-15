@@ -32,6 +32,43 @@ struct EncryptedMediaRetryTests {
         try stub.verifyUpload(original: photo)
     }
 
+    @Test func droppedFinalReplyOnlyRetriesTheExactFinalization() async throws {
+        let stub = try MediaUploadStub()
+        let uploader = MediaUploader(client: try stub.makeClient())
+        let photo = try EncryptedMediaTests.photo()
+        let upload = MediaUpload.widgetPhoto(parentID: UUID(), coupleID: stub.coupleID, width: 20, height: 10)
+        let reserve = SyncClientOperation(clientID: UUID(), clientSequence: 1)
+        let finalize = SyncClientOperation(clientID: reserve.clientID, clientSequence: 2)
+        stub.loseNextFinalReply()
+        let id = try await uploader.upload(photo, as: upload, reserveOperation: reserve, finalizeOperation: finalize)
+        #expect(id == stub.mediaAssetID)
+        #expect(stub.finalizations.count == 2)
+        #expect(stub.finalizations.first == stub.finalizations.last)
+        #expect(stub.requestLabels.filter { $0 == "upload" }.count == 1)
+        try stub.verifyUpload(original: photo)
+    }
+
+    @Test func finalizationAfterLockCannotRetryEvenWithTheSameKeys() async throws {
+        let pair = EncryptionFixture.Pair()
+        let phone = PaeoniaEncryption.inMemory()
+        let keys = pair.session(for: pair.alice)
+        phone.install(keys)
+        let stub = try MediaUploadStub(alice: phone, bob: .inMemory())
+        let uploader = MediaUploader(client: try stub.makeClient())
+        let photo = try EncryptedMediaTests.photo()
+        let upload = MediaUpload.widgetPhoto(parentID: UUID(), coupleID: stub.coupleID, width: 20, height: 10)
+        let reserve = SyncClientOperation(clientID: UUID(), clientSequence: 1)
+        let finalize = SyncClientOperation(clientID: reserve.clientID, clientSequence: 2)
+        stub.loseNextFinalReply {
+            phone.lock()
+            phone.install(keys)
+        }
+        await #expect(throws: ContentProtectionError.revoked) {
+            try await uploader.upload(photo, as: upload, reserveOperation: reserve, finalizeOperation: finalize)
+        }
+        #expect(stub.finalizations.count == 1)
+    }
+
     @Test func aRestartAuthenticatesEverySegmentOfTheStagedFileWithoutAPlaintextChecksum() async throws {
         let (alice, bob) = try EncryptionFixture.makePair()
         let temporary = URL.temporaryDirectory.appending(path: UUID().uuidString)
@@ -153,9 +190,13 @@ struct EncryptedMediaRetryTests {
             )
         }
         #expect(stub.requestLabels.isEmpty)
+        stub.loseNextFinalReply()
         _ = try await uploader.uploadDisclosedScreenshot(
             original, as: screenshot, reserveOperation: reserve, finalizeOperation: finalize
         )
+        #expect(stub.finalizations.count == 2)
+        #expect(stub.finalizations.first == stub.finalizations.last)
+        #expect(stub.requestLabels.filter { $0 == "upload" }.count == 1)
         #expect(stub.uploadedBody == original)
         #expect(stub.reserveArgs["p_support_disclosure"] as? Bool == true)
         #expect(stub.finalizeArgs["p_support_disclosure"] as? Bool == true)

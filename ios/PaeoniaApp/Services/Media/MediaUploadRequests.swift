@@ -81,6 +81,18 @@ nonisolated struct MediaFinalizeRequest: Encodable {
     let encryptedDescriptor: String?
     let sharedDescriptor: String?
 
+    func validateAccess(using encryption: PaeoniaEncryption) throws {
+        if let context = reservation.context, encryptedDescriptor != nil {
+            try context.validate(using: encryption)
+            return
+        }
+        // Only the explicitly selected report image has no encrypted reservation.
+        guard reservation.context == nil, encryptedDescriptor == nil, sharedDescriptor == nil,
+              upload.parentKind == "problem_report", upload.purpose == "problem_report_screenshot" else {
+            throw ContentProtectionError.wrongContext
+        }
+    }
+
     enum CodingKeys: String, CodingKey {
         case encryptedDescriptor = "p_encrypted_descriptor"
         case sharedDescriptor = "p_shared_encrypted_descriptor"

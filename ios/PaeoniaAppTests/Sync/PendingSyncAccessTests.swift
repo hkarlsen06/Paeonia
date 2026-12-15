@@ -44,6 +44,7 @@ struct PendingSyncAccessTests {
             ContentProtectionError.locked, ContentProtectionError.missingKey, ContentProtectionError.revoked,
             ContentProtectionError.unverified, ContentProtectionError.staleRevision,
             PaeoniaConvexError.notAuthenticated,
+            URLError(.cannotLoadFromNetwork),
             PaeoniaConvexError.http(status: 401, body: ""),
             PaeoniaConvexError.server(code: "42501", message: "authenticated user required"),
             PaeoniaConvexError.server(code: "42501", message: "verified encryption required")

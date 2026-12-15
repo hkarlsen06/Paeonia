@@ -30,9 +30,11 @@ nonisolated struct LiveProblemReportGateway: ProblemReportGatewaying {
         diagnostics: ProblemReportDiagnostics,
         operation: SyncClientOperation
     ) async throws {
+        let generation = client.encryption.accessGeneration
         let uploader = MediaUploader(client: client)
         var assetIDs: [UUID] = []
         for screenshot in screenshots {
+            guard generation == client.encryption.accessGeneration else { throw ContentProtectionError.revoked }
             let upload = MediaUpload.problemReportScreenshot(
                 reportID: reportID,
                 width: screenshot.photo.width,
@@ -45,6 +47,7 @@ nonisolated struct LiveProblemReportGateway: ProblemReportGatewaying {
                 finalizeOperation: screenshot.finalize
             ))
         }
+        guard generation == client.encryption.accessGeneration else { throw ContentProtectionError.revoked }
         let _: SendResponse = try await client.mutation(
             "problemReports:send_problem_report",
             args: SendRequest(

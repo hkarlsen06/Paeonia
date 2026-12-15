@@ -21,6 +21,8 @@ final class MediaUploadStub: @unchecked Sendable {
     private var reserve: [String: Any] = [:]
     private var finalize: [String: Any] = [:]
     private var uploadsFail = false
+    private var finalizationAttempts: [Data] = []
+    private var lostFinalReply: (@Sendable () -> Void)?
     private var finalizedReservation = false
     private var transferPage = #"{"items":[],"cursor":null}"#
     private var grant: [String: Any] = [:]
@@ -32,6 +34,12 @@ final class MediaUploadStub: @unchecked Sendable {
         get { lock.withLock { uploadGate } }
         set { lock.withLock { uploadGate = newValue } }
     }
+
+    func loseNextFinalReply(_ atDisconnect: @escaping @Sendable () -> Void = {}) {
+        lock.withLock { lostFinalReply = atDisconnect }
+    }
+
+    var finalizations: [Data] { lock.withLock { finalizationAttempts } }
 
     var grantArgs: [String: Any] { lock.withLock { grant } }
 
@@ -127,6 +135,19 @@ final class MediaUploadStub: @unchecked Sendable {
         return fails ? nil : Data(#"{"storageId":"kg2storage-id"}"#.utf8)
     }
 
+    private func confirmFinalization(_ args: [String: Any]) -> Bool {
+        let drop = lock.withLock {
+            finalize = args
+            if let data = try? JSONSerialization.data(withJSONObject: args, options: .sortedKeys) {
+                finalizationAttempts.append(data)
+            }
+            defer { lostFinalReply = nil }
+            return lostFinalReply
+        }
+        drop?()
+        return drop == nil
+    }
+
     private func respond(to request: MediaStubRequest) -> Data? {
         if request.path.hasPrefix("/upload") { return answerUpload(request) }
         let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:]
@@ -138,6 +159,10 @@ final class MediaUploadStub: @unchecked Sendable {
             return widgetResponse(path, args)
         }
 
+        return reply(for: path, args: args)
+    }
+
+    private func reply(for path: String, args: [String: Any]) -> Data? {
         let value: String
         switch path {
         case "media:create_pending_media_upload":
@@ -151,7 +176,7 @@ final class MediaUploadStub: @unchecked Sendable {
             "upload_status":"\(status)"}]
             """
         case "media:finalize_media_upload":
-            lock.withLock { finalize = args }
+            guard confirmFinalization(args) else { return nil }
             value = #"[{"media_asset_id":"\#(mediaAssetID.uuidString)","upload_status":"finalized"}]"#
         case "media:list_pre_pair_media":
             value = lock.withLock { transferPage }

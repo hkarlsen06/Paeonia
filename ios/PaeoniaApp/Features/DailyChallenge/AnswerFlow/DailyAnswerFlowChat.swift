@@ -84,9 +84,9 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
             let photos = revealedPhotos
             await withTaskGroup(of: Void.self) { group in
                 for photo in photos {
-                    group.addTask {
+                    group.addTask { [id = photo.id, context = photo.context] in
                         guard !Task.isCancelled else { return }
-                        await DailyAnswerImageView.preload(photo.id, context: photo.context)
+                        await DailyAnswerImageView.preload(id, context: context)
                     }
                 }
             }

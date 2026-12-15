@@ -108,16 +108,18 @@ nonisolated struct MediaUploader: Sendable {
               upload.accessibilityText == nil, upload.coupleID == nil else {
             throw ContentProtectionError.wrongContext
         }
+        let generation = client.encryption.accessGeneration
         let reservation = try await reserve(MediaReserveRequest(
             upload: upload, operation: reserveOperation, signedIntent: nil
         ))
+        guard generation == client.encryption.accessGeneration else { throw ContentProtectionError.revoked }
         if reservation.isFinalized { return reservation.mediaAssetID }
         let storageID = try await client.upload(data, contentType: upload.mimeType, to: reservation.requireUploadURL())
         return try await finalize(MediaFinalizeRequest(
             upload: upload, reservation: reservation, storageID: storageID, content: MediaUploadContent(data),
             reserveOperationID: reserveOperation.id, operation: finalizeOperation,
             encryptedDescriptor: nil, sharedDescriptor: nil
-        ))
+        ), generation: generation)
     }
 
     private func prepare(
@@ -149,6 +151,7 @@ nonisolated struct MediaUploader: Sendable {
         guard let context = reservation.context, reference.item == context.item,
               reservation.mediaAssetID == reference.item.id else { throw ContentProtectionError.wrongContext }
         let encryption = client.encryption
+        let generation = encryption.accessGeneration
         try context.validate(using: encryption)
         let sharedDescriptor: String?
         if upload.purpose == "profile_photo", try encryption.requireIdentity().epochID != nil {
@@ -161,7 +164,7 @@ nonisolated struct MediaUploader: Sendable {
             content: MediaUploadContent(byteSize: Int64(reference.byteSize), sha256Hex: reference.sha256),
             reserveOperationID: context.item.reserveOperationID, operation: operation,
             encryptedDescriptor: reference.encryptedDescriptor, sharedDescriptor: sharedDescriptor
-        ))
+        ), generation: generation)
         try context.validate(using: encryption)
         await store.finalized(context.item)
         return id
@@ -176,15 +179,13 @@ nonisolated struct MediaUploader: Sendable {
     }
 
     // A dropped final response retries only the same signed request, never the file upload.
-    private func finalize(_ request: MediaFinalizeRequest) async throws -> UUID {
-        guard let context = request.reservation.context else { throw ContentProtectionError.wrongContext }
+    private func finalize(_ request: MediaFinalizeRequest, generation: UInt64) async throws -> UUID {
         let encryption = client.encryption
-        let generation = encryption.accessGeneration
         var pauses = [Duration.milliseconds(500), .milliseconds(1_500)].makeIterator()
         while true {
             try Task.checkCancellation()
             guard generation == encryption.accessGeneration else { throw ContentProtectionError.revoked }
-            try context.validate(using: encryption)
+            try request.validateAccess(using: encryption)
             do {
                 return try await submitFinalization(request)
             } catch {
