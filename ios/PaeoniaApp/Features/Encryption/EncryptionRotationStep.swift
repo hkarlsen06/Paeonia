@@ -4,6 +4,7 @@ import SwiftUI
 /// This decision belongs to the new installation, before any of those routes.
 struct EncryptionRotationStep: View {
     private enum Help { case later, lostDevice }
+    private enum RetryAnchor: Hashable { case failure(UUID), help(UUID) }
 
     let model: EncryptionScreenModel
     let device: UUID
@@ -11,7 +12,8 @@ struct EncryptionRotationStep: View {
 
     @State private var confirming = false
     @State private var help: Help?
-    @State private var retryAnchor: UUID?
+    @State private var retryAnchor: RetryAnchor?
+    @AccessibilityFocusState(for: .voiceOver) private var readsFailure: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -48,12 +50,20 @@ struct EncryptionRotationStep: View {
                     .foregroundStyle(.paeoniaTextPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("encryption.rotation.retry")
+                    .accessibilityFocused($readsFailure)
+                    .task {
+                        guard case .failure = retryAnchor,
+                              await EncryptionConfirmationFocus.isReady() else { return }
+                        readsFailure = true
+                    }
                     .id(retryAnchor)
             }
         }
         .confirmCloudSave(isPresented: $confirming, model: model, device: device) {
-            retryAnchor = UUID()
-            AccessibilityNotification.Announcement(String(localized: .encryptionRotationRetry)).post()
+            retryAnchor = .failure(UUID())
+            if !UIAccessibility.isVoiceOverRunning {
+                AccessibilityNotification.Announcement(String(localized: .encryptionRotationRetry)).post()
+            }
         }
     }
 
@@ -102,7 +112,7 @@ struct EncryptionRotationStep: View {
             // Opening help pushes an existing warning down. Reveal it
             // again above Retry without skipping the first lines at large text sizes.
             if showing, retryAnchor != nil, !typeSize.isAccessibilitySize {
-                retryAnchor = UUID()
+                retryAnchor = .help(UUID())
             }
         })
     }

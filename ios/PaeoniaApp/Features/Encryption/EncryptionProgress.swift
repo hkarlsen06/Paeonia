@@ -53,6 +53,23 @@ struct EncryptionProgress: View {
         .accessibilityIdentifier("encryption.progress")
         .accessibilityFocused($announcesStep)
         .accessibilityDefaultFocus($announcesStep, true)
-        .task(id: step) { announcesStep = true }
+        .task(id: step) {
+            if task == .devices, step == .last {
+                guard await EncryptionConfirmationFocus.isReady() else { return }
+            }
+            announcesStep = true
+        }
+    }
+}
+
+/// Dismissing the system alert can move VoiceOver to a help button at the old
+/// alert's position. Let the alert and the new screen settle before moving
+/// focus once. Leaving the screen cancels the request, never the user's action.
+@MainActor
+enum EncryptionConfirmationFocus {
+    static func isReady() async -> Bool {
+        guard UIAccessibility.isVoiceOverRunning else { return false }
+        try? await Task.sleep(for: .seconds(PaeoniaMotion.motionSlow + PaeoniaMotion.motionFast))
+        return !Task.isCancelled && UIAccessibility.isVoiceOverRunning
     }
 }
