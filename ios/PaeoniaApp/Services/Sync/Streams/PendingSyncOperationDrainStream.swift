@@ -291,7 +291,7 @@ extension PendingSyncOperationDrainStream {
             // as not sent.
             mayGiveUp: timedOut
                 ? timedOutInFront && retryPolicy.hasTimedOutTooOften(operation.timedOutAttempts + 1)
-                : !Self.isNetworkDown(error) && !Self.isWeakConnection(error),
+                : failure.kind != .offline && !Self.isNetworkDown(error) && !Self.isWeakConnection(error),
             ignoresAge: timedOut,
             handler: handler,
             context: context
@@ -438,7 +438,8 @@ extension PendingSyncOperationDrainStream {
             failure: failure,
             nextRetryAt: nextRetryAt ?? retryPolicy.nextRetryDate(
                 attemptNumber: attemptNumber,
-                now: now
+                now: now,
+                failure: failure.kind
             ),
             at: now
         )

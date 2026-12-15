@@ -223,7 +223,8 @@ struct GamesStuckMoveTests {
         ))
         #expect(soon.timeIntervalSince(firstTry) <= 5)
 
-        environment.gateway.fail("guess")
+        let accepted = try #require(await environment.queued(.submitGameGuess).first)
+        environment.gateway.fail("guess", with: URLError(.notConnectedToInternet))
         let offlineTry = Date()
         try await runDrain()
         let later = try #require(try await environment.pending.nextPendingOperationDate(
@@ -231,6 +232,10 @@ struct GamesStuckMoveTests {
             now: offlineTry
         ))
         #expect(later.timeIntervalSince(offlineTry) >= 30)
+        let retry = try #require(await environment.queued(.submitGameGuess).first)
+        #expect(retry.lastFailureKind == .offline)
+        #expect(retry.operation == accepted.operation)
+        #expect(retry.requestData == accepted.requestData)
 
         environment.gateway.unfail("guess")
         environment.gateway.unfail("load")

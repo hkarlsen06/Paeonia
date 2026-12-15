@@ -256,16 +256,40 @@ extension DailyAnswerDraftRecoveryTests {
         #expect(media.stagedMediaData(instanceID: instance) == bytes)
     }
 
-    @Test func aLateRefusalAfterPurgeRestoresNeitherThePhotoNorTheCaption() async throws {
+    @Test func aPurgeDuringUploadStopsBeforeTheAnswerAndCaptionAreSubmitted() async throws {
         defer { defaults.removePersistentDomain(forName: suite) }
         let upload = ObservedDailyUpload(purging: owner)
+        let copies = EvictionRecorder()
         let sender = DailySubmitAnswerPendingOperationHandler(
-            mediaUploadService: upload, gateway: gateway, mediaDraftStore: media, draftStore: drafts
+            mediaUploadService: upload, gateway: gateway, mediaDraftStore: media, imageCache: copies, draftStore: drafts
         )
-        await gateway.failSubmits(with: PaeoniaConvexError.server(code: "23514", message: "Closed"))
         let operation = try queued(answer(.textAndMedia("Caption", photo(bytes: bytes))))
-        _ = try await sender.send(operation, context: context)
+        await #expect(throws: CancellationError.self) {
+            try await sender.send(operation, context: context)
+        }
         #expect(await upload.submitted == bytes)
+        #expect(await gateway.submittedPayloads.isEmpty)
+        #expect(await copies.cached.isEmpty)
+        #expect(saved == nil)
+        #expect(media.stagedMediaData(instanceID: instance) == nil)
+    }
+
+    @Test func aLateRefusalAfterPurgeRestoresNeitherThePhotoNorTheCaption() async throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let upload = ObservedDailyUpload()
+        let copies = EvictionRecorder()
+        let sender = DailySubmitAnswerPendingOperationHandler(
+            mediaUploadService: upload, gateway: gateway, mediaDraftStore: media, imageCache: copies, draftStore: drafts
+        )
+        let refusal = PaeoniaConvexError.server(code: "23514", message: "Closed")
+        await gateway.failSubmits(with: refusal) { [owner] in
+            LocalPrivacyWriteGuard.shared.invalidate(ownerUserID: owner)
+        }
+        let operation = try queued(answer(.textAndMedia("Caption", photo(bytes: bytes))))
+        let outcome = try await sender.send(operation, context: context)
+        #expect(outcome == .terminalFailure(refusal.description))
+        #expect(await upload.submitted == bytes)
+        #expect(await copies.cached.isEmpty)
         #expect(saved == nil)
         #expect(media.stagedMediaData(instanceID: instance) == nil)
     }

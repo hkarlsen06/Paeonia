@@ -59,6 +59,7 @@ final class MailViewModel {
     @ObservationIgnored private var ownerUserID: UUID?
     @ObservationIgnored private var coupleID: UUID?
     @ObservationIgnored private var reloadGeneration = 0
+    @ObservationIgnored private var deliveryReadID: UUID?
     /// A letter a push or link asked for before this phone had it. It opens when it arrives.
     @ObservationIgnored private var pendingLetterID: UUID?
     #if DEBUG
@@ -116,12 +117,11 @@ final class MailViewModel {
     }
 
     func configure(ownerUserID: UUID?, coupleID: UUID?) async {
+        if self.ownerUserID != ownerUserID || self.coupleID != coupleID { clearDeliveryOptions() }
         // The first account needs no reset, so a sheet asked for before it keeps showing.
         if self.ownerUserID != nil, self.ownerUserID != ownerUserID {
             snapshot = MailSnapshot()
             lists = [:]
-            deliveryOptions = nil
-            deliveryOptionsFailure = nil
             notice = nil
             presentation = nil
         }
@@ -137,10 +137,9 @@ final class MailViewModel {
         guard self.coupleID != coupleID else { return }
         let hadCouple = self.coupleID != nil
         self.coupleID = coupleID
+        clearDeliveryOptions()
         guard hadCouple else { return }
         presentation = nil
-        deliveryOptions = nil
-        deliveryOptionsFailure = nil
         await composer.load(ownerUserID: ownerUserID)
     }
 
@@ -199,23 +198,30 @@ final class MailViewModel {
         }
     }
 
-    /// Reads what the delivery step offers. Without it the morning option shows no time, the
-    /// option for the next meeting shows only on a draft that already chose it, which can't be
-    /// sent until a read succeeds, and a birthday card keeps the time it has until a read says
-    /// when the birthday is. A failed read drops the options read before, since the server may
-    /// have just refused them.
+    private func clearDeliveryOptions() {
+        deliveryReadID = nil
+        deliveryOptions = nil
+        deliveryOptionsFailure = nil
+    }
+
+    /// Keep current choices through a connection drop. Ignore an older response
+    /// after a change of partner, a refusal or a newer read.
     func loadDeliveryOptions() async {
         guard let gateway else { return }
+        let readID = UUID()
+        deliveryReadID = readID
         do {
-            deliveryOptions = try await gateway.deliveryOptions(at: .now)
+            let options = try await gateway.deliveryOptions(at: .now)
+            guard deliveryReadID == readID, !Task.isCancelled else { return }
+            deliveryOptions = options
             deliveryOptionsFailure = nil
         } catch {
-            // Keep previously loaded options across transient transport/offline failures;
-            // only clear them if the server explicitly refused the request.
-            if error is PaeoniaConvexError {
+            guard deliveryReadID == readID, !Task.isCancelled else { return }
+            let failure = PaeoniaFailure(error)
+            if failure != .offline, !PaeoniaConvexClient.isRetryableTransientError(error) {
                 deliveryOptions = nil
             }
-            deliveryOptionsFailure = PaeoniaFailure(error)
+            deliveryOptionsFailure = failure
         }
         if composer.draft?.step == .delivery { suggestDelivery() }
     }
@@ -292,9 +298,11 @@ final class MailViewModel {
         self.notice = nil
         return notice.error
     }
+}
 
-    // MARK: Storage
+// MARK: Storage
 
+extension MailViewModel {
     private struct WriteStamp {
         let ownerUserID: UUID?
         let generation: Int
@@ -395,7 +403,8 @@ extension MailViewModel {
         post(error)
         switch error {
         case .meetingUnavailable, .changeMeetingUnavailable:
-            // The delivery step then says why the next meeting can't be picked now.
+            // The refused choice stays unavailable even if the refresh times out.
+            clearDeliveryOptions()
             await loadDeliveryOptions()
         case .changePhotoChanged:
             composer.keepLetterPhoto(composer.draft?.changing.flatMap(letter(id:))?.mediaAssetID)

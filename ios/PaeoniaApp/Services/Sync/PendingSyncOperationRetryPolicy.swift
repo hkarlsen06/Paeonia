@@ -57,11 +57,13 @@ nonisolated struct PendingSyncOperationRetryPolicy: Equatable, Sendable {
         return attemptNumber > 3 && now.timeIntervalSince(createdAt) >= maximumAgeSeconds
     }
 
-    /// The delay doubles from `baseDelaySeconds` up to `maximumDelaySeconds`, times
-    /// `scale`. The random scale keeps phones that failed together from all trying
-    /// again at the same moment.
-    func nextRetryDate(attemptNumber: Int, now: Date, scale: Double = .random(in: 0.5...1)) -> Date {
-        let seconds = delay(attemptNumber, base: baseDelaySeconds, maximum: maximumDelaySeconds)
+    /// A disconnected phone waits longer between timer retries. A reconnect can still
+    /// send immediately. Other failures use the short backoff for transient errors.
+    func nextRetryDate(
+        attemptNumber: Int, now: Date, failure: PendingSyncFailureKind = .other, scale: Double = .random(in: 0.5...1)
+    ) -> Date {
+        let base = failure == .offline ? max(60, baseDelaySeconds) : baseDelaySeconds
+        let seconds = delay(attemptNumber, base: base, maximum: maximumDelaySeconds)
         return now.addingTimeInterval(seconds * scale)
     }
 

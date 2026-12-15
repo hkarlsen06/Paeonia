@@ -97,14 +97,20 @@ struct MailViewModelTests {
     /// the options. The first options read names a visit, and every read after it fails.
     private actor Refusal: MailGateway {
         private var reads = 0
+        private let beforeFirstReply: @Sendable () async -> Void
 
-        // swiftlint:disable async_without_await
+        init(beforeFirstReply: @escaping @Sendable () async -> Void = {}) {
+            self.beforeFirstReply = beforeFirstReply
+        }
+
         func deliveryOptions(at now: Date) async throws -> MailDeliveryOptions {
             reads += 1
             guard reads == 1 else { throw URLError(.timedOut) }
+            await beforeFirstReply()
             return MailDeliveryOptions(nextVisitStartDate: "2027-01-15")
         }
 
+        // swiftlint:disable async_without_await
         func send(_ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID) async throws -> Letter? {
             throw PaeoniaConvexError.server(code: "55000", message: "a letter for the next meeting needs a visit ahead")
         }
@@ -283,6 +289,9 @@ struct MailViewModelTests {
         #expect(notes == ["See you.", "See you. P.S. I booked the train for Friday."])
     }
 
+}
+
+extension MailViewModelTests {
     @Test func aRefusedLetterForTheNextMeetingCannotBeSentAgainUntilTheOptionsAreReadAgain() async throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         let mail = MailViewModel(
@@ -301,5 +310,41 @@ struct MailViewModelTests {
         #expect(mail.composer.draft?.content.delivery == .together)
         #expect(mail.deliveryOptions == nil)
         #expect(mail.deliveryOptionsFailure != nil)
+    }
+
+    @Test func aTimeoutKeepsValidDeliveryChoicesOnlyForTheSameCouple() async {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let mail = MailViewModel(
+            cache: FileMailCache(directoryURL: directory), gateway: Refusal(), evictPhotos: { _ in }
+        )
+        await mail.configure(ownerUserID: me, coupleID: UUID())
+        await mail.loadDeliveryOptions()
+        await mail.loadDeliveryOptions()
+        #expect(mail.deliveryOptions?.allows(.together) == true)
+        #expect(mail.deliveryOptionsFailure != nil)
+        await mail.configure(ownerUserID: me, coupleID: UUID())
+        #expect(mail.deliveryOptions == nil)
+        #expect(mail.deliveryOptionsFailure == nil)
+    }
+
+    @Test func lateDeliveryOptionsCannotBringBackAFormerPartnersVisit() async {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let (started, start) = AsyncStream.makeStream(of: Void.self)
+        let (waiting, release) = AsyncStream.makeStream(of: Void.self)
+        let server = Refusal {
+            start.finish()
+            for await _ in waiting {}
+        }
+        let mail = MailViewModel(
+            cache: FileMailCache(directoryURL: directory), gateway: server, evictPhotos: { _ in }
+        )
+        await mail.configure(ownerUserID: me, coupleID: UUID())
+        let read = Task { await mail.loadDeliveryOptions() }
+        for await _ in started {}
+        await mail.updateCoupleID(UUID())
+        release.finish()
+        await read.value
+        #expect(mail.deliveryOptions == nil)
+        #expect(mail.deliveryOptionsFailure == nil)
     }
 }

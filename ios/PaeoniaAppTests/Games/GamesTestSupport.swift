@@ -21,6 +21,7 @@ final class ScriptedGamesGateway: DrawAndGuessGateway, @unchecked Sendable {
     private struct Record {
         var calls: [String] = []
         var stateGate: GamesStateReadGate?
+        var settingsSeenGate: GamesStateReadGate?
         var presence: [Bool] = []
         var pickedWords: [GamePickWordPayload] = []
         var submittedDrawings: [(roundID: UUID, assetID: UUID)] = []
@@ -30,7 +31,7 @@ final class ScriptedGamesGateway: DrawAndGuessGateway, @unchecked Sendable {
         var resultSeenRounds: [UUID] = []
         var inviteCount = 0
         var inviteKinds: [GameKind] = []
-        var failing: Set<String> = []
+        var failures: [String: any Error] = [:]
         var pickError: PaeoniaConvexError?
         var submitError: PaeoniaConvexError?
         var guessError: PaeoniaConvexError?
@@ -72,12 +73,16 @@ final class ScriptedGamesGateway: DrawAndGuessGateway, @unchecked Sendable {
         write { $0.stateGate = gate }
     }
 
-    func fail(_ name: String) {
-        write { $0.failing.insert(name) }
+    func holdSettingsSeen(with gate: GamesStateReadGate) {
+        write { $0.settingsSeenGate = gate }
+    }
+
+    func fail(_ name: String, with error: any Error = Failure()) {
+        write { $0.failures[name] = error }
     }
 
     func unfail(_ name: String) {
-        write { $0.failing.remove(name) }
+        write { $0.failures[name] = nil }
     }
 
     func setPickError(_ error: PaeoniaConvexError?) {
@@ -106,7 +111,8 @@ final class ScriptedGamesGateway: DrawAndGuessGateway, @unchecked Sendable {
     }
 
     /// Like the server, this person counts as having seen the settings from now on.
-    func markSettingsSeen() throws -> RemoteGameSettings {
+    func markSettingsSeen() async throws -> RemoteGameSettings {
+        if let gate = read(\.settingsSeenGate) { await gate.wait() }
         try begin("markSettingsSeen")
         write { $0.settingsSeen = true }
         guard let settings = try overviewToLoad().settings else { throw Failure() }
@@ -114,13 +120,11 @@ final class ScriptedGamesGateway: DrawAndGuessGateway, @unchecked Sendable {
     }
 
     private func begin(_ name: String) throws {
-        let shouldFail = lock.withLock {
+        let failure = lock.withLock {
             record.calls.append(name)
-            return record.failing.contains(name)
+            return record.failures[name]
         }
-        if shouldFail {
-            throw Failure()
-        }
+        if let failure { throw failure }
     }
 
     func setSettings(playStyle: GamePlayStyle, language: GameLanguage) throws -> RemoteGameSettings {

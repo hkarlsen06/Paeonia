@@ -334,20 +334,15 @@ extension GamesViewModel {
         return true
     }
 
-    /// "Sounds good" on the moment that shows what the partner picked.
-    /// Opens the game immediately and marks settings seen in the background so
-    /// a slow/tunnel network never freezes the tap for 20 seconds.
+    /// Open the game before the first network wait. If the acknowledgment fails,
+    /// the next game will show the partner's choices again.
     func acknowledgePartnerPicked() async {
-        let userID = currentUserID
+        guard case .partnerPicked = introStep, let userID = currentUserID else { return }
         finishIntro()
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            guard (try? await dependencies.gateway.markSettingsSeen()) != nil,
-                  let userID, self.currentUserID == userID
-            else { return }
-            _ = try? await dependencies.cache.fetchOverview(from: dependencies.gateway, ownerUserID: userID)
-            await reload()
-        }
+        guard (try? await dependencies.gateway.markSettingsSeen()) != nil, currentUserID == userID else { return }
+        _ = try? await dependencies.cache.fetchOverview(from: dependencies.gateway, ownerUserID: userID)
+        guard currentUserID == userID else { return }
+        await reload()
     }
 
     func clearNotice() {

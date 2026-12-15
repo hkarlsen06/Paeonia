@@ -182,10 +182,13 @@ actor RecordingDailyChallengeGateway: DailyChallengeGateway {
     private(set) var submittedAnswerIDs: [UUID] = []
     /// Topic answers, as (question id, instance id).
     private(set) var submittedTopicAnswers: [(questionID: UUID, instanceID: UUID)] = []
-    private var submitError: (any Error)?
+    private var refusal: (@Sendable () throws -> Void)?
 
-    func failSubmits(with error: any Error) {
-        submitError = error
+    func failSubmits(with error: any Error, beforeReply: @escaping @Sendable () -> Void = {}) {
+        refusal = {
+            beforeReply()
+            throw error
+        }
     }
 
     func loadTodaySnapshot() throws -> DailyChallengeRemoteSnapshotRow {
@@ -208,9 +211,7 @@ actor RecordingDailyChallengeGateway: DailyChallengeGateway {
         payload: DailyAnswerPayload,
         operation _: SyncClientOperation
     ) throws -> UUID {
-        if let submitError {
-            throw submitError
-        }
+        try refusal?()
         submittedPayloads.append(payload)
         submittedAnswerIDs.append(answerID)
         return UUID()
@@ -229,9 +230,7 @@ actor RecordingDailyChallengeGateway: DailyChallengeGateway {
         payload: DailyAnswerPayload,
         operation _: SyncClientOperation
     ) throws {
-        if let submitError {
-            throw submitError
-        }
+        try refusal?()
         submittedPayloads.append(payload)
         submittedAnswerIDs.append(answerID)
         submittedTopicAnswers.append((questionID, instanceID))

@@ -155,6 +155,31 @@ struct GamesViewModelTests {
         #expect(again.destinationToOpen == ludo)
     }
 
+    @Test func aSlowFailedAcknowledgmentOpensTheGameRightAwayAndLeavesTheChoicesUnseen() async {
+        let state = GameFixture.state(settings: GameFixture.settings(by: GameFixture.partner), game: nil)
+        let env = GamesTestEnvironment(state: state)
+        env.gateway.setStateToLoad(state)
+        let gate = GamesStateReadGate()
+        env.gateway.holdSettingsSeen(with: gate)
+        env.gateway.fail("markSettingsSeen")
+        let model = viewModel(env)
+        await model.load()
+        model.open(ludo)
+
+        let acknowledgment = Task { await model.acknowledgePartnerPicked() }
+        #expect(await waitUntil { await gate.isWaiting })
+        #expect(step(model) == "none")
+        #expect(model.destinationToOpen == ludo)
+        model.destinationToOpen = nil
+
+        await gate.open()
+        await acknowledgment.value
+        #expect(model.destinationToOpen == nil)
+        model.open(.game(.connectFour))
+        #expect(step(model) == "partnerPicked")
+        #expect(model.destinationToOpen == nil)
+    }
+
     @Test func aLateOverviewReadNeverHidesNewerSettingsOrReturnsAfterAPurge() async {
         let cache = InMemoryGamesCache()
         func overview(_ settings: RemoteGameSettings?) -> RemoteGamesOverview {
