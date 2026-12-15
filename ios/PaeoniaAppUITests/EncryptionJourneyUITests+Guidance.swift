@@ -7,6 +7,7 @@ extension EncryptionJourneyUITests {
         tap("remove.confirm", in: app)
         visible("rotation.later", in: app)
         checkStep(2, in: app, norwegian: true)
+        checkSaveContext(in: app, norwegian: true)
         XCTAssertFalse(item("verify.next", in: app).exists)
         capture(app, "local-choice-nb")
         tap("rotation.save", in: app)
@@ -50,11 +51,13 @@ extension EncryptionJourneyUITests {
         tap("renew.remove", in: app)
         tap("remove.confirm", in: app)
         checkStep(2, in: app)
+        checkSaveContext(in: app)
         tap("rotation.save", in: app)
         tap("cloud.confirm", in: app)
         visible("rotation.later", in: app)
         let retry = item("rotation.save", in: app)
         XCTAssertEqual(retry.label, "Try saving again")
+        checkSaveContext(in: app, retry: true)
         let failure = item("rotation.retry", in: app)
         XCTAssertTrue(failure.label.contains("iCloud Keychain"))
         XCTAssertTrue(failure.wait(for: \.isHittable, toEqual: true, timeout: 3))
@@ -81,6 +84,7 @@ extension EncryptionJourneyUITests {
         tap("rotation.save", in: app)
         tap("cloud.confirm", in: app)
         XCTAssertEqual(item("rotation.save", in: app).label, "Prøv å lagre igjen")
+        checkSaveContext(in: app, norwegian: true, retry: true)
         checkHelpAfterSaveFailure(in: app, name: "retry-help-nb")
         tap("rotation.later", in: app)
         checkIntroduction(in: app, reason: "signedOut", words: ["logget ut", "ny kode"])
@@ -98,6 +102,7 @@ extension EncryptionJourneyUITests {
         )
         tap("rotation.review", in: app)
         visible("rotation.save", in: app)
+        checkSaveContext(in: app, norwegian: true, resumed: true)
         tap("rotation.later", in: app)
         XCTAssertTrue(item("rotation.save", in: app).waitForNonExistence(timeout: 5))
         tap("rotation.review", in: app)
@@ -121,6 +126,21 @@ extension EncryptionJourneyUITests {
         XCTAssertLessThanOrEqual(advice.frame.maxY, warning.frame.minY)
         XCTAssertLessThanOrEqual(warning.frame.maxY, retry.frame.minY)
         XCTAssertTrue(item("rotation.later", in: app).isHittable)
+    }
+
+    func checkSaveContext(
+        in app: XCUIApplication, norwegian: Bool = false, retry: Bool = false, resumed: Bool = false,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let action = item("rotation.save", in: app)
+        let explanation = item(retry ? "rotation.retry" : "rotation.consequences", in: app)
+        XCTAssertTrue(explanation.waitForExistence(timeout: 3), file: file, line: line)
+        let value = action.value as? String ?? ""
+        let step = norwegian ? "Steg 2 av 2" : "Step 2 of 2"
+        XCTAssertFalse(explanation.label.isEmpty, file: file, line: line)
+        XCTAssertTrue(value.contains(explanation.label), "Missing save context", file: file, line: line)
+        XCTAssertEqual(value.contains(step), !resumed, file: file, line: line)
+        XCTAssertFalse(value.contains("%"), file: file, line: line)
     }
 
     func checkStep(

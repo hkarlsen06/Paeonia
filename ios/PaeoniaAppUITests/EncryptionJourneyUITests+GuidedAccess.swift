@@ -48,6 +48,7 @@ extension EncryptionJourneyUITests {
         tap("remove.confirm", in: app)
         visible("rotation.later", in: app)
         checkStep(2, in: app, norwegian: norwegian)
+        checkSaveContext(in: app, norwegian: norwegian)
         tap("rotation.lost", in: app)
         visible("rotation.lost.detail", in: app)
         let instructions = norwegian ? ["Senere", "Hvor er", "passordet", "Fjern fra konto"]
@@ -62,6 +63,7 @@ extension EncryptionJourneyUITests {
         let retry = item("rotation.save", in: app)
         let label = norwegian ? "Prøv å lagre igjen" : "Try saving again"
         XCTAssertTrue(retry.wait(for: \.label, toEqual: label, timeout: 5))
+        checkSaveContext(in: app, norwegian: norwegian, retry: true)
         let feedback = item("rotation.retry", in: app)
         XCTAssertTrue(feedback.wait(for: \.isHittable, toEqual: true, timeout: 4))
         XCTAssertLessThanOrEqual(feedback.frame.maxY, retry.frame.minY)

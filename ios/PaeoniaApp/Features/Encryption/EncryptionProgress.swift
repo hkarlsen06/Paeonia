@@ -28,14 +28,17 @@ struct EncryptionProgress: View {
         self.step = step
     }
 
+    var position: LocalizedStringResource {
+        .mailComposerStep(step.rawValue, Step.allCases.count)
+    }
+
     var body: some View {
         let count = Step.allCases.count
-        let position = Text(.mailComposerStep(step.rawValue, count))
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
             EncryptionRowContent {
                 Text(task.label)
             } accessory: {
-                position
+                Text(position)
             }
             .font(PaeoniaTypography.body)
             .foregroundStyle(.paeoniaTextSecondary)
@@ -46,9 +49,10 @@ struct EncryptionProgress: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(task.label))
-        .accessibilityValue(position)
+        .accessibilityValue(Text(position))
         .accessibilityIdentifier("encryption.progress")
         .accessibilityFocused($announcesStep)
+        .accessibilityDefaultFocus($announcesStep, true)
         .task(id: step) { announcesStep = true }
     }
 }

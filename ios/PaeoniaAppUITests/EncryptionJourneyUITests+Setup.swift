@@ -15,7 +15,21 @@ extension EncryptionJourneyUITests {
         tap("setup.next", in: app)
         tap("setup.create", in: app)
         visible("waiting.refresh", in: app)
+        checkRefreshContext("waiting.refresh", includes: "partneren din åpne Paeonia", in: app)
         XCTAssertFalse(item("progress", in: app).exists)
+    }
+
+    func checkRefreshContext(
+        _ id: String, includes subject: String, in app: XCUIApplication,
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        let value = item(id, in: app).value as? String ?? ""
+        XCTAssertTrue(
+            value.localizedCaseInsensitiveContains(subject), "Missing subject on \(id)", file: file, line: line
+        )
+        for progress in ["Step ", "Steg ", "%"] {
+            XCTAssertFalse(value.contains(progress), file: file, line: line)
+        }
     }
 
     func testRecoveryWithoutAPartnerCanReturnFromResetAndRetry() {

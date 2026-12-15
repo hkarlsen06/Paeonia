@@ -5,6 +5,7 @@ extension EncryptionJourneyUITests {
         let app = launch("invite", norwegian: true, compact: true)
         visible("invite.waiting", in: app)
         visible("awaiting.refresh", in: app)
+        checkRefreshContext("awaiting.refresh", includes: "invitasjonen", in: app)
         checkNoCodeRequest(in: app)
         capture(app, "automatic-nb")
         tap("awaiting.refresh", in: app)
@@ -19,6 +20,7 @@ extension EncryptionJourneyUITests {
     func testAnInviteeCanShowTheirCodeOnlyIfAsked() {
         let app = launch("joining")
         visible("invite.waiting", in: app)
+        checkRefreshContext("awaiting.refresh", includes: "check the invite", in: app)
         checkNoCodeRequest(in: app)
         capture(app, "automatic-en")
         tap("invite.help", in: app)

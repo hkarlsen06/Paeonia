@@ -81,6 +81,7 @@ extension EncryptionJourneyUITests {
     func testExpiredApprovalIsCheckedBeforeStartingAnotherRequest() {
         let app = launch("request-expired")
         visible("request.refresh", in: app)
+        checkRefreshContext("request.refresh", includes: "Code expired", in: app)
         XCTAssertFalse(item("code.shown", in: app).exists)
         XCTAssertFalse(item("request.cancelOwn", in: app).exists)
         capture(app, "expired-en")
@@ -174,10 +175,7 @@ extension EncryptionJourneyUITests {
         visible("rotation.lost.detail", in: app)
         capture(app, "lost-steps-en")
         tap("rotation.later", in: app)
-        visible("awaiting.show", in: app)
-        for id in ["progress", "verify.next", "settings.status", "verify.check", "code.shown", "code.field"] {
-            XCTAssertFalse(item(id, in: app).exists, id)
-        }
+        checkWaitingForPartner(in: app)
         capture(app, "one-way-en")
         let copy = app.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " ").lowercased()
         XCTAssertTrue(copy.contains("signed out"))
@@ -189,6 +187,14 @@ extension EncryptionJourneyUITests {
         tap("awaiting.refresh", in: app)
         visible("settings.status", in: app)
         checkCloudConsent(in: app, snapshot: "cloud-confirm-after-rotation-en")
+    }
+
+    private func checkWaitingForPartner(in app: XCUIApplication) {
+        visible("awaiting.show", in: app)
+        checkRefreshContext("awaiting.refresh", includes: "new code", in: app)
+        for id in ["progress", "verify.next", "settings.status", "verify.check", "code.shown", "code.field"] {
+            XCTAssertFalse(item(id, in: app).exists, id)
+        }
     }
 
     private func checkAppleAccountHelp(in app: XCUIApplication) {

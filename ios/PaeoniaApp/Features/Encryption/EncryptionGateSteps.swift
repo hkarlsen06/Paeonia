@@ -114,6 +114,7 @@ struct EncryptionRequestStep: View {
                 isLoading: model.activity == .refreshing, isEnabled: !model.isWorking,
                 identifier: "encryption.request.refresh"
             ) { model.run(.refresh) },
+            primaryContext: .encryptionRequestExpired,
             secondary: signOut
         ) { EmptyView() }
     }
@@ -136,6 +137,7 @@ struct EncryptionWaitingStep: View {
             ) {
                 model.run(.refresh)
             },
+            primaryContext: .encryptionWaitingMessage,
             secondary: signOut,
             inlineActions: model.deferredSaveDevice != nil
         ) {

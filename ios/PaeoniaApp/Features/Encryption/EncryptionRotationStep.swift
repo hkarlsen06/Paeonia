@@ -26,6 +26,7 @@ struct EncryptionRotationStep: View {
                 isLoading: model.activity == .savingKey, isEnabled: !model.isWorking,
                 identifier: "encryption.rotation.save"
             ) { confirming = true },
+            primaryContext: retryAnchor == nil ? .encryptionRotationIfLostHere : .encryptionRotationRetry,
             secondary: OnboardingStepAction(
                 title: .encryptionRotationLater, isEnabled: !model.isWorking,
                 identifier: "encryption.rotation.later"

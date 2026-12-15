@@ -48,6 +48,7 @@ struct EncryptionAwaitingStep: View {
                 isLoading: model.activity == .refreshing, isEnabled: !model.isWorking,
                 identifier: "encryption.awaiting.refresh"
             ) { model.run(.refresh) } : nil,
+            primaryContext: model.needsConnection ? .encryptionAwaitingUnavailable : copy.message,
             secondary: signOut,
             inlineActions: model.deferredSaveDevice != nil || showsMine
         ) {

@@ -167,6 +167,7 @@ struct EncryptionStep<Content: View>: View {
     let title: LocalizedStringResource
     var message: LocalizedStringResource?
     var primary: OnboardingStepAction?
+    var primaryContext: LocalizedStringResource?
     var secondary: OnboardingStepAction?
     var inlineActions = false
     /// A view in the content to scroll into sight each time this changes.
@@ -233,6 +234,13 @@ struct EncryptionStep<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    // After navigation or an alert, VoiceOver can restore focus directly to the action.
+    // Preserve the decision or failure there, including a step only when one is shown.
+    private var primaryReadout: Text {
+        let phrases = [progress?.position, primaryContext].compactMap { $0 }
+        return Text(verbatim: phrases.map { String(localized: $0) }.joined(separator: ". "))
+    }
+
     private var actions: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
             if let primary {
@@ -240,6 +248,7 @@ struct EncryptionStep<Content: View>: View {
                     Text(primary.title)
                 }
                 .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: primary.isLoading))
+                .accessibilityValue(primaryReadout, isEnabled: primaryContext != nil && !primary.isLoading)
                 .disabled(!primary.isEnabled || primary.isLoading)
                 .accessibilityIdentifier(primary.identifier ?? "")
             }
