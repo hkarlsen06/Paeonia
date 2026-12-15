@@ -18,9 +18,12 @@ struct GameChatPreviewTests {
         let finished = ExquisiteCorpseDeveloperFixture.figure(1)
         let state = ExquisiteCorpseDeveloperFixture.state(
             game: nil, current: ExquisiteCorpseDeveloperFixture.figure(2, parts: 1), recent: [finished])
-        #expect(
-            await loader(state).load(for: .exquisiteCorpse, userID: me)
-                == .creature(finished.parts.compactMap(\.drawingMediaAssetID)))
+        let expected = finished.parts.compactMap { part in
+            part.drawingMediaAssetID.map {
+                GameDrawingReference(assetID: $0, use: .corpseDrawing(partID: part.id, drawerID: part.drawerUserID))
+            }
+        }
+        #expect(await loader(state).load(for: .exquisiteCorpse, userID: me) == .creature(expected))
     }
 
     @Test func anotherAccountCannotReadThePreview() async {

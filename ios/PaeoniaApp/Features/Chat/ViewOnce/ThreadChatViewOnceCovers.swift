@@ -19,7 +19,7 @@ struct ThreadChatViewOnceCovers: ViewModifier {
                 if let attachment = message.attachments?.first {
                     ThreadChatViewOnceViewer(
                         attachment: attachment,
-                        preparedPhoto: photos.image(for: message.id),
+                        preparedPhoto: photos.image(for: message),
                         onOpen: { await viewModel.act(.open, on: message) },
                         onSave: { await viewModel.act(.save, on: current(message)) },
                         onScreenshot: { Task { await viewModel.act(.screenshot, on: current(message)) } },

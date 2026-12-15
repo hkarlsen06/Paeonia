@@ -47,7 +47,7 @@ nonisolated struct MemoryUploadMedia: Sendable, Equatable {
     let height: Int?
     let durationMs: Int?
     let accessibilityText: String?
-    /// The id the asset gets. Nil lets the server choose.
+    /// The id the asset gets. Nil uses the stable reservation operation id.
     let mediaAssetID: UUID?
 
     init(

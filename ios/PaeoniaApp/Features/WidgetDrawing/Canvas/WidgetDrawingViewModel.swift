@@ -358,21 +358,9 @@ extension WidgetDrawingViewModel {
         let savedAt = Date()
         let canvasSide = uploadPayload.canvasSide
 
-        // Marked before the drawing is shown locally, so a sync running right now
-        // cannot pull an older drawing over this one.
-        let previousPending = await uploader.markPending(uploadPayload)
         do {
-            try await service.saveDescribedDrawing(
-                uploadPayload.drawingData,
-                canvasSize: CGSize(width: canvasSide, height: canvasSide),
-                authorName: authorName,
-                createdAt: savedAt,
-                revisionID: nil,
-                accessibilityText: uploadPayload.accessibilityText,
-                publicationID: uploadPayload.publicationID
-            )
+            try await savePendingDrawing(uploadPayload, at: savedAt)
         } catch {
-            await uploader.restorePending(previousPending, replacing: uploadPayload)
             delivery = .idle
             saveFailure = WidgetDrawingSaveFailure()
             return false
@@ -387,6 +375,26 @@ extension WidgetDrawingViewModel {
 
         applyDelivery(await uploader.send(uploadPayload))
         return true
+    }
+
+    /// Mark first so a simultaneous sync cannot replace this drawing with an older one.
+    private func savePendingDrawing(_ uploadPayload: WidgetDrawingUploadPayload, at savedAt: Date) async throws {
+        let previousPending = try await uploader.markPending(uploadPayload)
+        let canvasSide = uploadPayload.canvasSide
+        do {
+            try await service.saveDescribedDrawing(
+                uploadPayload.drawingData,
+                canvasSize: CGSize(width: canvasSide, height: canvasSide),
+                authorName: authorName,
+                createdAt: savedAt,
+                revisionID: nil,
+                accessibilityText: uploadPayload.accessibilityText,
+                publicationID: uploadPayload.publicationID
+            )
+        } catch {
+            await uploader.restorePending(previousPending, replacing: uploadPayload)
+            throw error
+        }
     }
 
     private func applyDelivery(_ outcome: WidgetDrawingDelivery) {

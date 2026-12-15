@@ -16,7 +16,7 @@ final class PairingInviteViewModel {
     private(set) var errorFailure = PaeoniaFailure.other
     private(set) var didCopyCode = false
 
-    private let userID: String?
+    let userID: String?
     private let pairingService: (any PairingServicing)?
     private let operationProvider: any SyncClientOperationProviding
     private let inviteStore: any PairingInviteStoring
@@ -96,9 +96,7 @@ final class PairingInviteViewModel {
     /// `.replaceFailed`. Only when there is no code at all does it show the retry card.
     @discardableResult
     func revokeAndCreateNewInvite() async -> Bool {
-        guard !isLoading, !isRevoking else {
-            return false
-        }
+        guard !isBusy else { return false }
 
         let existingInvite = invite
         isRevoking = true
@@ -127,6 +125,9 @@ final class PairingInviteViewModel {
             invite = createdInvite
             cachedInvite = nil
             inviteStore.saveInvite(createdInvite, for: userID)
+            if let existingInvite, existingInvite.id != createdInvite.id {
+                PrivatePairingInvites.retire(inviteID: existingInvite.id, ownerID: userID)
+            }
             return true
         } catch {
             if existingInvite == nil {
@@ -187,14 +188,10 @@ final class PairingInviteViewModel {
 
         do {
             let validation = try await pairingService.validateInvite(cachedInvite)
-            if validation.status == .pending,
-               let inviteID = validation.inviteID,
+            if validation.status == .pending, validation.inviteID == cachedInvite.id,
                let expiresAt = validation.expiresAt {
                 let validatedInvite = PairingInvite(
-                    id: inviteID,
-                    code: cachedInvite.code,
-                    joinURL: cachedInvite.joinURL,
-                    expiresAt: expiresAt
+                    id: cachedInvite.id, code: cachedInvite.code, joinURL: cachedInvite.joinURL, expiresAt: expiresAt
                 )
                 invite = validatedInvite
                 self.cachedInvite = nil
@@ -204,6 +201,9 @@ final class PairingInviteViewModel {
             }
 
             self.cachedInvite = nil
+            if validation.status == .expired || validation.status == .revoked {
+                PrivatePairingInvites.retire(inviteID: cachedInvite.id, ownerID: userID)
+            }
             inviteStore.clearInvite(for: userID)
             isLoading = false
             await createInvite()

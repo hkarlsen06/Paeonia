@@ -39,6 +39,8 @@ nonisolated enum WidgetCanvasError: Error, Equatable {
     case invalidDrawingData
     /// The canonical drawing could not be written to local storage.
     case persistenceFailed
+    /// The saved drawing may be unsent, but it cannot be attributed to this owner.
+    case unclaimedPendingDrawing
 }
 
 /// Manages the local-first widget drawing lifecycle: persisting the canonical
@@ -48,7 +50,7 @@ nonisolated enum WidgetCanvasError: Error, Equatable {
 /// Remote sync (uploading the canonical `.pkdrawing` payload and propagating a
 /// partner's revision) is a separate concern handled by the sync layer once it
 /// exists; this service owns only the on-device surface.
-actor WidgetCanvasService: WidgetCanvasManaging {
+actor WidgetCanvasService: WidgetCanvasSyncStore {
     nonisolated static let shared = WidgetCanvasService()
 
     let appGroupContainerURL: URL?
@@ -62,6 +64,7 @@ actor WidgetCanvasService: WidgetCanvasManaging {
     nonisolated static let widgetPrivacyEpochKey = "paeonia.widget.privacyEpoch"
     private var privacyGeneration: UInt64 = 0
     private var publicationGeneration: UInt64 = 0
+    private var savesInProgress = 0
 
     #if DEBUG
     private let logger = Logger(
@@ -123,7 +126,7 @@ actor WidgetCanvasService: WidgetCanvasManaging {
             return nil
         }
         let payloadURL = appGroupContainerURL.appendingPathComponent(PaeoniaAppGroup.widgetPayloadPath)
-        guard let payloadData = try? Data(contentsOf: payloadURL),
+        guard let payloadData = try? WidgetProjection.read(payloadURL, in: appGroupContainerURL),
               let payload = try? WidgetSharePayload.decoder().decode(WidgetSharePayload.self, from: payloadData),
               payload.contentHash == Self.contentHash(for: data)
         else {
@@ -186,7 +189,9 @@ actor WidgetCanvasService: WidgetCanvasManaging {
         publicationGeneration &+= 1
         let generations = WidgetCanvasGenerations(privacy: privacyGeneration, publication: publicationGeneration)
         let stagedCanonicalDrawingURL = try stageCanonicalDrawing(publication.drawingData)
+        savesInProgress += 1
         defer {
+            savesInProgress -= 1
             try? FileManager.default.removeItem(at: stagedCanonicalDrawingURL)
         }
 
@@ -199,7 +204,7 @@ actor WidgetCanvasService: WidgetCanvasManaging {
             try commitCanonicalDrawing(from: stagedCanonicalDrawingURL)
         } catch {
             #if DEBUG
-            logger.error("Failed to publish widget payload: \(String(describing: error))")
+            logger.error("Failed to publish widget payload: \(error.logDescription)")
             #endif
             throw error
         }
@@ -213,6 +218,11 @@ actor WidgetCanvasService: WidgetCanvasManaging {
         await MainActor.run {
             NotificationCenter.default.post(name: .paeoniaWidgetCanvasDidUpdate, object: nil)
         }
+    }
+
+    func removeUnreadableDrawing(unlessPendingIn store: WidgetPendingUploadStore) async {
+        guard !store.hasPending else { return }
+        await clearForPrivacy()
     }
 
     func clearForPrivacy() async {
@@ -238,12 +248,27 @@ actor WidgetCanvasService: WidgetCanvasManaging {
         await reloadWidgetIfNeeded(didRemoveSomething)
     }
 
+    /// Hiding leaves the last downloaded drawing in the app. After losing the
+    /// archive the only drawing we may keep is this owner's pending upload.
+    func resetArchiveProjection(
+        owner: UUID, couple: UUID?, pendingStore: WidgetPendingUploadStore = .shared
+    ) async throws {
+        privacyGeneration &+= 1
+        bumpWidgetPrivacyEpoch()
+        guard let appGroupContainerURL, let canonicalDrawingURL else { throw WidgetCanvasError.persistenceFailed }
+        let removed = try WidgetPreviewFiles.revokeWidgetVisibleFiles(in: appGroupContainerURL, fileManager: .default)
+        try WidgetPreviewFiles.resetSavedDrawing(
+            at: canonicalDrawingURL, owner: owner, couple: couple, pendingStore: pendingStore
+        )
+        await reloadWidgetIfNeeded(removed)
+    }
+
     /// Checks what the home card needs, not only that the file exists: an older
     /// widget extension wrote a payload this app could not read.
     func isShowingSavedDrawing() -> Bool {
         guard let appGroupContainerURL,
-              let payloadData = try? Data(
-                contentsOf: appGroupContainerURL.appendingPathComponent(PaeoniaAppGroup.widgetPayloadPath)
+              let payloadData = try? WidgetProjection.read(
+                appGroupContainerURL.appendingPathComponent(PaeoniaAppGroup.widgetPayloadPath), in: appGroupContainerURL
               ),
               let payload = try? WidgetSharePayload.decoder().decode(WidgetSharePayload.self, from: payloadData)
         else {
@@ -278,6 +303,18 @@ actor WidgetCanvasService: WidgetCanvasManaging {
             await reloader.reloadWidget()
         }
     }
+}
+
+extension WidgetCanvasService {
+    func readDrawingForRetry() throws -> Data? {
+        // The marker precedes the first file swap. A suspended render still owns its drawing.
+        guard savesInProgress == 0, let canonicalDrawingURL else { throw CocoaError(.fileReadUnknown) }
+        do {
+            return try Data(contentsOf: canonicalDrawingURL)
+        } catch CocoaError.fileReadNoSuchFile {
+            return nil
+        }
+    }
 
     private func stageCanonicalDrawing(_ data: Data) throws -> URL {
         guard let canonicalDrawingURL else {
@@ -294,7 +331,11 @@ actor WidgetCanvasService: WidgetCanvasManaging {
                 at: directoryURL,
                 withIntermediateDirectories: true
             )
-            try data.write(to: stagedURL, options: .atomic)
+            var protectedDirectory = directoryURL
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try protectedDirectory.setResourceValues(values)
+            try data.write(to: stagedURL, options: [.atomic, .completeFileProtection])
             return stagedURL
         } catch {
             throw WidgetCanvasError.persistenceFailed

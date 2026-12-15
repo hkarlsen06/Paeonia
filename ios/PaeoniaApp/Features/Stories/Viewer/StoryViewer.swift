@@ -108,16 +108,16 @@ struct StoryViewer: View {
     }
 
     /// Upload completion keeps the story ID. Only its conversation needs to start again.
-    private var replyTarget: UUID? {
+    private var replyTarget: StoryReplies.Target? {
         guard let story, !story.isSending, chatContext.isAvailable else { return nil }
-        return story.id
+        return StoryReplies.Target(id: story.id, media: story.displayMedia)
     }
 
     /// The current story's photo or video is on screen. A video that failed, or is
     /// loading again, is not, so its timer stops and the retry button owns the screen.
     private var isMediaShown: Bool {
-        guard let story, shownPhotoID == story.id else { return false }
-        return !story.isVideo || videoPlayback.isReady(story.mediaAssetID)
+        guard let story, story.media != nil, shownPhotoID == story.id else { return false }
+        return !story.isVideo || videoPlayback.isReady(story)
     }
 
     /// A finger is on the story, the delete question or the share screen is open, or the
@@ -130,9 +130,9 @@ struct StoryViewer: View {
     private static let backdropFadeDistance: CGFloat = 360
 
     /// The photo on screen, once it shows. Nil for a video.
-    private var shownPhoto: UUID? {
-        guard let story, !story.isVideo, shownPhotoID == story.id else { return nil }
-        return story.mediaAssetID
+    private var shownPhoto: Story? {
+        guard let story, case .photo = story.media, shownPhotoID == story.id else { return nil }
+        return story
     }
 
     private var dragScale: CGFloat {
@@ -152,7 +152,7 @@ struct StoryViewer: View {
 
     var body: some View {
         ZStack {
-            StoryBackdrop(photoID: shownPhoto)
+            StoryBackdrop(story: shownPhoto)
                 .opacity(isOpen ? backdropOpacity : 0)
                 .ignoresSafeArea()
             if let story {
@@ -218,17 +218,18 @@ struct StoryViewer: View {
         )) {
             await runTimer()
         }
-        .task(id: isMediaShown ? nextStory?.id : nil, priority: .low) {
-            if isMediaShown, let next = nextStory { await Self.warm(next) }
+        .task(id: isMediaShown ? nextStory?.displayMedia : nil, priority: .low) {
+            if isMediaShown, let next = nextStory?.displayMedia { await next.warm() }
         }
-        .onChange(of: story?.id, initial: true) { _, _ in
+        .onChange(of: story?.displayMedia, initial: true) { _, _ in
             progress = 0
+            shareable = nil
             if let story, story.isVideo {
-                videoPlayback.load(story.mediaAssetID)
+                videoPlayback.load(story)
             } else {
                 videoPlayback.stop()
             }
-            if let story { viewModel.markSeen(story) }
+            if let story, story.media != nil { viewModel.markSeen(story) }
         }
         .task(id: replyTarget) {
             if let story { await loadReplies(for: story) }
@@ -237,6 +238,9 @@ struct StoryViewer: View {
             // Metadata correction keeps the same story and timer position.
             stories = stories.map { shown in
                 guard let updated = latest.first(where: { $0.id == shown.id }) else { return shown }
+                if updated.displayMedia != shown.displayMedia || updated.unreadable != shown.unreadable {
+                    return updated
+                }
                 var copy = shown
                 copy.accessibilityText = updated.accessibilityText
                 copy.isSending = updated.isSending
@@ -320,15 +324,19 @@ extension StoryViewer {
             // button, so a failed photo can be retried without moving on.
             tapZones(for: story)
             Group {
-                if story.isVideo {
-                    StoryVideoView(playback: videoPlayback, mediaAssetID: story.mediaAssetID) {
-                        shownPhotoID = story.id
+                if let media = story.displayMedia {
+                    if media.reference.isVideo {
+                        StoryVideoView(playback: videoPlayback, story: story) { shownPhotoID = story.id }
+                    } else {
+                        StoryPhotoView(media: media) { shownPhotoID = story.id }
                     }
                 } else {
-                    StoryPhotoView(mediaAssetID: story.mediaAssetID) { shownPhotoID = story.id }
+                    Text(.storiesViewerPhotoFailed)
+                        .foregroundStyle(.white)
+                        .allowsHitTesting(false)
                 }
             }
-            .id(story.id)
+            .id(story.displayMedia)
             overlay(for: story)
                 .opacity(chromeOpacity)
         }
@@ -495,16 +503,5 @@ extension StoryViewer {
 private extension StoryViewer {
     var nextStory: Story? {
         stories.indices.contains(index + 1) ? stories[index + 1] : nil
-    }
-
-    /// Downloads a story ahead of time, so a tap forward finds it ready instead of a spinner.
-    static func warm(_ story: Story) async {
-        if story.isVideo {
-            _ = try? await VideoFileCache.shared?.fileURL(for: story.mediaAssetID, priority: .poster)
-        } else if MemoryImageDecoding.cachedImage(
-            for: story.mediaAssetID, maxPixelSize: StoryPhotoView.maxPixelSize
-        ) == nil {
-            _ = await StoryPhotoView.download(story.mediaAssetID)
-        }
     }
 }

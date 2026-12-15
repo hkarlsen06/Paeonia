@@ -37,13 +37,17 @@ enum PhotoWidgetStore {
         guard let containerURL = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: "group.no.paeonia.app"
         ),
+            WidgetProjectionApproval.permitsPreview(
+                in: containerURL, defaults: UserDefaults(suiteName: "group.no.paeonia.app"), drawing: false
+            ),
             let payload = WidgetPhotoPayload.load(in: containerURL),
             let path = payload.path(for: family == .systemSmall ? "small" : "large"),
-            let image = UIImage(contentsOfFile: containerURL.appendingPathComponent(path).path)
+            let bytes = try? WidgetProjection.read(containerURL.appendingPathComponent(path), in: containerURL),
+            let image = UIImage(data: bytes)
         else {
             return .empty
         }
-        return .photo(image: image, senderName: payload.senderName)
+        return .photo(image: image, senderName: nil)
     }
 }
 
@@ -86,7 +90,7 @@ struct PhotoWidgetTimelineProvider: TimelineProvider {
     private static func refreshWithinDeadline() async {
         let deadline = refreshDeadline
         await withTaskGroup(of: Void.self) { group in
-            group.addTask { try? await PhotoWidgetRefreshService.refresh() }
+            group.addTask { try? await PaeoniaWidgetRefreshService.refresh() }
             group.addTask { try? await Task.sleep(for: deadline) }
             // The first child to finish wins, and cancelling stops the other.
             _ = await group.next()

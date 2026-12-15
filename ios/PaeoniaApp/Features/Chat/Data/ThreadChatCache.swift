@@ -23,6 +23,11 @@ protocol ThreadChatCaching: Actor {
     )
     func append(_ message: ThreadChatMessage, ownerUserID: UUID)
     func markFailed(ownerUserID: UUID, clientOperationID: UUID)
+    /// A purge or a discarded local message invalidates an in-flight recovery.
+    func recoveryGeneration() -> Int
+    func recoverMessage(
+        _ content: PendingChatContent, since generation: Int, token: LocalPrivacyWriteGuard.Token
+    ) -> Bool
     /// Removes a message that failed to send, so a retry replaces it. Messages that
     /// are still sending or already sent are left alone.
     func discardFailed(ownerUserID: UUID, clientOperationID: UUID)
@@ -202,6 +207,7 @@ actor FileThreadChatCache: ThreadChatCaching {
 
     private let files: ThreadChatCacheFiles
     private var generation = 0
+    private var discards = 0
     var fetchOrder = ThreadChatFetchOrder()
     private var cores: [UUID: ThreadChatCoreDocument] = [:]
     /// Per user, the subject files read so far, keyed by subject id.
@@ -225,11 +231,43 @@ actor FileThreadChatCache: ThreadChatCaching {
 
     @discardableResult
     func saveSummaries(_ summaries: [ThreadChatSummary], ownerUserID: UUID) -> Bool {
-        updateCore(ownerUserID) { $0.summaries = summaries }
+        let before = core(ownerUserID).summaries
+        let changed = updateCore(ownerUserID) { $0.summaries = summaries }
+        applyUnavailablePreviews(summaries, replacing: before, owner: ownerUserID)
+        return changed
     }
 
     func summaryCursor(ownerUserID: UUID) -> ThreadSummaryCursor? {
         core(ownerUserID).summaryCursor
+    }
+
+    /// A new grant only rewinds the feed. A replacement archive also closes
+    /// every existing read and withholds old contents until revalidated.
+    func rewindAfterImport(owner: UUID, couple: UUID, historyChanged: Bool = false) throws {
+        var pending = Set<UUID>()
+        if historyChanged {
+            generation += 1
+            fetchOrder.purge()
+            let keys = try files.savedSubjectKeys(owner).union((subjectDocuments[owner] ?? [:]).keys)
+            for key in keys {
+                let url = files.subjectURL(owner, key)
+                guard var value = try subjectDocuments[owner]?[key] ??
+                    files.load(ThreadChatSubjectDocument.self, from: url) else { continue }
+                value.withholdHistory()
+                pending.formUnion(value.messages.lazy.filter(\.isUnsent).map(\.id))
+                try files.persist(value, to: url)
+                subjectDocuments[owner, default: [:]][key] = value
+            }
+        }
+        let url = files.coreURL(owner)
+        if var updated = try cores[owner] ?? files.load(ThreadChatCoreDocument.self, from: url),
+           historyChanged || updated.summaryCursor?.coupleID == couple {
+            if historyChanged { updated.withholdHistory(keeping: pending) }
+            updated.summaryCursor = nil
+            try files.persist(updated, to: url)
+            cores[owner] = updated
+        }
+        if historyChanged { LocalStoreChanges.post(.threadChat, ownerUserID: owner) }
     }
 
     @discardableResult
@@ -237,6 +275,7 @@ actor FileThreadChatCache: ThreadChatCaching {
         guard generation == self.generation else { return false }
         let before = core(ownerUserID).summaries
         updateCore(ownerUserID) { $0.apply(page) }
+        applyUnavailablePreviews(page.changes.compactMap(\.summary), replacing: before, owner: ownerUserID)
         return core(ownerUserID).summaries != before
     }
 
@@ -245,8 +284,10 @@ actor FileThreadChatCache: ThreadChatCaching {
         ownerUserID: UUID,
         subjectID: UUID
     ) {
-        updateSubject(ownerUserID, subjectID.uuidString) {
-            $0.messages = ThreadChatMessage.visibleOrdered(remote: messages, optimistic: $0.messages)
+        let before = self.messages(ownerUserID: ownerUserID, subjectID: subjectID)
+        let next = ThreadChatMessage.visibleOrdered(remote: messages, optimistic: before)
+        if updateSubject(ownerUserID, subjectID.uuidString, { $0.messages = next }) {
+            applyHistoryChange(from: before, to: next, owner: ownerUserID, subject: subjectID)
         }
     }
 
@@ -254,8 +295,9 @@ actor FileThreadChatCache: ThreadChatCaching {
         let appended = updateSubject(ownerUserID, message.subjectID.uuidString) { document in
             // A confirmation that ran first already stored the final copy. Adding the
             // sending copy again would show a sent message as sending.
-            if let operationID = message.clientOperationID,
-               document.messages.contains(where: { $0.clientOperationID == operationID && $0.delivery != .sending }) {
+            if let operationID = message.clientOperationID, document.messages.contains(where: {
+                $0.confirmsLocalSend(message) || ($0.clientOperationID == operationID && $0.delivery != .sending)
+            }) {
                 return
             }
             document.messages.removeAll { $0.clientOperationID == message.clientOperationID }
@@ -268,29 +310,18 @@ actor FileThreadChatCache: ThreadChatCaching {
     func markFailed(ownerUserID: UUID, clientOperationID: UUID) {
         for key in subjectKeys(ownerUserID) {
             let found = updateSubject(ownerUserID, key) { document in
-                guard let index = document.messages.firstIndex(where: { $0.clientOperationID == clientOperationID })
-                else { return }
-                let message = document.messages[index]
-                document.messages[index] = ThreadChatMessage(
-                    id: message.id,
-                    threadID: message.threadID,
-                    subjectID: message.subjectID,
-                    senderUserID: message.senderUserID,
-                    body: message.body,
-                    createdAt: message.createdAt,
-                    clientOperationID: clientOperationID,
-                    delivery: .failed,
-                    voice: message.voice,
-                    attachments: message.attachments,
-                    replyTo: message.replyTo,
-                    viewOnce: message.viewOnce
-                )
+                guard let index = document.messages.firstIndex(where: {
+                    $0.clientOperationID == clientOperationID && $0.senderUserID == ownerUserID &&
+                        $0.delivery == .sending && !$0.isDeleted
+                }) else { return }
+                document.messages[index].delivery = .failed
             }
             if found { return }
         }
     }
 
     func discardFailed(ownerUserID: UUID, clientOperationID: UUID) {
+        discards &+= 1
         for key in subjectKeys(ownerUserID) {
             updateSubject(ownerUserID, key) { document in
                 document.messages.removeAll { $0.clientOperationID == clientOperationID && $0.delivery == .failed }
@@ -299,13 +330,16 @@ actor FileThreadChatCache: ThreadChatCaching {
     }
 
     func discardUnsent(ownerUserID: UUID, subjectID: UUID, clientOperationID: UUID) {
+        discards &+= 1
         updateSubject(ownerUserID, subjectID.uuidString) { document in
             document.messages.removeAll { $0.clientOperationID == clientOperationID && $0.isUnsent }
         }
     }
 
     func confirm(_ send: ThreadChatConfirmedSend, ownerUserID: UUID) {
-        updateSubject(ownerUserID, send.subject.id.uuidString) { $0.storeConfirmedMessage(send) }
+        var includeInSummary = false
+        updateSubject(ownerUserID, send.subject.id.uuidString) { includeInSummary = $0.storeConfirmedMessage(send) }
+        guard includeInSummary else { return }
         updateCore(ownerUserID) { $0.updateSummary(for: send) }
     }
 
@@ -435,6 +469,25 @@ actor FileThreadChatCache: ThreadChatCaching {
         guard document != before else { return false }
         subjectDocuments[ownerUserID, default: [:]][key] = document
         files.write(document, to: files.subjectURL(ownerUserID, key))
+        return true
+    }
+}
+
+extension FileThreadChatCache {
+    func recoveryGeneration() -> Int { generation &+ discards }
+
+    /// A normal snapshot write is best effort. A recovered message may become the only copy,
+    /// so publish it only after the protected file has been successfully committed.
+    func recoverMessage(
+        _ content: PendingChatContent, since version: Int, token: LocalPrivacyWriteGuard.Token
+    ) -> Bool {
+        guard !Task.isCancelled, version == recoveryGeneration() else { return false }
+        let owner = content.message.senderUserID
+        let key = content.subject.id.uuidString
+        guard content.matches(cores[owner]), let document = try? files.persistRecovery(
+            content, cached: subjectDocuments[owner]?[key], token: token
+        ) else { return false }
+        subjectDocuments[owner, default: [:]][key] = document
         return true
     }
 }

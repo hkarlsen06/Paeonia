@@ -2,7 +2,8 @@ import Foundation
 
 /// A game's own message type on its relay room. Each game declares one type and
 /// names itself with `game`. The live drawing messages (`WidgetLiveMessage`)
-/// share the socket, and the relay forwards both without reading them.
+/// share the socket. The connection seals both for the partner (`LiveFrameSeal`),
+/// so the relay forwards them without being able to read them.
 ///
 /// To give a new game live messages: declare its message type and open a
 /// `GameLiveChannel` on a connection made with `GameLiveTicket.provider(for:)`.
@@ -46,7 +47,8 @@ enum GameLiveRoom {
         WidgetLiveDrawing(
             connection: WidgetLiveConnection(
                 coupleID: coupleID,
-                ticketProvider: GameLiveTicket.provider(for: kind)
+                ticketProvider: GameLiveTicket.provider(for: kind),
+                room: .game(kind)
             ),
             spot: .place(.game(kind)),
             role: role,

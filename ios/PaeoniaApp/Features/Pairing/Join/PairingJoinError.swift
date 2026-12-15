@@ -3,6 +3,7 @@ import Foundation
 /// Why checking or joining a partner's code did not work.
 enum PairingJoinError: Equatable {
     case invalid
+    case privateInvite
     /// The server turned the code down, and trying it again cannot help.
     case refused(PairingCodeRefusal)
     case checkFailed(PaeoniaFailure)
@@ -13,6 +14,8 @@ enum PairingJoinError: Equatable {
         switch self {
         case .invalid:
             .pairingJoinErrorInvalid
+        case .privateInvite:
+            .pairingJoinErrorPrivateInvite
         case let .refused(refusal):
             refusal.message
         case let .checkFailed(failure):

@@ -130,12 +130,12 @@ extension ThreadChatHeader {
         let date = MemoryTimeline.parseLocalDate(snapshot.memoryDate) ?? snapshot.createdAt
         let own = snapshot.ownNote?.visibleBody.map { ThreadChatNote(isOwn: true, body: $0) }
         let partner = snapshot.partnerNote?.visibleBody.map { ThreadChatNote(isOwn: false, body: $0) }
+        let photo = snapshot.media.filter { $0.isVisible && !$0.isVideo }.sortedForMemoryDisplay().first
         self.init(
             eyebrow: String(localized: .chatHeaderMemory),
             title: snapshot.title ?? "",
             detail: date.formatted(MemoryDateStyle.long),
-            media: snapshot.media.filter { $0.isVisible && !$0.isVideo }
-                .sortedForMemoryDisplay().first?.media,
+            media: photo?.media, mediaContext: photo?.mediaContext ?? .init(.memory),
             notes: [own, partner].compactMap(\.self)
         )
     }

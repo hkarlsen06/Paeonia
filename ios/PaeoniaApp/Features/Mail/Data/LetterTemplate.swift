@@ -1,18 +1,8 @@
 import SwiftUI
 
-/// The cards a letter starts from. The server knows only the key
-/// (`LETTER_TEMPLATE_KEYS` in `backend/convex/lib/letters.ts`).
+/// The cards a letter starts from. The chosen key is sealed with the letter.
 struct LetterTemplate: Identifiable {
-    nonisolated enum Key: String, Codable, CaseIterable, Sendable {
-        case blank
-        case goodMorning = "good_morning"
-        case goodNight = "good_night"
-        case birthday
-        case anniversary
-        case missYou = "miss_you"
-        case goodLuck = "good_luck"
-        case thankYou = "thank_you"
-    }
+    typealias Key = LetterTemplateKey
 
     let key: Key
     let name: LocalizedStringResource

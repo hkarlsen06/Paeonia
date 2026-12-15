@@ -153,7 +153,7 @@ extension PaeoniaSyncService {
         scope: SyncStreamScope,
         streamKey: SyncStreamKey
     ) async -> String {
-        let errorDescription = String(describing: error)
+        let errorDescription = error.logDescription
         try? await stateStore.markFailed(
             ownerUserID: session.userID,
             scope: scope,

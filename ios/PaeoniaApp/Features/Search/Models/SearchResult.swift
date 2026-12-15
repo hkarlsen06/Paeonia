@@ -65,6 +65,7 @@ nonisolated struct SearchResult: Identifiable, Hashable, Sendable {
     /// True when `date` is midnight UTC of a calendar day, which has no time zone. False for a moment.
     let dateIsCalendarDay: Bool
     let media: MediaReference?
+    let mediaContext: MediaReadContext
     let destination: SearchDestination
 
     var id: String { "\(kind.rawValue)-\(key.uuidString)" }
@@ -79,6 +80,7 @@ nonisolated struct SearchResult: Identifiable, Hashable, Sendable {
         date: Date? = nil,
         dateIsCalendarDay: Bool = false,
         media: MediaReference? = nil,
+        mediaContext: MediaReadContext = .init(.memory),
         destination: SearchDestination
     ) {
         self.kind = kind
@@ -90,6 +92,7 @@ nonisolated struct SearchResult: Identifiable, Hashable, Sendable {
         self.date = date
         self.dateIsCalendarDay = dateIsCalendarDay
         self.media = media
+        self.mediaContext = mediaContext
         self.destination = destination
     }
 }
@@ -106,6 +109,11 @@ nonisolated struct SearchResults: Equatable, Sendable {
 
     var isEmpty: Bool {
         byKind.values.allSatisfy(\.isEmpty)
+    }
+
+    /// Every match, in listing order.
+    var all: [SearchResult] {
+        kinds.flatMap { results(of: $0) }
     }
 
     func results(of kind: SearchResultKind) -> [SearchResult] {

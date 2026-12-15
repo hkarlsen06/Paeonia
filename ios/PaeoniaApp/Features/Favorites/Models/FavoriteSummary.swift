@@ -14,6 +14,7 @@ nonisolated struct FavoriteSummary: Decodable, Equatable, Sendable {
     let authorUserID: UUID?
     /// Daily answer: the written text.
     let answerText: String?
+    let unreadable: Bool
     /// Daily answer: the label of the picked option, in each language.
     let optionEnglish: String?
     let optionNorwegian: String?
@@ -43,6 +44,7 @@ nonisolated struct FavoriteSummary: Decodable, Equatable, Sendable {
         promptNorwegian = try summary.decodeIfPresent(String.self, forKey: .promptNorwegian)
         authorUserID = try summary.decodeIfPresent(UUID.self, forKey: .authorUserID)
         answerText = try summary.decodeIfPresent(String.self, forKey: .answerText)
+        unreadable = try summary.decodeIfPresent(Bool.self, forKey: .unreadable) ?? false
         optionEnglish = try summary.decodeIfPresent(String.self, forKey: .optionEnglish)
         optionNorwegian = try summary.decodeIfPresent(String.self, forKey: .optionNorwegian)
         mediaKind = try summary.decodeIfPresent(String.self, forKey: .mediaKind)
@@ -68,6 +70,7 @@ nonisolated struct FavoriteSummary: Decodable, Equatable, Sendable {
         case promptNorwegian = "prompt_nb"
         case authorUserID = "author_user_id"
         case answerText = "answer_text"
+        case unreadable
         case optionEnglish = "option_en"
         case optionNorwegian = "option_nb"
         case mediaKind = "media_kind"

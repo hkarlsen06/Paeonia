@@ -139,11 +139,7 @@ final class HomeMapTileStatus {
             Self.logger.debug("Map endpoint request cancelled")
             return
         } catch {
-            let underlying = error as NSError
-            Self.logger.error("""
-                Map endpoint check failed: domain=\(underlying.domain, privacy: .public) \
-                code=\(underlying.code) detail=\(underlying.localizedDescription, privacy: .private)
-                """)
+            Self.logger.error("Map endpoint check failed: \(error.logDescription, privacy: .public)")
             // Transient timeouts and DNS/connect blips in a tunnel are flaky-network conditions,
             // not a server outage, so keep the map header mounted instead of collapsing Home.
             failure = Self.isTransientNetworkError(error) ? .offline : PaeoniaFailure(error)

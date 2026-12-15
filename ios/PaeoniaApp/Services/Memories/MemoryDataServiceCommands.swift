@@ -3,7 +3,6 @@ import Foundation
 // These mirror `MemoryDataServicing`, which mirrors the backend functions' arguments.
 // swiftlint:disable function_parameter_count
 extension MemoryDataService {
-    // swiftlint:disable:next function_body_length
     func createMemory(
         ownerUserID: UUID,
         coupleID: UUID,
@@ -42,15 +41,42 @@ extension MemoryDataService {
             uploads: uploads
         )
 
+        return try await queueCreation(payload, ownerUserID: ownerUserID, operation: operation)
+    }
+
+    @discardableResult
+    func queueCreation(
+        _ payload: CreateMemoryOperationPayload, ownerUserID: UUID, operation: SyncClientOperation
+    ) async throws -> MemoryRecord {
+        if payload.joinedFrom != nil,
+           let prior = try await memoryStore.load(ownerUserID: ownerUserID, memoryID: payload.memoryID) {
+            guard prior.snapshot.coupleID == payload.coupleID else { throw ContentProtectionError.wrongContext }
+            return prior
+        }
+        try await enqueue(
+            ownerUserID: ownerUserID,
+            operation: operation,
+            kind: .createMemory,
+            scope: "memory:\(payload.memoryID.uuidString.lowercased())",
+            payload: payload
+        )
+        let record = Self.createdMemory(payload, ownerUserID: ownerUserID, operation: operation)
+        try await memoryStore.saveLocal(record)
+        return record
+    }
+
+    private static func createdMemory(
+        _ payload: CreateMemoryOperationPayload, ownerUserID: UUID, operation: SyncClientOperation
+    ) -> MemoryRecord {
         let now = operation.localCreatedAt
-        let record = MemoryRecord(
+        return MemoryRecord(
             snapshot: MemorySnapshot(
                 ownerUserID: ownerUserID,
-                memoryID: memoryID,
-                coupleID: coupleID,
+                memoryID: payload.memoryID,
+                coupleID: payload.coupleID,
                 title: payload.title,
-                memoryDate: memoryDate,
-                place: normalizedPlace,
+                memoryDate: payload.memoryDate,
+                place: payload.place,
                 createdByUserID: ownerUserID,
                 lastEditedByUserID: ownerUserID,
                 revision: 1,
@@ -59,7 +85,7 @@ extension MemoryDataService {
                 createdAt: now,
                 updatedAt: now,
                 syncUpdatedAt: now,
-                ownNote: normalizedNote.map {
+                ownNote: payload.noteBody.map {
                     MemoryNoteSnapshot(
                         noteID: nil,
                         userID: ownerUserID,
@@ -71,26 +97,16 @@ extension MemoryDataService {
                     )
                 },
                 partnerNote: nil,
-                visibleMemoryMediaIDs: optimisticMedia.filter(\.isVisible).map(\.memoryMediaID),
-                visibleMediaAssetIDs: optimisticMedia.filter(\.isVisible).map(\.mediaAssetID),
-                media: optimisticMedia,
+                visibleMemoryMediaIDs: payload.optimisticMedia.filter(\.isVisible).map(\.memoryMediaID),
+                visibleMediaAssetIDs: payload.optimisticMedia.filter(\.isVisible).map(\.mediaAssetID),
+                media: payload.optimisticMedia,
                 threadID: nil,
-                visitID: visitID
+                visitID: payload.visitID
             ),
             syncStatus: .dirty,
             pendingOperationID: operation.id,
             localUpdatedAt: now
         )
-
-        try await enqueue(
-            ownerUserID: ownerUserID,
-            operation: operation,
-            kind: .createMemory,
-            scope: "memory:\(memoryID.uuidString.lowercased())",
-            payload: payload
-        )
-        try await memoryStore.saveLocal(record)
-        return record
     }
 
     func updateMemory(

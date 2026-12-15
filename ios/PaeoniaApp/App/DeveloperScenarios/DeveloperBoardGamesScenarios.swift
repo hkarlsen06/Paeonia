@@ -197,7 +197,7 @@
   /// The photo under a Dots and Boxes board: a generated picture, so the
   /// scenarios need no bundled image and no download.
   nonisolated struct DeveloperBoardPhotoProvider: MemoryMediaImageProviding {
-    func imageData(for mediaAssetID: UUID?) async -> Data? {
+    func imageData(for mediaAssetID: UUID?, context: MediaReadContext) async -> Data? {
       guard mediaAssetID == DeveloperBoardGamesFixture.photoAssetID else { return nil }
       return await MainActor.run { DeveloperBoardGamesFixture.photoData }
     }

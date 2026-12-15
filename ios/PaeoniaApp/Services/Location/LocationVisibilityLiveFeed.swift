@@ -34,11 +34,11 @@ nonisolated struct LocationVisibilityLiveFeed: LiveFeed {
                 return
             }
             guard case let .value(rows) = result,
-                  let snapshot = rows.first?.snapshot(ownerUserID: session.userID, refreshedAt: now())
+                  let row = rows.first, row.coupleID == coupleID, row.viewerUserID == session.userID
             else {
                 continue
             }
-            await save(snapshot, ownerUserID: session.userID)
+            await save(row.snapshot(ownerUserID: session.userID, refreshedAt: now()), ownerUserID: session.userID)
         }
     }
 

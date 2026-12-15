@@ -431,13 +431,20 @@ const LINE_RULES = [
   },
   {
     files: (path) => !isHomepageCopy(path) && (path.endsWith(".xcstrings") || /^(ios\/app-store\/metadata|marketing\/src)\//.test(path)),
-    line: /(?<!\b(?:not|ikke)\b[^.\n]{0,20})\b(?:end[- ]to[- ]end|ende-til-ende|E2EE)\b/gi,
-    message: "claims end-to-end encryption for existing builds. Keep launch plans on the homepage until the encrypted build ships.",
+    // The published terms and policy still describe the unencrypted builds.
+    allow: [APP_STRINGS_FILE],
+    line: /\b(?:(?<!Paeonia is not )end[- ]to[- ]end|(?<!Paeonia er ikke )ende-til-ende|E2EE)/gi,
+    message: "makes an encryption claim. Keep drafts in docs/privacy until the encrypted edition and both notices are approved.",
   },
   {
     files: isHomepageCopy,
     line: /^(?![ \t]*(?:description: ['"](?:Paeonia will launch with |Når Paeonia lanseres, )|question: ['"](?:How will |Hvordan vil ))).*\b(?:end[- ]to[- ]end|ende-til-ende|E2EE)\b/gi,
     message: "claims encryption outside the launch description or future-tense FAQ question. Describe what will be encrypted at launch.",
+  },
+  {
+    files: (path) => path.endsWith(".xcstrings") || /^(ios\/app-store\/metadata|marketing\/src)\//.test(path),
+    line: /\b(?:Paeonia (?:is end-to-end encrypted|er ende-til-ende-kryptert)|(?:everything|all data|alt|alle data) (?:is |er )?(?:end[- ]to[- ]end|ende-til-ende)|(?:unhackable|impossible to hack|umulig å hacke))\b/gi,
+    message: "claims a security property for all of Paeonia. Scope this to tested encrypted content and explain metadata, support disclosures and older builds.",
   },
   {
     files: (path) => isIosSwift(path) || isEntitlements(path),
@@ -543,6 +550,11 @@ for (const path of DEVELOPER_SCENARIOS) {
 }
 
 for (const [key, entry] of Object.entries(appStrings.strings)) {
+  const encryptionNotice = ["encryption.setup.message", "encryption.info.earlier.detail"];
+  if (!encryptionNotice.includes(key) && Object.values(entry.localizations ?? {}).some(({ stringUnit }) =>
+    /\b(?:end[- ]to[- ]end|ende-til-ende|E2EE)/i.test(stringUnit?.value ?? ""))) {
+    fail(`${APP_STRINGS_FILE} makes a new encryption claim in ${key}. Check the wording on that screen and add its key to encryptionNotice.`);
+  }
   const placeholder = [key, ...Object.values(entry.localizations ?? {}).map((localization) => localization.stringUnit?.value ?? "")].find((text) =>
     /coming soon|kommer snart/i.test(text),
   );

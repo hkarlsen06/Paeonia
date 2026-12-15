@@ -41,6 +41,15 @@ protocol LocationVisibilitySnapshotPersisting: Actor {
 }
 
 extension LocationVisibilitySnapshotPersisting {
+    /// A pause or opt-out on this phone takes effect before its outbox reaches the server.
+    func localSharingSnapshot(for me: EncryptionIdentity) async throws -> LocationVisibilitySnapshot? {
+        guard let coupleID = me.coupleID, let row = try await load(ownerUserID: me.userID, coupleID: coupleID),
+              row.ownerUserID == me.userID, row.viewerUserID == me.userID, row.coupleID == coupleID,
+              row.viewerSharingEnabled, row.pausedUntil(at: .now) == nil, row.visibilityState != .relationshipEnded
+        else { return nil }
+        return row
+    }
+
     /// A new local sharing choice that the server has not confirmed yet.
     func setViewerSharingEnabled(
         ownerUserID: UUID,
@@ -176,25 +185,14 @@ nonisolated extension LocationVisibilitySnapshot {
             visibilityState: state,
             viewerSharingEnabled: choice.isEnabled,
             partnerSharingEnabled: partnerSharingEnabled,
-            partnerLocation: partnerLocation,
-            partnerLocationIsStale: partnerLocationIsStale,
+            partnerLocation: state == .visible ? partnerLocation : nil,
+            partnerLocationIsStale: state == .visible && partnerLocationIsStale,
             updatedAt: updatedAt,
             refreshedAt: refreshedAt,
             viewerPausedUntil: choice.pausedUntil
         )
         return (merged, choice)
     }
-}
-
-protocol OwnLocationSnapshotPersisting: Actor {
-    func save(_ snapshot: OwnLocationSnapshot) async throws
-    func load(ownerUserID: UUID, coupleID: UUID) async throws -> OwnLocationSnapshot?
-    func clearPendingOperation(
-        ownerUserID: UUID,
-        coupleID: UUID,
-        operationID: UUID
-    ) async throws
-    func delete(ownerUserID: UUID, coupleID: UUID) async throws
 }
 
 actor SwiftDataLocationVisibilityRepository: LocationVisibilitySnapshotPersisting {
@@ -304,6 +302,15 @@ actor SwiftDataLocationVisibilityRepository: LocationVisibilitySnapshotPersistin
         }
     }
 
+    private func clearPartnerLocation(_ row: LocalLocationVisibilitySnapshot) {
+        row.partnerLatitude = nil
+        row.partnerLongitude = nil
+        row.partnerAccuracyMeters = nil
+        row.partnerCapturedAt = nil
+        row.partnerLocationUpdatedAt = nil
+        row.partnerLocationIsStale = false
+    }
+
     private func applyViewerSharing(
         ownerUserID: UUID,
         coupleID: UUID,
@@ -314,6 +321,9 @@ actor SwiftDataLocationVisibilityRepository: LocationVisibilitySnapshotPersistin
         if let existing = try fetch(ownerUserID: ownerUserID, coupleID: coupleID, in: context) {
             existing.viewerSharingEnabled = choice.isEnabled
             existing.viewerPausedUntil = choice.pausedUntil
+            if !choice.isEnabled || choice.pausedUntil != nil {
+                clearPartnerLocation(existing)
+            }
             let oldState = PartnerLocationVisibilityState(rawValue: existing.visibilityStateRawValue)
             if !choice.isEnabled {
                 existing.visibilityStateRawValue = PartnerLocationVisibilityState.disabled.rawValue
@@ -368,71 +378,6 @@ actor SwiftDataLocationVisibilityRepository: LocationVisibilitySnapshotPersistin
             coupleID: coupleID
         )
         var descriptor = FetchDescriptor<LocalLocationVisibilitySnapshot>(
-            predicate: #Predicate { snapshot in
-                snapshot.storageKey == storageKey
-            }
-        )
-        descriptor.fetchLimit = 1
-        return try context.fetch(descriptor).first
-    }
-}
-
-actor SwiftDataOwnLocationSnapshotRepository: OwnLocationSnapshotPersisting {
-    private let container: ModelContainer
-
-    init(container: ModelContainer) {
-        self.container = container
-    }
-
-    func save(_ snapshot: OwnLocationSnapshot) throws {
-        let context = ModelContext(container)
-        if let existing = try fetch(ownerUserID: snapshot.ownerUserID, coupleID: snapshot.coupleID, in: context) {
-            existing.update(from: snapshot)
-        } else {
-            context.insert(LocalOwnLocationSnapshot(snapshot: snapshot))
-        }
-        try context.save()
-        LocalStoreChanges.post(.ownLocation, ownerUserID: snapshot.ownerUserID)
-    }
-
-    func load(ownerUserID: UUID, coupleID: UUID) throws -> OwnLocationSnapshot? {
-        let context = ModelContext(container)
-        return try fetch(ownerUserID: ownerUserID, coupleID: coupleID, in: context)?.snapshot
-    }
-
-    func clearPendingOperation(
-        ownerUserID: UUID,
-        coupleID: UUID,
-        operationID: UUID
-    ) throws {
-        let context = ModelContext(container)
-        guard let existing = try fetch(ownerUserID: ownerUserID, coupleID: coupleID, in: context),
-              existing.pendingOperationID == operationID
-        else {
-            return
-        }
-        existing.pendingOperationID = nil
-        existing.updatedAt = Date()
-        try context.save()
-        LocalStoreChanges.post(.ownLocation, ownerUserID: ownerUserID)
-    }
-
-    func delete(ownerUserID: UUID, coupleID: UUID) throws {
-        let context = ModelContext(container)
-        if let existing = try fetch(ownerUserID: ownerUserID, coupleID: coupleID, in: context) {
-            context.delete(existing)
-            try context.save()
-            LocalStoreChanges.post(.ownLocation, ownerUserID: ownerUserID)
-        }
-    }
-
-    private func fetch(
-        ownerUserID: UUID,
-        coupleID: UUID,
-        in context: ModelContext
-    ) throws -> LocalOwnLocationSnapshot? {
-        let storageKey = LocalOwnLocationSnapshot.storageKey(ownerUserID: ownerUserID, coupleID: coupleID)
-        var descriptor = FetchDescriptor<LocalOwnLocationSnapshot>(
             predicate: #Predicate { snapshot in
                 snapshot.storageKey == storageKey
             }

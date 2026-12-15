@@ -9,11 +9,17 @@ private final class GatedDrawingTransfer: GameDrawingTransferring, @unchecked Se
     private var continuations: [CheckedContinuation<Void, Never>] = []
     private var isOpen = false
     private var started = 0
+    private var replacement: UUID?
 
     var startedCount: Int { lock.withLock { started } }
 
-    func open() {
+    func cacheID(for mediaAssetID: UUID, use _: GameDrawingUse) -> UUID? {
+        lock.withLock { replacement ?? mediaAssetID }
+    }
+
+    func open(replacingCacheKeyWith newKey: UUID? = nil) {
         let waiting = lock.withLock {
+            replacement = newKey
             isOpen = true
             defer { continuations = [] }
             return continuations
@@ -31,7 +37,7 @@ private final class GatedDrawingTransfer: GameDrawingTransferring, @unchecked Se
         GameFixture.assetID
     }
 
-    func downloadDrawing(mediaAssetID _: UUID) async throws -> Data {
+    func downloadDrawing(mediaAssetID _: UUID, use _: GameDrawingUse) async throws -> Data {
         lock.withLock { started += 1 }
         await withCheckedContinuation { continuation in
             let resumeNow = lock.withLock {
@@ -77,18 +83,20 @@ struct DrawAndGuessFixTests {
 
     // MARK: Drawing downloads
 
-    @Test func closingHistoryOrPurgingDuringADownloadCannotPutTheDrawingBack() async {
+    @Test func closingHistoryOrPurgingDuringADownloadCannotPutTheDrawingBack() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         let stores: [any GameDrawingStoring] = [
-            InMemoryGameDrawingStore(), FileGameDrawingStore(directoryURL: directory)
+            InMemoryGameDrawingStore(),
+            FileGameDrawingStore(directoryURL: directory, encryption: try EncryptionFixture.makePair().alice)
         ]
         for store in stores {
             for scope: LocalPrivacyPurgeScope? in [.relationshipAccessHidden, .departingUser, nil] {
                 let asset = UUID()
                 let transfer = GatedDrawingTransfer()
                 let history = GameHistoryDrawings(store: store, transfer: transfer)
-                let pending = Task { await history.data(for: asset) }
+                let use = GameDrawingUse.drawAndGuess(roundID: UUID(), drawerID: UUID())
+                let pending = Task { await history.data(for: asset, use: use) }
                 let started = await waitUntil { transfer.startedCount == 1 }
                 #expect(started)
                 if let scope { store.purge(for: scope) } else { pending.cancel() }
@@ -98,7 +106,7 @@ struct DrawAndGuessFixTests {
                 #expect(store.downloadedDrawing(mediaAssetID: asset) == nil)
 
                 // A new read after the interruption is eligible for offline storage again.
-                let retry = await history.data(for: asset)
+                let retry = await history.data(for: asset, use: use)
                 #expect(retry != nil)
                 #expect(store.downloadedDrawing(mediaAssetID: asset) == retry)
             }
@@ -165,6 +173,23 @@ struct DrawAndGuessFixTests {
 
         #expect(loaded)
         #expect(env.drawingStore.downloadedDrawing(mediaAssetID: GameFixture.assetID) != nil)
+    }
+
+    @Test func aLateDrawingCannotStartAReplayOrSeedTheNewSession() async {
+        let setup = viewModelWithGatedDownload()
+        let (model, env, transfer) = (setup.viewModel, setup.env, setup.transfer)
+        await model.reload()
+        #expect(await waitUntil { transfer.startedCount == 1 })
+        let replacement = UUID()
+        transfer.open(replacingCacheKeyWith: replacement)
+        #expect(await waitUntil { !model.isLoadingDrawing })
+        #expect(model.drawingLoadFailed)
+        #expect(!model.isReplayReady)
+        #expect(env.drawingStore.downloadedDrawing(mediaAssetID: GameFixture.assetID) == nil)
+        #expect(env.drawingStore.downloadedDrawing(mediaAssetID: replacement) == nil)
+        model.retryLoadingDrawing()
+        #expect(await waitUntil { model.isReplayReady })
+        #expect(env.drawingStore.downloadedDrawing(mediaAssetID: replacement) != nil)
     }
 
     // MARK: A refused word

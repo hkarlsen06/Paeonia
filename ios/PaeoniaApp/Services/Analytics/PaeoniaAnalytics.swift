@@ -3,14 +3,14 @@ import PostHog
 import SwiftUI
 import Synchronization
 
-/// Usage statistics and crash reports, sent to Paeonia's PostHog project on EU
+/// Usage statistics and diagnostics, sent to Paeonia's PostHog project on EU
 /// Cloud. Only Paeonia and PostHog, which stores them for us, can read them, and
 /// the data is never sold.
 ///
 /// What leaves the phone: which screens open, the names of the server functions
 /// the app calls (never what is sent to them), which calls failed and the error's
 /// code, when the phone's local store would not open and had to be replaced and the
-/// error's code, the app version and device details, and crash stack traces. There
+/// error's code, the app version and device details, and managed error stack traces. There
 /// are no screen recordings.
 ///
 /// Nothing runs until a paired person has said yes to "Help us improve
@@ -21,66 +21,6 @@ import Synchronization
 /// `PAEONIA_POSTHOG_PROJECT_KEY` fills in from the xcconfig files. An empty key
 /// leaves PostHog off, and every call here does nothing.
 enum PaeoniaAnalytics {
-    /// Server functions PostHog never hears about, whether they succeed or fail.
-    /// Some are called so often, or so mechanically, that counting them says
-    /// nothing about what people use. The rest would tell PostHog about reports,
-    /// a relationship ending or its restore, privacy requests, data exports,
-    /// account deletion, location sharing choices or a person's yes to private topics.
-    nonisolated private static let uncountedFunctions: Set<String> = [
-        "access:get_or_create_app_account_token",
-        "access:verify_purchase",
-        "admin:ban_user",
-        "admin:unban_user",
-        "analytics:set_usage_sharing",
-        "appPresence:set_app_presence",
-        "appPresence:set_shows_presence",
-        "badges:sync_badge",
-        "calls:call_heartbeat",
-        "calls:create_call_live_ticket",
-        "calls:get_call_ice_servers",
-        "calls:report_call_quality",
-        "chatPresence:set_chat_open",
-        "chatPresence:set_chat_typing",
-        "chatPresence:set_daily_chat_typing",
-        "dataExport:create_data_export_download_links",
-        "dataExport:delete_data_export",
-        "dataExport:request_data_export",
-        "dataExportStatus:get_data_export",
-        "games:create_game_live_ticket",
-        "games:set_game_presence",
-        "identity:create_privacy_request",
-        "identity:delete_account",
-        "identity:ensure_current_user",
-        "identity:get_privacy_requests",
-        "identity:launch",
-        "identity:register_user_device",
-        "identity:request_account_deletion",
-        "liveActivities:end_game_live_activity",
-        "liveActivities:end_live_activity_install",
-        "liveActivities:register_live_activity_token",
-        "location:get_own_location_sharing",
-        "location:get_partner_location_visibility",
-        "location:report_location_device_state",
-        "location:update_latest_partner_location",
-        "location:update_location_sharing_preference",
-        "media:get_media_signed_url",
-        "memberStatus:report_battery",
-        "memberStatus:refresh_partner_status",
-        "memberStatus:set_shares_battery",
-        "notifications:register_push_device",
-        "notifications:register_widget_push_token",
-        "pairing:answer_relationship_restore",
-        "piccante:sample_piccante_clock",
-        "relationship:leave_relationship",
-        "relationship:mark_relationship_ended_notice_seen",
-        "reports:submit_leave_and_report",
-        "topics:get_own_private_topics_consent",
-        "topics:set_private_topics_consent",
-        "widget:create_widget_live_ticket",
-        "widget:get_or_create_widget_canvas",
-        "widget:register_widget_push_device",
-    ]
-
     /// The local store opens before anyone can have said yes and before PostHog starts,
     /// so a failure waits here until sharing starts, and is dropped if it never does.
     nonisolated private static let replacedLocalStore = Mutex<LocalStoreOpenFailure?>(nil)
@@ -90,8 +30,7 @@ enum PaeoniaAnalytics {
     private static let deletesLocalDataKey = "analytics.deletesLocalDataOnLaunch"
 
     /// Every PostHog call runs here, one after another and off the main thread.
-    /// `PostHogSDK.setup` takes about 90 ms (the crash reporter walks every loaded
-    /// image), and PostHog's own locks make its calls safe from any thread. A
+    /// PostHog's own locks make its calls safe from any thread. A
     /// single serial queue keeps them in the order the app made them, so an opt-out
     /// can never run before the setup it follows. Nothing leaves the phone while
     /// `AnalyticsUploadGate` is closed, and the app closes it on the main thread
@@ -108,13 +47,19 @@ enum PaeoniaAnalytics {
     /// deleted them.
     private static var isHeldUntilRelaunch = false
 
-    /// Deletes what PostHog left on the phone when sharing stopped in an earlier run.
+    /// Old builds may have queued error messages or crash text. Delete them before
+    /// starting the SDK, even if sharing remained on across the upgrade.
     static func configure() {
-        guard let key = projectKey, UserDefaults.standard.bool(forKey: deletesLocalDataKey) else {
+        let migratedKey = "analytics.codeOnlyDiagnostics"
+        let defaults = UserDefaults.standard
+        guard let key = projectKey,
+              !defaults.bool(forKey: migratedKey) || defaults.bool(forKey: deletesLocalDataKey) else {
             return
         }
         deleteLocalData(projectKey: key)
-        UserDefaults.standard.removeObject(forKey: deletesLocalDataKey)
+        if !isHeldUntilRelaunch {
+            defaults.set(true, forKey: migratedKey)
+        }
     }
 
     /// Counts this person's use from now on, or nobody's when `userID` is nil.
@@ -142,14 +87,14 @@ enum PaeoniaAnalytics {
         apply()
     }
 
-    /// The local store would not open, so the app deleted it and started an empty one.
+    /// The local store would not open, so the app set it aside and started an empty one.
     /// Safe from any thread.
     nonisolated static func reportReplacedLocalStore(_ error: any Error) {
         replacedLocalStore.withLock { $0 = LocalStoreOpenFailure(error) }
     }
 
     static func screen(_ name: String) {
-        guard isActive else {
+        guard isActive, AnalyticsPolicy.screens.contains(name) else {
             return
         }
         sdkQueue.async {
@@ -174,8 +119,7 @@ enum PaeoniaAnalytics {
         guard let userID = sharingUserID, !isHeldUntilRelaunch else {
             AnalyticsUploadGate.isOpen.withLock { $0 = false }
             if isRunning {
-                // Stops new events and crash reports. The gate holds back what
-                // PostHog queued earlier.
+                // Stop new events. The gate holds back what PostHog queued earlier.
                 sdkQueue.async {
                     PostHogSDK.shared.optOut()
                 }
@@ -201,15 +145,14 @@ enum PaeoniaAnalytics {
     nonisolated private static func record(_ outcome: PaeoniaConvexCallOutcome) {
         switch outcome {
         case let .wrote(path):
-            guard !uncountedFunctions.contains(path) else {
+            guard AnalyticsPolicy.functions.contains(path) else {
                 return
             }
             sdkQueue.async {
                 PostHogSDK.shared.capture(path)
             }
         case let .failed(kind, path, error):
-            guard !uncountedFunctions.contains(path),
-                  let failure = FailedServerCall(kind: kind, path: path, error: error) else {
+            guard let failure = FailedServerCall(kind: kind, path: path, error: error) else {
                 return
             }
             sdkQueue.async {
@@ -233,7 +176,12 @@ enum PaeoniaAnalytics {
         // where the person is from their IP address. Unlike a registered super
         // property, `reset()` cannot clear it.
         config.disableGeoIp = true
-        config.errorTrackingConfig.autoCapture = true
+        // A fatal crash report can persist arbitrary exception reasons before any
+        // filtering hook runs. Only report the explicit, code-only failures above.
+        config.errorTrackingConfig.autoCapture = false
+        config.captureElementInteractions = false
+        config.captureSwiftUIElementInteractions = false
+        config.captureAutocaptureElementText = false
 
         let session = URLSessionConfiguration.default
         session.protocolClasses = [AnalyticsUploadGate.self] + (session.protocolClasses ?? [])
@@ -267,13 +215,21 @@ enum PaeoniaAnalytics {
     /// Deletes PostHog's files: queued events, the stored identity, and the crash
     /// reporter's waiting reports. Only safe while PostHog is not running.
     private static func deleteLocalData(projectKey: String) {
-        let fileManager = FileManager.default
-        if let support = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first,
-           let bundleID = Bundle.main.bundleIdentifier {
-            try? fileManager.removeItem(at: support.appending(path: bundleID).appending(path: projectKey))
+        let defaults = UserDefaults.standard
+        defaults.set(true, forKey: deletesLocalDataKey)
+        guard let bundleID = Bundle.main.bundleIdentifier else {
+            isHeldUntilRelaunch = true
+            return
         }
-        if let caches = fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first {
-            try? fileManager.removeItem(at: caches.appending(path: "com.plausiblelabs.crashreporter.data"))
+        do {
+            try AnalyticsPolicy.clearQueue(
+                support: URL.applicationSupportDirectory.appending(path: bundleID),
+                caches: URL.cachesDirectory,
+                projectKey: projectKey
+            )
+            defaults.removeObject(forKey: deletesLocalDataKey)
+        } catch {
+            isHeldUntilRelaunch = true
         }
     }
 

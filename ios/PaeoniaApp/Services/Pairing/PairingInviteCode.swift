@@ -56,10 +56,10 @@ nonisolated enum PairingInviteCode {
     /// Partial input is valid while typing. Reject the entire edit on an extra or
     /// unknown character so a paste can never submit just its first six characters.
     static func entryText(_ raw: String) -> String? {
-        if let code = joinLinkCode(in: raw) {
-            return code
-        }
+        joinLinkCode(in: raw) ?? typedText(raw)
+    }
 
+    static func typedText(_ raw: String) -> String? {
         var text = ""
         for scalar in raw.unicodeScalars where !separatorCharacters.contains(scalar) {
             guard scalar.isASCII, text.count < length else { return nil }
@@ -70,15 +70,38 @@ nonisolated enum PairingInviteCode {
         return text
     }
 
-    /// A shared message may contain a link, but two different invites are ambiguous.
     static func joinLinkCode(in text: String) -> String? {
-        var result: String?
+        // A code-only caller cannot carry the private invitation through sign-in.
+        guard let link = joinLink(in: text), link.fragment() == nil else { return nil }
+        return PairingJoinURL.inviteCode(from: link)
+    }
+
+    static func joinLink(in text: String) -> URL? {
+        try? pastedLink(in: text)
+    }
+
+    /// A message can also contain an App Store link. Two different invites
+    /// are ambiguous even when their six visible characters agree. A broken
+    /// private link must never leave a public link as the only candidate.
+    static func pastedLink(in text: String) throws -> URL? {
+        var result: URL?
         for token in text.split(whereSeparator: \.isWhitespace) {
-            let trimmed = token.trimmingCharacters(in: .punctuationCharacters)
-            if let url = URL(string: trimmed), let code = PairingJoinURL.inviteCode(from: url) {
-                guard result == nil || result == code else { return nil }
-                result = code
+            // A private link ends in base64url. Trimming punctuation can remove
+            // part of the key or turn a malformed link into a different one.
+            let trimmed = token.contains("#") || token.contains("?")
+                ? String(token) : token.trimmingCharacters(in: .punctuationCharacters)
+            guard let url = URL(string: trimmed, encodingInvalidCharacters: false),
+                  PairingJoinURL.recognizes(url) else {
+                if trimmed.contains("#pi1.") || trimmed.lowercased().contains("paeonia://connect/") {
+                    throw PairingInviteCodeError.invalidJoinURL
+                }
+                continue
             }
+            guard PairingJoinURL.inviteCode(from: url) != nil,
+                  result == nil || result?.absoluteString == url.absoluteString else {
+                throw PairingInviteCodeError.invalidJoinURL
+            }
+            result = url
         }
         return result
     }
@@ -105,7 +128,8 @@ nonisolated enum PairingInviteCode {
         }
 
         let components = url.pathComponents.filter { $0 != "/" }
-        guard components.count == 2,
+        guard url.scheme?.lowercased() == "https", url.fragment() == nil,
+              url.user == nil, url.password == nil, url.port == nil, components.count == 2,
               components[0] == PairingJoinURL.joinPathComponent
         else {
             throw PairingInviteCodeError.invalidJoinURL
@@ -121,6 +145,7 @@ nonisolated enum PairingJoinURL {
 
     private static let webScheme = "https"
     private static let appScheme = "paeonia"
+    private static let privateHost = "connect"
 
     static func make(inviteCode rawInviteCode: String) throws -> URL {
         let inviteCode = try PairingInviteCode.normalized(rawInviteCode)
@@ -136,9 +161,7 @@ nonisolated enum PairingJoinURL {
         return url
     }
 
-    /// Manual recovery URL used by the web fallback when Safari keeps a
-    /// same-domain Universal Link in the browser. Shared invites still use the
-    /// canonical HTTPS URL; this scheme is only an explicit "Open Paeonia" action.
+    /// The website's "Open Paeonia" action carries only the visible code.
     static func makeAppURL(inviteCode rawInviteCode: String) throws -> URL {
         let inviteCode = try PairingInviteCode.normalized(rawInviteCode)
         var components = URLComponents()
@@ -153,24 +176,31 @@ nonisolated enum PairingJoinURL {
         return url
     }
 
-    static func inviteCode(from url: URL) -> String? {
-        let scheme = url.scheme?.lowercased()
-        let urlHost = url.host()?.lowercased()
-        let components = url.pathComponents.filter { $0 != "/" }
+    /// True even for an incomplete invitation. Other links still reach the app router.
+    static func recognizes(_ url: URL) -> Bool {
+        switch (url.scheme?.lowercased(), url.host()?.lowercased()) {
+        case (appScheme, privateHost), (appScheme, joinPathComponent):
+            true
+        case (webScheme, host):
+            url.pathComponents.first(where: { $0 != "/" }) == joinPathComponent
+        default:
+            false
+        }
+    }
 
-        if scheme == webScheme,
-           urlHost == host,
-           components.count == 2,
-           components[0] == joinPathComponent {
+    static func inviteCode(from url: URL) -> String? {
+        guard recognizes(url), url.user == nil, url.password == nil, url.port == nil else { return nil }
+        if url.host()?.lowercased() == privateHost {
+            return try? PrivatePairingInvitation(url: url).code
+        }
+
+        guard url.fragment() == nil else { return nil }
+        let components = url.pathComponents.filter { $0 != "/" }
+        if url.scheme?.lowercased() == webScheme {
+            guard components.count == 2 else { return nil }
             return try? PairingInviteCode.normalized(components[1])
         }
-
-        if scheme == appScheme,
-           urlHost == joinPathComponent,
-           components.count == 1 {
-            return try? PairingInviteCode.normalized(components[0])
-        }
-
-        return nil
+        guard url.query() == nil, components.count == 1 else { return nil }
+        return try? PairingInviteCode.normalized(components[0])
     }
 }

@@ -165,7 +165,7 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
             try engineNode.playAudio()
             return true
         } catch {
-            CallAudio.log.error("engine player did not start: \(error.localizedDescription, privacy: .public)")
+            CallAudio.log.error("engine player did not start: \(error.logDescription, privacy: .public)")
             return false
         }
     }
@@ -202,7 +202,7 @@ nonisolated final class CallSoundPlayer: NSObject, LKRTCAudioDeviceModuleDelegat
                 do {
                     try engine.connectNode(engineNode, to: engine.mainMixerNode, format: format)
                 } catch {
-                    CallAudio.log.error("engine player not connected: \(error.localizedDescription, privacy: .public)")
+                    CallAudio.log.error("engine player not connected: \(error.logDescription, privacy: .public)")
                 }
             }
         }

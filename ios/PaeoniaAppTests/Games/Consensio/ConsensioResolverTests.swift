@@ -127,6 +127,17 @@ struct ConsensioResolverTests {
         #expect(resolve(state(game: game(turn: partner), current: theirs)).phase == .waitingForTopic)
     }
 
+    @Test func aRetiredRoundLeavesTheServerInChargeOfTheNextTurn() {
+        let old = round(1, placer: me, spot: 38, guess: 36, seen: true)
+        let afterReset = state(game: game(turn: me, rounds: 2), previous: old)
+        #expect(resolve(afterReset).phase == .choose)
+        var pending = ConsensioPendingWork.none
+        pending.placements = [placement(3)]
+        let shown = resolve(afterReset, pending: pending)
+        #expect(shown.phase == .waitingForGuess(isQueued: true))
+        #expect(shown.round?.roundNumber == 3)
+    }
+
     // MARK: Reveals
 
     @Test func anUnseenGuessedRoundIsTheReveal() {

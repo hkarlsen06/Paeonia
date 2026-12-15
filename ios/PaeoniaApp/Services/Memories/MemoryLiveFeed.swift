@@ -43,6 +43,7 @@ nonisolated struct MemoryLiveFeed: LiveFeed {
         await Self.pager.follow(
             from: stored.flatMap { $0.updatedAt == nil ? nil : $0 },
             readAgainAfter: readAgainAfter,
+            encryption: live.encryption,
             subscribe: { cursor in
                 live.subscribe("memories:get_memories", args: Self.arguments(for: cursor), as: [MemoryRemoteRow].self)
             },

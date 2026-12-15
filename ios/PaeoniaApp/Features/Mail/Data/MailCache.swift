@@ -97,9 +97,8 @@ actor FileMailCache: MailCaching {
 
     func saveDraftPhoto(_ data: Data, id: UUID, ownerUserID: UUID, ifGeneration generation: Int) -> Bool {
         guard generation == draftGeneration else { return false }
-        try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
         do {
-            try data.write(to: draftPhotoURL(ownerUserID, id), options: [.atomic, .completeFileProtection])
+            try AppStoragePrivacy.write(data, to: draftPhotoURL(ownerUserID, id), complete: true)
             return true
         } catch {
             return false
@@ -149,8 +148,7 @@ actor FileMailCache: MailCaching {
     private func write(_ value: some Codable, to url: URL, ownerUserID: UUID) {
         let envelope = Envelope(schemaVersion: Self.schemaVersion, ownerUserID: ownerUserID, value: value)
         guard let data = try? JSONEncoder().encode(envelope) else { return }
-        try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        try? data.write(to: url, options: [.atomic, .completeFileProtection])
+        try? AppStoragePrivacy.write(data, to: url, complete: true)
     }
 
     private func fileName(_ ownerUserID: UUID, _ suffix: String) -> URL {

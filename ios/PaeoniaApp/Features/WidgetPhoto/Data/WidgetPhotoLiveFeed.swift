@@ -37,7 +37,7 @@ nonisolated struct WidgetPhotoLiveFeed: LiveFeed {
             }
             if previous?.fromPartner?.mediaAssetID != photos.fromPartner?.mediaAssetID
                 || previous?.fromPartner?.senderName != photos.fromPartner?.senderName {
-                WidgetPhotoWidgetReloader.reload()
+                await WidgetPhotoPublisher.shared.refresh(ownerUserID: session.userID, from: photos)
             }
             LocalStoreChanges.post(.widgetPhoto, ownerUserID: session.userID)
         }

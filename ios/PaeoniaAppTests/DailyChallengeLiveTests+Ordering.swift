@@ -18,9 +18,10 @@ extension DailyChallengeLiveTests {
             liveWrites: clock
         )
         let transport = DailyPushTransport()
-        let session = SyncSession(userID: user, activeCoupleID: UUID())
+        let session = SyncSession(userID: user, activeCoupleID: couple)
         let feed = DailyChallengeLiveFeed(cache: cache, liveWrites: clock)
-        let feedTask = Task { await feed.run(session: session, live: LiveQueryService(transport: transport)) }
+        let live = liveService(transport)
+        let feedTask = Task { await feed.run(session: session, live: live) }
         let currentUser = user
 
         // The shuffle request is in flight when the partner answers.
@@ -32,7 +33,7 @@ extension DailyChallengeLiveTests {
         }
         #expect(await waitUntil { await gateway.hasStarted() })
         let answered = row(dayID: dayID, endsAt: endsAt, partnerAnswered: true, revealed: true)
-        try await transport.push([answered], to: "daily:get_today_daily_challenge_snapshot")
+        await transport.push(wire: try sealed([answered]), to: "daily:get_today_daily_challenge_snapshot")
         #expect(await waitUntil { cache.load(ownerUserID: currentUser) == answered })
         await gateway.open()
 
@@ -106,7 +107,7 @@ extension DailyChallengeLiveTests {
 
         await feed.run(
             session: SyncSession(userID: user, activeCoupleID: nil),
-            live: LiveQueryService(transport: transport)
+            live: liveService(transport)
         )
 
         #expect(transport.openedPaths.value.isEmpty)

@@ -3,6 +3,38 @@ import Testing
 @testable import PaeoniaApp
 
 struct PaeoniaSyncServicePrivacyTests {
+    @Test func changingHistoryJoinsOldWritersWithoutDeletingAnyPendingWork() async throws {
+        let stream = BlockingFirstPullSyncStream(streamKey: .relationship)
+        let purger = RecordingSyncPrivacyPurger()
+        let coordinator = PaeoniaSyncService(
+            streams: [stream],
+            stateStore: InMemorySyncStateRepository(),
+            pendingOperationStore: InMemoryPendingSyncOperationRepository(),
+            localPrivacyPurger: purger
+        )
+        await coordinator.configure(session: .test())
+        let running = Task { await coordinator.runOnce(reason: .manualRefresh) }
+        await stream.waitForFirstPull()
+        let entered = RecordingSyncPrivacyPurger()
+        let transition = Task {
+            try await coordinator.prepareHistory(for: .testUserID) {
+                _ = await entered.purge(ownerUserID: .testUserID, scope: .relationshipAccessHidden)
+            }
+        }
+        await stream.waitForCancellationCount(1)
+        #expect(await entered.calls.isEmpty)
+        await stream.releaseFirstPull()
+        try await transition.value
+        _ = await running.value
+        #expect(await entered.calls.count == 1)
+        #expect(await purger.calls.isEmpty)
+        await #expect(throws: CancellationError.self) {
+            try await coordinator.prepareHistory(for: UUID()) { Issue.record("work for a different owner") }
+        }
+        _ = await coordinator.runOnce(reason: .manualRefresh)
+        #expect(await stream.pullCount == 2)
+    }
+
     @Test func privacyTransitionsUseTheExplicitOwnerAndDepartureScope() async {
         let privacyPurger = RecordingSyncPrivacyPurger()
         let coordinator = PaeoniaSyncService(
@@ -215,7 +247,9 @@ struct PaeoniaSyncServicePrivacyTests {
             "relationship.push.startup",
         ])
     }
+}
 
+extension PaeoniaSyncServicePrivacyTests {
     @Test func timedOutPipelineSettlesBeforeRetryCanStart() async {
         let stream = BlockingFirstPullSyncStream(streamKey: .relationship)
         let coordinator = PaeoniaSyncService(

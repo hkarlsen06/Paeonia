@@ -10,7 +10,7 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
     let lastMessageID: UUID?
     let lastMessageAt: Date?
     let lastMessageSenderUserID: UUID?
-    let lastMessageBody: String?
+    var lastMessageBody: String?
     /// The media type of the newest message's first attachment ("image", "video" or "voice").
     var lastMessageMediaType: String?
     /// The timestamp and message ID read on any device, compared as one cursor.
@@ -28,6 +28,7 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
     /// finished call and a call the user declined do not count, so an unread message can sit
     /// under a newer call.
     var hasUnread = false
+    var lastMessageUnreadable: Bool?
 
     /// The question the chat is about, nil for a memory's or a story's chat.
     var questionID: UUID? {
@@ -37,6 +38,7 @@ nonisolated struct ThreadChatSummary: Codable, Equatable, Sendable {
     /// What to show for the newest message. A shown message with no text has an
     /// attachment, because the server only leaves out the text of hidden messages.
     var lastMessagePreview: String? {
+        if lastMessageUnreadable == true { return String(localized: .chatsMessageUnavailableHere) }
         if let lastMessageCall { return lastMessageCall.preview }
         if let lastMessageTalk { return lastMessageTalk.preview }
         if let body = lastMessageBody?.trimmedNonEmpty { return body }
@@ -126,6 +128,10 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     var replyTo: ThreadChatItemID?
     /// When the sender last changed the text.
     var editedAt: Date?
+    /// An edit names the exact message version being changed. While the live row is in flight
+    /// the send receipt already knows the original revision, which is the operation id.
+    var bodyRevision: UUID?
+    var revisionForEditing: UUID { bodyRevision ?? clientOperationID ?? id }
     /// Who reacted with what, as the server last sent it.
     var reactions: [EmojiReaction] = []
     /// When the sender took the message back. The message then keeps only who sent it and
@@ -149,6 +155,10 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     /// When the partner first took a screenshot or recorded the screen while a view-once
     /// message was open.
     var screenshotAt: Date?
+    /// The signed message is present, but this phone lacks a key for it.
+    var unreadable: Bool?
+    /// A historical import has no signed original send to retain on edit.
+    var isImported: Bool?
 
     /// A row the server writes for a call or an ask to talk, not one anybody typed.
     var isCallOrTalk: Bool { call != nil || talk != nil }
@@ -165,7 +175,8 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
     /// message has no text to change. A question's answers are not chat messages, so
     /// they never get here.
     func canEdit(by userID: UUID?, now: Date = .now) -> Bool {
-        senderUserID == userID && delivery == .sent && !isDeleted && threadID != nil && voice == nil
+        isImported != true && senderUserID == userID && delivery == .sent && !isDeleted
+            && threadID != nil && voice == nil
             && viewOnce == nil && !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             && now.timeIntervalSince(createdAt) <= Self.editWindow
     }
@@ -235,10 +246,7 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
         )
 
         for message in optimistic where message.isUnsent {
-            if let operationID = message.clientOperationID,
-               messagesByID.values.contains(where: { $0.clientOperationID == operationID }) {
-                continue
-            }
+            if messagesByID.values.contains(where: { $0.replacesPendingCopy(message) }) { continue }
             messagesByID[message.id] = message
         }
 
@@ -324,33 +332,26 @@ nonisolated struct ThreadChatMessage: Codable, Equatable, Identifiable, Sendable
         }
     }
 
-    /// A voice message gets its id on this phone, so the server copy has the same id.
-    /// Two texts can only be matched by what they say.
+    /// Protected texts and attachments keep their client id. Older text rows lack one.
     private func isSameSend(as remote: ThreadChatMessage) -> Bool {
         guard senderUserID == remote.senderUserID else { return false }
-        if hasMedia || remote.hasMedia { return id == remote.id }
+        if remote.bodyRevision != nil || hasMedia || remote.hasMedia { return id == remote.id }
         return body == remote.body
     }
 
     private func confirmed(by operationID: UUID?) -> ThreadChatMessage {
         ThreadChatMessage(
-            id: id,
-            threadID: threadID,
-            subjectID: subjectID,
-            senderUserID: senderUserID,
-            body: body,
-            createdAt: createdAt,
-            clientOperationID: operationID,
-            delivery: .sent,
+            id: id, threadID: threadID, subjectID: subjectID,
+            senderUserID: senderUserID, body: body, createdAt: createdAt,
+            clientOperationID: operationID, delivery: .sent,
             voice: voice, attachments: attachments,
-            replyTo: replyTo,
-            editedAt: editedAt,
+            replyTo: replyTo, editedAt: editedAt, bodyRevision: bodyRevision,
             reactions: reactions,
             deletedAt: deletedAt, deleteRefused: deleteRefused,
             call: call, talk: talk,
             viewOnce: viewOnce,
             savedByUserID: savedByUserID,
-            screenshotAt: screenshotAt
+            screenshotAt: screenshotAt, unreadable: unreadable, isImported: isImported
         )
     }
 
@@ -428,185 +429,6 @@ nonisolated enum ThreadChatReplyTarget: Equatable, Sendable {
         case let .answer(answer): .answer(answer.answerID)
         case let .gameResult(result): .gameResult(result.source)
         }
-    }
-}
-
-/// A call between the partners, which the server writes into "Just us" when the call ends.
-nonisolated struct ThreadChatCall: Codable, Equatable, Hashable, Sendable {
-    nonisolated enum Outcome: String, Codable, Sendable {
-        /// Nobody answered, the partner declined, or the caller gave up.
-        case missed
-        case completed
-    }
-
-    /// Why a missed call's ring stopped. The server tells only the person called, so the caller
-    /// cannot tell a decline from a ring that ran out.
-    nonisolated enum End: String, Codable, Sendable {
-        case declined
-        /// The callee's phone rang but could not take the call, such as with the microphone refused.
-        case couldNotAnswer = "could_not_answer"
-        case canceled
-        case timedOut = "timed_out"
-        /// No phone of the callee's could ring. Only the callee reads it.
-        case unreachable
-        /// The caller signed out or left the relationship while it rang.
-        case left
-    }
-
-    /// A daily question answered during this call, shown as a chip on the call card.
-    nonisolated struct DailyQuestion: Codable, Equatable, Hashable, Sendable {
-        let instanceID: UUID
-        let questionID: UUID
-        let shortPromptEN: String
-        let shortPromptNB: String
-        let bothAnswered: Bool
-
-        enum CodingKeys: String, CodingKey {
-            case instanceID = "instance_id"
-            case questionID = "question_id"
-            case shortPromptEN = "short_prompt_en"
-            case shortPromptNB = "short_prompt_nb"
-            case bothAnswered = "both_answered"
-        }
-
-        func shortPrompt(for locale: Locale) -> String {
-            let code = locale.language.languageCode?.identifier
-            return code == "nb" || code == "no" ? shortPromptNB : shortPromptEN
-        }
-    }
-
-    let outcome: Outcome
-    /// How long a completed call lasted.
-    let durationSeconds: Int?
-    /// Nil on a completed call and on the person's own call.
-    var end: End?
-    /// The call started as a video call.
-    let isVideo: Bool
-    /// A completed call ended by itself in sleep mode, on its timer or after a drop.
-    let asleep: Bool
-    /// The memory holding photos taken during this call. Only set by `get_thread_messages`.
-    let memoryID: UUID?
-    /// Up to three usable photo asset ids taken during this call.
-    let photoMediaAssetIDs: [UUID]
-    /// Games played during this call, in the order they were played.
-    let games: [GameKind]
-    /// The daily question answered during this call, if any.
-    let dailyQuestion: DailyQuestion?
-
-    init(
-        outcome: Outcome,
-        durationSeconds: Int?,
-        end: End? = nil,
-        isVideo: Bool = false,
-        asleep: Bool = false,
-        memoryID: UUID? = nil,
-        photoMediaAssetIDs: [UUID] = [],
-        games: [GameKind] = [],
-        dailyQuestion: DailyQuestion? = nil
-    ) {
-        self.outcome = outcome
-        self.durationSeconds = durationSeconds
-        self.end = end
-        self.isVideo = isVideo
-        self.asleep = asleep
-        self.memoryID = memoryID
-        self.photoMediaAssetIDs = photoMediaAssetIDs
-        self.games = games
-        self.dailyQuestion = dailyQuestion
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case outcome
-        case durationSeconds = "duration_seconds"
-        case end
-        case isVideo = "is_video"
-        case asleep
-        case memoryID = "memory_id"
-        case photoMediaAssetIDs = "photo_media_asset_ids"
-        case games
-        case dailyQuestion = "daily_question"
-    }
-
-    init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        outcome = try container.decode(Outcome.self, forKey: .outcome)
-        durationSeconds = try container.decodeIfPresent(Int.self, forKey: .durationSeconds)
-        end = try container.decodeIfPresent(End.self, forKey: .end)
-        // The chat cache on the phone holds calls saved without the key, next to messages that
-        // still wait to send, and a failed decode would lose them.
-        isVideo = try container.decodeIfPresent(Bool.self, forKey: .isVideo) ?? false
-        asleep = try container.decodeIfPresent(Bool.self, forKey: .asleep) ?? false
-        memoryID = try container.decodeIfPresent(UUID.self, forKey: .memoryID)
-        photoMediaAssetIDs = try container.decodeIfPresent([UUID].self, forKey: .photoMediaAssetIDs) ?? []
-        let rawGames = try container.decodeIfPresent([String].self, forKey: .games) ?? []
-        games = rawGames.compactMap(GameKind.init(rawValue:))
-        dailyQuestion = try container.decodeIfPresent(DailyQuestion.self, forKey: .dailyQuestion)
-    }
-
-    /// Whether the call row grows into a card with photos, games or a daily question.
-    var hasCardContent: Bool {
-        outcome == .completed && (!photoMediaAssetIDs.isEmpty || !games.isEmpty || dailyQuestion != nil)
-    }
-
-    /// The person reading the row declined this call themselves.
-    var wasDeclinedHere: Bool {
-        outcome == .missed && end == .declined
-    }
-
-    /// A call from the partner that marks the chat unread: one the person missed. A finished call
-    /// and one they declined wait for nobody.
-    var marksUnread: Bool {
-        outcome == .missed && !wasDeclinedHere
-    }
-
-    /// The line outside the chat, such as on the Just us card: "Missed call", "Declined call" or
-    /// "Call", and "Missed video call" or "Video call" for a video call.
-    var preview: String {
-        switch outcome {
-        case .missed:
-            if wasDeclinedHere {
-                String(localized: .callsRowDeclined)
-            } else {
-                String(localized: isVideo ? .callsRowMissedVideo : .callsRowMissed)
-            }
-        case .completed: String(localized: isVideo ? .callsRowVideoCall : .callsRowCall)
-        }
-    }
-
-    /// The row's title for the person reading it: "Missed call" from the partner, "Declined call"
-    /// when they declined it, "No answer" for their own call, and "Call · 12 min" for one that
-    /// was answered. A video call says "Missed video call" and "Video call · 12 min". A call that
-    /// ended by itself in sleep mode says "Call · 7 hr, 12 min · ended while you slept".
-    func title(isFromCurrentUser: Bool) -> String {
-        switch outcome {
-        case .missed:
-            return isFromCurrentUser ? String(localized: .callsRowNoAnswer) : preview
-        case .completed:
-            guard let durationSeconds else { return preview }
-            let length = Self.length(seconds: durationSeconds)
-            if asleep {
-                return String(
-                    localized: isVideo ? .callsRowVideoCallLengthAsleep(length) : .callsRowCallLengthAsleep(length))
-            }
-            return String(localized: isVideo ? .callsRowVideoCallLength(length) : .callsRowCallLength(length))
-        }
-    }
-
-    /// The row's icon: an arrow out for the person's own missed call, an arrow in for the
-    /// partner's, and a phone or a camera for one that was answered.
-    func symbol(isFromCurrentUser: Bool) -> String {
-        switch outcome {
-        case .missed: isFromCurrentUser ? "phone.arrow.up.right" : "phone.arrow.down.left"
-        case .completed: isVideo ? "video.fill" : "phone.fill"
-        }
-    }
-
-    /// "12 min", "45 sec", or "1 hr, 5 min", in the person's language.
-    static func length(seconds: Int) -> String {
-        let duration = Duration.seconds(max(0, seconds))
-        return seconds < 60
-            ? duration.formatted(.units(allowed: [.seconds], width: .abbreviated))
-            : duration.formatted(.units(allowed: [.hours, .minutes], width: .abbreviated))
     }
 }
 

@@ -11,13 +11,13 @@ nonisolated struct WidgetUploadProgress: Codable, Equatable, Sendable {
         let mediaAssetID: UUID
         let bucket: String
         let storagePath: String
-        let uploadURL: URL?
+        let context: MediaUploadContext?
 
         init(_ reservation: MediaUploadReservation) {
             mediaAssetID = reservation.mediaAssetID
             bucket = reservation.bucket
             storagePath = reservation.storagePath
-            uploadURL = reservation.uploadURL
+            context = reservation.context
         }
 
         var mediaUploadReservation: MediaUploadReservation {
@@ -25,12 +25,16 @@ nonisolated struct WidgetUploadProgress: Codable, Equatable, Sendable {
                 mediaAssetID: mediaAssetID,
                 bucket: bucket,
                 storagePath: storagePath,
-                uploadURL: uploadURL
+                uploadURL: nil,
+                context: context
             )
         }
     }
 
     let revisionID: UUID
+    /// Nil on an older, unencrypted reservation. Never resume that upload or move a
+    /// private reservation into the shared canvas after pairing.
+    let personal: Bool?
     let reserveOperation: SyncClientOperation
     let finalizeOperation: SyncClientOperation
     var reservation: Reservation?
@@ -40,9 +44,15 @@ nonisolated struct WidgetUploadProgress: Codable, Equatable, Sendable {
     /// replay matches the stored request.
     var submission: WidgetDrawingRevisionSubmission?
     var submitOperation: SyncClientOperation?
+    /// Nil on older sends. A recorded expectation with a nil revision requires an empty draft.
+    var firstDayCondition: FirstDayDrawingPrecondition?
 
-    init(revisionID: UUID, reserveOperation: SyncClientOperation, finalizeOperation: SyncClientOperation) {
+    init(
+        revisionID: UUID, reserveOperation: SyncClientOperation,
+        finalizeOperation: SyncClientOperation, personal: Bool = false
+    ) {
         self.revisionID = revisionID
+        self.personal = personal
         self.reserveOperation = reserveOperation
         self.finalizeOperation = finalizeOperation
     }

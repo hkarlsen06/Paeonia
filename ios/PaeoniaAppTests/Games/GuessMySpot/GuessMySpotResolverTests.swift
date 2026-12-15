@@ -134,6 +134,17 @@ struct GuessMySpotResolverTests {
         #expect(resolve(state(game: game(turn: partner), current: theirs)).phase == .waitingForPhoto)
     }
 
+    @Test func aRetiredRoundLeavesTheServerInChargeOfTheNextTurn() {
+        let old = round(1, sender: me, spot: bergen, guess: oslo, seen: true)
+        let afterReset = state(game: game(turn: me, rounds: 2), previous: old)
+        #expect(resolve(afterReset).phase == .send)
+        var pending = GuessMySpotPendingWork.none
+        pending.sends = [send(3)]
+        let shown = resolve(afterReset, pending: pending)
+        #expect(shown.phase == .waitingForGuess(isQueued: true))
+        #expect(shown.round?.roundNumber == 3)
+    }
+
     // MARK: Reveals
 
     @Test func anUnseenGuessedRoundIsTheReveal() {

@@ -5,6 +5,7 @@ nonisolated protocol PaeoniaSyncing: Actor {
     func start()
     func runOnce(reason: SyncRequestReason) async -> SyncRunResult
     func stop()
+    func prepareHistory(for owner: UUID, _ work: @Sendable () async throws -> Void) async throws
     func resetForUserChange() async
     @discardableResult
     func purgeRelationshipAccess(
@@ -19,6 +20,10 @@ nonisolated protocol PaeoniaSyncing: Actor {
 }
 
 extension PaeoniaSyncing {
+    func prepareHistory(for owner: UUID, _ work: @Sendable () async throws -> Void) async throws {
+        try await work()
+    }
+
     // swiftlint:disable:next async_without_await
     func retryPendingPrivacyPurges() async -> LocalPrivacyPurgeRetryResult {
         .completed
@@ -93,6 +98,10 @@ nonisolated enum SyncStreamKey: String, Codable, CaseIterable, Sendable {
     case media
     case daily
     case memories
+    /// Local receipt for replaying historical pages once after an import. Never a remote feed.
+    case legacyImport = "legacy_import"
+    /// Last archive allowed to populate these caches. No key material is stored here.
+    case approvedArchive = "approved_archive"
     case threads
     case widget
     case location
@@ -182,8 +191,12 @@ nonisolated enum SyncPendingOperationStatus: String, Codable, CaseIterable, Send
     case sending
     case retrying
     case failedRetryable = "failed_retryable"
+    /// Delivery cannot be established. Retain the local copy outside every send queue.
+    case unconfirmed
     case failedTerminal = "failed_terminal"
     case succeeded
+
+    var canStart: Bool { self == .queued || self == .retrying || self == .failedRetryable }
 }
 
 nonisolated struct SyncCursor: Codable, Equatable, Sendable {

@@ -8,11 +8,11 @@ struct VideoFileCacheDownloadTurnTests {
     @Test func aVideoOpenedToWatchStartsWhileTwoPostersDownload() async throws {
         try await withHeldServer { cache, server in
             for _ in 0..<2 {
-                Task { _ = try? await cache.fileURL(for: UUID()) }
+                Task { _ = try? await cache.fileURL(for: UUID(), context: .init(.memory)) }
             }
             try await server.waitForRequests(2)
 
-            Task { _ = try? await cache.fileURL(for: UUID(), priority: .playback) }
+            Task { _ = try? await cache.fileURL(for: UUID(), context: .init(.memory), priority: .playback) }
 
             try await server.waitForRequests(3)
         }
@@ -22,14 +22,14 @@ struct VideoFileCacheDownloadTurnTests {
         try await withHeldServer { cache, server in
             let waiting = UUID()
             for _ in 0..<2 {
-                Task { _ = try? await cache.fileURL(for: UUID()) }
+                Task { _ = try? await cache.fileURL(for: UUID(), context: .init(.memory)) }
             }
             try await server.waitForRequests(2)
-            Task { _ = try? await cache.fileURL(for: waiting) }
+            Task { _ = try? await cache.fileURL(for: waiting, context: .init(.memory)) }
             try await Task.sleep(for: .milliseconds(200))
             #expect(server.requests == 2, "a third poster waits for a turn")
 
-            Task { _ = try? await cache.fileURL(for: waiting, priority: .playback) }
+            Task { _ = try? await cache.fileURL(for: waiting, context: .init(.memory), priority: .playback) }
 
             try await server.waitForRequests(3)
         }
@@ -64,7 +64,7 @@ private final class HeldMediaServer: Sendable {
         return PaeoniaConvexClient(
             deploymentURL: try #require(URL(string: "https://\(host)")),
             session: URLSession(configuration: configuration),
-            tokenProvider: { nil }
+            encryption: try EncryptionFixture.makePair().alice, tokenProvider: { nil }
         )
     }
 

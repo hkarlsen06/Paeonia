@@ -14,14 +14,13 @@ final class CallIntentHandler: INExtension, INStartCallIntentHandling {
     /// The same log as the app's start path, so one predicate shows a Siri call from end to end.
     private static let log = Logger(subsystem: "no.paeonia.app", category: "CallStart")
 
-    /// The partner as Siri says and shows them, or nil when signed out or unpaired. The handle's
-    /// value is the name calls show, which the app checks before it rings
-    /// (`CallPartner.answersCallBack`).
+    /// Siri only needs the current partner id. The app rechecks the target before calling.
     private var partner: INPerson? {
         guard let partner = CallPartnerCache.read(.partner) else { return nil }
         return INPerson(
-            personHandle: INPersonHandle(value: partner.name, type: .unknown), nameComponents: nil,
-            displayName: partner.name, image: nil, contactIdentifier: nil, customIdentifier: nil)
+            personHandle: INPersonHandle(value: CallPartnerCache.intentHandle(for: partner.userID), type: .unknown),
+            nameComponents: nil,
+            displayName: "Paeonia", image: nil, contactIdentifier: nil, customIdentifier: nil)
     }
 
     func resolveContacts(

@@ -31,13 +31,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia uses your camera so you can take photos for your answers, messages, memories, and stories, record story videos, and so your partner can see you on video calls."
+            "value" : "Paeonia uses the camera for photos, videos and video calls, and to scan your partner’s code when you check your keys."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia bruker kameraet ditt så du kan ta bilder til svar, meldinger, minner og stories, spille inn story-videoer, og slik at partneren din kan se deg i videosamtaler."
+            "value" : "Paeonia bruker kameraet til bilder, videoer og videosamtaler, og til å skanne partnerens kode når dere sjekker nøklene deres."
           }
         }
       }
@@ -103,13 +103,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "If you allow this, Paeonia sends your location to your partner each time you move a good distance, even when you're not using the app. On a day your phones are less than 1 km apart, your streak can rest. You can turn it off anytime in Settings."
+            "value" : "If you allow this, Paeonia updates your partner when you move a good distance, even while the app is closed. You can pause or stop sharing in You."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hvis du tillater dette, sender Paeonia posisjonen din til partneren din hver gang du flytter deg et godt stykke, også når du ikke bruker appen. På dager da telefonene deres er under 1 km fra hverandre, kan rekken hvile. Du kan slå det av når som helst i Innstillinger."
+            "value" : "Hvis du tillater dette, får partneren din oppdatert posisjonen din når du flytter deg et godt stykke, også når appen er lukket. Du kan sette delingen på pause eller stoppe den under Deg."
           }
         }
       }
@@ -121,13 +121,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia uses your location only when you turn on sharing. Your partner sees your latest location, and on a day your phones are less than 1 km apart, your streak can rest."
+            "value" : "When you turn on sharing, your partner can see your latest location on the map. Your phones use it to work out the distance between you and when to deliver letters for your next meeting."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia bruker posisjonen din bare når du slår på deling. Partneren din ser den nyeste posisjonen din, og på dager da telefonene deres er under 1 km fra hverandre, kan rekken hvile."
+            "value" : "Når du slår på deling, kan partneren din se den siste posisjonen din på kartet. Telefonene deres bruker den til å beregne avstanden mellom dere og finne ut når brev til neste møte skal leveres."
           }
         }
       }

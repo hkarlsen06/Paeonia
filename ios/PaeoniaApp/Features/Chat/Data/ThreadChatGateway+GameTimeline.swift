@@ -30,8 +30,11 @@ nonisolated struct GameChatTimelineRow: Decodable {
         case hasMore = "has_more"
         case nextBefore = "next_before"
     }
-    func timeline(subject: GameChatSubject) -> GameChatTimeline {
-        GameChatTimeline(
+    func timeline(subject: GameChatSubject) throws -> GameChatTimeline {
+        guard messages.allSatisfy({ $0.belongs(to: threadID, subjectID: subject.id, game: subject.kind) }) else {
+            throw ContentProtectionError.wrongContext
+        }
+        return GameChatTimeline(
             threadID: threadID, messages: messages.compactMap { $0.message(subjectID: subject.id) },
             results: results, hasMore: hasMore, nextBefore: nextBefore)
     }
@@ -44,7 +47,7 @@ extension LiveThreadChatGateway {
         let row: GameChatTimelineRow = try await client.query(
             "gameConversations:get_game_chat_timeline",
             args: GameChatTimelineRequest(subject: subject, before: before))
-        return row.timeline(subject: subject)
+        return try row.timeline(subject: subject)
     }
 
     nonisolated func liveGameTimeline(subject: GameChatSubject) -> AsyncStream<GameChatTimeline> {
@@ -60,7 +63,9 @@ extension LiveThreadChatGateway {
                     as: GameChatTimelineRow.self)
                 for await update in updates {
                     guard !Task.isCancelled else { break }
-                    if case .value(let row) = update { continuation.yield(row.timeline(subject: subject)) }
+                    if case .value(let row) = update, let timeline = try? row.timeline(subject: subject) {
+                        continuation.yield(timeline)
+                    }
                 }
                 continuation.finish()
             }

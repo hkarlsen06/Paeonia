@@ -1,0 +1,73 @@
+import Foundation
+
+nonisolated enum PendingSyncOperationSendResult: Equatable, Sendable {
+    case succeeded
+    case retry(after: Date?)
+    case terminalFailure(String)
+}
+
+nonisolated protocol PendingSyncOperationHandling: Sendable {
+    nonisolated var operationKind: SyncPendingOperationKind { get }
+
+    func send(
+        _ operation: PendingSyncOperationSnapshot,
+        context: SyncContext
+    ) async throws -> PendingSyncOperationSendResult
+
+    func reconcile(
+        _ receipt: OperationAcknowledgment, for operation: PendingSyncOperationSnapshot, context: SyncContext
+    ) async throws -> PendingSyncOperationSendResult
+
+    /// True when `gaveUp` puts the content back or shows it as not sent. Only then may
+    /// the drain stop retrying an old write. A handler without that keeps retrying,
+    /// because ending its write would drop the person's content without a word.
+    nonisolated var showsGivenUpWrites: Bool { get }
+
+    /// The drain stopped retrying `operation`, and marks it failed after this
+    /// returns. Show the person that it did not send, in the place where the
+    /// feature shows a refused write. Does nothing by default.
+    func gaveUp(on operation: PendingSyncOperationSnapshot, context: SyncContext) async
+
+    /// True when a visible draft or a live confirmation replaces the queued
+    /// copy. An uncertain delivery must not overwrite another draft.
+    func recoverUnconfirmed(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool
+
+    /// The drain saved that `operation` succeeded, so it is never sent again. Delete
+    /// files that only a replay needed. Until now, a crash replays the send, which
+    /// still needs them. Does nothing by default.
+    func didRecordSuccess(of operation: PendingSyncOperationSnapshot) async
+
+    /// How long one try of `operation` may run, such as longer for a send that uploads a
+    /// big file (`UploadTimeLimit`). Nil, the default, uses the drain's limit.
+    nonisolated func timeLimit(for operation: PendingSyncOperationSnapshot) -> Duration?
+
+    /// The person took `operation` back after it was tried. A try that is running when
+    /// this turns true stops, and the write waits for its next try, which `send` makes
+    /// without starting anything new. False by default.
+    func isTakenBack(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool
+}
+
+extension PendingSyncOperationHandling {
+    func reconcile(
+        _: OperationAcknowledgment, for _: PendingSyncOperationSnapshot, context _: SyncContext
+    ) throws -> PendingSyncOperationSendResult { .succeeded }
+
+    nonisolated var showsGivenUpWrites: Bool { false }
+
+    func recoverUnconfirmed(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
+        guard showsGivenUpWrites else { return false }
+        await gaveUp(on: operation, context: context)
+        return true
+    }
+
+    nonisolated func timeLimit(for _: PendingSyncOperationSnapshot) -> Duration? { nil }
+
+    // swiftlint:disable:next async_without_await
+    func isTakenBack(_: PendingSyncOperationSnapshot, context _: SyncContext) async -> Bool { false }
+
+    // swiftlint:disable:next async_without_await
+    func gaveUp(on _: PendingSyncOperationSnapshot, context _: SyncContext) async {}
+
+    // swiftlint:disable:next async_without_await
+    func didRecordSuccess(of _: PendingSyncOperationSnapshot) async {}
+}

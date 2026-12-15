@@ -69,7 +69,7 @@ extension ThreadChatViewModel {
     /// has nothing left to point at. The server refuses a reply to it.
     func dropTargetsOfDeletedMessages() {
         if case let .message(target)? = replyTarget, isDeleted(target.id) { replyTarget = nil }
-        if let editing = editTarget, isDeleted(editing.id) { editTarget = nil }
+        if let editing = editTarget, isDeleted(editing.id) { cancelEdit() }
     }
 
     private func isDeleted(_ messageID: UUID) -> Bool {

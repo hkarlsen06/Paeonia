@@ -95,6 +95,7 @@ extension EnvironmentValues {
 /// The photo and its actions share one load. Save can only offer the picture on screen.
 struct WidgetPhotoAssetImage<Actions: View>: View {
     let mediaAssetID: UUID
+    let senderID: UUID?
     let label: Text
     /// The photo this phone just sent, which needs no download.
     var sentImage: UIImage?
@@ -140,7 +141,8 @@ struct WidgetPhotoAssetImage<Actions: View>: View {
             guard image == nil else { return }
             load = .loading
             var decoded: UIImage?
-            if let data = await provider?.imageData(for: mediaAssetID), !Task.isCancelled {
+            let context = MediaReadContext(.widgetPhoto, authorID: senderID)
+            if let data = await provider?.imageData(for: mediaAssetID, context: context), !Task.isCancelled {
                 decoded = await MemoryImageDecoding.downsample(
                     data, maxPixelSize: MemoryImageDecoding.uploadedPhotoMaxPixelSize
                 )

@@ -95,14 +95,9 @@ extension PrivacyReportTarget {
         return "\(name) · \(sentAt.formatted(date: .abbreviated, time: .shortened))"
     }
 
-    var evidence: LocalizedStringResource {
-        switch self {
-        case .conduct:
-            .reportEvidenceConduct
-        case .mediaAsset:
-            .reportEvidencePhoto
-        case let .dailyAnswer(_, _, hasMedia), let .threadMessage(_, _, hasMedia), let .letter(_, _, hasMedia):
-            hasMedia ? .reportEvidenceAttachments : .reportEvidenceText
-        }
+    /// Content the reporter can choose to share. A conduct report holds only what they write.
+    var hasContent: Bool {
+        if case .conduct = self { return false }
+        return true
     }
 }

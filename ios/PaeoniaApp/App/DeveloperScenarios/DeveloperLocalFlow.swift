@@ -6,8 +6,7 @@
   /// External systems are replaced, while routing and feature views stay real.
   @MainActor
   struct DeveloperLocalFlowHost: View {
-    @State private var deepLink: PaeoniaDeepLink?
-    @State private var pendingJoinInvite: PendingJoinInvite?
+    @State private var links: PaeoniaAppLinks
     @State private var environment: DeveloperLocalFlowEnvironment
     private let partnerWritesAfter: Duration?
     private let partnerMovesAfter: Duration?
@@ -38,10 +37,8 @@
       self.partnerAnswersAfter = partnerAnswersAfter
       self.presence = presence
       // A link the app was launched with, such as a push tapped while the app was not running.
-      _deepLink = State(
-        initialValue: (ProcessInfo.processInfo.environment["PAEONIA_LAUNCH_LINK"] ?? launchLink)
-          .flatMap(URL.init(string:)).flatMap(PaeoniaDeepLink.init)
-      )
+      let launch = ProcessInfo.processInfo.environment["PAEONIA_LAUNCH_LINK"] ?? launchLink
+      _links = State(initialValue: PaeoniaAppLinks(opening: launch.flatMap(URL.init(string:))))
       _environment = State(
         initialValue: DeveloperLocalFlowEnvironment(
           seed: seed, homeLaunch: homeLaunch, gameConversation: gameConversation,
@@ -52,8 +49,8 @@
 
     var body: some View {
       RootView(
-        deepLink: $deepLink,
-        pendingJoinInvite: $pendingJoinInvite,
+        deepLink: $links.deepLink,
+        inviteDelivery: $links.invites,
         viewModel: environment.rootViewModel,
         locationViewModel: environment.locationViewModel,
         appleSignInProvider: environment.appleSignInProvider,
@@ -66,13 +63,17 @@
         featureDependencies: environment.featureDependencies,
         allowsSystemIntegrations: false
       )
+      .onOpenURL { links.openLocalTestInvite($0) }
       .environment(\.profilePhotoImageProvider, DeveloperAvatarPhotoProvider())
+      .environment(\.attachmentImageProvider, DeveloperAttachmentPhotos())
       .environment(\.mediaAlternativeEditingService, environment.mediaAlternativeEditingService)
       .environment(\.homeWidgetPreviewLoader, environment.homeDrawing?.loader ?? HomeWidgetPreviewLoader())
       .modifier(DeveloperLocalFlowCalls(center: environment.callCenter))
+      .onChange(of: links.invites.pending) { old, _ in old?.discard() }
+      .onOpenURL { links.open($0) }
       // A tapped banner or notification routes here, as `PaeoniaApp` routes it to the production root.
       .onChange(of: PaeoniaNotificationRouter.shared.pendingDeepLink) { _, link in
-        if let link { deepLink = link }
+        if let link { links.deepLink = link }
       }
       .task {
         guard let partnerWritesAfter, let presence, let gameFlow = environment.gameConversationFlow else { return }
@@ -296,7 +297,8 @@
       let memoriesViewModel = MemoriesViewModel(
         memoryService: DeveloperScenarioMemoryDataService(records: memoryRecords),
         operationProvider: operationProvider,
-        mediaImageCache: nil
+        mediaImageCache: nil,
+        draftStore: DeveloperLocalFlowMemoryDraftStore()
       )
       let visits = ProcessInfo.processInfo.arguments.contains("-paeonia-scenario-visit-ended")
         ? DeveloperVisitsFixture.planned(from: -5, through: -2, id: DeveloperVisitsFixture.endedVisitID)
@@ -335,7 +337,7 @@
         ),
         pairingJoinViewModel: PairingJoinViewModel(
           pairingService: pairingService,
-          operationProvider: operationProvider
+          operationProvider: operationProvider, stage: { _, _, _, preview in preview.inviteID }
         ),
         restoreRequestModel: RelationshipRestoreRequestModel(
           service: pairingService,
@@ -367,6 +369,32 @@
       )
     }
 
+    private static func paywallOverride(store: DeveloperLocalFlowStore) -> PaywallPresentationOverride {
+      let trial = PaeoniaFreeTrial(value: 14, unit: .day)
+      return PaywallPresentationOverride(
+        presentation: { billingPeriod in
+          PaywallPresentation(
+            billingPeriod: billingPeriod,
+            product: nil,
+            freeTrial: trial,
+            isPurchasing: false,
+            isLoading: false,
+            price: PaywallPrice(
+              amount: billingPeriod == .monthly ? 49 : 399,
+              format: .currency(code: "NOK")
+            )
+          )
+        },
+        purchaseIsEnabled: true,
+        onPurchase: {
+          await store.grantEntitlement()
+          return true
+        }
+      )
+    }
+  }
+
+  extension DeveloperLocalFlowEnvironment {
     /// The partner answers today's question `delay` after the app is paired. The answer reaches the
     /// view model the way the live feed brings it, and the push about it arrives a moment later, as
     /// the server sends it after a short wait.
@@ -408,32 +436,6 @@
         try await Task.sleep(for: delay)
         await homeDrawing.syncAfterRestore()
       } catch { }
-    }
-
-    private static func paywallOverride(
-      store: DeveloperLocalFlowStore
-    ) -> PaywallPresentationOverride {
-      let trial = PaeoniaFreeTrial(value: 14, unit: .day)
-      return PaywallPresentationOverride(
-        presentation: { billingPeriod in
-          PaywallPresentation(
-            billingPeriod: billingPeriod,
-            product: nil,
-            freeTrial: trial,
-            isPurchasing: false,
-            isLoading: false,
-            price: PaywallPrice(
-              amount: billingPeriod == .monthly ? 49 : 399,
-              format: .currency(code: "NOK")
-            )
-          )
-        },
-        purchaseIsEnabled: true,
-        onPurchase: {
-          await store.grantEntitlement()
-          return true
-        }
-      )
     }
   }
 

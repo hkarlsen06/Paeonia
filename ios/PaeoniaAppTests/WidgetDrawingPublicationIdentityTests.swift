@@ -24,7 +24,7 @@ struct WidgetDrawingPublicationIdentityTests {
         let hosted = makePayload(description: "An earlier sun")
         let pending = widgetPublicationTestPayload(copying: hosted, description: hosted.accessibilityText)
         #expect(pending.publicationID != hosted.publicationID)
-        _ = await uploader.markPending(pending)
+        _ = try await uploader.markPending(pending)
         try await environment.publish(pending)
         let before = try #require(environment.pending.pendingSnapshot)
         // The shared policy is used before rendering and again under the widget's file lock.
@@ -44,7 +44,7 @@ struct WidgetDrawingPublicationIdentityTests {
         let gateway = WidgetCanvasGatewaySpy()
         let uploader = environment.uploader(gateway: gateway)
         let payload = makePayload(description: "A sun")
-        _ = await uploader.markPending(payload)
+        _ = try await uploader.markPending(payload)
         try await environment.publish(payload)
         let original = try environment.files.decodePayload()
 
@@ -75,11 +75,11 @@ struct WidgetDrawingPublicationIdentityTests {
         let uploader = environment.uploader(gateway: gateway)
         let older = makePayload(description: "A circle")
         let newer = widgetPublicationTestPayload(copying: older, description: "The sun above our house")
-        _ = await uploader.markPending(older)
+        _ = try await uploader.markPending(older)
         try await environment.publish(older)
         let upload = Task { await uploader.send(older) }
         while !gateway.isSubmitHeld { await Task.yield() }
-        _ = await uploader.markPending(newer)
+        _ = try await uploader.markPending(newer)
         try await environment.publish(newer)
         let newerPublication = try environment.files.decodePayload()
 
@@ -100,13 +100,13 @@ struct WidgetDrawingPublicationIdentityTests {
         gateway.holdFirstSubmit = true
         let uploader = environment.uploader(gateway: gateway)
         let payload = makePayload(description: "A circle")
-        _ = await uploader.markPending(payload)
+        _ = try await uploader.markPending(payload)
         try await environment.publish(payload)
         let upload = Task { await uploader.send(payload) }
         while !gateway.isSubmitHeld { await Task.yield() }
         await environment.service.clearForPrivacy()
         let newer = widgetPublicationTestPayload(copying: payload, description: payload.accessibilityText)
-        _ = await uploader.markPending(newer)
+        _ = try await uploader.markPending(newer)
         try await environment.publish(newer)
         let afterPurge = try environment.files.decodePayload()
 
@@ -126,7 +126,7 @@ struct WidgetDrawingPublicationIdentityTests {
         let gateway = WidgetCanvasGatewaySpy()
         let uploader = environment.uploader(gateway: gateway)
         let payload = makePayload(description: "A circle")
-        _ = await uploader.markPending(payload)
+        _ = try await uploader.markPending(payload)
         try await environment.publish(payload)
         let directory = environment.files.payloadURL.deletingLastPathComponent()
         gateway.beforeReturningSubmit = {
@@ -164,7 +164,7 @@ struct WidgetDrawingPublicationIdentityTests {
         gateway.holdFirstFinalize = phase == .finalize
         let uploader = environment.uploader(gateway: gateway)
         let older = makePayload(description: "A circle")
-        _ = await uploader.markPending(older)
+        _ = try await uploader.markPending(older)
         try await environment.publish(older)
         let upload = Task { await uploader.send(older) }
         while !(phase == .reserve ? gateway.isReserveHeld : gateway.isFinalizeHeld) { await Task.yield() }
@@ -172,7 +172,7 @@ struct WidgetDrawingPublicationIdentityTests {
         environment.pending.clearAll()
         await environment.service.clearForPrivacy()
         let newer = widgetPublicationTestPayload(copying: older, description: older.accessibilityText)
-        _ = await uploader.markPending(newer)
+        _ = try await uploader.markPending(newer)
         try await environment.publish(newer)
         let marker = try #require(environment.pending.pendingSnapshot)
         let publication = try environment.files.decodePayload()
@@ -197,9 +197,9 @@ struct WidgetDrawingPublicationIdentityTests {
         defer { environment.removeFiles() }
         let older = makePayload(description: "A circle")
         let contentHash = WidgetCanvasUploadService.sha256Hex(of: older.drawingData)
-        environment.pending.markPending(older, contentHash: contentHash)
+        try environment.pending.markPending(older, contentHash: contentHash)
         let newer = widgetPublicationTestPayload(copying: older, description: older.accessibilityText)
-        let previous = environment.pending.markPending(newer, contentHash: contentHash)
+        let previous = try environment.pending.markPending(newer, contentHash: contentHash)
         #expect(previous?.publicationID == older.publicationID)
         let operations = WidgetCanvasOperationFactorySpy()
         let progress = WidgetUploadProgress(
@@ -212,7 +212,7 @@ struct WidgetDrawingPublicationIdentityTests {
         let reopened = WidgetPendingUploadStore(defaults: environment.defaults)
         #expect(reopened.pendingSnapshot == marker)
         #expect(reopened.pendingSnapshot?.uploadPayload(with: newer.drawingData).publicationID == newer.publicationID)
-        let repeated = reopened.markPending(newer, contentHash: contentHash, at: Date(timeIntervalSince1970: 1_000))
+        let repeated = try reopened.markPending(newer, contentHash: contentHash, at: Date(timeIntervalSince1970: 1_000))
         #expect(repeated == marker)
         #expect(reopened.pendingSnapshot == marker)
 
@@ -236,7 +236,7 @@ struct WidgetDrawingPublicationIdentityTests {
             pendingStore: environment.pending, localStore: environment.service
         )
         let payload = makePayload(description: "A welcome sun")
-        _ = await uploader.markPending(payload)
+        _ = try await uploader.markPending(payload)
         try await environment.publish(payload)
         #expect(await uploader.send(payload) == .delivered)
         let accepted = try #require(await gateway.acceptedDrawings.last)
@@ -253,7 +253,7 @@ struct WidgetDrawingPublicationIdentityTests {
             pendingStore: environment.pending, localStore: environment.service
         )
         let payload = makePayload(description: "An unsent sun")
-        _ = await uploader.markPending(payload)
+        _ = try await uploader.markPending(payload)
         try await environment.publish(payload)
         let original = try environment.files.decodePayload()
         #expect(await uploader.send(payload) == .replaced)
@@ -271,7 +271,7 @@ struct WidgetDrawingPublicationIdentityTests {
             pendingStore: environment.pending, localStore: environment.service
         )
         let payload = makePayload(description: "A welcome sun")
-        _ = await uploader.markPending(payload)
+        _ = try await uploader.markPending(payload)
         try await environment.publish(payload)
         #expect(await uploader.send(payload) == .waiting)
 

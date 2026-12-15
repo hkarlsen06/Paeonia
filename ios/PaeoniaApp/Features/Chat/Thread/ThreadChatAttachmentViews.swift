@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 import UIKit
 
@@ -6,6 +7,13 @@ enum ThreadChatAttachmentLayout {
     /// The longest side of the decoded copy kept for the chat. Big enough for the
     /// largest bubble on a 3x screen.
     static let displayPixelSize = 660
+
+    static func voiceSource(_ message: ThreadChatMessage) -> DailyVoiceSource? {
+        if let data = message.voice?.data { return .data(data) }
+        return message.voice?.mediaAssetID.map {
+            .mediaAsset($0, context: .init(.voice, parentID: message.id, authorID: message.senderUserID))
+        }
+    }
 
     /// A fixed frame from the attachment's stored size, so its row never changes height
     /// when the image arrives. Wide ones fill the width, tall ones the height,
@@ -31,9 +39,12 @@ enum ThreadChatAttachmentLayout {
     /// included. One still sending has no asset id yet, so its bytes or its file name it.
     static func cacheKey(for attachment: ThreadChatAttachment) -> String? {
         let prefix = attachment.kind == .video ? "chat-video-" : "chat-"
-        if let mediaAssetID = attachment.mediaAssetID { return prefix + mediaAssetID.uuidString }
+        if let mediaAssetID = attachment.mediaAssetID, let context = attachment.mediaContext {
+            let use = attachment.kind == .video ? context.video : context
+            return use.cacheKey(for: mediaAssetID).map { prefix + $0.name }
+        }
         return switch attachment.local {
-        case let .bytes(data): "chat-local-\(data.count)-\(data.prefix(48).base64EncodedString())"
+        case let .bytes(data): "chat-local-\(SHA256.hash(data: data).paeoniaHexString)"
         case let .file(name): prefix + "local-\(name)"
         case nil: nil
         }
@@ -43,10 +54,11 @@ enum ThreadChatAttachmentLayout {
     /// replaces the one still sending shows it without a spinner.
     static func cacheSentPoster(
         ofVideoNamed name: String,
-        for mediaAssetID: UUID,
+        for mediaAssetID: UUID, context: MediaReadContext,
         generation: PurgeableImageCache.Generation
     ) async {
-        guard let sentKey = cacheKey(for: ThreadChatAttachment(kind: .video, mediaAssetID: mediaAssetID)) else {
+        let attachment = ThreadChatAttachment(kind: .video, mediaAssetID: mediaAssetID, mediaContext: context)
+        guard let sentKey = cacheKey(for: attachment) else {
             return
         }
         let localKey = cacheKey(for: ThreadChatAttachment(kind: .video, local: .file(name: name)))
@@ -82,8 +94,8 @@ enum ThreadChatAttachmentLayout {
         if let file = attachment.localFileURL, let local = try? Data(contentsOf: file, options: .mappedIfSafe) {
             return local
         }
-        guard let mediaAssetID = attachment.mediaAssetID else { return nil }
-        return await provider?.imageData(for: mediaAssetID)
+        guard let mediaAssetID = attachment.mediaAssetID, let context = attachment.mediaContext else { return nil }
+        return await provider?.imageData(for: mediaAssetID, context: context)
     }
 
     /// A video's file: the sender's prepared copy while it is still on this phone,
@@ -94,10 +106,11 @@ enum ThreadChatAttachmentLayout {
         if let local = attachment.localFileURL, FileManager.default.fileExists(atPath: local.path) {
             return local
         }
-        guard let mediaAssetID = attachment.mediaAssetID, let cache = VideoFileCache.shared else {
+        guard let mediaAssetID = attachment.mediaAssetID, let context = attachment.mediaContext,
+              let cache = VideoFileCache.shared else {
             throw VideoFileCacheError.unavailable
         }
-        return try await cache.fileURL(for: mediaAssetID, priority: priority)
+        return try await cache.fileURL(for: mediaAssetID, context: context, priority: priority)
     }
 }
 

@@ -15,6 +15,10 @@ nonisolated struct GamePickWordPayload: Codable, Equatable, Sendable {
     let wordID: String?
     let points: Int
     let createdAt: Date
+    /// The game language the choices came from. Nil for a custom word.
+    var language: GameLanguage?
+    /// The drawer's word history with this turn's offer added, sealed for them on the way out.
+    var wordHistory: DrawAndGuessWordHistory?
 }
 
 /// Sends a finished drawing. The bytes are the drawing at the canonical canvas

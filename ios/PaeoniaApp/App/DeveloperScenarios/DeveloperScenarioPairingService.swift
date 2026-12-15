@@ -51,7 +51,8 @@
       try createInvite(operation: operation, expiresAt: expiresAt)
     }
     func acceptInvite(
-      codeInput _: String, operation _: PairingClientOperation, startedOn _: PairingStartDate?, restore: Bool
+      codeInput _: String, operation _: PairingClientOperation, startedOn _: PairingStartDate?, restore: Bool,
+      privateInviteID _: UUID?
     ) throws -> PairingJoinResult {
       restore ? .waitingForPartner : .paired(coupleID: DeveloperScenarioFixture.coupleID)
     }

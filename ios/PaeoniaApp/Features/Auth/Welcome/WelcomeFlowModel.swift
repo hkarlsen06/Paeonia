@@ -248,7 +248,7 @@ final class WelcomeFlowModel {
             coupleID: ownerUserID,
             authorName: authorName,
             service: widgetCanvas,
-            uploader: WelcomeDrawingUploader(pendingStore: widgetPendingUploads),
+            uploader: WelcomeDrawingUploader(pendingStore: widgetPendingUploads, ownerUserID: ownerUserID),
             draftStore: drawingDrafts,
             live: nil
         )
@@ -322,7 +322,7 @@ extension WelcomeFlowModel {
         if case .signIn(.start) = step {
             startInviterSetup(for: ownerUserID)
         }
-        await handOverSentDrawing()
+        if let owner = UUID(uuidString: ownerUserID) { await handOverSentDrawing(ownerUserID: owner) }
         forgetUnsentDrawing()
         await handOverStartDate(ownerUserID: ownerUserID)
     }
@@ -361,7 +361,7 @@ extension WelcomeFlowModel {
             )
             await clearSentDrawing()
         } else {
-            await handOverSentDrawing()
+            await handOverSentDrawing(ownerUserID: owner)
             guard !pendingUploads.hasPending else { throw RestoreError.drawing }
         }
         guard interruptedByInvite, inviterSetupIsDue(for: ownerUserID) else { return }
@@ -377,7 +377,7 @@ extension WelcomeFlowModel {
     /// Puts the sent first drawing on the widget's canvas with the first-day marker, so
     /// the invite screen sends it for this account. Kept for the next session start if
     /// the widget's canvas cannot save it.
-    private func handOverSentDrawing() async {
+    private func handOverSentDrawing(ownerUserID: UUID) async {
         guard let pending = pendingUploads.pendingSnapshot else {
             return
         }
@@ -404,11 +404,15 @@ extension WelcomeFlowModel {
         } catch {
             return
         }
-        widgetPendingUploads.markPending(
-            publication,
-            contentHash: pending.contentHash,
-            isFirstDay: true
-        )
+        do {
+            try widgetPendingUploads.markPending(
+                publication, contentHash: pending.contentHash, isFirstDay: true,
+                uploadOwner: WidgetUploadOwner(welcomeUserID: ownerUserID)
+            )
+        } catch {
+            // The original draft stays retryable until the protected copy has been verified.
+            return
+        }
         await clearSentDrawing()
     }
 

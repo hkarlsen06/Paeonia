@@ -12,6 +12,7 @@ nonisolated struct Visit: Codable, Hashable, Identifiable, Sendable {
     var updatedAt: String?
     /// Whether this person hid the Us tab card that asks for the visit's photos.
     var memoryPromptDismissed = false
+    var unreadable: Bool?
 
     /// The server refuses more visits that may not be over on some phone, so the phone says so
     /// before queueing one.
@@ -25,7 +26,7 @@ nonisolated struct Visit: Codable, Hashable, Identifiable, Sendable {
         case id
         case startDate = "start_date"
         case endDate = "end_date"
-        case place
+        case place, unreadable
         case updatedAt = "updated_at"
         case memoryPromptDismissed = "memory_prompt_dismissed"
     }
@@ -70,6 +71,7 @@ nonisolated struct TogetherListItem: Codable, Equatable, Identifiable, Sendable 
     let id: UUID
     var title: String
     var isDone: Bool
+    var unreadable: Bool?
     /// When the server last changed it. Nil for a write this phone has not sent yet.
     var updatedAt: String?
 
@@ -109,11 +111,31 @@ nonisolated struct CoupleVisits: Codable, Equatable, Sendable {
         return visits.count { $0.id != visit.id && counts($0) } >= Visit.maxOpenCount
     }
 
+    func isVisitUnavailable(_ id: UUID) -> Bool {
+        visits.contains { $0.id == id && $0.unreadable == true }
+    }
+
+    func isItemUnavailable(_ id: UUID) -> Bool {
+        items.contains { $0.id == id && $0.unreadable == true }
+    }
+
+    /// Use the same guard for an optimistic overlay and the actual queued send.
+    func canApply(_ write: VisitsWrite) -> Bool {
+        switch write {
+        case let .saveVisit(payload): payload.visit.unreadable != true && !isVisitUnavailable(payload.visit.id)
+        case let .deleteVisit(id): !isVisitUnavailable(id)
+        case let .saveItem(payload): !isItemUnavailable(payload.id)
+        case let .setItemDone(payload): !isItemUnavailable(payload.id)
+        case let .deleteItem(id): !isItemUnavailable(id)
+        case .dismissMemoryPrompt: true
+        }
+    }
+
     /// The server's state with this phone's queued writes laid over it, oldest write first,
     /// so an edit shows at once and survives a relaunch while offline.
     func applying(_ writes: [VisitsWrite]) -> CoupleVisits {
         var state = self
-        for write in writes {
+        for write in writes where canApply(write) {
             state.apply(write)
         }
         return state
@@ -123,6 +145,7 @@ nonisolated struct CoupleVisits: Codable, Equatable, Sendable {
     /// out, since the live feed may have brought a partner's newer change first. A row the
     /// live feed removed (`removedByFeed`) stays out, since a partner deleted it after the write.
     func confirming(_ confirmation: VisitsConfirmation, removedByFeed: Set<UUID> = []) -> CoupleVisits {
+        guard canConfirm(confirmation) else { return self }
         var state = self
         switch confirmation {
         case let .visit(visit):
@@ -132,16 +155,30 @@ nonisolated struct CoupleVisits: Codable, Equatable, Sendable {
         case let .visitGone(id):
             state.visits.removeAll { $0.id == id }
         case let .item(item):
-            let cached = items.firstIndex { $0.id == item.id }
-            if let cached, !Self.isNewer(items[cached].updatedAt, than: item.updatedAt) {
-                state.items[cached] = item
-            } else if cached == nil, !removedByFeed.contains(item.id) {
-                state.items.append(item)
-            }
+            state.confirmItem(item, removedByFeed: removedByFeed)
         case let .itemGone(id):
             state.items.removeAll { $0.id == id }
         }
         return state
+    }
+
+    private mutating func confirmItem(_ item: TogetherListItem, removedByFeed: Set<UUID>) {
+        let cached = items.firstIndex { $0.id == item.id }
+        if let cached, !Self.isNewer(items[cached].updatedAt, than: item.updatedAt) {
+            items[cached] = item
+        } else if cached == nil, !removedByFeed.contains(item.id) {
+            items.append(item)
+        }
+    }
+
+    /// An acknowledgement in flight when access changed cannot replace the new feed's placeholder.
+    private func canConfirm(_ confirmation: VisitsConfirmation) -> Bool {
+        switch confirmation {
+        case let .visit(visit): !isVisitUnavailable(visit.id)
+        case let .visitGone(id): !isVisitUnavailable(id)
+        case let .item(item): !isItemUnavailable(item.id)
+        case let .itemGone(id): !isItemUnavailable(id)
+        }
     }
 
     /// Server timestamps are ISO 8601 in UTC, so they sort as text.
@@ -229,14 +266,15 @@ nonisolated struct RemoteTogetherItem: Decodable, Equatable, Sendable {
     let title: String
     let doneAt: String?
     let updatedAt: String
+    var unreadable: Bool?
 
     var item: TogetherListItem {
-        TogetherListItem(id: id, title: title, isDone: doneAt != nil, updatedAt: updatedAt)
+        TogetherListItem(id: id, title: title, isDone: doneAt != nil, unreadable: unreadable, updatedAt: updatedAt)
     }
 
     enum CodingKeys: String, CodingKey {
         case id
-        case title
+        case title, unreadable
         case doneAt = "done_at"
         case updatedAt = "updated_at"
     }

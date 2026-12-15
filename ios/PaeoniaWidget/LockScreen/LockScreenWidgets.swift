@@ -13,6 +13,7 @@ struct DaysTogetherLockScreenWidget: Widget {
             provider: LockScreenTimelineProvider(schedule: .daily)
         ) { entry in
             DaysTogetherLockScreenView(entry: entry)
+                .privacySensitive()
                 .containerBackground(.clear, for: .widget)
                 .widgetURL(LockScreenURL.dates)
         }
@@ -30,6 +31,7 @@ struct NextCountdownLockScreenWidget: Widget {
             provider: LockScreenTimelineProvider(schedule: .daily)
         ) { entry in
             NextCountdownLockScreenView(entry: entry)
+                .privacySensitive()
                 .containerBackground(.clear, for: .widget)
                 .widgetURL(LockScreenURL.dates)
         }
@@ -47,6 +49,7 @@ struct TheirTimeLockScreenWidget: Widget {
             provider: LockScreenTimelineProvider(schedule: .everyMinute)
         ) { entry in
             TheirTimeLockScreenView(entry: entry)
+                .privacySensitive()
                 .containerBackground(.clear, for: .widget)
                 .widgetURL(LockScreenURL.us)
         }
@@ -64,6 +67,7 @@ struct DistanceLockScreenWidget: Widget {
             provider: LockScreenTimelineProvider(schedule: .daily)
         ) { entry in
             DistanceLockScreenView(entry: entry)
+                .privacySensitive()
                 .containerBackground(.clear, for: .widget)
                 .widgetURL(LockScreenURL.us)
         }
@@ -132,6 +136,7 @@ struct TheirBatteryLockScreenWidget: Widget {
             provider: LockScreenTimelineProvider(schedule: .daily)
         ) { entry in
             TheirBatteryLockScreenView(entry: entry)
+                .privacySensitive()
                 .containerBackground(.clear, for: .widget)
                 .widgetURL(LockScreenURL.us)
         }
@@ -150,6 +155,7 @@ struct TheirWeatherLockScreenWidget: Widget {
             provider: LockScreenTimelineProvider(schedule: .daily)
         ) { entry in
             TheirWeatherLockScreenView(entry: entry)
+                .privacySensitive()
                 .containerBackground(.clear, for: .widget)
                 .widgetURL(LockScreenURL.us)
         }

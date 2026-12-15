@@ -5,10 +5,13 @@ import UIKit
 /// over a blurred copy of itself (`MediaFit`). Uses the memory photo download and
 /// cache, since a story photo is stored the same way. A failed photo retries on tap.
 struct StoryPhotoView: View {
-    let mediaAssetID: UUID
+    let media: Story.DisplayMedia
+    private var mediaAssetID: UUID { media.reference.assetID }
+    private var context: MediaReadContext { media.context }
     /// Called once the photo shows, so the viewer only starts its timer then.
     var onLoaded: () -> Void = {}
 
+    @Environment(\.attachmentImageProvider) private var attachmentImageProvider
     @State private var load = ImageLoad<UUID>.loading
     @State private var frameSize = CGSize.zero
     @State private var retry = 0
@@ -21,10 +24,12 @@ struct StoryPhotoView: View {
     /// The longest side a story photo is decoded at for the screen.
     static let maxPixelSize = 2_048
 
-    init(mediaAssetID: UUID, onLoaded: @escaping () -> Void = {}) {
-        self.mediaAssetID = mediaAssetID
+    init(media: Story.DisplayMedia, onLoaded: @escaping () -> Void = {}) {
+        self.media = media
         self.onLoaded = onLoaded
-        if let cached = MemoryImageDecoding.cachedImage(for: mediaAssetID, maxPixelSize: Self.maxPixelSize) {
+        if let cached = MemoryImageDecoding.cachedImage(
+            for: mediaAssetID, context: context, maxPixelSize: Self.maxPixelSize
+        ) {
             _load = State(initialValue: .loaded(mediaAssetID, cached))
         }
     }
@@ -69,12 +74,22 @@ struct StoryPhotoView: View {
 
     private func loadPhoto() async {
         if load.image(for: mediaAssetID) != nil { return }
-        if let cached = MemoryImageDecoding.cachedImage(for: mediaAssetID, maxPixelSize: Self.maxPixelSize) {
+        if let cached = MemoryImageDecoding.cachedImage(
+            for: mediaAssetID, context: context, maxPixelSize: Self.maxPixelSize
+        ) {
             load = .loaded(mediaAssetID, cached)
             return
         }
         load = .loading
-        let decoded = await Self.download(mediaAssetID)
+        let decoded: UIImage?
+        if let attachmentImageProvider {
+            let data = await attachmentImageProvider.imageData(for: mediaAssetID, context: context)
+            decoded = if let data {
+                await MemoryImageDecoding.downsample(data, maxPixelSize: Self.maxPixelSize)
+            } else { nil }
+        } else {
+            decoded = await Self.download(media)
+        }
         guard !Task.isCancelled else { return }
         // A downloaded photo fades in over the spinner. A cached one shows at once above.
         withAnimation(PaeoniaMotion.stateChange) {
@@ -84,13 +99,36 @@ struct StoryPhotoView: View {
 
     /// Downloads the photo and keeps it decoded in the cache `init` seeds from, so the
     /// viewer can get the next story ready before it shows. Nil when it failed or was cancelled.
-    static func download(_ mediaAssetID: UUID) async -> UIImage? {
+    static func download(_ media: Story.DisplayMedia) async -> UIImage? {
+        guard case let .photo(mediaAssetID) = media.reference else { return nil }
+        let context = media.context
+        guard let key = context.cacheKey(for: mediaAssetID), key.id == media.cacheID else { return nil }
         let generation = MemoryImageDecoding.generation
-        guard let data = await MemoryMediaImageProviderFactory.shared?.imageData(for: mediaAssetID),
+        guard let data = await MemoryMediaImageProviderFactory.shared?.imageData(
+                for: mediaAssetID, context: context
+              ),
               let decoded = await MemoryImageDecoding.downsample(data, maxPixelSize: maxPixelSize),
-              !Task.isCancelled
+              !Task.isCancelled, key == context.cacheKey(for: mediaAssetID)
         else { return nil }
-        MemoryImageDecoding.store(decoded, for: mediaAssetID, maxPixelSize: maxPixelSize, generation: generation)
+        MemoryImageDecoding.store(
+            decoded, for: mediaAssetID, context: context, maxPixelSize: maxPixelSize, generation: generation
+        )
         return decoded
+    }
+}
+
+extension Story.DisplayMedia {
+    /// Downloads a story ahead of time, so a tap forward finds it ready instead of a spinner.
+    @MainActor func warm() async {
+        guard isCurrent else { return }
+        if reference.isVideo {
+            _ = try? await VideoFileCache.shared?.fileURL(
+                for: reference.assetID, context: context, priority: .poster
+            )
+        } else if MemoryImageDecoding.cachedImage(
+            for: reference.assetID, context: context, maxPixelSize: StoryPhotoView.maxPixelSize
+        ) == nil {
+            _ = await StoryPhotoView.download(self)
+        }
     }
 }

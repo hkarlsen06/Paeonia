@@ -196,12 +196,16 @@ nonisolated struct RemoteBoardGameMarks: Codable, Equatable, Sendable {
 }
 
 nonisolated struct RemoteBoardGameMark: Codable, Equatable, Sendable {
-    /// Base64 `PKDrawing` data.
+    /// Base64 `PKDrawing` data, opened by `BoardProtection`.
     let drawing: String
     let updatedAt: Date
+    /// True for my own mark drawn before pairing, which the partner can't see
+    /// until it is saved again (`shareMarkDrawnBeforePairing`).
+    var needsSharing: Bool?
 
     enum CodingKeys: String, CodingKey {
         case drawing
         case updatedAt = "updated_at"
+        case needsSharing = "needs_sharing"
     }
 }

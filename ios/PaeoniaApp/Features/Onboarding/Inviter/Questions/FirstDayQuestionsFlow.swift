@@ -79,7 +79,8 @@ struct FirstDayQuestionsFlow: View {
                     EmptyView()
                 } footer: {
                     Label {
-                        Text(.firstDayQuestionsRevealRule)
+                        Text(model.question.unreadable == true
+                            ? .dailyAnswerUnavailableHere : .firstDayQuestionsRevealRule)
                     } icon: {
                         Image(systemName: "lock.fill")
                             .accessibilityHidden(true)
@@ -89,7 +90,9 @@ struct FirstDayQuestionsFlow: View {
                     .fixedSize(horizontal: false, vertical: true)
                 }
 
-                DailyAnswerTextField(text: composerText, isFocused: $isComposerFocused)
+                if model.question.unreadable != true {
+                    DailyAnswerTextField(text: composerText, isFocused: $isComposerFocused)
+                }
             }
             .contentMargins(for: .container, edges: .horizontal)
             .padding(.top, PaeoniaSpacing.space8)
@@ -101,8 +104,10 @@ struct FirstDayQuestionsFlow: View {
         // Rides above the keyboard like the daily answer flow's bar, so Done is in
         // reach while typing.
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            continueButton
-                .paeoniaBannerBottomEdge()
+            if model.question.unreadable != true {
+                continueButton
+                    .paeoniaBannerBottomEdge()
+            }
         }
         .closesOnSwipeRight(perform: close)
     }

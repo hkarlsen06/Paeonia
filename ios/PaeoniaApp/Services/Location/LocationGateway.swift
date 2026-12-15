@@ -2,10 +2,12 @@ import Foundation
 
 protocol LocationGateway: Actor {
     func updateLocationSharingPreference(
+        ownerUserID: UUID?,
         payload: LocationSharingOperationPayload,
         operation: SyncClientOperation
     ) async throws -> LocationSharingPreferenceUpdateResponse?
     func updateLatestPartnerLocation(
+        ownerUserID: UUID,
         payload: LatestPartnerLocationOperationPayload,
         operation: SyncClientOperation
     ) async throws -> LatestPartnerLocationUpdateResponse?
@@ -21,31 +23,57 @@ actor LiveLocationGateway: LocationGateway {
     }
 
     func updateLocationSharingPreference(
+        ownerUserID: UUID?,
         payload: LocationSharingOperationPayload,
         operation: SyncClientOperation
     ) async throws -> LocationSharingPreferenceUpdateResponse? {
         try await PaeoniaSignedIn.require(isSignedIn)
 
+        var request = UpdateLocationSharingPreferenceRequest(payload: payload, operation: operation)
+        if payload.isEnabled {
+            request.expectedChoiceAt = try await currentChoice(in: payload.coupleID).choiceAt
+        }
         let rows: [LocationSharingPreferenceUpdateResponse] = try await client.mutation(
             "location:update_location_sharing_preference",
-            args: UpdateLocationSharingPreferenceRequest(payload: payload, operation: operation)
+            args: LocationWrite(request, ownerID: ownerUserID, coupleID: payload.coupleID)
         )
 
+        if let row = rows.first, !row.isEnabled || row.pausedUntil != nil {
+            // Opt-out works from the paywall even if the archive is locked.
+            try? client.encryption.forgetLatest("location_fix", object: row.userID.encryptionID)
+        }
         return rows.first
     }
 
     func updateLatestPartnerLocation(
+        ownerUserID: UUID,
         payload: LatestPartnerLocationOperationPayload,
         operation: SyncClientOperation
     ) async throws -> LatestPartnerLocationUpdateResponse? {
         try await PaeoniaSignedIn.require(isSignedIn)
 
+        let request = UpdateLatestPartnerLocationRequest(payload: payload, operation: operation)
         let rows: [LatestPartnerLocationUpdateResponse] = try await client.mutation(
             "location:update_latest_partner_location",
-            args: UpdateLatestPartnerLocationRequest(payload: payload, operation: operation)
+            args: LocationWrite(request, ownerID: ownerUserID, coupleID: payload.coupleID)
         )
 
+        if let row = rows.first, row.clientOperationID == operation.id, row.coupleID == payload.coupleID,
+           row.userID == ownerUserID, let confirmation = row.meetingConfirmation {
+            let identity = try client.encryption.requireIdentity()
+            guard identity.userID == ownerUserID, identity.coupleID == payload.coupleID,
+                  await Self.permitsMeeting(for: identity),
+                  try identity == client.encryption.requireIdentity() else { return row }
+            try Task.checkCancellation()
+            try await client.mutation("location:confirm_meeting", args: confirmation)
+        }
         return rows.first
+    }
+
+    nonisolated static func permitsMeeting(for identity: EncryptionIdentity) async -> Bool {
+        guard PaeoniaLocalStore.isReadable else { return false }
+        let store = SwiftDataLocationVisibilityRepository(container: PaeoniaLocalStore.shared.container)
+        return (try? await store.localSharingSnapshot(for: identity)) != nil
     }
 
     /// Sends the state and returns the choice the server keeps. The server
@@ -54,11 +82,36 @@ actor LiveLocationGateway: LocationGateway {
     func reportDeviceState(_ state: LocationDeviceState, reportedAt: Date) async throws -> Bool {
         try await PaeoniaSignedIn.require(isSignedIn)
 
+        var request = ReportLocationDeviceStateRequest(state: state, reportedAt: reportedAt)
+        if state.updatesWhileClosed == true {
+            let current = try await currentChoice(in: state.coupleID)
+            request.expectedChoiceAt = current.choiceAt
+            request.expectedDeviceStateAt = current.deviceStateAt
+        }
+        let owner = state.updatesWhileClosed == true ? state.userID : nil
         let response: ReportLocationDeviceStateResponse = try await client.mutation(
             "location:report_location_device_state",
-            args: ReportLocationDeviceStateRequest(state: state, reportedAt: reportedAt)
+            args: LocationWrite(request, ownerID: owner, coupleID: state.coupleID)
         )
         return response.updatesWhileClosed
+    }
+
+    private func currentChoice(in coupleID: UUID) async throws -> LocationChoice {
+        let choice: LocationChoice? = try await client.query("location:get_own_location_sharing")
+        guard let choice, choice.coupleID == coupleID else { throw ContentProtectionError.wrongContext }
+        return choice
+    }
+}
+
+nonisolated private struct LocationChoice: Decodable {
+    let coupleID: UUID
+    let choiceAt: String?
+    let deviceStateAt: String?
+
+    enum CodingKeys: String, CodingKey {
+        case coupleID = "couple_id"
+        case choiceAt = "choice_at"
+        case deviceStateAt = "device_state_at"
     }
 }
 
@@ -70,6 +123,7 @@ extension LiveLocationGateway: PaywallLocationSharingGateway {
 
     func turnOffLocationSharing(coupleID: UUID, operation: SyncClientOperation) async throws {
         _ = try await updateLocationSharingPreference(
+            ownerUserID: nil,
             payload: LocationSharingOperationPayload(
                 coupleID: coupleID,
                 isEnabled: false,
@@ -89,6 +143,12 @@ nonisolated struct LocationSharingOperationPayload: Codable, Equatable, Sendable
     let source: LocationSharingSource
     /// Sharing is on but paused until this time. `nil` is not paused.
     var pausedUntil: Date?
+}
+
+/// The outbox holds a reference. Its operation ID must still own the map's current snapshot.
+/// Older queued payloads also have this field, so their extra coordinates can be discarded.
+nonisolated struct LatestLocationReference: Codable, Sendable {
+    let coupleID: UUID
 }
 
 nonisolated struct LatestPartnerLocationOperationPayload: Codable, Equatable, Sendable {
@@ -142,8 +202,13 @@ nonisolated struct LatestPartnerLocationUpdateResponse: Decodable, Equatable, Se
     let capturedAt: Date
     let receivedAt: Date
     let updatedAt: Date
+    var clientOperationID: UUID?
+    /// Computed by the authenticated response transform. Never taken from the server.
+    var meetingConfirmation: [String: String]?
 
     enum CodingKeys: String, CodingKey {
+        case clientOperationID = "client_operation_id"
+        case meetingConfirmation = "meeting_confirmation"
         case coupleID = "couple_id"
         case userID = "user_id"
         case latitude
@@ -165,6 +230,7 @@ nonisolated struct UpdateLocationSharingPreferenceRequest: Encodable {
     let clientID: UUID
     let clientSequence: Int64
     let localCreatedAt: Date
+    var expectedChoiceAt: String?
 
     init(payload: LocationSharingOperationPayload, operation: SyncClientOperation) {
         coupleID = payload.coupleID
@@ -181,6 +247,7 @@ nonisolated struct UpdateLocationSharingPreferenceRequest: Encodable {
     enum CodingKeys: String, CodingKey {
         case coupleID = "p_couple_id"
         case isEnabled = "p_is_enabled"
+        case expectedChoiceAt = "p_expected_choice_at"
         case consentVersion = "p_consent_version"
         case source = "p_source"
         case pausedUntil = "p_paused_until"
@@ -194,6 +261,7 @@ nonisolated struct UpdateLocationSharingPreferenceRequest: Encodable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(coupleID, forKey: .coupleID)
         try container.encode(isEnabled, forKey: .isEnabled)
+        try container.encodeIfPresent(expectedChoiceAt, forKey: .expectedChoiceAt)
         if let consentVersion {
             try container.encode(consentVersion, forKey: .consentVersion)
         } else {

@@ -40,6 +40,7 @@
     let start: Start
 
     @State private var model = StoryComposerModel()
+    @State private var session: StoryComposerSession?
     @State private var viewModel = DeveloperAvatarFixture.storyDependencies(.unseen).viewModel
 
     private static let textID = UUID(uuidString: "5e0e5e0e-0000-4000-8000-000000000001") ?? UUID()
@@ -50,9 +51,9 @@
     var body: some View {
       ZStack {
         Color.black.ignoresSafeArea()
-        if model.media != nil {
+        if let session, model.media != nil {
           StoryEditorView(
-            model: model, destination: viewModel, partnerName: "Robin",
+            model: model, destination: session, partnerName: "Robin",
             explainer: start == .photo ? .storiesComposerExplainer("Robin") : nil,
             onPosted: {}, edits: edits, mode: mode, textPart: start == .textBox ? .background : .words
           )
@@ -62,9 +63,18 @@
         guard let url = Bundle.main.url(forResource: "scenario-memory-bergen-bryggen", withExtension: "jpg"),
               let data = try? Data(contentsOf: url)
         else { return }
-        model.restore(.photo(data))
+        await viewModel.configure(
+          ownerUserID: DeveloperScenarioFixture.currentUserID, coupleID: DeveloperScenarioFixture.coupleID
+        )
+        guard !Task.isCancelled, let current = viewModel.beginComposer() else { return }
+        session = current
+        _ = await model.restore(.photo(data)) { current.isCurrent }
       }
-      .onDisappear { model.close() }
+      .onDisappear {
+        session?.finish()
+        session = nil
+        model.close()
+      }
     }
 
     private var edits: StoryEdits {

@@ -30,7 +30,9 @@ final class SiriAppContext {
     }
 
     func access() async -> SiriAccess {
-        await accessSource?() ?? .signedOut
+        guard UIApplication.shared.isProtectedDataAvailable else { return .noAccess }
+        let access = await accessSource?() ?? .signedOut
+        return access.authorized(for: try? PaeoniaEncryption.shared.requireIdentity())
     }
 
     /// Sends the writes an intent queued, the same way an editor does after a save.

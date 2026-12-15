@@ -65,10 +65,12 @@ nonisolated struct LivePostPairingDataLoader: PostPairingDataLoading {
             || showable[..<giftIndex].contains { $0.authorUserID == currentUserID }
 
         do {
-            guard let url = try await gateway.signedPayloadURL(mediaAssetID: mediaAssetID) else {
+            let reference = WidgetDrawingReference(
+                revisionID: revision.revisionID, mediaAssetID: mediaAssetID, authorUserID: partnerUserID
+            )
+            guard let data = try await gateway.downloadPayload(reference, using: downloader) else {
                 return .failed(.other)
             }
-            let data = try await downloader.download(from: url)
             let drawing = try PKDrawing(data: data)
             // Widget drawings keep the size of the canvas they were drawn on.
             let side = revision.bounds?.canvasSide ?? Double(WidgetDrawingViewModel.fallbackCanvasSide)

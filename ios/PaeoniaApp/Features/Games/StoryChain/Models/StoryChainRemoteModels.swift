@@ -21,12 +21,14 @@ nonisolated enum StoryChainStoryState: String, Codable, Sendable {
 nonisolated struct RemoteStoryOpening: Codable, Equatable, Identifiable, Sendable {
     let openingID: String
     let text: String
+    var language: String?
 
     var id: String { openingID }
 
     enum CodingKeys: String, CodingKey {
         case openingID = "opening_id"
         case text
+        case language
     }
 }
 
@@ -35,12 +37,14 @@ nonisolated struct RemoteStoryOpening: Codable, Equatable, Identifiable, Sendabl
 nonisolated struct RemoteStoryDareWord: Codable, Equatable, Identifiable, Sendable {
     let wordID: String
     let word: String
+    var language: String?
 
     var id: String { wordID }
 
     enum CodingKeys: String, CodingKey {
         case wordID = "word_id"
         case word
+        case language
     }
 }
 
@@ -238,7 +242,7 @@ nonisolated struct RemoteAddStoryLineResult: Decodable, Equatable, Sendable {
 
 nonisolated struct RemoteNameStoryResult: Decodable, Equatable, Sendable {
     let storyID: UUID
-    /// The title as the server kept it, after trimming.
+    /// The title after opening the writer's signed value.
     let title: String
 
     enum CodingKeys: String, CodingKey {

@@ -8,6 +8,8 @@ nonisolated struct FirstDayDraft: Decodable, Equatable, Sendable {
     /// Nil until the server has picked the question.
     var question: FirstDayQuestion?
     let drawing: FirstDayDrawingReference?
+    /// Only the device can say that a saved drawing is present but its archive is missing.
+    var drawingUnreadable: Bool?
 
     var hasAnswered: Bool {
         question?.answerText != nil
@@ -17,6 +19,26 @@ nonisolated struct FirstDayDraft: Decodable, Equatable, Sendable {
         case startedOn = "started_on"
         case question
         case drawing
+        case drawingUnreadable = "drawing_unreadable"
+    }
+}
+
+/// Its presence distinguishes a retry expecting no drawing from an explicit replacement.
+nonisolated struct FirstDayDrawingPrecondition: Codable, Equatable, Sendable {
+    let revisionID: UUID?
+
+    init(_ draft: FirstDayDraft?) throws {
+        guard draft?.drawingUnreadable != true else { throw ContentProtectionError.missingKey }
+        revisionID = draft?.drawing?.revisionID
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case revisionID = "p_expected_revision"
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(revisionID, forKey: .revisionID)
     }
 }
 
@@ -27,6 +49,7 @@ nonisolated struct FirstDayQuestion: Decodable, Equatable, Identifiable, Sendabl
     let promptEN: String
     let promptNB: String
     var answerText: String?
+    var unreadable: Bool?
 
     var id: UUID { questionVersionID }
 
@@ -41,6 +64,7 @@ nonisolated struct FirstDayQuestion: Decodable, Equatable, Identifiable, Sendabl
         case promptEN = "prompt_en"
         case promptNB = "prompt_nb"
         case answerText = "answer_text"
+        case unreadable
     }
 }
 

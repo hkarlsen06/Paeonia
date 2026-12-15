@@ -17,6 +17,7 @@ nonisolated struct LookBackItem: Codable, Equatable, Sendable {
         let selectedUserID: UUID?
         let hasPhoto: Bool
         let hasVoice: Bool
+        var unreadable: Bool?
 
         enum CodingKeys: String, CodingKey {
             case userID = "user_id"
@@ -24,6 +25,7 @@ nonisolated struct LookBackItem: Codable, Equatable, Sendable {
             case selectedUserID = "selected_user_id"
             case hasPhoto = "has_photo"
             case hasVoice = "has_voice"
+            case unreadable
         }
     }
 
@@ -68,10 +70,12 @@ nonisolated struct LookBackItem: Codable, Equatable, Sendable {
         let memoryID: UUID
         let title: String
         let photoMediaAssetID: UUID?
+        var unreadable: Bool?
 
         enum CodingKeys: String, CodingKey {
             case memoryID = "memory_id"
             case title
+            case unreadable
             case photoMediaAssetID = "photo_media_asset_id"
         }
     }
@@ -106,7 +110,7 @@ nonisolated struct LookBackItem: Codable, Equatable, Sendable {
         switch kind {
         case .question: question.map { .questionChat(instanceID: $0.instanceID) }
         case .drawing: drawing.map { .drawingHistory(revisionID: $0.revisionID) }
-        case .memory: memory.map { .memory(id: $0.memoryID) }
+        case .memory: memory.flatMap { $0.unreadable == true ? nil : .memory(id: $0.memoryID) }
         }
     }
 

@@ -100,7 +100,8 @@ final class DrawAndGuessHistoryDetailViewModel {
     func load(showsAtOnce: Bool) async {
         guard drawingState != .ready else { return }
         drawingState = .loading
-        guard let drawing = await drawings.drawing(for: round.drawingMediaAssetID) else {
+        let use = GameDrawingUse.drawAndGuess(roundID: round.id, drawerID: round.drawerUserID)
+        guard let drawing = await drawings.drawing(for: round.drawingMediaAssetID, use: use) else {
             if !Task.isCancelled {
                 drawingState = .failed
             }

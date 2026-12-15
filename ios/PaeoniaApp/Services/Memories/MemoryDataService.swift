@@ -144,7 +144,8 @@ actor MemoryDataService: MemoryDataServicing {
         let current = try await memoryStore.load(
             ownerUserID: record.snapshot.ownerUserID, memoryID: record.snapshot.memoryID
         )
-        guard let current, current.snapshot.isVisible, current.syncStatus != .pendingDelete,
+        guard let current, current.snapshot.isVisible, !current.snapshot.isUnavailable,
+              current.syncStatus != .pendingDelete,
               current.localUpdatedAt <= record.localUpdatedAt else { return }
         try await cacheQueuedRecord(record)
     }
@@ -170,6 +171,7 @@ actor MemoryDataService: MemoryDataServicing {
         else {
             throw MemoryDataServiceError.missingMemory
         }
+        guard !existing.snapshot.isUnavailable else { throw ContentProtectionError.missingKey }
         return existing
     }
 

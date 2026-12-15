@@ -37,8 +37,11 @@ nonisolated enum MemoryImageDecoding {
         min(Int((max(height * 1.5, 160) * referenceScale).rounded(.up)), maxPixelSizeLimit)
     }
 
-    static func cachedImage(for mediaAssetID: UUID, maxPixelSize: Int) -> UIImage? {
-        cache.image(forKey: key(mediaAssetID, maxPixelSize))
+    static func cachedImage(
+        for mediaAssetID: UUID, context: MediaReadContext = .init(.memory), maxPixelSize: Int
+    ) -> UIImage? {
+        guard let key = context.cacheKey(for: mediaAssetID) else { return nil }
+        return cache.image(forKey: "\(key.name)-\(maxPixelSize)")
     }
 
     /// Drops every decoded photo. The privacy purge calls this on sign-out and when a relationship ends.
@@ -46,17 +49,23 @@ nonisolated enum MemoryImageDecoding {
         cache.removeAll()
     }
 
-    static func remove(_ mediaAssetID: UUID, maxPixelSize: Int) {
-        cache.remove(forKey: key(mediaAssetID, maxPixelSize))
+    static func remove(_ mediaAssetID: UUID) {
+        cache.removeVariants(of: mediaAssetID)
+    }
+
+    static func removeObsolete(for scope: MediaCacheScope) {
+        cache.removeObsolete(for: scope)
     }
 
     static func store(
         _ image: UIImage,
         for mediaAssetID: UUID,
+        context: MediaReadContext = .init(.memory),
         maxPixelSize: Int,
         generation: PurgeableImageCache.Generation
     ) {
-        cache.store(image, forKey: key(mediaAssetID, maxPixelSize), generation: generation)
+        guard let key = context.cacheKey(for: mediaAssetID) else { return }
+        cache.store(image, forKey: "\(key.name)-\(maxPixelSize)", generation: generation)
     }
 
     /// Decodes `data` straight to a thumbnail whose longest side is at most
@@ -124,7 +133,4 @@ nonisolated enum MemoryImageDecoding {
         return pixels
     }
 
-    private static func key(_ mediaAssetID: UUID, _ maxPixelSize: Int) -> String {
-        "\(mediaAssetID.uuidString)-\(maxPixelSize)"
-    }
 }

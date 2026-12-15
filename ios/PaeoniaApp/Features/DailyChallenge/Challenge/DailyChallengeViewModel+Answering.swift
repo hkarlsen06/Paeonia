@@ -156,7 +156,8 @@ extension DailyChallengeViewModel {
             instanceID: question.id,
             answerID: UUID(),
             content: outgoing.content,
-            topicQuestionID: question.isTopicQuestion ? question.questionID : nil
+            topicQuestionID: question.isTopicQuestion ? question.questionID : nil,
+            coupleID: question.coupleID
         )
 
         do {

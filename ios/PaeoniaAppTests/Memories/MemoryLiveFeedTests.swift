@@ -1,13 +1,52 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import PaeoniaApp
+
+/// Fresh signing devices and an epoch for each live feed test. Match the IDs of the
+/// feature fixtures without changing the app-wide encryption session or writing retries.
+nonisolated struct LivePageKeys {
+    let reader = PaeoniaEncryption()
+    let writer = PaeoniaEncryption()
+    let priorWriter = PaeoniaEncryption.inMemory()
+
+    init(owner: UUID, partner: UUID, couple: UUID) {
+        let pair = EncryptionFixture.Pair()
+        func signer(_ member: EncryptionFixture.Member, user: UUID) -> VerifiedSigner {
+            VerifiedSigner(author: user, archive: member.archive, key: member.signing.publicKey)
+        }
+        let signers = [
+            pair.alice.device: signer(pair.alice, user: owner),
+            pair.bob.device: signer(pair.bob, user: partner)
+        ]
+        func session(_ member: EncryptionFixture.Member, user: UUID, peer: UUID) -> EncryptionSession {
+            EncryptionSession(
+                identity: EncryptionIdentity(
+                    userID: user, deviceID: member.device, coupleID: couple, partnerID: peer, epochID: pair.epoch
+                ),
+                archiveID: member.archive, archiveKey: member.key, signingKey: member.signing,
+                archives: [member.archive: member.key], epochs: [pair.epoch: pair.shared], signers: signers
+            )
+        }
+        reader.install(session(pair.alice, user: owner, peer: partner))
+        writer.install(session(pair.bob, user: partner, peer: owner))
+        let prior = UUID()
+        priorWriter.install(EncryptionSession(
+            identity: EncryptionIdentity(
+                userID: partner, deviceID: pair.bob.device, coupleID: couple, partnerID: owner, epochID: prior
+            ),
+            archiveID: pair.bob.archive, archiveKey: pair.bob.key, signingKey: pair.bob.signing,
+            archives: [pair.bob.archive: pair.bob.key], epochs: [prior: SymmetricKey(size: .bits256)], signers: signers
+        ))
+    }
+}
 
 extension MemoryRemoteRow {
     static func fixture(
         ownerUserID: UUID,
         memoryID: UUID,
         coupleID: UUID,
-        title: String,
+        title: String?,
         memoryDate: String = "2026-06-30",
         revision: Int = 1,
         deletedAt: Date? = nil,
@@ -16,35 +55,15 @@ extension MemoryRemoteRow {
         syncUpdatedAt: Date
     ) -> MemoryRemoteRow {
         MemoryRemoteRow(
-            memoryID: memoryID,
-            coupleID: coupleID,
-            title: title,
-            memoryDate: memoryDate,
-            place: nil,
-            createdByUserID: ownerUserID,
-            lastEditedByUserID: ownerUserID,
-            revision: revision,
-            moderationStatus: .visible,
-            deletedAt: deletedAt,
-            createdAt: Date(timeIntervalSince1970: 50),
-            updatedAt: syncUpdatedAt,
-            syncUpdatedAt: syncUpdatedAt,
-            ownNoteID: nil,
-            ownNoteBody: nil,
-            ownNoteRevision: ownNoteRevision,
-            ownNoteUpdatedAt: nil,
-            ownNoteDeletedAt: nil,
-            ownNoteModerationStatus: nil,
-            partnerNoteID: nil,
-            partnerNoteUserID: nil,
-            partnerNoteBody: nil,
-            partnerNoteRevision: nil,
-            partnerNoteUpdatedAt: nil,
-            partnerNoteDeletedAt: nil,
-            partnerNoteModerationStatus: nil,
-            memoryMediaIDs: memoryMediaIDs,
-            mediaAssetIDs: memoryMediaIDs,
-            memoryMediaStates: [],
+            memoryID: memoryID, coupleID: coupleID, title: title, memoryDate: memoryDate, place: nil,
+            createdByUserID: ownerUserID, lastEditedByUserID: ownerUserID,
+            revision: revision, moderationStatus: .visible, deletedAt: deletedAt,
+            createdAt: Date(timeIntervalSince1970: 50), updatedAt: syncUpdatedAt, syncUpdatedAt: syncUpdatedAt,
+            ownNoteID: nil, ownNoteBody: nil, ownNoteRevision: ownNoteRevision,
+            ownNoteUpdatedAt: nil, ownNoteDeletedAt: nil, ownNoteModerationStatus: nil,
+            partnerNoteID: nil, partnerNoteUserID: nil, partnerNoteBody: nil, partnerNoteRevision: nil,
+            partnerNoteUpdatedAt: nil, partnerNoteDeletedAt: nil, partnerNoteModerationStatus: nil,
+            memoryMediaIDs: memoryMediaIDs, mediaAssetIDs: memoryMediaIDs, memoryMediaStates: [],
             threadID: nil
         )
     }
@@ -66,6 +85,11 @@ private final class MemoryPushTransport: LiveQueryTransport, @unchecked Sendable
     }
 
     private let subscriptions = LockedBox<[Subscription]>([])
+    private let keys: LivePageKeys
+
+    init(keys: LivePageKeys) {
+        self.keys = keys
+    }
 
     var openCount: Int {
         subscriptions.value.count
@@ -92,8 +116,28 @@ private final class MemoryPushTransport: LiveQueryTransport, @unchecked Sendable
         }
     }
 
-    func send(_ rows: [MemoryRemoteRow], toSubscription index: Int) async throws {
-        let data = try PaeoniaConvexClient.encoder.encode(rows)
+    func send(
+        _ rows: [MemoryRemoteRow], toSubscription index: Int, wrongRevisionOf id: UUID? = nil, earlier: UUID? = nil
+    ) async throws {
+        let page = try rows.map { source -> [String: Any] in
+            let writer = source.memoryID == earlier ? keys.priorWriter : keys.writer
+            let encoded = try PaeoniaConvexClient.encoder.encode(source)
+            var row = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+            row["last_edited_by_user_id"] = try writer.requireIdentity().userID.encryptionID
+            guard source.deletedAt == nil, let title = source.title else {
+                row["title"] = NSNull()
+                return row
+            }
+            let revision = UUID()
+            let field = ContentBinding(
+                "memory_title", object: source.memoryID.encryptionID, revision: revision.encryptionID
+            )
+            row["title"] = try writer.sealEphemeral(Data(title.utf8), for: field)
+            row["title_revision"] = (id == source.memoryID ? UUID() : revision).encryptionID
+            row["title_object"] = NSNull()
+            return row
+        }
+        let data = try JSONSerialization.data(withJSONObject: page)
         try await subscription(index).continuation.yield(.value(data))
     }
 }
@@ -120,7 +164,8 @@ struct MemoryLiveFeedTests {
     ) -> Environment {
         let memoryStore = InMemoryMemoryRecordRepository()
         let stateStore = InMemorySyncStateRepository()
-        let transport = MemoryPushTransport()
+        let keys = LivePageKeys(owner: userID, partner: UUID(), couple: coupleID ?? Self.coupleID)
+        let transport = MemoryPushTransport(keys: keys)
         return Environment(
             feed: MemoryLiveFeed(
                 memoryStore: memoryStore,
@@ -128,7 +173,7 @@ struct MemoryLiveFeedTests {
                 retryDelay: .milliseconds(5),
                 readAgainAfter: readAgainAfter
             ),
-            live: LiveQueryService(transport: transport),
+            live: LiveQueryService(transport: transport, encryption: keys.reader),
             transport: transport,
             memoryStore: memoryStore,
             stateStore: stateStore,
@@ -186,6 +231,24 @@ struct MemoryLiveFeedTests {
     }
 
     private static let windowTieID = "\"00000000-0000-0000-0000-000000000000\""
+
+    @Test func oneMismatchedTitleRejectsTheWholePageWithoutAdvancingTheCursor() async throws {
+        let env = Self.makeEnvironment()
+        let task = Task { await env.feed.run(session: env.session, live: env.live) }
+        defer { task.cancel() }
+        try await env.transport.send(
+            [Self.row(Self.firstID, title: "First", at: 200), Self.row(Self.secondID, title: "Second", at: 300)],
+            toSubscription: 0, wrongRevisionOf: Self.secondID
+        )
+        // A valid earlier update on the same subscription must still reach the cache.
+        try await env.transport.send([Self.row(Self.thirdID, title: "Recovered", at: 100)], toSubscription: 0)
+        #expect(await waitUntil { env.transport.openCount == 2 })
+        let stored = try await env.memoryStore.load(ownerUserID: Self.userID, includeHidden: true)
+        #expect(stored.map(\.snapshot.title) == ["Recovered"])
+        let expected = SyncCursor(updatedAt: Date(timeIntervalSince1970: 100), tieID: Self.thirdID)
+        #expect(await Self.storedCursor(env) == expected)
+        await Self.stop(task)
+    }
 
     @Test func pagesThroughHistoryByResubscribingFromTheLastRow() async throws {
         let env = Self.makeEnvironment()
@@ -359,5 +422,25 @@ struct MemoryLiveFeedTests {
         #expect(try await env.memoryStore.load(ownerUserID: Self.userID, includeHidden: true).isEmpty)
         #expect(await Self.storedCursor(env) == SyncCursor())
         #expect(env.transport.openCount == 1)
+    }
+}
+
+extension MemoryLiveFeedTests {
+    @Test func missingPriorKeyDoesNotStopTheNextSubscriptionOrKeepAnOldTitle() async throws {
+        let env = Self.makeEnvironment()
+        let old = Self.row(Self.firstID, title: "Old title", at: 100)
+        try await env.memoryStore.saveRemote([old], ownerUserID: Self.userID)
+        let task = Task { await env.feed.run(session: env.session, live: env.live) }
+        defer { task.cancel() }
+        try await env.transport.send([old], toSubscription: 0, earlier: Self.firstID)
+        try await env.transport.send([Self.row(Self.secondID, title: "Now", at: 200)], toSubscription: 1)
+        #expect(await waitUntil { env.transport.openCount == 3 })
+        let first = try await env.memoryStore.load(ownerUserID: Self.userID, memoryID: Self.firstID)
+        let second = try await env.memoryStore.load(ownerUserID: Self.userID, memoryID: Self.secondID)
+        #expect(first?.snapshot.isUnavailable == true && first?.snapshot.title == nil)
+        #expect(second?.snapshot.title == "Now")
+        let expected = SyncCursor(updatedAt: Date(timeIntervalSince1970: 200), tieID: Self.secondID)
+        #expect(await Self.storedCursor(env) == expected)
+        await Self.stop(task)
     }
 }

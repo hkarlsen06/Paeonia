@@ -70,6 +70,7 @@ struct BackgroundLocationUploader {
     ) async -> Outcome {
         do {
             let response = try await gateway.updateLatestPartnerLocation(
+                ownerUserID: ownerUserID,
                 payload: LatestPartnerLocationOperationPayload(
                     coupleID: coupleID,
                     location: location,
@@ -80,6 +81,7 @@ struct BackgroundLocationUploader {
             guard !Task.isCancelled else {
                 return .cancelled
             }
+            if let response, response.userID != ownerUserID || response.coupleID != coupleID { return .failed }
             await storeSent(location, response: response, ownerUserID: ownerUserID, coupleID: coupleID)
             return .sent
         } catch where LatestLocationPendingOperationHandler.isSharingOffRejection(error) {
@@ -113,14 +115,8 @@ struct BackgroundLocationUploader {
         guard await sharingState(ownerUserID: ownerUserID, coupleID: coupleID) == .on else {
             return
         }
-        // Read right before the save so a newer location from the open app is
-        // rarely missed. If one lands in between, its own queued upload stores
-        // it again once the server confirms it.
-        let stored = try? await ownLocationStore.load(ownerUserID: ownerUserID, coupleID: coupleID)
-        if let stored, stored.location.capturedAt >= sentLocation.capturedAt {
-            return
-        }
-        try? await ownLocationStore.save(
+        // The map can save another location while the upload is in flight.
+        try? await ownLocationStore.saveIfNewer(
             OwnLocationSnapshot(
                 ownerUserID: ownerUserID,
                 coupleID: coupleID,

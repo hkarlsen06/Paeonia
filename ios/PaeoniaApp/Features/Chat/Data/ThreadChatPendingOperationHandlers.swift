@@ -8,6 +8,12 @@ struct CreateChatThreadOperationHandler: PendingSyncOperationHandling {
     private let mediaUploadService: (any DailyAnswerMediaUploading)?
     private let imageCache: (any DailyAnswerMediaImageCacheWriting)?
 
+    func reconcile(
+        _ receipt: OperationAcknowledgment, for operation: PendingSyncOperationSnapshot, context _: SyncContext
+    ) async throws -> PendingSyncOperationSendResult {
+        try await confirmReceipt(receipt, operation, as: CreateChatThreadPayload.self, in: cache)
+    }
+
     init(
         gateway: any ThreadChatGateway,
         cache: any ThreadChatCaching,
@@ -64,6 +70,10 @@ struct CreateChatThreadOperationHandler: PendingSyncOperationHandling {
     }
 
     nonisolated var showsGivenUpWrites: Bool { true }
+
+    func recoverUnconfirmed(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
+        await recoverChatMessage(operation, context: context, in: cache)
+    }
 
     func gaveUp(on operation: PendingSyncOperationSnapshot, context _: SyncContext) async {
         await markChatMessageFailed(operation, cache: cache)
@@ -135,6 +145,12 @@ struct SendChatMessageOperationHandler: PendingSyncOperationHandling {
     private let mediaUploadService: (any DailyAnswerMediaUploading)?
     private let imageCache: (any DailyAnswerMediaImageCacheWriting)?
 
+    func reconcile(
+        _ receipt: OperationAcknowledgment, for operation: PendingSyncOperationSnapshot, context _: SyncContext
+    ) async throws -> PendingSyncOperationSendResult {
+        try await confirmReceipt(receipt, operation, as: SendChatMessagePayload.self, in: cache)
+    }
+
     init(
         gateway: any ThreadChatGateway,
         cache: any ThreadChatCaching,
@@ -191,6 +207,10 @@ struct SendChatMessageOperationHandler: PendingSyncOperationHandling {
 
     nonisolated var showsGivenUpWrites: Bool { true }
 
+    func recoverUnconfirmed(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
+        await recoverChatMessage(operation, context: context, in: cache)
+    }
+
     func gaveUp(on operation: PendingSyncOperationSnapshot, context _: SyncContext) async {
         await markChatMessageFailed(operation, cache: cache)
         await ThreadChatSendAttachments.evictFinishedUploads(
@@ -224,10 +244,40 @@ private extension ThreadChatGateway {
             return try await sendViewOnceMessage(threadID: threadID, mediaAssetIDs: mediaAssetIDs, operation: operation)
         }
         return try await sendMessage(
-            threadID: threadID, body: payload.body, mediaAssetIDs: mediaAssetIDs, replyTo: payload.replyTo,
-            operation: operation
+            threadID: threadID, payload: payload, mediaAssetIDs: mediaAssetIDs, operation: operation
         )
     }
+}
+
+private func confirmReceipt<Payload: ChatMessagePayload & Decodable>(
+    _ receipt: OperationAcknowledgment, _ operation: PendingSyncOperationSnapshot,
+    as type: Payload.Type, in cache: any ThreadChatCaching
+) async throws -> PendingSyncOperationSendResult {
+    guard receipt.committed, let data = operation.requestData else { throw PendingSyncOperationPayloadError() }
+    let payload = try JSONDecoder().decodeQueuedPayload(type, from: data)
+    let owner = operation.ownerUserID
+    if receipt.unavailable == true {
+        // An edit, deletion or expired view-once message must never regain
+        // the old body from a pending bubble. A live read supplies any edit.
+        await cache.discardUnsent(
+            ownerUserID: owner, subjectID: payload.subject.id, clientOperationID: operation.operation.id
+        )
+        LocalStoreChanges.post(.threadChat, ownerUserID: owner)
+        return .succeeded
+    }
+    let expectedID = payload.voice?.messageID ?? payload.attachments?.messageID ?? operation.operation.id
+    let expectedCount = payload.voice == nil ? (payload.attachments?.items.count ?? 0) : 1
+    guard let thread = receipt.threadID, let message = receipt.messageID, message == expectedID,
+          let assets = receipt.mediaAssetIDs, Set(assets).count == expectedCount, assets.count == expectedCount else {
+        throw ContentProtectionError.staleRevision
+    }
+    if let known = (payload as? SendChatMessagePayload)?.threadID, known != thread {
+        throw ContentProtectionError.staleRevision
+    }
+    await confirmSent(
+        operation, response: .init(threadID: thread, messageID: message), mediaAssetIDs: assets, of: payload, in: cache
+    )
+    return .succeeded
 }
 
 /// Replaces the message shown while sending with the one the server confirmed.

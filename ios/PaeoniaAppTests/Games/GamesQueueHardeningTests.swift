@@ -35,7 +35,8 @@ private final class ExpiringUploadTransfer: GameDrawingTransferring, @unchecked 
         return GameFixture.assetID
     }
 
-    func downloadDrawing(mediaAssetID _: UUID) async throws -> Data { // swiftlint:disable:this async_without_await
+    // swiftlint:disable:next async_without_await
+    func downloadDrawing(mediaAssetID _: UUID, use _: GameDrawingUse) async throws -> Data {
         throw ScriptedGamesGateway.Failure()
     }
 }

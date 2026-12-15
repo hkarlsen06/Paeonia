@@ -82,8 +82,7 @@ final class FileDailyChallengeSnapshotCache: @unchecked Sendable, DailyChallenge
             row: row
         )
         guard let data = try? encoder().encode(envelope) else { return }
-        try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        try? data.write(to: fileURL(for: ownerUserID), options: [.atomic])
+        try? AppStoragePrivacy.write(data, to: fileURL(for: ownerUserID))
     }
 
     func clearAll() {

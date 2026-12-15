@@ -83,7 +83,7 @@ nonisolated enum PartnerContactCard {
             log.notice("iOS lets no app change the partner's contact")
             return .protected
         } catch {
-            log.error("adding Paeonia to the partner's contact failed: \(error.localizedDescription, privacy: .public)")
+            log.error("adding Paeonia to the partner's contact failed: \(error.logDescription, privacy: .public)")
             return .failed
         }
     }
@@ -180,7 +180,7 @@ nonisolated enum PartnerContactCard {
             && contact.postalAddresses.isEmpty && contact.urlAddresses.isEmpty
             && contact.instantMessageAddresses.isEmpty && contact.birthday == nil && contact.dates.isEmpty
             && contact.contactRelations.isEmpty && contact.nonGregorianBirthday == nil && contact.contactType == .person
-        return contact.givenName != record.name || photoDigest(contact.imageData) != record.photoDigest
+        return !record.matchesName(contact.givenName) || photoDigest(contact.imageData) != record.photoDigest
             || !onlyPaeoniasRows || !noOtherFields
     }
 
@@ -336,7 +336,7 @@ nonisolated extension PartnerContactCard {
             try CNContactStore().execute(request)
             return true
         } catch {
-            log.error("\(work, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            log.error("\(work, privacy: .public) failed: \(error.logDescription, privacy: .public)")
             return false
         }
     }

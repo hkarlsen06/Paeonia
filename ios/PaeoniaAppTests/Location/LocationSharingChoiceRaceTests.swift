@@ -55,15 +55,16 @@ struct LocationSharingChoiceRaceTests {
         let session = SyncSession(userID: liveOwnerID, activeCoupleID: liveCoupleID)
         let task = Task {
             await LocationVisibilityLiveFeed(visibilityStore: store, pendingOperationStore: pending)
-                .run(session: session, live: LiveQueryService(transport: transport))
+                .run(session: session, live: liveLocationService(transport))
         }
 
-        await transport.push(visibilityRowJSON(viewerSharing: true))
-        let arrived = await waitUntil { await stored(in: store)?.partnerLocation != nil }
+        try await transport.push(visibilityRowJSON(viewerSharing: true))
+        let arrived = await waitUntil { await stored(in: store)?.partnerUserID == livePartnerID }
         let current = await stored(in: store)
 
         #expect(arrived)
         #expect(current?.viewerSharingEnabled == false)
+        #expect(current?.partnerLocation == nil)
         #expect(current?.visibilityState == .disabled)
         task.cancel()
         await task.value
@@ -77,19 +78,20 @@ struct LocationSharingChoiceRaceTests {
         let session = SyncSession(userID: liveOwnerID, activeCoupleID: liveCoupleID)
         let task = Task {
             await LocationVisibilityLiveFeed(visibilityStore: store, pendingOperationStore: gated)
-                .run(session: session, live: LiveQueryService(transport: transport))
+                .run(session: session, live: liveLocationService(transport))
         }
 
-        await transport.push(visibilityRowJSON(viewerSharing: true))
+        try await transport.push(visibilityRowJSON(viewerSharing: true))
         // The feed has read an empty outbox and waits before it saves.
         await gated.waitUntilReadFinishes()
         try await optOut(in: store)
         try await pending.enqueue(optOutRequest())
         await gated.release()
 
-        let arrived = await waitUntil { await stored(in: store)?.partnerLocation != nil }
+        let arrived = await waitUntil { await stored(in: store)?.partnerUserID == livePartnerID }
         #expect(arrived)
         #expect(await stored(in: store)?.viewerSharingEnabled == false)
+        #expect(await stored(in: store)?.partnerLocation == nil)
         task.cancel()
         await task.value
     }

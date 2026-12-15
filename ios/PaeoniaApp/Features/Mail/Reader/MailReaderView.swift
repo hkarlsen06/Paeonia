@@ -94,7 +94,7 @@ struct MailReaderView: View {
     }
 
     private func showsEnvelope(_ letter: Letter) -> Bool {
-        letter.body == nil || openRequest != nil
+        (letter.body == nil && letter.unreadable != true) || openRequest != nil
     }
 
     /// The page is laid out, hidden, under the envelope as soon as the letter has its words,
@@ -116,7 +116,7 @@ struct MailReaderView: View {
                     }
                 }
             }
-            if letter.body != nil {
+            if letter.body != nil || letter.unreadable == true {
                 // In the middle of the screen when it fits, like the envelope, and from the top when it is longer.
                 ZStack {
                     Color.clear
@@ -150,13 +150,15 @@ struct MailReaderView: View {
 
     private func sealedActions(_ letter: Letter) -> some View {
         VStack(spacing: PaeoniaSpacing.space12) {
-            Button {
-                if mail.change(letter) { onEdit() }
-            } label: {
-                Text(.mailChangeTitle)
+            if letter.unreadable != true {
+                Button {
+                    if mail.change(letter) { onEdit() }
+                } label: {
+                    Text(.mailChangeTitle)
+                }
+                .buttonStyle(PaeoniaPrimaryButtonStyle())
+                .accessibilityIdentifier("mail.reader.change")
             }
-            .buttonStyle(PaeoniaPrimaryButtonStyle())
-            .accessibilityIdentifier("mail.reader.change")
             Button(role: .destructive) {
                 isConfirmingUnsend = true
             } label: {
@@ -298,7 +300,7 @@ private extension MailReaderView {
     func reveal(_ request: Task<Letter?, Never>) async {
         let opened = await request.value
         guard !Task.isCancelled, request == openRequest else { return }
-        guard opened != nil else {
+        guard let opened, opened.unreadable != true else {
             withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) { settle() }
             return
         }
@@ -351,7 +353,9 @@ struct MailLetterPage: View {
         PaeoniaCard(padding: PaeoniaSpacing.space20, surface: .raised) {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space20) {
                 header
-                if let body = letter.body {
+                if letter.unreadable == true {
+                    unavailable
+                } else if let body = letter.body {
                     Text(verbatim: body)
                         .font(.system(.title3, design: .serif))
                         .lineSpacing(PaeoniaSpacing.space4)
@@ -362,7 +366,10 @@ struct MailLetterPage: View {
                         .accessibilityIdentifier("mail.reader.body")
                 }
                 if let mediaAssetID = letter.mediaAssetID {
-                    MailLetterPhoto(mediaAssetID: mediaAssetID)
+                    MailLetterPhoto(
+                        mediaAssetID: mediaAssetID,
+                        context: .init(.letter, parentID: letter.id, authorID: letter.authorUserID)
+                    )
                 }
                 if isOwn {
                     Text(verbatim: letter.sentStatus(partnerName: people.partnerName))
@@ -400,6 +407,14 @@ struct MailLetterPage: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var unavailable: some View {
+        Text(.mailLetterUnavailableHere)
+            .font(PaeoniaTypography.body)
+            .foregroundStyle(.paeoniaTextSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("mail.reader.unavailable")
     }
 
     private var isOwn: Bool {

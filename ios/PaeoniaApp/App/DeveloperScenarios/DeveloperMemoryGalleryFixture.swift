@@ -51,7 +51,7 @@ actor DeveloperMemoryGalleryImageProvider: MemoryMediaImageProviding {
     }
 
     // swiftlint:disable:next async_without_await
-    func imageData(for mediaAssetID: UUID?) async -> Data? {
+    func imageData(for mediaAssetID: UUID?, context: MediaReadContext) async -> Data? {
         guard let mediaAssetID else { return nil }
         requestCounts[mediaAssetID, default: 0] += 1
         // The carousel receives the thumbnail first. Fail only its first

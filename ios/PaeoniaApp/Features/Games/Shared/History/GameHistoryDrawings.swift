@@ -10,28 +10,32 @@ nonisolated struct GameHistoryDrawings: Sendable {
     let transfer: any GameDrawingTransferring
 
     /// The `.pkdrawing` bytes. Nil when the phone has no copy and the download fails.
-    func data(for mediaAssetID: UUID) async -> Data? {
-        guard !Task.isCancelled else { return nil }
-        let generation = store.downloadGeneration
-        if let kept = store.downloadedDrawing(mediaAssetID: mediaAssetID) {
-            return kept
-        }
-        guard let downloaded = try? await transfer.downloadDrawing(mediaAssetID: mediaAssetID),
-              !Task.isCancelled,
-              store.saveDownloadedDrawing(downloaded, mediaAssetID: mediaAssetID, ifCurrent: generation)
+    func data(for mediaAssetID: UUID, use: GameDrawingUse) async -> Data? {
+        guard let read = GameDrawingDownload(mediaAssetID, use: use, store: store, transfer: transfer)
+        else { return nil }
+        return await data(read)
+    }
+
+    private func data(_ read: GameDrawingDownload) async -> Data? {
+        if let kept = read.cached() { return kept }
+        guard read.isCurrent,
+              let downloaded = try? await transfer.downloadDrawing(mediaAssetID: read.assetID, use: read.use),
+              read.keep(downloaded)
         else { return nil }
         return downloaded
     }
 
-    func drawing(for mediaAssetID: UUID) async -> PKDrawing? {
-        guard let data = await data(for: mediaAssetID) else { return nil }
-        return try? PKDrawing(data: data)
+    func drawing(for mediaAssetID: UUID, use: GameDrawingUse) async -> PKDrawing? {
+        guard let read = GameDrawingDownload(mediaAssetID, use: use, store: store, transfer: transfer),
+              let data = await data(read), let drawing = try? PKDrawing(data: data), read.isCurrent else { return nil }
+        return drawing
     }
 
     /// The thumbnail from memory, or one rendered off the main actor.
-    func thumbnail(for mediaAssetID: UUID) async -> UIImage? {
-        await GameDrawingThumbnails.thumbnail(for: mediaAssetID) {
-            await data(for: mediaAssetID)
-        }
+    func thumbnail(for mediaAssetID: UUID, use: GameDrawingUse) async -> UIImage? {
+        guard let read = GameDrawingDownload(mediaAssetID, use: use, store: store, transfer: transfer)
+        else { return nil }
+        let thumbnail = await GameDrawingThumbnails.thumbnail(for: read.cacheID) { await data(read) }
+        return read.isCurrent ? thumbnail : nil
     }
 }

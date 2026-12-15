@@ -1,0 +1,120 @@
+import Foundation
+
+nonisolated extension PendingSyncOperationHandling {
+    /// Retry once, after the server establishes the prior audience and tells
+    /// us whether the original operation reached it before the keys changed.
+    func sendRecoveringRotation(
+        _ operation: PendingSyncOperationSnapshot, context: SyncContext,
+        access: PendingSyncAccess?, lookup: OperationReceiptLookup?
+    ) async throws -> PendingSyncOperationSendResult {
+        if let access, let lookup, operation.mustConfirmDelivery(in: context.session),
+           let kind = try operation.receiptKind() {
+            // No seal comparison happens for an unchanged epoch, a lost retry
+            // file or an edit with only metadata. Check before any upload.
+            guard let identity = PaeoniaEncryption.pendingIdentity, let epoch = identity.epochID else {
+                throw ContentProtectionError.unverified
+            }
+            let receipt = try await operation.confirm(
+                kind: kind, epoch: epoch, context: context, access: access, lookup: lookup
+            )
+            guard receipt.committed else { throw DeliveryUnconfirmed() }
+            return try await reconcile(receipt, for: operation, context: context)
+        }
+        do {
+            return try await send(operation, context: context)
+        } catch let change as RotationRequired {
+            guard let access, let lookup, let identity = PaeoniaEncryption.pendingIdentity,
+                  identity.coupleID != nil, identity.epochID != change.previousEpoch else {
+                throw ContentProtectionError.revoked
+            }
+            guard let kind = try operation.receiptKind() else { throw DeliveryUnconfirmed() }
+            let receipt = try await operation.confirm(
+                kind: kind, epoch: change.previousEpoch, context: context, access: access, lookup: lookup
+            )
+            if receipt.committed {
+                return try await reconcile(receipt, for: operation, context: context)
+            }
+            if await isTakenBack(operation, context: context) { return .succeeded }
+            try access.validate(identity)
+            return try await PaeoniaEncryption.$retryEpoch.withValue(change.previousEpoch) {
+                try await send(operation, context: context)
+            }
+        }
+    }
+}
+
+nonisolated extension PendingSyncOperationSnapshot {
+    fileprivate func confirm(
+        kind: String, epoch: UUID, context: SyncContext,
+        access: PendingSyncAccess, lookup: OperationReceiptLookup
+    ) async throws -> OperationAcknowledgment {
+        guard let identity = PaeoniaEncryption.pendingIdentity,
+              try access.authorize(self, in: context.session) == identity else {
+            throw ContentProtectionError.revoked
+        }
+        try access.validate(identity)
+        let receipt: OperationAcknowledgment?
+        do {
+            receipt = try await lookup(operation, kind, epoch)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch ContentProtectionError.expired,
+                PaeoniaConvexError.server(code: PaeoniaConvexError.accessDeniedCode,
+                                          message: "operation receipt unavailable") {
+            // Only this refusal establishes a matching but unusable receipt.
+            // Recheck the claim and the original identity before stopping it.
+            receipt = nil
+        } catch {
+            // A failed lookup does not establish that the edit was absent.
+            throw ContentProtectionError.staleRevision
+        }
+        guard try await context.pendingOperationStore.isSending(self) else { throw CancellationError() }
+        try access.validate(identity)
+        guard let receipt else { throw DeliveryUnconfirmed() }
+        return receipt
+    }
+
+    var hasBeenAttempted: Bool {
+        // An interruption refunds its retry budget but may have reached the server.
+        attemptCount > 0 || lastFailureKind == .interrupted || status == .retrying
+    }
+
+    func mustConfirmDelivery(in session: SyncSession) -> Bool {
+        // A wait before the first attempt is still a new write, however old.
+        hasBeenAttempted && operation.outsideReceiptWindow && locationWithdrawal(in: session) == nil
+    }
+
+    func receiptKind() throws -> String? {
+        guard let operationKind else { throw ContentProtectionError.staleRevision }
+        switch operationKind {
+        case .submitDailyAnswer:
+            guard let requestData else { throw ContentProtectionError.staleRevision }
+            let payload = try JSONDecoder().decodeQueuedPayload(
+                DailySubmitAnswerOperationPayload.self, from: requestData
+            )
+            return payload.topicQuestionID == nil ? "submit_daily_answer" : "submit_topic_answer"
+        case .createChatThreadWithMessage:
+            guard let requestData else { throw ContentProtectionError.staleRevision }
+            let payload = try JSONDecoder().decodeQueuedPayload(CreateChatThreadPayload.self, from: requestData)
+            return String(payload.subject.kind.createThreadFunction.dropFirst("threads:".count))
+        case .setRelationshipStartedOn: return "set_couple_started_on"
+        case .updateLatestPartnerLocation, .markGameRoundResultSeen,
+             .storyChainMarkSeen, .countMindMeldRound, .markMindMeldRevealSeen, .markMindMeldEndSeen,
+             .markConsensioRevealSeen, .guessMySpotRevealSeen, .exquisiteCorpseRevealSeen,
+             .markHeartsSeen, .setFavorite, .setFirstDayStartedOn:
+            return nil
+        default: return Self.gameReceiptKinds[operationKind] ?? operationKind.rawValue
+        }
+    }
+
+    private static let gameReceiptKinds: [SyncPendingOperationKind: String] = [
+        .submitGameDrawing: "submit_drawing", .submitGameGuess: "submit_guess",
+        .giveUpGameRound: "give_up_round", .reopenGameDrawing: "reopen_drawing",
+        .storyChainStartStory: "start_story", .storyChainAddLine: "add_story_line",
+        .storyChainNameStory: "name_story", .piccanteChoose: "piccante_size",
+        .guessMySpotSend: "send_guess_my_spot_photo", .guessMySpotGuess: "submit_guess_my_spot_guess",
+        .guessMySpotDeleteRound: "delete_guess_my_spot_round",
+        .exquisiteCorpseSubmitPart: "submit_exquisite_corpse_part",
+        .boardGameMove: "make_board_game_move", .boardGameRematch: "start_board_game_rematch"
+    ]
+}

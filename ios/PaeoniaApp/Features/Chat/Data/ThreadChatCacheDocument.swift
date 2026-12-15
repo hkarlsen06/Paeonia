@@ -64,7 +64,18 @@ nonisolated struct ThreadChatConfirmedSend {
 }
 
 nonisolated extension ThreadChatSubjectDocument {
-    mutating func storeConfirmedMessage(_ send: ThreadChatConfirmedSend) {
+    mutating func storeConfirmedMessage(_ send: ThreadChatConfirmedSend) -> Bool {
+        // A live read may have supplied the message, an edit or a deletion
+        // while the acknowledgment was in flight. Keep that newer state.
+        if messages.contains(where: {
+            ($0.id == send.messageID || $0.clientOperationID == send.clientOperationID) &&
+                (!$0.isUnsent || $0.isDeleted)
+        }) {
+            messages.removeAll {
+                $0.clientOperationID == send.clientOperationID && $0.isUnsent && !$0.isDeleted
+            }
+            return false
+        }
         let index = messages.firstIndex(where: { $0.clientOperationID == send.clientOperationID })
         // A voice message keeps playing from this phone's copy until the server's
         // copy, which carries the uploaded file, replaces it. Attachments learn their
@@ -98,6 +109,7 @@ nonisolated extension ThreadChatSubjectDocument {
         } else {
             messages.append(confirmed)
         }
+        return true
     }
 }
 
@@ -116,7 +128,7 @@ nonisolated extension ThreadChatCoreDocument {
             lastMessageID: message.id,
             lastMessageAt: message.createdAt,
             lastMessageSenderUserID: message.senderUserID,
-            lastMessageBody: message.body,
+            lastMessageBody: message.unreadable == true ? nil : message.body,
             lastMessageMediaType: message.summaryMediaType,
             viewerReadThroughAt: summary.viewerReadThroughAt,
             viewerReadThroughMessageID: summary.viewerReadThroughMessageID,
@@ -124,7 +136,8 @@ nonisolated extension ThreadChatCoreDocument {
             isPrivateTopic: summary.isPrivateTopic,
             lastMessageCall: message.call,
             lastMessageTalk: message.talk,
-            hasUnread: summary.hasUnread
+            hasUnread: summary.hasUnread,
+            lastMessageUnreadable: message.unreadable
         )
     }
 
@@ -154,6 +167,8 @@ nonisolated extension ThreadChatCoreDocument {
     mutating func updateSummary(for send: ThreadChatConfirmedSend) {
         if let summaryIndex = summaries.firstIndex(where: { $0.subject == send.subject }) {
             let summary = summaries[summaryIndex]
+            guard summary.coupleID == send.coupleID, summary.lastMessageID != send.messageID,
+                  summary.lastMessageAt.map({ $0 <= send.createdAt }) ?? true else { return }
             summaries[summaryIndex] = ThreadChatSummary(
                 threadID: send.threadID,
                 coupleID: summary.coupleID,

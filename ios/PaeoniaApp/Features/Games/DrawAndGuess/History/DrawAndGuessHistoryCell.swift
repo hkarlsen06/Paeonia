@@ -50,7 +50,12 @@ struct DrawAndGuessHistoryCell: View {
 
     /// The square keeps its size while the picture loads, so the grid never jumps.
     private var thumbnail: some View {
-        GameHistoryThumbnail(mediaAssetID: round.drawingMediaAssetID, drawings: drawings)
+        GameHistoryThumbnail(
+            item: GameDrawingReference(
+                assetID: round.drawingMediaAssetID, use: .drawAndGuess(roundID: round.id, drawerID: round.drawerUserID)
+            ),
+            drawings: drawings
+        )
             .overlay(alignment: .topTrailing) {
                 if isStarred {
                     badge {

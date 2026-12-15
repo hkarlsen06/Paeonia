@@ -4,6 +4,10 @@ import UIKit
 @testable import PaeoniaApp
 
 struct DailyChallengeSubmitHandlerTests {
+    private let destination = DailyAnswerPayload.Destination(
+        ownerID: TestDailyChallengeIDs.currentUser, coupleID: TestDailyChallengeIDs.couple
+    )
+
     @MainActor
     @Test func dailySubmitAnswerHandlerUploadsThenSubmits() async throws {
         let instanceID = UUID()
@@ -41,9 +45,10 @@ struct DailyChallengeSubmitHandlerTests {
         #expect(await uploader.uploadCount == 1)
         #expect(await uploader.lastAnswerID == answerID)
         #expect(await uploader.lastCoupleID == TestDailyChallengeIDs.couple)
-        #expect(await gateway.submittedPayloads == [
-            DailyAnswerPayload(mediaAssetIDs: [assetID], mediaAccessibilityText: "A red boat beside the dock")
-        ])
+        let expected = DailyAnswerPayload(
+            mediaAssetIDs: [assetID], mediaAccessibilityText: "A red boat beside the dock", destination: destination
+        )
+        #expect(await gateway.submittedPayloads == [expected])
         #expect(await gateway.submittedAnswerIDs == [answerID])
         // The staged copy is removed once the answer is sent.
         #expect(mediaStore.stagedMediaData(instanceID: instanceID) == nil)
@@ -78,8 +83,7 @@ struct DailyChallengeSubmitHandlerTests {
                         durationMs: 1_200, accessibilityText: "I miss you. A dog barks."
                     ),
                     coupleID: TestDailyChallengeIDs.couple,
-                    reserveOperation: dailyFixedClientOperation(),
-                    finalizeOperation: dailyFixedClientOperation(),
+                    reserveOperation: dailyFixedClientOperation(), finalizeOperation: dailyFixedClientOperation(),
                     stagedData: queuedBytes
                 )
             )
@@ -90,9 +94,10 @@ struct DailyChallengeSubmitHandlerTests {
 
         #expect(result == .succeeded)
         #expect(await uploader.uploadCount == 1)
-        #expect(await gateway.submittedPayloads == [
-            DailyAnswerPayload(mediaAssetIDs: [assetID], mediaAccessibilityText: "I miss you. A dog barks.")
-        ])
+        let expected = DailyAnswerPayload(
+            mediaAssetIDs: [assetID], mediaAccessibilityText: "I miss you. A dog barks.", destination: destination
+        )
+        #expect(await gateway.submittedPayloads == [expected])
         #expect(mediaStore.stagedMediaData(instanceID: instanceID) == nil)
     }
 
@@ -157,7 +162,35 @@ struct DailyChallengeSubmitHandlerTests {
         #expect(result == .succeeded)
         // Text goes straight to the backend — no media upload step.
         #expect(await uploader.uploadCount == 0)
-        #expect(await gateway.submittedPayloads == [DailyAnswerPayload(text: "Thinking of you")])
+        let expected = DailyAnswerPayload(text: "Thinking of you", destination: destination)
+        #expect(await gateway.submittedPayloads == [expected])
         #expect(await gateway.submittedAnswerIDs == [answerID])
+    }
+
+    @MainActor
+    @Test func queuedTopicAnswerNeverCrossesIntoANewRelationship() async throws {
+        let gateway = RecordingDailyChallengeGateway()
+        let handler = DailySubmitAnswerPendingOperationHandler(
+            mediaUploadService: RecordingMediaUploadService(assetID: UUID()), gateway: gateway,
+            mediaDraftStore: InMemoryDailyAnswerMediaDraftStore(), restoreDraft: { _, _, _ in }
+        )
+        let original = UUID()
+        let question = UUID()
+        for storedCoupleID in [original, nil] {
+            let payload = DailySubmitAnswerOperationPayload(
+                instanceID: TopicInstanceID.make(coupleID: original, questionID: question),
+                answerID: UUID(), content: .text("For my former partner"), topicQuestionID: question,
+                coupleID: storedCoupleID
+            )
+            let result = try await handler.send(
+                dailyPendingSnapshot(requestData: try JSONEncoder().encode(payload)),
+                context: dailyChallengeSyncContext()
+            )
+            guard case .terminalFailure = result else {
+                Issue.record("A queued topic answer for a former partner must stop")
+                return
+            }
+        }
+        #expect(await gateway.submittedTopicAnswers.isEmpty)
     }
 }

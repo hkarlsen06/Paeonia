@@ -96,7 +96,7 @@ private struct TestEnvironment {
             context.fill(CGRect(x: 0, y: 0, width: 10, height: 10))
         }
         let data = try #require(image.pngData())
-        try data.write(to: previewsURL.appendingPathComponent(fileName))
+        try WidgetProjection.write(data, to: previewsURL.appendingPathComponent(fileName), in: containerURL)
     }
 
     func writePayload(
@@ -121,6 +121,6 @@ private struct TestEnvironment {
             at: payloadURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        try WidgetSharePayload.encoder().encode(payload).write(to: payloadURL)
+        try WidgetProjection.write(WidgetSharePayload.encoder().encode(payload), to: payloadURL, in: containerURL)
     }
 }

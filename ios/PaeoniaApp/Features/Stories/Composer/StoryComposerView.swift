@@ -86,10 +86,12 @@ struct StoryComposerView: View {
             model.onMessage = { bannerCenter.show($0) }
             await model.open()
             guard !Task.isCancelled, !isClosing else { return }
-            if let draft = destination.takeComposerDraft() {
-                model.restore(draft.media)
+            await destination.restoreComposerDraft { draft in
+                let restored = await model.restore(draft.media) { !isClosing && destination.isCurrent }
+                guard restored else { return false }
                 model.restoredCaption = draft.caption
                 model.restoredAccessibilityText = draft.accessibilityText
+                return true
             }
             model.updateCamera(isAppActive: scenePhase == .active)
         }

@@ -157,7 +157,7 @@ final class DailyChallengeViewModel {
     /// diagnosed. No-op in release.
     func logFailure(_ context: String, _ error: Error) {
         #if DEBUG
-        logger.error("\(context, privacy: .public): \(String(describing: error))")
+        logger.error("\(context, privacy: .public): \(error.logDescription)")
         #endif
     }
 

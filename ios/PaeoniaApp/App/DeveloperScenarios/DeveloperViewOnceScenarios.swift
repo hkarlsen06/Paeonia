@@ -152,7 +152,7 @@
         guard let url = Bundle.main.url(forResource: "scenario-memory-oslo-opera", withExtension: "jpg"),
               let data = try? Data(contentsOf: url)
         else { return }
-        model.restore(.photo(data))
+        _ = await model.restore(.photo(data)) { destination.isCurrent }
       }
       .onDisappear { model.close() }
     }
@@ -184,7 +184,7 @@
     }
 
     func sendMessage(
-      threadID _: UUID, body _: String, mediaAssetIDs _: [UUID], replyTo _: ThreadChatItemID?,
+      threadID _: UUID, payload _: SendChatMessagePayload, mediaAssetIDs _: [UUID],
       operation _: SyncClientOperation
     ) throws -> ThreadChatMessageResponse {
       throw ThreadChatServiceError.unavailable

@@ -50,6 +50,7 @@ struct ReportAndLeaveView: View {
                     selectedReason: $viewModel.selectedReason,
                     note: $viewModel.note
                 )
+                evidenceSection(selection: $viewModel.selectedEvidenceIDs)
                 blockCard(blockPartner: $viewModel.blockPartner)
 
                 Button {
@@ -93,6 +94,11 @@ struct ReportAndLeaveView: View {
             }
         }
         .interactiveDismissDisabled(viewModel.isSubmitting)
+        .task {
+            if reportTarget.hasContent, viewModel.evidenceState == .loading {
+                await viewModel.loadEvidence(target: reportTarget)
+            }
+        }
         .navigationBarTitleDisplayMode(.inline)
         // Going back mid-send would leave the app unaware that the relationship
         // ended. This also turns off the swipe-back gesture.
@@ -120,7 +126,7 @@ struct ReportAndLeaveView: View {
         } message: {
             Text(verbatim: [
                 reportTarget.summary,
-                String(localized: reportTarget.evidence),
+                String(localized: evidenceConfirmation),
                 String(localized: confirmMessage),
             ].joined(separator: "\n\n"))
         }
@@ -131,7 +137,9 @@ struct ReportAndLeaveView: View {
             Text(reportTarget.summary)
                 .font(PaeoniaTypography.bodyEmphasis)
                 .foregroundStyle(.paeoniaTextPrimary)
-            Text(reportTarget.evidence)
+            if !reportTarget.hasContent {
+                Text(.reportEvidenceConduct)
+            }
             Text(isFormerPartner
                 ? .reportFormerIntroduction(partnerName)
                 : .reportAndLeaveIntroduction(partnerName))
@@ -242,6 +250,8 @@ struct ReportAndLeaveView: View {
                     message: String(localized: .reportAndLeaveReasonRequiredTitle)
                 )
             )
+        case .evidenceChanged:
+            bannerCenter.show(.error(message: String(localized: .reportEvidenceChanged)))
         case let .submitFailed(failure):
             // Only a phone without a connection is told to check it.
             bannerCenter.show(
@@ -256,6 +266,33 @@ struct ReportAndLeaveView: View {
                 )
             )
         }
+    }
+}
+
+extension ReportAndLeaveView {
+    @ViewBuilder
+    func evidenceSection(selection: Binding<Set<String>>) -> some View {
+        if reportTarget.hasContent {
+            ReportEvidenceSection(
+                partnerName: partnerName,
+                target: reportTarget,
+                state: viewModel.evidenceState,
+                selection: selection,
+                onRetry: loadEvidence
+            )
+        }
+    }
+
+    /// Says exactly what leaves the phone besides the report itself.
+    var evidenceConfirmation: LocalizedStringResource {
+        if !reportTarget.hasContent { return .reportEvidenceConduct }
+        return viewModel.selectedEvidence.items.isEmpty ? .reportEvidenceConfirmNone : .reportEvidenceConfirmSelected
+    }
+
+    func loadEvidence() {
+        let viewModel = self.viewModel
+        let target = reportTarget
+        Task { await viewModel.loadEvidence(target: target) }
     }
 }
 

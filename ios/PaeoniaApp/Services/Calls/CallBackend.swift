@@ -104,10 +104,31 @@ nonisolated struct DeclinedCallReply: Decodable, Equatable, Sendable {
     /// couple's access has lapsed.
     let replyMessageID: UUID?
     let threadID: UUID
+    /// An earlier attempt committed, but the original reply is no longer visible.
+    var unavailable: Bool?
 
     enum CodingKeys: String, CodingKey {
         case replyMessageID = "reply_message_id"
         case threadID = "thread_id"
+        case unavailable
+    }
+}
+
+nonisolated struct DeclineCallReplyRequest: Encodable {
+    let callID: UUID
+    let reply: String
+    let operation: SyncClientOperation
+
+    enum CodingKeys: String, CodingKey {
+        case callID = "p_call_id"
+        case reply = "p_reply"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(callID, forKey: .callID)
+        try fields.encode(reply, forKey: .reply)
+        try ClientOperationFields(operation).encode(to: encoder)
     }
 }
 
@@ -194,17 +215,13 @@ nonisolated struct CallBackend: Sendable {
         }
     }
 
-    /// Declines with a reply that the server writes in the couple chat, under `operationID` as the
+    /// Declines with a reply that the server writes in the couple chat, under the operation's id as the
     /// message's id, so sending the same decline again writes nothing more. The server still
     /// writes the reply when the call no longer rings.
-    func declineCall(callID: UUID, reply: String, operationID: UUID) async throws -> DeclinedCallReply {
+    func declineCall(callID: UUID, reply: String, operation: SyncClientOperation) async throws -> DeclinedCallReply {
         try await client().mutation(
             "calls:decline_call",
-            args: [
-                "p_call_id": callID.uuidString,
-                "p_reply": reply,
-                "p_client_operation_id": operationID.uuidString
-            ]
+            args: DeclineCallReplyRequest(callID: callID, reply: reply, operation: operation)
         )
     }
 

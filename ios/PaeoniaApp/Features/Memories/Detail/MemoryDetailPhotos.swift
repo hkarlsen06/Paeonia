@@ -60,7 +60,8 @@ struct MemoryLivePhotoPreview: View {
 
     var body: some View {
         let loaded = MemoryImageDecoding.cachedImage(
-            for: media.mediaAssetID, maxPixelSize: MemoryImageDecoding.maxPixelSize(forHeight: carouselHeight)
+            for: media.mediaAssetID, context: media.mediaContext,
+            maxPixelSize: MemoryImageDecoding.maxPixelSize(forHeight: carouselHeight)
         )
         let size = size(of: loaded)
         Group {
@@ -69,11 +70,12 @@ struct MemoryLivePhotoPreview: View {
                 Image(uiImage: loaded).resizable().scaledToFill()
             } else {
                 MemoryMediaImageView(
-                    media: media.media, provider: provider, height: size.height, cornerRadius: 0, allowsViewing: false
+                    media: media.media, context: media.mediaContext, provider: provider,
+                    height: size.height, cornerRadius: 0, allowsViewing: false
                 )
             }
         }
-        .overlay { MemoryLivePhotoMotion(motionAssetID: motionAssetID, loops: true) }
+        .overlay { MemoryLivePhotoMotion(motionAssetID: motionAssetID, context: media.mediaContext, loops: true) }
         .frame(width: size.width, height: size.height)
         .clipped()
         .accessibilityHidden(true)

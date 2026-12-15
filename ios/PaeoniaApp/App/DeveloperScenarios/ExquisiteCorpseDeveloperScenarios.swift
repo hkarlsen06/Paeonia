@@ -260,7 +260,7 @@
       DeveloperGamesFixture.assetID
     }
 
-    func downloadDrawing(mediaAssetID: UUID) async throws -> Data {
+    func downloadDrawing(mediaAssetID: UUID, use _: GameDrawingUse) async throws -> Data {
       if stallsDownloads {
         try await Task.sleep(for: .seconds(86_400))
       }

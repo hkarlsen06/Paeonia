@@ -19,24 +19,34 @@ struct PartnerAvatarSharingServiceTests {
 
     @Test func partnerRemovingTheirPhotoRemovesTheStagedOne() async throws {
         let (container, fileURL) = Self.makeContainer()
-        defer { try? FileManager.default.removeItem(at: container) }
+        defer {
+            try? WidgetProjectionKeychain.previews(in: container).remove()
+            try? FileManager.default.removeItem(at: container)
+        }
         let service = PartnerAvatarSharingService(
             imageProvider: StubPhotoProvider(data: Self.photo),
-            appGroupContainerURL: container
+            containerURL: container
         )
 
         #expect(await service.cachePartnerAvatar(assetID: UUID()))
         #expect(FileManager.default.fileExists(atPath: fileURL.path))
 
+        let key = WidgetProjectionKeychain.previews(in: container)
+        #expect(key.group == "48ZSLD4RMP.no.paeonia.app")
+        #expect(try UIImage(data: Data(contentsOf: fileURL)) == nil)
+        #expect(try UIImage(data: WidgetProjection.read(fileURL, in: container)) != nil)
         #expect(await service.cachePartnerAvatar(assetID: nil))
         #expect(!FileManager.default.fileExists(atPath: fileURL.path))
     }
 
     @Test func downloadFinishingAfterTheRemovalDoesNotBringThePhotoBack() async {
         let (container, fileURL) = Self.makeContainer()
-        defer { try? FileManager.default.removeItem(at: container) }
+        defer {
+            try? WidgetProjectionKeychain.previews(in: container).remove()
+            try? FileManager.default.removeItem(at: container)
+        }
         let provider = SuspendedPhotoProvider()
-        let service = PartnerAvatarSharingService(imageProvider: provider, appGroupContainerURL: container)
+        let service = PartnerAvatarSharingService(imageProvider: provider, containerURL: container)
 
         async let staging = service.cachePartnerAvatar(assetID: UUID())
         await provider.waitUntilRequested(1)
@@ -51,7 +61,7 @@ struct PartnerAvatarSharingServiceTests {
         let (container, _) = Self.makeContainer()
         let service = PartnerAvatarSharingService(
             imageProvider: StubPhotoProvider(data: nil),
-            appGroupContainerURL: container
+            containerURL: container
         )
 
         #expect(await service.cachePartnerAvatar(assetID: UUID()) == false)
@@ -60,9 +70,12 @@ struct PartnerAvatarSharingServiceTests {
     /// A file that does not decode stages nothing, and the older photo goes so it stops showing.
     @Test func aFileThatDoesNotDecodeRemovesTheOlderPhoto() async {
         let (container, fileURL) = Self.makeContainer()
-        defer { try? FileManager.default.removeItem(at: container) }
+        defer {
+            try? WidgetProjectionKeychain.previews(in: container).remove()
+            try? FileManager.default.removeItem(at: container)
+        }
         let provider = SuspendedPhotoProvider()
-        let service = PartnerAvatarSharingService(imageProvider: provider, appGroupContainerURL: container)
+        let service = PartnerAvatarSharingService(imageProvider: provider, containerURL: container)
 
         async let older = service.cachePartnerAvatar(assetID: UUID())
         await provider.waitUntilRequested(1)
@@ -80,9 +93,12 @@ struct PartnerAvatarSharingServiceTests {
     /// A file that does not decode and finishes after a newer request leaves the newer photo alone.
     @Test func aFileThatDoesNotDecodeAfterANewerRequestKeepsTheNewerPhoto() async {
         let (container, fileURL) = Self.makeContainer()
-        defer { try? FileManager.default.removeItem(at: container) }
+        defer {
+            try? WidgetProjectionKeychain.previews(in: container).remove()
+            try? FileManager.default.removeItem(at: container)
+        }
         let provider = SuspendedPhotoProvider()
-        let service = PartnerAvatarSharingService(imageProvider: provider, appGroupContainerURL: container)
+        let service = PartnerAvatarSharingService(imageProvider: provider, containerURL: container)
 
         async let broken = service.cachePartnerAvatar(assetID: UUID())
         await provider.waitUntilRequested(1)
@@ -100,7 +116,7 @@ struct PartnerAvatarSharingServiceTests {
 private struct StubPhotoProvider: ProfilePhotoImageProviding {
     let data: Data?
 
-    func profilePhotoData(for _: UUID?) async -> Data? {
+    func profilePhotoData(for _: UUID?, ownerID _: UUID?) async -> Data? {
         await Task.yield()
         return data
     }
@@ -111,7 +127,7 @@ private actor SuspendedPhotoProvider: ProfilePhotoImageProviding {
     private var downloads: [CheckedContinuation<Data?, Never>?] = []
     private var requestWaiters: [(count: Int, continuation: CheckedContinuation<Void, Never>)] = []
 
-    func profilePhotoData(for _: UUID?) async -> Data? {
+    func profilePhotoData(for _: UUID?, ownerID _: UUID?) async -> Data? {
         await withCheckedContinuation { continuation in
             downloads.append(continuation)
             let started = downloads.count

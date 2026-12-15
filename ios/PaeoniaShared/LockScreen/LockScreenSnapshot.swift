@@ -88,6 +88,7 @@ nonisolated struct LockScreenCalendarDate: Codable, Hashable, Comparable, Sendab
 /// Dates named `*_on` are calendar days. Everything else is a moment in time.
 nonisolated struct LockScreenSnapshot: Codable, Equatable, Sendable {
     var generatedAt: Date
+    var coupleID: UUID?
     var partner: Partner?
     var startedOn: LockScreenCalendarDate?
     /// Every countdown and both birthdays, for the Lock Screen and Home Screen countdown widgets.
@@ -101,6 +102,10 @@ nonisolated struct LockScreenSnapshot: Codable, Equatable, Sendable {
     var battery: Battery?
     /// The weather where the partner is, while both partners share their location (`LockScreenWeather`).
     var weather: Weather?
+
+    /// Deadlines from the local projection, never encoded into the shared server cache.
+    var privateDetailsExpireAt: Date?
+    var locationExpiresAt: Date?
 
     struct Partner: Codable, Equatable, Sendable {
         /// What this person calls their partner, decided by the server: their nickname for the
@@ -212,16 +217,11 @@ nonisolated struct LockScreenSnapshot: Codable, Equatable, Sendable {
         var currentCount: Int
         var meActiveToday: Bool
         var partnerActiveToday: Bool
-        /// When the streak rests because the partners are together, or nil.
-        var restStartsAt: Date?
-        var restEndsAt: Date?
 
         enum CodingKeys: String, CodingKey {
             case currentCount = "current_count"
             case meActiveToday = "me_active_today"
             case partnerActiveToday = "partner_active_today"
-            case restStartsAt = "rest_starts_at"
-            case restEndsAt = "rest_ends_at"
         }
     }
 
@@ -281,6 +281,7 @@ nonisolated struct LockScreenSnapshot: Codable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case generatedAt = "generated_at"
+        case coupleID = "couple_id"
         case partner
         case startedOn = "started_on"
         case dates

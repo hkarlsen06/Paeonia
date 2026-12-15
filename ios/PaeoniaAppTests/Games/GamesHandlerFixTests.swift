@@ -94,11 +94,11 @@ struct GamesHandlerFixTests {
 
     // MARK: Privacy purge
 
-    @Test func hidingAccessKeepsTheOwnUnsentDrawingsAndDropsThePartnersFiles() {
+    @Test func hidingAccessKeepsTheOwnUnsentDrawingsAndDropsThePartnersFiles() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let store = FileGameDrawingStore(directoryURL: directory)
+        let store = FileGameDrawingStore(directoryURL: directory, encryption: try EncryptionFixture.makePair().alice)
         let asset = UUID()
         func fill() {
             store.saveDraft(Data([1]), ownerUserID: GameFixture.me, roundID: GameFixture.roundID)
@@ -110,6 +110,7 @@ struct GamesHandlerFixTests {
         // A person keeps one live snapshot. A newer round's replaces it.
         store.saveLiveSnapshot(Data([5]), ownerUserID: GameFixture.me, roundID: GameFixture.nextRoundID)
         fill()
+        #expect(store.downloadedDrawing(mediaAssetID: asset) == Data([3]))
         #expect(store.liveSnapshot(ownerUserID: GameFixture.me, roundID: GameFixture.nextRoundID) == nil)
         #expect(store.liveSnapshot(ownerUserID: GameFixture.me, roundID: GameFixture.roundID) == Data([4]))
         store.purge(for: .relationshipAccessHidden)

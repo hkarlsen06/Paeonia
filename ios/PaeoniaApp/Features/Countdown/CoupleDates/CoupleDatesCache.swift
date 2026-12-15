@@ -45,8 +45,7 @@ actor FileCoupleDatesCache: CoupleDatesCaching {
     func save(_ dates: CoupleDates, ownerUserID: UUID) {
         let envelope = Envelope(schemaVersion: Self.schemaVersion, ownerUserID: ownerUserID, dates: dates)
         guard let data = try? JSONEncoder().encode(envelope) else { return }
-        try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        try? data.write(to: fileURL(for: ownerUserID), options: [.atomic])
+        try? AppStoragePrivacy.write(data, to: fileURL(for: ownerUserID))
     }
 
     func apply(_ write: CoupleDatesWrite, ownerUserID: UUID) {

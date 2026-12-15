@@ -19,22 +19,36 @@ nonisolated struct LiveMediaAlternativeGateway: MediaAlternativeGateway {
 
     func update(_ edit: MediaAlternativeEdit, operation: SyncClientOperation) async throws
         -> MediaAlternativeAcceptedText {
+        let encryption = client.encryption
+        let author = try encryption.requireIdentity()
+        guard author.coupleID == edit.coupleID else { throw ContentProtectionError.wrongContext }
+        let object = edit.target.descriptionObject
+        let signed = try MediaDescriptionProtection.seal(
+            edit.text, object: object, revision: operation.id, encryption: encryption
+        )
         let result: MediaAlternativeAcceptedText = try await client.mutation(
             "media:update_accessibility_text",
-            args: Request(edit: edit, operation: ClientOperationFields(operation))
+            args: Request(target: edit.target, text: signed, operation: ClientOperationFields(operation))
         )
-        return result
+        guard try encryption.requireIdentity() == author else { throw ContentProtectionError.revoked }
+        let text = try result.accessibilityText.map {
+            try MediaDescriptionProtection.open($0, object: object, author: author.userID, encryption: encryption)
+        }
+        return MediaAlternativeAcceptedText(
+            accessibilityText: text?.isEmpty == true ? nil : text, widgetRevisionVersion: result.widgetRevisionVersion
+        )
     }
 
     private struct Request: Encodable {
-        let edit: MediaAlternativeEdit
+        let target: MediaAlternativeTarget
+        let text: String
         let operation: ClientOperationFields
         enum CodingKeys: String, CodingKey { case target = "p_target", text = "p_text" }
 
         func encode(to encoder: Encoder) throws {
             var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(Target(edit.target), forKey: .target)
-            try container.encode(edit.text, forKey: .text)
+            try container.encode(Target(target), forKey: .target)
+            try container.encode(text, forKey: .text)
             try operation.encode(to: encoder)
         }
     }
@@ -73,6 +87,16 @@ nonisolated struct LiveMediaAlternativeGateway: MediaAlternativeGateway {
                 try container.encode("exquisite_corpse", forKey: .kind)
                 try container.encode(partID, forKey: .partID)
             }
+        }
+    }
+}
+
+nonisolated private extension MediaAlternativeTarget {
+    var descriptionObject: UUID {
+        switch self {
+        case let .chat(_, assetID): assetID
+        case let .daily(id), let .story(id), let .guessMySpot(id), let .drawAndGuess(id),
+             let .exquisiteCorpse(id), let .widgetDrawing(id): id
         }
     }
 }

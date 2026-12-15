@@ -1,11 +1,9 @@
 import Foundation
 
-/// Saves one zip file of a copy on this phone.
 nonisolated protocol DataExportFileDownloading: Sendable {
-    /// Downloads `link` into `directory` and returns the saved file. `onBytes`
-    /// reports how many bytes of this file have arrived.
     func download(
         _ link: DataExportDownloadLink,
+        proof: String,
         to directory: URL,
         onBytes: @escaping @Sendable (Int64) -> Void
     ) async throws -> URL
@@ -14,34 +12,63 @@ nonisolated protocol DataExportFileDownloading: Sendable {
 nonisolated struct URLSessionDataExportDownloader: DataExportFileDownloading {
     func download(
         _ link: DataExportDownloadLink,
+        proof: String,
         to directory: URL,
         onBytes: @escaping @Sendable (Int64) -> Void
     ) async throws -> URL {
-        let (temporary, response) = try await URLSession.paeonia.download(
-            from: link.url,
-            delegate: BytesDelegate(onBytes: onBytes)
-        )
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-            throw DataExportServiceError.downloadFailed
+        var request = try Self.request(url: link.url)
+        request.setValue(proof, forHTTPHeaderField: "X-Paeonia-Export-Proof")
+        let delegate = BytesDelegate(limit: link.byteSize, onBytes: onBytes)
+        let (temporary, response) = try await URLSession.paeonia.download(for: request, delegate: delegate)
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        try Task.checkCancellation()
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+            throw DataExportServiceError.notAvailable
         }
-        // The server names the file. Only its last component is used, so a name
-        // cannot point outside the folder.
-        let name = (link.fileName as NSString).lastPathComponent
-        guard !name.isEmpty else {
-            throw DataExportServiceError.downloadFailed
-        }
-        let destination = directory.appending(path: name)
-        try? FileManager.default.removeItem(at: destination)
+        let destination = directory.appending(path: UUID().uuidString)
+        try DataExportWorkspace.protect(temporary)
         try FileManager.default.moveItem(at: temporary, to: destination)
         return destination
+    }
+
+    static func request(url: URL) throws -> URLRequest {
+        var allowed = url.scheme == "https" && url.host() == "actions.paeonia.no" && (url.port ?? 443) == 443
+        #if DEBUG
+        // scripts/local-backend uses the Mac's address or the simulator's loopback address.
+        if url.scheme == "http", let host = url.host(), let port = url.port, (3_300...3_900).contains(port) {
+            let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+            let octets = parts.compactMap { UInt8($0) }
+            if parts.count == 4, octets.count == 4 {
+                allowed = host == "127.0.0.1" || octets[0] == 10 ||
+                    (octets[0] == 192 && octets[1] == 168) ||
+                    (octets[0] == 172 && (16...31).contains(octets[1]))
+            }
+        }
+        #endif
+        guard allowed, url.path() == "/data-export", url.user() == nil, url.password() == nil else {
+            throw DataExportServiceError.integrity
+        }
+        return URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
     }
 }
 
 nonisolated private final class BytesDelegate: NSObject, URLSessionDownloadDelegate, Sendable {
     private let onBytes: @Sendable (Int64) -> Void
+    private let limit: Int64
 
-    init(onBytes: @escaping @Sendable (Int64) -> Void) {
+    init(limit: Int64, onBytes: @escaping @Sendable (Int64) -> Void) {
+        self.limit = limit
         self.onBytes = onBytes
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
     }
 
     func urlSession(
@@ -51,6 +78,10 @@ nonisolated private final class BytesDelegate: NSObject, URLSessionDownloadDeleg
         totalBytesWritten: Int64,
         totalBytesExpectedToWrite: Int64
     ) {
+        guard totalBytesWritten <= limit, totalBytesExpectedToWrite <= limit else {
+            downloadTask.cancel()
+            return
+        }
         onBytes(totalBytesWritten)
     }
 

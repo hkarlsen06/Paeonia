@@ -11,6 +11,9 @@ struct EditChatMessageIntent {
     @MainActor
     func perform() async throws -> some IntentResult {
         let couple = try await coupleToActFor()
+        let service = ThreadChatServiceFactory.makeDefault()
+        guard let identity = service.editIdentity, identity.userID == couple.ownerUserID,
+              identity.coupleID == couple.coupleID else { throw SiriFailure(.siriMessagesUnavailable) }
         let current = try await SiriChats.resolve(message, couple: couple)
         guard current.canEdit(by: couple.ownerUserID) else {
             throw SiriFailure(.siriMessagesCannotEdit)
@@ -20,11 +23,12 @@ struct EditChatMessageIntent {
         else {
             throw SiriFailure(.siriMessagesNeedText)
         }
-        try await SiriChats.write {
-            try await ThreadChatServiceFactory.makeDefault().editMessage(messageID: current.id, body: body)
-        }
-        if let threadID = current.threadID {
-            _ = try? await ThreadChatServiceFactory.makeDefault().refreshMessages(
+        let request = EditThreadMessageRequest(
+            messageID: current.id, body: body, expectedRevision: current.revisionForEditing, identity: identity
+        )
+        try await SiriChats.write { try await service.editMessage(request) }
+        if let threadID = current.threadID, service.editIdentity == identity {
+            _ = try? await service.refreshMessages(
                 ownerUserID: couple.ownerUserID, subjectID: current.subjectID, threadID: threadID)
         }
         return .result()

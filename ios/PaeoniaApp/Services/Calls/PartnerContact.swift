@@ -29,7 +29,7 @@ final class PartnerContact {
         let contactID: String
         /// Whether Paeonia made the card. Paeonia changes only its own rows on the person's card.
         let ownsCard: Bool
-        let name: String
+        var nameProof: PartnerContactName?
         /// Which photo a card Paeonia made has, so a new one is written once.
         let photoKey: String
         /// A fingerprint of the photo Paeonia wrote, so a photo the person set shows the card is theirs.
@@ -38,7 +38,7 @@ final class PartnerContact {
         /// The same card, which the person has made theirs, so Paeonia keeps to its rows on it.
         func releasing(to contactID: String? = nil) -> Record {
             Record(
-                partnerUserID: partnerUserID, contactID: contactID ?? self.contactID, ownsCard: false, name: name,
+                partnerUserID: partnerUserID, contactID: contactID ?? self.contactID, ownsCard: false, nameProof: nil,
                 photoKey: photoKey, photoDigest: photoDigest)
         }
 
@@ -126,34 +126,30 @@ final class PartnerContact {
         return shared.record?.partnerUserID == userID && shared.record?.contactID == record.contactID
     }
 
-    private nonisolated static func storedRecord() -> Record? {
-        guard let data = UserDefaults.standard.data(forKey: Key.record) else { return nil }
-        return try? JSONDecoder().decode(Record.self, from: data)
-    }
-
-    private func save(_ record: Record?) {
-        self.record = record
-        if let record, let data = try? JSONEncoder().encode(record) {
-            UserDefaults.standard.set(data, forKey: Key.record)
-        } else {
-            UserDefaults.standard.removeObject(forKey: Key.record)
-        }
-    }
-
     // MARK: Adding, following and removing the card
 
     /// Makes a card for the partner, after asking iOS for Contacts the first time.
     func link(_ partner: Partner) async -> LinkResult {
+        guard let identity = try? PaeoniaEncryption.shared.requireIdentity(),
+              identity.partnerID == partner.userID else { return .failed }
         let generation = forgetGeneration
         guard await PartnerContactCard.requestAccess() else { return .noAccess }
         guard await unlink() else { return .failed }
         let photo = await Self.photo(for: partner)
+        let keychain = PartnerContactName.keychain(for: identity.userID)
+        guard let key = try? keychain.forWriting() else { return .failed }
         guard let contactID = await PartnerContactCard.make(name: partner.name, photo: photo, for: partner.userID)
-        else { return .failed }
+        else {
+            try? keychain.remove()
+            return .failed
+        }
+        let proof = PartnerContactName(
+            partner.name, owner: identity.userID, partner: partner.userID, contactID: contactID, key: key
+        )
         let photoKey = photo == nil && partner.photoAssetID != nil ? Self.pendingPhoto : partner.photoKey
         return await keep(
             Record(
-                partnerUserID: partner.userID, contactID: contactID, ownsCard: true, name: partner.name,
+                partnerUserID: partner.userID, contactID: contactID, ownsCard: true, nameProof: proof,
                 photoKey: photoKey, photoDigest: PartnerContactCard.photoDigest(photo)),
             madeIn: generation)
     }
@@ -170,7 +166,7 @@ final class PartnerContact {
         }
         return await keep(
             Record(
-                partnerUserID: partner.userID, contactID: contactID, ownsCard: false, name: partner.name,
+                partnerUserID: partner.userID, contactID: contactID, ownsCard: false, nameProof: nil,
                 photoKey: partner.photoKey, photoDigest: nil),
             madeIn: generation)
     }
@@ -180,6 +176,7 @@ final class PartnerContact {
     private func keep(_ record: Record, madeIn generation: Int) async -> LinkResult {
         guard generation == forgetGeneration else {
             await PartnerContactCard.remove(record)
+            if let owner = record.nameProof?.owner { try? PartnerContactName.keychain(for: owner).remove() }
             return .failed
         }
         save(record)
@@ -207,19 +204,26 @@ final class PartnerContact {
             await follow(record)
             return
         }
-        guard record.ownsCard else { return }
+        guard record.ownsCard, let proof = record.nameProof,
+              let identity = try? PaeoniaEncryption.shared.requireIdentity(),
+              identity.userID == proof.owner, identity.partnerID == partner.userID else { return }
         guard !PartnerContactCard.isTakenOver(contact, from: record) else {
             PartnerContactCard.log.notice("the person made the partner's contact theirs, so Paeonia keeps to its rows")
             save(record.releasing())
             return
         }
-        guard record.name != partner.name || record.photoKey != partner.photoKey else { return }
+        guard !record.matchesName(partner.name) || record.photoKey != partner.photoKey else { return }
         await write(partner, over: record)
     }
 
     /// Writes a new nickname or photo to a card Paeonia made.
     private func write(_ partner: Partner, over record: Record) async {
         let change = await Self.photoChange(from: record, to: partner)
+        guard self.record == record, let owner = record.nameProof?.owner,
+              let key = try? PartnerContactName.keychain(for: owner).read() else { return }
+        let proof = PartnerContactName(
+            partner.name, owner: owner, partner: partner.userID, contactID: record.contactID, key: key
+        )
         switch await PartnerContactCard.update(record, name: partner.name, photo: change) {
         case .updated: break
         case .takenOver:
@@ -234,7 +238,7 @@ final class PartnerContact {
         case .remove: (partner.photoKey, String?.none)
         }
         save(Record(
-            partnerUserID: partner.userID, contactID: record.contactID, ownsCard: true, name: partner.name,
+            partnerUserID: partner.userID, contactID: record.contactID, ownsCard: true, nameProof: proof,
             photoKey: photoKey, photoDigest: photoDigest))
         PartnerContactCard.log.notice("updated the partner's contact")
     }
@@ -287,8 +291,7 @@ final class PartnerContact {
         }
         UserDefaults.standard.removeObject(forKey: Key.offerAnswered)
         guard let record = storedRecord(), await PartnerContactCard.remove(record) else { return }
-        UserDefaults.standard.removeObject(forKey: Key.record)
-        await MainActor.run { shared.record = nil }
+        await MainActor.run { shared.save(nil) }
     }
 
     // MARK: The question after a call
@@ -319,10 +322,48 @@ final class PartnerContact {
     @concurrent
     private nonisolated static func photo(for partner: Partner) async -> Data? {
         guard partner.photoAssetID != nil else { return nil }
-        if let data = await ProfilePhotoImageProviderFactory.shared?.profilePhotoData(for: partner.photoAssetID),
+        if let data = await ProfilePhotoImageProviderFactory.shared?.profilePhotoData(
+            for: partner.photoAssetID, ownerID: partner.userID
+        ),
            let image = await MemoryImageDecoding.downsample(data, maxPixelSize: 1_024) {
             return image.jpegData(compressionQuality: 0.9)
         }
         return PaeoniaAppGroup.partnerAvatarData()
+    }
+}
+
+extension PartnerContact {
+    private nonisolated static func storedRecord(in defaults: UserDefaults = .standard) -> Record? {
+        guard let data = defaults.data(forKey: Key.record) else { return nil }
+        return try? JSONDecoder().decode(Record.self, from: data)
+    }
+
+    private func save(_ record: Record?) {
+        Self.store(record, in: .standard)
+        self.record = record
+    }
+
+    nonisolated static func store(_ record: Record?, in defaults: UserDefaults) {
+        let oldOwner = storedRecord(in: defaults)?.nameProof?.owner
+        if let record, let data = try? JSONEncoder().encode(record) {
+            defaults.set(data, forKey: Key.record)
+        } else {
+            defaults.removeObject(forKey: Key.record)
+        }
+        if let oldOwner, oldOwner != record?.nameProof?.owner {
+            try? PartnerContactName.keychain(for: oldOwner).remove()
+        }
+    }
+
+    /// Old builds kept the last name they wrote to Contacts in app defaults.
+    /// Leave the selected card, the user's changes and the prompt choice untouched.
+    static func protectLinkedName(owner: UUID) throws {
+        guard let data = UserDefaults.standard.data(forKey: Key.record) else { return }
+        do {
+            if let replacement = try Record.migrated(data, owner: owner) { shared.save(replacement) }
+        } catch is DecodingError {
+            // An unreadable link cannot establish ownership of a card.
+            shared.save(nil)
+        }
     }
 }

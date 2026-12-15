@@ -48,17 +48,17 @@ enum DeveloperAvatarFixture {
 
     static func storyDependencies(_ state: StoryRingState)
         -> (viewModel: StoriesViewModel, cache: DeveloperAvatarStoriesCache) {
-        seedPhotos()
         let now = Date()
         var stories = [Story(
             id: ownStoryID, authorUserID: DeveloperScenarioFixture.currentUserID,
-            mediaAssetID: storyPhoto, caption: "A little moment from today", createdAt: now, seenAt: nil
+            mediaAssetID: storyPhoto, caption: "A little moment from today", createdAt: now,
+            seenAt: nil, mediaType: .image
         )]
         if state != .noStory {
             stories.append(Story(
                 id: partnerStoryID, authorUserID: DeveloperScenarioFixture.partnerUserID,
                 mediaAssetID: storyPhoto, caption: "Wish you were here", createdAt: now,
-                seenAt: state == .seen ? now : nil
+                seenAt: state == .seen ? now : nil, mediaType: .image
             ))
         }
         let snapshot = StoriesSnapshot(stories: stories, notes: [
@@ -72,24 +72,6 @@ enum DeveloperAvatarFixture {
             operationProvider: DeveloperScenarioOperationProvider(), defaults: defaults
         )
         return (viewModel, cache)
-    }
-
-    private static func seedPhotos() {
-        // Existing marketing portraits.
-        for id in [ownPhoto, partnerPhoto] {
-            if let data = photoData(for: id), let photo = UIImage(data: data) {
-                PaeoniaImageMemoryCache.store(photo, for: id, generation: PaeoniaImageMemoryCache.generation)
-            }
-        }
-        if let url = Bundle.main.url(forResource: "scenario-memory-oslo-opera", withExtension: "jpg"),
-           let photo = UIImage(contentsOfFile: url.path) {
-            // The viewer's size, and the thumbnail on the card at the top of the story's chat.
-            for size in [StoryPhotoView.maxPixelSize, MemoryImageDecoding.maxPixelSize(forHeight: 64)] {
-                MemoryImageDecoding.store(
-                    photo, for: storyPhoto, maxPixelSize: size, generation: MemoryImageDecoding.generation
-                )
-            }
-        }
     }
 
     nonisolated static func photoData(for mediaAssetID: UUID?) -> Data? {
@@ -114,9 +96,37 @@ struct DeveloperAvatarDecorationGateway: AvatarDecorationSaving {
     }
 }
 
+/// The local flow has no signed-in owner. Only these fixture IDs and parents can
+/// display bundled photos, without asking a server or seeding the app's private cache.
+nonisolated struct DeveloperAttachmentPhotos: MemoryMediaImageProviding {
+    @concurrent
+    func imageData(for mediaAssetID: UUID?, context: MediaReadContext) async -> Data? {
+        guard let mediaAssetID, let name = resource(for: mediaAssetID, context: context),
+              let url = Bundle.main.url(forResource: name, withExtension: "jpg") else { return nil }
+        return try? Data(contentsOf: url)
+    }
+
+    private func resource(for id: UUID, context: MediaReadContext) -> String? {
+        let me = DeveloperScenarioFixture.currentUserID
+        let partner = DeveloperScenarioFixture.partnerUserID
+        if id == DeveloperAvatarFixture.storyPhoto,
+           context == .init(.story, parentID: DeveloperAvatarFixture.ownStoryID, authorID: me)
+            || context == .init(.story, parentID: DeveloperAvatarFixture.partnerStoryID, authorID: partner) {
+            return "scenario-memory-oslo-opera"
+        }
+        if id == DeveloperMailFixture.photo,
+           context == .init(.letter, parentID: DeveloperMailFixture.openedLetterID, authorID: partner)
+            || context == .init(.letter, parentID: DeveloperMailFixture.waitingLetterID, authorID: partner) {
+            return "scenario-memory-oslo-opera"
+        }
+        guard context == .init(.memory) else { return nil }
+        return DeveloperCallFixture.cardPhotos.first { $0.0 == id }?.1
+    }
+}
+
 nonisolated struct DeveloperAvatarPhotoProvider: ProfilePhotoImageProviding {
     // swiftlint:disable:next async_without_await
-    func profilePhotoData(for mediaAssetID: UUID?) async -> Data? {
+    func profilePhotoData(for mediaAssetID: UUID?, ownerID _: UUID?) async -> Data? {
         DeveloperAvatarFixture.photoData(for: mediaAssetID)
     }
 }
@@ -146,11 +156,13 @@ actor DeveloperAvatarStoriesCache: StoriesCaching {
 struct DeveloperAvatarStoriesGateway: StoriesGateway {
     func post(id: UUID, mediaAssetID: UUID, caption: String?, operation: SyncClientOperation) async throws -> Story? {
         Story(id: id, authorUserID: DeveloperScenarioFixture.currentUserID,
-              mediaAssetID: mediaAssetID, caption: caption, createdAt: .now, seenAt: nil)
+              mediaAssetID: mediaAssetID, caption: caption, createdAt: .now, seenAt: nil, mediaType: .image)
     }
     func delete(id: UUID, operation: SyncClientOperation) async throws {}
     func markSeen(id: UUID) async throws {}
-    func setNote(_ text: String?, operation: SyncClientOperation) async throws -> StoryNote? {
+    func submitNote(
+        _ text: String?, owner: UUID, couple: UUID, operation: SyncClientOperation
+    ) async throws -> StoryNote? {
         text.map { StoryNote(userID: DeveloperScenarioFixture.currentUserID, text: $0, createdAt: .now) }
     }
 }

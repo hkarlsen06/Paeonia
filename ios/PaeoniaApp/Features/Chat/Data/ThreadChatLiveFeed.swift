@@ -23,6 +23,7 @@ nonisolated struct ThreadChatLiveFeed: LiveFeed {
         let kept = await cache.summaryCursor(ownerUserID: session.userID)
         await Self.pager.follow(
             from: kept?.coupleID == coupleID ? kept : nil,
+            encryption: live.encryption,
             subscribe: { cursor in
                 live.subscribe(
                     "threads:get_conversation_threads",

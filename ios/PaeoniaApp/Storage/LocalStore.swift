@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import Synchronization
 
 nonisolated final class PaeoniaLocalStore: Sendable {
     /// One production container shared by every repository and feature service.
@@ -7,58 +8,74 @@ nonisolated final class PaeoniaLocalStore: Sendable {
     /// cold-launch animation, and separate containers also make local writes harder
     /// to observe consistently across features. Tests can still create isolated
     /// in-memory instances through `init(inMemory:)`.
-    /// A store that will not open is replaced by an empty one (`openReplacingAnUnopenableStore`).
-    /// Only when even that fails does the app stop, because it cannot keep anything then.
-    static let shared: PaeoniaLocalStore = {
-        do {
-            return try openReplacingAnUnopenableStore()
-        } catch {
-            fatalError("Could not open the local store: \(error)")
-        }
-    }()
+    /// An unavailable store is never discarded to make launch succeed.
+    private static let production = Mutex<PaeoniaLocalStore?>(nil)
 
-    /// False before the first unlock after a restart, while iOS keeps the store's file unreadable.
-    /// Opening `shared` then would stop the app.
-    static var isReadable: Bool {
-        isReadable(at: defaultStoreURL)
+    static var sharedIfAvailable: PaeoniaLocalStore? {
+        production.withLock { current in
+            if let current { return current }
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+                current = try? PaeoniaLocalStore(inMemory: true)
+                return current
+            }
+            #endif
+            guard productionFiles.isReadable else { return nil }
+            current = try? openReplacingAnUnopenableStore()
+            return current
+        }
     }
 
-    /// Opens the store. When its file will not open, a corrupt file or a migration that failed,
-    /// deletes the store's files and opens an empty store, so the next sync fills it again.
-    /// Writes that had not been sent are lost with the file.
-    ///
-    /// A store that iOS keeps unreadable before the first unlock is never deleted. Its error
-    /// is thrown as it is, because nothing is wrong with the file and it opens after the unlock.
-    /// `url` puts the store somewhere other than the default, as tests of the files on disk need.
+    /// View models are constructed only after the launch gate has opened.
+    /// Background entry points use sharedIfAvailable and may defer their work.
+    static var shared: PaeoniaLocalStore {
+        guard let opened = sharedIfAvailable else {
+            preconditionFailure("Check local storage availability before creating a repository")
+        }
+        return opened
+    }
+
+    /// A locked write-ahead log also makes a store unavailable.
+    static var isReadable: Bool { sharedIfAvailable != nil }
+
+    /// Retain a verified private copy before replacing definitively non-database bytes.
+    /// Any potentially recoverable SQLite or schema error propagates to the caller.
     static func openReplacingAnUnopenableStore(at url: URL? = nil) throws -> PaeoniaLocalStore {
         do {
             return try PaeoniaLocalStore(url: url)
         } catch {
-            let files = storeFiles(at: url ?? defaultStoreURL)
-            guard files.allSatisfy(isReadable(at:)) else { throw error }
+            let files = url.map(LocalStoreFiles.init(database:)) ?? productionFiles
+            guard try files.quarantineUnrecognizedStore() else { throw error }
             PaeoniaAnalytics.reportReplacedLocalStore(error)
-            for file in files {
-                try? FileManager.default.removeItem(at: file)
-            }
             return try PaeoniaLocalStore(url: url)
         }
     }
 
     let container: ModelContainer
+    private let recovery: LocalStoreRecovery?
 
-    /// `url` puts the store somewhere other than the app group, as tests of the files on disk need.
-    init(inMemory: Bool = false, url: URL? = nil) throws {
-        let schema = Self.schema()
-        let configuration = url.map { ModelConfiguration(schema: schema, url: $0) }
-            ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: inMemory)
-        if !inMemory {
-            try Self.createStoreDirectory(for: configuration.url)
-        }
+    var hasUnresolvedRecovery: Bool { recovery?.hasUnresolvedRecovery ?? false }
 
-        self.container = try ModelContainer(
-            for: schema,
-            configurations: [configuration]
-        )
+    func retrySecondaryRecoveryBeforePurge() throws {
+        try recovery?.archive()
+    }
+
+    convenience init(inMemory: Bool = false, url: URL? = nil) throws {
+        let files = url.map(LocalStoreFiles.init(database:)) ?? (inMemory ? nil : Self.productionFiles)
+        try self.init(files: files)
+    }
+
+    init(files: LocalStoreFiles?) throws {
+        let schema = Self.cachedSchema
+        try files?.prepare()
+        let configuration = files.map { ModelConfiguration(schema: schema, url: $0.database, cloudKitDatabase: .none) }
+            ?? ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+        container = try ModelContainer(for: schema, configurations: [configuration])
+        try files?.finish()
+        recovery = files.flatMap(LocalStoreRecovery.init)
+        // A locked or changing secondary is left intact and flagged for retry.
+        // It cannot prevent use of the current account's private store.
+        try? recovery?.archive()
     }
 
     static let models: [any PersistentModel.Type] = [
@@ -72,35 +89,9 @@ nonisolated final class PaeoniaLocalStore: Sendable {
 
     private static let cachedSchema = Schema(models)
 
-    private static func schema() -> Schema {
-        cachedSchema
-    }
-
-    private static let defaultStoreURL: URL = ModelConfiguration(schema: cachedSchema).url
-
-    private static func isReadable(at url: URL) -> Bool {
-        let descriptor = open(url.path, O_RDONLY)
-        guard descriptor >= 0 else { return errno != EPERM }
-        close(descriptor)
-        return true
-    }
-
-    /// The store, its write-ahead log and shared memory, and the folder SwiftData keeps
-    /// large values in (`.default_SUPPORT` for `default.store`).
-    private static func storeFiles(at url: URL) -> [URL] {
-        let support = ".\(url.deletingPathExtension().lastPathComponent)_SUPPORT"
-        return [
-            url,
-            URL(fileURLWithPath: url.path + "-wal"),
-            URL(fileURLWithPath: url.path + "-shm"),
-            url.deletingLastPathComponent().appendingPathComponent(support, isDirectory: true)
-        ]
-    }
-
-    private static func createStoreDirectory(for storeURL: URL) throws {
-        try FileManager.default.createDirectory(
-            at: storeURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-    }
+    private static let productionFiles = LocalStoreFiles(
+        current: ModelConfiguration(schema: cachedSchema).url,
+        group: PaeoniaAppGroup.containerURL,
+        support: .applicationSupportDirectory
+    )
 }

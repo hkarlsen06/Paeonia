@@ -96,10 +96,15 @@ nonisolated extension LiveGamesGateway: StoryChainGateway {
         beforeStoryNumber: Int?,
         limit: Int
     ) async throws -> RemoteStoryChainHistoryPage {
-        try await client.query(
-            "storyChain:get_story_chain_history",
-            args: HistoryRequest(starredOnly: starredOnly, beforeStoryNumber: beforeStoryNumber, limit: limit)
-        )
+        try await GameHistoryPaging.load(
+            before: beforeStoryNumber, encryption: client.encryption,
+            status: { ($0.stories.isEmpty, $0.nextBeforeStoryNumber) }
+        ) { cursor -> RemoteStoryChainHistoryPage in
+            try await client.query(
+                "storyChain:get_story_chain_history",
+                args: HistoryRequest(starredOnly: starredOnly, beforeStoryNumber: cursor, limit: limit)
+            )
+        }
     }
 }
 
@@ -138,12 +143,16 @@ nonisolated private struct StartStoryRequest: Encodable {
     let gameID: UUID
     let storyID: UUID
     let openingID: String?
+    let openingText: String?
+    let language: String?
     let operation: ClientOperationFields
 
     init(start: StoryChainQueuedStart, operation: SyncClientOperation) {
         gameID = start.gameID
         storyID = start.storyID
         openingID = start.openingID
+        openingText = start.openingText
+        language = start.choiceLanguage
         self.operation = ClientOperationFields(operation)
     }
 
@@ -151,6 +160,8 @@ nonisolated private struct StartStoryRequest: Encodable {
         case gameID = "p_game_id"
         case storyID = "p_story_id"
         case openingID = "p_opening_id"
+        case openingText = "p_opening_text"
+        case language = "p_choice_language"
     }
 
     func encode(to encoder: Encoder) throws {
@@ -159,6 +170,8 @@ nonisolated private struct StartStoryRequest: Encodable {
         try container.encode(storyID, forKey: .storyID)
         // No opening means the starter writes their own first line: the key is left out.
         try container.encodeIfPresent(openingID, forKey: .openingID)
+        try container.encodeIfPresent(openingText, forKey: .openingText)
+        try container.encodeIfPresent(language, forKey: .language)
         try operation.encode(to: encoder)
     }
 }
@@ -166,41 +179,47 @@ nonisolated private struct StartStoryRequest: Encodable {
 nonisolated private struct AddStoryLineRequest: Encodable {
     let storyID: UUID
     let lineID: UUID
+    let previousLineID: UUID?
     let text: String
     let isLast: Bool
     let dareWord: String?
     let dareWordID: String?
+    let language: String?
     let operation: ClientOperationFields
 
     init(line: StoryChainQueuedLine, operation: SyncClientOperation) {
         storyID = line.storyID
         lineID = line.lineID
+        previousLineID = line.previousLineID
         text = line.text
         isLast = line.isLast
-        // A suggested word goes by its id and the server takes its text from the
-        // list. Only a typed word sends its text.
-        dareWord = line.dareWordID == nil ? line.dareWord : nil
+        dareWord = line.dareWord
         dareWordID = line.dareWordID
+        language = line.choiceLanguage
         self.operation = ClientOperationFields(operation)
     }
 
     enum CodingKeys: String, CodingKey {
         case storyID = "p_story_id"
         case lineID = "p_line_id"
+        case previousLineID = "p_previous_line_id"
         case text = "p_text"
         case isLast = "p_is_last"
         case dareWord = "p_dare_word"
         case dareWordID = "p_dare_word_id"
+        case language = "p_choice_language"
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(storyID, forKey: .storyID)
         try container.encode(lineID, forKey: .lineID)
+        try container.encodeIfPresent(previousLineID, forKey: .previousLineID)
         try container.encode(text, forKey: .text)
         try container.encode(isLast, forKey: .isLast)
         try container.encodeIfPresent(dareWord, forKey: .dareWord)
         try container.encodeIfPresent(dareWordID, forKey: .dareWordID)
+        try container.encodeIfPresent(language, forKey: .language)
         try operation.encode(to: encoder)
     }
 }

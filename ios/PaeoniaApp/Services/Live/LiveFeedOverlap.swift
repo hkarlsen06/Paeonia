@@ -153,25 +153,32 @@ nonisolated enum LiveFeedOverlap {
         func follow<Value: Sendable>(
             from start: Cursor?,
             readAgainAfter: Duration = .seconds(LiveFeedOverlap.window),
+            encryption: PaeoniaEncryption = .shared,
             subscribe: (Cursor?) -> AsyncStream<LiveResult<Value>>,
             apply: (Value) async -> Applied<Cursor>,
             keep: (Cursor) async -> Bool = { _ in true }
         ) async {
+            // Decoded pages can be queued during a cache write. Neither
+            // those pages nor their cursors may cross a lock or key change.
+            let generation = encryption.accessGeneration
             var walk = Walk(pager: self, from: start, readAgainAfter: readAgainAfter)
             var events = FeedEvents<Value>()
             defer { events.stop() }
             var action = Walk<Cursor>.Action.read(from: walk.reading)
-            while !Task.isCancelled {
+            while !Task.isCancelled, generation == encryption.accessGeneration {
                 if case let .read(from) = action { events.read(subscribe(from)) }
                 if walk.isListening, let unsettled = walk.unsettled { events.wake(at: unsettled.readAgainAt) }
-                guard let event = await events.next(), !Task.isCancelled else { return }
+                guard let event = await events.next(), !Task.isCancelled,
+                      generation == encryption.accessGeneration else { return }
                 switch event {
                 case .ended:
                     return
                 case .wake:
                     action = walk.wake(now: .now)
                 case let .value(value):
-                    guard let next = await step(walk: &walk, after: apply(value), keep: keep) else { return }
+                    let applied = await apply(value)
+                    guard !Task.isCancelled, generation == encryption.accessGeneration,
+                          let next = await step(walk: &walk, after: applied, keep: keep) else { return }
                     action = next
                 }
             }

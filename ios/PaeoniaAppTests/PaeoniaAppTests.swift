@@ -102,9 +102,10 @@ struct PaeoniaAppTests {
         #expect(viewModel.notice == nil)
         #expect(viewModel.isWorking == false)
         #expect(await accessRouteService.markedCoupleIDs == [coupleID])
-        // The acknowledged stale relationship still requires the same
-        // idempotent permanent purge before the unpaired route is committed.
-        #expect(await syncService.relationshipAccessPurgePermanence == [true, true])
+        // Acknowledgement and later access checks still see the same ended
+        // relationship. Personal work can already have started since it ended.
+        await viewModel.refreshAfterPairingChange()
+        #expect(await syncService.relationshipAccessPurgePermanence == [true])
     }
 
     @MainActor

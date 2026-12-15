@@ -89,6 +89,7 @@ final class LocalPendingSyncOperation {
 
     func markTerminalFailure(_ errorDescription: String, at date: Date = Date()) {
         status = .failedTerminal
+        forgetFinishedLocation()
         lastAttemptAt = date
         lastError = errorDescription
         lastFailureKindRawValue = nil
@@ -96,10 +97,35 @@ final class LocalPendingSyncOperation {
 
     func markSucceeded(at date: Date = Date()) {
         status = .succeeded
+        forgetFinishedLocation()
         completedAt = date
         lastAttemptAt = date
         nextRetryAt = nil
         lastError = nil
         lastFailureKindRawValue = nil
+    }
+
+    /// The previous build duplicated the map coordinates in queued and interrupted uploads.
+    func removeLegacyCoordinates() throws {
+        guard operationKind == .updateLatestPartnerLocation else { return }
+        guard status != .succeeded, status != .failedTerminal, status != .unconfirmed else {
+            forgetFinishedLocation()
+            return
+        }
+        guard let requestData,
+              let reference = try? JSONDecoder().decode(LatestLocationReference.self, from: requestData) else {
+            markTerminalFailure("Unreadable location reference")
+            return
+        }
+        let pointer = try JSONEncoder().encode(reference)
+        if pointer != requestData { self.requestData = pointer }
+        if requestHash != nil { requestHash = nil }
+    }
+
+    /// Superseded, cancelled and rejected fixes never enter the normal failure retention period.
+    private func forgetFinishedLocation() {
+        guard operationKind == .updateLatestPartnerLocation else { return }
+        requestData = nil
+        requestHash = nil
     }
 }

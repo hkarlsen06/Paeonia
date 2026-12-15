@@ -135,7 +135,7 @@ actor UserDefaultsAuthSessionCache: AuthSessionCaching {
     }
 
     func load(accountID: String) -> AuthSession? {
-        guard let data = defaults.data(forKey: key),
+        guard let data = try? defaults.privateData(forKey: key),
               let storedSession = try? JSONDecoder().decode(StoredSession.self, from: data),
               storedSession.accountID == accountID
         else {
@@ -150,7 +150,15 @@ actor UserDefaultsAuthSessionCache: AuthSessionCaching {
             return
         }
 
-        defaults.set(data, forKey: key)
+        try? defaults.setPrivateData(data, forKey: key)
+    }
+
+    /// A late sign-out purge must not clear a different account that just signed in.
+    func clear(ownerUserID: UUID) {
+        guard let data = try? defaults.privateData(forKey: key),
+              let session = try? JSONDecoder().decode(StoredSession.self, from: data),
+              AuthUserIdentity.matches(session.id, ownerUserID.uuidString) else { return }
+        clear()
     }
 
     func clear() {

@@ -250,7 +250,8 @@ final class CallMediaSession {
         relay = CallRelay(
             callID: callID,
             devicesVersion: devicesVersion,
-            backend: backend,
+            role: role == .offerer ? .offerer : .answerer,
+            ticketProvider: { callID in try await backend.liveTicket(callID: callID) },
             initialTicket: initialTicket
         )
         audioTrack = factory.audioTrack(
@@ -284,10 +285,7 @@ final class CallMediaSession {
         }
     }
 
-    private static func makePeerConnection(
-        servers: CallIceServers,
-        observer: PeerConnectionObserver
-    ) throws -> LKRTCPeerConnection {
+    static func peerConfiguration(servers: CallIceServers) -> LKRTCConfiguration {
         let configuration = LKRTCConfiguration()
         configuration.iceServers = servers.iceServers.map {
             LKRTCIceServer(urlStrings: $0.urls, username: $0.username, credential: $0.credential)
@@ -299,6 +297,14 @@ final class CallMediaSession {
         configuration.continualGatheringPolicy = .gatherContinually
         // A ringing phone gathers its candidates before it answers, and they go out at the answer.
         configuration.iceCandidatePoolSize = 1
+        return configuration
+    }
+
+    private static func makePeerConnection(
+        servers: CallIceServers,
+        observer: PeerConnectionObserver
+    ) throws -> LKRTCPeerConnection {
+        let configuration = peerConfiguration(servers: servers)
         guard let peerConnection = CallMediaFactory.shared.peerConnection(
             with: configuration,
             constraints: LKRTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil),

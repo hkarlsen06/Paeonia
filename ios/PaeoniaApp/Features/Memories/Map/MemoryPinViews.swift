@@ -61,9 +61,12 @@ final class MemoryPinTileView: UIView {
     }
 
     /// Shows the photo, from the decoded-image cache right away when it is there.
-    func show(photoAssetID: UUID?) {
-        guard photoAssetID != assetID || (photoAssetID != nil && imageView.image == nil) else { return }
-        assetID = photoAssetID
+    func show(_ entry: MemoryMapEntry?) {
+        let photoAssetID = entry?.photoAssetID
+        let context = entry?.mediaContext ?? .init(.memory)
+        let key = photoAssetID.flatMap { context.cacheKey(for: $0)?.id ?? $0 }
+        guard key != assetID || (photoAssetID != nil && imageView.image == nil) else { return }
+        assetID = key
         loadTask?.cancel()
         heartView.isHidden = photoAssetID != nil
         guard let photoAssetID else {
@@ -71,18 +74,22 @@ final class MemoryPinTileView: UIView {
             return
         }
         let size = MemoryPinStyle.photoPixelSize
-        if let cached = MemoryImageDecoding.cachedImage(for: photoAssetID, maxPixelSize: size) {
+        if let cached = MemoryImageDecoding.cachedImage(for: photoAssetID, context: context, maxPixelSize: size) {
             imageView.image = cached
             return
         }
         imageView.image = nil
         let generation = MemoryImageDecoding.generation
         loadTask = Task { [weak self] in
-            guard let data = await MemoryMediaImageProviderFactory.shared?.imageData(for: photoAssetID),
+            guard let data = await MemoryMediaImageProviderFactory.shared?.imageData(
+                for: photoAssetID, context: context
+            ),
                   let image = await MemoryImageDecoding.downsample(data, maxPixelSize: size)
             else { return }
-            MemoryImageDecoding.store(image, for: photoAssetID, maxPixelSize: size, generation: generation)
-            guard !Task.isCancelled, let self, self.assetID == photoAssetID else { return }
+            MemoryImageDecoding.store(
+                image, for: photoAssetID, context: context, maxPixelSize: size, generation: generation
+            )
+            guard !Task.isCancelled, let self, self.assetID == key else { return }
             UIView.transition(with: self.imageView, duration: 0.2, options: .transitionCrossDissolve) {
                 self.imageView.image = image
             }
@@ -166,7 +173,7 @@ final class MemoryPinAnnotationView: MKAnnotationView {
     override func prepareForDisplay() {
         super.prepareForDisplay()
         guard let entry = (annotation as? MemoryMapAnnotation)?.entry else { return }
-        tile.show(photoAssetID: entry.photoAssetID)
+        tile.show(entry)
         accessibilityLabel = Self.accessibilityLabel(for: entry)
         applySelection(animated: false)
     }
@@ -279,9 +286,9 @@ final class MemoryClusterAnnotationView: MKAnnotationView {
         let ordered = holds
             ? entries.filter { $0.id == selectedID } + entries.filter { $0.id != selectedID }
             : entries
-        frontTile.show(photoAssetID: ordered.first?.photoAssetID)
-        middleTile.show(photoAssetID: ordered.dropFirst().first?.photoAssetID)
-        backTile.show(photoAssetID: ordered.dropFirst(2).first?.photoAssetID)
+        frontTile.show(ordered.first)
+        middleTile.show(ordered.dropFirst().first)
+        backTile.show(ordered.dropFirst(2).first)
 
         let scale = holds ? MemoryPinStyle.selectedScale : 1
         let lift = bounds.height * (scale - 1) / 2

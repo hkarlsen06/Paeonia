@@ -200,53 +200,25 @@ struct CoupleStreakTests {
 
     // MARK: - Together days
 
-    /// The server's rest for a Los Angeles and Oslo couple whose visit starts on 2026-10-10: from
-    /// Los Angeles midnight, when the day before the visit has ended for both, to Los Angeles
-    /// midnight after its last day.
-    private static let restJSON =
-        #""rest_starts_at":"2026-10-10T07:00:00.000Z","rest_ends_at":"2026-10-14T07:00:00.000Z""#
-
-    @Test func aCachedStreakRestsFromTheServersStartToItsEndWhateverThePhonesDay() throws {
-        let pill = StreakPillState(try Self.decode(count: 20, rest: Self.restJSON))
-        // 06:05Z is 08:05 on the visit's first day in Oslo and still 2026-10-09 in Los Angeles.
-        let osloMorning = try #require(ISO8601DateFormatter().date(from: "2026-10-10T06:05:00Z"))
-        let restStart = try #require(ISO8601DateFormatter().date(from: "2026-10-10T07:00:00Z"))
-        let restEnd = try #require(ISO8601DateFormatter().date(from: "2026-10-14T07:00:00Z"))
-
-        #expect(!pill.resolved(at: osloMorning).restsWhileTogether)
-        #expect(pill.resolved(at: restStart).restsWhileTogether)
-        #expect(pill.resolved(at: restEnd.addingTimeInterval(-1)).restsWhileTogether)
-        #expect(!pill.resolved(at: restEnd).restsWhileTogether)
-        #expect(pill.changeDates.contains(restStart) && pill.changeDates.contains(restEnd))
-    }
-
-    @Test func aBrokenStreakOnATogetherDayDoesNotRest() throws {
-        let streak = try Self.decode(
-            count: 0, rest: Self.restJSON, restorableCount: 18, saveDeadline: "2026-10-12T07:00:00.000Z"
-        )
-        let during = try #require(ISO8601DateFormatter().date(from: "2026-10-11T12:00:00Z"))
-
-        #expect(!streak.restsWhileTogether(at: during))
-        #expect(!StreakPillState(streak).resolved(at: during).restsWhileTogether)
-    }
-
-    private static func decode(
-        count: Int,
-        rest: String,
-        restorableCount: Int = 0,
-        saveDeadline: String? = nil
-    ) throws -> CoupleStreak {
+    /// A server from before together days stopped resting the streak still sends when a rest
+    /// starts and ends. The phone reads past it, and today needs both partners until the deadline.
+    @Test func aStreakWithTheServersOldRestNeedsBothPartnersToday() throws {
         let data = Data(
             """
-            {"current_count":\(count),"longest_count":20,"last_qualified_date":"2026-10-08",
-            "restore_available":false,"restorable_count":\(restorableCount),"restore_deadline":null,
+            {"current_count":20,"longest_count":20,"last_qualified_date":"2026-10-09",
+            "restore_available":false,"restorable_count":0,"restore_deadline":null,
             "current_user_contributed_today":false,"partner_contributed_today":false,
             "freeze_available":false,"freeze_ready_at":null,"freeze_saved_streak":false,
-            "next_activity_deadline_at":null,"save_deadline":\(saveDeadline.map { "\"\($0)\"" } ?? "null"),
-            "saved_on":null,\(rest)}
+            "next_activity_deadline_at":"2026-10-11T07:00:00.000Z","save_deadline":null,"saved_on":null,
+            "rest_starts_at":"2026-10-10T07:00:00.000Z","rest_ends_at":"2026-10-14T07:00:00.000Z"}
             """.utf8
         )
-        return try PaeoniaConvexClient.decoder.decode(CoupleStreakRow.self, from: data).streak
+        let streak = try PaeoniaConvexClient.decoder.decode(CoupleStreakRow.self, from: data).streak
+        let during = try #require(ISO8601DateFormatter().date(from: "2026-10-10T12:00:00Z"))
+        let deadline = try #require(ISO8601DateFormatter().date(from: "2026-10-11T07:00:00Z"))
+
+        #expect(streak.today(at: during) == StreakToday(ownDone: false, partnerDone: false, deadline: deadline))
+        #expect(StreakPillState(streak).changeDates == [deadline.addingTimeInterval(-StreakPillState.atRiskLeadTime)])
     }
 
     private static func streak(
@@ -313,16 +285,6 @@ struct StreakFreezeNoteTests {
         streak.currentUserContributedToday = true
         streak.partnerContributedToday = true
         #expect(streak.today(at: now).deadline == nil)
-    }
-
-    @Test func aRestingStreakCountsBothPartnersAsDone() {
-        let now = Date.now
-        var streak = CoupleStreak.none
-        streak.currentCount = 5
-        streak.endsAt = now.addingTimeInterval(3_600)
-        streak.rest = now.addingTimeInterval(-3_600)..<now.addingTimeInterval(3_600)
-
-        #expect(streak.today(at: now) == StreakToday(ownDone: true, partnerDone: true, deadline: nil, isResting: true))
     }
 
     @Test func freezeNoteSaysWhenAFreezeSavedTheStreak() {

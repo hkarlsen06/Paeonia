@@ -24,9 +24,13 @@ struct LocationSharingPendingOperationHandler: PendingSyncOperationHandling {
 
         let payload = try JSONDecoder().decodeQueuedPayload(LocationSharingOperationPayload.self, from: requestData)
         let response = try await gateway.updateLocationSharingPreference(
+            ownerUserID: operation.ownerUserID,
             payload: payload,
             operation: operation.operation
         )
+        if let response, response.userID != operation.ownerUserID || response.coupleID != payload.coupleID {
+            return .terminalFailure("Location sharing identity changed")
+        }
         // A newer choice may be waiting behind this one. Its own answer is the
         // one that should reach the local store.
         let otherChoicesPending = try await context.pendingOperationStore.inFlightOperations(
@@ -74,71 +78,51 @@ struct LatestLocationPendingOperationHandler: PendingSyncOperationHandling {
             return .terminalFailure("Missing latest location payload")
         }
 
-        let payload = try JSONDecoder().decodeQueuedPayload(
-            LatestPartnerLocationOperationPayload.self,
-            from: requestData
+        let reference = try JSONDecoder().decodeQueuedPayload(LatestLocationReference.self, from: requestData)
+        guard let own = try await ownLocationStore.load(
+            ownerUserID: operation.ownerUserID, coupleID: reference.coupleID
+        ), own.pendingOperationID == operation.operation.id else {
+            return .terminalFailure("Location upload was superseded")
+        }
+        let payload = LatestPartnerLocationOperationPayload(
+            coupleID: reference.coupleID, location: own.location, source: own.source
         )
-
         do {
-            if let response = try await gateway.updateLatestPartnerLocation(
-                payload: payload,
-                operation: operation.operation
-            ) {
-                try await storeConfirmedLocation(response, payload: payload, operation: operation)
-            } else {
-                try await clearPendingOperation(operation, payload: payload)
+            let response = try await gateway.updateLatestPartnerLocation(
+                ownerUserID: operation.ownerUserID,
+                payload: payload, operation: operation.operation
+            )
+            if let response, response.coupleID != payload.coupleID || response.userID != operation.ownerUserID {
+                return .terminalFailure("Location upload identity changed")
             }
+            try await ownLocationStore.finishUpload(
+                ownerUserID: operation.ownerUserID, coupleID: payload.coupleID, operationID: operation.operation.id,
+                result: .accepted(response.map { confirmedSnapshot($0, source: payload.source) })
+            )
             return .succeeded
         } catch where Self.isPermanentRejection(error) {
-            // Retrying cannot help: sharing is off on the server, or the location
-            // is out of range. Retrying forever would also keep a location queued
-            // after the user stopped sharing.
-            return .terminalFailure("Location update rejected: \(error)")
-        }
-    }
-
-    /// Keeps the server's answer as our own location, unless a newer position is
-    /// already stored.
-    private func storeConfirmedLocation(
-        _ response: LatestPartnerLocationUpdateResponse,
-        payload: LatestPartnerLocationOperationPayload,
-        operation: PendingSyncOperationSnapshot
-    ) async throws {
-        let existing = try await ownLocationStore.load(
-            ownerUserID: response.userID,
-            coupleID: response.coupleID
-        )
-        if let existing, existing.location.capturedAt > response.capturedAt {
-            try await clearPendingOperation(operation, payload: payload)
-            return
-        }
-
-        try await ownLocationStore.save(
-            OwnLocationSnapshot(
-                ownerUserID: response.userID,
-                coupleID: response.coupleID,
-                location: LocationPoint(
-                    latitude: response.latitude,
-                    longitude: response.longitude,
-                    accuracyMeters: response.accuracyMeters,
-                    capturedAt: response.capturedAt,
-                    updatedAt: response.updatedAt
-                ),
-                source: payload.source,
-                pendingOperationID: nil,
-                updatedAt: response.updatedAt
+            // A newer request may own the map pin already. Only discard this operation's pin.
+            try await ownLocationStore.finishUpload(
+                ownerUserID: operation.ownerUserID, coupleID: payload.coupleID, operationID: operation.operation.id,
+                result: .rejected
             )
-        )
+            return .terminalFailure("Location update rejected: \(error.logDescription)")
+        }
     }
 
-    private func clearPendingOperation(
-        _ operation: PendingSyncOperationSnapshot,
-        payload: LatestPartnerLocationOperationPayload
-    ) async throws {
-        try await ownLocationStore.clearPendingOperation(
-            ownerUserID: operation.ownerUserID,
-            coupleID: payload.coupleID,
-            operationID: operation.operation.id
+    private func confirmedSnapshot(
+        _ response: LatestPartnerLocationUpdateResponse, source: LocationSharingSource
+    ) -> OwnLocationSnapshot {
+        OwnLocationSnapshot(
+            ownerUserID: response.userID,
+            coupleID: response.coupleID,
+            location: LocationPoint(
+                latitude: response.latitude, longitude: response.longitude, accuracyMeters: response.accuracyMeters,
+                capturedAt: response.capturedAt, updatedAt: response.updatedAt
+            ),
+            source: source,
+            pendingOperationID: nil,
+            updatedAt: response.updatedAt
         )
     }
 

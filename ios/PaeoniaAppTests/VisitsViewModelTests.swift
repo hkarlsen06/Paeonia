@@ -169,8 +169,11 @@ struct VisitsViewModelTests {
 
         let lastMovedNoon = try #require(ISO8601DateFormatter().date(from: "2026-11-08T11:00:00Z"))
         let returnNoon = try #require(ISO8601DateFormatter().date(from: "2026-11-09T11:00:00Z"))
-        #expect(visits.homeCard(at: lastMovedNoon, streak: .hidden, calendar: oslo) == .movedPrompt)
-        #expect(visits.homeCard(at: returnNoon, streak: .hidden, calendar: oslo) == .prompt)
+        #expect(visits.homeCard(at: lastMovedNoon, calendar: oslo) == .movedPrompt)
+        let expiry = lastMovedNoon.addingTimeInterval(60)
+        #expect(visits.homeCard(at: lastMovedNoon, nearbyUntil: expiry, calendar: oslo) == .togetherToday)
+        #expect(visits.homeCard(at: expiry, nearbyUntil: expiry, calendar: oslo) == .movedPrompt)
+        #expect(visits.homeCard(at: returnNoon, calendar: oslo) == .prompt)
         let returnDay = await cache.state(ownerUserID: owner).promptReturnDay
         #expect(returnDay == LockScreenCalendarDate(year: 2_026, month: 11, day: 9))
     }
@@ -188,12 +191,40 @@ struct VisitsViewModelTests {
 
         let relaunched = model(cache)
         await relaunched.configure(ownerUserID: owner)
-        #expect(relaunched.homeCard(at: noon, streak: .hidden) == .movedVisit(bergen))
+        #expect(relaunched.homeCard(at: noon) == .movedVisit(bergen))
         let firstDay = try #require(ISO8601DateFormatter().date(from: "2026-12-03T11:00:00Z"))
-        #expect(relaunched.homeCard(at: firstDay, streak: .hidden) == .together(
+        #expect(relaunched.homeCard(at: firstDay) == .together(
             until: LockScreenCalendarDate(year: 2_026, month: 12, day: 5), place: nil
         ))
         let afterBergen = try #require(ISO8601DateFormatter().date(from: "2026-12-10T11:00:00Z"))
-        #expect(relaunched.homeCard(at: afterBergen, streak: .hidden) == .visit(oslo))
+        #expect(relaunched.homeCard(at: afterBergen) == .visit(oslo))
+    }
+
+    @Test func aNearbyPromptCreatesNothingUntilTheCoupleChoosesToPlan() async throws {
+        let cache = InMemoryVisitsCache()
+        let queue = InMemoryPendingSyncOperationRepository()
+        let visits = VisitsViewModel(
+            cache: cache, pendingOperationStore: queue, operationProvider: DeveloperScenarioOperationProvider()
+        )
+        let now = Date()
+        let nearbyUntil = now.addingTimeInterval(60)
+        #expect(visits.homeCard(at: now, nearbyUntil: nearbyUntil) == .hidden)
+        await visits.configure(ownerUserID: owner)
+        #expect(visits.homeCard(at: now, nearbyUntil: nearbyUntil) == .togetherToday)
+        let draft = VisitDraft(visit: nil, startsToday: true, now: now)
+        #expect(await cache.state(ownerUserID: owner).visits == CoupleVisits())
+        #expect(try await queue.readyOperations(ownerUserID: owner, limit: 10, now: now).isEmpty)
+        let id = UUID()
+        #expect(await visits.saveVisit(id: nil, from: draft.start, to: draft.end, place: draft.place, newID: id))
+        let writes = try await queue.readyOperations(ownerUserID: owner, limit: 10, now: .now)
+        #expect(writes.map(\.operationKind) == [.saveVisit])
+        let data = try #require(writes.first?.requestData)
+        let saved = try JSONDecoder().decode(SaveVisitPayload.self, from: data)
+        #expect(saved.visit.id == id)
+        #expect(saved.visit.place == nil)
+        #expect(saved.visit.startDay() == draft.start)
+        #expect(saved.visit.endDay() == draft.end)
+        let last = LockScreenCalendarDate(containing: draft.end, in: .current)
+        #expect(visits.homeCard(at: now, nearbyUntil: nearbyUntil) == .together(until: last, place: nil))
     }
 }

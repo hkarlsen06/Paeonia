@@ -114,7 +114,7 @@ struct MemoryEditorPhotosField: View {
     private func existingThumbnail(_ media: MemoryMediaSnapshot) -> some View {
         ZStack(alignment: .topTrailing) {
             MemoryMediaImageView(
-                media: media.media,
+                media: media.media, context: media.mediaContext,
                 accessibilityText: media.accessibilityText,
                 height: thumbnailSize,
                 cornerRadius: PaeoniaRadius.radius12

@@ -11,6 +11,7 @@ struct ThreadChatCallRow: View {
     let isOwn: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.attachmentImageProvider) private var attachmentImageProvider
     @Environment(\.locale) private var locale
 
     private var call: ThreadChatCall? { message.call }
@@ -89,7 +90,8 @@ struct ThreadChatCallRow: View {
         let stack = HStack(spacing: shown.count > 1 ? -PaeoniaSpacing.space8 : 0) {
             ForEach(Array(shown.enumerated()), id: \.element) { index, assetID in
                 MemoryMediaImageView(
-                    media: .photo(assetID),
+                    media: .photo(assetID), context: .init(.memory),
+                    provider: attachmentImageProvider ?? MemoryMediaImageProviderFactory.shared,
                     height: Self.thumbnailSize,
                     cornerRadius: PaeoniaRadius.radius12,
                     allowsViewing: false

@@ -28,7 +28,7 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var didWaitForReveal = false
-    @State private var preloadedPhotoIDs: [UUID] = []
+    @State private var preloadedPhotos: [RevealedPhoto] = []
     @State private var morph = DailyRevealMorph()
     @State private var reportTarget: PrivacyReportTarget?
 
@@ -80,16 +80,18 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
                 didWaitForReveal = true
             } catch { }
         }
-        .task(id: revealedPhotoIDs) {
+        .task(id: revealedPhotos) {
+            let photos = revealedPhotos
             await withTaskGroup(of: Void.self) { group in
-                for photoID in revealedPhotoIDs {
+                for photo in photos {
                     group.addTask {
-                        await DailyAnswerImageView.preload(photoID)
+                        guard !Task.isCancelled else { return }
+                        await DailyAnswerImageView.preload(photo.id, context: photo.context)
                     }
                 }
             }
             guard !Task.isCancelled else { return }
-            preloadedPhotoIDs = revealedPhotoIDs
+            preloadedPhotos = photos
         }
     }
 
@@ -115,16 +117,24 @@ struct DailyAnswerFlowChat<WaitingContent: View>: View {
 
     /// The chat can open on the reveal with nothing left to load in after it shows.
     private var isReadyToReveal: Bool {
-        chat.isChatAvailable && preloadedPhotoIDs == revealedPhotoIDs
+        chat.isChatAvailable && preloadedPhotos == revealedPhotos
+    }
+
+    private nonisolated struct RevealedPhoto: Equatable, Sendable {
+        let id: UUID
+        let context: MediaReadContext
     }
 
     /// Both answers' photos in the round the chat opens on, once the partner's can be seen.
-    private var revealedPhotoIDs: [UUID] {
+    private var revealedPhotos: [RevealedPhoto] {
         guard let round = chat.rounds.first(where: { $0.id == chat.question?.id }),
               round.mediaAnswerKind == .photo,
               let partnerAnswer = round.partnerAnswerDetail, partnerAnswer.canViewAnswer
         else { return [] }
-        return [round.ownAnswerDetail, partnerAnswer].compactMap { $0?.mediaAssetIDs.first }
+        return [round.ownAnswerDetail, partnerAnswer].compactMap { answer in
+            guard let answer, answer.canViewAnswer, let id = answer.mediaAssetIDs.first else { return nil }
+            return RevealedPhoto(id: id, context: answer.photoContext)
+        }
     }
 
     private var conversation: some View {

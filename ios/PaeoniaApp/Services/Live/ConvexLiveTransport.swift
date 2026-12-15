@@ -8,6 +8,12 @@ nonisolated struct ConvexLiveTransport: LiveQueryTransport {
     let connection: LiveConvexConnection
 
     func updates(path: String, args: [String: String]) -> AsyncThrowingStream<LiveTransportEvent, any Error> {
+        updates(path: path, args: args, isCurrent: { true })
+    }
+
+    func updates(
+        path: String, args: [String: String], isCurrent: @escaping @Sendable () -> Bool
+    ) -> AsyncThrowingStream<LiveTransportEvent, any Error> {
         AsyncThrowingStream(bufferingPolicy: .bufferingNewest(16)) { continuation in
             let subscription = Subscription(continuation: continuation)
             let task = Task { @MainActor in
@@ -19,14 +25,14 @@ nonisolated struct ConvexLiveTransport: LiveQueryTransport {
                     }
                     return
                 }
-                // Cancellation can land while waiting for sign-in. Do not subscribe then.
-                guard !Task.isCancelled else {
+                // The keys that signed the query may have changed while waiting for sign-in.
+                guard !Task.isCancelled, isCurrent() else {
                     continuation.finish()
                     return
                 }
 
                 subscription.set(Self.attach(client: client, path: path, args: args, to: subscription))
-                await reportDrops(to: subscription)
+                await reportDrops(to: subscription, isCurrent: isCurrent)
             }
             continuation.onTermination = { _ in
                 task.cancel()
@@ -40,10 +46,14 @@ nonisolated struct ConvexLiveTransport: LiveQueryTransport {
     /// twice and make the screen wait for the retry backoff. Consumers still hear
     /// of the drop, so they can clear presence. Returns when the task is cancelled.
     @MainActor
-    private func reportDrops(to subscription: Subscription) async {
+    private func reportDrops(to subscription: Subscription, isCurrent: @Sendable () -> Bool) async {
         var isConnected = false
         for await state in Observations({ connection.connectionState }) {
             guard !Task.isCancelled else { return }
+            guard isCurrent() else {
+                subscription.continuation.finish()
+                return
+            }
             let wasConnected = isConnected
             isConnected = state == .connected
             if wasConnected, !isConnected {
@@ -82,7 +92,7 @@ nonisolated struct ConvexLiveTransport: LiveQueryTransport {
                         subscription.deliver(try json.normalizedData())
                     } catch {
                         subscription.continuation.finish(
-                            throwing: LiveQueryError.decoding(String(describing: error))
+                            throwing: LiveQueryError.decoding
                         )
                     }
                 }
@@ -181,8 +191,8 @@ nonisolated enum ConvexLiveErrorMapping {
             return PaeoniaConvexError.server(code: nil, message: data)
         case let .ServerError(msg):
             return PaeoniaConvexError.server(code: nil, message: msg)
-        case let .InternalError(msg):
-            return LiveQueryError.transport(msg)
+        case .InternalError:
+            return LiveQueryError.transport
         }
     }
 }

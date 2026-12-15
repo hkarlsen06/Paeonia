@@ -73,7 +73,7 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
     ) throws -> Set<UUID> {
         var unshownPhotos = Set<UUID>()
         for row in rows {
-            let remoteRecord = MemoryRecord(
+            var remoteRecord = MemoryRecord(
                 snapshot: row.snapshot(ownerUserID: ownerUserID),
                 syncStatus: .clean,
                 pendingOperationID: nil,
@@ -83,7 +83,12 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
 
             if let existing = try fetch(ownerUserID: ownerUserID, memoryID: row.memoryID, in: context) {
                 if shouldPreserveLocalRecord(existing, mergePolicy: mergePolicy) {
-                    continue
+                    // A queued edit is durable in the outbox. Keep its bookkeeping while replacing
+                    // the stale decrypted snapshot, and allow a later key grant to fill it again.
+                    guard remoteRecord.snapshot.isUnavailable || existing.isUnavailable else { continue }
+                    remoteRecord.pendingOperationID = existing.pendingOperationID
+                    remoteRecord.syncStatus = SyncRecordStatus(rawValue: existing.syncStatusRawValue) ?? .clean
+                    remoteRecord.localUpdatedAt = existing.localUpdatedAt
                 }
                 unshownPhotos.formUnion(try photosNoLongerShown(by: existing, after: remoteRecord))
                 try update(existing, from: remoteRecord)
@@ -104,6 +109,8 @@ actor SwiftDataMemoryRecordRepository: MemoryRecordPersisting {
             context.insert(try localRecord(from: record))
             return []
         }
+        // A delayed optimistic save must not resurrect an older readable copy.
+        guard !existing.isUnavailable else { throw ContentProtectionError.missingKey }
         let unshownPhotos = try photosNoLongerShown(by: existing, after: record)
         try update(existing, from: record)
         return unshownPhotos
@@ -310,11 +317,17 @@ actor InMemoryMemoryRecordRepository: MemoryRecordPersisting {
     ) throws {
         for row in rows {
             let key = key(ownerUserID: ownerUserID, memoryID: row.memoryID)
-            if let existing = records[key], shouldPreserveLocalRecord(existing, mergePolicy: mergePolicy) {
+            let snapshot = row.snapshot(ownerUserID: ownerUserID)
+            if var existing = records[key], shouldPreserveLocalRecord(existing, mergePolicy: mergePolicy) {
+                if snapshot.isUnavailable || existing.snapshot.isUnavailable {
+                    existing.snapshot = snapshot
+                    existing.conflictReason = nil
+                    records[key] = existing
+                }
                 continue
             }
             records[key] = MemoryRecord(
-                snapshot: row.snapshot(ownerUserID: ownerUserID),
+                snapshot: snapshot,
                 syncStatus: .clean,
                 pendingOperationID: nil,
                 conflictReason: nil,
@@ -325,7 +338,9 @@ actor InMemoryMemoryRecordRepository: MemoryRecordPersisting {
     }
 
     func saveLocal(_ record: MemoryRecord) throws {
-        records[key(ownerUserID: record.snapshot.ownerUserID, memoryID: record.snapshot.memoryID)] = record
+        let storageKey = key(ownerUserID: record.snapshot.ownerUserID, memoryID: record.snapshot.memoryID)
+        guard records[storageKey]?.snapshot.isUnavailable != true else { throw ContentProtectionError.missingKey }
+        records[storageKey] = record
         LocalStoreChanges.post(.memories, ownerUserID: record.snapshot.ownerUserID)
     }
 
@@ -378,6 +393,34 @@ actor InMemoryMemoryRecordRepository: MemoryRecordPersisting {
             return false
         case let .overwriteIfPendingOperationMatches(operationID):
             return existing.pendingOperationID != operationID
+        }
+    }
+}
+
+private extension LocalMemoryRecord {
+    var isUnavailable: Bool {
+        deletedAt == nil && moderationStatusRawValue == MemoryModerationStatus.visible.rawValue && title == nil
+    }
+}
+
+extension SwiftDataMemoryRecordRepository {
+    /// Runs in the same transaction as rewinding the feed after losing a key. Keep the row
+    /// identity and outbox separately recoverable. The caller clears the media files.
+    nonisolated static func redactHistory(owner: UUID, couple: UUID?, in context: ModelContext) throws {
+        let rows = FetchDescriptor<LocalMemoryRecord>(predicate: #Predicate { $0.ownerUserID == owner })
+        let encodedEmptyIDs = try JSONEncoder().encode([UUID]())
+        let encodedEmptyMedia = try JSONEncoder().encode([MemoryMediaSnapshot]())
+        for row in try context.fetch(rows) where couple == nil || row.coupleID == couple {
+            row.title = nil
+            row.ownNoteData = nil
+            row.partnerNoteData = nil
+            row.visibleMemoryMediaIDsData = encodedEmptyIDs
+            row.visibleMediaAssetIDsData = encodedEmptyIDs
+            row.mediaData = encodedEmptyMedia
+            row.placeData = nil
+            row.callData = nil
+            row.threadID = nil
+            row.conflictReason = nil
         }
     }
 }

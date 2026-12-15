@@ -51,7 +51,12 @@ struct MemoryDetailView: View {
 
     var body: some View {
         Group {
-            if let record {
+            if record?.snapshot.isUnavailable == true {
+                Text(.memoriesUnavailableHere)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .multilineTextAlignment(.center)
+                    .padding()
+            } else if let record {
                 content(for: record)
             } else if let failure = viewModel.loadFailure {
                 PaeoniaScreenScroll {
@@ -70,6 +75,12 @@ struct MemoryDetailView: View {
         .background(.paeoniaBackgroundPrimary)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbarMenu }
+        .onChange(of: record?.snapshot.isUnavailable) { _, unavailable in
+            guard unavailable == true else { return }
+            deleting = nil
+            imageViewerSelection = nil
+            shownPhotoID = nil
+        }
         .onChange(of: record == nil) { _, isGone in
             guard isGone else { return }
             // Closing the screen now would also close the edit sheet and drop the
@@ -170,7 +181,7 @@ struct MemoryDetailView: View {
             ForEach(mediaItems, id: \.memoryMediaID) { media in
                 photoMenu(for: media, height: height) {
                     MemoryMediaImageView(
-                        media: media.media, motionAssetID: media.motionAssetID,
+                        media: media.media, context: media.mediaContext, motionAssetID: media.motionAssetID,
                         isShown: selection.wrappedValue == media.mediaAssetID,
                         accessibilityText: media.accessibilityText, provider: mediaImageProvider,
                         height: height, cornerRadius: 0, letterboxes: true, badgeInsets: viewport.badgeInsets,
@@ -271,6 +282,9 @@ struct MemoryDetailView: View {
         .accessibilityElement(children: .combine)
     }
 
+}
+
+extension MemoryDetailView {
     @ToolbarContentBuilder
     private var toolbarMenu: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
@@ -291,7 +305,7 @@ struct MemoryDetailView: View {
                     .accessibilityLabel(Text(.memoriesDetailMenu))
             }
             .accessibilityIdentifier("memories.detail.menu")
-            .disabled(record == nil)
+            .disabled(record?.snapshot.isUnavailable != false)
         }
     }
 
@@ -320,10 +334,14 @@ extension MemoryDetailView {
             let mediaAssetID = media.mediaAssetID
             return PaeoniaImageViewerItem(
                 id: mediaAssetID, accessibilityText: PhotoDescription.label(media.accessibilityText),
-                saveDataLoader: { await provider?.imageData(for: mediaAssetID) },
-                livePhotoClip: media.motionAssetID.map(MemoryLivePhotoMotion.clip(for:))
+                saveDataLoader: { await provider?.imageData(for: mediaAssetID, context: media.mediaContext) },
+                livePhotoClip: media.motionAssetID.map {
+                    MemoryLivePhotoMotion.clip(for: $0, context: media.mediaContext)
+                }
             ) {
-                guard let data = await provider?.imageData(for: mediaAssetID) else { return nil }
+                guard let data = await provider?.imageData(
+                    for: mediaAssetID, context: media.mediaContext
+                ) else { return nil }
                 return await MemoryImageDecoding.downsample(
                     data, maxPixelSize: MemoryImageDecoding.fullScreenMaxPixelSize
                 )

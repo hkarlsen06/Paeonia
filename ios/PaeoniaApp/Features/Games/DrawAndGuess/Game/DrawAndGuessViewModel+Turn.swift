@@ -41,7 +41,9 @@ extension DrawAndGuessViewModel {
             word: word,
             wordID: wordID,
             points: points,
-            createdAt: dependencies.now()
+            createdAt: dependencies.now(),
+            language: choice == .custom ? nil : state?.settings?.language,
+            wordHistory: state?.nextWordHistory
         )
         await enqueue(.pickDrawWord, scope: "game-pick:\(game.id.uuidString.lowercased())", payload: payload)
     }

@@ -253,7 +253,7 @@ final class MailViewModel {
             return opened
         } catch {
             #if DEBUG
-            logger.error("Opening a letter failed: \(String(describing: error))")
+            logger.error("Opening a letter failed: \(error.logDescription)")
             #endif
             let failure = MailError(opening: error)
             if failure == .letterGone {

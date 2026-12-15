@@ -12,6 +12,8 @@ enum OnboardingStepPlacement {
 /// space for the step. In that case the actions follow the content in the scroll.
 struct OnboardingPage<Content: View, Actions: View>: View {
     var placement: OnboardingStepPlacement = .screenFrame
+    /// Long steps with a field at the bottom keep the field and its action in one scroll.
+    var inlineActions = false
     @ViewBuilder let content: Content
     @ViewBuilder let actions: Actions
 
@@ -19,7 +21,7 @@ struct OnboardingPage<Content: View, Actions: View>: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     private var scrollsActions: Bool {
-        dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
+        inlineActions || dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
     }
 
     var body: some View {
@@ -73,6 +75,7 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
     let placement: OnboardingStepPlacement
     let primary: OnboardingStepAction?
     let secondary: OnboardingStepAction?
+    let inlineActions: Bool
     /// Holds the entrance until the step has what it needs to show. Once true, it
     /// must stay true.
     let isReady: Bool
@@ -93,6 +96,7 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
         placement: OnboardingStepPlacement = .screenFrame,
         primary: OnboardingStepAction? = nil,
         secondary: OnboardingStepAction? = nil,
+        inlineActions: Bool = false,
         isReady: Bool = true,
         scrollTarget: AnyHashable? = nil,
         artEnters: Bool = true,
@@ -104,6 +108,7 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
         self.placement = placement
         self.primary = primary
         self.secondary = secondary
+        self.inlineActions = inlineActions
         self.isReady = isReady
         self.scrollTarget = scrollTarget
         self.artEnters = artEnters
@@ -126,7 +131,7 @@ struct OnboardingStepScaffold<Art: View, Content: View>: View {
     }
 
     private var scrollView: some View {
-        OnboardingPage(placement: placement) {
+        OnboardingPage(placement: placement, inlineActions: inlineActions) {
             if Art.self != EmptyView.self {
                 if artEnters {
                     art
@@ -209,6 +214,7 @@ extension OnboardingStepScaffold where Art == EmptyView {
         placement: OnboardingStepPlacement = .screenFrame,
         primary: OnboardingStepAction? = nil,
         secondary: OnboardingStepAction? = nil,
+        inlineActions: Bool = false,
         isReady: Bool = true,
         @ViewBuilder content: () -> Content
     ) {
@@ -218,6 +224,7 @@ extension OnboardingStepScaffold where Art == EmptyView {
             placement: placement,
             primary: primary,
             secondary: secondary,
+            inlineActions: inlineActions,
             isReady: isReady,
             art: { EmptyView() },
             content: content

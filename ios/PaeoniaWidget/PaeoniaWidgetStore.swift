@@ -31,12 +31,14 @@ enum PaeoniaWidgetStore {
     static func loadContent(for family: WidgetFamily, maxPixelSide: CGFloat) -> PaeoniaWidgetContent {
         guard let containerURL = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: appGroupIdentifier
+        ), WidgetProjectionApproval.permitsPreview(
+            in: containerURL, defaults: UserDefaults(suiteName: appGroupIdentifier), drawing: true
         ) else {
             return .placeholder
         }
 
         let payloadURL = containerURL.appendingPathComponent(currentPayloadPath)
-        guard let payloadData = try? Data(contentsOf: payloadURL),
+        guard let payloadData = try? WidgetProjection.read(payloadURL, in: containerURL),
               let payload = try? payloadDecoder.decode(
                 PaeoniaWidgetCurrentPayload.self,
                 from: payloadData
@@ -61,26 +63,27 @@ enum PaeoniaWidgetStore {
         // A missing or corrupt image must not fall back to the doodle while the
         // real author and time stay visible, so decode it before choosing content.
         let previewURL = containerURL.appendingPathComponent(previewPath)
-        guard let image = image(at: previewURL, maxPixelSide: maxPixelSide) else {
+        guard let imageData = try? WidgetProjection.read(previewURL, in: containerURL),
+              let image = image(from: imageData, maxPixelSide: maxPixelSide) else {
             return .placeholder
         }
 
         return .drawing(
             PaeoniaWidgetDrawingContent(
                 image: image,
-                authorName: payload.authorName,
+                authorName: nil,
                 savedAt: payload.createdAt,
                 accessibilityText: payload.accessibilityText
             )
         )
     }
 
-    private static func image(at url: URL, maxPixelSide: CGFloat) -> UIImage? {
+    private static func image(from bytes: Data, maxPixelSide: CGFloat) -> UIImage? {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceThumbnailMaxPixelSize: maxPixelSide.rounded(.up),
         ]
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+        guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
         else {
             return nil

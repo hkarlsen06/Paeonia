@@ -1,15 +1,10 @@
 import SwiftUI
 
-/// The You tab's last section: the subscription, privacy and safety, support, reporting a
+/// The You tab's last section: the subscription, support, reporting a
 /// problem and the open source licences, with the legal links and the app version in its footer.
 struct SettingsSubscriptionHelpSection: View {
     let viewModel: SettingsViewModel
     let onPurchasesRestored: @MainActor @Sendable () async -> Void
-    let partnerUserID: UUID?
-    let partnerName: String
-    let privacySafetyService: (any PrivacySafetyServicing)?
-    let privacyOperationProvider: (any SyncClientOperationProviding)?
-    let onLeftRelationship: () -> Void
     let problemReports: ProblemReportViewModel
 
     @State private var activeLink: LegalLink?
@@ -26,23 +21,6 @@ struct SettingsSubscriptionHelpSection: View {
                     value: subscriptionValue
                 )
             }
-
-            // Privacy requests and reporting share one screen. Reporting ends the
-            // relationship, so it waits there behind a deliberate tap instead of
-            // sitting on the menu.
-            NavigationLink {
-                PrivacySafetyView(
-                    partnerUserID: partnerUserID,
-                    partnerName: partnerName,
-                    service: privacySafetyService,
-                    operationProvider: privacyOperationProvider,
-                    onReportedAndLeft: onLeftRelationship
-                )
-                .analyticsScreen("privacy_safety")
-            } label: {
-                SettingsMenuLabel(.privacySafetyTitle, systemImage: "checkmark.shield.fill")
-            }
-            .accessibilityIdentifier("settings.privacy")
 
             supportRow
             problemReportRow

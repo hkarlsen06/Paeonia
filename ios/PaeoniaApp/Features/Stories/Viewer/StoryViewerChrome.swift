@@ -139,7 +139,7 @@ struct StoryViewerHeader: View {
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space8) {
             PaeoniaProfilePhotoAvatar(
-                mediaAssetID: people.photoAssetID(of: story),
+                mediaAssetID: people.photoAssetID(of: story), ownerID: story.authorUserID,
                 name: people.name(of: story),
                 tint: people.tint(of: story),
                 size: 36
@@ -150,7 +150,7 @@ struct StoryViewerHeader: View {
                 StoryViewerByline(story: story, people: people, mode: mode)
             }
             Spacer(minLength: 0)
-            shareButton
+            if story.media != nil { shareButton }
             StoryViewerIconButton(systemImage: "xmark", label: .commonClose, action: onClose)
                 .accessibilityIdentifier("story.viewer.close")
         }
@@ -296,13 +296,15 @@ struct StoryViewerOwnFooter<Actions: View>: View {
 /// status bar and the room around the small story above its chat take the photo's colours.
 struct StoryBackdrop: View {
     /// A photo that is on screen, so it is in the decoded cache.
-    let photoID: UUID?
+    let story: Story?
 
     var body: some View {
         Color.black
             .overlay {
-                if let photoID,
-                   let photo = MemoryImageDecoding.cachedImage(for: photoID, maxPixelSize: StoryPhotoView.maxPixelSize)
+                if let media = story?.displayMedia, case let .photo(assetID) = media.reference,
+                   let photo = MemoryImageDecoding.cachedImage(
+                    for: assetID, context: media.context, maxPixelSize: StoryPhotoView.maxPixelSize
+                   )
                 {
                     Image(uiImage: photo)
                         .resizable()

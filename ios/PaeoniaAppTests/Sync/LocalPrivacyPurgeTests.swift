@@ -1,8 +1,6 @@
 import Foundation
-import PencilKit
 import SwiftData
 import Testing
-import UIKit
 @testable import PaeoniaApp
 
 struct LocalPrivacyPurgeTests {
@@ -117,10 +115,7 @@ struct LocalPrivacyPurgeTests {
         )
 
         #expect(firstResult == .recordsPendingRetry)
-        #expect(
-            await retryStore.request(for: ownerUserID)
-                == LocalPrivacyPurgeRequest(ownerUserID: ownerUserID, scope: .departingUser)
-        )
+        #expect(await retryStore.request(for: ownerUserID)?.pending == [.records: .departingUser])
 
         #expect(
             await filePurger.calls == [
@@ -211,13 +206,8 @@ struct LocalPrivacyPurgeTests {
             )
         )
 
-        #expect(
-            try await retryStore.request(for: ownerUserID)
-                == LocalPrivacyPurgeRequest(
-                    ownerUserID: ownerUserID,
-                    scope: .relationshipContentPurged(clearAccessSnapshot: true)
-                )
-        )
+        let queued = try #require(try await retryStore.request(for: ownerUserID))
+        #expect(queued.pending[.records] == .relationshipContentPurged(clearAccessSnapshot: true))
     }
 
     @Test func userDefaultsRetryLedgerSurvivesStoreRecreation() async throws {
@@ -236,7 +226,7 @@ struct LocalPrivacyPurgeTests {
         let recreatedStore = UserDefaultsLocalPrivacyPurgeRetryStore(defaults: defaults)
         #expect(try await recreatedStore.request(for: ownerUserID) == request)
 
-        try await recreatedStore.remove(request)
+        try await recreatedStore.replace(request, with: nil)
         #expect(try await recreatedStore.pendingRequests().isEmpty)
     }
 
@@ -267,150 +257,6 @@ struct LocalPrivacyPurgeTests {
         .relationshipContentPurged(clearAccessSnapshot: false),
         .relationshipAccessHidden,
     ]
-
-    @Test(arguments: everyPurgeScope)
-    func everyPurgeRemovesCachedMemoryPhotos(scope: LocalPrivacyPurgeScope) async throws {
-        let memoryMediaURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("LocalPrivacyPurgeTests-\(UUID().uuidString)", isDirectory: true)
-        let diskCache = MemoryMediaImageDiskCache(directoryURL: memoryMediaURL)
-        let photoID = UUID()
-        await diskCache.store(Data([0xFF, 0xD8, 0xFF]), for: photoID)
-        let photoURL = await diskCache.fileURL(for: photoID)
-        try #require(FileManager.default.fileExists(atPath: photoURL.path))
-        let widgets = WidgetCanvasTestEnvironment()
-        let fixture = try LivePurgeFixture(widgetCanvas: widgets.makeService(), memoryMediaURL: memoryMediaURL)
-
-        #expect(await fixture.purger.purge(ownerUserID: UUID(), scope: scope) == .completed)
-
-        #expect(!FileManager.default.fileExists(atPath: photoURL.path))
-    }
-
-    @Test(arguments: everyPurgeScope)
-    func everyPurgeRemovesWhatTheLockScreenAndHomeScreenWidgetsShow(
-        scope: LocalPrivacyPurgeScope
-    ) async throws {
-        let widgets = WidgetCanvasTestEnvironment()
-        let widgetCanvas = widgets.makeService()
-        try await widgetCanvas.saveDrawing(
-            makeNonEmptyDrawing().dataRepresentation(),
-            canvasSize: CGSize(width: 300, height: 300),
-            authorName: "Hjalmar",
-            createdAt: Date()
-        )
-        // The Lock Screen widgets and the Home Screen widgets other than the drawing read this file.
-        let lockScreenURL = widgets.url(relativePath: LockScreenCache.relativePath)
-        try Data(#"{"snapshot":"names, dates and countdown titles"}"#.utf8).write(to: lockScreenURL)
-        try #require(FileManager.default.fileExists(atPath: widgets.payloadURL.path))
-        try #require(!widgets.previewFiles.isEmpty)
-        let fixture = try LivePurgeFixture(
-            widgetCanvas: widgetCanvas,
-            memoryMediaURL: FileManager.default.temporaryDirectory
-                .appendingPathComponent("LocalPrivacyPurgeTests-\(UUID().uuidString)", isDirectory: true)
-        )
-        let reloadsBeforePurge = widgets.reloader.reloadCount
-
-        #expect(await fixture.purger.purge(ownerUserID: UUID(), scope: scope) == .completed)
-
-        #expect(!FileManager.default.fileExists(atPath: lockScreenURL.path))
-        #expect(!FileManager.default.fileExists(atPath: widgets.payloadURL.path))
-        #expect(widgets.previewFiles.isEmpty)
-        // Widgets keep showing their last timeline until they reload.
-        #expect(widgets.reloader.reloadCount > reloadsBeforePurge)
-    }
-
-    // The cases share the system web cache, so they run one at a time.
-    @Test(.serialized, arguments: everyPurgeScope)
-    func everyPurgeRemovesPrivateResponsesFromTheSystemWebCache(scope: LocalPrivacyPurgeScope) async throws {
-        let marker = "memory-note-\(UUID().uuidString)"
-        let url = try #require(URL(string: "https://privacy-purge.invalid/api/mutation/\(marker)"))
-        let response = try #require(HTTPURLResponse(
-            url: url, statusCode: 200, httpVersion: "HTTP/1.1",
-            headerFields: ["Content-Type": "application/json", "Cache-Control": "max-age=3600"]
-        ))
-        URLCache.shared.storeCachedResponse(
-            CachedURLResponse(response: response, data: Data(#"{"note":"\#(marker)"}"#.utf8)),
-            for: URLRequest(url: url)
-        )
-        try #require(await Self.waitUntil { Self.cachesDirectoryContains(marker) })
-        let fixture = try LivePurgeFixture(
-            widgetCanvas: WidgetCanvasTestEnvironment().makeService(),
-            memoryMediaURL: FileManager.default.temporaryDirectory
-                .appendingPathComponent("LocalPrivacyPurgeTests-\(UUID().uuidString)", isDirectory: true)
-        )
-
-        #expect(await fixture.purger.purge(ownerUserID: UUID(), scope: scope) == .completed)
-
-        #expect(await Self.waitUntil { !Self.cachesDirectoryContains(marker) })
-    }
-
-    private static func cachesDirectoryContains(_ marker: String) -> Bool {
-        let needle = Data(marker.utf8)
-        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        let files = FileManager.default.enumerator(at: caches, includingPropertiesForKeys: nil)
-        while let file = files?.nextObject() as? URL {
-            if let data = try? Data(contentsOf: file, options: .mappedIfSafe), data.contains(needle) {
-                return true
-            }
-        }
-        return false
-    }
-
-    /// The system web cache writes to disk on its own queue.
-    private static func waitUntil(_ condition: () -> Bool) async -> Bool {
-        for _ in 0..<50 {
-            if condition() { return true }
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-        return condition()
-    }
-
-    @Test func signOutPurgeForgetsTheSavedConvexToken() async throws {
-        let payload = Data(#"{"exp":\#(Int(Date().timeIntervalSince1970) + 900)}"#.utf8)
-            .base64EncodedString()
-            .replacingOccurrences(of: "=", with: "")
-        ConvexTokenStore.save("header.\(payload).signature", sessionID: "sess_leaving")
-        try #require(ConvexTokenStore.token(sessionID: "sess_leaving", minimumLifetime: 60) != nil)
-        let fixture = try LivePurgeFixture(
-            widgetCanvas: WidgetCanvasTestEnvironment().makeService(),
-            memoryMediaURL: FileManager.default.temporaryDirectory
-                .appendingPathComponent("LocalPrivacyPurgeTests-\(UUID().uuidString)", isDirectory: true)
-        )
-
-        #expect(await fixture.purger.purge(ownerUserID: UUID(), scope: .departingUser) == .completed)
-
-        #expect(ConvexTokenStore.token(sessionID: "sess_leaving", minimumLifetime: 60) == nil)
-    }
-
-    @Test(arguments: everyPurgeScope)
-    func guessMySpotOwnedDraftSurvivesOnlyATemporaryAccessHide(scope: LocalPrivacyPurgeScope) async throws {
-        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let photos = FileGuessMySpotPhotoStore(directoryURL: directory.appendingPathComponent("photos"))
-        let owner = UUID(), couple = UUID(), round = UUID()
-        let ticket = photos.draftTicket(ownerUserID: owner)
-        let draft = GuessMySpotStoredDraft(
-            roundID: round,
-            photo: GuessMySpotPreparedPhoto(jpeg: Data("private photo".utf8), width: 4, height: 3,
-                                            spot: nil, takenOn: nil),
-            spot: nil, place: nil, refusedRoundID: nil, accessibilityText: "A snowy mountain."
-        )
-        try #require(try photos.saveDraft(draft, ownerUserID: owner, coupleID: couple, ticket: ticket))
-        let widgets = WidgetCanvasTestEnvironment()
-        let fixture = try LivePurgeFixture(widgetCanvas: widgets.makeService(),
-                                           memoryMediaURL: directory.appendingPathComponent("memory"),
-                                           guessMySpotPhotos: photos)
-        #expect(await fixture.purger.purge(ownerUserID: owner, scope: scope) == .completed)
-        #expect((try? photos.saveDraft(draft, ownerUserID: owner, coupleID: couple, ticket: ticket)) != true)
-        if scope == .relationshipAccessHidden {
-            #expect(try photos.draft(ownerUserID: owner, coupleID: couple) == draft)
-            #expect(photos.photo(ownerUserID: owner, roundID: round) == draft.photo.jpeg)
-            #expect(try photos.saveDraft(draft, ownerUserID: owner, coupleID: couple,
-                                         ticket: photos.draftTicket(ownerUserID: owner)))
-        } else {
-            #expect(try photos.draft(ownerUserID: owner, coupleID: couple) == nil)
-            #expect(photos.photo(ownerUserID: owner, roundID: round) == nil)
-        }
-    }
 }
 
 /// The real purge service and file purger, with the widget files and memory photos
@@ -420,6 +266,8 @@ struct LivePurgeFixture {
     let purger: LocalPrivacyPurgeService
 
     init(widgetCanvas: WidgetCanvasService, memoryMediaURL: URL,
+         dailyDrafts: any DailyAnswerMediaDraftStoring = FileDailyAnswerMediaDraftStore.live(),
+         drawings: any GameDrawingStoring = FileGameDrawingStore.shared,
          guessMySpotPhotos: any GuessMySpotPhotoStoring = FileGuessMySpotPhotoStore.shared,
          mailCache: any MailCaching = FileMailCache.shared,
          recapCache: any RecapCaching = FileRecapCache.shared) throws {
@@ -438,6 +286,8 @@ struct LivePurgeFixture {
                 dailyAnswerMediaCache: nil,
                 memoryMediaCache: MemoryMediaImageService(client: client, directoryURL: memoryMediaURL),
                 profilePhotoCache: nil,
+                dailyAnswerMediaDraftStore: dailyDrafts,
+                gameDrawingStore: drawings,
                 guessMySpotPhotos: guessMySpotPhotos,
                 mailCache: mailCache,
                 recapCache: recapCache
@@ -486,15 +336,13 @@ private actor ScriptedLocalPrivacyRecordStore: LocalPrivacyRecordPurging {
     }
 }
 
-actor InMemoryLocalPrivacyPurgeRetryStore: LocalPrivacyPurgeRetryStoring {
+actor InMemoryLocalPrivacyPurgeRetryStore {
     private var requests: [UUID: LocalPrivacyPurgeRequest] = [:]
 
-    func enqueue(_ request: LocalPrivacyPurgeRequest) {
-        if let existing = requests[request.ownerUserID] {
-            requests[request.ownerUserID] = existing.merging(request)
-        } else {
-            requests[request.ownerUserID] = request
-        }
+    func enqueue(_ request: LocalPrivacyPurgeRequest) -> LocalPrivacyPurgeRequest {
+        let queued = requests[request.ownerUserID]?.merging(request) ?? request
+        requests[request.ownerUserID] = queued
+        return queued
     }
 
     func pendingRequests() -> [LocalPrivacyPurgeRequest] {
@@ -505,16 +353,16 @@ actor InMemoryLocalPrivacyPurgeRetryStore: LocalPrivacyPurgeRetryStoring {
         requests[ownerUserID]
     }
 
-    func remove(_ completedRequest: LocalPrivacyPurgeRequest) {
-        guard requests[completedRequest.ownerUserID] == completedRequest else {
-            return
-        }
-        requests.removeValue(forKey: completedRequest.ownerUserID)
+    func replace(_ request: LocalPrivacyPurgeRequest, with remaining: LocalPrivacyPurgeRequest?) {
+        guard requests[request.ownerUserID] == request else { return }
+        requests[request.ownerUserID] = remaining
     }
 }
 
-private actor FailingLocalPrivacyPurgeRetryStore: LocalPrivacyPurgeRetryStoring {
-    func enqueue(_ request: LocalPrivacyPurgeRequest) throws {
+extension InMemoryLocalPrivacyPurgeRetryStore: LocalPrivacyPurgeRetryStoring {}
+
+private actor FailingLocalPrivacyPurgeRetryStore {
+    func enqueue(_ request: LocalPrivacyPurgeRequest) throws -> LocalPrivacyPurgeRequest {
         throw LocalPrivacyTestError.simulatedFailure
     }
 
@@ -526,10 +374,12 @@ private actor FailingLocalPrivacyPurgeRetryStore: LocalPrivacyPurgeRetryStoring 
         throw LocalPrivacyTestError.simulatedFailure
     }
 
-    func remove(_ completedRequest: LocalPrivacyPurgeRequest) throws {
+    func replace(_ request: LocalPrivacyPurgeRequest, with remaining: LocalPrivacyPurgeRequest?) throws {
         throw LocalPrivacyTestError.simulatedFailure
     }
 }
+
+extension FailingLocalPrivacyPurgeRetryStore: LocalPrivacyPurgeRetryStoring {}
 
 private struct PrivacyFilePurgeCall: Equatable, Sendable {
     let ownerUserID: UUID
@@ -543,7 +393,7 @@ private actor RecordingPrivateContentPurger: LocalPrivateContentPurging {
         calls.append(PrivacyFilePurgeCall(ownerUserID: ownerUserID, scope: scope))
     }
 
-    func removePrivateFiles(scope _: LocalPrivacyPurgeScope) {}
+    func removePrivateFiles(_: LocalPrivateFileGroup, ownerUserID _: UUID, scope _: LocalPrivacyPurgeScope) {}
 }
 
 private actor FlakyPrivateFilePurger: LocalPrivateContentPurging {
@@ -556,7 +406,10 @@ private actor FlakyPrivateFilePurger: LocalPrivateContentPurging {
 
     func purge(ownerUserID _: UUID, scope _: LocalPrivacyPurgeScope) {}
 
-    func removePrivateFiles(scope _: LocalPrivacyPurgeScope) throws {
+    func removePrivateFiles(
+        _ group: LocalPrivateFileGroup, ownerUserID _: UUID, scope _: LocalPrivacyPurgeScope
+    ) throws {
+        guard group == .caches else { return }
         if failuresRemaining > 0 {
             failuresRemaining -= 1
             throw CocoaError(.fileWriteNoPermission)

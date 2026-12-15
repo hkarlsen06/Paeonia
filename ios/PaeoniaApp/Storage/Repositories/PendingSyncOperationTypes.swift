@@ -8,6 +8,7 @@ nonisolated struct PendingSyncOperationRequest: Equatable, Sendable {
     let requestHash: Data?
     let requestData: Data?
     let privacyToken: LocalPrivacyWriteGuard.Token?
+    let coupleID: UUID?
 
     init(
         ownerUserID: UUID,
@@ -16,7 +17,8 @@ nonisolated struct PendingSyncOperationRequest: Equatable, Sendable {
         idempotencyScope: String,
         requestHash: Data? = nil,
         requestData: Data? = nil,
-        privacyToken: LocalPrivacyWriteGuard.Token? = nil
+        privacyToken: LocalPrivacyWriteGuard.Token? = nil,
+        coupleID: UUID? = nil
     ) {
         self.ownerUserID = ownerUserID
         self.operation = operation
@@ -24,7 +26,11 @@ nonisolated struct PendingSyncOperationRequest: Equatable, Sendable {
         self.idempotencyScope = idempotencyScope
         self.requestHash = requestHash
         self.requestData = requestData
-        self.privacyToken = privacyToken
+        self.privacyToken = privacyToken ?? LocalPrivacyWriteGuard.shared.token(ownerUserID: ownerUserID)
+        // Capture before hopping to the repository actor. Follow-up uploads
+        // inherit the sender even if the app is already switching accounts.
+        let identity = PendingSyncAccess.currentIdentity
+        self.coupleID = coupleID ?? (identity?.userID == ownerUserID ? identity?.coupleID : nil)
     }
 }
 
@@ -52,6 +58,7 @@ nonisolated struct PendingSyncOperationSnapshot: Equatable, Sendable {
     let completedAt: Date?
     /// Tries that ran out of their time limit. The drain gives up after a few.
     var timedOutAttempts = 0
+    var coupleID: UUID?
 }
 
 /// Why the last try of a queued write did not get through, as a screen needs it.
@@ -60,9 +67,16 @@ nonisolated enum PendingSyncFailureKind: String, Sendable {
     case offline
     /// The write waits behind another one, or the server asked it to try later.
     case waiting
+    /// The write never started because its original account or keys are unavailable.
+    case awaitingAccess
+    /// Access changed after a send started. The server may have accepted it,
+    /// so taking it back still requires confirmation.
+    case interrupted
     /// Anything that may happen on a working connection, such as a server error,
     /// a refusal or a timeout.
     case other
+
+    var waitsForAccess: Bool { self == .awaitingAccess || self == .interrupted }
 }
 
 /// A failed try of a queued write that will be retried.
@@ -80,10 +94,18 @@ nonisolated struct PendingSyncFailure: Equatable, Sendable {
 
     init(_ error: any Error) {
         kind = PaeoniaFailure(error) == .offline ? .offline : .other
-        description = String(describing: error)
+        description = error.logDescription
     }
 
     static let retryLater = PendingSyncFailure(kind: .waiting, description: "Retry later")
+
+    static func awaitingAccess(afterSending: Bool) -> Self {
+        Self(kind: afterSending ? .interrupted : .awaitingAccess, description: "Waiting for access")
+    }
+
+    func attemptCount(after status: SyncPendingOperationStatus, current: Int) -> Int {
+        kind.waitsForAccess && status == .sending ? max(0, current - 1) : current
+    }
 }
 
 extension PendingSyncOperationSnapshot {

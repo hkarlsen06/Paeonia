@@ -71,6 +71,7 @@
             privacyOperationProvider: DeveloperScenarioOperationProvider()
           )
         }
+        .environment(\.encryptionAccountPreview, DeveloperEncryptionFixture(.ready).state)
       }
     }
 

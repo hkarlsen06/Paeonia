@@ -31,15 +31,21 @@ extension MainTabView {
         Task { await search.begin(query: term, loadContent: { await localSearchContent() }) }
     }
 
-    /// Memories and stories as the phone holds them. Memories are read from the store, because the
-    /// Memories tab loads its list only when it is first opened.
+    /// Everything Search looks through, as the phone holds it. Memories are read from the store,
+    /// because the Memories tab loads its list only when it is first opened.
     private func localSearchContent() async -> SearchLocalContent {
         guard let userID = identity.currentUserID else { return SearchLocalContent() }
         let records = (try? await memoriesViewModel.memoryService.loadCachedMemories(
             ownerUserID: userID,
             includeHidden: false
         )) ?? []
-        return SearchLocalContent(
+        let loader = SearchLocalContentLoader(
+            chatService: models.dailyChallenge.chatService,
+            snapshotCache: models.dailyChallenge.snapshotCache
+        )
+        return await loader.load(
+            ownerUserID: userID,
+            coupleID: identity.coupleID,
             memories: MemoryTimeline.grouped(records).flatMap(\.memories),
             stories: storiesViewModel.stories
         )

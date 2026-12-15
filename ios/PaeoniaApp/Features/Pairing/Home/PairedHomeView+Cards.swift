@@ -145,25 +145,23 @@ extension PairedHomeView {
         }
     }
 
-    /// The next visit, or the question of when the partners meet next.
+    var visitCardState: HomeVisitCardState? {
+        visits?.homeCard(at: visitNow, nearbyUntil: nearbyVisitExpiry)
+    }
+
+    /// The visit or planning question, in its usual place above the tiles.
     @ViewBuilder
     var visitCard: some View {
-        if let visits {
-            HomeVisitCard(
-                visits: visits, card: visits.homeCard(at: visitNow, streak: dailyChallengeStreak), now: visitNow,
-                streak: dailyChallengeStreak, isBelow: false
-            )
+        if let visits, let visitCardState {
+            HomeVisitCard(visits: visits, card: visitCardState, now: visitNow, isBelow: false)
         }
     }
 
     /// The visit question or countdown, after the person swiped it to the bottom.
     @ViewBuilder
     var movedVisitCard: some View {
-        if let visits {
-            HomeVisitCard(
-                visits: visits, card: visits.homeCard(at: visitNow, streak: dailyChallengeStreak), now: visitNow,
-                streak: dailyChallengeStreak, isBelow: true
-            )
+        if let visits, let visitCardState {
+            HomeVisitCard(visits: visits, card: visitCardState, now: visitNow, isBelow: true)
         }
     }
 

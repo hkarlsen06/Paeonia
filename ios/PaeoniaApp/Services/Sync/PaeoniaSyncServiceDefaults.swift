@@ -64,7 +64,8 @@ nonisolated enum PaeoniaSyncServiceDefaults {
                 handlers: mergedHandlers(
                     customHandlers: pendingOperationHandlers,
                     defaultHandlers: defaultHandlers
-                )
+                ),
+                access: .live, receiptLookup: client.acknowledgment
             ),
         ]
     }

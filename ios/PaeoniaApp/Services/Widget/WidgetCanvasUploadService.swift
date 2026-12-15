@@ -55,7 +55,7 @@ nonisolated protocol WidgetCanvasUploading: Sendable {
     /// Marks the drawing as saved here but not on the server yet. Call it before
     /// the drawing is shown locally, so no sync can pull an older drawing over
     /// it. Returns the marker it replaced, for `restorePending`.
-    func markPending(_ payload: WidgetDrawingUploadPayload) async -> WidgetPendingUploadSnapshot?
+    func markPending(_ payload: WidgetDrawingUploadPayload) async throws -> WidgetPendingUploadSnapshot?
 
     /// Puts back the marker from before `markPending` when showing the drawing
     /// locally failed, so an older unsent drawing is not forgotten.
@@ -118,8 +118,13 @@ actor WidgetCanvasUploadService: WidgetCanvasUploading {
         pendingStore.hasPending
     }
 
-    func markPending(_ payload: WidgetDrawingUploadPayload) -> WidgetPendingUploadSnapshot? {
-        pendingStore.markPending(payload, contentHash: Self.sha256Hex(of: payload.drawingData))
+    func markPending(_ payload: WidgetDrawingUploadPayload) throws -> WidgetPendingUploadSnapshot? {
+        let identity = try (gateway as? LiveWidgetCanvasGateway)?.client.encryption.requireIdentity()
+        if let identity, identity.coupleID == nil || identity.epochID == nil { throw ContentProtectionError.revoked }
+        return try pendingStore.markPending(
+            payload, contentHash: Self.sha256Hex(of: payload.drawingData),
+            uploadOwner: identity.map(WidgetUploadOwner.init)
+        )
     }
 
     func restorePending(_ previous: WidgetPendingUploadSnapshot?, replacing payload: WidgetDrawingUploadPayload) {
@@ -135,7 +140,7 @@ actor WidgetCanvasUploadService: WidgetCanvasUploading {
             // Keep the marker so newer local work is not overwritten before it
             // reaches the server. A later sync retries it.
             #if DEBUG
-            logger.error("Widget drawing upload failed: \(String(describing: error))")
+            logger.error("Widget drawing upload failed: \(error.logDescription)")
             #endif
             return .waiting
         }
@@ -181,10 +186,17 @@ actor WidgetCanvasUploadService: WidgetCanvasUploading {
             return .replaced
         }
         pendingStore.recordAttempt(publicationID)
-        _ = try await upload(payload, resumingFrom: pending.progress) { progress in
-            pendingStore.saveProgress(progress, publicationID: publicationID)
+        if let live = gateway as? LiveWidgetCanvasGateway {
+            let identity = try live.client.encryption.requireIdentity()
+            try await PaeoniaEncryption.$pendingIdentity.withValue(identity) {
+                try await resumeBoundUpload(payload, identity: identity, gateway: live)
+            }
+        } else {
+            _ = try await upload(payload, resumingFrom: pending.progress) { progress in
+                try pendingStore.persistProgress(progress, publicationID: publicationID)
+            }
         }
-        pendingStore.clearPending(publicationID)
+        await pendingStore.finishPublication(publicationID)
         deliveredPublicationID = publicationID
         await MainActor.run {
             NotificationCenter.default.post(name: .paeoniaWidgetUploadDidFinish, object: nil)
@@ -204,11 +216,11 @@ actor WidgetCanvasUploadService: WidgetCanvasUploading {
     private func upload(
         _ payload: WidgetDrawingUploadPayload,
         resumingFrom saved: WidgetUploadProgress?,
-        persist: (WidgetUploadProgress?) -> Void
+        ticket: WidgetCanvasPublicationTicket? = nil, persist: (WidgetUploadProgress?) throws -> Void
     ) async throws -> WidgetDrawingRevisionResult {
-        let ticket = await localStore.capturePublicationTicket(for: payload)
+        let ticket = if let ticket { ticket } else { await localStore.capturePublicationTicket(for: payload) }
         var progress: WidgetUploadProgress
-        if let saved {
+        if let saved, saved.personal == false {
             progress = saved
         } else {
             progress = WidgetUploadProgress(
@@ -216,7 +228,7 @@ actor WidgetCanvasUploadService: WidgetCanvasUploading {
                 reserveOperation: await operationFactory.makeOperation(),
                 finalizeOperation: await operationFactory.makeOperation()
             )
-            persist(progress)
+            try persist(progress)
         }
 
         let canvas = try await gateway.getOrCreateCanvas()
@@ -226,7 +238,7 @@ actor WidgetCanvasUploadService: WidgetCanvasUploading {
             } catch let error where Self.isGoneReservation(error) {
                 // The reservation expired or its object is gone. Nothing was
                 // submitted for it, so the next retry starts over with new IDs.
-                persist(nil)
+                try persist(nil)
                 throw error
             }
         }
@@ -236,8 +248,8 @@ actor WidgetCanvasUploadService: WidgetCanvasUploading {
                 throw WidgetCanvasGatewayError.emptyResponse
             }
             progress.submission = Self.submission(for: payload, canvas: canvas, mediaAssetID: mediaAssetID)
-            progress.submitOperation = await operationFactory.makeOperation()
-            persist(progress)
+            if progress.submitOperation == nil { progress.submitOperation = await operationFactory.makeOperation() }
+            try persist(progress)
         }
         let result = try await submit(progress: &progress, persist: persist)
         try await localStore.acceptPublication(ticket, revisionID: result.revisionID)
@@ -251,7 +263,7 @@ actor WidgetCanvasUploadService: WidgetCanvasUploading {
         _ payload: WidgetDrawingUploadPayload,
         canvas: WidgetCanvasReference,
         progress: inout WidgetUploadProgress,
-        persist: (WidgetUploadProgress?) -> Void
+        persist: (WidgetUploadProgress?) throws -> Void
     ) async throws {
         if progress.reservation == nil || progress.storageID == nil {
             let reservation = try await gateway.reserveDrawingUpload(
@@ -265,15 +277,15 @@ actor WidgetCanvasUploadService: WidgetCanvasUploading {
             // finalized reservation no upload URL.
             if reservation.isFinalized {
                 progress.isFinalized = true
-                persist(progress)
+                try persist(progress)
                 return
             }
-            persist(progress)
+            try persist(progress)
             progress.storageID = try await gateway.uploadPayload(
                 reservation: reservation,
                 data: payload.drawingData
             )
-            persist(progress)
+            try persist(progress)
         }
 
         guard let reservation = progress.reservation, let storageID = progress.storageID else {
@@ -291,12 +303,12 @@ actor WidgetCanvasUploadService: WidgetCanvasUploading {
             operation: progress.finalizeOperation
         )
         progress.isFinalized = true
-        persist(progress)
+        try persist(progress)
     }
 
     private func submit(
         progress: inout WidgetUploadProgress,
-        persist: (WidgetUploadProgress?) -> Void
+        persist: (WidgetUploadProgress?) throws -> Void
     ) async throws -> WidgetDrawingRevisionResult {
         guard var submission = progress.submission, let operation = progress.submitOperation else {
             throw WidgetCanvasGatewayError.emptyResponse
@@ -313,7 +325,7 @@ actor WidgetCanvasUploadService: WidgetCanvasUploading {
             let retryOperation = await operationFactory.makeOperation()
             progress.submission = submission
             progress.submitOperation = retryOperation
-            persist(progress)
+            try persist(progress)
             return try await gateway.submitRevision(submission, operation: retryOperation)
         }
     }
@@ -354,6 +366,54 @@ actor WidgetCanvasUploadService: WidgetCanvasUploading {
 
     static func sha256Hex(of data: Data) -> String {
         SHA256.hash(data: data).paeoniaHexString
+    }
+}
+
+private extension WidgetCanvasUploadService {
+    func resumeBoundUpload(
+        _ payload: WidgetDrawingUploadPayload, identity: EncryptionIdentity, gateway: LiveWidgetCanvasGateway
+    ) async throws {
+        let pending = try pendingStore.bindUpload(
+            publicationID: payload.publicationID, identity: identity, personal: false
+        )
+        guard pending.contentHash == Self.sha256Hex(of: payload.drawingData) else {
+            throw ContentProtectionError.conflictingRevision
+        }
+        let original = pending.uploadPayload(with: payload.drawingData)
+        let ticket = await localStore.capturePublicationTicket(for: original)
+        let retry = try await WidgetUploadRetry.resolve(
+            pending, data: payload.drawingData, gateway: gateway, factory: operationFactory, store: pendingStore
+        )
+        try Task.checkCancellation()
+        guard try gateway.client.encryption.requireIdentity() == identity else { throw ContentProtectionError.revoked }
+        switch retry {
+        case let .confirmed(revisionID):
+            try await localStore.acceptPublication(ticket, revisionID: revisionID)
+        case let .resume(progress, epoch):
+            _ = try await PaeoniaEncryption.$retryEpoch.withValue(epoch) {
+                try await upload(original, resumingFrom: progress, ticket: ticket) { updated in
+                    try pendingStore.persistProgress(updated, publicationID: payload.publicationID)
+                }
+            }
+        }
+    }
+}
+
+nonisolated extension WidgetPendingUploadStore {
+    /// Ensure a retry can recover the same operation and encrypted file before starting the next request.
+    func persistProgress(_ progress: WidgetUploadProgress?, publicationID: UUID) throws {
+        saveProgress(progress, publicationID: publicationID)
+        guard let saved = pendingSnapshot else { throw CocoaError(.fileWriteUnknown) }
+        guard saved.publicationID == publicationID else { throw CancellationError() }
+        guard saved.progress == progress else { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    func finishPublication(_ publicationID: UUID) async {
+        let saved = pendingSnapshot
+        clearPending(publicationID)
+        guard saved?.publicationID == publicationID, pendingSnapshot?.publicationID != publicationID,
+              let item = saved?.progress?.reservation?.context?.item else { return }
+        await EncryptedMediaUploadStore.shared.discardWidgetReceipt(item)
     }
 }
 

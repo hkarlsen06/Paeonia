@@ -87,7 +87,7 @@ final class LiveActivityTokenService {
         do {
             try registry?.endInstall()
         } catch {
-            log("Ending the Live Activity install failed: \(error)")
+            log("Ending the Live Activity install failed: \(error.logDescription)")
         }
         Task { await GameLiveActivityController.endAll() }
         sendEnds()
@@ -169,10 +169,10 @@ final class LiveActivityTokenService {
             } catch where Self.isRefusal(error) {
                 // A session the server no longer accepts or a token it cannot use. Sending it again
                 // cannot help, and the app's session checks sign out a session that really ended.
-                log("Live Activity token refused: \(error)")
+                log("Live Activity token refused: \(error.logDescription)")
                 return
             } catch {
-                log("Live Activity token registration failed, trying again in \(wait): \(error)")
+                log("Live Activity token registration failed, trying again in \(wait): \(error.logDescription)")
                 try? await Task.sleep(for: wait)
                 wait = min(wait * 2, .seconds(300))
             }
@@ -192,7 +192,7 @@ final class LiveActivityTokenService {
                         try await registry.endActivity(activityID, for: accountID)
                         break
                     } catch {
-                        log("Reporting an ended Live Activity failed: \(error)")
+                        log("Reporting an ended Live Activity failed: \(error.logDescription)")
                         if Self.isRefusal(error) { break }
                         try? await Task.sleep(for: .seconds(attempt * 5))
                     }
@@ -218,7 +218,7 @@ final class LiveActivityTokenService {
                     wait = .seconds(2)
                     try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSinceNow)))
                 } catch {
-                    log("Ending an old Live Activity install failed, trying again in \(wait): \(error)")
+                    log("Ending an old Live Activity install failed, trying again in \(wait): \(error.logDescription)")
                     try? await Task.sleep(for: wait)
                     wait = min(wait * 2, .seconds(300))
                 }

@@ -12,12 +12,19 @@ nonisolated struct LocalStoreOpenFailure: LocalizedError {
         // SwiftData's error hides the Cocoa error it wraps from `NSError`, but its description
         // spells out every wrapped error. Only the codes are read from it, never the message.
         let described = "\(error)"
-        codes = (
-            ["\(outer.domain) \(outer.code)"]
-                + described.matches(of: /Domain=(\w+) Code=(-?\d+)/).map { "\($0.1) \($0.2)" }
-                + described.matches(of: /NSSQLiteErrorDomain=(\d+)/).map { "NSSQLiteErrorDomain \($0.1)" }
-        ).joined(separator: " > ")
+        let outerCode = Self.knownDomains.contains(outer.domain)
+            ? "\(outer.domain) \(outer.code)" : "unknown"
+        let nested = described.matches(of: /Domain=(\w+) Code=(-?[0-9]{1,8})\b/).compactMap { match -> String? in
+            guard Self.knownDomains.contains(String(match.1)) else { return nil }
+            return "\(match.1) \(match.2)"
+        }
+        let sqlite = described.matches(of: /NSSQLiteErrorDomain=([0-9]{1,8})\b/).map { "NSSQLiteErrorDomain \($0.1)" }
+        codes = ([outerCode] + nested + sqlite).prefix(8).joined(separator: " > ")
     }
+
+    private static let knownDomains: Set<String> = [
+        "SwiftData.SwiftDataError", "NSCocoaErrorDomain", "NSPOSIXErrorDomain", "NSSQLiteErrorDomain"
+    ]
 
     var errorDescription: String? {
         "The local store would not open and was replaced: \(codes)"

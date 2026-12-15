@@ -41,7 +41,9 @@ struct ThreadChatEditTests {
     @Test func savingSendsTheNewTextAndEndsTheEdit() async {
         let fixture = ChatTestFixture()
         let viewModel = fixture.makeViewModel()
-        let message = ownMessage(fixture)
+        var message = ownMessage(fixture)
+        let revision = UUID()
+        message.bodyRevision = revision
 
         viewModel.startEditing(message)
         #expect(viewModel.editTarget?.id == message.id)
@@ -49,6 +51,7 @@ struct ThreadChatEditTests {
         #expect(await viewModel.saveEdit("  See you soon  ") == .saved)
         #expect(await fixture.gateway.lastEdit?.body == "See you soon")
         #expect(await fixture.gateway.lastEdit?.messageID == message.id)
+        #expect(await fixture.gateway.lastEditRevision == revision)
         #expect(viewModel.editTarget == nil)
     }
 

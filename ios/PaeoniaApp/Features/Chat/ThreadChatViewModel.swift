@@ -92,7 +92,7 @@ final class ThreadChatViewModel {
     /// The message, answer or finished result the next send replies to.
     var replyTarget: ThreadChatReplyTarget?
     /// The user's own message whose text the composer is changing.
-    var editTarget: ThreadChatMessage?
+    var edit: MessageEdit?
     /// The user's own message waiting for them to confirm taking it back.
     var deleteTarget: ThreadChatMessage?
     var isCancellingSend = false

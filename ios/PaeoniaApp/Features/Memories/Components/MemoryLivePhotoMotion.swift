@@ -9,6 +9,7 @@ import UIKit
 /// sound follows the silent switch, and a call keeps it quiet.
 struct MemoryLivePhotoMotion: View {
     let motionAssetID: UUID
+    let context: MediaReadContext
     var playCount = 0
     var isShown = true
     var loops = false
@@ -20,10 +21,10 @@ struct MemoryLivePhotoMotion: View {
     @State private var seenPlayCount = 0
 
     /// Loads the clip's file, for the full-screen viewer.
-    static func clip(for motionAssetID: UUID) -> @Sendable () async throws -> URL {
+    static func clip(for motionAssetID: UUID, context: MediaReadContext) -> @Sendable () async throws -> URL {
         {
             guard let cache = VideoFileCache.shared else { throw VideoFileCacheError.unavailable }
-            return try await cache.fileURL(for: motionAssetID, priority: .playback)
+            return try await cache.fileURL(for: motionAssetID, context: context, priority: .playback)
         }
     }
 
@@ -46,7 +47,9 @@ struct MemoryLivePhotoMotion: View {
         let isRequested = playCount != seenPlayCount
         seenPlayCount = playCount
         guard isShown, isRequested || loops || !reduceMotion,
-              let url = try? await VideoFileCache.shared?.fileURL(for: motionAssetID, priority: .playback)
+              let url = try? await VideoFileCache.shared?.fileURL(
+                for: motionAssetID, context: context, priority: .playback
+              )
         else { return }
         let clip = AVURLAsset(url: url)
         // A clip that cannot play ends here instead of leaving the player over the photo.

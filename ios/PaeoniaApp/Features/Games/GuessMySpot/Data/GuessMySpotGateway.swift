@@ -62,7 +62,19 @@ nonisolated protocol GuessMySpotGateway: Sendable {
 
 nonisolated extension LiveGamesGateway: GuessMySpotGateway {
     func loadGuessMySpot() async throws -> RemoteGuessMySpotState {
-        try await client.query("guessMySpot:get_guess_my_spot")
+        var state: RemoteGuessMySpotState = try await client.query("guessMySpot:get_guess_my_spot")
+        if let round = state.currentRound { state.currentRound = await score(round) }
+        if let round = state.previousRound { state.previousRound = await score(round) }
+        return state
+    }
+
+    /// The server scores an encrypted round from the distance a partner's phone measured after
+    /// opening the spot and the guess. The first report stands. A failure keeps the round as read,
+    /// and its screen still shows the distance this phone measured.
+    private func score(_ round: RemoteGuessMySpotRound) async -> RemoteGuessMySpotRound {
+        guard round.scorePending == true, let distance = round.knownDistance else { return round }
+        let request = GuessMySpotScoreRequest(roundID: round.id, distance: distance)
+        return (try? await client.mutation("guessMySpot:score_guess_my_spot_round", args: request)) ?? round
     }
 
     func ensureGuessMySpotGame() async throws -> RemoteGuessMySpotEnsureResult {
@@ -114,7 +126,7 @@ nonisolated extension LiveGamesGateway: GuessMySpotGateway {
         guess: GuessMySpotCoordinate,
         operation: SyncClientOperation
     ) async throws -> RemoteGuessMySpotRound {
-        try await client.mutation(
+        let round: RemoteGuessMySpotRound = try await client.mutation(
             "guessMySpot:submit_guess_my_spot_guess",
             args: GuessMySpotGuessRequest(
                 roundID: roundID,
@@ -122,6 +134,7 @@ nonisolated extension LiveGamesGateway: GuessMySpotGateway {
                 operation: ClientOperationFields(operation)
             )
         )
+        return await score(round)
     }
 
     func markGuessMySpotRevealSeen(roundID: UUID) async throws -> RemoteGuessMySpotRevealSeenResult {
@@ -245,6 +258,22 @@ nonisolated private struct GuessMySpotRoundRequest: Encodable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(roundID, forKey: .roundID)
         try operation.encode(to: encoder)
+    }
+}
+
+nonisolated private struct GuessMySpotScoreRequest: Encodable {
+    let roundID: UUID
+    let distance: Int
+
+    enum CodingKeys: String, CodingKey {
+        case roundID = "p_round_id"
+        case distance = "p_distance_m"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(roundID, forKey: .roundID)
+        try container.encode(Double(distance), forKey: .distance)
     }
 }
 

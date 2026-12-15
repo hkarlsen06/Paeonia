@@ -47,16 +47,13 @@ nonisolated struct WidgetCanvasLiveFeed: LiveFeed {
             as: [WidgetCanvasState].self
         )
         for await update in updates {
-            guard !Task.isCancelled else {
-                return
-            }
-            guard case let .value(rows) = update else {
-                continue
-            }
+            guard !Task.isCancelled else { return }
+            guard case let .value(rows) = update else { continue }
             // A new result also arrives when the connection comes back. That is
             // the moment to retry a drawing that is still waiting to be sent,
             // even when the canvas itself did not change.
-            let revisionID = rows.first?.activeRevisionID
+            let unavailable = rows.first?.unreadable == true
+            let revisionID = unavailable ? nil : rows.first?.activeRevisionID
             var descriptionNeedsRetry = false
             if let state = rows.first, let revisionID, let version = state.descriptionVersion {
                 do {
@@ -71,9 +68,9 @@ nonisolated struct WidgetCanvasLiveFeed: LiveFeed {
             }
             guard !Task.isCancelled else { return }
             // Reactions on the drawing need the server's revision and its author.
-            await recordLatestDrawing(revisionID, rows.first?.activeRevisionAuthorUserID)
+            await recordLatestDrawing(revisionID, unavailable ? nil : rows.first?.activeRevisionAuthorUserID)
             let isNewRevision = revisionID.map { $0.uuidString != lastSyncedRevisionID() } ?? false
-            guard descriptionNeedsRetry || isNewRevision || hasPendingUpload() else {
+            guard unavailable || descriptionNeedsRetry || isNewRevision || hasPendingUpload() else {
                 continue
             }
 

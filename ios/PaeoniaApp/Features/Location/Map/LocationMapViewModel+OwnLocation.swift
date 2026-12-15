@@ -141,8 +141,6 @@ extension LocationMapViewModel {
                 latestLocationRequest(
                     ownerUserID: ownerUserID,
                     coupleID: coupleID,
-                    location: location,
-                    source: source,
                     operation: operation
                 )
             )
@@ -179,15 +177,9 @@ extension LocationMapViewModel {
     private func latestLocationRequest(
         ownerUserID: UUID,
         coupleID: UUID,
-        location: LocationPoint,
-        source: LocationSharingSource,
         operation: SyncClientOperation
     ) throws -> PendingSyncOperationRequest {
-        let payload = LatestPartnerLocationOperationPayload(
-            coupleID: coupleID,
-            location: location,
-            source: source
-        )
+        let payload = LatestLocationReference(coupleID: coupleID)
         return PendingSyncOperationRequest(
             ownerUserID: ownerUserID,
             operation: operation,
@@ -197,7 +189,8 @@ extension LocationMapViewModel {
                 coupleID.uuidString.lowercased(),
                 operation.id.uuidString.lowercased(),
             ].joined(separator: ":"),
-            requestData: try encoder.encode(payload)
+            requestData: try encoder.encode(payload),
+            coupleID: coupleID
         )
     }
 
@@ -207,6 +200,10 @@ extension LocationMapViewModel {
     /// opt-out waits for a retry). And only the latest position matters, so a
     /// newer location replaces older ones instead of replaying each of them.
     func dropQueuedLocationUploads(ownerUserID: UUID, keeping kept: UUID?, reason: String) async {
+        if kept == nil {
+            // Clearing the map locally must not wait for the server to confirm an opt-out.
+            try? PaeoniaEncryption.shared.forgetLatest("location_fix", object: ownerUserID.encryptionID)
+        }
         let queued = (try? await pendingOperationStore.inFlightOperations(
             ownerUserID: ownerUserID,
             kind: .updateLatestPartnerLocation

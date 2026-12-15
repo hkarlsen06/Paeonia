@@ -87,8 +87,18 @@ final class CorpseViewTransfer: GameDrawingTransferring, @unchecked Sendable {
     private let lock = NSLock()
     private var files: [UUID: Data] = [:]
     private var recordedDownloads: [UUID] = []
+    private var rotations: [UUID: UUID] = [:]
+    private var keys: [UUID: UUID] = [:]
 
     var downloads: [UUID] { lock.withLock { recordedDownloads } }
+
+    func rotateDuringDownload(of asset: UUID, to cacheID: UUID) {
+        lock.withLock { rotations[asset] = cacheID }
+    }
+
+    func cacheID(for mediaAssetID: UUID, use _: GameDrawingUse) -> UUID? {
+        lock.withLock { keys[mediaAssetID] ?? mediaAssetID }
+    }
 
     func setFile(_ data: Data, for assetID: UUID) {
         lock.withLock { files[assetID] = data }
@@ -110,9 +120,10 @@ final class CorpseViewTransfer: GameDrawingTransferring, @unchecked Sendable {
             : ExquisiteCorpseFixture.drawingAssetID
     }
 
-    func downloadDrawing(mediaAssetID: UUID) async throws -> Data {
+    func downloadDrawing(mediaAssetID: UUID, use _: GameDrawingUse) async throws -> Data {
         let data = lock.withLock {
             recordedDownloads.append(mediaAssetID)
+            if let next = rotations.removeValue(forKey: mediaAssetID) { keys[mediaAssetID] = next }
             return files[mediaAssetID]
         }
         guard let data else { throw Missing() }

@@ -137,7 +137,7 @@ struct WidgetPhotoView: View {
     @ViewBuilder
     private func minePhoto(_ mine: RemoteWidgetPhoto) -> some View {
         WidgetPhotoAssetImage(
-            mediaAssetID: mine.mediaAssetID,
+            mediaAssetID: mine.mediaAssetID, senderID: viewModel.ownerUserID,
             label: Text(.widgetPhotoMineAccessibility(partnerName)),
             sentImage: viewModel.sentImages[mine.mediaAssetID]
         ) { _ in
@@ -225,7 +225,7 @@ struct WidgetPhotoView: View {
     @ViewBuilder
     private func theirPhoto(_ theirs: RemoteWidgetPhoto) -> some View {
         WidgetPhotoAssetImage(
-            mediaAssetID: theirs.mediaAssetID,
+            mediaAssetID: theirs.mediaAssetID, senderID: partnerUserID,
             label: Text(.widgetPhotoTheirsAccessibility(theirs.senderName ?? partnerName))
         ) { image in
             actionLayout {

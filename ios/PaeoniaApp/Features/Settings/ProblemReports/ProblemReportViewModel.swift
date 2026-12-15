@@ -31,7 +31,8 @@ final class ProblemReportViewModel {
     private(set) var event: Event?
 
     /// The report id the screenshots upload under. It stays until a send succeeds.
-    private var reportID = UUID()
+    private(set) var reportID = UUID()
+    private(set) var diagnostics: ProblemReportDiagnostics?
     /// The send operation and what it sent, so a retry of the same draft sends it once.
     private var pendingSend: (content: [String], operation: SyncClientOperation)?
 
@@ -48,9 +49,20 @@ final class ProblemReportViewModel {
 
     var trimmedDraft: String { draft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    var canSend: Bool { !trimmedDraft.isEmpty && !isSending && !isPreparingScreenshots && gateway != nil }
+    var canSend: Bool {
+        diagnostics != nil && !trimmedDraft.isEmpty && !isSending && !isPreparingScreenshots && gateway != nil
+    }
 
     var screenshotsLeft: Int { Self.maxScreenshots - screenshots.count }
+
+    /// Keep the preview fixed for this draft, even if a setting changes before a retry.
+    func prepareDiagnostics(_ capture: @MainActor () async -> ProblemReportDiagnostics) async {
+        guard diagnostics == nil else { return }
+        let report = reportID
+        let snapshot = await capture()
+        guard !Task.isCancelled, report == reportID, diagnostics == nil else { return }
+        diagnostics = snapshot
+    }
 
     /// Reads the reports, and marks new replies as seen, which clears the badge on the You tab.
     func load() async {
@@ -75,7 +87,7 @@ final class ProblemReportViewModel {
 
     /// The picker may need to fetch the original first. Keep Send unavailable
     /// through that wait and finish preparing one image before loading the next.
-    func addScreenshots<Item>(_ items: [Item], read: (Item) async -> Data?) async {
+    func addScreenshots<Item>(_ items: [Item], read: @MainActor (Item) async -> Data?) async {
         guard !isPreparingScreenshots, !isSending else { return }
         isPreparingScreenshots = true
         defer { isPreparingScreenshots = false }
@@ -105,8 +117,8 @@ final class ProblemReportViewModel {
     }
 
     /// Sends the draft. A failure keeps it on screen, and sending again retries the same send.
-    func send(diagnostics: ProblemReportDiagnostics) async {
-        guard let gateway, canSend else { return }
+    func send() async {
+        guard let gateway, let diagnostics, canSend else { return }
         isSending = true
         defer { isSending = false }
         let message = trimmedDraft
@@ -133,6 +145,7 @@ final class ProblemReportViewModel {
         draft = ""
         screenshots = []
         previews = [:]
+        self.diagnostics = nil
         reportID = UUID()
         pendingSend = nil
         event = .sent

@@ -71,7 +71,7 @@ final class MemoryTestOperationProvider: SyncClientOperationProviding {
 actor MemoryTestImageCache {
     private(set) var cachedMediaAssetIDs: [UUID] = []
 
-    func cacheImageData(_ data: Data, for mediaAssetID: UUID) {
+    func cacheImageData(_ data: Data, for mediaAssetID: UUID, context _: MediaReadContext) {
         guard !data.isEmpty else { return }
         cachedMediaAssetIDs.append(mediaAssetID)
     }

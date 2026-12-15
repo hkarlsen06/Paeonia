@@ -2,6 +2,10 @@ import Foundation
 import os
 import Synchronization
 
+extension Notification.Name {
+    nonisolated static let paeoniaOperationTimeAhead = Notification.Name("paeonia.operation.timeAhead")
+}
+
 /// Calls Convex functions over the HTTP API (`/api/query`, `/api/mutation`, `/api/action`).
 ///
 /// Arguments and results use the same JSON conventions the Supabase RPCs used:
@@ -11,7 +15,8 @@ import Synchronization
 nonisolated final class PaeoniaConvexClient: Sendable {
     typealias TokenProvider = @Sendable () async throws -> String?
 
-    private let deploymentURL: URL
+    let encryption: PaeoniaEncryption
+    let deploymentURL: URL
     private let session: URLSession
     private let tokenProvider: TokenProvider
 
@@ -28,8 +33,10 @@ nonisolated final class PaeoniaConvexClient: Sendable {
     init(
         deploymentURL: URL,
         session: URLSession = .paeonia,
+        encryption: PaeoniaEncryption = .shared,
         tokenProvider: @escaping TokenProvider
     ) {
+        self.encryption = encryption
         self.deploymentURL = deploymentURL
         self.session = session
         self.tokenProvider = tokenProvider
@@ -64,22 +71,94 @@ nonisolated final class PaeoniaConvexClient: Sendable {
     /// Uploads bytes to a Convex storage upload URL and returns the storage id
     /// that `media:finalize_media_upload` expects as `p_storage_id`.
     func upload(_ data: Data, contentType: String, to uploadURL: URL) async throws -> String {
+        try await upload(.bytes(data), contentType: contentType, to: uploadURL)
+    }
+
+    func upload(fromFile url: URL, contentType: String, to uploadURL: URL) async throws -> String {
+        try await upload(.file(url), contentType: contentType, to: uploadURL)
+    }
+
+    private enum UploadSource: Sendable {
+        case bytes(Data)
+        case file(URL)
+    }
+
+    private func upload(_ source: UploadSource, contentType: String, to uploadURL: URL) async throws -> String {
+        let generation = encryption.accessGeneration
+        try checkPendingIdentity()
+        guard !encryption.isOffline else { throw ContentProtectionError.locked }
+        let byteCount = switch source {
+        case let .bytes(data): data.count
+        case let .file(url): try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        }
         var request = URLRequest(url: uploadURL)
         request.httpMethod = "POST"
         request.setValue(contentType, forHTTPHeaderField: "Content-Type")
         request.timeoutInterval = 30
-        let deadline = Self.uploadDeadline(forByteCount: data.count)
-        let (body, response) = try await Self.withDeadline(deadline) { [session, request, data] in
-            try await session.upload(for: request, from: data)
+        let deadline = Self.uploadDeadline(forByteCount: byteCount)
+        let (body, response): (Data, URLResponse) = try await Self.withDeadline(deadline) { [self, request] in
+            try checkAccess(generation: generation)
+            switch source {
+            case let .bytes(data): return try await session.upload(for: request, from: data)
+            case let .file(url): return try await session.upload(for: request, fromFile: url)
+            }
         }
+        guard generation == encryption.accessGeneration else { throw ContentProtectionError.revoked }
         try Self.requireSuccessStatus(response, body: body)
         return try Self.decoder.decode(UploadResponse.self, from: body).storageId
     }
 
-    /// Wall-clock deadline for one upload: at least 45 s, plus time for 32 KB/s (256 kbit/s)
-    /// so a trickling connection cannot hang forever while a large video on slow mobile still finishes.
+    /// Give a large video enough time at 32 KB/s even if the connection never goes idle.
     static func uploadDeadline(forByteCount byteCount: Int) -> Duration {
         max(.seconds(45), .seconds(Int64(max(0, byteCount)) / 32_000 + 30))
+    }
+
+    private func checkAccess(generation: UInt64) throws {
+        guard generation == encryption.accessGeneration else { throw ContentProtectionError.revoked }
+        try checkPendingIdentity()
+    }
+
+    private func checkPendingIdentity() throws {
+        try Task.checkCancellation()
+        if let expected = PaeoniaEncryption.pendingIdentity, try encryption.requireOnlineIdentity() != expected {
+            throw ContentProtectionError.revoked
+        }
+    }
+
+    /// A legacy file is still readable. Only the configured action origin may
+    /// receive the authenticated request. A returned URL can never select it.
+    func legacyMediaDownloadRequest() async throws -> URLRequest {
+        let generation = encryption.accessGeneration
+        let identity = try encryption.requireOnlineIdentity()
+        let endpoint: URL?
+        if deploymentURL.scheme == "https", deploymentURL.host == "api.paeonia.no", deploymentURL.port == nil {
+            endpoint = URL(string: "https://actions.paeonia.no/legacy-media")
+        } else {
+            #if DEBUG
+            guard deploymentURL.scheme == "http", let host = deploymentURL.host,
+                  let port = deploymentURL.port, (1...65_534).contains(port) else {
+                throw ContentProtectionError.wrongContext
+            }
+            var site = URLComponents()
+            site.scheme = "http"
+            site.host = host
+            site.port = port + 1
+            site.path = "/legacy-media"
+            endpoint = site.url
+            #else
+            throw ContentProtectionError.wrongContext
+            #endif
+        }
+        guard let endpoint, let token = try await token(for: "legacyMedia:download"), !token.isEmpty else {
+            throw ContentProtectionError.locked
+        }
+        try checkAccess(generation: generation)
+        guard try encryption.requireOnlineIdentity() == identity else { throw ContentProtectionError.revoked }
+        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData)
+        request.httpMethod = "GET"
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        return request
     }
 
     private func call<Result: Decodable>(
@@ -88,37 +167,31 @@ nonisolated final class PaeoniaConvexClient: Sendable {
         args: some Encodable
     ) async throws -> Result {
         let start = ContinuousClock.now
+        let generation = encryption.accessGeneration
+        guard !encryption.isOffline || ContentWire.availableDuringOfflineRead(path) else {
+            throw ContentProtectionError.locked
+        }
+        try checkPendingIdentity()
         do {
-            var request = URLRequest(url: deploymentURL.appending(path: "api/\(kind)"))
+            var request = URLRequest(
+                url: deploymentURL.appending(path: "api/\(kind)"),
+                cachePolicy: .reloadIgnoringLocalAndRemoteCacheData
+            )
+            request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             if let token = try await token(for: path) {
                 request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             }
-            request.httpBody = try Self.encoder.encode(
-                RequestBody(path: path, args: args, format: "json")
-            )
+            guard encryption.accessGeneration == generation else { throw ContentProtectionError.revoked }
+            let raw = try Self.encoder.encode(RequestBody(path: path, args: args, format: "json"))
 
-            let (body, response) = try await send(request, kind: kind, since: start)
+            request.httpBody = try ContentWire.request(raw, path: path, encryption: encryption)
+            let (body, response) = try await send(request, kind: kind, since: start, generation: generation)
+            guard encryption.accessGeneration == generation else { throw ContentProtectionError.revoked }
             try Self.requireSuccessStatus(response, body: body)
 
-            let envelope = try Self.decoder.decode(ResponseEnvelope<Result>.self, from: body)
-            switch envelope.status {
-            case "success":
-                if kind != "query" {
-                    Self.callObserver.withLock { $0 }?(.wrote(path: path))
-                }
-                guard let value = envelope.value else {
-                    // `null` results decode only into optional or ignored result types.
-                    return try Self.decoder.decode(Result.self, from: Data("null".utf8))
-                }
-                return value
-            default:
-                throw PaeoniaConvexError.server(
-                    code: envelope.errorData?.code,
-                    message: envelope.errorData?.message ?? envelope.errorMessage ?? "Unknown error"
-                )
-            }
+            return try decodeResponse(body, kind: kind, path: path, generation: generation)
         } catch {
             Self.logger.error("""
                 \(kind, privacy: .public) \(path, privacy: .public) failed after \
@@ -130,14 +203,17 @@ nonisolated final class PaeoniaConvexClient: Sendable {
             throw error
         }
     }
+}
 
+nonisolated extension PaeoniaConvexClient {
     /// Sends one HTTP call within its total budget. Read-only queries get one quick retry
     /// on a transient socket drop or stale-connection timeout so a brief tunnel hiccup
     /// recovers without waiting 20 seconds or surfacing a failure banner.
     private func send(
         _ baseRequest: URLRequest,
         kind: String,
-        since start: ContinuousClock.Instant
+        since start: ContinuousClock.Instant,
+        generation: UInt64
     ) async throws -> (Data, URLResponse) {
         let maxAttempts = kind == "query" ? 2 : 1
         var attempt = 1
@@ -148,8 +224,10 @@ nonisolated final class PaeoniaConvexClient: Sendable {
             request.timeoutInterval = attemptTimeout
             do {
                 // URLSession resets its idle timer for every chunk. Keep an absolute deadline too.
-                return try await Self.withDeadline(.seconds(attemptTimeout)) { [session, request] in
-                    try await session.data(for: request)
+                return try await Self.withDeadline(.seconds(attemptTimeout)) { [self, request] in
+                    // A lock during backoff invalidates the bearer token and reader proof for this attempt.
+                    try checkAccess(generation: generation)
+                    return try await session.data(for: request)
                 }
             } catch {
                 guard attempt < maxAttempts,
@@ -178,6 +256,37 @@ nonisolated final class PaeoniaConvexClient: Sendable {
         }
     }
 
+    private func decodeResponse<Result: Decodable>(
+        _ body: Data, kind: String, path: String, generation: UInt64
+    ) throws -> Result {
+        guard encryption.accessGeneration == generation else { throw ContentProtectionError.revoked }
+        let decoded = try ContentWire.response(body, path: path, encryption: encryption)
+        let envelope = try Self.decoder.decode(ResponseEnvelope<Result>.self, from: decoded)
+        guard encryption.accessGeneration == generation else { throw ContentProtectionError.revoked }
+        switch envelope.status {
+        case "success":
+            if kind != "query" {
+                Self.callObserver.withLock { $0 }?(.wrote(path: path))
+            }
+            guard let value = envelope.value else {
+                // `null` results decode only into optional or ignored result types.
+                return try Self.decoder.decode(Result.self, from: Data("null".utf8))
+            }
+            return value
+        default:
+            if kind == "mutation", envelope.errorData?.code == "55P03",
+               envelope.errorData?.message == "operation time is ahead" {
+                NotificationCenter.default.post(name: .paeoniaOperationTimeAhead, object: self)
+                // The device sees its own timestamp as current. Stop automatic retries.
+                if PaeoniaEncryption.pendingIdentity != nil { throw DeliveryUnconfirmed() }
+            }
+            throw PaeoniaConvexError.server(
+                code: envelope.errorData?.code,
+                message: envelope.errorData?.message ?? envelope.errorMessage ?? "Unknown error"
+            )
+        }
+    }
+
     /// Logs a slow token so a call stuck before it reaches the network shows up.
     private func token(for path: String) async throws -> String? {
         let start = ContinuousClock.now
@@ -197,8 +306,7 @@ nonisolated final class PaeoniaConvexClient: Sendable {
     /// `URLError.timedOut`. Queries and mutations finish in well under a second
     /// on the server, so 20 seconds only cuts off a stalled connection instead
     /// of leaving a spinner up for a minute. Actions call Apple and Clerk, so
-    /// they keep the 60-second system default. Uploads in `upload` keep it too,
-    /// because a photo on a slow connection needs the time.
+    /// they keep the 60-second system default. Uploads use a size-based deadline.
     static func timeoutInterval(forKind kind: String) -> TimeInterval {
         kind == "action" ? 60 : 20
     }
@@ -219,18 +327,6 @@ nonisolated final class PaeoniaConvexClient: Sendable {
             status: http.statusCode,
             body: String(bytes: body.prefix(2_048), encoding: .utf8) ?? ""
         )
-    }
-
-    /// Formats a Date as UTC ISO-8601 with milliseconds (`YYYY-MM-DDTHH:MM:SS.sssZ`) without
-    /// allocating `Date.ISO8601FormatStyle` or touching ICU on every timestamp.
-    static func formatISO8601(_ date: Date) -> String {
-        FastUTCISO8601.format(date)
-    }
-
-    /// Zero-allocation fast parser for UTC RFC3339 timestamps (`YYYY-MM-DDTHH:MM:SS(.f+)Z`),
-    /// falling back to `Date.ISO8601FormatStyle` for non-UTC offsets or unusual formats.
-    static func parseISO8601(_ string: String) -> Date? {
-        FastUTCISO8601.parse(string)
     }
 
     static let encoder: JSONEncoder = {
@@ -318,6 +414,11 @@ nonisolated enum PaeoniaConvexError: Error, Equatable, CustomStringConvertible {
     /// The SQLSTATE code the backend returns when the user has no access, such as a
     /// lapsed subscription, a missing sign-in or a rule about who may act.
     static let accessDeniedCode = "42501"
+
+    fileprivate static let logCodes: Set<String> = [
+        "22001", "22007", "22023", "22P02", "23503", "23505", "23514", "40001", "42501",
+        "53300", "54000", "55000", "55P03", "P0001", "P0002", "P0003", "XX000"
+    ]
     /// The code the backend returns when this person sent too much at once. A rate
     /// limit gives the call back after a wait, so a write that gets it keeps retrying.
     static let tooManyRequestsCode = "53300"
@@ -336,8 +437,7 @@ nonisolated enum PaeoniaConvexError: Error, Equatable, CustomStringConvertible {
 
 nonisolated extension Error {
     /// Describes the error for the device log without user content or tokens,
-    /// so it can be logged as public. A server error without a code is a Convex
-    /// system error such as a function timeout, so its message is safe to show.
+    /// so it can be logged as public. Servers can echo arguments even on system errors.
     var logDescription: String {
         if isCancellation {
             return "cancelled"
@@ -346,10 +446,10 @@ nonisolated extension Error {
             switch error {
             case .notAuthenticated:
                 return "notAuthenticated"
-            case let .server(code?, _):
+            case let .server(code?, _) where PaeoniaConvexError.logCodes.contains(code):
                 return "server \(code)"
-            case let .server(nil, message):
-                return "server: \(message)"
+            case .server:
+                return "server"
             case let .http(status, _):
                 return "http \(status)"
             }
@@ -358,178 +458,5 @@ nonisolated extension Error {
             return "url \(error.code.rawValue)"
         }
         return String(describing: type(of: self))
-    }
-}
-
-private nonisolated enum FastUTCISO8601 {
-    private static let fallbackFractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
-    private static let fallbackWhole = Date.ISO8601FormatStyle(includingFractionalSeconds: false)
-
-    private struct CivilDate {
-        let year: Int
-        let month: Int
-        let day: Int
-    }
-
-    static func format(_ date: Date) -> String {
-        let totalMillis = Int64((date.timeIntervalSince1970 * 1_000).rounded())
-        var millis = Int(totalMillis % 1_000)
-        var totalSeconds = totalMillis / 1_000
-        if millis < 0 {
-            millis += 1_000
-            totalSeconds -= 1
-        }
-        var daySeconds = Int(totalSeconds % 86_400)
-        var days = totalSeconds / 86_400
-        if daySeconds < 0 {
-            daySeconds += 86_400
-            days -= 1
-        }
-        let civil = civilFromDays(days)
-        guard civil.year >= 0, civil.year <= 9_999 else {
-            return Date(timeIntervalSince1970: (Double(totalMillis) + 0.5) / 1_000)
-                .formatted(fallbackFractional)
-        }
-        return encode(civil: civil, daySeconds: daySeconds, millis: millis)
-    }
-
-    static func parse(_ string: String) -> Date? {
-        if let fast = parseFastUTC(string) {
-            return fast
-        }
-        if let date = try? Date(string, strategy: fallbackFractional) {
-            return date
-        }
-        return try? Date(string, strategy: fallbackWhole)
-    }
-
-    /// Howard Hinnant's civil-from-days algorithm (exact proleptic Gregorian calendar).
-    private static func civilFromDays(_ days: Int64) -> CivilDate {
-        let shifted = days + 719_468
-        let era = (shifted >= 0 ? shifted : shifted - 146_096) / 146_097
-        let doe = Int(shifted - era * 146_097)
-        let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365
-        let baseYear = yoe + Int(era) * 400
-        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
-        let mp = (5 * doy + 2) / 153
-        let day = doy - (153 * mp + 2) / 5 + 1
-        let month = mp < 10 ? mp + 3 : mp - 9
-        return CivilDate(year: baseYear + (month <= 2 ? 1 : 0), month: month, day: day)
-    }
-
-    /// Howard Hinnant's days-from-civil algorithm.
-    private static func daysFromCivil(year: Int, month: Int, day: Int) -> Int64 {
-        let adjYear = year - (month <= 2 ? 1 : 0)
-        let era = (adjYear >= 0 ? adjYear : adjYear - 399) / 400
-        let yoe = adjYear - era * 400
-        let doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-        return Int64(era) * 146_097 + Int64(doe) - 719_468
-    }
-
-    private static func encode(civil: CivilDate, daySeconds: Int, millis: Int) -> String {
-        let hour = daySeconds / 3_600
-        let minute = (daySeconds % 3_600) / 60
-        let second = daySeconds % 60
-        var bytes = [UInt8](repeating: 0, count: 24)
-        @inline(__always) func digit(_ val: Int) -> UInt8 { UInt8(48 + val) }
-        bytes[0] = digit(civil.year / 1_000)
-        bytes[1] = digit((civil.year / 100) % 10)
-        bytes[2] = digit((civil.year / 10) % 10)
-        bytes[3] = digit(civil.year % 10)
-        bytes[4] = 45
-        bytes[5] = digit(civil.month / 10)
-        bytes[6] = digit(civil.month % 10)
-        bytes[7] = 45
-        bytes[8] = digit(civil.day / 10)
-        bytes[9] = digit(civil.day % 10)
-        bytes[10] = 84
-        bytes[11] = digit(hour / 10)
-        bytes[12] = digit(hour % 10)
-        bytes[13] = 58
-        bytes[14] = digit(minute / 10)
-        bytes[15] = digit(minute % 10)
-        bytes[16] = 58
-        bytes[17] = digit(second / 10)
-        bytes[18] = digit(second % 10)
-        bytes[19] = 46
-        bytes[20] = digit(millis / 100)
-        bytes[21] = digit((millis / 10) % 10)
-        bytes[22] = digit(millis % 10)
-        bytes[23] = 90
-        return String(bytes: bytes, encoding: .utf8) ?? ""
-    }
-
-    private static func parseFastUTC(_ string: String) -> Date? {
-        let count = string.utf8.count
-        guard count >= 20, count <= 32 else { return nil }
-        guard let parsed = string.utf8.withContiguousStorageIfAvailable({ bytes in
-            parseBytes(bytes, count: count)
-        }) else {
-            return nil
-        }
-        return parsed
-    }
-
-    private static func parseBytes(_ bytes: UnsafeBufferPointer<UInt8>, count: Int) -> Date? {
-        guard bytes[4] == 45, bytes[7] == 45,
-              bytes[10] == 84 || bytes[10] == 116,
-              bytes[13] == 58, bytes[16] == 58,
-              bytes[count - 1] == 90 || bytes[count - 1] == 122
-        else { return nil }
-        guard let year = parseDigits(bytes, start: 0, length: 4),
-              let month = parseDigits(bytes, start: 5, length: 2),
-              let day = parseDigits(bytes, start: 8, length: 2),
-              let hour = parseDigits(bytes, start: 11, length: 2),
-              let minute = parseDigits(bytes, start: 14, length: 2),
-              let second = parseDigits(bytes, start: 17, length: 2),
-              isValidDateTime(CivilDate(year: year, month: month, day: day), hour: hour, minute: minute, second: second),
-              let fracSeconds = parseFractionalSeconds(bytes, count: count)
-        else { return nil }
-        let days = daysFromCivil(year: year, month: month, day: day)
-        let wholeSeconds = days * 86_400 + Int64(hour * 3_600 + minute * 60 + second)
-        return Date(timeIntervalSince1970: Double(wholeSeconds) + fracSeconds)
-    }
-
-    @inline(__always)
-    private static func parseDigits(_ bytes: UnsafeBufferPointer<UInt8>, start: Int, length: Int) -> Int? {
-        var result = 0
-        for offset in 0..<length {
-            let byte = bytes[start + offset]
-            guard byte >= 48, byte <= 57 else { return nil }
-            result = result * 10 + Int(byte - 48)
-        }
-        return result
-    }
-
-    private static func parseFractionalSeconds(_ bytes: UnsafeBufferPointer<UInt8>, count: Int) -> Double? {
-        guard count > 20 else { return 0.0 }
-        guard bytes[19] == 46, count > 21 else { return nil }
-        var frac = 0.0
-        var scale = 0.1
-        for idx in 20..<(count - 1) {
-            let byte = bytes[idx]
-            guard byte >= 48, byte <= 57 else { return nil }
-            frac += Double(byte - 48) * scale
-            scale *= 0.1
-        }
-        return frac
-    }
-
-    private static func isValidDateTime(_ civil: CivilDate, hour: Int, minute: Int, second: Int) -> Bool {
-        guard civil.month >= 1, civil.month <= 12, civil.day >= 1, hour <= 23, minute <= 59, second <= 59 else {
-            return false
-        }
-        let maxDay: Int
-        switch civil.month {
-        case 2:
-            let year = civil.year
-            maxDay = ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0) ? 29 : 28
-        case 4, 6, 9, 11:
-            maxDay = 30
-        default:
-            maxDay = 31
-        }
-        return civil.day <= maxDay
     }
 }

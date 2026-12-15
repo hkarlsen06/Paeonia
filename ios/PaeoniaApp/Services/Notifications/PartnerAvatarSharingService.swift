@@ -1,10 +1,7 @@
 import Foundation
 import UIKit
 
-/// Copies the partner's avatar into the App Group so the Notification Service
-/// Extension can show it on the widget update alert (a communication
-/// notification). The extension cannot reach the network in time, so the image
-/// is pre-staged here while the app is paired and cleared when access ends.
+/// A local, protected thumbnail used only by the signed-in app's foreground banners.
 nonisolated protocol PartnerAvatarSharing: Sendable {
     /// Stages the partner's photo, or removes the staged one when `assetID` is nil
     /// because the partner has no photo. Returns false when the photo could not be
@@ -15,12 +12,10 @@ nonisolated protocol PartnerAvatarSharing: Sendable {
 }
 
 actor PartnerAvatarSharingService: PartnerAvatarSharing {
-    /// Longest side of the staged avatar. Alerts and banners show it as a small circle,
-    /// and the extension has little memory, so it gets a small JPEG and never the
-    /// partner's file as it was uploaded.
+    /// Foreground banners need only a small JPEG.
     nonisolated static let maxPixelSize = 256
     private let imageProvider: any ProfilePhotoImageProviding
-    private let appGroupContainerURL: URL?
+    private let containerURL: URL?
     /// Changes with every request and with `clear()`. Only the newest request
     /// writes, so a download that finishes late never brings back a photo that
     /// was removed, replaced, or cleared by a privacy purge.
@@ -28,10 +23,10 @@ actor PartnerAvatarSharingService: PartnerAvatarSharing {
 
     init(
         imageProvider: any ProfilePhotoImageProviding,
-        appGroupContainerURL: URL? = PaeoniaAppGroup.containerURL
+        containerURL: URL? = PaeoniaAppGroup.avatarContainer
     ) {
         self.imageProvider = imageProvider
-        self.appGroupContainerURL = appGroupContainerURL
+        self.containerURL = containerURL
     }
 
     @discardableResult
@@ -47,7 +42,9 @@ actor PartnerAvatarSharingService: PartnerAvatarSharing {
             return true
         }
 
-        guard let data = await imageProvider.profilePhotoData(for: assetID) else {
+        let partnerID = try? PaeoniaEncryption.shared.requireIdentity().partnerID
+        guard let data = await imageProvider.profilePhotoData(for: assetID, ownerID: partnerID) else {
+            if requestedGeneration == generation { try? FileManager.default.removeItem(at: fileURL) }
             return false
         }
         let jpeg = await MemoryImageDecoding.downsample(data, maxPixelSize: Self.maxPixelSize)?
@@ -66,24 +63,27 @@ actor PartnerAvatarSharingService: PartnerAvatarSharing {
             at: fileURL.deletingLastPathComponent(),
             withIntermediateDirectories: true
         )
-        try? jpeg.write(to: fileURL, options: .atomic)
-        return true
+        guard let containerURL else { return false }
+        do {
+            try WidgetProjection.write(jpeg, to: fileURL, in: containerURL)
+            return true
+        } catch {
+            try? FileManager.default.removeItem(at: fileURL)
+            return false
+        }
     }
 
     // Actor isolation satisfies the protocol's `async` requirement without the
     // keyword; the body has nothing to await.
     func clear() {
         generation &+= 1
-        guard let fileURL = avatarFileURL,
-              FileManager.default.fileExists(atPath: fileURL.path) else {
-            return
-        }
-
+        guard let containerURL, let fileURL = avatarFileURL else { return }
+        try? WidgetProjectionKeychain.previews(in: containerURL).remove()
         try? FileManager.default.removeItem(at: fileURL)
     }
 
     private var avatarFileURL: URL? {
-        appGroupContainerURL?.appendingPathComponent(PaeoniaAppGroup.communicationPartnerAvatarPath)
+        containerURL?.appendingPathComponent(PaeoniaAppGroup.communicationPartnerAvatarPath)
     }
 }
 

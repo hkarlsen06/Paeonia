@@ -1,10 +1,8 @@
 import Foundation
 
-/// The Story Chain rules the phone checks before it sends a move. They mirror
-/// `backend/convex/lib/storyChain.ts`, which checks the same rules again on the
-/// server, so change both sides together. The text tidying and the title rule
-/// are shared with other games in `GameText`. Lengths count Unicode code points
-/// (`unicodeScalars`), not the characters a person sees.
+/// Encrypted games check the text and dare on the phone before queuing the move.
+/// The legacy server mirrors these rules in `backend/convex/lib/storyChain.ts`.
+/// Lengths count Unicode code points (`unicodeScalars`).
 nonisolated enum StoryChainRules {
     /// A line is 2 to 240 code points after normalizing.
     static let minLineLength = 2

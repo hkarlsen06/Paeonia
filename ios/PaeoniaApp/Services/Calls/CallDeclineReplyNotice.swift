@@ -2,7 +2,7 @@ import Foundation
 import UserNotifications
 
 /// The quiet notification after the person declined their partner's call in the system's call UI:
-/// "Reply to Robin?", with two ready-made messages and a field to write one. The system's call
+/// "Send a reply?", with two ready-made messages and a field to write one. The system's call
 /// UI has no reply action for apps (LiveCommunicationKit, iOS 27.3 SDK), so this stands in for
 /// it. The messages go to "Just us" through the offline outbox
 /// (`NotificationQuickActionHandler`). The engine posts it only for a decline, never after a ring
@@ -21,12 +21,9 @@ nonisolated enum CallDeclineReplyNotice {
     /// Posts the notification for the declined call `callID`. Does nothing on a phone that knows
     /// no partner, such as after sign-out.
     static func post(callID: UUID) async {
-        guard let partner = CallPartner.cached else { return }
-        // The name the ring showed, which the push brought, when it is the same person.
-        let ring = CallPartner.lastRing
-        let name = ring?.userID == partner.userID ? ring?.name ?? partner.name : partner.name
+        guard CallPartner.cached != nil else { return }
         let content = UNMutableNotificationContent()
-        content.title = String(localized: .notificationsCallDeclinedTitle(name))
+        content.title = String(localized: .notificationsCallDeclinedTitle)
         content.body = String(localized: .notificationsCallDeclinedMessage)
         content.interruptionLevel = .passive
         content.categoryIdentifier = PaeoniaNotificationCategory.callDeclined

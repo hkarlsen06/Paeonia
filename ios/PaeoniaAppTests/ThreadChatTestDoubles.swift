@@ -141,6 +141,7 @@ actor ChatTestGateway: ThreadChatGateway {
     private(set) var answerSeenCallCount = 0
     private var answerSeenFails = false
     private(set) var lastEdit: (messageID: UUID, body: String)?
+    private(set) var lastEditRevision: UUID?
     private var editError: (any Error)?
     private(set) var deletedMessageIDs: [UUID] = []
     private var deleteError: (any Error)?
@@ -197,10 +198,11 @@ actor ChatTestGateway: ThreadChatGateway {
         editError = error
     }
 
-    func editMessage(messageID: UUID, body: String) throws {
+    func editMessage(_ request: EditThreadMessageRequest) throws {
         if let editError { throw editError }
         if shouldFail { throw ChatTestError.requested }
-        lastEdit = (messageID, body)
+        lastEdit = (request.messageID, request.body)
+        lastEditRevision = request.expectedRevision
     }
 
     func setDeleteError(_ error: (any Error)?) {
@@ -302,14 +304,13 @@ actor ChatTestGateway: ThreadChatGateway {
 
     func sendMessage(
         threadID _: UUID,
-        body _: String,
+        payload: SendChatMessagePayload,
         mediaAssetIDs: [UUID],
-        replyTo: ThreadChatItemID?,
         operation _: SyncClientOperation
     ) throws -> ThreadChatMessageResponse {
         sendCallCount += 1
         lastMediaAssetIDs = mediaAssetIDs
-        lastReplyTo = replyTo
+        lastReplyTo = payload.replyTo
         if let sendError { throw sendError }
         if shouldFail { throw ChatTestError.requested }
         return ThreadChatMessageResponse(threadID: threadID, messageID: messageID)

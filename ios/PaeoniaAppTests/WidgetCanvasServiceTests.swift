@@ -275,7 +275,7 @@ struct WidgetCanvasTestEnvironment {
     }
 
     func decodePayload() throws -> WidgetSharePayload {
-        let data = try Data(contentsOf: payloadURL)
+        let data = try WidgetProjection.read(payloadURL, in: containerURL)
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(WidgetSharePayload.self, from: data)

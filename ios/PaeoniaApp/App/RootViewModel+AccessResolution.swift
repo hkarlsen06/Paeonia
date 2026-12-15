@@ -17,7 +17,8 @@ extension RootViewModel {
     /// it the route settles without another server call.
     func resolveAccessRoute(for session: AuthSession, launchAccess: RemoteAccessSnapshot? = nil) async {
         let generation = beginAccessResolution()
-        let previous = route.accessResolution
+        let previous = route.session.map { AuthUserIdentity.matches($0.id, session.id) } == true
+            ? route.accessResolution : nil
         route = .resolvingAccess(session, previous: previous, holding: route.appState)
         let hasPendingInvite = inviteStore.loadInvite(for: session.id) != nil
 
@@ -322,13 +323,14 @@ extension RootViewModel {
             return
         }
 
-        if resolution.route == .paired {
-            guard await privacyLifecycle.retryPending() else {
-                schedulePrivacyPurgeRecovery(for: session)
-                return
-            }
+        if resolution.route == .paired || privacyLifecycle.hasPendingRetry,
+           !(await privacyLifecycle.retryPending()) {
+            schedulePrivacyPurgeRecovery(for: session)
+            // An ended or hidden relationship must still leave the screen.
+            if resolution.route == .paired { return }
         }
 
+        guard generation == accessResolutionGeneration else { return }
         applyAccessResolution(resolution, for: session)
     }
 
@@ -340,6 +342,7 @@ extension RootViewModel {
                 return
             }
             await self.resolveAccessRoute(for: session)
+            if self.authService is ClerkAuthService { await EncryptionAccess.shared.perform(.refresh) }
             await self.startSyncIfNeeded()
         }
     }
@@ -349,25 +352,25 @@ extension RootViewModel {
         ownerSession: AuthSession,
         previous: AccessRouteResolution?
     ) async {
+        let generation = accessResolutionGeneration
         guard let ownerUserID = UUID(uuidString: ownerSession.id),
               let permanently = await purgePermanence(
                 for: resolution,
                 ownerUserID: ownerUserID,
                 previous: previous
-              )
+              ),
+              generation == accessResolutionGeneration
         else {
             return
         }
 
-        // A lapsed subscription lets a call in progress finish. An ended relationship does not.
-        if permanently {
-            await systemSideEffects.endCall()
-        }
-        // The partner's games on the Lock Screen go with the relationship, whoever ended it.
-        await systemSideEffects.endGameLiveActivities()
+        // Register the purge before waiting on calls or Live Activities. An
+        // account switch during either await must join this whole transition.
         let purgeID = UUID()
         let purgeTask = Task {
-            await syncService.purgeRelationshipAccess(
+            if permanently { await systemSideEffects.endCall() }
+            await systemSideEffects.endGameLiveActivities()
+            return await syncService.purgeRelationshipAccess(
                 ownerUserID: ownerUserID,
                 permanently: permanently
             )
@@ -387,6 +390,7 @@ extension RootViewModel {
         ownerUserID: UUID,
         previous: AccessRouteResolution?
     ) async -> Bool? {
+        if Self.alreadyPurged(resolution, previous: previous) { return nil }
         switch resolution.route {
         case .pairedPaywalled:
             // Entitlement can return. Hide downloaded relationship surfaces,
@@ -410,6 +414,18 @@ extension RootViewModel {
         case .paired:
             return nil
         }
+    }
+
+    // The server keeps the ended row through acknowledgement and retention.
+    // A fresh export or draft started after that separation is the owner's.
+    private static func alreadyPurged(_ current: AccessRouteResolution, previous: AccessRouteResolution?) -> Bool {
+        guard let previous, current.route != .accountClosed else { return false }
+        if previous.route == .pairedPaywalled, current.route == .pairedPaywalled {
+            return previous.activeCoupleID == current.activeCoupleID
+        }
+        guard let prior = previous.snapshot.relationshipState, isKnownEndedRelationship(prior) else { return false }
+        guard let state = current.snapshot.relationshipState else { return true }
+        return state.coupleID == prior.coupleID && state.endedAt == prior.endedAt && isKnownEndedRelationship(state)
     }
 
     private func hadPriorRelationship(

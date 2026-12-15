@@ -18,8 +18,16 @@ protocol PendingSyncOperationPersisting: Actor {
         kind: SyncPendingOperationKind
     ) async throws -> [PendingSyncOperationSnapshot]
 
+    /// Cleanup must keep the files of every unfinished write for this owner, including
+    /// those hidden from the current relationship. Nil means cleanup must wait.
+    func operationsForMediaRetention(
+        ownerUserID: UUID, kind: SyncPendingOperationKind
+    ) throws -> [PendingSyncOperationSnapshot]?
+
     func markSending(clientOperationID: UUID, at date: Date) async throws
+    func isSending(_ operation: PendingSyncOperationSnapshot) async throws -> Bool
     func markSucceeded(clientOperationID: UUID, at date: Date) async throws
+    func markUnconfirmed(clientOperationID: UUID, at date: Date) throws
     func markRetryableFailure(
         clientOperationID: UUID,
         failure: PendingSyncFailure,
@@ -42,6 +50,24 @@ protocol PendingSyncOperationPersisting: Actor {
 }
 
 extension PendingSyncOperationPersisting {
+    /// Test and preview stores that cannot preserve a stopped delivery
+    /// must refuse the transition without claiming to have saved a copy.
+    func markUnconfirmed(clientOperationID: UUID, at date: Date) throws {
+        throw PendingSyncOperationClaimError.notPending
+    }
+
+    /// A store with only a presentation query cannot safely identify unused files.
+    func operationsForMediaRetention(
+        ownerUserID _: UUID, kind _: SyncPendingOperationKind
+    ) throws -> [PendingSyncOperationSnapshot]? { nil }
+
+    func isSending(_ operation: PendingSyncOperationSnapshot) async throws -> Bool {
+        guard let kind = operation.operationKind else { return false }
+        return try await inFlightOperations(ownerUserID: operation.ownerUserID, kind: kind).contains {
+            $0.operation.id == operation.operation.id && $0.status == .sending
+        }
+    }
+
     /// Stores that keep no payload of their own only mark the write as given up. The drain
     /// refuses to start a write that gave up.
     func discardUnsent(clientOperationID: UUID) async throws -> Bool {
@@ -75,7 +101,7 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
                     ownerUserID: request.ownerUserID,
                     operation: request.operation,
                     operationKind: request.operationKind,
-                    idempotencyScope: request.idempotencyScope,
+                    idempotencyScope: try storedScope(of: request, in: context),
                     requestHash: request.requestHash,
                     requestData: request.requestData
                 )
@@ -83,6 +109,23 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
             try context.save()
         }
         LocalStoreChanges.post(.pendingOperations, ownerUserID: request.ownerUserID)
+    }
+
+    private func storedScope(of request: PendingSyncOperationRequest, in context: ModelContext) throws -> String {
+        let owner = request.ownerUserID
+        var couple = request.coupleID
+        if couple == nil, request.operationKind != .setFirstDayStartedOn {
+            // A locked phone can still queue work for the relationship it was
+            // showing. Only this initial insert may consult the cached snapshot.
+            var descriptor = FetchDescriptor<LocalAccessSyncSnapshot>(
+                predicate: #Predicate { $0.ownerUserID == owner }
+            )
+            descriptor.fetchLimit = 1
+            if let data = try context.fetch(descriptor).first?.relationshipStateData {
+                couple = try? JSONDecoder().decode(RemoteRelationshipState.self, from: data).coupleID
+            }
+        }
+        return PendingSyncScope(name: request.idempotencyScope, coupleID: couple).stored
     }
 
     func readyOperations(
@@ -135,41 +178,12 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
             .min()
     }
 
-    func inFlightOperations(
-        ownerUserID: UUID,
-        kind: SyncPendingOperationKind
-    ) throws -> [PendingSyncOperationSnapshot] {
-        let context = ModelContext(container)
-        let kindRawValue = kind.rawValue
-        let queued = SyncPendingOperationStatus.queued.rawValue
-        let sending = SyncPendingOperationStatus.sending.rawValue
-        let retrying = SyncPendingOperationStatus.retrying.rawValue
-        let failedRetryable = SyncPendingOperationStatus.failedRetryable.rawValue
-        let descriptor = FetchDescriptor<LocalPendingSyncOperation>(
-            predicate: #Predicate { operation in
-                operation.ownerUserID == ownerUserID
-                    && operation.operationKindRawValue == kindRawValue
-                    && (operation.statusRawValue == queued
-                        || operation.statusRawValue == sending
-                        || operation.statusRawValue == retrying
-                        || operation.statusRawValue == failedRetryable)
-            },
-            sortBy: [
-                SortDescriptor(\.localCreatedAt),
-                SortDescriptor(\.clientSequence)
-            ]
-        )
-
-        return try context.fetch(descriptor).map(Self.snapshot(from:))
-    }
-
     func markSending(clientOperationID: UUID, at date: Date) throws {
         let context = ModelContext(container)
         // The batch was read earlier. An operation cancelled, finished, or purged
         // since then must not be sent.
         guard let operation = try fetchOperation(id: clientOperationID, in: context),
-              operation.status != .failedTerminal,
-              operation.status != .succeeded
+              operation.status.canStart
         else {
             throw PendingSyncOperationClaimError.notPending
         }
@@ -191,6 +205,7 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
         at date: Date
     ) throws {
         try update(clientOperationID: clientOperationID) { operation in
+            operation.attemptCount = failure.attemptCount(after: operation.status, current: operation.attemptCount)
             operation.markRetryableFailure(
                 failure,
                 nextRetryAt: nextRetryAt,
@@ -225,7 +240,9 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
 
         let cutoff = Date().addingTimeInterval(-PendingSyncOperationRetention.terminal)
         let deletable = try context.fetch(descriptor).filter { operation in
-            operation.status == .succeeded || (operation.lastAttemptAt ?? .distantPast) < cutoff
+            // Older builds kept a failed fix for a week. Clear those rows on the first drain after upgrade.
+            operation.status == .succeeded || operation.operationKind == .updateLatestPartnerLocation
+                || (operation.lastAttemptAt ?? .distantPast) < cutoff
         }
         guard !deletable.isEmpty else {
             return
@@ -239,7 +256,9 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
     func discardUnsent(clientOperationID: UUID) async throws -> Bool {
         let context = ModelContext(container)
         guard let operation = try fetchOperation(id: clientOperationID, in: context) else { return false }
-        guard operation.status != .sending, operation.status != .succeeded, operation.attemptCount == 0
+        guard operation.status != .sending, operation.status != .succeeded,
+              operation.status != .unconfirmed, operation.attemptCount == 0,
+              operation.lastFailureKind != .interrupted
         else { return false }
         let ownerUserID = operation.ownerUserID
         context.delete(operation)
@@ -253,19 +272,20 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
     func resetInFlight(ownerUserID: UUID) throws {
         let context = ModelContext(container)
         let sending = SyncPendingOperationStatus.sending.rawValue
+        let location = SyncPendingOperationKind.updateLatestPartnerLocation.rawValue
         let descriptor = FetchDescriptor<LocalPendingSyncOperation>(
             predicate: #Predicate { operation in
-                operation.ownerUserID == ownerUserID && operation.statusRawValue == sending
+                operation.ownerUserID == ownerUserID
+                    && (operation.statusRawValue == sending || operation.operationKindRawValue == location)
             }
         )
-
-        let interrupted = try context.fetch(descriptor)
-        guard !interrupted.isEmpty else {
-            return
+        for operation in try context.fetch(descriptor) {
+            if operation.status == .sending { operation.status = .retrying }
+            if operation.operationKind == .updateLatestPartnerLocation {
+                try operation.removeLegacyCoordinates()
+            }
         }
-        for operation in interrupted {
-            operation.status = .retrying
-        }
+        guard context.hasChanges else { return }
         try context.save()
     }
 
@@ -275,7 +295,9 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
     ) throws {
         let context = ModelContext(container)
 
-        guard let operation = try fetchOperation(id: clientOperationID, in: context) else {
+        // A late response must never revive a cancelled or superseded operation.
+        guard let operation = try fetchOperation(id: clientOperationID, in: context),
+              operation.status.canStart || operation.status == .sending else {
             return
         }
 
@@ -297,14 +319,15 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
         return try context.fetch(descriptor).first
     }
 
-    private static func snapshot(
+    static func snapshot(
         from operation: LocalPendingSyncOperation
     ) -> PendingSyncOperationSnapshot {
-        PendingSyncOperationSnapshot(
+        let scope = PendingSyncScope(stored: operation.idempotencyScope)
+        return PendingSyncOperationSnapshot(
             ownerUserID: operation.ownerUserID,
             operation: operation.operationEnvelope,
             operationKind: operation.operationKind,
-            idempotencyScope: operation.idempotencyScope,
+            idempotencyScope: scope.name,
             requestHash: operation.requestHash,
             requestData: operation.requestData,
             status: operation.status,
@@ -314,7 +337,75 @@ actor SwiftDataPendingSyncOperationRepository: PendingSyncOperationPersisting {
             lastError: operation.lastError,
             lastFailureKind: operation.lastFailureKind,
             completedAt: operation.completedAt,
-            timedOutAttempts: operation.timedOutAttempts
+            timedOutAttempts: operation.timedOutAttempts,
+            coupleID: scope.coupleID
         )
+    }
+}
+
+extension SwiftDataPendingSyncOperationRepository {
+    func markUnconfirmed(clientOperationID: UUID, at date: Date) throws {
+        try update(clientOperationID: clientOperationID) { operation in
+            guard operation.status == .sending else { return }
+            operation.status = .unconfirmed
+            operation.lastAttemptAt = date
+            operation.nextRetryAt = nil
+            operation.lastFailureKindRawValue = nil
+            operation.lastError = nil
+        }
+    }
+
+    func inFlightOperations(
+        ownerUserID: UUID,
+        kind: SyncPendingOperationKind
+    ) throws -> [PendingSyncOperationSnapshot] {
+        let identity = PendingSyncAccess.currentIdentity
+        return try unfinished(ownerUserID: ownerUserID, kind: kind).filter {
+            $0.status != .unconfirmed && $0.isVisible(to: identity)
+        }
+    }
+
+    func operationsForMediaRetention(
+        ownerUserID: UUID, kind: SyncPendingOperationKind
+    ) throws -> [PendingSyncOperationSnapshot]? {
+        try unfinished(ownerUserID: ownerUserID, kind: kind)
+    }
+
+    private func unfinished(
+        ownerUserID: UUID, kind: SyncPendingOperationKind
+    ) throws -> [PendingSyncOperationSnapshot] {
+        let context = ModelContext(container)
+        let kindRawValue = kind.rawValue
+        let queued = SyncPendingOperationStatus.queued.rawValue
+        let sending = SyncPendingOperationStatus.sending.rawValue
+        let retrying = SyncPendingOperationStatus.retrying.rawValue
+        let failedRetryable = SyncPendingOperationStatus.failedRetryable.rawValue
+        let unconfirmed = SyncPendingOperationStatus.unconfirmed.rawValue
+        let descriptor = FetchDescriptor<LocalPendingSyncOperation>(
+            predicate: #Predicate { operation in
+                operation.ownerUserID == ownerUserID
+                    && operation.operationKindRawValue == kindRawValue
+                    && (operation.statusRawValue == queued
+                        || operation.statusRawValue == sending
+                        || operation.statusRawValue == unconfirmed
+                        || operation.statusRawValue == retrying
+                        || operation.statusRawValue == failedRetryable)
+            },
+            sortBy: [
+                SortDescriptor(\.localCreatedAt),
+                SortDescriptor(\.clientSequence)
+            ]
+        )
+
+        return try context.fetch(descriptor).map(Self.snapshot(from:))
+    }
+
+    // Recheck after suspending without loading any pending attachment bytes.
+    // Match the async requirement so Swift selects this direct lookup over the protocol fallback.
+    // swiftlint:disable:next async_without_await
+    func isSending(_ operation: PendingSyncOperationSnapshot) async throws -> Bool {
+        let context = ModelContext(container)
+        let current = try fetchOperation(id: operation.operation.id, in: context)
+        return current?.ownerUserID == operation.ownerUserID && current?.status == .sending
     }
 }

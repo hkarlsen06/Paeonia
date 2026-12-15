@@ -45,7 +45,7 @@ struct SubjectConversationCard: View {
             GameChatThumbnail(kind: game.kind)
         } else if let media = header.media {
             MemoryMediaImageView(
-                media: media.withoutDuration,
+                media: media.withoutDuration, context: header.mediaContext,
                 height: Self.photoSize,
                 cornerRadius: PaeoniaRadius.radius12,
                 allowsViewing: false

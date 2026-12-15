@@ -48,7 +48,7 @@ nonisolated struct HomeWidgetPreviewLoader {
         }
 
         let payloadURL = containerURL.appendingPathComponent(payloadPath)
-        guard let data = try? Data(contentsOf: payloadURL),
+        guard let data = try? WidgetProjection.read(payloadURL, in: containerURL),
               let payload = try? Self.decoder().decode(WidgetSharePayload.self, from: data),
               payload.schemaVersion == WidgetSharePayload.currentSchemaVersion,
               payload.rendererVersion == WidgetSharePayload.currentRendererVersion
@@ -70,7 +70,8 @@ nonisolated struct HomeWidgetPreviewLoader {
         }
 
         let imageURL = containerURL.appendingPathComponent(relativePath)
-        guard let image = UIImage(contentsOfFile: imageURL.path) else {
+        guard let imageData = try? WidgetProjection.read(imageURL, in: containerURL),
+              let image = UIImage(data: imageData) else {
             return Content(image: nil, authorName: nil, savedAt: nil)
         }
         return Content(

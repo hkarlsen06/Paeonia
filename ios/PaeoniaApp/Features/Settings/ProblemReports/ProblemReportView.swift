@@ -8,11 +8,10 @@ struct ProblemReportView: View {
 
     @State private var pickerItems: [PhotosPickerItem] = []
     @State private var isLoadingHistory = false
-    @State private var isCollectingDiagnostics = false
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
-    private var sending: Bool { viewModel.isSending || isCollectingDiagnostics }
+    private var sending: Bool { viewModel.isSending }
     @FocusState private var isMessageFocused: Bool
 
     var body: some View {
@@ -42,6 +41,11 @@ struct ProblemReportView: View {
         }
         .navigationTitle(Text(.problemReportTitle))
         .navigationBarTitleDisplayMode(.inline)
+        .task(id: viewModel.reportID) {
+            await viewModel.prepareDiagnostics {
+                await ProblemReportDiagnostics.current(dynamicTypeSize: dynamicTypeSize, colorScheme: colorScheme)
+            }
+        }
         .task {
             await loadHistory()
         }
@@ -85,10 +89,7 @@ struct ProblemReportView: View {
             .disabled(sending)
             .accessibilityIdentifier("problemReport.message")
 
-            Text(.problemReportDiagnosticsNote)
-                .font(PaeoniaTypography.caption)
-                .foregroundStyle(.paeoniaTextSecondary)
-                .fixedSize(horizontal: false, vertical: true)
+            disclosure
 
             ProblemReportScreenshotStrip(
                 screenshots: viewModel.screenshots,
@@ -101,7 +102,16 @@ struct ProblemReportView: View {
             if viewModel.screenshotsLeft > 0 {
                 screenshotPicker
             }
+            ProblemReportDetails(diagnostics: viewModel.diagnostics)
         }
+    }
+
+    private var disclosure: some View {
+        Text(.problemReportDiagnosticsNote)
+            .font(PaeoniaTypography.body)
+            .foregroundStyle(.paeoniaTextPrimary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("problemReport.disclosure")
     }
 
     private var screenshotPicker: some View {
@@ -127,16 +137,8 @@ struct ProblemReportView: View {
 
     private var sendButton: some View {
         Button {
-            guard viewModel.canSend, !sending else { return }
-            isCollectingDiagnostics = true
-            Task {
-                let diagnostics = await ProblemReportDiagnostics.current(
-                    dynamicTypeSize: dynamicTypeSize,
-                    colorScheme: colorScheme
-                )
-                isCollectingDiagnostics = false
-                await viewModel.send(diagnostics: diagnostics)
-            }
+            guard viewModel.canSend else { return }
+            Task { await viewModel.send() }
         } label: {
             Text(.problemReportSend)
         }

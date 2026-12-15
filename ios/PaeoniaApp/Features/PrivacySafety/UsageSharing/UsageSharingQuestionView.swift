@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Asks whether the person shares usage statistics and crash reports, as a sheet
+/// Asks whether the person shares usage statistics and error codes, as a sheet
 /// after pairing (`RootView.offerPrimersAfterSharing`). Nothing is sent before
 /// they answer. Both answers look the same and are
 /// equally easy to pick, because the law asks for a free choice.

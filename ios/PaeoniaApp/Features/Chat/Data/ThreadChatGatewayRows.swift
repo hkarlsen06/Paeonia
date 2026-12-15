@@ -18,6 +18,7 @@ nonisolated struct ConversationThreadRow: Decodable {
     let lastMessageDeletedAt: Date?
     let lastMessageModerationStatus: String?
     let lastMessageBody: String?
+    var lastMessageUnreadable: Bool?
     let lastMessageMediaType: String?
     /// How far this user has read the chat, from any of their devices.
     let viewerReadThroughAt: Date?
@@ -59,7 +60,8 @@ nonisolated struct ConversationThreadRow: Decodable {
             isPrivateTopic: privateTopic,
             lastMessageCall: previewIsVisible ? lastMessageCall : nil,
             lastMessageTalk: previewIsVisible ? lastMessageTalk : nil,
-            hasUnread: hasUnread
+            hasUnread: hasUnread,
+            lastMessageUnreadable: previewIsVisible ? lastMessageUnreadable : nil
         )
     }
 
@@ -81,6 +83,7 @@ nonisolated struct ConversationThreadRow: Decodable {
         case lastMessageDeletedAt = "last_message_deleted_at"
         case lastMessageModerationStatus = "last_message_moderation_status"
         case lastMessageBody = "last_message_body"
+        case lastMessageUnreadable = "last_message_unreadable"
         case lastMessageMediaType = "last_message_media_type"
         case viewerReadThroughAt = "viewer_read_through_at"
         case viewerReadThroughMessageID = "viewer_read_through_message_id"
@@ -203,6 +206,11 @@ nonisolated struct ThreadMessageRow: Decodable {
     let body: String?
     let createdAt: Date
     let editedAt: Date?
+    let bodyRevision: UUID?
+    var verifiedOperationID: UUID?
+    var verifiedRoute: String?
+    var verifiedImport: Bool?
+    var unreadable: Bool?
     let deletedAt: Date?
     let moderationStatus: String
     let mediaAssetIDs: [UUID]?
@@ -265,12 +273,17 @@ nonisolated struct ThreadMessageRow: Decodable {
         // A message its sender took back stays as a bare marker. The server sends no text,
         // files or reactions with it.
         if let deletedAt { return takenBack(subjectID: subjectID, at: deletedAt) }
+        if unreadable == true { return unavailable(subjectID: subjectID) }
         // A server without media details only ever had voice messages in these chats.
         let media = media ?? (mediaAssetIDs ?? []).map {
             MediaRow(mediaAssetID: $0, mediaType: "voice", width: nil, height: nil, durationMs: nil)
         }
         let voice = media.first { $0.mediaType == "voice" }?.voice
-        let attachments = media.compactMap(\.attachment)
+        let attachments = media.compactMap { media -> ThreadChatAttachment? in
+            guard var attachment = media.attachment else { return nil }
+            attachment.mediaContext = .init(.chat, parentID: messageID, authorID: senderUserID)
+            return attachment
+        }
         guard body != nil || voice != nil || !attachments.isEmpty || call != nil || talk != nil || viewOnce != nil
         else { return nil }
         return ThreadChatMessage(
@@ -280,19 +293,29 @@ nonisolated struct ThreadMessageRow: Decodable {
             senderUserID: senderUserID,
             body: body ?? "",
             createdAt: createdAt,
-            clientOperationID: nil,
+            clientOperationID: verifiedOperationID,
             delivery: .sent,
             voice: voice,
             attachments: attachments.isEmpty ? nil : attachments,
             replyTo: replyToGameResultSource.map(ThreadChatItemID.gameResult)
                 ?? ThreadChatItemID(messageID: replyToMessageID, answerID: replyToAnswerID),
             editedAt: editedAt,
+            bodyRevision: bodyRevision,
             reactions: reactions,
             call: call,
             talk: talk,
             viewOnce: viewOnce,
             savedByUserID: savedByUserID,
-            screenshotAt: screenshotAt
+            screenshotAt: screenshotAt,
+            isImported: verifiedImport
+        )
+    }
+
+    private func unavailable(subjectID: UUID) -> ThreadChatMessage {
+        ThreadChatMessage(
+            id: messageID, threadID: threadID, subjectID: subjectID, senderUserID: senderUserID,
+            body: "", createdAt: createdAt, clientOperationID: nil, delivery: .sent,
+            editedAt: editedAt, bodyRevision: bodyRevision, unreadable: true
         )
     }
 
@@ -317,6 +340,11 @@ nonisolated struct ThreadMessageRow: Decodable {
         case body
         case createdAt = "created_at"
         case editedAt = "edited_at"
+        case bodyRevision = "body_revision"
+        case verifiedOperationID = "verified_operation_id"
+        case verifiedRoute = "verified_route"
+        case verifiedImport = "verified_import"
+        case unreadable
         case deletedAt = "deleted_at"
         case moderationStatus = "moderation_status"
         case mediaAssetIDs = "media_asset_ids"
@@ -336,6 +364,13 @@ nonisolated struct ThreadMessageRow: Decodable {
 nonisolated struct ThreadMessagesPageRow: Decodable {
     let messages: [ThreadMessageRow]
     let hasMore: Bool
+
+    func checkedPage(threadID: UUID, subjectID: UUID) throws -> ThreadChatMessagePage {
+        guard messages.allSatisfy({ $0.belongs(to: threadID, subjectID: subjectID) }) else {
+            throw ContentProtectionError.wrongContext
+        }
+        return page(subjectID: subjectID)
+    }
 
     func page(subjectID: UUID) -> ThreadChatMessagePage {
         ThreadChatMessagePage(

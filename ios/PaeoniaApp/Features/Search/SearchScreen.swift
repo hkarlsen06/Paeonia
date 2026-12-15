@@ -1,18 +1,18 @@
 import SwiftUI
 
-/// Search over what the couple shared. It opens as a sheet from Home and lists matches by kind.
-/// A tap closes the sheet and opens the match, except a story, which opens over the sheet.
+/// Search over what the couple shared that this phone holds. It opens as a sheet from Home and
+/// lists matches by kind. A tap closes the sheet and opens the match, except a story, which opens
+/// over the sheet.
 struct SearchScreen: View {
     @Bindable var viewModel: SearchViewModel
     let people: StoryPeople
     let stories: StoriesViewModel
-    /// Reads the memories and stories the phone searches.
+    /// Reads what the phone searches.
     let loadContent: @MainActor () async -> SearchLocalContent
     let onSelect: (SearchDestination) -> Void
     let onClose: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var isSearchFocused: Bool
     @State private var expandedKinds = Set<SearchResultKind>()
     @State private var storyViewer: StoryViewerContent?
@@ -33,8 +33,8 @@ struct SearchScreen: View {
                     section(of: kind)
                 }
                 searchingProgress
-                if viewModel.phase == .finished, !viewModel.results.isEmpty, let problem = viewModel.onlineProblem {
-                    onlineProblemSection(problem)
+                if viewModel.phase == .finished, !viewModel.results.isEmpty, viewModel.historyIsPartial {
+                    partialHistoryNote
                 }
             }
             .paeoniaGroupedList()
@@ -64,7 +64,9 @@ struct SearchScreen: View {
         }
         .task { isSearchFocused = true }
         .task(id: starred.refreshKey) { await starred.load() }
-        .task { await viewModel.observeMemoryChanges(loadContent: loadContent) }
+        .task(id: people.currentUserID) {
+            await viewModel.observeContentChanges(ownerUserID: people.currentUserID, loadContent: loadContent)
+        }
         .onChange(of: stories.stories) {
             Task { await viewModel.refreshContent(loadContent: loadContent) }
         }
@@ -214,19 +216,12 @@ struct SearchScreen: View {
         case .searching:
             loading
         case .finished:
-            if let problem = viewModel.onlineProblem {
-                PaeoniaLoadFailureView(failure: problem, offlineMessage: .searchOfflineMessage) {
-                    retryButton
-                }
-                .contentMargins(for: .container, edges: .horizontal)
-            } else {
-                PaeoniaEmptyStateView(
-                    title: .searchEmptyTitle,
-                    message: .searchEmptyMessage,
-                    systemImage: "magnifyingglass"
-                )
-                .contentMargins(for: .container, edges: .horizontal)
-            }
+            PaeoniaEmptyStateView(
+                title: .searchEmptyTitle,
+                message: viewModel.historyIsPartial ? .searchEmptyPartialMessage : .searchEmptyMessage,
+                systemImage: "magnifyingglass"
+            )
+            .contentMargins(for: .container, edges: .horizontal)
         }
     }
 
@@ -238,47 +233,16 @@ struct SearchScreen: View {
         }
     }
 
-    private var retryButton: some View {
-        Button(action: viewModel.retry) {
-            Text(.commonTryAgain)
-        }
-        .buttonStyle(PaeoniaSecondaryButtonStyle())
-    }
-
-    private func partialMessage(for problem: PaeoniaFailure) -> LocalizedStringResource {
-        problem == .offline ? .searchPartialOffline : .searchPartialFailed
-    }
-
-    /// Tells that answers and chats are missing from the matches, and offers another try.
-    private func onlineProblemSection(_ problem: PaeoniaFailure) -> some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space8))
-            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
-        return Section {
-            layout {
-                Label {
-                    Text(partialMessage(for: problem))
-                        .font(.subheadline)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                } icon: {
-                    Image(systemName: problem == .offline ? "wifi.slash" : "exclamationmark.circle")
-                        .foregroundStyle(.paeoniaWarning)
-                        .accessibilityHidden(true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Button(action: viewModel.retry) {
-                    Text(.commonTryAgain)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.paeoniaAccentPrimary)
-                        .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
-                        .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.paeoniaPressableRow)
-            }
-            .listRowBackground(Color.paeoniaSurfacePrimary)
-        }
+    /// Says that the phone may not hold every older chat, answer and Story Chain story, so the
+    /// list may be missing some.
+    private var partialHistoryNote: some View {
+        Text(.searchPartialHistory)
+            .font(.footnote)
+            .foregroundStyle(.paeoniaTextSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .listRowBackground(Color.clear)
+            .accessibilityIdentifier("search.partialHistory")
     }
 }
 

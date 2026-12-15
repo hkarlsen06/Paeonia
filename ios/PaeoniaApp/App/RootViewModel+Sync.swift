@@ -10,7 +10,7 @@ extension RootViewModel {
     func synchronizePairedPresentationData() async {
         await startSyncIfNeeded()
 
-        guard state == .paired, hasStartedSync, currentSession != nil else {
+        guard state == .paired, hasStartedSync, canRunOrdinarySync else {
             return
         }
 
@@ -48,7 +48,7 @@ extension RootViewModel {
     private func runSync(reason: SyncRequestReason) async {
         await startSyncIfNeeded()
 
-        guard hasStartedSync, currentSession != nil else {
+        guard hasStartedSync, canRunOrdinarySync else {
             return
         }
 
@@ -72,8 +72,51 @@ extension RootViewModel {
             guard let userID = UUID(uuidString: session.id) else {
                 return
             }
+            guard canRunOrdinarySync else {
+                await withdrawLocationSharingIfLocked(userID: userID)
+                return
+            }
             observeAccessChanges(for: userID)
             await startSync(for: userID)
+        }
+    }
+
+    private var canRunOrdinarySync: Bool {
+        guard let session = currentSession else { return false }
+        guard authService is ClerkAuthService else { return true }
+        guard let user = UUID(uuidString: session.id) else { return false }
+        return EncryptionAccess.shared.canOpen(user: user, couple: currentActiveCoupleID)
+    }
+
+    private func withdrawLocationSharingIfLocked(userID: UUID) async {
+        guard authProviderSessionIsActive?() == true, storedSessionIsReadable(),
+              let service = syncService as? PaeoniaSyncService,
+              let clerk = authService as? ClerkAuthService,
+              let couple = currentActiveCoupleID,
+              let client = try? PaeoniaConvexClientProvider.shared.client() else { return }
+        let epoch = sessionEpoch
+        let gateway = LiveLocationGateway(client: client)
+        let endpoint = LockedLocationWithdrawal.Endpoint(
+            currentCouple: { try await gateway.ownLocationSharing()?.coupleID },
+            submit: { owner, choice, operation in
+                try await gateway.updateLocationSharingPreference(
+                    ownerUserID: owner, payload: choice, operation: operation
+                )
+            }
+        )
+        await LockedLocationWithdrawal.shared.run(
+            session: SyncSession(userID: userID, relationshipCoupleID: couple),
+            store: service.pendingOperationStore, endpoint: endpoint
+        ) { [weak self] in
+            // The session cache is keyed by the currently signed-in Clerk account.
+            guard let saved = await clerk.savedSession(), UUID(uuidString: saved.id) == userID,
+                  let self, self.sessionEpoch == epoch, self.authProviderSessionIsActive?() == true,
+                  let session = self.currentSession, UUID(uuidString: session.id) == userID,
+                  self.currentActiveCoupleID == couple, self.storedSessionIsReadable(),
+                  self.route.accessResolution?.snapshot.relationshipState?.isActiveRelationship == true,
+                  self.inFlightAccessPrivacyPurge == nil, !self.privacyLifecycle.hasPendingRetry
+            else { return false }
+            return !self.canRunOrdinarySync
         }
     }
 

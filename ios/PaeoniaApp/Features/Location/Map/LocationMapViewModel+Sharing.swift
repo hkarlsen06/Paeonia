@@ -1,7 +1,7 @@
 import Foundation
 
 private extension LocationMapViewModel {
-    static let consentVersion = "location-sharing-v3"
+    static let consentVersion = "location-sharing-v4"
 }
 
 extension LocationMapViewModel {
@@ -103,7 +103,8 @@ extension LocationMapViewModel {
                     coupleID.uuidString.lowercased(),
                     operation.id.uuidString.lowercased(),
                 ].joined(separator: ":"),
-                requestData: try encoder.encode(payload)
+                requestData: try encoder.encode(payload),
+                coupleID: coupleID
             )
         )
     }

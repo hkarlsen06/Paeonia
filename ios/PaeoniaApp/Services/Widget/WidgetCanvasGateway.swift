@@ -13,7 +13,7 @@ nonisolated struct WidgetCanvasReference: Decodable, Sendable {
     }
 }
 
-/// The drawing metadata the submit RPC records alongside the payload pointer.
+/// Local publication state. The submit request seals the geometry and uses the encrypted file receipt.
 /// `parentRevisionID` is mutable so a conflict retry can re-anchor to the new
 /// active revision without rebuilding the whole submission.
 nonisolated struct WidgetDrawingRevisionSubmission: Codable, Equatable, Sendable {
@@ -39,7 +39,7 @@ nonisolated struct WidgetDrawingFinalizeInput: Sendable {
     let sha256Hex: String
 }
 
-/// Stored as the revision `bounds` jsonb. `canvasSide` lets the partner render
+/// Decrypted revision bounds. `canvasSide` lets the partner render
 /// the preview at the same scale the author drew at.
 nonisolated struct WidgetDrawingBounds: Codable, Equatable, Sendable {
     let x: Double
@@ -84,6 +84,8 @@ nonisolated struct WidgetCanvasState: Decodable, Sendable {
     let revisionCreatedAt: Date?
     var descriptionVersion: Int64?
     var coupleID: UUID?
+    /// Set locally when an otherwise valid earlier drawing needs a key we no longer have.
+    var unreadable: Bool?
 
     enum CodingKeys: String, CodingKey {
         case canvasID = "canvas_id"
@@ -94,6 +96,7 @@ nonisolated struct WidgetCanvasState: Decodable, Sendable {
         case revisionCreatedAt = "revision_created_at"
         case descriptionVersion = "revision_description_version"
         case coupleID = "couple_id"
+        case unreadable
     }
 }
 
@@ -131,8 +134,10 @@ nonisolated protocol WidgetCanvasGateway: Sendable {
     /// canvas exists yet.
     func getCanvasState() async throws -> WidgetCanvasState?
 
-    /// A short-lived signed URL for downloading a finalized payload object.
-    func signedPayloadURL(mediaAssetID: UUID) async throws -> URL?
+    /// Authenticates the file and its descriptor before exposing drawing bytes.
+    func downloadPayload(
+        _ drawing: WidgetDrawingReference, using downloader: any WidgetPayloadDownloading
+    ) async throws -> Data?
 
     /// A newest-first page of the canvas's revisions. Pass the last row's
     /// `createdAt`/`revisionID` as the cursor to load the next, older page.
@@ -178,26 +183,19 @@ actor LiveWidgetCanvasGateway: WidgetCanvasGateway {
     ) async throws -> MediaUploadReservation {
         try await MediaUploader(client: client).reserve(
             .widgetDrawing(revisionID: revisionID, coupleID: coupleID, pathContext: .widgetCanvas(canvasID)),
-            operation: operation
+            operation: operation, replacing: PaeoniaEncryption.retryAfterRotation
         )
     }
 
     func uploadPayload(reservation: MediaUploadReservation, data: Data) async throws -> String {
-        try await client.upload(data, contentType: Self.payloadMimeType, to: reservation.requireUploadURL())
+        try await MediaUploader(client: client).uploadDrawing(data, reservation: reservation)
     }
 
     func finalizeDrawingUpload(
         _ input: WidgetDrawingFinalizeInput,
         operation: WidgetCanvasClientOperation
     ) async throws {
-        _ = try await MediaUploader(client: client).finalize(
-            .widgetDrawing(revisionID: input.revisionID),
-            reservation: input.reservation,
-            storageID: input.storageID,
-            content: MediaUploadContent(byteSize: input.byteSize, sha256Hex: input.sha256Hex),
-            reservedBy: input.reservedByOperationID,
-            operation: operation
-        )
+        try await MediaUploader(client: client).finalizeDrawing(input, operation: operation)
     }
 
     func submitRevision(
@@ -207,7 +205,9 @@ actor LiveWidgetCanvasGateway: WidgetCanvasGateway {
         do {
             let rows: [WidgetDrawingRevisionResult] = try await client.mutation(
                 "widget:submit_widget_drawing_revision",
-                args: SubmitWidgetDrawingRevisionRequest(submission: submission, operation: operation)
+                args: ProtectedWidgetDrawingRequest(
+                    submission: submission, operation: operation, encryption: client.encryption
+                )
             )
             guard let result = rows.first else {
                 throw WidgetCanvasGatewayError.emptyResponse
@@ -226,8 +226,18 @@ actor LiveWidgetCanvasGateway: WidgetCanvasGateway {
         return rows.first
     }
 
-    func signedPayloadURL(mediaAssetID: UUID) async throws -> URL? {
-        try await client.signedMediaURL(for: mediaAssetID, expiresInSeconds: Self.signedURLExpiresInSeconds)
+    func downloadPayload(
+        _ drawing: WidgetDrawingReference, using downloader: any WidgetPayloadDownloading
+    ) async throws -> Data? {
+        let link = try await MediaLinkPacing.shared.run { [client] in
+            try await client.authorizedMedia(
+                for: drawing.mediaAssetID,
+                use: .widgetDrawing(drawing),
+                expiresInSeconds: Self.signedURLExpiresInSeconds
+            )
+        }
+        guard let link else { return nil }
+        return try await link.open(downloader.download(from: link.url))
     }
 
     private static func isParentRevisionConflict(_ error: any Error) -> Bool {
@@ -243,86 +253,5 @@ nonisolated private struct GetOrCreateWidgetCanvasRequest: Encodable {
 
     enum CodingKeys: String, CodingKey {
         case coupleID = "p_couple_id"
-    }
-}
-
-nonisolated private struct SubmitWidgetDrawingRevisionRequest: Encodable {
-    let canvasID: UUID
-    let payloadMediaAssetID: UUID
-    let parentRevisionID: UUID?
-    let payloadBytes: Int64
-    let uncompressedBytes: Int64
-    let compression = "none"
-    let strokeCount: Int
-    let pointCount: Int
-    let bounds: WidgetDrawingBounds
-    let sha256Hex: String
-    let clientDecodeValidatedAt: Date
-    let clientRendererVersion = LiveWidgetCanvasGateway.rendererVersion
-    let clientValidationVersion = LiveWidgetCanvasGateway.validationVersion
-    let clientOperationID: UUID
-    let clientID: UUID
-    let clientSequence: Int64
-    let localCreatedAt: Date
-
-    init(submission: WidgetDrawingRevisionSubmission, operation: WidgetCanvasClientOperation) {
-        self.canvasID = submission.canvasID
-        self.payloadMediaAssetID = submission.payloadMediaAssetID
-        self.parentRevisionID = submission.parentRevisionID
-        self.payloadBytes = submission.payloadBytes
-        self.uncompressedBytes = submission.payloadBytes
-        self.strokeCount = submission.strokeCount
-        self.pointCount = submission.pointCount
-        self.bounds = submission.bounds
-        self.sha256Hex = submission.sha256Hex
-        self.clientDecodeValidatedAt = submission.clientDecodeValidatedAt
-        self.clientOperationID = operation.id
-        self.clientID = operation.clientID
-        self.clientSequence = operation.clientSequence
-        self.localCreatedAt = operation.localCreatedAt
-    }
-
-    enum CodingKeys: String, CodingKey {
-        case canvasID = "p_canvas_id"
-        case payloadMediaAssetID = "p_payload_media_asset_id"
-        case parentRevisionID = "p_parent_revision_id"
-        case payloadBytes = "p_payload_bytes"
-        case uncompressedBytes = "p_uncompressed_bytes"
-        case compression = "p_compression"
-        case strokeCount = "p_stroke_count"
-        case pointCount = "p_point_count"
-        case bounds = "p_bounds"
-        case sha256Hex = "p_sha256_hex"
-        case clientDecodeValidatedAt = "p_client_decode_validated_at"
-        case clientRendererVersion = "p_client_renderer_version"
-        case clientValidationVersion = "p_client_validation_version"
-        case clientOperationID = "p_client_operation_id"
-        case clientID = "p_client_id"
-        case clientSequence = "p_client_sequence"
-        case localCreatedAt = "p_local_created_at"
-    }
-
-    // `p_parent_revision_id` has no SQL default, so the first revision must send
-    // an explicit `null`. The synthesized encoder would omit a nil optional, so
-    // encode every key explicitly.
-    func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(canvasID, forKey: .canvasID)
-        try container.encode(payloadMediaAssetID, forKey: .payloadMediaAssetID)
-        try container.encode(parentRevisionID, forKey: .parentRevisionID)
-        try container.encode(payloadBytes, forKey: .payloadBytes)
-        try container.encode(uncompressedBytes, forKey: .uncompressedBytes)
-        try container.encode(compression, forKey: .compression)
-        try container.encode(strokeCount, forKey: .strokeCount)
-        try container.encode(pointCount, forKey: .pointCount)
-        try container.encode(bounds, forKey: .bounds)
-        try container.encode(sha256Hex, forKey: .sha256Hex)
-        try container.encode(clientDecodeValidatedAt, forKey: .clientDecodeValidatedAt)
-        try container.encode(clientRendererVersion, forKey: .clientRendererVersion)
-        try container.encode(clientValidationVersion, forKey: .clientValidationVersion)
-        try container.encode(clientOperationID, forKey: .clientOperationID)
-        try container.encode(clientID, forKey: .clientID)
-        try container.encode(clientSequence, forKey: .clientSequence)
-        try container.encode(localCreatedAt, forKey: .localCreatedAt)
     }
 }

@@ -12,16 +12,19 @@ nonisolated protocol PrivacySafetyServicing: Sendable {
         requesterNote: String?
     ) async throws -> PrivacyRequestSubmissionOutcome
 
-    func submitReportAndLeave(
-        target: PrivacyReportTarget,
-        reason: PrivacyReportReason,
-        note: String?,
-        blockPartner: Bool,
-        operation: SyncClientOperation
-    ) async throws -> UUID
+    /// What this phone can open from the target, for the reporter to choose from.
+    func loadReportEvidence(target: PrivacyReportTarget) async throws -> ReportEvidence
+
+    /// Only the selected evidence leaves this phone.
+    func submitReportAndLeave(_ submission: PrivacyReportSubmission) async throws -> UUID
 }
 
 nonisolated extension PrivacySafetyServicing {
+    /// Services without the content offer nothing to share.
+    func loadReportEvidence(target _: PrivacyReportTarget) throws -> ReportEvidence {
+        .none
+    }
+
     /// Services without a live source emit nothing.
     func privacyRequestUpdates() -> AsyncStream<[PrivacyRequest]> {
         AsyncStream { $0.finish() }
@@ -79,21 +82,12 @@ actor PrivacySafetyService: PrivacySafetyServicing {
         return .created(row.request)
     }
 
-    func submitReportAndLeave(
-        target: PrivacyReportTarget,
-        reason: PrivacyReportReason,
-        note: String?,
-        blockPartner: Bool,
-        operation: SyncClientOperation
-    ) async throws -> UUID {
-        let normalizedNote = note?.trimmingCharacters(in: .whitespacesAndNewlines)
-        return try await gateway.submitReportAndLeave(
-            target: target,
-            reason: reason,
-            note: normalizedNote?.isEmpty == false ? normalizedNote : nil,
-            blockPartner: blockPartner,
-            operation: operation
-        )
+    func loadReportEvidence(target: PrivacyReportTarget) async throws -> ReportEvidence {
+        try await gateway.loadReportEvidence(target: target)
+    }
+
+    func submitReportAndLeave(_ submission: PrivacyReportSubmission) async throws -> UUID {
+        try await gateway.submitReportAndLeave(submission)
     }
 }
 

@@ -181,5 +181,5 @@ private nonisolated final class StubGateway: WidgetCanvasGateway, @unchecked Sen
     ) throws -> WidgetDrawingRevisionResult {
         throw WidgetCanvasGatewayError.emptyResponse
     }
-    func signedPayloadURL(mediaAssetID: UUID) -> URL? { nil }
+    func downloadPayload(_: WidgetDrawingReference, using _: any WidgetPayloadDownloading) -> Data? { nil }
 }

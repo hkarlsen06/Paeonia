@@ -14,17 +14,16 @@ nonisolated enum HomeVisitCardState: Equatable, Sendable {
     /// The same visit after the person moved it under the other cards. It stays there until
     /// the visit starts.
     case movedVisit(Visit)
-    /// The partners are together today. During a visit, `until` is the last day of the visits
-    /// in a row that hold today, overlapping or back to back, where the server's together run
-    /// ends too, and `place` is the place of the latest one that has started. When only their
-    /// phones showed them together, both are nil.
-    case together(until: LockScreenCalendarDate?, place: MemoryPlace?)
+    /// A visit holds today. `until` is the last day of the visits in a row that hold today,
+    /// overlapping or back to back, and `place` is the place of the latest one that has started.
+    case together(until: LockScreenCalendarDate, place: MemoryPlace?)
+    /// Both people are sharing nearby positions and have no current or upcoming visit.
+    case togetherToday
 
-    /// `restsTogether` is whether the streak rests today (`StreakPillState.restsWhileTogether`).
     init(
         visits: CoupleVisits,
         on today: LockScreenCalendarDate,
-        restsTogether: Bool,
+        nearby: Bool = false,
         promptReturnDay: LockScreenCalendarDate?,
         movedVisitID: UUID?
     ) {
@@ -35,10 +34,10 @@ nonisolated enum HomeVisitCardState: Equatable, Sendable {
                 until = next
             }
             self = .together(until: until, place: latest.visit.place)
-        } else if restsTogether {
-            self = .together(until: nil, place: nil)
         } else if let next = visits.currentOrNext(on: today) {
             self = next.id == movedVisitID ? .movedVisit(next) : .visit(next)
+        } else if nearby {
+            self = .togetherToday
         } else {
             self = promptReturnDay.map { today < $0 } == true ? .movedPrompt : .prompt
         }
@@ -48,7 +47,7 @@ nonisolated enum HomeVisitCardState: Equatable, Sendable {
     var isMovedDown: Bool {
         switch self {
         case .movedPrompt, .movedVisit: true
-        case .hidden, .prompt, .visit, .together: false
+        case .hidden, .prompt, .visit, .together, .togetherToday: false
         }
     }
 }

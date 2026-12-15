@@ -40,6 +40,16 @@ struct ExistingMemoryEditor: View {
     var body: some View {
         let latest = viewModel.record(for: base.snapshot.memoryID)
         let current = latest ?? base
+        if current.snapshot.isUnavailable {
+            Text(.memoriesUnavailableHere)
+                .multilineTextAlignment(.center)
+                .padding()
+        } else {
+            editor(current: current, latest: latest)
+        }
+    }
+
+    private func editor(current: MemoryRecord, latest: MemoryRecord?) -> some View {
         MemoryEditorView(
             draft: $draft,
             mode: .edit,

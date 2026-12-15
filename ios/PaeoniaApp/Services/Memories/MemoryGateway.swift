@@ -85,7 +85,9 @@ actor LiveMemoryGateway: MemoryGateway {
                 "memories:get_memory",
                 args: ["p_memory_id": id.uuidString.lowercased()]
             )
-            return row.map(MemorySingleLookup.row) ?? .notFound
+            guard let row else { return .notFound }
+            guard row.memoryID == id else { throw ContentProtectionError.wrongContext }
+            return .row(row)
         } catch let PaeoniaConvexError.server(code: nil, message)
             where message.localizedCaseInsensitiveContains("could not find public function") {
             return .unsupported

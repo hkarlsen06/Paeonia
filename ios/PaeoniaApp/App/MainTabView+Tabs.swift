@@ -284,6 +284,9 @@ extension MainTabView {
             }
         )
         .onOpenSavedMemory(openSavedVisitMemory)
+        .environment(\.nearbyVisitExpiry, locationViewModel.nearbyVisitExpiry(
+            userID: identity.currentUserID, coupleID: identity.coupleID, partnerID: identity.partnerUserID
+        ))
         .environment(\.deferredGift, deferredGift)
     }
 

@@ -1,9 +1,7 @@
 import Foundation
 
-/// The ideas the server dealt for the part this person draws next, and which one
-/// the chip shows. The server shuffles the deck with the part as the seed, so
-/// reopening the game deals the same order. Shuffle walks through it and starts
-/// over at the end.
+/// Reopening the game deals the same order for this part. Shuffle walks through
+/// the deck and starts over at the end.
 nonisolated struct ExquisiteCorpseIdeaDeck: Equatable, Sendable {
     let ideas: [RemoteExquisiteCorpseIdea]
     private(set) var index: Int
@@ -16,7 +14,7 @@ nonisolated struct ExquisiteCorpseIdeaDeck: Equatable, Sendable {
         index = ideaID.flatMap { id in ideas.firstIndex { $0.id == id } } ?? 0
     }
 
-    /// Nil when the server dealt no ideas.
+    /// Nil when this part has no ideas.
     var current: RemoteExquisiteCorpseIdea? {
         ideas.indices.contains(index) ? ideas[index] : nil
     }

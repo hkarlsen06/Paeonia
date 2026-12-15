@@ -149,6 +149,7 @@ struct MailComposerView: View {
             MailPhotoStep(
                 photo: composer.photo,
                 storedPhotoID: composer.draft?.content.storedPhotoID,
+                letterID: composer.draft?.changing,
                 isMissing: composer.isPhotoMissing,
                 isPreparing: composer.isPreparingPhoto || pendingPhoto != nil,
                 item: $pendingPhoto,

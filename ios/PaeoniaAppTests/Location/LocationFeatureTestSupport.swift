@@ -20,6 +20,7 @@ actor RecordingLocationGateway: LocationGateway {
     }
 
     func updateLocationSharingPreference(
+        ownerUserID _: UUID?,
         payload: LocationSharingOperationPayload,
         operation _: SyncClientOperation
     ) throws -> LocationSharingPreferenceUpdateResponse? {
@@ -28,6 +29,7 @@ actor RecordingLocationGateway: LocationGateway {
     }
 
     func updateLatestPartnerLocation(
+        ownerUserID _: UUID,
         payload: LatestPartnerLocationOperationPayload,
         operation _: SyncClientOperation
     ) throws -> LatestPartnerLocationUpdateResponse? {

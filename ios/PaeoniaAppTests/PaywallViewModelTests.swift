@@ -149,7 +149,8 @@ private actor PaywallTestPairing: PairingServicing {
         codeInput: String,
         operation: PairingClientOperation,
         startedOn: PairingStartDate?,
-        restore _: Bool
+        restore _: Bool,
+        privateInviteID _: UUID?
     ) async throws -> PairingJoinResult {
         fatalError("unused")
     }

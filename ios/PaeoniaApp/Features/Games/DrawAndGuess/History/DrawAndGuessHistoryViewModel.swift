@@ -209,12 +209,12 @@ final class DrawAndGuessHistoryViewModel {
         await dependencies.cache.saveRecords(fresh, ownerUserID: userID)
     }
 
-    private func fetchFirstPage(_ filter: Filter) async {
+    private func fetchFirstPage(_ filter: Filter, before cursor: Int? = nil) async {
         guard let userID = currentUserID else { return }
         do {
             let page = try await dependencies.gateway.loadDrawAndGuessHistory(
                 starredOnly: filter == .starred,
-                beforeRoundNumber: nil,
+                beforeRoundNumber: cursor,
                 limit: pageSize
             )
             guard !Task.isCancelled, currentUserID == userID else { return }
@@ -245,7 +245,11 @@ final class DrawAndGuessHistoryViewModel {
         let updates = dependencies.gateway.liveDrawAndGuessHistory(starredOnly: filter == .starred, limit: pageSize)
         for await page in updates {
             guard !Task.isCancelled, currentUserID == userID else { return }
-            await apply(firstPage: page, filter: filter, userID: userID)
+            if page.rounds.isEmpty, let cursor = page.nextBeforeRoundNumber {
+                await fetchFirstPage(filter, before: cursor)
+            } else {
+                await apply(firstPage: page, filter: filter, userID: userID)
+            }
         }
     }
 

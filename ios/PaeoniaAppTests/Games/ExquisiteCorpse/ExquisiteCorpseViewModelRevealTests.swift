@@ -42,6 +42,23 @@ struct ExquisiteCorpseViewModelRevealTests {
         #expect(!viewModel.revealLoadFailed)
     }
 
+    @Test func aPartFromAPreviousKeyCannotCompleteTheReveal() async throws {
+        let (env, figure) = reveal(of: 1)
+        let asset = try #require(figure.parts[2].drawingMediaAssetID)
+        let replacement = UUID()
+        env.transfer.rotateDuringDownload(of: asset, to: replacement)
+        let model = env.viewModel()
+        await model.reload()
+        #expect(await waitUntil { env.transfer.downloads.contains(asset) && !model.isLoadingReveal })
+        #expect(model.revealLoadFailed)
+        #expect(model.revealContent?.part(.legs)?.drawing == nil)
+        #expect(env.drawingStore.downloadedDrawing(mediaAssetID: asset) == nil)
+        #expect(env.drawingStore.downloadedDrawing(mediaAssetID: replacement) == nil)
+        model.retryLoadingReveal()
+        #expect(await waitUntil { model.revealContent?.isReady == true })
+        #expect(env.drawingStore.downloadedDrawing(mediaAssetID: replacement) != nil)
+    }
+
     @Test func continueQueuesOneRevealSeenAndLeavesTheRevealAtOnce() async throws {
         let (env, figure) = reveal(of: 1)
         let viewModel = env.viewModel()

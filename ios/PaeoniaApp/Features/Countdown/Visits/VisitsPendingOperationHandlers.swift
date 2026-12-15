@@ -22,6 +22,8 @@ struct VisitsPendingOperationHandler: PendingSyncOperationHandling {
         guard let write = VisitsWrite(operation) else {
             return .terminalFailure("Missing visit payload")
         }
+        let cached = await cache.state(ownerUserID: operation.ownerUserID)
+        guard cached.visits.canApply(write) else { throw ContentProtectionError.missingKey }
         if let save = try await queuedSave(hiddenBy: write, operation, context: context) {
             return .retry(after: save.nextRetryAt ?? Date().addingTimeInterval(5))
         }

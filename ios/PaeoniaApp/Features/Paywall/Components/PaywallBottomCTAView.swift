@@ -5,7 +5,7 @@ struct PaywallInviteEntry {
     /// Opens the sheet for typing the partner's code.
     let openCodeSheet: () -> Void
     /// Joins with the code in a link the person pasted.
-    let joinWithLinkCode: (String) -> Void
+    let joinWithLinkCode: (PendingJoinInvite) -> Void
 }
 
 /// The paywall's purchase controls: the button that buys, the billing terms right

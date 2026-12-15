@@ -410,16 +410,15 @@ private extension PaywallView {
     /// Submits a code from a pasted join link the way the code sheet submits a typed
     /// one. The check says why through the banner when the code does not work, and the
     /// paste button stays for another try.
-    func joinWithLinkCode(_ code: String) {
+    func joinWithLinkCode(_ invite: PendingJoinInvite) {
         guard !isCheckingLinkCode else {
+            invite.discard()
             return
         }
         isCheckingLinkCode = true
         Task {
             defer { isCheckingLinkCode = false }
-            if await joinCodeSubmission.check?(code) ?? true {
-                joinCodeSubmission.accept(code)
-            }
+            await joinCodeSubmission.submitLink(invite)
         }
     }
 

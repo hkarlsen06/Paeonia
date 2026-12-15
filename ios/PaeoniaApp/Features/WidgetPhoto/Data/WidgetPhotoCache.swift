@@ -60,7 +60,15 @@ actor FileWidgetPhotoCache: WidgetPhotoCaching {
     private func write(_ photos: RemoteWidgetPhotos, ownerUserID: UUID) {
         guard let data = try? JSONEncoder().encode(photos) else { return }
         try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        try? data.write(to: fileURL(for: ownerUserID), options: [.atomic])
+        var protectedDirectory = directoryURL
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        do {
+            try protectedDirectory.setResourceValues(values)
+            try data.write(to: fileURL(for: ownerUserID), options: [.atomic, .completeFileProtection])
+        } catch {
+            try? FileManager.default.removeItem(at: fileURL(for: ownerUserID))
+        }
     }
 
     private func fileURL(for ownerUserID: UUID) -> URL {

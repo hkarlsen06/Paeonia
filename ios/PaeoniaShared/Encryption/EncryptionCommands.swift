@@ -1,0 +1,170 @@
+import CryptoKit
+import Foundation
+
+nonisolated struct VaultCreation: Codable, Sendable {
+    let account: EncryptionAccount
+    let device: EncryptionDevice
+    let proof: Data
+
+    init(account: EncryptionAccount, device: EncryptionDevice, proof: Data) {
+        self.account = account
+        self.device = device
+        self.proof = proof
+    }
+
+    init(archive: PersonalArchive, installation: InstallationKeys, secret: SymmetricKey) throws {
+        account = try archive.backup(using: secret)
+        device = try archive.certify(installation)
+        guard let signature = account.signature, let certificate = device.certificate else {
+            throw ContentProtectionError.malformed
+        }
+        let message = ["create1", signature.base64EncodedString(), certificate.base64EncodedString()]
+            .joined(separator: ".")
+        proof = try message.signed(by: installation.signing)
+    }
+}
+
+nonisolated struct VaultReplacement: Codable, Sendable {
+    struct Authorization: Codable, Sendable {
+        let kind: String
+        var deviceID: String?
+        var signature: Data?
+        var requestID: String?
+        var previousArchiveID: String?
+        // Receipt only. The server computes this from the live request.
+        var requestHash: String?
+
+        enum CodingKeys: String, CodingKey {
+            case kind, signature
+            case deviceID = "device_id"
+            case requestID = "request_id"
+            case previousArchiveID = "previous_archive_id"
+        }
+    }
+
+    enum Reason {
+        case rotate(InstallationKeys)
+        case released(EncryptionRequest)
+        case abandon
+    }
+
+    let account: EncryptionAccount
+    let device: EncryptionDevice
+    let proof: Data
+    let authorization: Authorization
+
+    init(account: EncryptionAccount, device: EncryptionDevice, proof: Data, authorization: Authorization) {
+        self.account = account
+        self.device = device
+        self.proof = proof
+        self.authorization = authorization
+    }
+
+    init(
+        archive: PersonalArchive, installation: InstallationKeys, secret: SymmetricKey,
+        replacing previous: EncryptionAccount, reason: Reason
+    ) throws {
+        guard archive.account.userID == previous.userID,
+              archive.account.predecessor == previous.transcript.transcriptHash,
+              archive.account.archiveID != previous.archiveID else { throw ContentProtectionError.wrongContext }
+        account = try archive.backup(using: secret)
+        device = try archive.certify(installation)
+        guard let signature = account.signature, let certificate = device.certificate else {
+            throw ContentProtectionError.malformed
+        }
+        let oldID = previous.archiveID.encryptionID
+        func change(_ kind: String) -> String {
+            ["replace1", kind, oldID, signature.base64EncodedString(), certificate.base64EncodedString()]
+            .joined(separator: ".")
+        }
+        let message: String
+        switch reason {
+        case .rotate(let old):
+            message = change("rotate")
+            authorization = try Authorization(
+                kind: "rotate", deviceID: old.id.encryptionID, signature: message.signed(by: old.signing)
+            )
+        case .released(let request):
+            try request.validateProposal(installation, owner: previous, expectedScope: .released)
+            guard request.approval != nil, request.device.archiveID == archive.account.archiveID else {
+                throw ContentProtectionError.unverified
+            }
+            let hash = try request.transcript.transcriptHash
+            message = change("released") + "." + hash
+            authorization = Authorization(kind: "released", requestID: request.id.encryptionID, requestHash: hash)
+        case .abandon:
+            message = change("abandon")
+            authorization = Authorization(kind: "abandon", previousArchiveID: oldID)
+        }
+        proof = try message.signed(by: installation.signing)
+    }
+}
+
+nonisolated struct DeviceProposal: Encodable, Sendable {
+    let device: EncryptionDevice
+    let scope: RecoveryScope
+    let commitment: Data
+    let proof: Data
+
+    init(
+        installation: InstallationKeys, for account: EncryptionAccount, scope: RecoveryScope,
+        code: TransferCode = TransferCode(), owner: EncryptionAccount? = nil,
+        approver: EncryptionAccount? = nil, pair: VerifiedPair? = nil
+    ) throws {
+        device = try installation.proposal(userID: account.userID, archiveID: account.archiveID)
+        self.scope = scope
+        commitment = code.commitment(
+            for: device, scope: scope, owner: (owner ?? account).archiveID, approver: approver ?? account,
+            pair: (pair?.coupleID, pair?.active?.id)
+        )
+        let message = ["begin1", scope.rawValue, device.transcript, commitment.base64EncodedString()]
+            .joined(separator: ".")
+        proof = try message.signed(by: installation.signing)
+    }
+}
+
+nonisolated struct DeviceEnrollment: Encodable, Sendable {
+    @EncryptionID var id: UUID
+    let device: EncryptionDevice
+    let proof: Data
+
+    init(request: EncryptionRequest, archive: PersonalArchive, installation: InstallationKeys) throws {
+        try request.validateProposal(installation, owner: archive.account, expectedScope: .personal)
+        _id = EncryptionID(wrappedValue: request.id)
+        device = try archive.certify(installation)
+        guard let certificate = device.certificate else { throw ContentProtectionError.malformed }
+        let message = ["claim1", try request.transcript, certificate.base64EncodedString()]
+            .joined(separator: ".")
+        proof = try message.signed(by: installation.signing)
+    }
+}
+
+nonisolated struct EpochAcceptance: Encodable, Sendable {
+    @EncryptionID var id: UUID
+    @EncryptionID var deviceID: UUID
+    let signature: Data
+
+    enum CodingKeys: String, CodingKey {
+        case id, signature
+        case deviceID = "device_id"
+    }
+}
+
+nonisolated protocol EncryptionRemote: Sendable {
+    func directory() async throws -> EncryptionDirectory
+    func create(_ creation: VaultCreation) async throws
+    func replace(_ change: VaultReplacement) async throws
+    func request(_ proposal: DeviceProposal) async throws -> EncryptionRequest
+    func fetchRequest(_ id: UUID) async throws -> EncryptionRequest
+    func releasedPage(_ id: UUID, cursor: String?) async throws -> ReleasedPage
+    func storePage(_ upload: HistoryUpload) async throws
+    func historyPage(_ id: UUID, page: Int) async throws -> Data
+    func acceptHistory(_ id: UUID, receipt: String) async throws
+    func decline(_ id: UUID) async throws
+    func approve(_ approval: DeviceApproval) async throws
+    func enroll(_ enrollment: DeviceEnrollment) async throws
+    func propose(_ epoch: RelationshipEpoch) async throws
+    func accept(_ acceptance: EpochAcceptance) async throws
+    func restore(_ receipt: EpochRestoration) async throws
+    func restoreArchives(_ repair: VaultRestoration) async throws
+}

@@ -20,8 +20,14 @@ enum LockScreenStateService {
 
     /// Reads the cache. Nil when there is no cache, or it cannot be read.
     static func loadCache() -> LockScreenCache? {
-        guard let url = cacheURL, let data = try? Data(contentsOf: url) else { return nil }
-        return try? LockScreenCache.decode(data)
+        guard let containerURL else { return nil }
+        let url = containerURL.appendingPathComponent(LockScreenCache.relativePath)
+        guard let data = try? WidgetProjection.read(url, in: containerURL),
+              let cache = try? LockScreenCache.decode(data) else { return nil }
+        guard let owner = UserDefaults(suiteName: appGroupIdentifier)?
+            .string(forKey: "paeonia.widgetSync.currentUserID").flatMap(UUID.init(uuidString:)),
+              let details = WidgetPrivateDetails.load(in: containerURL) else { return cache.forExtension }
+        return details.merged(into: cache, owner: owner, now: .now)
     }
 
     /// Fetches a new snapshot. One push reloads every Lock Screen widget at
@@ -91,7 +97,7 @@ enum LockScreenStateService {
                 throw RefreshError.privacyChanged
             }
             if let snapshot {
-                try write(LockScreenCache(fetchedAt: .now, snapshot: snapshot))
+                try write(LockScreenCache(fetchedAt: .now, snapshot: snapshot).forExtension, epoch: epoch)
             } else {
                 // No active couple.
                 removeCache()
@@ -105,26 +111,32 @@ enum LockScreenStateService {
         // Any other error, such as a lost connection, keeps the cache.
     }
 
-    private static func write(_ cache: LockScreenCache) throws {
-        guard let url = cacheURL else {
+    @MainActor
+    private static func write(_ cache: LockScreenCache, epoch: WidgetRefreshEpoch) throws {
+        guard let containerURL else {
             throw PaeoniaWidgetRefreshService.RefreshError.unavailableAppGroup
         }
-        try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try cache.encoded().write(to: url, options: .atomic)
+        let url = containerURL.appendingPathComponent(LockScreenCache.relativePath)
+        try WidgetPayloadFileLock.withExclusiveAccess(in: containerURL) {
+            guard epoch.isCurrent else { throw PaeoniaWidgetRefreshService.RefreshError.privacyChanged }
+            try FileManager.default.createDirectory(
+                at: url.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try WidgetProjection.write(cache.encoded(), to: url, in: containerURL)
+        }
     }
 
     private static func removeCache() {
-        guard let url = cacheURL else { return }
-        try? FileManager.default.removeItem(at: url)
+        guard let containerURL else { return }
+        try? WidgetPayloadFileLock.withExclusiveAccess(in: containerURL) {
+            try? FileManager.default.removeItem(at: containerURL.appendingPathComponent(LockScreenCache.relativePath))
+            try? FileManager.default.removeItem(at: containerURL.appending(path: WidgetPrivateDetails.path))
+        }
     }
 
-    private static var cacheURL: URL? {
-        FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)?
-            .appendingPathComponent(LockScreenCache.relativePath)
+    private static var containerURL: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupIdentifier)
     }
 }
 #endif

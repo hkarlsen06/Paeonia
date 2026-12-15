@@ -18,7 +18,12 @@ final class UserDefaultsFirstDayAnswerDraftStore {
     }
 
     func texts(for userID: UUID) -> [UUID: String] {
-        let stored = defaults.dictionary(forKey: key(for: userID)) as? [String: String] ?? [:]
+        (try? load(for: userID)) ?? [:]
+    }
+
+    private func load(for userID: UUID) throws -> [UUID: String] {
+        guard let data = try defaults.privateData(forKey: key(for: userID)) else { return [:] }
+        let stored = try JSONDecoder().decode([String: String].self, from: data)
         return stored.reduce(into: [:]) { result, entry in
             if let versionID = UUID(uuidString: entry.key) {
                 result[versionID] = entry.value
@@ -28,14 +33,14 @@ final class UserDefaultsFirstDayAnswerDraftStore {
 
     /// Blank text removes the entry.
     func setText(_ text: String, for questionVersionID: UUID, userID: UUID) {
-        var current = texts(for: userID)
+        guard var current = try? load(for: userID) else { return }
         let hasContent = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         current[questionVersionID] = hasContent ? text : nil
         persist(current, for: userID)
     }
 
     func clearText(for questionVersionID: UUID, userID: UUID) {
-        var current = texts(for: userID)
+        guard var current = try? load(for: userID) else { return }
         current[questionVersionID] = nil
         persist(current, for: userID)
     }
@@ -49,10 +54,8 @@ final class UserDefaultsFirstDayAnswerDraftStore {
             defaults.removeObject(forKey: key(for: userID))
             return
         }
-        defaults.set(
-            Dictionary(uniqueKeysWithValues: texts.map { ($0.key.uuidString, $0.value) }),
-            forKey: key(for: userID)
-        )
+        let values = Dictionary(uniqueKeysWithValues: texts.map { ($0.key.uuidString, $0.value) })
+        try? defaults.setPrivateData(JSONEncoder().encode(values), forKey: key(for: userID))
     }
 
     /// Returns the text and removes it, so it is used once.

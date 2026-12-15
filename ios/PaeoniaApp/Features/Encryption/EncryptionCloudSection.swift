@@ -1,0 +1,105 @@
+import SwiftUI
+
+/// A synchronizable item can be observed here before any other device receives it,
+/// so the row says only what this device holds.
+struct EncryptionCloudSection: View {
+    let model: EncryptionScreenModel
+
+    private var saved: Bool { model.state.cloudRecoveryEnabled }
+
+    var body: some View {
+        Section {
+            EncryptionRowLabel(
+                .encryptionSettingsCloudRow,
+                value: Text(saved ? .encryptionSettingsKeyHere : .encryptionSettingsKeyAbsent)
+            )
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("encryption.settings.cloud")
+
+            if !saved, let current = model.state.devices.first(where: \.current) {
+                EncryptionSaveKeyButton(model: model, device: current.id)
+                    .id(current.id)
+            }
+            EncryptionRecoveryLink()
+        } header: {
+            Text(.encryptionSettingsNewDeviceHeader)
+        } footer: {
+            Text(saved ? .encryptionSettingsCloudFooter : .encryptionSettingsCloudOffFooter)
+        }
+    }
+}
+
+/// Ask only when sharing a key. A different installation needs its own decision.
+private struct EncryptionSaveKeyButton: View {
+    let model: EncryptionScreenModel
+    let device: UUID
+    @State private var isConfirming = false
+
+    var body: some View {
+        Button {
+            isConfirming = true
+        } label: {
+            HStack {
+                EncryptionRowLabel(.encryptionSettingsCloudEnableButton, titleColor: .paeoniaAccentPrimary)
+                if model.activity == .savingKey {
+                    ProgressView()
+                        .padding(.trailing, PaeoniaSpacing.space16)
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .disabled(model.isWorking || model.needsConnection)
+        .accessibilityIdentifier("encryption.settings.cloud.enable")
+        .confirmCloudSave(isPresented: $isConfirming, model: model, device: device)
+    }
+}
+
+extension View {
+    func confirmCloudSave(
+        isPresented: Binding<Bool>, model: EncryptionScreenModel, device: UUID,
+        failed: @escaping @MainActor () -> Void = {}
+    ) -> some View {
+        modifier(CloudConfirmation(isPresented: isPresented, model: model, device: device, failed: failed))
+    }
+}
+
+/// Consent is never sticky. A retry, including after a lost reply, needs
+/// a fresh decision. Only a read of this installation can confirm the save.
+private struct CloudConfirmation: ViewModifier {
+    @Binding var isPresented: Bool
+    let model: EncryptionScreenModel
+    let device: UUID
+    let failed: @MainActor () -> Void
+    @Environment(PaeoniaBannerCenter.self) private var banners: PaeoniaBannerCenter?
+
+    func body(content: Content) -> some View {
+        content.alert(Text(.encryptionCloudConfirmTitle), isPresented: $isPresented) {
+            Button {
+                guard !model.isWorking else { return }
+                let center = banners
+                Task {
+                    await model.perform(.enableCloudRecovery(device: device))
+                    guard let saved = model.keySavedHere(device) else { return }
+                    if saved {
+                        center?.show(.info(
+                            title: String(localized: .encryptionRotationSavedTitle),
+                            message: String(localized: .encryptionRotationSavedDetail),
+                            systemImage: "key.icloud"
+                        ))
+                    } else {
+                        failed()
+                    }
+                }
+            } label: {
+                Text(.encryptionCloudConfirmSave)
+            }
+            .accessibilityIdentifier("encryption.cloud.confirm")
+            Button(role: .cancel) {} label: {
+                Text(.commonCancel)
+            }
+            .accessibilityIdentifier("encryption.cloud.cancel")
+        } message: {
+            Text(.encryptionCloudConfirmMessage)
+        }
+    }
+}

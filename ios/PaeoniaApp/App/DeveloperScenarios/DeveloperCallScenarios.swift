@@ -436,7 +436,7 @@
       case talk
     }
 
-    private static let cardPhotos: [(UUID, String)] = [
+    static let cardPhotos: [(UUID, String)] = [
       (UUID(uuidString: "ca11ca11-0000-4000-8000-0000000000a1") ?? UUID(), "scenario-memory-oslo-opera"),
       (UUID(uuidString: "ca11ca11-0000-4000-8000-0000000000a2") ?? UUID(), "scenario-memory-oslo-cafe"),
       (UUID(uuidString: "ca11ca11-0000-4000-8000-0000000000a3") ?? UUID(), "scenario-memory-oslo-frogner"),
@@ -548,7 +548,6 @@
     }
 
     private static func coupleChatCard(threadID: UUID) -> [ThreadChatMessage] {
-      seedCallCardPhotos()
       let alex = DeveloperScenarioFixture.currentUserID
       let robin = DeveloperScenarioFixture.partnerUserID
       let memoryID = UUID(uuidString: "aaaaaaa1-aaaa-aaaa-aaaa-aaaaaaaaaaaa") ?? UUID()
@@ -576,17 +575,6 @@
         coupleChatMessage(4, threadID: threadID, from: alex, minutesAgo: 12, call: cardCall),
         coupleChatMessage(5, threadID: threadID, from: robin, minutesAgo: 10, body: "Best hour of the week ❤️"),
       ]
-    }
-
-    private static func seedCallCardPhotos() {
-      let maxPixelSize = MemoryImageDecoding.maxPixelSize(forHeight: ThreadChatCallRow.thumbnailSize)
-      let generation = MemoryImageDecoding.generation
-      for (assetID, resource) in cardPhotos {
-        if let url = Bundle.main.url(forResource: resource, withExtension: "jpg"),
-           let image = UIImage(contentsOfFile: url.path) {
-          MemoryImageDecoding.store(image, for: assetID, maxPixelSize: maxPixelSize, generation: generation)
-        }
-      }
     }
 
     private static func coupleChatTalk(threadID: UUID) -> [ThreadChatMessage] {

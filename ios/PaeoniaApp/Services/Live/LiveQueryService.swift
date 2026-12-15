@@ -20,21 +20,20 @@ nonisolated enum LiveQueryError: Error, Equatable, Sendable {
     /// arrives again once the socket is back.
     case interrupted
     /// The socket layer failed (not a function error).
-    case transport(String)
+    case transport
     /// The subscription ended without an error.
     case ended
     /// A result arrived but did not decode into the requested type.
-    case decoding(String)
+    case decoding
     /// An argument could not be encoded.
-    case invalidArguments(String)
+    case invalidArguments
 
-    /// The case without its text, for the device log. A transport message
-    /// comes from the socket layer and carries no user content.
+    /// Keep transport and decoding error bodies out of the device log.
     var logDescription: String {
         switch self {
         case .unavailable: "unavailable"
         case .interrupted: "interrupted"
-        case let .transport(message): "transport: \(message)"
+        case .transport: "transport"
         case .ended: "ended"
         case .decoding: "decoding"
         case .invalidArguments: "invalidArguments"
@@ -57,6 +56,20 @@ nonisolated protocol LiveQueryTransport: Sendable {
     /// `args` holds each argument already encoded as a JSON fragment. The stream
     /// throws when the subscription fails and stops delivering when cancelled.
     func updates(path: String, args: [String: String]) -> AsyncThrowingStream<LiveTransportEvent, any Error>
+
+    /// A transport that waits for sign-in must recheck the reader before attaching.
+    func updates(
+        path: String, args: [String: String], isCurrent: @escaping @Sendable () -> Bool
+    ) -> AsyncThrowingStream<LiveTransportEvent, any Error>
+}
+
+nonisolated extension LiveQueryTransport {
+    func updates(
+        path: String, args: [String: String], isCurrent: @escaping @Sendable () -> Bool
+    ) -> AsyncThrowingStream<LiveTransportEvent, any Error> {
+        guard isCurrent() else { return AsyncThrowingStream { $0.finish() } }
+        return updates(path: path, args: args)
+    }
 }
 
 /// Delay between resubscribe attempts: doubles from `base` up to `cap`.
@@ -80,6 +93,7 @@ nonisolated struct LiveBackoff: Sendable {
 /// Results decode with `PaeoniaConvexClient.decoder`, so the same snake_case
 /// `Remote*` DTOs that decode HTTP responses decode live results.
 nonisolated final class LiveQueryService: Sendable {
+    let encryption: PaeoniaEncryption
     private let transport: any LiveQueryTransport
     private let backoff: LiveBackoff
     private let sleep: @Sendable (Duration) async throws -> Void
@@ -92,11 +106,13 @@ nonisolated final class LiveQueryService: Sendable {
 
     init(
         transport: any LiveQueryTransport,
+        encryption: PaeoniaEncryption = .shared,
         backoff: LiveBackoff = .standard,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
         jitter: @escaping @Sendable () -> Double = { .random(in: 0.5...1) },
         reconnects: (@Sendable () -> AsyncStream<Void>)? = NetworkReconnectSignal.shared.reconnects
     ) {
+        self.encryption = encryption
         self.transport = transport
         self.backoff = backoff
         self.sleep = sleep
@@ -126,8 +142,8 @@ nonisolated final class LiveQueryService: Sendable {
     ///   (`42501`) yields `.failure` once and finishes the stream.
     /// - A result that does not decode yields `.failure(LiveQueryError.decoding)`
     ///   and keeps the subscription open for the next result.
-    /// - The stream finishes only when the consuming task is cancelled or the
-    ///   stream is dropped. That cancels the upstream subscription.
+    /// - Dropping or cancelling the stream cancels the upstream subscription.
+    ///   A lock, new installation or relationship key ends a protected feed.
     ///
     /// Pass numbers as `Double` (an `Int` encodes as a Convex int64 and fails a
     /// `v.number()` validator) and omit optional keys instead of passing `nil`.
@@ -136,35 +152,75 @@ nonisolated final class LiveQueryService: Sendable {
         args: [String: ConvexEncodable?] = [:],
         as type: Value.Type = Value.self
     ) -> AsyncStream<LiveResult<Value>> {
-        let encodedArgs: [String: String]
-        do {
-            encodedArgs = try args.mapValues { try $0?.convexEncode() ?? "null" }
-        } catch {
-            let failure = LiveQueryError.invalidArguments(String(describing: error))
+        let isCurrent = accessCheck(for: path)
+        guard !encryption.isOffline || ContentWire.availableDuringOfflineRead(path) else {
+            return AsyncStream { $0.finish() }
+        }
+        guard let encodedArgs = try? encodedArguments(args, for: path) else {
             return AsyncStream { continuation in
-                continuation.yield(.failure(failure))
+                continuation.yield(.failure(LiveQueryError.invalidArguments))
                 continuation.finish()
             }
         }
 
-        return AsyncStream(bufferingPolicy: .bufferingNewest(16)) { continuation in
-            let task = Task {
-                await run(path: path, args: encodedArgs, continuation: continuation)
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in task.cancel() }
+        // Only wire data waits in the buffer. A decoded result must never
+        // outlive the account or relationship that started the subscription.
+        let (wire, continuation) = AsyncStream<LiveResult<Data>>.makeStream(bufferingPolicy: .bufferingNewest(16))
+        let task = Task {
+            await run(path: path, args: encodedArgs, isCurrent: isCurrent, continuation: continuation)
+            continuation.finish()
         }
+        continuation.onTermination = { _ in task.cancel() }
+        return AsyncStream(unfolding: { [self] in
+            guard isCurrent() else {
+                task.cancel()
+                return nil
+            }
+            var iterator = wire.makeAsyncIterator()
+            guard let frame = await iterator.next(), !Task.isCancelled else { return nil }
+            guard isCurrent() else {
+                task.cancel()
+                return nil
+            }
+            switch frame {
+            case .failure(let error): return .failure(error)
+            case .value(let data):
+                let result: LiveResult<Value> = self.result(decoding: data, path: path)
+                guard isCurrent() else {
+                    task.cancel()
+                    return nil
+                }
+                return result
+            }
+        }, onCancel: { task.cancel() })
     }
 
-    private func run<Value: Decodable & Sendable>(
+    private func accessCheck(for path: String) -> @Sendable () -> Bool {
+        let generation = ContentWire.handles(path) ? encryption.accessGeneration : nil
+        return { [encryption] in generation == nil || generation == encryption.accessGeneration }
+    }
+
+    private func encodedArguments(_ args: [String: ConvexEncodable?], for path: String) throws -> [String: String] {
+        var encoded = try args.mapValues { try $0?.convexEncode() ?? "null" }
+        if let reader = try encryption.readerProof(for: path) {
+            encoded["p_reader"] = try reader.convexEncode()
+        }
+        return encoded
+    }
+
+    private func run(
         path: String,
         args: [String: String],
-        continuation: AsyncStream<LiveResult<Value>>.Continuation
+        isCurrent: @escaping @Sendable () -> Bool,
+        continuation: AsyncStream<LiveResult<Data>>.Continuation
     ) async {
         var attempt = 0
-        while !Task.isCancelled {
-            let failure = await forward(path: path, args: args, to: continuation, attempt: &attempt)
-            guard !Task.isCancelled else {
+        // Reconnecting must never replay a previous session's reader proof.
+        while !Task.isCancelled, isCurrent() {
+            let failure = await forward(
+                path: path, args: args, isCurrent: isCurrent, to: continuation, attempt: &attempt
+            )
+            guard !Task.isCancelled, isCurrent() else {
                 return
             }
             continuation.yield(.failure(failure))
@@ -209,14 +265,16 @@ nonisolated final class LiveQueryService: Sendable {
 
     /// Forwards one subscription until it ends, and returns why it ended. A
     /// value resets `attempt`.
-    private func forward<Value: Decodable & Sendable>(
+    private func forward(
         path: String,
         args: [String: String],
-        to continuation: AsyncStream<LiveResult<Value>>.Continuation,
+        isCurrent: @escaping @Sendable () -> Bool,
+        to continuation: AsyncStream<LiveResult<Data>>.Continuation,
         attempt: inout Int
     ) async -> any Error {
         do {
-            for try await event in transport.updates(path: path, args: args) {
+            for try await event in transport.updates(path: path, args: args, isCurrent: isCurrent) {
+                guard isCurrent() else { return LiveQueryError.ended }
                 switch event {
                 case .interrupted:
                     continuation.yield(.failure(LiveQueryError.interrupted))
@@ -225,7 +283,7 @@ nonisolated final class LiveQueryService: Sendable {
                         Self.logRecovery(path: path, failures: attempt)
                     }
                     attempt = 0
-                    continuation.yield(Self.result(decoding: data, path: path))
+                    continuation.yield(.value(data))
                 }
             }
             return LiveQueryError.ended
@@ -234,12 +292,13 @@ nonisolated final class LiveQueryService: Sendable {
         }
     }
 
-    private static func result<Value: Decodable & Sendable>(decoding data: Data, path: String) -> LiveResult<Value> {
+    private func result<Value: Decodable & Sendable>(decoding data: Data, path: String) -> LiveResult<Value> {
         do {
-            return .value(try PaeoniaConvexClient.decoder.decode(Value.self, from: data))
+            let open = try ContentWire.live(data, path: path, encryption: encryption)
+            return .value(try PaeoniaConvexClient.decoder.decode(Value.self, from: open))
         } catch {
-            logger.error("\(path, privacy: .public) decoding")
-            return .failure(LiveQueryError.decoding(String(describing: error)))
+            Self.logger.error("\(path, privacy: .public) decoding")
+            return .failure(LiveQueryError.decoding)
         }
     }
 

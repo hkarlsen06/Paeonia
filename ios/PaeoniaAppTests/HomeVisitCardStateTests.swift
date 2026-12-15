@@ -2,8 +2,7 @@ import Foundation
 import Testing
 @testable import PaeoniaApp
 
-/// The Us tab visit card names the same last day together as the server, which runs visits that
-/// overlap or follow on the next day into one stretch (`backend/convex/lib/together.ts`).
+/// The Us tab visit card runs visits that overlap or follow on the next day into one stretch.
 struct HomeVisitCardStateTests {
     private static let today = LockScreenCalendarDate(year: 2_026, month: 11, day: 10)
     private static let bergen = MemoryPlace(
@@ -17,13 +16,13 @@ struct HomeVisitCardStateTests {
         Visit(id: UUID(), startDate: start, endDate: end, place: place)
     }
 
-    private static func card(_ visits: [Visit], restsTogether: Bool = false) -> HomeVisitCardState {
+    private static func card(_ visits: [Visit], nearby: Bool = false, movedVisitID: UUID? = nil) -> HomeVisitCardState {
         HomeVisitCardState(
             visits: CoupleVisits(visits: visits),
             on: today,
-            restsTogether: restsTogether,
+            nearby: nearby,
             promptReturnDay: nil,
-            movedVisitID: nil
+            movedVisitID: movedVisitID
         )
     }
 
@@ -44,9 +43,31 @@ struct HomeVisitCardStateTests {
         #expect(state == .together(until: LockScreenCalendarDate(year: 2_026, month: 11, day: 11), place: Self.bergen))
     }
 
-    @Test func aDayTogetherByLocationAloneHasNoLastDay() {
+    @Test func onlyAnUnplannedVisitUsesTheNearbyPrompt() {
+        let earlier = Self.visit("2026-11-01", "2026-11-04")
+        let current = Self.visit("2026-11-09", "2026-11-10", Self.bergen)
         let upcoming = Self.visit("2026-11-20", "2026-11-22")
-        #expect(Self.card([upcoming], restsTogether: true) == .together(until: nil, place: nil))
-        #expect(Self.card([upcoming]) == .visit(upcoming))
+        #expect(Self.card([earlier], nearby: true) == .togetherToday)
+        #expect(Self.card([earlier]) == .prompt)
+        #expect(Self.card([current], nearby: true) == .together(until: Self.today, place: Self.bergen))
+        #expect(Self.card([upcoming], nearby: true) == .visit(upcoming))
+        #expect(Self.card([upcoming], nearby: true, movedVisitID: upcoming.id) == .movedVisit(upcoming))
+    }
+
+    @MainActor @Test func currentVisitStartsTodayAndLeavesThePlaceForTheCoupleToChoose() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Oslo"))
+        let now = try #require(calendar.date(from: DateComponents(year: 2_026, month: 3, day: 28, hour: 20)))
+        let nearby = VisitDraft(visit: nil, startsToday: true, now: now, calendar: calendar)
+        #expect(nearby.start == calendar.startOfDay(for: now))
+        #expect(nearby.end == calendar.date(byAdding: .day, value: 3, to: nearby.start))
+        #expect(nearby.place == nil)
+        let normal = VisitDraft(visit: nil, now: now, calendar: calendar)
+        #expect(normal.start == calendar.date(byAdding: .day, value: 14, to: nearby.start))
+        let planned = Self.visit("2026-11-20", "2026-11-22", Self.bergen)
+        let edit = VisitDraft(visit: planned, startsToday: true, now: now, calendar: calendar)
+        #expect(edit.start == planned.startDay(calendar: calendar))
+        #expect(edit.end == planned.endDay(calendar: calendar))
+        #expect(edit.place == Self.bergen)
     }
 }

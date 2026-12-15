@@ -20,13 +20,13 @@ struct WelcomeFlowView: View {
     let model: WelcomeFlowModel
     let isWorking: Bool
     let signingInWith: AuthProvider?
-    let pendingInviteCode: String?
+    let pendingInvite: PendingJoinInvite?
     let onAppleSignIn: () -> Void
     let onGoogleSignIn: () -> Void
     let onSendEmailCode: (String) async -> EmailSignInError?
     let onVerifyEmailCode: (String) async -> EmailSignInError?
     /// Saves a partner's invite code, which moves the flow to sign-in for joining.
-    let onSubmitInviteCode: (String) -> Void
+    let onSubmitInviteCode: (PendingJoinInvite) -> Void
     let onForgetInviteCode: () -> Void
 
     /// The sent drawing, from the canvas until sign-in for starting goes away.
@@ -79,7 +79,7 @@ struct WelcomeFlowView: View {
         .onAppear {
             // The preceding session may have expired while the app was closed.
             if model.interruptedByInvite, model.inviterSetup != nil { model.sessionEnded() }
-            if pendingInviteCode != nil {
+            if pendingInvite != nil {
                 model.inviteCodeSaved()
             }
         }
@@ -93,7 +93,7 @@ struct WelcomeFlowView: View {
         } message: {
             Text(.welcomeResumeMessage)
         }
-        .onChange(of: pendingInviteCode) { _, code in
+        .onChange(of: pendingInvite) { _, code in
             if code != nil {
                 model.inviteCodeSaved()
             }
@@ -132,7 +132,7 @@ struct WelcomeFlowView: View {
                 onSendEmailCode: onSendEmailCode,
                 onVerifyEmailCode: onVerifyEmailCode,
                 onSubmitInviteCode: onSubmitInviteCode,
-                pendingInviteCode: pendingInviteCode,
+                pendingInvite: pendingInvite,
                 drawing: flight.drawing,
                 arrival: flight.arrival
             )

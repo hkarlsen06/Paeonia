@@ -26,7 +26,7 @@ extension GuessMySpotHistoryViewModel {
                 countryCode: round.placeCountryCode
             ),
             photoAssetID: round.photoMediaAssetID,
-            kind: .guessMySpotRound
+            kind: .guessMySpotRound, mediaContext: round.mediaContext
         )
     }
 

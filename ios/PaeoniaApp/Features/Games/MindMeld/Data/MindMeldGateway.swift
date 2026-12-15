@@ -63,10 +63,15 @@ nonisolated extension LiveGamesGateway: MindMeldGateway {
     }
 
     func loadMindMeldHistory(beforeGameNumber: Int?, limit: Int) async throws -> RemoteMindMeldHistoryPage {
-        try await client.query(
-            "mindMeld:get_mind_meld_history",
-            args: MindMeldHistoryRequest(beforeGameNumber: beforeGameNumber, limit: limit)
-        )
+        try await GameHistoryPaging.load(
+            before: beforeGameNumber, encryption: client.encryption,
+            status: { ($0.games.isEmpty, $0.nextBeforeGameNumber) }
+        ) { cursor -> RemoteMindMeldHistoryPage in
+            try await client.query(
+                "mindMeld:get_mind_meld_history",
+                args: MindMeldHistoryRequest(beforeGameNumber: cursor, limit: limit)
+            )
+        }
     }
 }
 

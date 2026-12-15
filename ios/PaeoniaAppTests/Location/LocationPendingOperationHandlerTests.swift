@@ -68,42 +68,30 @@ struct LocationPendingOperationHandlerTests {
         #expect(stored?.viewerSharingEnabled == false)
     }
 
-    @Test
-    func rejectedLocationIsTerminalAndDoesNotOverwriteLocalLocation() async throws {
-        let ownerUserID = try #require(UUID(uuidString: "11111111-1111-1111-1111-111111111111"))
-        let coupleID = try #require(UUID(uuidString: "22222222-2222-2222-2222-222222222222"))
-        let operation = try operation(id: "33333333-3333-3333-3333-333333333333")
-        let newerLocal = newerLocalSnapshot(ownerUserID: ownerUserID, coupleID: coupleID)
-        let ownLocationStore = InMemoryOwnLocationSnapshotRepository()
-        try await ownLocationStore.save(newerLocal)
-        let handler = LatestLocationPendingOperationHandler(
-            gateway: RecordingLocationGateway(
-                // What the server answers once sharing was turned off.
-                locationError: PaeoniaConvexError.server(
-                    code: "42501",
-                    message: "location sharing must be enabled before updating location"
-                )
-            ),
-            ownLocationStore: ownLocationStore
+    @Test func refusedAfterSharingStopsErasesThePendingLocation() async throws {
+        let owner = UUID()
+        let couple = UUID()
+        let op = SyncClientOperation(clientID: UUID(), clientSequence: 1)
+        let store = InMemoryOwnLocationSnapshotRepository()
+        try await store.save(OwnLocationSnapshot(
+            ownerUserID: owner, coupleID: couple, location: LocationPoint(latitude: 51, longitude: 7, capturedAt: .now),
+            source: .manualRefresh, pendingOperationID: op.id, updatedAt: .now
+        ))
+        let gateway = RecordingLocationGateway(locationError: PaeoniaConvexError.server(
+            code: "42501", message: "location sharing must be enabled before updating location"
+        ))
+        let handler = LatestLocationPendingOperationHandler(gateway: gateway, ownLocationStore: store)
+        let request = try pendingOperation(
+            ownerUserID: owner, operation: op, kind: .updateLatestPartnerLocation,
+            payload: LatestLocationReference(coupleID: couple)
         )
-        let stalePayload = staleLocationPayload(coupleID: coupleID, latitude: 59, longitude: 10)
-
-        let result = try await handler.send(
-            pendingOperation(
-                ownerUserID: ownerUserID,
-                operation: operation,
-                kind: .updateLatestPartnerLocation,
-                payload: stalePayload
-            ),
-            context: syncContext(ownerUserID: ownerUserID, coupleID: coupleID)
-        )
-
+        let result = try await handler.send(request, context: syncContext(ownerUserID: owner, coupleID: couple))
         guard case .terminalFailure = result else {
-            Issue.record("Expected a terminal failure, got \(result)")
+            Issue.record("The server refused the location, but the outbox kept trying.")
             return
         }
-        let stored = try await ownLocationStore.load(ownerUserID: ownerUserID, coupleID: coupleID)
-        #expect(stored == newerLocal)
+        #expect(await gateway.latestLocationPayloads.count == 1)
+        #expect(try await store.load(ownerUserID: owner, coupleID: couple) == nil)
     }
 
     /// The server also answers `42501` before it can see the sign-in. That used to
@@ -111,11 +99,12 @@ struct LocationPendingOperationHandlerTests {
     @Test func locationRefusedForAMissingSignInIsRetried() async throws {
         let ownerUserID = try #require(UUID(uuidString: "11111111-1111-1111-1111-111111111111"))
         let coupleID = try #require(UUID(uuidString: "22222222-2222-2222-2222-222222222222"))
+        let store = InMemoryOwnLocationSnapshotRepository()
         let handler = LatestLocationPendingOperationHandler(
             gateway: RecordingLocationGateway(
                 locationError: PaeoniaConvexError.server(code: "42501", message: "authenticated user required")
             ),
-            ownLocationStore: InMemoryOwnLocationSnapshotRepository()
+            ownLocationStore: store
         )
         let payload = LatestPartnerLocationOperationPayload(
             coupleID: coupleID,
@@ -130,6 +119,11 @@ struct LocationPendingOperationHandlerTests {
             payload: payload
         )
 
+        try await store.save(OwnLocationSnapshot(
+            ownerUserID: ownerUserID, coupleID: coupleID,
+            location: LocationPoint(latitude: 59, longitude: 10, capturedAt: Date(timeIntervalSince1970: 200)),
+            source: .foregroundOpen, pendingOperationID: snapshot.operation.id, updatedAt: .now
+        ))
         await #expect(throws: PaeoniaConvexError.self) {
             try await handler.send(snapshot, context: syncContext(ownerUserID: ownerUserID, coupleID: coupleID))
         }
@@ -141,7 +135,11 @@ struct LocationPendingOperationHandlerTests {
         let operation = try operation(id: "33333333-3333-3333-3333-333333333333")
         let newerLocal = newerLocalSnapshot(ownerUserID: ownerUserID, coupleID: coupleID)
         let ownLocationStore = InMemoryOwnLocationSnapshotRepository()
-        try await ownLocationStore.save(newerLocal)
+        let pending = OwnLocationSnapshot(
+            ownerUserID: ownerUserID, coupleID: coupleID, location: newerLocal.location,
+            source: newerLocal.source, pendingOperationID: operation.id, updatedAt: newerLocal.updatedAt
+        )
+        try await ownLocationStore.save(pending)
         let handler = LatestLocationPendingOperationHandler(
             gateway: RecordingLocationGateway(
                 locationResponse: LatestPartnerLocationUpdateResponse(
@@ -171,7 +169,8 @@ struct LocationPendingOperationHandlerTests {
 
         #expect(result == .succeeded)
         let stored = try await ownLocationStore.load(ownerUserID: ownerUserID, coupleID: coupleID)
-        #expect(stored == newerLocal)
+        #expect(stored?.location == newerLocal.location)
+        #expect(stored?.pendingOperationID == nil)
     }
 
     private func enabledPreferenceGateway(ownerUserID: UUID, coupleID: UUID) -> RecordingLocationGateway {
@@ -191,7 +190,7 @@ struct LocationPendingOperationHandlerTests {
         LocationSharingOperationPayload(
             coupleID: coupleID,
             isEnabled: true,
-            consentVersion: "location-sharing-v3",
+            consentVersion: "location-sharing-v4",
             source: .settingsToggle
         )
     }
@@ -225,5 +224,48 @@ struct LocationPendingOperationHandlerTests {
             ),
             source: .foregroundOpen
         )
+    }
+}
+
+extension LocationPendingOperationHandlerTests {
+    @Test func aReferenceUploadsOnlyTheMatchingCurrentMapSnapshot() async throws {
+        let owner = UUID()
+        let couple = UUID()
+        let gateway = RecordingLocationGateway()
+        let store = InMemoryOwnLocationSnapshotRepository()
+        let handler = LatestLocationPendingOperationHandler(gateway: gateway, ownLocationStore: store)
+        let op = SyncClientOperation(clientID: UUID(), clientSequence: 1)
+        let point = LocationPoint(latitude: 59, longitude: 11, capturedAt: .now)
+        try await store.save(OwnLocationSnapshot(
+            ownerUserID: owner, coupleID: couple, location: point, source: .manualRefresh,
+            pendingOperationID: op.id, updatedAt: .now
+        ))
+        let request = try pendingOperation(
+            ownerUserID: owner, operation: op, kind: .updateLatestPartnerLocation,
+            payload: LatestLocationReference(coupleID: couple)
+        )
+        let context = syncContext(ownerUserID: owner, coupleID: couple)
+        #expect(try await handler.send(request, context: context) == .succeeded)
+        _ = try await handler.send(request, context: context)
+        let expected = LatestPartnerLocationOperationPayload(coupleID: couple, location: point, source: .manualRefresh)
+        #expect(await gateway.latestLocationPayloads == [expected])
+    }
+
+    @Test func aLegacyQueuedFixCannotSendAfterItsMapSnapshotIsDeletedOrSuperseded() async throws {
+        let owner = UUID()
+        let couple = UUID()
+        let gateway = RecordingLocationGateway()
+        let store = InMemoryOwnLocationSnapshotRepository()
+        let handler = LatestLocationPendingOperationHandler(gateway: gateway, ownLocationStore: store)
+        let request = try pendingOperation(
+            ownerUserID: owner, operation: SyncClientOperation(clientID: UUID(), clientSequence: 1),
+            kind: .updateLatestPartnerLocation,
+            payload: staleLocationPayload(coupleID: couple, latitude: 51, longitude: 10)
+        )
+        let context = syncContext(ownerUserID: owner, coupleID: couple)
+        _ = try await handler.send(request, context: context)
+        try await store.save(newerLocalSnapshot(ownerUserID: owner, coupleID: couple))
+        _ = try await handler.send(request, context: context)
+        #expect(await gateway.latestLocationPayloads.isEmpty)
     }
 }

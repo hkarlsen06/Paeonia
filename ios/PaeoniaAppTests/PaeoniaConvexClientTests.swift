@@ -267,6 +267,29 @@ struct PaeoniaConvexClientTests {
 // In an extension so the suite's struct stays a readable length. The tests still
 // run one at a time with the rest of the suite, because they share the stub.
 extension PaeoniaConvexClientTests {
+    @Test func acceptingAPrivateInviteAddsOnlyItsPublicIDToTheLegacyRequest() async throws {
+        let recorder = RequestRecorder()
+        StubURLProtocol.handler = { request in
+            recorder.record(request)
+            return (200, Data(#"{"status":"success","value":{"couple_id":null,"refusal":null}}"#.utf8))
+        }
+        let service = RemotePairingService(gateway: LivePairingGateway(client: Self.makeClient()))
+        let operation = SyncClientOperation(clientID: UUID(), clientSequence: 1)
+        for approved in [nil, UUID()] {
+            _ = try await service.acceptInvite(
+                codeInput: "01ABCD", operation: operation, startedOn: nil, restore: false, privateInviteID: approved
+            )
+            let data = try #require(recorder.last?.bodyData)
+            let body = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+            var args = try #require(body["args"] as? [String: Any])
+            #expect(args["p_invite_code"] as? String == "01ABCD")
+            let sentID = args.removeValue(forKey: "p_private_invite_id")
+            #expect((sentID == nil) == (approved == nil) && sentID as? String == approved?.uuidString)
+            #expect(Set(args.keys) == ["p_invite_code", "p_client_operation_id", "p_client_id",
+                                       "p_client_sequence", "p_local_created_at", "p_restore"])
+        }
+    }
+
     @Test func callObserverHearsSucceededWritesAndFailedCalls() async throws {
         let paths = PathRecorder()
         PaeoniaConvexClient.setCallObserver { outcome in
@@ -382,3 +405,63 @@ private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
     override func stopLoading() {}
 }
 // swiftlint:enable static_over_final_class
+
+extension PaeoniaConvexClientTests {
+    @Test func storyGatewaySealsBeforeHTTPAndThePartnerCanReadTheSubscription() async throws {
+        let (alice, bob) = try EncryptionFixture.makePair()
+        let identity = try alice.requireIdentity()
+        let sender = identity.userID.uuidString
+        let operation = SyncClientOperation(clientID: UUID(), clientSequence: 1)
+        let marker = "HTTP-canary-\(UUID().uuidString)"
+        let recorder = RequestRecorder()
+        StubURLProtocol.handler = { request in
+            recorder.record(request)
+            guard let body = (try? JSONSerialization.jsonObject(with: request.bodyData)) as? [String: Any],
+                  let args = body["args"] as? [String: Any], let value = args["p_text"] as? String else {
+                return (400, Data())
+            }
+            let row = Self.noteRow(text: value, author: sender, revision: operation.id)
+            let response: [String: Any] = ["status": "success", "value": row]
+            return (200, (try? JSONSerialization.data(withJSONObject: response)) ?? Data())
+        }
+        let client = PaeoniaConvexClient(deploymentURL: Self.baseURL, session: Self.makeSession(), encryption: alice) {
+            "synthetic-token"
+        }
+        let gateway = LiveStoriesGateway(client: client)
+        let result = try await gateway.setNote(marker, operation: operation)
+        #expect(result?.text == marker)
+        let body = try #require(recorder.last?.bodyData)
+        #expect(!body.contains(Data(marker.utf8)))
+        _ = try await gateway.setNote(marker, operation: operation)
+        #expect(recorder.last?.bodyData == body)
+        try Self.checkPartnerNote(body: body, partner: bob, revision: operation.id, marker: marker)
+    }
+
+    private nonisolated static func noteRow(text: String, author: String, revision: UUID) -> [String: String] {
+        [
+            "text": text, "text_revision": revision.uuidString,
+            "user_id": author, "created_at": "2026-12-14T00:00:00.000Z"
+        ]
+    }
+
+    private static func checkPartnerNote(
+        body: Data, partner: PaeoniaEncryption, revision: UUID, marker: String
+    ) throws {
+        let envelope = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+        let arguments = try #require(envelope["args"] as? [String: Any])
+        let text = try #require(arguments["p_text"] as? String)
+        let identity = try partner.requireIdentity()
+        let author = try #require(identity.partnerID).uuidString
+        let couple = try #require(identity.coupleID).uuidString
+        let note = noteRow(text: text, author: author, revision: revision)
+        let page: [String: Any] = ["couple_id": couple, "stories": [], "notes": [note]]
+        let response = try JSONSerialization.data(withJSONObject: page)
+        let open = try ContentWire.live(response, path: "stories:get_stories", encryption: partner)
+        let decoded = try PaeoniaConvexClient.decoder.decode(RemoteStories.self, from: open)
+        #expect(decoded.notes.first?.text == marker)
+        partner.lock()
+        #expect(throws: ContentProtectionError.locked) {
+            try ContentWire.live(response, path: "stories:get_stories", encryption: partner)
+        }
+    }
+}

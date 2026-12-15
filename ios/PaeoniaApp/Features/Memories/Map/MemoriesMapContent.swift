@@ -20,6 +20,7 @@ nonisolated struct MemoryMapEntry: Identifiable, Hashable, Sendable {
     /// only videos, so the map never downloads a video for a pin.
     let photoAssetID: UUID?
     var kind: MemoryMapEntryKind = .memory
+    var mediaContext = MediaReadContext(.memory)
 }
 
 /// What the map shows, worked out from the timeline. Pure, so it is unit-tested.
@@ -44,7 +45,8 @@ nonisolated struct MemoriesMapContent: Equatable, Sendable {
                 title: snapshot.title ?? "",
                 memoryDate: snapshot.memoryDate,
                 place: place,
-                photoAssetID: snapshot.firstPhotoAssetID
+                photoAssetID: snapshot.firstPhotoAssetID,
+                mediaContext: snapshot.firstPhoto?.mediaContext ?? .init(.memory)
             ))
         }
         // Newest first. On the same day a memory comes before a round.

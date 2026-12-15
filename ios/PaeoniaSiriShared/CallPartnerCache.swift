@@ -1,9 +1,8 @@
 import Foundation
+import Synchronization
 
-/// The partner's id and the name calls show for them, kept in the App Group's defaults. The app
-/// writes it (`CallPartner`) and reads it on a locked phone, where its store is out of reach. The
-/// Siri call handler (`PaeoniaSiriCalls`) reads it, because an extension cannot open the app's
-/// store at all. The defaults stay readable after the first unlock.
+/// Only an opaque id crosses the process boundary. The signed-in app keeps
+/// local display names in memory. Siri never receives their cached names.
 nonisolated enum CallPartnerCache {
     nonisolated enum Slot: String {
         /// The partner as this phone last knew them.
@@ -17,30 +16,49 @@ nonisolated enum CallPartnerCache {
         let name: String
     }
 
+    /// Keep Siri's partner reference distinct from a contact name or a raw account id.
+    static func intentHandle(for userID: UUID) -> String {
+        "paeonia-partner-" + userID.uuidString.lowercased()
+    }
+
     private static let appGroupIdentifier = "group.no.paeonia.app"
-    private static let userIDKey = "user_id"
-    private static let nameKey = "name"
+    private static let names = Mutex<[Slot: Entry]>([:])
 
     private static var defaults: UserDefaults {
         UserDefaults(suiteName: appGroupIdentifier) ?? .standard
     }
 
-    static func read(_ slot: Slot) -> Entry? {
-        guard let stored = defaults.dictionary(forKey: slot.rawValue),
-              let userID = (stored[userIDKey] as? String).flatMap(UUID.init(uuidString:)),
-              let name = stored[nameKey] as? String
-        else {
-            return nil
+    /// Discard the display names an earlier build stored alongside the ids.
+    static func removeLegacyNames(in defaults: UserDefaults) {
+        for slot in [Slot.partner, .lastRing] {
+            guard let old = defaults.dictionary(forKey: slot.rawValue) else { continue }
+            let userID = (old["user_id"] as? String).flatMap(UUID.init(uuidString:))
+            defaults.set(userID?.uuidString, forKey: slot.rawValue)
         }
-        return Entry(userID: userID, name: name)
+    }
+
+    static func read(_ slot: Slot) -> Entry? {
+        names.withLock { entries in
+            guard let id = defaults.string(forKey: slot.rawValue).flatMap(UUID.init(uuidString:)) else {
+                return nil
+            }
+            if let entry = entries[slot], entry.userID == id { return entry }
+            return Entry(userID: id, name: "Paeonia")
+        }
     }
 
     static func write(_ entry: Entry, to slot: Slot) {
-        defaults.set([userIDKey: entry.userID.uuidString, nameKey: entry.name], forKey: slot.rawValue)
+        names.withLock { entries in
+            defaults.set(entry.userID.uuidString, forKey: slot.rawValue)
+            entries[slot] = entry
+        }
     }
 
     static func clear() {
-        defaults.removeObject(forKey: Slot.partner.rawValue)
-        defaults.removeObject(forKey: Slot.lastRing.rawValue)
+        names.withLock { entries in
+            entries.removeAll()
+            defaults.removeObject(forKey: Slot.partner.rawValue)
+            defaults.removeObject(forKey: Slot.lastRing.rawValue)
+        }
     }
 }

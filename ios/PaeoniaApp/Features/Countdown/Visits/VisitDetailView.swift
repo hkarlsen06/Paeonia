@@ -2,13 +2,10 @@ import SwiftUI
 
 /// The next visit and the couple's list of things to do together. Without a planned visit it
 /// asks when they meet next and takes the dates and place right there, and the list still
-/// shows, since ideas come before a date does. On a day the partners' phones showed them
-/// together with no visit holding it, it asks how long they are together and saves a visit that
-/// starts today.
+/// shows, since ideas come before a date does. If both partners are nearby it suggests today.
 /// Owns its whole presentation, so callers only need `.sheet { VisitDetailView(...) }`.
 struct VisitDetailView: View {
     @Bindable var visits: VisitsViewModel
-    /// The Us tab card says "Together today" (`HomeVisitCardState.together` without a visit).
     let isTogetherToday: Bool
 
     @Environment(\.dismiss) private var dismiss
@@ -17,13 +14,13 @@ struct VisitDetailView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var editing: Visit?
     /// The visit being planned while none is.
-    @State private var visitDraft = VisitDraft(visit: nil)
+    @State private var visitDraft: VisitDraft
     @State private var isPlanning = false
     @FocusState private var isAddFieldFocused: Bool
     /// Refreshed at midnight so the count moves on while the screen stays open.
     @State private var now = Date()
 
-    init(visits: VisitsViewModel, isTogetherToday: Bool) {
+    init(visits: VisitsViewModel, isTogetherToday: Bool = false) {
         _visits = Bindable(visits)
         self.isTogetherToday = isTogetherToday
         _visitDraft = State(initialValue: VisitDraft(visit: nil, startsToday: isTogetherToday))
@@ -35,19 +32,13 @@ struct VisitDetailView: View {
         NavigationStack {
             List {
                 Section {
-                    if let visit, !isTogetherToday {
+                    if let visit {
                         visitHeader(visit, today: today)
                     } else {
                         planningHeader
                     }
                 }
                 .listRowBackground(Color.paeoniaSurfacePrimary)
-                if isTogetherToday, let visit {
-                    Section {
-                        visitHeader(visit, today: today)
-                    }
-                    .listRowBackground(Color.paeoniaSurfacePrimary)
-                }
                 listSection
             }
             .paeoniaGroupedList()
@@ -56,7 +47,7 @@ struct VisitDetailView: View {
             // Things to do slide in and out as either partner adds or deletes them.
             .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: visits.state.items.map(\.id))
             .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(Text(isTogetherToday ? .homeVisitTogetherToday : .homeVisitLabel))
+            .navigationTitle(Text(isTogetherToday && visit == nil ? .homeVisitTogetherToday : .homeVisitLabel))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbar(editing: visit) }
         }
@@ -80,7 +71,7 @@ struct VisitDetailView: View {
 
     @ToolbarContentBuilder
     private func toolbar(editing visit: Visit?) -> some ToolbarContent {
-        if let visit {
+        if let visit, visit.unreadable != true {
             ToolbarItem(placement: .primaryAction) {
                 Button { editing = visit } label: {
                     Text(.visitDetailEdit)
@@ -101,11 +92,14 @@ struct VisitDetailView: View {
                     PaeoniaHaptics.selection()
                     Task { await visits.setItemDone(item, !item.isDone) }
                 }
+                .disabled(item.unreadable == true)
                 .swipeActions {
-                    Button(role: .destructive) {
-                        Task { await visits.deleteItem(id: item.id) }
-                    } label: {
-                        Text(.visitListDelete)
+                    if item.unreadable != true {
+                        Button(role: .destructive) {
+                            Task { await visits.deleteItem(id: item.id) }
+                        } label: {
+                            Text(.visitListDelete)
+                        }
                     }
                 }
             }
@@ -124,8 +118,7 @@ struct VisitDetailView: View {
         let phase = visit.phase(on: today)
         let daysToGo: Int? = if case let .upcoming(days) = phase { days } else { nil }
         return VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            // The title of a together-today screen already says they are together.
-            if let headline = phase.headline, !(isTogetherToday && phase == .ongoing) {
+            if let headline = phase.headline {
                 Text(headline)
                     .font(PaeoniaTypography.display)
                     .foregroundStyle(.paeoniaTextPrimary)
@@ -137,32 +130,39 @@ struct VisitDetailView: View {
             Text(visit.dateRangeText())
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextSecondary)
-            if let place = visit.place {
-                // An HStack, so a long city wraps under the place name and not under the pin.
-                HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8) {
-                    Image(systemName: "mappin.and.ellipse")
-                        .font(PaeoniaTypography.bodyEmphasis)
-                        .foregroundStyle(.paeoniaOrnament)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
-                        Text(place.name)
-                            .font(PaeoniaTypography.bodyEmphasis)
-                            .foregroundStyle(.paeoniaTextPrimary)
-                        if let detail = place.cityAndCountry {
-                            Text(detail)
-                                .font(PaeoniaTypography.caption)
-                                .foregroundStyle(.paeoniaTextSecondary)
-                        }
-                    }
-                }
-            }
+            placeDetails(visit)
         }
         .fixedSize(horizontal: false, vertical: true)
         .padding(.vertical, PaeoniaSpacing.space8)
         .accessibilityElement(children: .combine)
     }
 
-    /// The dates and place of a visit to save: the next one, or the one the partners are on.
+    @ViewBuilder
+    private func placeDetails(_ visit: Visit) -> some View {
+        if visit.unreadable == true {
+            Text(.visitsPlaceUnavailableHere)
+        } else if let place = visit.place {
+            // An HStack, so a long city wraps under the place name and not under the pin.
+            HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space8) {
+                Image(systemName: "mappin.and.ellipse")
+                    .font(PaeoniaTypography.bodyEmphasis)
+                    .foregroundStyle(.paeoniaOrnament)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+                    Text(place.name)
+                        .font(PaeoniaTypography.bodyEmphasis)
+                        .foregroundStyle(.paeoniaTextPrimary)
+                    if let detail = place.cityAndCountry {
+                        Text(detail)
+                            .font(PaeoniaTypography.caption)
+                            .foregroundStyle(.paeoniaTextSecondary)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Only the person planning the visit chooses the place.
     private var planningHeader: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
             Text(isTogetherToday ? .visitDetailTogetherQuestion : .homeVisitPromptTitle)
@@ -186,7 +186,7 @@ struct VisitDetailView: View {
         Task {
             if await visits.saveVisit(id: nil, from: visitDraft.start, to: visitDraft.end, place: visitDraft.place) {
                 PaeoniaHaptics.memorySaved()
-                visitDraft = VisitDraft(visit: nil, startsToday: isTogetherToday)
+                visitDraft = VisitDraft(visit: nil)
             }
             isPlanning = false
         }
@@ -287,7 +287,7 @@ private struct TogetherListRow: View {
                     // Both symbols get one box, so a ticked row is as tall as the others.
                     .frame(width: iconSize, height: iconSize)
                     .accessibilityHidden(true)
-                Text(item.title)
+                Text(item.unreadable == true ? String(localized: .plansUnavailableHere) : item.title)
                     .font(PaeoniaTypography.body)
                     .foregroundStyle(item.isDone ? .paeoniaTextSecondary : .paeoniaTextPrimary)
                     .strikethrough(item.isDone)

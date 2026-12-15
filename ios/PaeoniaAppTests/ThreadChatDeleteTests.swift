@@ -10,7 +10,7 @@ actor EvictionRecorder: DailyAnswerMediaImageCacheWriting {
         evicted.append(contentsOf: mediaAssetIDs)
     }
 
-    func cacheImageData(_: Data, for _: UUID) {}
+    func cacheImageData(_: Data, for _: UUID, context _: MediaReadContext) {}
 }
 
 @MainActor

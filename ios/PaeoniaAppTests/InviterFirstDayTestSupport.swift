@@ -22,6 +22,7 @@ actor FirstDayGatewaySpy {
     func holdNextDrawing() { holdsNextDrawing = true }
     func releaseDrawing() { drawingRelease?.resume(); drawingRelease = nil }
     func returnDrawing(_ reference: FirstDayDrawingReference) { acceptedDrawingOverride = reference }
+    func replaceDraft(_ replacement: FirstDayDraft) { draft = replacement }
 
     init(draft: FirstDayDraft = firstDayDraft()) {
         self.draft = draft
@@ -48,7 +49,7 @@ actor FirstDayGatewaySpy {
         try record("startedOn")
     }
 
-    func saveAnswer(questionVersionID: UUID, text: String, operation _: SyncClientOperation) throws {
+    func saveAnswer(ownerID _: UUID, questionVersionID: UUID, text: String, operation _: SyncClientOperation) throws {
         try record("answer")
         savedAnswers.append((questionVersionID, text))
     }
@@ -74,14 +75,23 @@ actor FirstDayGatewaySpy {
         try record("finalize")
     }
 
+    func drawingDraftForRetry() throws -> FirstDayDraft? {
+        try record("readDrawing")
+        return draft
+    }
+
     func saveDrawing(
-        _ payload: WidgetDrawingUploadPayload, mediaAssetID: UUID, operation _: SyncClientOperation
+        _ payload: WidgetDrawingUploadPayload, mediaAssetID: UUID, operation _: SyncClientOperation,
+        condition: FirstDayDrawingPrecondition?
     ) async throws -> FirstDayDrawingReference {
         try record("save")
         drawingDescriptions.append(payload.accessibilityText)
         if holdsNextDrawing {
             holdsNextDrawing = false
             await withCheckedContinuation { drawingRelease = $0; isDrawingHeld = true }
+        }
+        if let condition, try condition != FirstDayDrawingPrecondition(draft) {
+            throw ContentProtectionError.staleRevision
         }
         let accepted: FirstDayDrawingReference
         if let acceptedDrawingOverride {
@@ -91,6 +101,7 @@ actor FirstDayGatewaySpy {
             accepted = FirstDayDrawingReference(mediaAssetID: mediaAssetID, revisionID: revisionID)
         }
         acceptedDrawings.append(accepted)
+        draft = FirstDayDraft(startedOn: draft.startedOn, question: draft.question, drawing: accepted)
         return accepted
     }
 }

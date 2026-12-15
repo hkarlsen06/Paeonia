@@ -14,9 +14,9 @@ struct GameLiveActivityContent {
     /// Whose turn it is, or `none` once the activity ended or went stale.
     let turn: GameLiveActivityAttributes.Turn
 
-    init(attributes: GameLiveActivityAttributes, state: GameLiveActivityAttributes.ContentState, isStale: Bool) {
-        let name = attributes.partnerName.trimmingCharacters(in: .whitespacesAndNewlines)
-        partnerName = name.isEmpty ? String(localized: .widgetLiveActivityPartnerFallback) : name
+    init(attributes _: GameLiveActivityAttributes, state: GameLiveActivityAttributes.ContentState, isStale: Bool) {
+        // An older activity can outlive the session and its access to the partner's name.
+        partnerName = String(localized: .widgetLiveActivityPartnerFallback)
         game = state.gameKind
         isPlaying = state.phase == .playing && !isStale
         turn = isPlaying ? state.turn : .none

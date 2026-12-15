@@ -19,6 +19,44 @@ struct PaeoniaBannerAccessibilityTests {
         #expect(center.isActiveHost(root))
     }
 
+    @Test(arguments: [false, true])
+    func clockAdviceSurvivesTheSendErrorInEitherOrder(adviceFirst: Bool) {
+        let center = PaeoniaBannerCenter()
+        let retry = PaeoniaBannerContent(style: .error, message: "Retry", action: {})
+        let news = PaeoniaBannerContent.info(message: "News")
+        if adviceFirst { center.showClockWarning("Check the clock") }
+        center.show(retry)
+        if !adviceFirst { center.showClockWarning("Check the clock") }
+        center.showNews(news)
+        #expect(center.content == retry)
+        center.dismiss()
+        #expect(center.content?.message == "Check the clock")
+        let warningID = center.content?.id
+        center.showClockWarning("Check the clock")
+        #expect(center.content?.id == warningID)
+        center.dismiss()
+        #expect(center.content == news)
+    }
+
+    @Test func changingAccountsDropsWaitingClockAdvice() {
+        let center = PaeoniaBannerCenter()
+        let error = PaeoniaBannerContent.error(message: "Failed")
+        center.show(error)
+        center.showClockWarning("Check the clock")
+        center.clearClockWarningForSessionChange()
+        #expect(center.content == error)
+        center.dismiss()
+        #expect(center.content == nil)
+    }
+
+    @Test func signingOutWhileReadingClockAdviceDoesNotRevealWaitingNews() {
+        let center = PaeoniaBannerCenter()
+        center.showClockWarning("Check the clock")
+        center.showNews(.info(message: "News"))
+        center.clearClockWarningForSessionChange()
+        #expect(center.content == nil)
+    }
+
     @Test func errorRemainsUntilDismissedWithoutATimeLimit() async throws {
         let center = PaeoniaBannerCenter(infoDuration: .milliseconds(1), isVoiceOverRunning: { false })
         let error = PaeoniaBannerContent.error(message: "Could not save")

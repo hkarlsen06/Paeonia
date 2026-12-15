@@ -113,6 +113,7 @@ struct MailPhotoStep: View {
     let photo: Data?
     /// The photo a sent letter being changed already has, shown until it is replaced or removed.
     let storedPhotoID: UUID?
+    let letterID: UUID?
     let isMissing: Bool
     let isPreparing: Bool
     @Binding var item: PhotosPickerItem?
@@ -168,7 +169,12 @@ struct MailPhotoStep: View {
                 missingPhoto
             }
         } else if let storedPhotoID {
-            MailLetterPhoto(mediaAssetID: storedPhotoID)
+            MailLetterPhoto(
+                mediaAssetID: storedPhotoID,
+                context: .init(
+                    .letter, parentID: letterID, authorID: try? PaeoniaEncryption.shared.requireIdentity().userID
+                )
+            )
         } else if isMissing {
             missingPhoto
         }

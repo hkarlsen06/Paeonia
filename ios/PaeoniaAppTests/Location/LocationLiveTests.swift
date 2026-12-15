@@ -2,9 +2,21 @@ import Foundation
 import Testing
 @testable import PaeoniaApp
 
-let liveOwnerID = UUID(uuidString: "AAAAAAAA-1111-1111-1111-111111111111") ?? UUID()
-let liveCoupleID = UUID(uuidString: "AAAAAAAA-2222-2222-2222-222222222222") ?? UUID()
-let livePartnerID = UUID(uuidString: "AAAAAAAA-3333-3333-3333-333333333333") ?? UUID()
+private let locationPair = EncryptionFixture.Pair()
+let liveOwnerID = locationPair.alice.id
+let liveCoupleID = locationPair.couple
+let livePartnerID = locationPair.bob.id
+
+private func locationMember(_ member: EncryptionFixture.Member) -> PaeoniaEncryption {
+    let retries = ContentRetryStore(directory: URL.temporaryDirectory.appending(path: UUID().uuidString))
+    let encryption = PaeoniaEncryption(retries: retries)
+    encryption.install(locationPair.session(for: member))
+    return encryption
+}
+
+func liveLocationService(_ transport: PushTransport) -> LiveQueryService {
+    LiveQueryService(transport: transport, encryption: locationMember(locationPair.alice))
+}
 
 func visibilityRowJSON(
     state: String = "visible",
@@ -12,18 +24,41 @@ func visibilityRowJSON(
     partnerSharing: Bool = true,
     capturedAt: String? = "2026-05-01T10:00:00.000Z",
     serverStale: Bool = false
-) -> String {
-    let latitude = capturedAt == nil ? "null" : "59.91"
-    let longitude = capturedAt == nil ? "null" : "10.75"
-    let captured = capturedAt.map { "\"\($0)\"" } ?? "null"
-    return """
-    [{"couple_id":"\(liveCoupleID.uuidString)","viewer_user_id":"\(liveOwnerID.uuidString)",
-    "partner_user_id":"\(livePartnerID.uuidString)","visibility_state":"\(state)",
-    "viewer_sharing_enabled":\(viewerSharing),"partner_sharing_enabled":\(partnerSharing),
-    "partner_location_latitude":\(latitude),"partner_location_longitude":\(longitude),
-    "partner_location_accuracy_m":null,"partner_location_captured_at":\(captured),
-    "partner_location_is_stale":\(serverStale),"updated_at":"2026-05-01T10:00:01.000Z"}]
-    """
+) throws -> String {
+    var row: [String: Any] = [
+        "couple_id": liveCoupleID.uuidString, "viewer_user_id": liveOwnerID.uuidString,
+        "partner_user_id": livePartnerID.uuidString, "visibility_state": state,
+        "viewer_sharing_enabled": viewerSharing, "partner_sharing_enabled": partnerSharing,
+        "partner_location_is_stale": serverStale, "updated_at": "2026-05-01T10:00:01.000Z"
+    ]
+    if let capturedAt {
+        row["partner_location_captured_at"] = capturedAt
+        row["partner_location_fix"] = try signedPartnerFix(at: capturedAt)
+    }
+    let data = try JSONSerialization.data(withJSONObject: [row])
+    return try #require(String(data: data, encoding: .utf8))
+}
+
+private func signedPartnerFix(at capturedAt: String) throws -> [String: Any] {
+    let partner = locationMember(locationPair.bob)
+    defer { try? partner.purge() }
+    let operation = UUID().uuidString
+    let path = "location:update_latest_partner_location"
+    let args: [String: Any] = [
+        "p_expected_owner_id": livePartnerID.uuidString, "p_expected_couple_id": liveCoupleID.uuidString,
+        "p_couple_id": liveCoupleID.uuidString, "p_client_operation_id": operation,
+        "p_latitude": 59.91, "p_longitude": 10.75, "p_captured_at": capturedAt
+    ]
+    let request = try JSONSerialization.data(withJSONObject: ["path": path, "args": args])
+    let sealed = try ContentWire.request(request, path: path, encryption: partner)
+    let envelope = try #require(JSONSerialization.jsonObject(with: sealed) as? [String: Any])
+    let payload = try #require(envelope["args"] as? [String: Any])
+    #expect(payload["p_latitude"] == nil && payload["p_longitude"] == nil)
+    return [
+        "couple_id": liveCoupleID.uuidString, "user_id": livePartnerID.uuidString,
+        "captured_at": capturedAt, "client_operation_id": operation,
+        "sealed_fix": try #require(payload["p_sealed_fix"] as? String)
+    ]
 }
 
 /// A transport the test pushes values into, like the server pushing a query update.
@@ -58,28 +93,28 @@ struct LocationVisibilityLiveFeedTests {
         LocationVisibilityLiveFeed(visibilityStore: store, pendingOperationStore: pending)
     }
 
-    @Test func writesTheStoreForEveryValue() async {
+    @Test func writesTheStoreForEveryValue() async throws {
         let transport = PushTransport()
         let store = InMemoryLocationVisibilityRepository()
         let session = SyncSession(userID: liveOwnerID, activeCoupleID: liveCoupleID)
         let task = Task {
-            await makeFeed(store: store).run(session: session, live: LiveQueryService(transport: transport))
+            await makeFeed(store: store).run(session: session, live: liveLocationService(transport))
         }
 
-        await transport.push(visibilityRowJSON(state: "not_sharing", partnerSharing: false, capturedAt: nil))
+        try await transport.push(visibilityRowJSON(state: "not_sharing", partnerSharing: false, capturedAt: nil))
         let notSharing = await waitUntil {
             await stored(in: store)?.visibilityState == .notSharing
         }
         #expect(notSharing)
 
-        await transport.push(visibilityRowJSON())
+        try await transport.push(visibilityRowJSON())
         let visible = await waitUntil {
             let current = await stored(in: store)
             return current?.visibilityState == .visible && current?.partnerLocation != nil
         }
         #expect(visible)
 
-        await transport.push(visibilityRowJSON(state: "relationship_ended", capturedAt: nil))
+        try await transport.push(visibilityRowJSON(state: "relationship_ended", capturedAt: nil))
         let ended = await waitUntil {
             await stored(in: store)?.visibilityState == .relationshipEnded
         }
@@ -96,7 +131,7 @@ struct LocationVisibilityLiveFeedTests {
         let session = SyncSession(userID: liveOwnerID, activeCoupleID: nil)
 
         await makeFeed(store: InMemoryLocationVisibilityRepository())
-            .run(session: session, live: LiveQueryService(transport: transport))
+            .run(session: session, live: liveLocationService(transport))
 
         #expect(transport.openedPaths.value.isEmpty)
     }
@@ -125,18 +160,19 @@ struct LocationVisibilityLiveFeedTests {
         let session = SyncSession(userID: liveOwnerID, activeCoupleID: liveCoupleID)
         let task = Task {
             await makeFeed(store: store, pending: pending)
-                .run(session: session, live: LiveQueryService(transport: transport))
+                .run(session: session, live: liveLocationService(transport))
         }
 
         // The server still says sharing is on, because our opt-out has not been sent.
-        await transport.push(visibilityRowJSON(viewerSharing: true))
+        try await transport.push(visibilityRowJSON(viewerSharing: true))
         let arrived = await waitUntil {
-            await stored(in: store)?.partnerLocation != nil
+            await stored(in: store)?.partnerUserID == livePartnerID
         }
         let current = await stored(in: store)
 
         #expect(arrived)
         #expect(current?.viewerSharingEnabled == false)
+        #expect(current?.partnerLocation == nil)
         task.cancel()
         await task.value
     }

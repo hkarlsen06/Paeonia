@@ -287,9 +287,6 @@ struct ThreadChatViewOnceViewer: View {
 
     @concurrent
     private nonisolated static func privateCopy(of source: URL) async throws -> URL {
-        let copy = FileManager.default.temporaryDirectory
-            .appendingPathComponent("view-once-\(UUID().uuidString).\(source.pathExtension)")
-        try FileManager.default.copyItem(at: source, to: copy)
-        return copy
+        try PrivateMediaWorkspace.viewOnceCopy(of: source)
     }
 }

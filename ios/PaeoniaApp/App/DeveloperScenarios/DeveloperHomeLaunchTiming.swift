@@ -165,9 +165,7 @@ extension DeveloperHomeDrawingServer: WidgetCanvasGateway, WidgetPayloadDownload
         )
     }
 
-    func signedPayloadURL(mediaAssetID: UUID) -> URL? {
-        URL(string: "https://paeonia.invalid/\(mediaAssetID)")
-    }
+    func downloadPayload(_: WidgetDrawingReference, using _: any WidgetPayloadDownloading) -> Data? { heart }
 
     func download(from _: URL) -> Data { heart }
 

@@ -44,10 +44,13 @@ extension ExquisiteCorpseViewModel {
            let drawing = try? PKDrawing(data: queued.drawing.data) {
             return drawing
         }
+        let use = GameDrawingUse.corpseDrawing(partID: remote.id, drawerID: remote.drawerUserID)
         guard let assetID = remote.drawingMediaAssetID,
-              let data = dependencies.drawingStore.downloadedDrawing(mediaAssetID: assetID)
+              let download = GameDrawingDownload(
+                  assetID, use: use, store: dependencies.drawingStore, transfer: dependencies.drawingTransfer
+              ), let data = download.cached(), let drawing = try? PKDrawing(data: data), download.isCurrent
         else { return nil }
-        return try? PKDrawing(data: data)
+        return drawing
     }
 
     private func publishRevealContent(of figure: RemoteExquisiteCorpseFigure) {
@@ -90,43 +93,57 @@ extension ExquisiteCorpseViewModel {
     /// failed is tried again on the next state change, so a phone that was
     /// offline recovers.
     func loadRevealDrawingsIfNeeded() {
-        guard isActive, !isStopped, phase == .reveal, let figure, figure.id == revealFigureID else { return }
-        var started = false
+        guard isActive, !isStopped, phase == .reveal, let figure, figure.id == revealFigureID,
+              let userID = currentUserID else { return }
+        var changed = false
         for remote in figure.parts {
             guard let kind = remote.kind, revealDrawings[kind] == nil,
                   let assetID = remote.drawingMediaAssetID,
                   !loadingRevealAssets.contains(assetID)
             else { continue }
-            started = true
-            loadingRevealAssets.insert(assetID)
             let transfer = dependencies.drawingTransfer
+            let use = GameDrawingUse.corpseDrawing(partID: remote.id, drawerID: remote.drawerUserID)
+            changed = true
+            guard let download = GameDrawingDownload(
+                assetID, use: use, store: dependencies.drawingStore, transfer: transfer
+            ) else {
+                failedRevealAssets.insert(assetID)
+                continue
+            }
+            loadingRevealAssets.insert(assetID)
             let figureID = figure.id
             revealTasks[assetID] = Task { [weak self] in
-                let data = try? await transfer.downloadDrawing(mediaAssetID: assetID)
+                let data = try? await transfer.downloadDrawing(mediaAssetID: assetID, use: use)
                 guard !Task.isCancelled else { return }
-                self?.finishRevealDownload(assetID: assetID, kind: kind, figureID: figureID, data: data)
+                self?.finishRevealDownload(
+                    download, kind: kind, figureID: figureID, owner: userID, data: data
+                )
             }
         }
-        if started {
+        if changed {
             publishRevealContent(of: figure)
         }
     }
 
-    private func finishRevealDownload(assetID: UUID, kind: ExquisiteCorpsePartKind, figureID: UUID, data: Data?) {
+    private func finishRevealDownload(
+        _ download: GameDrawingDownload, kind: ExquisiteCorpsePartKind, figureID: UUID, owner: UUID, data: Data?
+    ) {
         // A fetch that outlived its figure writes nothing.
+        let assetID = download.assetID
         guard revealFigureID == figureID, loadingRevealAssets.contains(assetID) else { return }
         loadingRevealAssets.remove(assetID)
         revealTasks[assetID] = nil
-        if let data, let drawing = try? PKDrawing(data: data) {
-            dependencies.drawingStore.saveDownloadedDrawing(data, mediaAssetID: assetID)
+        isLoadingReveal = !loadingRevealAssets.isEmpty
+        guard currentUserID == owner, let figure, figure.id == figureID,
+              let part = figure.part(at: kind.rawValue), part.drawingMediaAssetID == assetID,
+              download.use == .corpseDrawing(partID: part.id, drawerID: part.drawerUserID) else { return }
+        if download.isCurrent, let data, let drawing = try? PKDrawing(data: data), download.keep(data) {
             revealDrawings[kind] = drawing
             failedRevealAssets.remove(assetID)
         } else {
             failedRevealAssets.insert(assetID)
         }
-        if let figure, figure.id == figureID {
-            publishRevealContent(of: figure)
-        }
+        publishRevealContent(of: figure)
     }
 
     /// "Try again" on a reveal whose drawings could not be fetched.

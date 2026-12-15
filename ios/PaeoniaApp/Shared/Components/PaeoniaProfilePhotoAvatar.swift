@@ -3,6 +3,7 @@ import UIKit
 
 struct PaeoniaProfilePhotoAvatar: View {
     let mediaAssetID: UUID?
+    let ownerID: UUID?
     let name: String
     let tint: Color
     let size: CGFloat
@@ -10,18 +11,29 @@ struct PaeoniaProfilePhotoAvatar: View {
     @Environment(\.profilePhotoImageProvider) private var environmentPhotoProvider
 
     @State private var profileImage: UIImage?
-    /// The asset `profileImage` was loaded for. A new asset id clears the old photo
-    /// so it never shows under someone else's name; reloading the same id keeps it.
-    @State private var loadedAssetID: UUID?
+    @State private var loadedScope: Scope?
+
+    private struct Scope: Hashable {
+        let mediaAssetID: UUID?
+        let ownerID: UUID?
+        let cacheID: UUID?
+    }
+
+    private var scope: Scope {
+        let key = mediaAssetID.flatMap { ProfilePhotoRequest.current($0, ownerID: ownerID, encryption: .shared) }
+        return Scope(mediaAssetID: mediaAssetID, ownerID: ownerID, cacheID: key?.cacheID)
+    }
 
     init(
         mediaAssetID: UUID?,
+        ownerID: UUID? = nil,
         name: String,
         tint: Color,
         size: CGFloat,
         profilePhotoProvider: (any ProfilePhotoImageProviding)? = nil
     ) {
         self.mediaAssetID = mediaAssetID
+        self.ownerID = ownerID
         self.name = name
         self.tint = tint
         self.size = size
@@ -29,9 +41,9 @@ struct PaeoniaProfilePhotoAvatar: View {
             ?? ProfilePhotoImageProviderFactory.shared
             ?? EmptyProfilePhotoImageProvider()
         // A photo shown before is in the first frame, with no initials in between.
-        if let cached = PaeoniaImageMemoryCache.image(for: mediaAssetID) {
+        if let cached = PaeoniaImageMemoryCache.image(for: mediaAssetID, ownerID: ownerID) {
             _profileImage = State(initialValue: cached)
-            _loadedAssetID = State(initialValue: mediaAssetID)
+            _loadedScope = State(initialValue: scope)
         }
     }
 
@@ -42,7 +54,7 @@ struct PaeoniaProfilePhotoAvatar: View {
                 .fill(.paeoniaBackgroundSecondary)
                 .overlay(Circle().fill(tint.paeoniaShade(.subtle)))
 
-            if let profileImage {
+            if let profileImage, loadedScope == scope {
                 Image(uiImage: profileImage)
                     .resizable()
                     .scaledToFill()
@@ -61,7 +73,7 @@ struct PaeoniaProfilePhotoAvatar: View {
         // so the common case still shows the photo immediately).
         .animation(PaeoniaMotion.stateChange, value: profileImage != nil)
         .accessibilityLabel(Text(name))
-        .task(id: mediaAssetID) { await loadProfileImage() }
+        .task(id: scope) { await loadProfileImage() }
     }
 
     private var initials: some View {
@@ -73,21 +85,23 @@ struct PaeoniaProfilePhotoAvatar: View {
     }
 
     private func loadProfileImage() async {
-        if loadedAssetID != mediaAssetID {
+        let requested = scope
+        if loadedScope != requested {
             profileImage = nil
-            loadedAssetID = nil
+            loadedScope = nil
         }
 
         // Initials show while a failed download is tried again.
         guard let image = await ProfilePhotoLoader.load(
-            assetID: mediaAssetID,
+            assetID: mediaAssetID, ownerID: ownerID,
             provider: environmentPhotoProvider ?? profilePhotoProvider
         ) else {
             return
         }
 
+        guard requested == scope else { return }
         profileImage = image
-        loadedAssetID = mediaAssetID
+        loadedScope = requested
     }
 
     static func initials(for name: String) -> String {
@@ -105,7 +119,7 @@ struct PaeoniaProfilePhotoAvatar: View {
 }
 
 private struct EmptyProfilePhotoImageProvider: ProfilePhotoImageProviding {
-    func profilePhotoData(for mediaAssetID: UUID?) async -> Data? {
+    func profilePhotoData(for mediaAssetID: UUID?, ownerID _: UUID?) async -> Data? {
         await Task.yield()
         return nil
     }

@@ -18,7 +18,8 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
                 lastAttemptAt: nil,
                 nextRetryAt: nil,
                 lastError: nil,
-                completedAt: nil
+                completedAt: nil,
+                coupleID: request.coupleID
             )
         }
     }
@@ -39,7 +40,7 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
                     return true
                 case .failedRetryable:
                     return operation.nextRetryAt.map { $0 <= now } ?? true
-                case .sending, .failedTerminal, .succeeded:
+                case .unconfirmed, .sending, .failedTerminal, .succeeded:
                     return false
                 }
             }
@@ -62,7 +63,7 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
                     return now
                 case .failedRetryable:
                     return operation.nextRetryAt ?? now
-                case .queued, .sending, .failedTerminal, .succeeded:
+                case .queued, .unconfirmed, .sending, .failedTerminal, .succeeded:
                     return nil
                 }
             }
@@ -73,11 +74,26 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
         ownerUserID: UUID,
         kind: SyncPendingOperationKind
     ) throws -> [PendingSyncOperationSnapshot] {
-        operations.values
+        let identity = PendingSyncAccess.currentIdentity
+        return unfinished(ownerUserID: ownerUserID, kind: kind).filter {
+            $0.status != .unconfirmed && $0.isVisible(to: identity)
+        }
+    }
+
+    func operationsForMediaRetention(
+        ownerUserID: UUID, kind: SyncPendingOperationKind
+    ) throws -> [PendingSyncOperationSnapshot]? {
+        unfinished(ownerUserID: ownerUserID, kind: kind)
+    }
+
+    private func unfinished(
+        ownerUserID: UUID, kind: SyncPendingOperationKind
+    ) -> [PendingSyncOperationSnapshot] {
+        return operations.values
             .filter { $0.ownerUserID == ownerUserID && $0.operationKind == kind }
             .filter { operation in
                 switch operation.status {
-                case .queued, .sending, .retrying, .failedRetryable:
+                case .queued, .sending, .retrying, .failedRetryable, .unconfirmed:
                     return true
                 case .failedTerminal, .succeeded:
                     return false
@@ -92,9 +108,7 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
     }
 
     func markSending(clientOperationID: UUID, at date: Date) throws {
-        guard let status = operations[clientOperationID]?.status,
-              status != .failedTerminal,
-              status != .succeeded
+        guard operations[clientOperationID]?.status.canStart == true
         else {
             throw PendingSyncOperationClaimError.notPending
         }
@@ -140,7 +154,7 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
                 from: operation,
                 progress: Progress(
                     status: .failedRetryable,
-                    attemptCount: operation.attemptCount,
+                    attemptCount: failure.attemptCount(after: operation.status, current: operation.attemptCount),
                     lastAttemptAt: date,
                     nextRetryAt: nextRetryAt,
                     lastError: failure.description,
@@ -176,7 +190,9 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
     // swiftlint:disable:next async_without_await
     func discardUnsent(clientOperationID: UUID) async throws -> Bool {
         guard let operation = operations[clientOperationID] else { return false }
-        guard operation.status != .sending, operation.status != .succeeded, operation.attemptCount == 0
+        guard operation.status != .sending, operation.status != .succeeded,
+              operation.status != .unconfirmed, operation.attemptCount == 0,
+              operation.lastFailureKind != .interrupted
         else { return false }
         operations[clientOperationID] = nil
         LocalStoreChanges.post(.pendingOperations, ownerUserID: operation.ownerUserID)
@@ -193,8 +209,9 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
             case .succeeded:
                 return false
             case .failedTerminal:
-                return (operation.lastAttemptAt ?? .distantPast) >= cutoff
-            case .queued, .sending, .retrying, .failedRetryable:
+                return operation.operationKind != .updateLatestPartnerLocation
+                    && (operation.lastAttemptAt ?? .distantPast) >= cutoff
+            case .queued, .sending, .retrying, .failedRetryable, .unconfirmed:
                 return true
             }
         }
@@ -223,13 +240,26 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
         posts: Bool = true,
         transform: (PendingSyncOperationSnapshot) -> PendingSyncOperationSnapshot
     ) {
-        guard let operation = operations[id] else {
+        guard let operation = operations[id], operation.status.canStart || operation.status == .sending else {
             return
         }
 
         operations[id] = transform(operation)
         if posts {
             LocalStoreChanges.post(.pendingOperations, ownerUserID: operation.ownerUserID)
+        }
+    }
+
+}
+
+extension InMemoryPendingSyncOperationRepository {
+    func markUnconfirmed(clientOperationID: UUID, at date: Date) throws {
+        update(id: clientOperationID) { operation in
+            guard operation.status == .sending else { return operation }
+            return snapshot(from: operation, progress: Progress(
+                status: .unconfirmed, attemptCount: operation.attemptCount, lastAttemptAt: date,
+                nextRetryAt: nil, lastError: nil, completedAt: nil
+            ))
         }
     }
 
@@ -249,13 +279,15 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
         from operation: PendingSyncOperationSnapshot,
         progress: Progress
     ) -> PendingSyncOperationSnapshot {
-        PendingSyncOperationSnapshot(
+        let forget = operation.operationKind == .updateLatestPartnerLocation
+            && (progress.status == .failedTerminal || progress.status == .succeeded)
+        return PendingSyncOperationSnapshot(
             ownerUserID: operation.ownerUserID,
             operation: operation.operation,
             operationKind: operation.operationKind,
             idempotencyScope: operation.idempotencyScope,
-            requestHash: operation.requestHash,
-            requestData: operation.requestData,
+            requestHash: forget ? nil : operation.requestHash,
+            requestData: forget ? nil : operation.requestData,
             status: progress.status,
             attemptCount: progress.attemptCount,
             lastAttemptAt: progress.lastAttemptAt,
@@ -263,7 +295,17 @@ actor InMemoryPendingSyncOperationRepository: PendingSyncOperationPersisting {
             lastError: progress.lastError,
             lastFailureKind: progress.lastFailureKind,
             completedAt: progress.completedAt,
-            timedOutAttempts: operation.timedOutAttempts + (progress.timedOut ? 1 : 0)
+            timedOutAttempts: operation.timedOutAttempts + (progress.timedOut ? 1 : 0),
+            coupleID: operation.coupleID
         )
+    }
+}
+
+extension InMemoryPendingSyncOperationRepository {
+    // Match the async requirement so Swift selects this direct lookup over the protocol fallback.
+    // swiftlint:disable:next async_without_await
+    func isSending(_ operation: PendingSyncOperationSnapshot) async throws -> Bool {
+        let current = operations[operation.operation.id]
+        return current?.ownerUserID == operation.ownerUserID && current?.status == .sending
     }
 }

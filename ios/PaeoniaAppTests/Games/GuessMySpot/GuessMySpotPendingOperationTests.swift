@@ -105,7 +105,7 @@ final class ScriptedGuessMySpotGateway: GuessMySpotGateway, @unchecked Sendable 
 actor RecordingImageCache: MemoryMediaImageCacheWriting {
     private(set) var cached: [UUID: Data] = [:]
 
-    func cacheImageData(_ data: Data, for mediaAssetID: UUID) {
+    func cacheImageData(_ data: Data, for mediaAssetID: UUID, context _: MediaReadContext) {
         cached[mediaAssetID] = data
     }
 }

@@ -66,7 +66,9 @@ struct DeletedMediaEvictionOrderTests {
     @Test func thePartnersOldPhotoStillLeavesWhenTheAppEndsDuringItsEviction() async throws {
         let owner = UUID()
         let (oldPhoto, newPhoto) = (UUID(), UUID())
-        let diskCache = FileProfilePhotoImageCache(directoryURL: directory)
+        let diskCache = FileProfilePhotoImageCache(
+            directoryURL: directory, encryption: try EncryptionFixture.makePair().alice
+        )
         try await diskCache.storeProfilePhotoData(TestPNG.data, for: oldPhoto)
         let localStore = try PaeoniaLocalStore(inMemory: true)
         try await SwiftDataAccessSyncSnapshotRepository(container: localStore.container, profilePhotoCache: nil)
@@ -93,26 +95,44 @@ struct DeletedMediaEvictionOrderTests {
     @Test func evictingOnePhotoLetsAnotherPhotosDownloadFinish() async throws {
         let (evicted, loading) = (UUID(), UUID())
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let photoFile = directory.appendingPathComponent("loading.png")
-        try TestPNG.data.write(to: photoFile)
-        let server = HeldSignedURLServer(signedURL: photoFile)
+        let pair = try EncryptionFixture.makePair()
+        let item = try MediaFileIdentity(
+            id: loading, ownerUserID: pair.alice.requireIdentity().userID,
+            parentID: UUID(), reserveOperationID: UUID(), purpose: "memory_photo", mediaType: "image"
+        )
+        let upload = try EncryptedMedia.seal(
+            TestPNG.data, metadata: .init(mimeType: "image/png", fileExtension: "png", width: 1, height: 1),
+            item: item, audience: .shared, encryption: pair.alice
+        )
+        let photoFile = directory.appendingPathComponent("loading.bin")
+        try upload.data.write(to: photoFile)
+        let server = try HeldSignedURLServer(reference: upload.reference)
         let mediaDirectory = directory.appendingPathComponent("MemoryMedia", isDirectory: true)
-        let service = MemoryMediaImageService(client: try server.client(), directoryURL: mediaDirectory)
+        let service = MemoryMediaImageService(
+            client: try server.client(encryption: pair.bob), directoryURL: mediaDirectory
+        ) { request in
+            let url = try #require(request.url)
+            let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+            return (photoFile, response)
+        }
 
-        let download = Task { await service.imageData(for: loading) }
+        let download = Task { await service.imageData(for: loading, context: .init(.memory)) }
         try await server.waitForRequest()
         await service.evict(mediaAssetIDs: [evicted])
         server.answer()
 
         #expect(await download.value == TestPNG.data)
-        #expect(await MemoryMediaImageDiskCache(directoryURL: mediaDirectory).imageData(for: loading) != nil)
+        let key = try #require(MediaReadContext(.memory).cacheKey(for: loading, encryption: pair.bob))
+        #expect(await MemoryMediaImageDiskCache(directoryURL: mediaDirectory).imageData(for: key) != nil)
     }
 
     @Test func aGuessedReplacementDoesNotKeepThePartnersCurrentPhotoAway() async throws {
         let owner = UUID()
         let (current, stale) = (UUID(), UUID())
         let service = ProfilePhotoImageService(
-            cache: FileProfilePhotoImageCache(directoryURL: directory),
+            cache: FileProfilePhotoImageCache(
+                directoryURL: directory, encryption: try EncryptionFixture.makePair().alice
+            ),
             urlProvider: FixedProfilePhotoURL(),
             downloader: PNGDownloader()
         )
@@ -177,17 +197,22 @@ private enum TestPNG {
 private final class HeldSignedURLServer: Sendable {
     private let host = "held-\(UUID().uuidString.lowercased()).invalid"
 
-    init(signedURL: URL) {
-        HeldSignedURLProtocol.state.withLock { $0[host] = .init(signedURL: signedURL) }
+    init(reference: EncryptedMediaReference) throws {
+        let row: [String: Any] = [
+            "media_asset_id": reference.item.id.uuidString, "signed_url": "https://media.invalid/encrypted",
+            "media": try JSONSerialization.jsonObject(with: JSONEncoder().encode(reference))
+        ]
+        let body = try JSONSerialization.data(withJSONObject: ["status": "success", "value": [row]])
+        HeldSignedURLProtocol.state.withLock { $0[host] = .init(body: body) }
     }
 
-    func client() throws -> PaeoniaConvexClient {
+    func client(encryption: PaeoniaEncryption) throws -> PaeoniaConvexClient {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [HeldSignedURLProtocol.self]
         return PaeoniaConvexClient(
             deploymentURL: try #require(URL(string: "https://\(host)")),
             session: URLSession(configuration: configuration),
-            tokenProvider: { nil }
+            encryption: encryption, tokenProvider: { nil }
         )
     }
 
@@ -206,7 +231,7 @@ private final class HeldSignedURLServer: Sendable {
 // swiftlint:disable static_over_final_class
 private final class HeldSignedURLProtocol: URLProtocol, @unchecked Sendable {
     struct Held {
-        let signedURL: URL
+        let body: Data
         let gate = DispatchSemaphore(value: 0)
         var requested = false
     }
@@ -227,13 +252,12 @@ private final class HeldSignedURLProtocol: URLProtocol, @unchecked Sendable {
             return
         }
         _ = held.gate.wait(timeout: .now() + 10)
-        let body = #"{"status":"success","value":[{"signed_url":"\#(held.signedURL.absoluteString)"}]}"#
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1",
                                        headerFields: ["Content-Type": "application/json"])
         if let response {
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         }
-        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocol(self, didLoad: held.body)
         client?.urlProtocolDidFinishLoading(self)
     }
 

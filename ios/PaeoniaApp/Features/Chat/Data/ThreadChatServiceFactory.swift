@@ -65,9 +65,8 @@ private actor UnavailableThreadChatGateway: ThreadChatGateway {
     ) throws -> ThreadChatMessageResponse { throw ThreadChatServiceError.unavailable }
     func sendMessage(
         threadID _: UUID,
-        body _: String,
+        payload _: SendChatMessagePayload,
         mediaAssetIDs _: [UUID],
-        replyTo _: ThreadChatItemID?,
         operation _: SyncClientOperation
     ) throws -> ThreadChatMessageResponse { throw ThreadChatServiceError.unavailable }
 }

@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 
 /// One file sent through `media:create_pending_media_upload`, the storage upload and
@@ -21,8 +20,7 @@ nonisolated struct MediaUpload: Sendable, Equatable {
     var width: Int?
     var height: Int?
     var durationMs: Int?
-    /// The id the asset gets. Nil lets the server choose. A memory saved offline names its
-    /// photos before they upload.
+    /// Offline memories and stories choose this id ahead of time. Other uploads reuse the reservation id.
     var mediaAssetID: UUID?
 }
 
@@ -112,6 +110,7 @@ nonisolated struct MediaUploadReservation: Decodable, Sendable, Equatable {
     let uploadURL: URL?
     /// `finalized` when a replayed reservation's file is already uploaded and finalized.
     var uploadStatus: String?
+    var context: MediaUploadContext?
 
     var isFinalized: Bool { uploadStatus == "finalized" }
 
@@ -130,188 +129,26 @@ nonisolated struct MediaUploadReservation: Decodable, Sendable, Equatable {
     }
 }
 
-nonisolated private struct FinalizedMediaUploadResponse: Decodable, Sendable {
-    let mediaAssetID: UUID
-    let uploadStatus: String
-
-    enum CodingKeys: String, CodingKey {
-        case mediaAssetID = "media_asset_id"
-        case uploadStatus = "upload_status"
-    }
-}
-
-/// Runs the three upload steps. The two client operations make reserve and finalize
-/// idempotent, so a retry after a lost response returns the same asset.
-nonisolated struct MediaUploader: Sendable {
-    let client: PaeoniaConvexClient
-
-    /// Reserves, uploads and finalizes `data`, and returns its media asset id. A retry
-    /// whose earlier run got as far as finalize sends nothing again.
-    func upload(
-        _ data: Data,
-        as upload: MediaUpload,
-        reserveOperation: SyncClientOperation,
-        finalizeOperation: SyncClientOperation
-    ) async throws -> UUID {
-        // A short switch to another app would otherwise stop a long video upload.
-        let backgroundTask = await BackgroundTaskToken(name: "Media upload")
-        defer { Task { @MainActor in backgroundTask.end() } }
-        let reservation = try await reserve(upload, operation: reserveOperation)
-        if reservation.isFinalized { return reservation.mediaAssetID }
-        let storageID = try await client.upload(data, contentType: upload.mimeType, to: reservation.requireUploadURL())
-        let content = MediaUploadContent(data)
-        // Finalize is idempotent via `finalizeOperation`. Retry briefly on transient blips so a
-        // dropped response after uploading a large photo or video never re-uploads all bytes.
-        let retryDelays: [Duration] = [.milliseconds(500), .milliseconds(1_500)]
-        var attempt = 0
-        while true {
-            do {
-                return try await finalize(
-                    upload,
-                    reservation: reservation,
-                    storageID: storageID,
-                    content: content,
-                    reservedBy: reserveOperation.id,
-                    operation: finalizeOperation
-                )
-            } catch {
-                guard attempt < retryDelays.count,
-                      PaeoniaConvexClient.isRetryableTransientError(error)
-                else {
-                    throw error
-                }
-                try await Task.sleep(for: retryDelays[attempt])
-                attempt += 1
-            }
-        }
-    }
-
-    func reserve(_ upload: MediaUpload, operation: SyncClientOperation) async throws -> MediaUploadReservation {
-        let rows: [MediaUploadReservation] = try await client.mutation(
-            "media:create_pending_media_upload",
-            args: ReserveRequest(upload: upload, operation: operation)
+nonisolated extension MediaUpload {
+    var metadata: EncryptedMediaMetadata {
+        EncryptedMediaMetadata(
+            mimeType: mimeType, fileExtension: fileExtension, width: width, height: height, durationMs: durationMs
         )
-        guard let reservation = rows.first else { throw MediaUploadError.reservationFailed }
-        return reservation
     }
 
-    // swiftlint:disable:next function_parameter_count
-    func finalize(
-        _ upload: MediaUpload,
-        reservation: MediaUploadReservation,
-        storageID: String,
-        content: MediaUploadContent,
-        reservedBy reserveOperationID: UUID,
-        operation: SyncClientOperation
-    ) async throws -> UUID {
-        let rows: [FinalizedMediaUploadResponse] = try await client.mutation(
-            "media:finalize_media_upload",
-            args: FinalizeRequest(
-                upload: upload,
-                reservation: reservation,
-                storageID: storageID,
-                content: content,
-                reserveOperationID: reserveOperationID,
-                operation: operation
-            )
+    func context(for operation: SyncClientOperation, encryption: PaeoniaEncryption) throws -> MediaUploadContext {
+        let identity = try encryption.requireIdentity()
+        let item = MediaFileIdentity(
+            id: mediaAssetID ?? operation.id, ownerUserID: identity.userID, parentID: parentID,
+            reserveOperationID: operation.id, purpose: purpose, mediaType: mediaType
         )
-        guard let finalized = rows.first, finalized.uploadStatus == "finalized" else {
-            throw MediaUploadError.finalizeFailed
-        }
-        return finalized.mediaAssetID
-    }
-}
-
-/// The size and hash finalize checks the stored file against.
-nonisolated struct MediaUploadContent: Sendable, Equatable {
-    let byteSize: Int64
-    let sha256Hex: String
-
-    init(byteSize: Int64, sha256Hex: String) {
-        self.byteSize = byteSize
-        self.sha256Hex = sha256Hex
-    }
-
-    init(_ data: Data) {
-        byteSize = Int64(data.count)
-        sha256Hex = SHA256.hash(data: data).paeoniaHexString
-    }
-}
-
-nonisolated private struct ReserveRequest: Encodable {
-    let upload: MediaUpload
-    let operation: SyncClientOperation
-
-    enum CodingKeys: String, CodingKey {
-        case reservedParentKind = "p_reserved_parent_kind"
-        case reservedParentID = "p_reserved_parent_id"
-        case uploadPurpose = "p_upload_purpose"
-        case mediaType = "p_media_type"
-        case fileExtension = "p_file_extension"
-        case coupleID = "p_couple_id"
-        case pathContext = "p_path_context"
-        case accessibilityText = "p_accessibility_text"
-        case mediaAssetID = "p_media_asset_id"
-    }
-
-    func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(upload.parentKind, forKey: .reservedParentKind)
-        try container.encode(upload.parentID, forKey: .reservedParentID)
-        try container.encode(upload.purpose, forKey: .uploadPurpose)
-        try container.encode(upload.mediaType, forKey: .mediaType)
-        try container.encode(upload.fileExtension, forKey: .fileExtension)
-        try container.encodeIfPresent(upload.coupleID, forKey: .coupleID)
-        try container.encodeIfPresent(upload.pathContext, forKey: .pathContext)
-        try container.encodeIfPresent(upload.accessibilityText, forKey: .accessibilityText)
-        try container.encodeIfPresent(upload.mediaAssetID, forKey: .mediaAssetID)
-        try ClientOperationFields(operation).encode(to: encoder)
-    }
-}
-
-nonisolated private struct FinalizeRequest: Encodable {
-    let upload: MediaUpload
-    let reservation: MediaUploadReservation
-    let storageID: String
-    let content: MediaUploadContent
-    let reserveOperationID: UUID
-    let operation: SyncClientOperation
-
-    enum CodingKeys: String, CodingKey {
-        case mediaAssetID = "p_media_asset_id"
-        case reservedByClientOperationID = "p_reserved_by_client_operation_id"
-        case bucket = "p_bucket"
-        case storagePath = "p_storage_path"
-        case storageID = "p_storage_id"
-        case reservedParentKind = "p_reserved_parent_kind"
-        case reservedParentID = "p_reserved_parent_id"
-        case uploadPurpose = "p_upload_purpose"
-        case mediaType = "p_media_type"
-        case mimeType = "p_mime_type"
-        case byteSize = "p_byte_size"
-        case sha256Hex = "p_sha256_hex"
-        case width = "p_width"
-        case height = "p_height"
-        case durationMs = "p_duration_ms"
-    }
-
-    func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(reservation.mediaAssetID, forKey: .mediaAssetID)
-        try container.encode(reserveOperationID, forKey: .reservedByClientOperationID)
-        try container.encode(reservation.bucket, forKey: .bucket)
-        try container.encode(reservation.storagePath, forKey: .storagePath)
-        try container.encode(storageID, forKey: .storageID)
-        try container.encode(upload.parentKind, forKey: .reservedParentKind)
-        try container.encode(upload.parentID, forKey: .reservedParentID)
-        try container.encode(upload.purpose, forKey: .uploadPurpose)
-        try container.encode(upload.mediaType, forKey: .mediaType)
-        try container.encode(upload.mimeType, forKey: .mimeType)
-        try container.encode(content.byteSize, forKey: .byteSize)
-        try container.encode(content.sha256Hex, forKey: .sha256Hex)
-        try container.encodeIfPresent(upload.width, forKey: .width)
-        try container.encodeIfPresent(upload.height, forKey: .height)
-        try container.encodeIfPresent(upload.durationMs, forKey: .durationMs)
-        try ClientOperationFields(operation).encode(to: encoder)
+        if purpose == "profile_photo", parentID != identity.userID { throw ContentProtectionError.wrongContext }
+        let context = MediaUploadContext(
+            item: item, audience: try item.audience(personal: coupleID == nil), deviceID: identity.deviceID,
+            coupleID: coupleID, epochID: coupleID == nil ? nil : identity.epochID
+        )
+        try context.validate(using: encryption)
+        _ = try item.byteLimit()
+        return context
     }
 }

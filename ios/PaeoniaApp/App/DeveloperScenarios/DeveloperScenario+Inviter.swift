@@ -212,7 +212,9 @@
 
     func setStartedOn(_: String?, operation _: SyncClientOperation) {}
 
-    func saveAnswer(questionVersionID: UUID, text: String, operation _: SyncClientOperation) async throws {
+    func saveAnswer(
+        ownerID _: UUID, questionVersionID: UUID, text: String, operation _: SyncClientOperation
+    ) async throws {
       try await Task.sleep(for: .milliseconds(500))
       if draft.question?.id == questionVersionID {
         draft.question?.answerText = text
@@ -234,9 +236,15 @@
 
     func finalizeDrawingUpload(_: WidgetDrawingFinalizeInput, operation _: SyncClientOperation) {}
 
+    func drawingDraftForRetry() -> FirstDayDraft? { draft }
+
     func saveDrawing(
-      _: WidgetDrawingUploadPayload, mediaAssetID: UUID, operation _: SyncClientOperation
-    ) -> FirstDayDrawingReference {
+      _: WidgetDrawingUploadPayload, mediaAssetID: UUID, operation _: SyncClientOperation,
+      condition: FirstDayDrawingPrecondition?
+    ) throws -> FirstDayDrawingReference {
+      if let condition, try condition != FirstDayDrawingPrecondition(draft) {
+        throw ContentProtectionError.staleRevision
+      }
       let drawing = FirstDayDrawingReference(mediaAssetID: mediaAssetID, revisionID: UUID())
       draft = FirstDayDraft(
         startedOn: draft.startedOn,

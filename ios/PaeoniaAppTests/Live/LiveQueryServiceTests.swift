@@ -199,6 +199,23 @@ struct LiveQueryServiceTests {
         #expect(delays.value.isEmpty)
     }
 
+    @Test func aDecoderFailureCannotRetainMessageContent() async {
+        struct Rejected: Decodable {
+            nonisolated init(from decoder: Decoder) throws {
+                let value = try decoder.singleValueContainer().decode(String.self)
+                throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: value))
+            }
+        }
+        let transport = ScriptedTransport([.init(values: [#""synthetic-private-content""#], ending: .stayOpen)])
+        var iterator = Self.makeService(transport).subscribe("a:b", as: Rejected.self).makeAsyncIterator()
+        guard case .failure(let error)? = await iterator.next() else {
+            Issue.record("Rejected item did not report a decoding error")
+            return
+        }
+        #expect(error as? LiveQueryError == .decoding)
+        #expect(!String(describing: error).contains("synthetic-private-content"))
+    }
+
     @Test func aResultThatDoesNotDecodeIsReportedAndTheSubscriptionContinues() async {
         let transport = ScriptedTransport([
             .init(values: [#"{"unexpected":true}"#, Self.rowJSON], ending: .stayOpen),
@@ -283,7 +300,7 @@ struct LiveQueryServiceTests {
         )
         #expect(
             ConvexLiveErrorMapping.map(.InternalError(msg: "socket closed")) as? LiveQueryError
-                == .transport("socket closed")
+                == .transport
         )
     }
 }

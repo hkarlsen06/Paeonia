@@ -126,10 +126,15 @@ nonisolated extension LiveGamesGateway: DrawAndGuessGateway {
         beforeRoundNumber: Int?,
         limit: Int
     ) async throws -> RemoteDrawAndGuessHistoryPage {
-        try await client.query(
-            "drawAndGuess:get_draw_and_guess_history",
-            args: HistoryRequest(starredOnly: starredOnly, beforeRoundNumber: beforeRoundNumber, limit: limit)
-        )
+        try await GameHistoryPaging.load(
+            before: beforeRoundNumber, encryption: client.encryption,
+            status: { ($0.rounds.isEmpty, $0.nextBeforeRoundNumber) }
+        ) { cursor -> RemoteDrawAndGuessHistoryPage in
+            try await client.query(
+                "drawAndGuess:get_draw_and_guess_history",
+                args: HistoryRequest(starredOnly: starredOnly, beforeRoundNumber: cursor, limit: limit)
+            )
+        }
     }
 
     func loadDrawAndGuessHistoryRound(roundID: UUID) async throws -> RemoteDrawAndGuessHistoryRound? {
@@ -172,20 +177,24 @@ nonisolated private struct HistoryRequest: Encodable {
     }
 }
 
+/// `p_word` and `p_word_history` never reach the server: `DrawGuessProtection` seals them into
+/// `p_sealed_word`, `p_word_tag` and `p_sealed_word_history`, and the server refuses them unsealed.
 nonisolated private struct PickDrawWordRequest: Encodable {
     let gameID: UUID
     let roundID: UUID
     let choice: DrawAndGuessDifficulty
-    let customWord: String?
-    let wordID: String?
+    let word: String
+    let language: GameLanguage?
+    let wordHistory: DrawAndGuessWordHistory?
     let operation: ClientOperationFields
 
     init(pick: GamePickWordPayload, operation: SyncClientOperation) {
         gameID = pick.gameID
         roundID = pick.roundID
         choice = pick.choice
-        customWord = pick.choice == .custom ? pick.word : nil
-        wordID = pick.choice == .custom ? nil : pick.wordID
+        word = pick.word
+        language = pick.choice == .custom ? nil : pick.language
+        wordHistory = pick.wordHistory
         self.operation = ClientOperationFields(operation)
     }
 
@@ -193,8 +202,9 @@ nonisolated private struct PickDrawWordRequest: Encodable {
         case gameID = "p_game_id"
         case roundID = "p_round_id"
         case choice = "p_choice"
-        case customWord = "p_custom_word"
-        case wordID = "p_word_id"
+        case word = "p_word"
+        case language = "p_language"
+        case wordHistory = "p_word_history"
     }
 
     func encode(to encoder: Encoder) throws {
@@ -202,8 +212,9 @@ nonisolated private struct PickDrawWordRequest: Encodable {
         try container.encode(gameID, forKey: .gameID)
         try container.encode(roundID, forKey: .roundID)
         try container.encode(choice, forKey: .choice)
-        try container.encodeIfPresent(customWord, forKey: .customWord)
-        try container.encodeIfPresent(wordID, forKey: .wordID)
+        try container.encode(word, forKey: .word)
+        try container.encodeIfPresent(language, forKey: .language)
+        try container.encodeIfPresent(wordHistory, forKey: .wordHistory)
         try operation.encode(to: encoder)
     }
 }
@@ -232,6 +243,8 @@ nonisolated private struct SubmitDrawingRequest: Encodable {
     }
 }
 
+/// `DrawGuessProtection` seals `p_guess` into `p_sealed_guess` and `p_guess_tag`, with the client
+/// operation id as the guess id, so a retry sends the same bytes.
 nonisolated private struct SubmitGuessRequest: Encodable {
     let roundID: UUID
     let guess: String

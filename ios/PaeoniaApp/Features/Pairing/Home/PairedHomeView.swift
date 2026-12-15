@@ -66,6 +66,7 @@ struct PairedHomeView: View {
     @AppStorage("home.streakSave.dismissed") var dismissedStreakSaveDeadline: Double = 0
     /// The next visit and the couple's list (`HomeVisitCard`). Nil hides the card.
     @Environment(VisitsViewModel.self) var visits: VisitsViewModel?
+    @Environment(\.nearbyVisitExpiry) var nearbyVisitExpiry
     @Environment(RecapViewModel.self) var recap: RecapViewModel?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) var reduceMotion
@@ -202,7 +203,8 @@ struct PairedHomeView: View {
             }
         }
         .paeoniaWideLayout($isWideLayout)
-        .visitClock($visitNow, streak: dailyChallengeStreak)
+        .onAppear { visitNow = Date() }
+        .visitClock($visitNow, nearbyUntil: nearbyVisitExpiry)
         .heartsLifecycle(hearts, ownerUserID: currentUserID, partnerName: partnerName)
         .lookBackRefresh(lookBack, userID: currentUserID, coupleID: coupleID)
         // Home shows the couple's current drawing, the streak, the story ring and the next
@@ -431,7 +433,7 @@ extension PairedHomeView {
             dailyCard: dailyChallengeCardState.kind,
             milestoneIsLoading: milestoneIsLoading,
             relationshipStartedOn: relationshipStartedOn,
-            visitCard: visits?.homeCard(at: visitNow, streak: dailyChallengeStreak),
+            visitCard: visitCardState,
             waitingLetters: mail?.waiting.count,
             visitMemoryCard: visitMemoryPrompts,
             hasCallPlan: callPlans.reading?.plans.isEmpty == false,

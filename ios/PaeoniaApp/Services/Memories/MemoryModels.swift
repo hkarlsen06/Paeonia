@@ -162,6 +162,10 @@ nonisolated struct MemoryMediaSnapshot: Codable, Equatable, Sendable {
     var media: MediaReference {
         isVideo ? .video(mediaAssetID, durationMs: durationMs) : .photo(mediaAssetID)
     }
+
+    var mediaContext: MediaReadContext {
+        .init(.memory, parentID: memoryMediaID, authorID: ownerUserID)
+    }
 }
 
 /// Where a memory happened. The same JSON shape is stored on this device, queued for the
@@ -308,6 +312,10 @@ nonisolated struct MemorySnapshot: Codable, Equatable, Sendable {
         deletedAt == nil && moderationStatus == .visible
     }
 
+    /// Every visible memory has a nonempty title. Only a locally redacted snapshot
+    /// is visible without one. SwiftData already stores the nullable title.
+    var isUnavailable: Bool { isVisible && title == nil }
+
     /// The files this memory shows, a Live Photo's clip with its photo. A deleted or hidden memory
     /// shows none, and the files that stop showing leave this phone's caches.
     var shownMediaAssetIDs: Set<UUID> {
@@ -329,9 +337,9 @@ nonisolated struct MemorySnapshot: Codable, Equatable, Sendable {
     }
 
     /// The first photo, for small tiles that show a heart without one rather than load a video.
-    var firstPhotoAssetID: UUID? {
-        visibleMedia.first { $0.kind == .image }?.mediaAssetID
-    }
+    var firstPhotoAssetID: UUID? { firstPhoto?.mediaAssetID }
+
+    var firstPhoto: MemoryMediaSnapshot? { visibleMedia.first { $0.kind == .image } }
 }
 
 nonisolated struct MemoryRecord: Codable, Equatable, Sendable {

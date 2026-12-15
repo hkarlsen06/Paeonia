@@ -8,6 +8,11 @@ nonisolated enum MemoryMediaImageProviderFactory {
     static let shared: (any MemoryMediaImageProviding)? = MemoryMediaImageService.shared
 }
 
+extension EnvironmentValues {
+    /// An offline scene can supply its own attachments without giving the scene an account.
+    @Entry var attachmentImageProvider: (any MemoryMediaImageProviding)?
+}
+
 /// Loads and shows a memory photo. Fetches a signed download once, decodes it at display
 /// size off the main actor, and keeps the result in `MemoryImageDecoding`'s cache so a
 /// card that scrolls back into view shows its photo right away. Shows a quiet placeholder
@@ -18,6 +23,7 @@ nonisolated enum MemoryMediaImageProviderFactory {
 /// Photo's clip plays once when the photo shows, and again from its badge.
 struct MemoryMediaImageView: View {
     let media: MediaReference?
+    let context: MediaReadContext
     let motionAssetID: UUID?
     /// False for a carousel page that is not showing, so its Live Photo waits to play.
     let isShown: Bool
@@ -39,6 +45,7 @@ struct MemoryMediaImageView: View {
 
     init(
         media: MediaReference?,
+        context: MediaReadContext,
         motionAssetID: UUID? = nil,
         isShown: Bool = true,
         accessibilityText: String? = nil,
@@ -54,6 +61,7 @@ struct MemoryMediaImageView: View {
         onTapImage: ((UUID?, UIImage) -> Void)? = nil
     ) {
         self.media = media
+        self.context = media?.isVideo == true ? context.video : context
         self.motionAssetID = motionAssetID
         self.isShown = isShown
         self.accessibilityText = accessibilityText
@@ -68,10 +76,10 @@ struct MemoryMediaImageView: View {
         // Seed from the cache so a cached photo is in the very first frame, with no placeholder.
         if let mediaAssetID = media?.assetID,
            let cached = MemoryImageDecoding.cachedImage(
-               for: mediaAssetID,
+               for: mediaAssetID, context: self.context,
                maxPixelSize: MemoryImageDecoding.maxPixelSize(forHeight: height)
            ) {
-            _load = State(initialValue: .loaded(mediaAssetID, cached))
+            _load = State(initialValue: .loaded(self.context.cacheKey(for: mediaAssetID)?.id, cached))
         }
     }
 
@@ -105,8 +113,9 @@ struct MemoryMediaImageView: View {
     private var isVideo: Bool { media?.isVideo ?? false }
     private var videoDurationMs: Int? { media?.videoDurationMs }
 
-    private var image: UIImage? { load.image(for: mediaAssetID) }
-    private var didFail: Bool { load.hasFailed(for: mediaAssetID) }
+    private var loadID: UUID? { mediaAssetID.flatMap { context.cacheKey(for: $0)?.id ?? $0 } }
+    private var image: UIImage? { load.image(for: loadID) }
+    private var didFail: Bool { load.hasFailed(for: loadID) }
 
     private var maxPixelSize: Int {
         MemoryImageDecoding.maxPixelSize(forHeight: height)
@@ -147,7 +156,7 @@ struct MemoryMediaImageView: View {
             // placeholder instead of snapping into the frame when the download lands.
             .animation(PaeoniaMotion.stateChange, value: image != nil)
             .animation(PaeoniaMotion.stateChange, value: didFail)
-            .task(id: mediaAssetID) { await loadPhoto() }
+            .task(id: loadID) { await loadPhoto() }
     }
 
     private var imageShape: RoundedRectangle {
@@ -192,7 +201,9 @@ struct MemoryMediaImageView: View {
             .accessibilityHidden(true)
             .overlay {
                 if let motionAssetID {
-                    MemoryLivePhotoMotion(motionAssetID: motionAssetID, playCount: motionPlays, isShown: isShown)
+                    MemoryLivePhotoMotion(
+                        motionAssetID: motionAssetID, context: context, playCount: motionPlays, isShown: isShown
+                    )
                 }
             }
     }
@@ -201,13 +212,15 @@ struct MemoryMediaImageView: View {
         guard image == nil else { return }
 
         guard let mediaAssetID, let provider else {
-            load = .failed(mediaAssetID)
+            load = .failed(loadID)
             return
         }
 
         // Covers a reused view whose asset changed to one that is already decoded.
-        if let cached = MemoryImageDecoding.cachedImage(for: mediaAssetID, maxPixelSize: maxPixelSize) {
-            load = .loaded(mediaAssetID, cached)
+        if let cached = MemoryImageDecoding.cachedImage(
+            for: mediaAssetID, context: context, maxPixelSize: maxPixelSize
+        ) {
+            load = .loaded(loadID, cached)
             return
         }
 
@@ -215,18 +228,22 @@ struct MemoryMediaImageView: View {
         let generation = MemoryImageDecoding.generation
         var decoded: UIImage?
         if isVideo {
-            decoded = await VideoPoster.image(forMediaAsset: mediaAssetID, maxPixelSize: CGFloat(maxPixelSize))
-        } else if let data = await provider.imageData(for: mediaAssetID) {
+            decoded = await VideoPoster.image(
+                forMediaAsset: mediaAssetID, context: context, maxPixelSize: CGFloat(maxPixelSize)
+            )
+        } else if let data = await provider.imageData(for: mediaAssetID, context: context) {
             decoded = await MemoryImageDecoding.downsample(data, maxPixelSize: maxPixelSize)
         }
         if let decoded {
-            MemoryImageDecoding.store(decoded, for: mediaAssetID, maxPixelSize: maxPixelSize, generation: generation)
+            MemoryImageDecoding.store(
+                decoded, for: mediaAssetID, context: context, maxPixelSize: maxPixelSize, generation: generation
+            )
         }
 
         // A cancelled load (the view moved to another asset or went away) must not
         // report a failure or overwrite newer state.
         guard !Task.isCancelled else { return }
-        load = ImageLoad(decoded, for: mediaAssetID)
+        load = ImageLoad(decoded, for: loadID)
     }
 
     private func handleTap() {
@@ -236,7 +253,8 @@ struct MemoryMediaImageView: View {
             let video = PaeoniaImageViewerItem(id: mediaAssetID.uuidString, accessibilityText: accessibilityText) {
                 guard let cache = VideoFileCache.shared else { throw VideoFileCacheError.unavailable }
                 return PaeoniaVideoFile(
-                    url: try await cache.fileURL(for: mediaAssetID, priority: .playback), mediaAssetID: mediaAssetID
+                    url: try await cache.fileURL(for: mediaAssetID, context: context, priority: .playback),
+                    mediaAssetID: mediaAssetID
                 )
             }
             imageViewerSelection = PaeoniaImageViewerSelection(items: [video], initialItemID: video.id)
@@ -258,10 +276,12 @@ struct MemoryMediaImageView: View {
                     PaeoniaImageViewerItem(
                         id: mediaAssetID,
                         accessibilityText: PhotoDescription.label(accessibilityText),
-                        saveDataLoader: { await provider.imageData(for: mediaAssetID) },
-                        livePhotoClip: motionAssetID.map(MemoryLivePhotoMotion.clip(for:)),
+                        saveDataLoader: { await provider.imageData(for: mediaAssetID, context: context) },
+                        livePhotoClip: motionAssetID.map { MemoryLivePhotoMotion.clip(for: $0, context: context) },
                         imageLoader: {
-                            guard let data = await provider.imageData(for: mediaAssetID) else { return nil }
+                            guard let data = await provider.imageData(
+                                for: mediaAssetID, context: context
+                            ) else { return nil }
                             return await MemoryImageDecoding.downsample(
                                 data, maxPixelSize: MemoryImageDecoding.fullScreenMaxPixelSize
                             )

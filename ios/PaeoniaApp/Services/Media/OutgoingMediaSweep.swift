@@ -12,6 +12,21 @@ import Foundation
 /// Runs once per launch, for the signed-in account. Signing out clears the whole folder, so
 /// another account's sends and messages name nothing here.
 enum OutgoingMediaSweep {
+    nonisolated struct Files: Sendable {
+        let chat: URL
+        let memories: URL
+        let temporary: URL
+        let uploads: EncryptedMediaUploadStore
+        let encryption: PaeoniaEncryption
+        let processStart: Date
+    }
+
+    struct Retained {
+        var chat = Set<String>()
+        var memories = Set<String>()
+        var refusedReservation: UUID?
+    }
+
     static func run(
         ownerUserID: UUID,
         pendingOperationStore: any PendingSyncOperationPersisting =
@@ -22,37 +37,64 @@ enum OutgoingMediaSweep {
         storiesCache: any StoriesCaching = FileStoriesCache.shared
     ) async {
         guard let processStart = processStartDate() else { return }
-        var chatNames = chatDrafts.fileNamesInAllDrafts()
-        for kind in [SyncPendingOperationKind.createChatThreadWithMessage, .sendThreadMessage] {
-            // Without the queue, any file may be one it names.
-            guard let operations = try? await pendingOperationStore.inFlightOperations(
-                ownerUserID: ownerUserID,
-                kind: kind
-            ) else { return }
-            chatNames.formUnion(operations.flatMap { attachmentFileNames(in: $0, of: kind) })
-        }
-        chatNames.formUnion(
-            await chatCache.unsentMessages(ownerUserID: ownerUserID)
-                .flatMap { $0.attachments ?? [] }
-                .compactMap { $0.localFileURL?.lastPathComponent }
+        let token = LocalPrivacyWriteGuard.shared.token(ownerUserID: ownerUserID)
+        let files = Files(
+            chat: ThreadChatMediaFiles.directory, memories: MemoryDraftMedia.videoDirectoryURL(),
+            temporary: VideoPreparation.workingDirectoryURL(), uploads: .shared, encryption: .shared,
+            processStart: processStart
         )
-        await deleteFiles(in: ThreadChatMediaFiles.directory, except: chatNames, changedBefore: processStart)
-        var memoryNames = memoryDrafts.videoFileNamesInAllDrafts()
+        await sweep(files, ownerUserID: ownerUserID, token: token, pending: pendingOperationStore) {
+            var kept = Retained(
+                chat: chatDrafts.fileNamesInAllDrafts(), memories: memoryDrafts.videoFileNamesInAllDrafts()
+            )
+            kept.chat.formUnion(
+                await chatCache.unsentMessages(ownerUserID: ownerUserID)
+                    .flatMap { $0.attachments ?? [] }
+                    .compactMap { $0.localFileURL?.lastPathComponent }
+            )
+            if let refused = await storiesCache.snapshot(ownerUserID: ownerUserID).refusedPost {
+                kept.memories.formUnion(refused.upload.fileURLs.map(\.lastPathComponent))
+                kept.refusedReservation = refused.upload.reserveOperation.id
+            }
+            return kept
+        }
+    }
+
+    static func sweep(
+        _ files: Files, ownerUserID: UUID, token: LocalPrivacyWriteGuard.Token,
+        pending: any PendingSyncOperationPersisting, drafts: () async -> Retained
+    ) async {
+        guard LocalPrivacyWriteGuard.shared.isCurrent(token) else { return }
+        let candidates = await files.uploads.sweepCandidates(
+            owner: ownerUserID, before: files.processStart.addingTimeInterval(-86_400)
+        )
+        var uploads = EncryptedUploadSweep(candidates)
+        var kept = Retained()
+        for kind in [SyncPendingOperationKind.createChatThreadWithMessage, .sendThreadMessage] {
+            guard let operations = try? await pending.operationsForMediaRetention(ownerUserID: ownerUserID, kind: kind)
+            else { return }
+            uploads.keepQueued(operations)
+            kept.chat.formUnion(operations.flatMap { attachmentFileNames(in: $0, of: kind) })
+        }
         for kind in [SyncPendingOperationKind.createMemory, .attachMemoryMedia, .postStory] {
-            guard let operations = try? await pendingOperationStore.inFlightOperations(
-                ownerUserID: ownerUserID,
-                kind: kind
-            ) else { return }
-            memoryNames.formUnion(
+            guard let operations = try? await pending.operationsForMediaRetention(ownerUserID: ownerUserID, kind: kind)
+            else { return }
+            uploads.keepQueued(operations)
+            kept.memories.formUnion(
                 operations.flatMap(MemoryQueuedUploads.uploads(in:)).flatMap(\.fileURLs).map(\.lastPathComponent)
             )
         }
-        if let refused = await storiesCache.snapshot(ownerUserID: ownerUserID).refusedPost {
-            memoryNames.formUnion(refused.upload.fileURLs.map(\.lastPathComponent))
-        }
-        await deleteFiles(in: MemoryDraftMedia.videoDirectoryURL(), except: memoryNames, changedBefore: processStart)
-        // Preparing a video never outlives its process, so an older file here is from one that never finished.
-        await deleteFiles(in: VideoPreparation.workingDirectoryURL(), except: [], changedBefore: processStart)
+        // A refusal can move a file from the queue to a draft while these reads suspend.
+        // Read the destination last so the file is always covered by at least one snapshot.
+        let saved = await drafts()
+        if let reservation = saved.refusedReservation { uploads.keep(reservation: reservation) }
+        kept.chat.formUnion(saved.chat)
+        kept.memories.formUnion(saved.memories)
+        guard !Task.isCancelled, LocalPrivacyWriteGuard.shared.isCurrent(token) else { return }
+        await deleteFiles(in: files.chat, except: kept.chat, changedBefore: files.processStart, token: token)
+        await deleteFiles(in: files.memories, except: kept.memories, changedBefore: files.processStart, token: token)
+        await deleteFiles(in: files.temporary, except: [], changedBefore: files.processStart, token: token)
+        await uploads.finish(owner: ownerUserID, pending: pending, files: files, token: token)
     }
 
     private static func attachmentFileNames(
@@ -71,13 +113,15 @@ enum OutgoingMediaSweep {
     private nonisolated static func deleteFiles(
         in directory: URL,
         except kept: Set<String>,
-        changedBefore date: Date
+        changedBefore date: Date,
+        token: LocalPrivacyWriteGuard.Token
     ) async {
         let files = (try? FileManager.default.contentsOfDirectory(
             at: directory,
             includingPropertiesForKeys: [.contentModificationDateKey]
         )) ?? []
         for file in files where !kept.contains(file.lastPathComponent) {
+            guard !Task.isCancelled, LocalPrivacyWriteGuard.shared.isCurrent(token) else { return }
             let values = try? file.resourceValues(forKeys: [.contentModificationDateKey])
             guard let changed = values?.contentModificationDate, changed < date
             else { continue }
@@ -92,5 +136,73 @@ enum OutgoingMediaSweep {
         guard sysctl(&name, u_int(name.count), &info, &size, nil, 0) == 0 else { return nil }
         let start = info.kp_proc.p_un.__p_starttime
         return Date(timeIntervalSince1970: TimeInterval(start.tv_sec) + TimeInterval(start.tv_usec) / 1_000_000)
+    }
+}
+
+/// Keeps the exact ciphertext a retry will look for. When a queue cannot be read, defer
+/// cleanup until the next launch rather than guessing which sends it may contain.
+private nonisolated struct EncryptedUploadSweep {
+    private var unused: [MediaFileIdentity]
+
+    init(_ candidates: [MediaFileIdentity]) {
+        unused = candidates
+    }
+
+    mutating func keep(reservation: UUID) {
+        unused.removeAll { $0.reserveOperationID == reservation }
+    }
+
+    mutating func keepQueued(_ operations: [PendingSyncOperationSnapshot]) {
+        guard !unused.isEmpty else { return }
+        for operation in operations {
+            guard let request = operation.requestData else {
+                unused.removeAll()
+                return
+            }
+            // Every queued upload encodes its reserve operation's UUID in the JSON payload.
+            // Scanning the bounded candidate list avoids decoding all attachment bytes a second time.
+            unused.removeAll { item in
+                let id = item.reserveOperationID
+                return operation.operation.id == id || request.contains(Data(id.uuidString.utf8)) ||
+                    request.contains(Data(id.encryptionID.utf8))
+            }
+        }
+    }
+
+    mutating func finish(
+        owner: UUID, pending: any PendingSyncOperationPersisting, files: OutgoingMediaSweep.Files,
+        token: LocalPrivacyWriteGuard.Token
+    ) async {
+        guard !unused.isEmpty, let identity = try? files.encryption.requireIdentity(),
+              identity.userID == owner else { return }
+        let queues: [(SyncPendingOperationKind, Set<String>)] = [
+            (.submitDailyAnswer, ["daily_answer_media", "voice_note"]),
+            (.submitGameDrawing, ["game_drawing_payload"]),
+            (.guessMySpotSend, ["guess_my_spot_photo"]),
+            (.exquisiteCorpseSubmitPart, ["exquisite_corpse_strip", "exquisite_corpse_drawing"])
+        ]
+        for (kind, purposes) in queues where unused.contains(where: { purposes.contains($0.purpose) }) {
+            guard let operations = try? await pending.operationsForMediaRetention(ownerUserID: owner, kind: kind)
+            else { return }
+            keepQueued(operations)
+        }
+        if unused.contains(where: { $0.purpose == "letter_image" }) {
+            let draft = await FileMailCache.shared.storedDraft(ownerUserID: owner).draft
+            if let reservation = draft?.pendingSend?.operations.reserve.id { keep(reservation: reservation) }
+        }
+        if unused.contains(where: { $0.purpose == "widget_drawing_payload" }) { keepPendingWidget() }
+        guard !Task.isCancelled, LocalPrivacyWriteGuard.shared.isCurrent(token),
+              (try? files.encryption.requireIdentity()) == identity else { return }
+        await files.uploads.discardAbandoned(unused)
+    }
+
+    private mutating func keepPendingWidget() {
+        guard WidgetPendingUploadStore.shared.hasPending else { return }
+        guard let marker = WidgetPendingUploadStore.shared.pendingSnapshot else {
+            // A locked projection leaves us unable to distinguish the current drawing from an abandoned one.
+            unused.removeAll { $0.purpose == "widget_drawing_payload" }
+            return
+        }
+        if let progress = marker.progress { keep(reservation: progress.reserveOperation.id) }
     }
 }

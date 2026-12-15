@@ -48,7 +48,7 @@ nonisolated struct NotificationQuickActionPush: Sendable, Equatable {
     let storyID: UUID?
     let revisionID: UUID?
     let gameKind: GameKind?
-    /// The declined call of a "Reply to Robin?" notification, which the phone posted itself.
+    /// The declined call of a reply notification, which the phone posted itself.
     let callID: UUID?
 
     init(userInfo: [AnyHashable: Any]) {
@@ -146,14 +146,14 @@ nonisolated enum NotificationQuickActionHandler {
         guard let callID = push.callID, let ownerUserID = await signedInUserID(),
               let coupleID = await currentCoupleID(ownerUserID: ownerUserID)
         else {
-            await FailureNotice.post(.replyNotSent, replyText: body)
+            await FailureNotice.post(.replyNotSent)
             return
         }
         let account = CallFollowUp.Account(userID: ownerUserID, coupleID: coupleID)
         do {
             try await CallFollowUp.queueDeclineReply(body, callID: callID, from: account)
         } catch {
-            await FailureNotice.post(.replyNotSent, replyText: body)
+            await FailureNotice.post(.replyNotSent)
             return
         }
         await CallFollowUp.flush(from: account)
@@ -161,7 +161,8 @@ nonisolated enum NotificationQuickActionHandler {
 
     /// The couple the signed-in person is in, as this phone last read it.
     private static func currentCoupleID(ownerUserID: UUID) async -> UUID? {
-        let store = SwiftDataAccessSyncSnapshotRepository(container: PaeoniaLocalStore.shared.container)
+        guard let local = PaeoniaLocalStore.sharedIfAvailable else { return nil }
+        let store = SwiftDataAccessSyncSnapshotRepository(container: local.container)
         return try? await store.load(ownerUserID: ownerUserID)?.relationshipState?.coupleID
     }
 
@@ -173,20 +174,21 @@ nonisolated enum NotificationQuickActionHandler {
         guard push.takesReply,
               let coupleID = push.coupleID,
               push.threadID != nil,
-              let ownerUserID = await signedInUserID()
+              let ownerUserID = await signedInUserID(),
+              await currentCoupleID(ownerUserID: ownerUserID) == coupleID
         else {
-            await FailureNotice.post(.replyNotSent, replyText: body)
+            await FailureNotice.post(.replyNotSent)
             return
         }
 
         do {
             guard let subject = push.chatSubject else {
-                await FailureNotice.post(.replyNotSent, replyText: body)
+                await FailureNotice.post(.replyNotSent)
                 return
             }
             try await replyInChat(body, to: push, subject: subject, ownerUserID: ownerUserID)
         } catch {
-            await FailureNotice.post(.replyNotSent, replyText: body)
+            await FailureNotice.post(.replyNotSent)
             return
         }
         await flushOutbox(ownerUserID: ownerUserID, coupleID: coupleID)
@@ -249,28 +251,31 @@ nonisolated enum NotificationQuickActionHandler {
     /// has no signed-in screen to do it. Sending the same operation twice is safe, since the
     /// server runs each client operation once.
     static func flushOutbox(ownerUserID: UUID, coupleID: UUID) async {
+        guard PaeoniaLocalStore.isReadable else { return }
         let sync = PaeoniaSyncService(liveSync: nil)
         await sync.configure(session: SyncSession(userID: ownerUserID, activeCoupleID: coupleID))
         await sync.flushPendingWrites(timeout: sendTimeout)
     }
 
     /// Tells the person with a notification that a message they sent from outside the chat
-    /// could not be saved, with its text so they can copy it.
-    static func reportReplyNotSent(_ text: String) async {
-        await FailureNotice.post(.replyNotSent, replyText: text)
+    /// could not be saved. Never put the unsent message on the Lock Screen.
+    static func reportReplyNotSent() async {
+        await FailureNotice.post(.replyNotSent)
     }
 
     // MARK: - Heart
 
     private static func sendHeart(to push: NotificationQuickActionPush) async {
-        guard let target = push.reactionTarget, let ownerUserID = await signedInUserID() else {
-            await FailureNotice.post(.heartNotSent, replyText: nil)
+        guard let target = push.reactionTarget, let coupleID = push.coupleID,
+              let ownerUserID = await signedInUserID(),
+              await currentCoupleID(ownerUserID: ownerUserID) == coupleID else {
+            await FailureNotice.post(.heartNotSent)
             return
         }
         do {
             try await LiveReactionGateway().setReaction(heart, on: target)
         } catch {
-            await FailureNotice.post(.heartNotSent, replyText: nil)
+            await FailureNotice.post(.heartNotSent)
             return
         }
         // Reacting to a message from its notification reads that message, like replying does.
@@ -291,14 +296,16 @@ nonisolated enum NotificationQuickActionHandler {
     // MARK: - Ask to talk
 
     private static func answerTalkSoon(_ push: NotificationQuickActionPush) async {
-        guard push.type == "talk_asked", let messageID = push.messageID, await signedInUserID() != nil else {
-            await FailureNotice.post(.talkNotAnswered, replyText: nil)
+        guard push.type == "talk_asked", let messageID = push.messageID, let coupleID = push.coupleID,
+              let ownerUserID = await signedInUserID(),
+              await currentCoupleID(ownerUserID: ownerUserID) == coupleID else {
+            await FailureNotice.post(.talkNotAnswered)
             return
         }
         do {
             try await LiveTalkGateway().answer(messageID: messageID, with: .inTenMinutes)
         } catch {
-            await FailureNotice.post(.talkNotAnswered, replyText: nil)
+            await FailureNotice.post(.talkNotAnswered)
         }
     }
 
@@ -312,8 +319,7 @@ nonisolated enum NotificationQuickActionHandler {
     }
 }
 
-/// The notification that says a button did not work. A reply that could not be saved comes
-/// back as the notification's text, so the person can copy it.
+/// Only fixed, localized copy may reach Notification Center.
 private nonisolated enum FailureNotice {
     enum Kind {
         case replyNotSent
@@ -321,14 +327,12 @@ private nonisolated enum FailureNotice {
         case talkNotAnswered
     }
 
-    static func post(_ kind: Kind, replyText: String?) async {
+    static func post(_ kind: Kind) async {
         let content = UNMutableNotificationContent()
         switch kind {
         case .replyNotSent:
             content.title = String(localized: .notificationsQuickActionReplyFailedTitle)
-            content.body = [String(localized: .notificationsQuickActionReplyFailedMessage), replyText]
-                .compactMap { $0 }
-                .joined(separator: "\n")
+            content.body = String(localized: .notificationsQuickActionReplyFailedMessage)
         case .heartNotSent:
             content.title = String(localized: .notificationsQuickActionHeartFailedTitle)
             content.body = String(localized: .notificationsQuickActionHeartFailedMessage)

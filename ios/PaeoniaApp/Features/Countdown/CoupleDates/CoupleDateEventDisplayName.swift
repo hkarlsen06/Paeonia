@@ -14,7 +14,7 @@ extension CoupleDateEvent {
         case let .milestone(kind):
             String(localized: kind.displayName)
         case let .countdown(countdown):
-            countdown.title
+            countdown.unreadable == true ? String(localized: .plansUnavailableHere) : countdown.title
         case let .birthday(userID):
             CoupleDateNames.birthdayTitle(for: userID, names: names)
         case let .visit(visit):

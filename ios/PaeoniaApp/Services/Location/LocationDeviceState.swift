@@ -35,12 +35,16 @@ nonisolated enum LocationPermission: String, Sendable {
 nonisolated struct ReportLocationDeviceStateRequest: Encodable {
     let state: LocationDeviceState
     let reportedAt: Date
+    var expectedChoiceAt: String?
+    var expectedDeviceStateAt: String?
 
     enum CodingKeys: String, CodingKey {
         case coupleID = "p_couple_id"
         case updatesWhileClosed = "p_updates_while_closed"
         case permission = "p_permission"
         case reportedAt = "p_reported_at"
+        case expectedChoiceAt = "p_expected_choice_at"
+        case expectedDeviceStateAt = "p_expected_device_state_at"
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -53,6 +57,8 @@ nonisolated struct ReportLocationDeviceStateRequest: Encodable {
         }
         try container.encode(state.permission.rawValue, forKey: .permission)
         try container.encode(reportedAt, forKey: .reportedAt)
+        try container.encodeIfPresent(expectedChoiceAt, forKey: .expectedChoiceAt)
+        try container.encodeIfPresent(expectedDeviceStateAt, forKey: .expectedDeviceStateAt)
     }
 }
 

@@ -94,6 +94,7 @@ struct StoryChainViewModelMoveTests {
         let viewModel = environment.viewModel()
         await viewModel.reload()
         #expect(viewModel.dareForMe == "anchor")
+        let previous = try #require(viewModel.story?.story.lines.last?.id)
 
         viewModel.draft = "A quiet morning."
         #expect(viewModel.lineCheck.usesDare == false)
@@ -111,6 +112,7 @@ struct StoryChainViewModelMoveTests {
         await viewModel.sendLine()
         let line = try #require(await environment.queuedLines().first)
         #expect(line.text == "The Anchorage was empty.")
+        #expect(line.previousLineID == previous)
     }
 
     // MARK: Ending the story

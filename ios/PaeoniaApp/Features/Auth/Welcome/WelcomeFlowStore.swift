@@ -62,8 +62,8 @@ final class UserDefaultsWelcomeFlowStore: WelcomeFlowStoring {
     }
 
     var startDate: PairingStartDate? {
-        get { defaults.string(forKey: startDateKey).flatMap { try? PairingStartDate(rawValue: $0) } }
-        set { defaults.set(newValue?.rawValue, forKey: startDateKey) }
+        get { defaults.privateString(forKey: startDateKey).flatMap { try? PairingStartDate(rawValue: $0) } }
+        set { try? defaults.setPrivateData(newValue.map { Data($0.rawValue.utf8) }, forKey: startDateKey) }
     }
 
     var drawingDraftID: UUID? {
@@ -73,20 +73,20 @@ final class UserDefaultsWelcomeFlowStore: WelcomeFlowStoring {
 
     var carriedDoodle: WelcomeCarriedDoodle? {
         get {
-            defaults.data(forKey: carriedDoodleKey).flatMap { data in
+            (try? defaults.privateData(forKey: carriedDoodleKey)).flatMap { data in
                 try? JSONDecoder().decode(WelcomeCarriedDoodle.self, from: data)
             }
         }
-        set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: carriedDoodleKey) }
+        set { try? defaults.setPrivateData(newValue.map { try JSONEncoder().encode($0) }, forKey: carriedDoodleKey) }
     }
 
     var inviterSetup: InviterSetupProgress? {
         get {
-            defaults.data(forKey: inviterSetupKey).flatMap { data in
+            (try? defaults.privateData(forKey: inviterSetupKey)).flatMap { data in
                 try? JSONDecoder().decode(InviterSetupProgress.self, from: data)
             }
         }
-        set { defaults.set(newValue.flatMap { try? JSONEncoder().encode($0) }, forKey: inviterSetupKey) }
+        set { try? defaults.setPrivateData(newValue.map { try JSONEncoder().encode($0) }, forKey: inviterSetupKey) }
     }
 }
 

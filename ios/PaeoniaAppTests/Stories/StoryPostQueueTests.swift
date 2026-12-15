@@ -49,6 +49,36 @@ struct StoryPostQueueTests {
         SyncContext(session: SyncSession(userID: owner), reason: .localChange, pendingOperationStore: store)
     }
 
+    @Test func anExpiredConfirmationKeepsTheOnlyCopyAndNeverOverwritesAnotherDraft() async throws {
+        let model = await makeModel()
+        _ = await model.post(.photo(Self.photo), caption: "first")
+        let first = try await queued()
+        let payload = try #require(PostStoryOperationPayload.decoded(from: first))
+        let sender = handler(RecordingStoryUploader())
+        let scoped = SyncContext(
+            session: SyncSession(userID: owner, activeCoupleID: couple), reason: .startup, pendingOperationStore: store
+        )
+        #expect(await !sender.recoverUnconfirmed(first, context: context()))
+        #expect(await sender.recoverUnconfirmed(first, context: scoped))
+        #expect(await sender.recoverUnconfirmed(first, context: scoped))
+        #expect(await cache.snapshot(ownerUserID: owner).refusedPost == payload)
+        try await store.markTerminalFailure(clientOperationID: first.operation.id, errorDescription: "", at: Date())
+        _ = await model.post(.photo(Self.photo), caption: "second")
+        let second = try await queued()
+        #expect(await !sender.recoverUnconfirmed(second, context: scoped))
+        #expect(await cache.snapshot(ownerUserID: owner).refusedPost == payload)
+        await model.retryRefusedPost()
+        var restored: StoryDraft?
+        await model.beginComposer()?.restoreComposerDraft {
+            restored = $0
+            return true
+        }
+        #expect(restored?.caption == "first")
+        #expect(await sender.recoverUnconfirmed(second, context: scoped))
+        #expect(await cache.snapshot(ownerUserID: owner).refusedPost?.caption == "second")
+        #expect(await gateway.posts.isEmpty)
+    }
+
     @Test func sharingAStoryQueuesItAndShowsItAtOnceAsSending() async throws {
         let model = await makeModel()
         #expect(!model.hasPostedBefore)
@@ -142,7 +172,12 @@ struct StoryPostQueueTests {
 
         await model.retryRefusedPost()
 
-        let draft = try #require(model.takeComposerDraft())
+        var restored: StoryDraft?
+        await model.beginComposer()?.restoreComposerDraft {
+            restored = $0
+            return true
+        }
+        let draft = try #require(restored)
         guard case let .photo(queuedBytes, _, _) = payload.upload.local,
               case let .photo(draftBytes) = draft.media else {
             Issue.record("Expected the refused photo back")

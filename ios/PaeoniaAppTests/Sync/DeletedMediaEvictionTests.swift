@@ -72,10 +72,49 @@ struct DeletedMediaEvictionTests {
         #expect(await photos.isCached(kept))
     }
 
+    @Test(arguments: [false, true])
+    func anUnreadableStoryCannotKeepItsCachedFile(wasReadable: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let owner = UUID()
+        let photo = UUID(), kept = UUID()
+        let photos = try await MemoryPhotos(directory: directory, cached: [photo, kept])
+        let stories = FileStoriesCache(directoryURL: directory.appending(path: "Stories"), mediaCache: photos.service)
+        var placeholder = Story(
+            id: UUID(), authorUserID: UUID(), mediaAssetID: photo, caption: nil, createdAt: .now, seenAt: nil
+        )
+        let visible = Story(
+            id: UUID(), authorUserID: UUID(), mediaAssetID: kept, caption: nil, createdAt: .now, seenAt: nil
+        )
+        let before = StoriesSnapshot(stories: wasReadable ? [placeholder, visible] : [visible])
+        await stories.save(before, ownerUserID: owner)
+        #expect(await photos.isCached(photo))
+        placeholder.unreadable = true
+        let next = StoriesSnapshot(stories: [placeholder, visible])
+        if wasReadable {
+            let generation = await stories.purgeGeneration
+            let accepted = await stories.update(ownerUserID: owner, ifGeneration: generation) { $0 = next }
+            #expect(accepted)
+        } else {
+            await stories.save(next, ownerUserID: owner)
+        }
+        #expect(await stories.snapshot(ownerUserID: owner) == next)
+        #expect(await photos.isCached(photo) == false)
+        #expect(await photos.isCached(kept))
+
+        // A download may have finished after the first eviction. A replay must evict it too.
+        let late = try await MemoryPhotos(directory: directory, cached: [photo])
+        #expect(await late.isCached(photo))
+        await stories.save(next, ownerUserID: owner)
+        #expect(await late.isCached(photo) == false)
+        #expect(await photos.isCached(kept))
+    }
+
     @Test func thePartnersReplacedProfilePhotoLeavesTheCache() async throws {
         let owner = UUID()
         let (oldPhoto, newPhoto) = (UUID(), UUID())
-        let diskCache = FileProfilePhotoImageCache(directoryURL: directory)
+        let diskCache = FileProfilePhotoImageCache(
+            directoryURL: directory, encryption: try EncryptionFixture.makePair().alice
+        )
         try await diskCache.storeProfilePhotoData(Data("old".utf8), for: oldPhoto)
         try await diskCache.storeProfilePhotoData(Data("new".utf8), for: newPhoto)
         let localStore = try PaeoniaLocalStore(inMemory: true)
@@ -110,24 +149,30 @@ struct DeletedMediaEvictionTests {
 struct MemoryPhotos {
     let service: MemoryMediaImageService
     private let diskCache: MemoryMediaImageDiskCache
+    private let encryption: PaeoniaEncryption
 
     init(directory: URL, cached: [UUID]) async throws {
+        encryption = try EncryptionFixture.makePair().alice
         let mediaDirectory = directory.appendingPathComponent("MemoryMedia", isDirectory: true)
         diskCache = MemoryMediaImageDiskCache(directoryURL: mediaDirectory)
         service = MemoryMediaImageService(
             client: PaeoniaConvexClient(
                 deploymentURL: try #require(URL(string: "https://deleted-media.invalid")),
-                tokenProvider: { nil }
+                encryption: encryption, tokenProvider: { nil }
             ),
             directoryURL: mediaDirectory
         )
         for mediaAssetID in cached {
-            await diskCache.store(Data("photo".utf8), for: mediaAssetID)
+            let key = try #require(MediaReadContext(.memory).cacheKey(for: mediaAssetID, encryption: encryption))
+            await diskCache.store(Data("photo".utf8), for: key, encryption: encryption)
         }
     }
 
     func isCached(_ mediaAssetID: UUID) async -> Bool {
-        await diskCache.imageData(for: mediaAssetID) != nil
+        guard let key = MediaReadContext(.memory).cacheKey(for: mediaAssetID, encryption: encryption) else {
+            return false
+        }
+        return await diskCache.imageData(for: key) != nil
     }
 }
 

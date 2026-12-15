@@ -25,6 +25,7 @@ struct HomeLookBackCard: View {
             }
         }
         .buttonStyle(.paeoniaPressableCard)
+        .disabled(item.destination == nil)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: accessibilityLabel))
         .accessibilityAddTraits(.isButton)

@@ -90,13 +90,12 @@ final class ExquisiteCorpseHistoryDetailViewModel {
     /// The `.pkdrawing` bytes of each part the phone has or can download. A part
     /// that fails is left out.
     private func fetchFiles() async -> [ExquisiteCorpsePartKind: Data] {
-        let wanted = ExquisiteCorpsePartKind.allCases.compactMap { kind in
-            figure.part(at: kind.rawValue)?.drawingMediaAssetID.map { (kind, $0) }
-        }
         let drawings = drawings
         return await withTaskGroup(of: (ExquisiteCorpsePartKind, Data?).self) { group in
-            for (kind, assetID) in wanted {
-                group.addTask { (kind, await drawings.data(for: assetID)) }
+            for part in figure.parts {
+                guard let kind = part.kind, let assetID = part.drawingMediaAssetID else { continue }
+                let use = GameDrawingUse.corpseDrawing(partID: part.id, drawerID: part.drawerUserID)
+                group.addTask { (kind, await drawings.data(for: assetID, use: use)) }
             }
             var files: [ExquisiteCorpsePartKind: Data] = [:]
             for await (kind, data) in group {

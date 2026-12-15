@@ -18,6 +18,9 @@ nonisolated struct Story: Codable, Equatable, Identifiable, Sendable {
     var height: Int?
     /// Set for a video.
     var durationMs: Int?
+    /// True when it did not verify on this phone (`StoryProtection`). It then holds no caption or
+    /// media details and shows like a photo that failed. Nil for any other story.
+    var unreadable: Bool?
     /// This person shared it on this phone and the server does not have it yet. Never stored:
     /// such a story is built from its queued post (`PostStoryOperationPayload`).
     var isSending = false
@@ -37,11 +40,41 @@ nonisolated struct Story: Codable, Equatable, Identifiable, Sendable {
     static let maxVideoDurationMs = VideoLengthCap.oneMinute.maxDurationMs
 
     var isVideo: Bool {
-        mediaType == .video
+        unreadable != true && mediaType == .video
     }
 
-    var media: MediaReference {
-        isVideo ? .video(mediaAssetID, durationMs: durationMs) : .photo(mediaAssetID)
+    var mediaContext: MediaReadContext {
+        MediaReadContext(.story, parentID: id, authorID: authorUserID)
+    }
+
+    /// Placeholder IDs let sync replace the row or evict its old file. They must never
+    /// turn into a render, prefetch or share request, even when the same ID is cached.
+    var media: MediaReference? {
+        guard unreadable != true, let mediaType else { return nil }
+        return mediaType == .video ? .video(mediaAssetID, durationMs: durationMs) : .photo(mediaAssetID)
+    }
+
+    var displayMedia: DisplayMedia? {
+        guard let media else { return nil }
+        return DisplayMedia(reference: media, context: mediaContext)
+    }
+
+    struct DisplayMedia: Hashable, Sendable {
+        let reference: MediaReference
+        let context: MediaReadContext
+        let cacheID: UUID?
+
+        fileprivate init(reference: MediaReference, context: MediaReadContext) {
+            self.reference = reference
+            self.context = context
+            let use = reference.isVideo ? context.video : context
+            cacheID = use.cacheKey(for: reference.assetID)?.id
+        }
+
+        var isCurrent: Bool {
+            let use = reference.isVideo ? context.video : context
+            return cacheID != nil && cacheID == use.cacheKey(for: reference.assetID)?.id
+        }
     }
 
     var expiresAt: Date {
@@ -64,6 +97,7 @@ nonisolated struct Story: Codable, Equatable, Identifiable, Sendable {
         case width
         case height
         case durationMs = "duration_ms"
+        case unreadable
     }
 }
 
@@ -78,6 +112,9 @@ nonisolated struct StoryNote: Codable, Equatable, Sendable {
     let userID: UUID
     let text: String
     let createdAt: Date
+    /// True when it did not verify on this phone (`StoryProtection`). Its text is then empty
+    /// and Home shows no bubble for it. Nil for any other note.
+    var unreadable: Bool?
 
     /// The note editor caps notes at this many characters.
     static let maxLength = 60
@@ -97,6 +134,7 @@ nonisolated struct StoryNote: Codable, Equatable, Sendable {
         case userID = "user_id"
         case text
         case createdAt = "created_at"
+        case unreadable
     }
 }
 
@@ -109,13 +147,14 @@ nonisolated struct StoriesSnapshot: Codable, Equatable, Sendable {
     /// The last post the server refused for good, kept with its media so the person can try
     /// again from the composer. Its video file stays until then (`OutgoingMediaSweep`).
     var refusedPost: PostStoryOperationPayload?
+    var unconfirmedPostID: UUID?
     /// Stories the person deleted while their post was still queued, after a try that may have
     /// reached the server. Their queued post deletes them instead, and nothing shows them.
     var takenBackPostIDs: Set<UUID> = []
 
-    /// `userID`'s note while it is still on Home.
+    /// `userID`'s note while it is still on Home. An unreadable note shows nothing.
     func note(of userID: UUID?, at now: Date) -> StoryNote? {
-        notes.first { $0.userID == userID && $0.isOnHome(at: now) }
+        notes.first { $0.userID == userID && $0.isOnHome(at: now) && $0.unreadable != true }
     }
 
     /// Applies one page of `stories:get_stories`: each story replaces the one with its id, a
@@ -262,5 +301,42 @@ nonisolated enum StoryTimeline {
         let known = Set(kept.map(\.id)).union(cached.takenBackPostIDs)
         let sending = queued.filter { !known.contains($0.storyID) }.map { $0.sendingStory(by: author) }
         return (sending + kept).sorted { $0.createdAt > $1.createdAt }
+    }
+}
+
+/// A push asked to open one story. Each request is its own value, so asking for the same story twice
+/// opens it twice.
+struct StoryOpenRequest: Equatable {
+    let id = UUID()
+    let storyID: UUID
+    let showsReplies: Bool
+}
+
+nonisolated enum StoriesError: Equatable, Sendable {
+    case postFailed
+    case photoUnreadable
+    case videoUnreadable
+    case deleteOffline
+    case deleteFailed
+    case noteOffline
+    case noteFailed
+
+    var message: String {
+        switch self {
+        case .postFailed:
+            String(localized: .storiesErrorPostFailed)
+        case .photoUnreadable:
+            String(localized: .storiesErrorPhotoUnreadable)
+        case .videoUnreadable:
+            String(localized: .mediaVideoPrepareFailed)
+        case .deleteOffline:
+            String(localized: .storiesErrorDeleteOffline)
+        case .deleteFailed:
+            String(localized: .storiesErrorDeleteFailed)
+        case .noteOffline:
+            String(localized: .storiesErrorNoteOffline)
+        case .noteFailed:
+            String(localized: .storiesErrorNoteFailed)
+        }
     }
 }

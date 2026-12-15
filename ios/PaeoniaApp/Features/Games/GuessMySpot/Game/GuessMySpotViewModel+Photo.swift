@@ -137,7 +137,9 @@ extension GuessMySpotViewModel {
             data = dependencies.guessMySpotPhotos.photo(ownerUserID: userID, roundID: round.id)
         }
         if data == nil {
-            data = await dependencies.memoryPhotos?.imageData(for: round.photoMediaAssetID)
+            data = await dependencies.memoryPhotos?.imageData(
+                for: round.photoMediaAssetID, context: round.mediaContext
+            )
         }
         guard let data else { return nil }
         return await MemoryImageDecoding.downsample(data, maxPixelSize: Self.displayPixelSize)

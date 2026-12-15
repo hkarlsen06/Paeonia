@@ -29,6 +29,8 @@ actor VisitJoinServer: MemoryGateway {
     private var onNextLoad: (@Sendable () async throws -> Void)?
     /// Refuses every attach the way the server refuses a photo whose upload it can't use.
     private var refusesAttach = false
+    private var encryptedJoin = false
+    private(set) var separate: CreateMemoryOperationPayload?
 
     private static let notWritable = PaeoniaConvexError.server(code: "42501", message: "memory is not writable")
     private static let conflict = PaeoniaConvexError.server(code: "40001", message: "memory revision conflict")
@@ -51,6 +53,11 @@ actor VisitJoinServer: MemoryGateway {
         notes[me] = (body, 1)
     }
 
+    func useEncryptedJoin(place: MemoryPlace? = nil) {
+        encryptedJoin = true
+        self.place = place
+    }
+
     /// Runs `hook` inside the next read of the memories, before the read answers.
     func runDuringNextLoad(_ hook: @escaping @Sendable () async throws -> Void) {
         onNextLoad = hook
@@ -65,14 +72,19 @@ actor VisitJoinServer: MemoryGateway {
     }
 
     func createMemory(_ payload: CreateMemoryOperationPayload, operation: SyncClientOperation) -> UUID {
+        if encryptedJoin, payload.joinedFrom != nil,
+           payload.visitID == nil || CreateMemoryRequest(payload: payload, operation: operation).keepSeparate == true {
+            separate = payload
+            return payload.memoryID
+        }
         guard joinedCreates.insert(operation.id).inserted else { return joinedID }
         // A call's photos join an earlier call's memory and bring nothing else.
         let note = [payload.title == title ? nil : payload.title, payload.noteBody].compactMap(\.self)
-        if payload.callID == nil, !note.isEmpty { notes[me] = (note.joined(separator: "\n\n"), 1) }
+        if !encryptedJoin, payload.callID == nil, !note.isEmpty { notes[me] = (note.joined(separator: "\n\n"), 1) }
         photos += payload.optimisticMedia.map {
             Photo(linkID: $0.memoryMediaID, assetID: $0.mediaAssetID, owner: me, text: $0.accessibilityText)
         }
-        if place == nil { place = payload.place }
+        if !encryptedJoin, place == nil { place = payload.place }
         touch()
         return joinedID
     }
@@ -205,7 +217,7 @@ actor VisitJoinServer: MemoryGateway {
             partnerNoteRevision: notes[partner]?.revision, partnerNoteUpdatedAt: updatedAt, partnerNoteDeletedAt: nil,
             partnerNoteModerationStatus: .visible,
             memoryMediaIDs: visible.map(\.linkID), mediaAssetIDs: visible.map(\.assetID), memoryMediaStates: states,
-            threadID: nil, visitID: visitID
+            threadID: nil, visitID: visitID, ownNoteBodyRevision: encryptedJoin ? notes[me].map { _ in UUID() } : nil
         )
     }
 }

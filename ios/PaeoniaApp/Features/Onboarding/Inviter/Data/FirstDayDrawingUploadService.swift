@@ -38,8 +38,13 @@ actor FirstDayDrawingUploadService: WidgetCanvasUploading {
         pendingStore.hasPending
     }
 
-    func markPending(_ payload: WidgetDrawingUploadPayload) -> WidgetPendingUploadSnapshot? {
-        pendingStore.markPending(payload, contentHash: Self.sha256Hex(of: payload.drawingData), isFirstDay: true)
+    func markPending(_ payload: WidgetDrawingUploadPayload) throws -> WidgetPendingUploadSnapshot? {
+        let identity = try (gateway as? LiveFirstDayGateway)?.drawingEncryption.requireIdentity()
+        guard identity?.coupleID == nil else { throw ContentProtectionError.revoked }
+        return try pendingStore.markPending(
+            payload, contentHash: Self.sha256Hex(of: payload.drawingData), isFirstDay: true,
+            uploadOwner: identity.map(WidgetUploadOwner.init)
+        )
     }
 
     func restorePending(_ previous: WidgetPendingUploadSnapshot?, replacing payload: WidgetDrawingUploadPayload) {
@@ -48,7 +53,7 @@ actor FirstDayDrawingUploadService: WidgetCanvasUploading {
 
     func send(_ payload: WidgetDrawingUploadPayload) async -> WidgetDrawingDelivery {
         do {
-            return try await uploadSerially(payload)
+            return try await uploadSerially(payload, automatic: false)
         } catch {
             // The marker stays, so the drawing goes out on a later retry.
             return .waiting
@@ -56,7 +61,7 @@ actor FirstDayDrawingUploadService: WidgetCanvasUploading {
     }
 
     func uploadPending(_ payload: WidgetDrawingUploadPayload) async throws {
-        _ = try await uploadSerially(payload)
+        _ = try await uploadSerially(payload, automatic: true)
     }
 
     /// Sends the first drawing that is saved on this phone but not on the server yet.
@@ -85,13 +90,15 @@ actor FirstDayDrawingUploadService: WidgetCanvasUploading {
         }
     }
 
-    private func uploadSerially(_ payload: WidgetDrawingUploadPayload) async throws -> WidgetDrawingDelivery {
+    private func uploadSerially(
+        _ payload: WidgetDrawingUploadPayload, automatic: Bool
+    ) async throws -> WidgetDrawingDelivery {
         let contentHash = Self.sha256Hex(of: payload.drawingData)
         let previous = lastUpload
         let upload = Task { () async throws -> WidgetDrawingDelivery in
             await previous?.value
             try Task.checkCancellation()
-            return try await self.uploadIfStillPending(payload, contentHash: contentHash)
+            return try await self.uploadIfStillPending(payload, contentHash: contentHash, automatic: automatic)
         }
         lastUpload = Task { _ = await upload.result }
         return try await withTaskCancellationHandler {
@@ -103,7 +110,8 @@ actor FirstDayDrawingUploadService: WidgetCanvasUploading {
 
     private func uploadIfStillPending(
         _ payload: WidgetDrawingUploadPayload,
-        contentHash: String
+        contentHash: String,
+        automatic: Bool
     ) async throws -> WidgetDrawingDelivery {
         let publicationID = payload.publicationID
         guard let pending = pendingStore.pendingSnapshot else {
@@ -113,8 +121,21 @@ actor FirstDayDrawingUploadService: WidgetCanvasUploading {
             return .replaced
         }
         pendingStore.recordAttempt(publicationID)
-        let outcome = try await upload(payload, contentHash: contentHash)
-        pendingStore.clearPending(publicationID)
+        let outcome: WidgetDrawingDelivery
+        if let live = gateway as? LiveFirstDayGateway {
+            let identity = try live.drawingEncryption.requireIdentity()
+            let bound = try pendingStore.bindUpload(publicationID: publicationID, identity: identity, personal: true)
+            guard bound.contentHash == contentHash else { throw ContentProtectionError.conflictingRevision }
+            outcome = try await PaeoniaEncryption.$pendingIdentity.withValue(identity) {
+                try await upload(
+                    bound.uploadPayload(with: payload.drawingData), contentHash: contentHash,
+                    saved: bound.progress, automatic: automatic
+                )
+            }
+        } else {
+            outcome = try await upload(payload, contentHash: contentHash, saved: pending.progress, automatic: automatic)
+        }
+        await pendingStore.finishPublication(publicationID)
         guard outcome == .delivered else { return outcome }
         deliveredPublicationID = publicationID
         await MainActor.run {
@@ -125,37 +146,99 @@ actor FirstDayDrawingUploadService: WidgetCanvasUploading {
 
     /// Reserve, upload, finalize, then save on the draft.
     private func upload(
-        _ payload: WidgetDrawingUploadPayload, contentHash: String
+        _ payload: WidgetDrawingUploadPayload, contentHash: String, saved: WidgetUploadProgress?, automatic: Bool
     ) async throws -> WidgetDrawingDelivery {
+        let condition = automatic ? try await retryCondition(saved) : nil
+        try Task.checkCancellation()
+        guard pendingStore.pendingSnapshot?.publicationID == payload.publicationID else { return .replaced }
         let ticket = await localStore.capturePublicationTicket(for: payload)
-        // ponytail: no saved progress, so a retry reserves a new upload and the server
-        // replaces the draft's drawing. Save progress like the couple's uploader if
-        // retries get frequent.
-        let revisionID = UUID()
-        let reserveOperation = await operationFactory.makeOperation()
-        let reservation = try await gateway.reserveDrawingUpload(revisionID: revisionID, operation: reserveOperation)
-        let storageID = try await gateway.uploadDrawingPayload(reservation: reservation, data: payload.drawingData)
-        try await gateway.finalizeDrawingUpload(
-            WidgetDrawingFinalizeInput(
-                reservation: reservation,
-                storageID: storageID,
-                revisionID: revisionID,
-                reservedByOperationID: reserveOperation.id,
-                byteSize: Int64(payload.drawingData.count),
-                sha256Hex: contentHash
-            ),
-            operation: await operationFactory.makeOperation()
-        )
+        var progress: WidgetUploadProgress
+        if let saved, saved.personal == true {
+            progress = saved
+            progress.firstDayCondition = condition ?? saved.firstDayCondition
+        } else {
+            progress = await newProgress(condition: condition)
+        }
+        if progress != saved {
+            try pendingStore.persistProgress(progress, publicationID: payload.publicationID)
+        }
+        if !progress.isFinalized {
+            do {
+                try await finalize(payload, contentHash: contentHash, progress: &progress)
+            } catch PaeoniaConvexError.server("22023", let message) {
+                // An expired reservation needs new operations, but must not relax the pinned draft.
+                let fresh = await newProgress(condition: progress.firstDayCondition)
+                try pendingStore.persistProgress(fresh, publicationID: payload.publicationID)
+                throw PaeoniaConvexError.server(code: "22023", message: message)
+            }
+        }
+        guard let reservation = progress.reservation, let operation = progress.submitOperation else {
+            throw WidgetCanvasGatewayError.emptyResponse
+        }
+        try Task.checkCancellation()
+        guard pendingStore.pendingSnapshot?.publicationID == payload.publicationID else { return .replaced }
         let accepted = try await gateway.saveDrawing(
-            payload,
-            mediaAssetID: reservation.mediaAssetID,
-            operation: await operationFactory.makeOperation()
+            payload, mediaAssetID: reservation.mediaAssetID, operation: operation, condition: condition
         )
         // A superseded request returns the newer draft, which may be a drawing
         // from another device. Its revision must never label our local bytes.
         guard accepted.mediaAssetID == reservation.mediaAssetID else { return .replaced }
         try await localStore.acceptPublication(ticket, revisionID: accepted.revisionID)
         return .delivered
+    }
+
+    private func retryCondition(_ saved: WidgetUploadProgress?) async throws -> FirstDayDrawingPrecondition {
+        let draft = try await gateway.drawingDraftForRetry()
+        let observed = try FirstDayDrawingPrecondition(draft)
+        guard let saved, let pinned = saved.firstDayCondition, pinned != observed else { return observed }
+        // The save may have committed before its response was lost. In that case the exact
+        // same operation can recover its receipt. Never adopt a different drawing on a later retry.
+        guard let drawing = draft?.drawing, drawing.revisionID == saved.revisionID,
+              drawing.mediaAssetID == saved.reservation?.mediaAssetID else {
+            throw ContentProtectionError.staleRevision
+        }
+        return pinned
+    }
+
+    private func newProgress(condition: FirstDayDrawingPrecondition?) async -> WidgetUploadProgress {
+        var progress = WidgetUploadProgress(
+            revisionID: UUID(), reserveOperation: await operationFactory.makeOperation(),
+            finalizeOperation: await operationFactory.makeOperation(), personal: true
+        )
+        progress.submitOperation = await operationFactory.makeOperation()
+        progress.firstDayCondition = condition
+        return progress
+    }
+
+    private func finalize(
+        _ payload: WidgetDrawingUploadPayload, contentHash: String, progress: inout WidgetUploadProgress
+    ) async throws {
+        if progress.storageID == nil {
+            let reservation = try await gateway.reserveDrawingUpload(
+                revisionID: progress.revisionID, operation: progress.reserveOperation
+            )
+            progress.reservation = .init(reservation)
+            progress.isFinalized = reservation.isFinalized
+            try pendingStore.persistProgress(progress, publicationID: payload.publicationID)
+            if progress.isFinalized { return }
+            progress.storageID = try await gateway.uploadDrawingPayload(
+                reservation: reservation, data: payload.drawingData
+            )
+            try pendingStore.persistProgress(progress, publicationID: payload.publicationID)
+        }
+        guard let reservation = progress.reservation, let storageID = progress.storageID else {
+            throw WidgetCanvasGatewayError.emptyResponse
+        }
+        try await gateway.finalizeDrawingUpload(
+            WidgetDrawingFinalizeInput(
+                reservation: reservation.mediaUploadReservation, storageID: storageID,
+                revisionID: progress.revisionID, reservedByOperationID: progress.reserveOperation.id,
+                byteSize: Int64(payload.drawingData.count), sha256Hex: contentHash
+            ),
+            operation: progress.finalizeOperation
+        )
+        progress.isFinalized = true
+        try pendingStore.persistProgress(progress, publicationID: payload.publicationID)
     }
 
     static func sha256Hex(of data: Data) -> String {

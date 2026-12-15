@@ -87,7 +87,7 @@
         if let still, let clip = await DeveloperLivePhotoFixture.motion(of: still) {
           await VideoFileCache.shared?.store(
             clip.fileURL,
-            for: DeveloperMemoryGalleryFixture.firstPhotoMotionID,
+            for: DeveloperMemoryGalleryFixture.firstPhotoMotionID, context: .init(.memory),
             privacyGeneration: VideoFileCache.shared?.privacyGeneration ?? 0
           )
           try? FileManager.default.removeItem(at: clip.fileURL)

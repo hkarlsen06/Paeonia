@@ -194,7 +194,6 @@ enum DeveloperMailFixture {
     }
 
     static func viewModel(_ seed: DeveloperMailSeed, cache: DeveloperMailCache? = nil) -> MailViewModel {
-        seedPhoto()
         let gateway = DeveloperMailGateway(letters: seed.letters, deliveryOptions: seed.deliveryOptions)
         let model = MailViewModel(
             cache: cache ?? DeveloperMailCache(snapshot(of: seed.letters), draft: seed.draft),
@@ -262,14 +261,6 @@ enum DeveloperMailFixture {
         ]
     }
 
-    private static func seedPhoto() {
-        if let url = Bundle.main.url(forResource: "scenario-memory-oslo-opera", withExtension: "jpg"),
-           let image = UIImage(contentsOfFile: url.path) {
-            MemoryImageDecoding.store(
-                image, for: photo, maxPixelSize: 2_048, generation: MemoryImageDecoding.generation
-            )
-        }
-    }
 }
 
 nonisolated extension Letter {

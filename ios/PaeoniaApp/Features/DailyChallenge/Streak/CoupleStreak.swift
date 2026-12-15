@@ -5,9 +5,8 @@ import Foundation
 /// The backend owns this value and every rule behind it (`backend/convex/lib/streaks.ts`).
 /// Each partner must do at least one meaningful activity during the couple day
 /// before it counts: completing the daily challenge, sharing a drawing, adding a
-/// memory, or sending a message. Up to 14 days in a row the partners spend together
-/// need nothing. The app reads the shared count and each person's current-day
-/// participation state.
+/// memory, or sending a message. Days the partners spend together count the same
+/// way. The app reads the shared count and each person's current-day participation state.
 nonisolated struct CoupleStreak: Equatable, Sendable {
     var currentCount: Int
     var longestCount: Int
@@ -46,10 +45,6 @@ nonisolated struct CoupleStreak: Equatable, Sendable {
     /// The couple's local date (`yyyy-MM-dd`) on which both partners last brought
     /// a broken streak back for free, or `nil` if they never have.
     var savedOn: String?
-    /// When the streak rests because the partners are together, from the server: the
-    /// resting days that hold now, or else the next ones. The phone compares the time with
-    /// it, so a cached streak still tells a resting day from the first day apart.
-    var rest: Range<Date>?
 
     /// True while both partners can still bring a broken streak back for free by
     /// doing one small thing today. Recomputed from the deadline, so it ends the
@@ -63,12 +58,6 @@ nonisolated struct CoupleStreak: Equatable, Sendable {
     /// server flag) so the offer opens and closes on time while the app stays open.
     var isRestorable: Bool {
         restorableCount > 0 && !isSavable && (restoreDeadline.map { $0 > .now } ?? false)
-    }
-
-    /// True when a live streak needs nothing at `now` because the partners are together.
-    /// A broken streak never rests.
-    func restsWhileTogether(at now: Date) -> Bool {
-        currentCount > 0 && rest?.contains(now) == true
     }
 
     /// The save day to celebrate: the day both partners brought the streak back
@@ -126,24 +115,19 @@ extension CoupleStreak {
 nonisolated struct StreakToday: Equatable, Sendable {
     var ownDone: Bool
     var partnerDone: Bool
-    /// When today's chance ends, or nil when nothing is at stake (both done, resting, no live streak and no save day).
+    /// When today's chance ends, or nil when nothing is at stake (both done, no live streak and no save day).
     var deadline: Date?
-    var isResting: Bool
 }
 
 extension CoupleStreak {
-    /// Today on the streak sheet. A save day counts down to its own end. While the
-    /// partners are together the streak needs nothing, so both count as done.
+    /// Today on the streak sheet. A save day counts down to its own end.
     func today(at now: Date) -> StreakToday {
-        if restsWhileTogether(at: now) {
-            return StreakToday(ownDone: true, partnerDone: true, deadline: nil, isResting: true)
-        }
         let ownDone = currentUserContributedToday
         let partnerDone = partnerContributedToday
         let isSaveDay = restorableCount > 0 && (saveDeadline.map { $0 > now } ?? false)
         let end = isSaveDay ? saveDeadline : (currentCount > 0 ? endsAt : nil)
         let deadline = ownDone && partnerDone ? nil : end.flatMap { $0 > now ? $0 : nil }
-        return StreakToday(ownDone: ownDone, partnerDone: partnerDone, deadline: deadline, isResting: false)
+        return StreakToday(ownDone: ownDone, partnerDone: partnerDone, deadline: deadline)
     }
 }
 

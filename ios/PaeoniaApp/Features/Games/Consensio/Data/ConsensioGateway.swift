@@ -92,10 +92,15 @@ nonisolated extension LiveGamesGateway: ConsensioGateway {
     }
 
     func loadConsensioHistory(beforeRoundNumber: Int?, limit: Int) async throws -> RemoteConsensioHistoryPage {
-        try await client.query(
-            "consensio:get_consensio_history",
-            args: ConsensioHistoryRequest(beforeRoundNumber: beforeRoundNumber, limit: limit)
-        )
+        try await GameHistoryPaging.load(
+            before: beforeRoundNumber, encryption: client.encryption,
+            status: { ($0.rounds.isEmpty, $0.nextBeforeRoundNumber) }
+        ) { cursor -> RemoteConsensioHistoryPage in
+            try await client.query(
+                "consensio:get_consensio_history",
+                args: ConsensioHistoryRequest(beforeRoundNumber: cursor, limit: limit)
+            )
+        }
     }
 }
 
@@ -179,6 +184,10 @@ nonisolated private struct ConsensioPlaceRequest: Encodable {
         case let .catalog(choice):
             try container.encode(choice.topicID, forKey: .topicID)
             try container.encode(choice.language, forKey: .topicLanguage)
+            // The phone seals the text with the id, so the server never learns which topic was picked.
+            try container.encode(choice.subject, forKey: .subject)
+            try container.encode(choice.leftEnd, forKey: .leftEnd)
+            try container.encode(choice.rightEnd, forKey: .rightEnd)
         case let .own(subject, leftEnd, rightEnd):
             try container.encode(subject, forKey: .subject)
             try container.encode(leftEnd, forKey: .leftEnd)

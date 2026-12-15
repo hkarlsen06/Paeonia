@@ -200,7 +200,7 @@ extension ClerkAuthService {
             try? await profilePhotoCache.storeProfilePhotoData(compressedImage.data, for: assetID)
             return assetID
         } catch {
-            logProfilePhotoIssue("failed to upload: \(error)")
+            logProfilePhotoIssue("failed to upload: \(error.logDescription)")
             return nil
         }
     }

@@ -56,17 +56,21 @@ final class GameHubPalettes {
             _ = await GuessMySpotPreviewMaps.shared.load(preview)
         }
         return switch source {
-        case .content(.drawing(let id)): await Self.drawings([id], from: drawings)
-        case .content(.creature(let ids)): await Self.drawings(ids, from: drawings)
+        case .content(.drawing(let item)): await Self.drawings([item], from: drawings)
+        case .content(.creature(let parts)): await Self.drawings(parts, from: drawings)
         case .illustration, .content: render().map { [$0] } ?? []
         }
     }
 
-    private static func drawings(_ ids: [UUID], from drawings: GameHistoryDrawings?) async -> [CGImage] {
+    private static func drawings(
+        _ items: [GameDrawingReference], from drawings: GameHistoryDrawings?
+    ) async -> [CGImage] {
         guard let drawings else { return [] }
         var images: [CGImage] = []
-        for id in ids {
-            if let image = await drawings.thumbnail(for: id)?.cgImage { images.append(image) }
+        for item in items {
+            if let image = await drawings.thumbnail(for: item.assetID, use: item.use)?.cgImage {
+                images.append(image)
+            }
         }
         return images
     }

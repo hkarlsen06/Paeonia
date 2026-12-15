@@ -20,15 +20,12 @@
       case partnerWriting
       /// Like `unanswered`, but the streak broke yesterday and today is its free save day.
       case streakSaveDay
-      /// Like `unanswered`, but the partners are together today, so the streak rests.
-      case together
-      /// Like `unanswered`, but a visit ended yesterday, so the streak needs both partners by tonight.
+      /// Like `unanswered`, but a visit ended yesterday, and the streak needs both partners by tonight.
       case dayAfterVisit
 
       static func mode(for scenario: DeveloperScenario) -> Mode {
         switch scenario {
         case .streakSaveHome: .streakSaveDay
-        case .visitTogether: .together
         case .visitEndedYesterday: .dayAfterVisit
         case .questionPartnerWriting: .partnerWriting
         default: questionsMode(for: scenario)
@@ -79,7 +76,7 @@
         )
       case .unanswered, .homeLaunch, .homeLaunchAnswered, .partnerAnswersMeanwhile, .partnerWriting:
         return try await todayLandingQueuedAnswers(currentUserID: currentUserID)
-      case .streakSaveDay, .together, .dayAfterVisit:
+      case .streakSaveDay, .dayAfterVisit:
         let loaded = try await todayLandingQueuedAnswers(currentUserID: currentUserID)
         return DailyChallengeLoadResult(snapshot: loaded.snapshot, streak: loadStreak())
       case .offline:
@@ -220,7 +217,6 @@
     func loadStreak() -> CoupleStreak {
       switch mode {
       case .streakSaveDay: DeveloperStreakScenarioView.brokenStreak(saveEndsIn: 6 * 3_600)
-      case .together: togetherStreak
       case .dayAfterVisit: endsTonightStreak
       default: healthyStreak
       }
@@ -344,119 +340,6 @@
     }
   }
 
-  private nonisolated extension DailySubmitAnswerOperationPayload {
-    func ownAnswerDetail(currentUserID: UUID) -> DailyQuestionAnswerDetail? {
-      var text: String?
-      var selectedUserID: UUID?
-      var option: DailyAnswerOption?
-      switch content {
-      case let .text(body):
-        text = body
-      case let .partnerChoice(userID):
-        selectedUserID = userID
-      case let .textAndPartnerChoice(body, userID):
-        text = body
-        selectedUserID = userID
-      case let .optionChoice(choice):
-        option = choice
-      case let .textAndOptionChoice(body, choice):
-        text = body
-        option = choice
-      case .media, .textAndMedia:
-        // Nothing is uploaded here, so a photo or voice answer stays sending and keeps
-        // showing the copy saved on this phone.
-        return nil
-      }
-      return DailyQuestionAnswerDetail(
-        answerUserID: currentUserID,
-        answerID: answerID,
-        answeredAt: Date(),
-        isOwnAnswer: true,
-        canViewAnswer: true,
-        textBody: text,
-        selectedUserID: selectedUserID,
-        mediaAssetIDs: [],
-        selectedOption: option
-      )
-    }
-  }
-
-  private nonisolated extension DailyChallengeQuestion {
-    /// Today's unanswered question, with the partner writing an answer to it.
-    func withPartnerWriting() -> DailyChallengeQuestion {
-      guard isCurrentDay, !hasOwnAnswer else { return self }
-      var question = self
-      question.partnerHasDraft = true
-      return question
-    }
-
-    func withLockedPartnerAnswer(_ partnerAnswer: DailyQuestionAnswerSummary) -> DailyChallengeQuestion {
-      DailyChallengeQuestion(
-        id: id,
-        coupleDayID: coupleDayID,
-        coupleID: coupleID,
-        localDate: localDate,
-        effectiveLocalDate: effectiveLocalDate,
-        startsAt: startsAt,
-        endsAt: endsAt,
-        status: status,
-        questionID: questionID,
-        questionVersionID: questionVersionID,
-        questionKey: questionKey,
-        prompt: prompt,
-        shortPrompt: shortPrompt,
-        answerKinds: answerKinds,
-        ownAnswer: ownAnswer,
-        partnerAnswer: partnerAnswer,
-        canViewPartnerAnswer: ownAnswer != nil,
-        ownAnswerDetail: ownAnswerDetail,
-        partnerAnswerDetail: nil,
-        isCurrentDay: isCurrentDay
-      )
-    }
-
-    func answered(
-      with ownDetail: DailyQuestionAnswerDetail,
-      partnerAnswer: DailyQuestionAnswerSummary?
-    ) -> DailyChallengeQuestion {
-      let partnerDetail = partnerAnswer.map { summary in
-        DailyQuestionAnswerDetail(
-          answerUserID: DeveloperScenarioFixture.partnerUserID,
-          answerID: summary.id,
-          answeredAt: summary.answeredAt,
-          isOwnAnswer: false,
-          canViewAnswer: true,
-          textBody: "The lake walk when it started pouring and we just kept going.",
-          selectedUserID: nil,
-          mediaAssetIDs: []
-        )
-      }
-      return DailyChallengeQuestion(
-        id: id,
-        coupleDayID: coupleDayID,
-        coupleID: coupleID,
-        localDate: localDate,
-        effectiveLocalDate: effectiveLocalDate,
-        startsAt: startsAt,
-        endsAt: endsAt,
-        status: status,
-        questionID: questionID,
-        questionVersionID: questionVersionID,
-        questionKey: questionKey,
-        prompt: prompt,
-        shortPrompt: shortPrompt,
-        answerKinds: answerKinds,
-        ownAnswer: DailyQuestionAnswerSummary(id: ownDetail.answerID, answeredAt: ownDetail.answeredAt),
-        partnerAnswer: partnerAnswer,
-        canViewPartnerAnswer: partnerDetail != nil,
-        ownAnswerDetail: ownDetail,
-        partnerAnswerDetail: partnerDetail,
-        isCurrentDay: isCurrentDay,
-        hasSharedRound: partnerDetail != nil
-      )
-    }
-  }
-
   extension DeveloperDailyChallengeService {
     fileprivate func homeLaunchResult(currentUserID: UUID) -> DailyChallengeLoadResult {
       let loaded = offlineResult(currentUserID: currentUserID)
@@ -480,18 +363,6 @@
     fileprivate var endsTonightStreak: CoupleStreak {
       var streak = healthyStreak
       streak.endsAt = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date()))
-      return streak
-    }
-
-    /// The streak during `visit-together`'s visit, from yesterday to two days from now, which it
-    /// rests through. It needs both partners again the day after.
-    fileprivate var togetherStreak: CoupleStreak {
-      var streak = healthyStreak
-      let calendar = Calendar.current
-      let today = calendar.startOfDay(for: Date())
-      let day = { (offset: Int) in calendar.date(byAdding: .day, value: offset, to: today) ?? today }
-      streak.endsAt = day(4)
-      streak.rest = day(-1)..<day(3)
       return streak
     }
   }

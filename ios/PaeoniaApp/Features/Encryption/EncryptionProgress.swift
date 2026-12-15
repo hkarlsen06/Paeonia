@@ -1,0 +1,54 @@
+import SwiftUI
+
+/// Count only screens where someone has a decision to make. Waiting for
+/// Keychain, a connection or another person has no measurable completion.
+struct EncryptionProgress: View {
+    enum TaskName {
+        case setup, recovery, compare, approval, devices
+
+        var label: LocalizedStringResource {
+            switch self {
+            case .setup: .encryptionProgressSetup
+            case .recovery: .encryptionProgressRecovery
+            case .compare: .encryptionProgressCompare
+            case .approval: .encryptionProgressApproval
+            case .devices: .encryptionProgressDevices
+            }
+        }
+    }
+
+    enum Step: Int, CaseIterable { case first = 1, last }
+
+    @AccessibilityFocusState(for: .voiceOver) private var announcesStep: Bool
+    let task: TaskName
+    let step: Step
+
+    init(_ task: TaskName, _ step: Step) {
+        self.task = task
+        self.step = step
+    }
+
+    var body: some View {
+        let count = Step.allCases.count
+        let position = Text(.mailComposerStep(step.rawValue, count))
+        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+            EncryptionRowContent {
+                Text(task.label)
+            } accessory: {
+                position
+            }
+            .font(PaeoniaTypography.body)
+            .foregroundStyle(.paeoniaTextSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+            OnboardingProgressTrack(fraction: Double(step.rawValue) / Double(count))
+                .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(task.label))
+        .accessibilityValue(position)
+        .accessibilityIdentifier("encryption.progress")
+        .accessibilityFocused($announcesStep)
+        .task(id: step) { announcesStep = true }
+    }
+}

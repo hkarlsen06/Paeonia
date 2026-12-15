@@ -34,6 +34,8 @@ nonisolated struct ThreadChatAttachment: Codable, Equatable, Hashable, Sendable 
     /// How long a video runs.
     var durationMs: Int?
     var accessibilityText: String?
+    /// The message or answer that supplied a remote attachment. Absent for pending local copies.
+    var mediaContext: MediaReadContext?
 
     var localBytes: Data? {
         guard case let .bytes(data) = local else { return nil }

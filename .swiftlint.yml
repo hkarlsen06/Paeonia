@@ -216,7 +216,7 @@ custom_rules:
   no_raw_display_name_key:
     name: Raw display_name key
     regex: '"[a-z_]*display_name"'
-    excluded: 'Features/Admin/|Services/Auth/|Services/Pairing/PairingModels\.swift|PaeoniaAppTests/'
+    excluded: 'Features/Admin/|Services/Auth/|Services/Pairing/PairingModels\.swift|DataExportRows\+Account\.swift|Encryption/ProfileProtection|PaeoniaAppTests/'
     message: >-
       A display_name from the server is a person's own name. If it names the partner, ask the backend for
       a name resolved with nameForViewer instead, or build a PartnerName. Add the file to this rule's

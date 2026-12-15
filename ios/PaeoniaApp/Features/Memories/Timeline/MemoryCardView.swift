@@ -48,7 +48,7 @@ struct MemoryCardView: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(Text(verbatim: contentAccessibilityLabel))
 
-                if cover == nil {
+                if cover == nil, !record.snapshot.isUnavailable {
                     StoredReactionBadge(target: reactionTarget)
                 }
             }
@@ -73,12 +73,7 @@ struct MemoryCardView: View {
                 .monospacedDigit()
                 .foregroundStyle(.paeoniaTextSecondary)
 
-            if let title = record.snapshot.title?.trimmedNonEmpty {
-                Text(verbatim: title)
-                    .font(PaeoniaTypography.illustratedTitle)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            title
             if let notePreview {
                 Text(verbatim: notePreview)
                     .font(.subheadline)
@@ -101,10 +96,24 @@ struct MemoryCardView: View {
         .multilineTextAlignment(.leading)
     }
 
+    @ViewBuilder
+    private var title: some View {
+        if record.snapshot.isUnavailable {
+            Text(.memoriesUnavailableHere)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if let title = record.snapshot.title?.trimmedNonEmpty {
+            Text(verbatim: title)
+                .font(PaeoniaTypography.illustratedTitle)
+                .foregroundStyle(.paeoniaTextPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private var photo: some View {
         GeometryReader { geometry in
             MemoryMediaImageView(
-                media: cover?.media,
+                media: cover?.media, context: cover?.mediaContext ?? .init(.memory),
                 height: geometry.size.width,
                 cornerRadius: PaeoniaRadius.radius16,
                 allowsViewing: false
@@ -132,8 +141,10 @@ struct MemoryCardView: View {
     }
 
     private var contentAccessibilityLabel: String {
-        var parts = [record.snapshot.title?.trimmedNonEmpty, dayStartUTC.formatted(MemoryDateStyle.short)]
-            .compactMap { $0 }
+        let title = record.snapshot.isUnavailable
+            ? String(localized: .memoriesUnavailableHere)
+            : record.snapshot.title?.trimmedNonEmpty
+        var parts = [title, dayStartUTC.formatted(MemoryDateStyle.short)].compactMap { $0 }
         if let preview = notePreview {
             parts.append(preview)
         }

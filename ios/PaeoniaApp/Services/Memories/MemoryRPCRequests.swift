@@ -20,6 +20,7 @@ nonisolated struct CreateMemoryRequest: Encodable {
     let mediaAssetIDs: [UUID]
     let place: MemoryPlace?
     let visitID: UUID?
+    let keepSeparate: Bool?
     let callID: UUID?
     let motionAssetIDs: [UUID]
     let clientOperationID: UUID
@@ -35,6 +36,10 @@ nonisolated struct CreateMemoryRequest: Encodable {
         mediaAssetIDs = payload.mediaAssetIDs
         place = payload.place
         visitID = payload.visitID
+        // The service cannot count sealed characters or compare the two titles.
+        let combined = VisitMemoryJoin.note(title: payload.title, body: payload.noteBody, joinedTitle: nil)
+        let overflow = (combined?.unicodeScalars.count ?? 0) > MemoryDataService.noteCharacterLimit
+        keepSeparate = payload.visitID != nil && (payload.joinedFrom != nil || overflow) ? true : nil
         callID = payload.callID
         motionAssetIDs = payload.uploads.compactMap(\.motionAssetID)
         clientOperationID = operation.id
@@ -51,6 +56,7 @@ nonisolated struct CreateMemoryRequest: Encodable {
         case mediaAssetIDs = "p_media_asset_ids"
         case place = "p_place"
         case visitID = "p_visit_id"
+        case keepSeparate = "p_keep_separate"
         case callID = "p_call_id"
         case motionAssetIDs = "p_motion_asset_ids"
         case clientOperationID = "p_client_operation_id"
@@ -68,6 +74,7 @@ nonisolated struct CreateMemoryRequest: Encodable {
         try container.encode(mediaAssetIDs, forKey: .mediaAssetIDs)
         try container.encode(place, forKey: .place)
         try container.encodeIfPresent(visitID, forKey: .visitID)
+        try container.encodeIfPresent(keepSeparate, forKey: .keepSeparate)
         try container.encodeIfPresent(callID, forKey: .callID)
         if !motionAssetIDs.isEmpty {
             try container.encode(motionAssetIDs, forKey: .motionAssetIDs)
@@ -118,6 +125,7 @@ nonisolated struct UpdateMemoryRequest: Encodable {
 nonisolated struct SetMemoryPlaceRequest: Encodable {
     let memoryID: UUID
     let place: MemoryPlace?
+    let onlyIfAbsent: Bool?
     let clientOperationID: UUID
     let clientID: UUID
     let clientSequence: Int64
@@ -126,6 +134,7 @@ nonisolated struct SetMemoryPlaceRequest: Encodable {
     init(payload: SetMemoryPlaceOperationPayload, operation: SyncClientOperation) {
         memoryID = payload.memoryID
         place = payload.place
+        onlyIfAbsent = payload.onlyIfAbsent
         clientOperationID = operation.id
         clientID = operation.clientID
         clientSequence = operation.clientSequence
@@ -135,6 +144,7 @@ nonisolated struct SetMemoryPlaceRequest: Encodable {
     enum CodingKeys: String, CodingKey {
         case memoryID = "p_memory_id"
         case place = "p_place"
+        case onlyIfAbsent = "p_only_if_absent"
         case clientOperationID = "p_client_operation_id"
         case clientID = "p_client_id"
         case clientSequence = "p_client_sequence"
@@ -146,6 +156,7 @@ nonisolated struct SetMemoryPlaceRequest: Encodable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(memoryID, forKey: .memoryID)
         try container.encode(place, forKey: .place)
+        try container.encodeIfPresent(onlyIfAbsent, forKey: .onlyIfAbsent)
         try container.encode(clientOperationID, forKey: .clientOperationID)
         try container.encode(clientID, forKey: .clientID)
         try container.encode(clientSequence, forKey: .clientSequence)

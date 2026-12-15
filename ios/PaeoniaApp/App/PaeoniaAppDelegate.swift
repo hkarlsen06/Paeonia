@@ -76,7 +76,7 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         didFailToRegisterForRemoteNotificationsWithError error: any Error
     ) {
         #if DEBUG
-        logger.error("Remote notification registration failed: \(String(describing: error))")
+        logger.error("Remote notification registration failed: \(error.logDescription)")
         #endif
     }
 
@@ -122,9 +122,9 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
             await DeliveredNotifications.reconcile()
             return .newData
         }
-        // The partner put a photo on this person's widget, or took it off. The widget fetches it.
+        // Only the signed-in app can decrypt a new widget photo.
         if (userInfo["type"] as? String) == "widget_photo_updated" {
-            WidgetPhotoWidgetReloader.reload()
+            await WidgetPhotoPublisher.shared.refresh(ownerUserID: identityStore.load().currentUserID)
             return .newData
         }
         // The canvas service reloads the widget when it writes new files. An
@@ -149,7 +149,7 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         "relationship_restore",
         // The call rang in the open app, which said it was missed, and Just us keeps its row.
         "missed_call",
-        // The open app has Just us one tap away, so it does not ask "Reply to Robin?" in a banner.
+        // The open app has Just us one tap away, so it does not ask "Send a reply?" in a banner.
         CallDeclineReplyNotice.type,
         // The open app's call screen says the microphone is off, with Open Settings.
         CallMicrophoneNotice.type,
@@ -164,10 +164,6 @@ final class PaeoniaAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificat
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
         let content = notification.request.content
-        #if DEBUG
-        let detail = "thread=\(content.threadIdentifier) type=\(content.userInfo["type"] as? String ?? "")"
-        logger.debug("willPresent \(detail, privacy: .public)")
-        #endif
         completionHandler(Self.presentInForeground(content))
     }
 

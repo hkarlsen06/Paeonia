@@ -119,7 +119,7 @@
         revisionCreatedAt: DeveloperScenarioFixture.now, coupleID: DeveloperScenarioFixture.coupleID
       )
     }
-    func signedPayloadURL(mediaAssetID _: UUID) throws -> URL? { nil }
+    func downloadPayload(_: WidgetDrawingReference, using _: any WidgetPayloadDownloading) -> Data? { nil }
     func listRevisions(
       canvasID _: UUID, limit: Int, createdBefore: Date?, createdBeforeRevisionID _: UUID?
     ) throws -> [WidgetDrawingRevisionSummary] {

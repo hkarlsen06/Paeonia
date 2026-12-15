@@ -3,8 +3,8 @@ import SwiftUI
 /// Only public boards and already revealed content belong in a chat thumbnail.
 nonisolated enum GameChatPreview: Equatable, Sendable {
     case board(GameChatBoardPreview)
-    case drawing(UUID)
-    case creature([UUID])
+    case drawing(GameDrawingReference)
+    case creature([GameDrawingReference])
     case spot(GuessMySpotPreview)
     case words(String, String)
     case story(String)
@@ -41,12 +41,13 @@ struct GameChatPreviewLoader {
         case .drawAndGuess:
             let state = await dependencies.cache.document(ownerUserID: userID).state
             let rounds = [state?.currentRound].compactMap { $0 } + (state?.recentRounds ?? [])
-            return rounds.first { $0.drawingSubmittedAt != nil }?.drawingMediaAssetID.map(GameChatPreview.drawing)
+            guard let round = rounds.first(where: { $0.drawingSubmittedAt != nil }),
+                  let assetID = round.drawingMediaAssetID else { return nil }
+            return .drawing(GameDrawingReference(
+                assetID: assetID, use: .drawAndGuess(roundID: round.id, drawerID: round.drawerUserID)
+            ))
         case .exquisiteCorpse:
-            let state = await dependencies.exquisiteCorpseCache.document(ownerUserID: userID).state
-            let figures = [state?.currentFigure].compactMap { $0 } + (state?.recentFigures ?? [])
-            guard let figure = figures.first(where: \.isFinished) else { return nil }
-            return .creature(figure.parts.sorted { $0.partIndex < $1.partIndex }.compactMap(\.drawingMediaAssetID))
+            return await loadFigure(userID: userID)
         case .guessMySpot:
             return await loadSpot(userID: userID)
         case .mindMeld:
@@ -58,6 +59,18 @@ struct GameChatPreviewLoader {
         case .consensio:
             return await loadScale(userID: userID)
         }
+    }
+
+    private func loadFigure(userID: UUID) async -> GameChatPreview? {
+        let state = await dependencies.exquisiteCorpseCache.document(ownerUserID: userID).state
+        let figures = [state?.currentFigure].compactMap { $0 } + (state?.recentFigures ?? [])
+        guard let figure = figures.first(where: \.isFinished) else { return nil }
+        return .creature(figure.parts.sorted { $0.partIndex < $1.partIndex }.compactMap { part in
+            guard let assetID = part.drawingMediaAssetID else { return nil }
+            return GameDrawingReference(
+                assetID: assetID, use: .corpseDrawing(partID: part.id, drawerID: part.drawerUserID)
+            )
+        })
     }
 
     /// The newest round whose reveal this person has seen, so the hub never spoils one.

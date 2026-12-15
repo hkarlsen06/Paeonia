@@ -11,12 +11,15 @@ extension FileThreadChatCache {
         older: Bool, unlessPurgedSince generation: Int
     ) -> Bool {
         guard generation == purgeGeneration() else { return false }
+        let before = messages(ownerUserID: ownerUserID, subjectID: subjectID)
         updateSubject(ownerUserID, subjectID.uuidString) { document in
             let merged = document.gameTimeline?.merging(timeline, older: older) ?? timeline
             document.gameTimeline = merged
             document.messages = ThreadChatMessage.visibleOrdered(
                 remote: merged.messages, optimistic: document.messages)
         }
+        let next = messages(ownerUserID: ownerUserID, subjectID: subjectID)
+        applyHistoryChange(from: before, to: next, owner: ownerUserID, subject: subjectID)
         LocalStoreChanges.post(.threadChat, ownerUserID: ownerUserID)
         return true
     }

@@ -11,7 +11,7 @@ import SwiftUI
 /// on to sign-in (`WelcomeFlowModel.inviteCodeSaved`).
 struct WelcomeView: View {
     let model: WelcomeFlowModel
-    let onSubmitInviteCode: (String) -> Void
+    let onSubmitInviteCode: (PendingJoinInvite) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass

@@ -8,6 +8,7 @@ struct StoriesArchiveView: View {
 
     @State private var viewer: StoryViewerContent?
     @State private var shareable: PaeoniaShareable?
+    @State private var sharedMedia: Story.DisplayMedia?
     @Environment(\.threadChatContext) private var chatContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
@@ -27,6 +28,11 @@ struct StoriesArchiveView: View {
             .navigationTitle(Text(.storiesArchiveTitle))
             .navigationBarTitleDisplayMode(.inline)
             .paeoniaShareSheet(item: $shareable)
+            .onChange(of: viewModel.stories) { _, stories in
+                if shareable != nil, let sharedMedia, !stories.contains(where: { $0.displayMedia == sharedMedia }) {
+                    shareable = nil
+                }
+            }
             .fullScreenCover(item: $viewer) { content in
                 StoryViewer(
                     content: content, people: people, viewModel: viewModel,
@@ -87,6 +93,7 @@ struct StoriesArchiveView: View {
     private func shareButton(for story: Story) -> some View {
         let canShare = people.isOwn(story)
         return Button {
+            sharedMedia = story.displayMedia
             shareable = StoryShare.shareable(for: story, people: people)
         } label: {
             Label {
@@ -102,7 +109,7 @@ struct StoriesArchiveView: View {
             open(at: position, from: frame)
         } media: {
             MemoryMediaImageView(
-                media: story.media,
+                media: story.media, context: story.mediaContext,
                 height: Self.tileHeight,
                 cornerRadius: PaeoniaRadius.radius12,
                 allowsViewing: false
@@ -115,7 +122,7 @@ struct StoriesArchiveView: View {
         } caption: {
             HStack(spacing: PaeoniaSpacing.space8) {
                 PaeoniaProfilePhotoAvatar(
-                    mediaAssetID: people.photoAssetID(of: story),
+                    mediaAssetID: people.photoAssetID(of: story), ownerID: story.authorUserID,
                     name: people.name(of: story),
                     tint: people.tint(of: story),
                     size: 24
@@ -128,7 +135,7 @@ struct StoriesArchiveView: View {
             }
             .padding(.horizontal, PaeoniaSpacing.space4)
         }
-        .contextMenu { shareButton(for: story) }
+        .contextMenu { if story.media != nil { shareButton(for: story) } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
             Text(.storiesArchiveTileAccessibility(
@@ -265,7 +272,7 @@ struct MemoriesStoriesRow: View {
             ForEach(stories.prefix(3)) { story in
                 // Without a length, a video's badge is only the play glyph, which fits here.
                 MemoryMediaImageView(
-                    media: story.media.withoutDuration,
+                    media: story.media?.withoutDuration, context: story.mediaContext,
                     height: Self.thumbnailSize,
                     cornerRadius: Self.thumbnailSize / 2,
                     allowsViewing: false

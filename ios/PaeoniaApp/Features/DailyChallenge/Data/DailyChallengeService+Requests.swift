@@ -123,15 +123,15 @@ nonisolated struct SubmitTopicAnswerResult: Decodable {
     }
 }
 
-/// Encodes the `p_payload` JSON the backend expects, carrying a client-generated
-/// `answer_id` for idempotency plus the per-kind fields. Only text is sent today;
-/// partner-choice and media fields are added with their features.
+/// DailyProtection checks the intended account and couple before sealing the answer.
 nonisolated struct DailyAnswerPayloadBody: Encodable {
     let answerID: UUID
     let payload: DailyAnswerPayload
 
     enum CodingKeys: String, CodingKey {
         case answerID = "answer_id"
+        case expectedOwnerID = "expected_owner_id"
+        case expectedCoupleID = "expected_couple_id"
         case text
         case partnerChoiceUserID = "partner_choice_user_id"
         case mediaAssetIDs = "media_asset_ids"
@@ -142,6 +142,8 @@ nonisolated struct DailyAnswerPayloadBody: Encodable {
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(answerID, forKey: .answerID)
+        try container.encodeIfPresent(payload.destination?.ownerID, forKey: .expectedOwnerID)
+        try container.encodeIfPresent(payload.destination?.coupleID, forKey: .expectedCoupleID)
         // Any combination the backend allows: a text body, a partner pick, and/or
         // media ids — only the parts that are present are sent.
         try container.encodeIfPresent(payload.mediaAccessibilityText, forKey: .mediaAccessibilityText)

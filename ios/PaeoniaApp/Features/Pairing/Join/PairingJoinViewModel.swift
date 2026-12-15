@@ -10,7 +10,8 @@ final class PairingJoinViewModel {
     private(set) var invitePreview: PairingInvitePreview?
     /// The normalized code `invitePreview` belongs to.
     private(set) var checkedCode: String?
-    private(set) var isChecking = false
+    private var activeCheck: UUID?
+    var isChecking: Bool { activeCheck != nil }
     private(set) var isAccepting = false
     /// This person asked to bring back what the two had, and the inviter has not answered yet.
     /// Either answer pairs them, and the root then leaves this screen.
@@ -19,7 +20,7 @@ final class PairingJoinViewModel {
     private(set) var lastError: PairingJoinError?
 
     /// The user the preview was checked for. A different user checks again.
-    private var checkedUserID: String?
+    private(set) var checkedUserID: String?
     /// An accept whose answer never arrived, so it may have paired the couple.
     /// Retrying the same code reuses its operation, and the server replays the
     /// stored result instead of failing because the couple now exists. The retry
@@ -28,13 +29,20 @@ final class PairingJoinViewModel {
 
     private let pairingService: (any PairingServicing)?
     private let operationProvider: any SyncClientOperationProviding
+    typealias Stage = @MainActor (UUID, String, String, PairingInvitePreview) throws -> UUID
+    private let stage: Stage
+    private let retire: @MainActor (UUID, String) -> Void
 
     init(
         pairingService: (any PairingServicing)? = nil,
-        operationProvider: (any SyncClientOperationProviding)? = nil
+        operationProvider: (any SyncClientOperationProviding)? = nil,
+        retire: @escaping @MainActor (UUID, String) -> Void = PrivatePairingInvites.retire,
+        stage: @escaping Stage = PrivatePairingInvites.stage
     ) {
         self.pairingService = pairingService ?? (try? RemotePairingService.live())
         self.operationProvider = operationProvider ?? SyncClientOperationFactory.shared
+        self.retire = retire
+        self.stage = stage
     }
 
     var isBusy: Bool {
@@ -56,6 +64,7 @@ final class PairingJoinViewModel {
     /// applies only to the account and partner the person saw in that preview.
     struct DrawingConsent: Equatable {
         let code: String
+        let reference: UUID?
         let ownerID: String?
         let inviteID: UUID
         let partnerID: UUID
@@ -63,10 +72,11 @@ final class PairingJoinViewModel {
         let restore: Bool
     }
 
-    func drawingConsent(for code: String?, restore: Bool) -> DrawingConsent? {
+    func drawingConsent(for code: String?, reference: UUID? = nil, restore: Bool) -> DrawingConsent? {
         guard let preview = preview(for: code), let checkedCode, !isBusy else { return nil }
         return DrawingConsent(
-            code: checkedCode, ownerID: checkedUserID, inviteID: preview.inviteID, partnerID: preview.inviterUserID,
+            code: checkedCode, reference: reference, ownerID: checkedUserID,
+            inviteID: preview.inviteID, partnerID: preview.inviterUserID,
             partnerName: preview.inviterDisplayName?.trimmedNonEmpty, restore: restore
         )
     }
@@ -81,10 +91,13 @@ final class PairingJoinViewModel {
 
     /// Looks up who a code belongs to without joining. A failed check keeps the
     /// earlier preview, so the join screen under the code sheet stays as it was.
-    func checkCode(_ codeInput: String, currentUserID: String?) async -> Bool {
-        guard !isBusy else {
-            return false
-        }
+    func checkCode(_ codeInput: String, currentUserID: String?, replacingCheck: Bool = false) async -> Bool {
+        guard !isAccepting, !isChecking || replacingCheck else { return false }
+        // Opening another link can replace a pending preview. An older reply
+        // must leave the current partner and any error on screen alone.
+        let request = UUID()
+        activeCheck = request
+        defer { if activeCheck == request { activeCheck = nil } }
 
         guard let code = try? PairingInviteCode.normalized(codeInput) else {
             return fail(.invalid)
@@ -92,60 +105,46 @@ final class PairingJoinViewModel {
 
         lastError = nil
         if let known = knownPreview(for: code, userID: currentUserID) {
-            show(known, code: code, userID: currentUserID)
-            return true
+            return show(known, code: code, userID: currentUserID)
         }
 
         guard let pairingService else {
             return fail(.checkFailed(.other))
         }
 
-        isChecking = true
-        defer { isChecking = false }
-
         do {
-            guard let preview = try await pairingService.previewInvite(codeInput: code) else {
-                return fail(.refused(.notFound))
-            }
-
-            if let currentUserID, AuthUserIdentity.matches(currentUserID, preview.inviterUserID.uuidString) {
-                return fail(.refused(.ownCode))
-            }
-
-            show(preview, code: code, userID: currentUserID)
-            return true
-        } catch is CancellationError {
-            return false
+            let preview = try await pairingService.previewInvite(codeInput: code)
+            guard activeCheck == request, !Task.isCancelled else { return false }
+            return show(preview, code: code, userID: currentUserID)
         } catch {
+            guard activeCheck == request, !error.isCancellation else { return false }
             return fail(.checkFailed(PaeoniaFailure(error)))
         }
     }
 
-    /// Joins `code` only when `checkCode` found it, so nobody joins a code without
-    /// seeing who it belongs to. The preview stays after a join, so the screen keeps
-    /// showing it while the app moves on. With `restore`, it asks the inviter to bring
-    /// back what the two had, and true then means the question was sent and
-    /// `isWaitingForPartner` is set.
-    func acceptCheckedCode(_ code: String?, restore: Bool = false) async -> Bool {
-        guard !isBusy, let pairingService, let invitePreview, let checkedCode,
-              preview(for: code) != nil
-        else {
-            return false
-        }
+    /// Consent belongs to the account and preview the person saw. Asking
+    /// to restore an earlier relationship still waits for a separate answer.
+    func acceptCheckedInvite(
+        _ invite: PendingJoinInvite, ownerID: String, preview: PairingInvitePreview, restore: Bool = false
+    ) async -> Bool {
+        guard !isBusy, let pairingService, invite.refusal == nil, ownerID == checkedUserID,
+              preview == self.preview(for: invite.code) else { return false }
 
         isAccepting = true
         lastError = nil
         defer { isAccepting = false }
 
-        let attempt = joinAttempt(code: checkedCode, restore: restore, preview: invitePreview)
-        let operation = attempt.operation
+        guard let attempt = joinAttempt(invite, ownerID: ownerID, restore: restore, preview: preview) else {
+            return fail(.privateInvite)
+        }
 
         do {
             let result = try await pairingService.acceptInvite(
-                codeInput: checkedCode,
-                operation: operation,
+                codeInput: invite.code,
+                operation: attempt.operation,
                 startedOn: nil,
-                restore: restore
+                restore: restore,
+                privateInviteID: attempt.privateInviteID
             )
             unconfirmedAccept = nil
             isWaitingForPartner = result == .waitingForPartner
@@ -155,6 +154,7 @@ final class PairingJoinViewModel {
             // fresh. Only a lost answer leaves the outcome unknown.
             if case let .server(_, message) = error {
                 unconfirmedAccept = nil
+                if let id = attempt.privateInviteID { retire(id, ownerID) }
                 if Self.inviteIsGone(message) {
                     clearCheckedCode()
                     return fail(.refused(.notFound))
@@ -174,23 +174,42 @@ final class PairingJoinViewModel {
 
     /// The join to send. It reuses the operation of an earlier join of the same code and
     /// choice whose answer never arrived, so the server replays that result.
-    private func joinAttempt(code: String, restore: Bool, preview: PairingInvitePreview) -> UnconfirmedJoin {
-        let operation = unconfirmedAccept
-            .flatMap { $0.matches(code: code, userID: checkedUserID, restore: restore) ? $0.operation : nil }
-            ?? operationProvider.makeOperation()
+    private func joinAttempt(
+        _ invite: PendingJoinInvite, ownerID: String, restore: Bool, preview: PairingInvitePreview
+    ) -> UnconfirmedJoin? {
+        if let previous = unconfirmedAccept, previous.invite == invite, previous.userID == ownerID,
+           previous.restore == restore, previous.preview == preview {
+            return previous
+        }
+        // The live directory can arrive before the reply to this request.
+        // Only the public ID of the approved invite may leave the phone.
+        var privateInviteID: UUID?
+        if !restore, !preview.canRestore, !preview.restoreRequested, let reference = invite.reference {
+            guard let id = try? stage(reference, invite.code, ownerID, preview), id == preview.inviteID else {
+                return nil
+            }
+            privateInviteID = id
+        }
         return UnconfirmedJoin(
-            code: code, userID: checkedUserID, restore: restore, preview: preview, operation: operation
+            invite: invite, userID: ownerID, restore: restore, preview: preview,
+            operation: operationProvider.makeOperation(), privateInviteID: privateInviteID
         )
     }
 
     /// Forgets the checked code. An unconfirmed join is kept, so entering the same
     /// code again still replays it.
     func clearCheckedCode() {
+        activeCheck = nil
         invitePreview = nil
         checkedCode = nil
         checkedUserID = nil
         lastError = nil
         isWaitingForPartner = false
+    }
+
+    func endSession() {
+        clearCheckedCode()
+        unconfirmedAccept = nil
     }
 
     /// The server's answers for an invite that was used, ran out, was replaced, or
@@ -211,18 +230,23 @@ final class PairingJoinViewModel {
             return invitePreview
         }
 
-        if let unconfirmedAccept, unconfirmedAccept.code == code, unconfirmedAccept.userID == userID {
+        if let unconfirmedAccept, unconfirmedAccept.invite.code == code, unconfirmedAccept.userID == userID {
             return unconfirmedAccept.preview
         }
 
         return nil
     }
 
-    private func show(_ preview: PairingInvitePreview, code: String, userID: String?) {
+    private func show(_ preview: PairingInvitePreview?, code: String, userID: String?) -> Bool {
+        guard let preview else { return fail(.refused(.notFound)) }
+        if let userID, AuthUserIdentity.matches(userID, preview.inviterUserID.uuidString) {
+            return fail(.refused(.ownCode))
+        }
         invitePreview = preview
         checkedCode = code
         checkedUserID = userID
         isWaitingForPartner = preview.restoreRequested
+        return true
     }
 
     private func fail(_ error: PairingJoinError) -> Bool {
@@ -232,14 +256,11 @@ final class PairingJoinViewModel {
 }
 
 private struct UnconfirmedJoin {
-    let code: String
-    let userID: String?
+    let invite: PendingJoinInvite
+    let userID: String
     /// The server hashes the choice with the operation, so the other choice needs a new one.
     let restore: Bool
     let preview: PairingInvitePreview
     let operation: PairingClientOperation
-
-    func matches(code: String, userID: String?, restore: Bool) -> Bool {
-        self.code == code && self.userID == userID && self.restore == restore
-    }
+    let privateInviteID: UUID?
 }

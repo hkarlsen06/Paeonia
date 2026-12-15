@@ -332,7 +332,7 @@ private nonisolated final class StubGateway: WidgetCanvasGateway, @unchecked Sen
     ) throws -> WidgetDrawingRevisionResult {
         throw WidgetCanvasGatewayError.emptyResponse
     }
-    func signedPayloadURL(mediaAssetID: UUID) -> URL? { nil }
+    func downloadPayload(_: WidgetDrawingReference, using _: any WidgetPayloadDownloading) -> Data? { nil }
 }
 
 /// Suspends one chosen `listRevisions` call until the test releases it and serves
@@ -409,7 +409,7 @@ private actor GatedListGateway: WidgetCanvasGateway {
     ) async throws -> WidgetDrawingRevisionResult {
         throw WidgetCanvasGatewayError.emptyResponse
     }
-    func signedPayloadURL(mediaAssetID: UUID) async throws -> URL? { nil }
+    func downloadPayload(_: WidgetDrawingReference, using _: any WidgetPayloadDownloading) -> Data? { nil }
 }
 
 // swiftlint:enable async_without_await

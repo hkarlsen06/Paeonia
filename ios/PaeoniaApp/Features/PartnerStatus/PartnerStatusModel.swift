@@ -24,10 +24,13 @@ final class PartnerStatusModel {
     private var confirmedSharesBattery = true
     private var isSavingSharesBattery = false
     private var coupleID: UUID?
+    @ObservationIgnored private var subscriptionID: UUID?
     private let sendBattery: @MainActor (_ force: Bool) -> Void
     private let followBatteryClosely: @MainActor (Bool) -> Void
     private let saveWeatherMark: Bool
     @ObservationIgnored private var weatherCreditTask: Task<Void, Never>?
+    @ObservationIgnored private var weatherLookup: Task<Void, Never>?
+    private var lastWeatherAttempt: Date?
     private var lastFreshStatusRequest: Date?
     private let outbox: TalkStatusOutbox
     private let accountID: @MainActor () -> String?
@@ -68,10 +71,10 @@ final class PartnerStatusModel {
 
     /// Follows the partner's status until the task is cancelled. A new couple starts from nothing.
     func run(coupleID: UUID) async {
-        defer {
-            followBatteryClosely(false)
-            sendBattery(false)
-        }
+        let id = UUID()
+        subscriptionID = id
+        cancelWeatherLookup()
+        defer { finishRun(id) }
         if self.coupleID != coupleID {
             self.coupleID = coupleID
             reading = nil
@@ -81,6 +84,7 @@ final class PartnerStatusModel {
         if let accountID = accountID() {
             await outbox.flush(using: gateway, accountID: accountID)
         }
+        guard !Task.isCancelled, subscriptionID == id else { return }
         let freshStatus = Task { await askForFreshStatus() }
         defer { freshStatus.cancel() }
         let keepFresh = Task { await keepFreshWhilePartnerInApp() }
@@ -88,18 +92,79 @@ final class PartnerStatusModel {
         // The last run set the usual cadence as it ended, so a partner still in the app counts as new.
         var wasPartnerInApp = false
         for await next in gateway.readings() {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, subscriptionID == id else { return }
             if let next {
-                reading = next
-                if case .current = LockScreenWeather(next.weather, now: .now) { prepareWeatherCredit() }
+                accept(next)
                 confirmedSharesBattery = next.sharesBattery
                 if !isSavingSharesBattery { sharesBattery = next.sharesBattery }
             } else {
                 forgetPartnerPresence()
+                cancelWeatherLookup()
+                reading?.weatherFixID = nil
+                reading?.weather = nil
+                publishWidgetStatus(nil)
             }
             if isPartnerInApp != wasPartnerInApp {
                 wasPartnerInApp = isPartnerInApp
                 partnerInAppChanged()
+            }
+        }
+    }
+
+    private func finishRun(_ id: UUID) {
+        guard subscriptionID == id else { return }
+        subscriptionID = nil
+        cancelWeatherLookup()
+        reading?.weatherFixID = nil
+        followBatteryClosely(false)
+        sendBattery(false)
+    }
+
+    /// Pause or opt-out removes the reference immediately. A new fix invalidates a request
+    /// in flight, while a previously completed reading keeps its own short lifetime.
+    private func accept(_ update: PartnerStatusReading) {
+        var next = update
+        if next.weatherFixID != reading?.weatherFixID {
+            if weatherLookup != nil || next.weatherFixID == nil { cancelWeatherLookup() }
+        }
+        if next.weatherFixID != nil { next.weather = reading?.weather }
+        if reading == nil || next.battery != reading?.battery || next.weather != reading?.weather
+            || next.weatherFixID != reading?.weatherFixID || next.partnerTimeZoneID != reading?.partnerTimeZoneID {
+            publishWidgetStatus(next)
+        }
+        reading = next
+        if case .current = LockScreenWeather(next.weather, now: .now) { prepareWeatherCredit() }
+        requestWeatherIfNeeded(now: .now)
+    }
+
+    private func publishWidgetStatus(_ status: PartnerStatusReading?) {
+        guard saveWeatherMark, let coupleID else { return }
+        Task { await WidgetDetailsPublisher.shared.update(status, coupleID: coupleID) }
+    }
+
+    private func cancelWeatherLookup() {
+        weatherLookup?.cancel()
+        weatherLookup = nil
+        lastWeatherAttempt = nil
+    }
+
+    private func requestWeatherIfNeeded(now: Date) {
+        guard let fixID = reading?.weatherFixID, weatherLookup == nil else { return }
+        let spacing = Self.freshStatusRequestSpacing
+        if let lastWeatherAttempt, now.timeIntervalSince(lastWeatherAttempt) < spacing { return }
+        if let last = reading?.weather?.reportedAt,
+           now.timeIntervalSince(last) < (isPartnerInApp ? spacing : 30 * 60) { return }
+        lastWeatherAttempt = now
+        weatherLookup = Task {
+            defer { if !Task.isCancelled { weatherLookup = nil } }
+            do {
+                let weather = try await gateway.weather(for: fixID)
+                guard !Task.isCancelled, reading?.weatherFixID == fixID else { return }
+                reading?.weather = weather
+                publishWidgetStatus(reading)
+                if weather != nil { prepareWeatherCredit() }
+            } catch {
+                // A failed lookup leaves only the previously authorized reading until it ages out.
             }
         }
     }
@@ -152,7 +217,7 @@ final class PartnerStatusModel {
         await weatherCreditTask?.value
     }
 
-    /// Asks the server to bring the partner's battery and weather up to date when they are old. The
+    /// Refreshes the battery through the partner's phone and the weather through WeatherKit. The
     /// app asks as it comes to the front, as the partner's status sheet opens and while the partner is
     /// in the app (`partnerInAppChanged`). The partner's phone
     /// may not answer, and what arrives comes through the subscription.
@@ -161,6 +226,7 @@ final class PartnerStatusModel {
             return
         }
         lastFreshStatusRequest = now
+        requestWeatherIfNeeded(now: now)
         do {
             try await gateway.refreshPartnerStatus()
         } catch {

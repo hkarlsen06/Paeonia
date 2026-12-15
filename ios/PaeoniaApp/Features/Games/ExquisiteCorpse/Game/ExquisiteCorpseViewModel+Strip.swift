@@ -45,20 +45,25 @@ extension ExquisiteCorpseViewModel {
     /// in the background. A strip already on the phone shows in the same update.
     func loadStripIfNeeded() {
         guard isActive, !isStopped, phase == .drawing, let userID = currentUserID, let assetID = stripAssetID,
+              let partID = previousPartID, let drawerID = partnerUserID,
               downloadedStrip?.assetID != assetID, loadingStripAssetID != assetID
         else { return }
+        let transfer = dependencies.drawingTransfer
+        let use = GameDrawingUse.corpseStrip(partID: partID, drawerID: drawerID)
+        guard let download = GameDrawingDownload(
+            assetID, use: use, store: dependencies.drawingStore, transfer: transfer
+        ) else { stripLoadFailed = true; return }
         loadingStripAssetID = assetID
         stripLoadFailed = false
-        if let cached = dependencies.drawingStore.downloadedDrawing(mediaAssetID: assetID) {
-            finishStripLoad(assetID: assetID, ownerUserID: userID, data: cached, isDownloaded: false)
+        if let cached = download.cached() {
+            finishStripLoad(download, ownerUserID: userID, data: cached, cached: true)
             return
         }
         isLoadingStrip = true
-        let transfer = dependencies.drawingTransfer
         stripTask = Task { [weak self] in
-            let data = try? await transfer.downloadDrawing(mediaAssetID: assetID)
+            let data = try? await transfer.downloadDrawing(mediaAssetID: assetID, use: use)
             guard !Task.isCancelled else { return }
-            self?.finishStripLoad(assetID: assetID, ownerUserID: userID, data: data, isDownloaded: true)
+            self?.finishStripLoad(download, ownerUserID: userID, data: data)
         }
     }
 
@@ -76,18 +81,21 @@ extension ExquisiteCorpseViewModel {
         isLoadingStrip = false
     }
 
-    private func finishStripLoad(assetID: UUID, ownerUserID: UUID, data: Data?, isDownloaded: Bool) {
+    private func finishStripLoad(
+        _ download: GameDrawingDownload, ownerUserID: UUID, data: Data?, cached: Bool = false
+    ) {
         // A fetch that outlived its part, or this person's session, writes nothing.
+        let assetID = download.assetID
         guard loadingStripAssetID == assetID, currentUserID == ownerUserID else { return }
         loadingStripAssetID = nil
         stripTask = nil
         isLoadingStrip = false
-        if isDownloaded, let data {
-            dependencies.drawingStore.saveDownloadedDrawing(data, mediaAssetID: assetID)
-        }
-        guard let data, let decoded = try? PKDrawing(data: data) else {
+        guard stripAssetID == assetID, let previousPartID, let partnerUserID,
+              download.use == .corpseStrip(partID: previousPartID, drawerID: partnerUserID) else { return }
+        guard download.isCurrent, let data, let decoded = try? PKDrawing(data: data),
+              cached ? download.isCurrent : download.keep(data) else {
             // The next state change tries again, so a phone that was offline recovers.
-            stripLoadFailed = stripAssetID == assetID
+            stripLoadFailed = true
             return
         }
         stripLoadFailed = false

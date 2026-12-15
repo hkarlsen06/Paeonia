@@ -77,6 +77,7 @@ final class FirstDayQuestionsModel: Identifiable {
 
     /// Something is typed, and it fits the server's limit.
     var canContinue: Bool {
+        guard question.unreadable != true else { return false }
         let length = DailyAnswerDraft.measuredLength(of: text)
         return length > 0 && length <= DailyAnswerDraft.maxTextLength && !isSaving
     }
@@ -98,6 +99,7 @@ final class FirstDayQuestionsModel: Identifiable {
             defer { isSaving = false }
             do {
                 try await gateway.saveAnswer(
+                    ownerID: ownerUserID,
                     questionVersionID: question.questionVersionID,
                     text: answer,
                     operation: operationProvider.makeOperation()

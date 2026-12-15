@@ -72,7 +72,7 @@ actor ConvexWidgetPushRegistrationService: WidgetPushRegistering {
             )
         } catch {
             #if DEBUG
-            logger.error("Widget push registration failed: \(String(describing: error))")
+            logger.error("Widget push registration failed: \(error.logDescription)")
             #endif
         }
     }

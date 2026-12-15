@@ -15,6 +15,8 @@ nonisolated struct CreateMemoryOperationPayload: Codable, Equatable, Sendable {
     /// The call whose photos the memory holds. Both partners' phones ask for the same memory
     /// id for a call, and the server adds the photos to the call's memory when it has one.
     var callID: UUID?
+    /// A late edit that cannot safely be added to an already joined memory.
+    var joinedFrom: UUID?
     /// The photos and videos saved on this phone, sent before the memory.
     var uploads: [MemoryQueuedUpload] = []
 }
@@ -42,10 +44,11 @@ nonisolated struct UpdateMemoryOperationPayload: Codable, Equatable, Sendable {
     var photoDescriptions: [MemoryPhotoDescription] = []
 }
 
-/// Sets or clears (nil) the memory's place. The server keeps the newest one.
+/// A visit join can fill an empty place. A normal edit sets or clears it.
 nonisolated struct SetMemoryPlaceOperationPayload: Codable, Equatable, Sendable {
     let memoryID: UUID
     let place: MemoryPlace?
+    var onlyIfAbsent: Bool?
 }
 
 nonisolated struct HideMemoryOperationPayload: Codable, Equatable, Sendable {
@@ -57,6 +60,8 @@ nonisolated struct UpsertMemoryNoteOperationPayload: Codable, Equatable, Sendabl
     let memoryID: UUID
     let expectedRevision: Int?
     let body: String
+    /// Local only. A conflict on a joined contribution must leave the newer note intact.
+    var joinedWriting: CreateMemoryOperationPayload?
 }
 
 nonisolated struct DeleteMemoryNoteOperationPayload: Codable, Equatable, Sendable {

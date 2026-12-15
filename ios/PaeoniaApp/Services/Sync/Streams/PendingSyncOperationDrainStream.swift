@@ -1,59 +1,5 @@
 import Foundation
 
-nonisolated enum PendingSyncOperationSendResult: Equatable, Sendable {
-    case succeeded
-    case retry(after: Date?)
-    case terminalFailure(String)
-}
-
-nonisolated protocol PendingSyncOperationHandling: Sendable {
-    nonisolated var operationKind: SyncPendingOperationKind { get }
-
-    func send(
-        _ operation: PendingSyncOperationSnapshot,
-        context: SyncContext
-    ) async throws -> PendingSyncOperationSendResult
-
-    /// True when `gaveUp` puts the content back or shows it as not sent. Only then may
-    /// the drain stop retrying an old write. A handler without that keeps retrying,
-    /// because ending its write would drop the person's content without a word.
-    nonisolated var showsGivenUpWrites: Bool { get }
-
-    /// The drain stopped retrying `operation`, and marks it failed after this
-    /// returns. Show the person that it did not send, in the place where the
-    /// feature shows a refused write. Does nothing by default.
-    func gaveUp(on operation: PendingSyncOperationSnapshot, context: SyncContext) async
-
-    /// The drain saved that `operation` succeeded, so it is never sent again. Delete
-    /// files that only a replay needed. Until now, a crash replays the send, which
-    /// still needs them. Does nothing by default.
-    func didRecordSuccess(of operation: PendingSyncOperationSnapshot) async
-
-    /// How long one try of `operation` may run, such as longer for a send that uploads a
-    /// big file (`UploadTimeLimit`). Nil, the default, uses the drain's limit.
-    nonisolated func timeLimit(for operation: PendingSyncOperationSnapshot) -> Duration?
-
-    /// The person took `operation` back after it was tried. A try that is running when
-    /// this turns true stops, and the write waits for its next try, which `send` makes
-    /// without starting anything new. False by default.
-    func isTakenBack(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool
-}
-
-extension PendingSyncOperationHandling {
-    nonisolated var showsGivenUpWrites: Bool { false }
-
-    nonisolated func timeLimit(for _: PendingSyncOperationSnapshot) -> Duration? { nil }
-
-    // swiftlint:disable:next async_without_await
-    func isTakenBack(_: PendingSyncOperationSnapshot, context _: SyncContext) async -> Bool { false }
-
-    // swiftlint:disable:next async_without_await
-    func gaveUp(on _: PendingSyncOperationSnapshot, context _: SyncContext) async {}
-
-    // swiftlint:disable:next async_without_await
-    func didRecordSuccess(of _: PendingSyncOperationSnapshot) async {}
-}
-
 /// Thrown when the saved payload of a queued write is missing or cannot be read.
 /// Sending again cannot fix it, so the drain marks the write failed.
 nonisolated struct PendingSyncOperationPayloadError: Error, Equatable, Sendable {}
@@ -81,6 +27,8 @@ private nonisolated struct OperationDeadlineExceeded: Error {}
 /// The person took the write back while it was sending.
 private nonisolated struct OperationTakenBack: Error {}
 
+private nonisolated struct OperationSuperseded: Error {}
+
 /// How long a send that uploads files may run: five minutes, or as long as the bytes take at
 /// 256 kbit/s, a slow mobile connection. An 80 MB video gets about 44 minutes.
 nonisolated enum UploadTimeLimit {
@@ -104,9 +52,13 @@ struct PendingSyncOperationDrainStream: SyncStream {
     private let retryPolicy: PendingSyncOperationRetryPolicy
     private let operationTimeout: Duration
     private let foregroundStint: @Sendable () async -> Int?
+    private let access: PendingSyncAccess?
+    private let receiptLookup: OperationReceiptLookup?
 
     nonisolated init(
         handlers: [any PendingSyncOperationHandling],
+        access: PendingSyncAccess? = nil,
+        receiptLookup: OperationReceiptLookup? = nil,
         batchSize: Int = 25,
         retryPolicy: PendingSyncOperationRetryPolicy = PendingSyncOperationRetryPolicy(),
         // Photo and voice uploads run inside a send, so this is long, and a handler that
@@ -116,6 +68,8 @@ struct PendingSyncOperationDrainStream: SyncStream {
         foregroundStint: @escaping @Sendable () async -> Int? = { @MainActor in AppForeground.stint() }
     ) {
         self.handlers = Dictionary(uniqueKeysWithValues: handlers.map { ($0.operationKind, $0) })
+        self.access = access
+        self.receiptLookup = receiptLookup
         self.batchSize = batchSize
         self.retryPolicy = retryPolicy
         self.operationTimeout = operationTimeout
@@ -130,7 +84,7 @@ struct PendingSyncOperationDrainStream: SyncStream {
         nil
     }
 
-    /// Sends every write that is ready, oldest first, in batches until none is left.
+    /// Sends ready writes in batches, oldest first within each priority.
     ///
     /// A write that is waiting out its retry delay stays put (`waitsForItsRetry`), and
     /// the retry timer starts a run when the delay ends. Each write is tried at most
@@ -151,17 +105,14 @@ struct PendingSyncOperationDrainStream: SyncStream {
         while !isNetworkDown {
             try Task.checkCancellation()
             let now = Date()
-            let operations = try await nextReadyBatch(
-                ownerUserID: ownerUserID,
-                reason: context.reason,
-                now: now,
-                store: context.pendingOperationStore,
-                seen: &seen
+            let operations = try await context.pendingOperationStore.nextReadyBatch(
+                ownerUserID: ownerUserID, reason: context.reason, now: now, batchSize: batchSize, excluding: seen
             )
             guard !operations.isEmpty else {
                 break
             }
 
+            seen.formUnion(operations.lazy.map(\.operation.id))
             for operation in operations where !operation.waitsForItsRetry(in: context.reason, at: now) {
                 try Task.checkCancellation()
 
@@ -183,7 +134,9 @@ struct PendingSyncOperationDrainStream: SyncStream {
             throw PendingSyncOperationDrainError.unsupportedOperationKind(unsupportedKind)
         }
     }
+}
 
+extension PendingSyncOperationDrainStream {
     /// Sends one write and records how it went. Returns true when it failed
     /// because the network is down.
     private func send(
@@ -193,45 +146,120 @@ struct PendingSyncOperationDrainStream: SyncStream {
     ) async throws -> Bool {
         let store = context.pendingOperationStore
         let operationID = operation.operation.id
-        let attemptNumber = operation.attemptCount + 1
+        guard operation.ownerUserID == context.session.userID else { return false }
 
+        let identity: EncryptionIdentity?
+        do {
+            identity = try access?.authorize(operation, in: context.session)
+        } catch is PendingSyncOperationPayloadError {
+            try await recordUnreadable(operation, handler: handler, context: context)
+            return false
+        } catch where PendingSyncAccess.waitsForAccess(error) {
+            try await store.waitForAccess(
+                operation, afterSending: operation.lastFailureKind == .interrupted, policy: retryPolicy
+            )
+            return false
+        }
+        try Task.checkCancellation()
         do {
             try await store.markSending(clientOperationID: operationID, at: Date())
         } catch PendingSyncOperationClaimError.notPending {
             return false
         }
-        let stint = await foregroundStint()
+        return try await ContentRetryBatch.$current.withValue(ContentRetryBatch(operation: operationID)) {
+            try await PaeoniaEncryption.$pendingIdentity.withValue(identity) {
+                try await sendClaimed(operation, handler: handler, identity: identity, context: context)
+            }
+        }
+    }
 
+    private func sendClaimed(
+        _ operation: PendingSyncOperationSnapshot,
+        handler: any PendingSyncOperationHandling,
+        identity: EncryptionIdentity?,
+        context: SyncContext
+    ) async throws -> Bool {
+        let store = context.pendingOperationStore
+        let stint = await foregroundStint()
         do {
-            let result = try await Self.sendWithinLimit(
-                operation,
-                with: handler,
-                context: context,
+            let result = try await sendWithinLimit(
+                operation, with: handler, context: context,
                 within: handler.timeLimit(for: operation) ?? operationTimeout
             )
-            try await record(result, for: operation, attemptNumber: attemptNumber, handler: handler, context: context)
-        } catch let error as CancellationError {
-            throw error
+            try await finish(result, for: operation, handler: handler, identity: identity, context: context)
+        } catch is OperationSuperseded {
+            return false
+        } catch where Task.isCancelled || error is CancellationError {
+            try await store.waitForAccess(operation, afterSending: true, policy: retryPolicy)
+            throw CancellationError()
+        } catch where PendingSyncAccess.waitsForAccess(error) || (try? access?.identify()) != identity {
+            try await store.waitForAccess(operation, afterSending: true, policy: retryPolicy)
+        } catch is DeliveryUnconfirmed {
+            try await recoverUnconfirmed(
+                operation, handler: handler, context: context, message: "Delivery confirmation expired"
+            )
         } catch is OperationTakenBack {
             // The next try only finds out whether the server has it, so it may go at once.
             try await store.markRetryableFailure(
-                clientOperationID: operationID,
+                clientOperationID: operation.operation.id,
                 failure: .retryLater,
                 nextRetryAt: Date(),
                 at: Date()
             )
-        } catch is PendingSyncOperationPayloadError {
-            await handler.gaveUp(on: operation, context: context)
-            try await store.markTerminalFailure(
-                clientOperationID: operationID,
-                errorDescription: "The saved data could not be read",
-                at: Date()
-            )
         } catch {
+            guard try await store.isSending(operation) else { return false }
             try await recordFailedTry(error, of: operation, startedIn: stint, handler: handler, context: context)
             return Self.isNetworkDown(error)
         }
         return false
+    }
+
+    private func finish(
+        _ result: PendingSyncOperationSendResult, for operation: PendingSyncOperationSnapshot,
+        handler: any PendingSyncOperationHandling, identity: EncryptionIdentity?, context: SyncContext
+    ) async throws {
+        guard try await context.pendingOperationStore.isSending(operation) else { return }
+        try Task.checkCancellation()
+        try access?.validate(identity)
+        try await record(result, for: operation, handler: handler, context: context)
+        if case .retry = result { return }
+        ContentRetryBatch.current?.finish()
+    }
+
+    private func recoverUnconfirmed(
+        _ operation: PendingSyncOperationSnapshot, handler: any PendingSyncOperationHandling,
+        context: SyncContext, message: String
+    ) async throws {
+        let store = context.pendingOperationStore
+        guard try await store.isSending(operation) else { return }
+        let id = operation.operation.id
+        guard !Task.isCancelled, let identity = PaeoniaEncryption.pendingIdentity,
+              (try? access?.authorize(operation, in: context.session)) == identity else {
+            try await store.waitForAccess(operation, afterSending: true, policy: retryPolicy)
+            return
+        }
+        let recovered = await handler.recoverUnconfirmed(operation, context: context)
+        guard try await store.isSending(operation) else { return }
+        guard !Task.isCancelled, (try? access?.identify()) == identity else {
+            try await store.waitForAccess(operation, afterSending: true, policy: retryPolicy)
+            return
+        }
+        if recovered {
+            try await store.markTerminalFailure(clientOperationID: id, errorDescription: message, at: Date())
+        } else {
+            try await store.markUnconfirmed(clientOperationID: id, at: Date())
+        }
+        ContentRetryBatch.current?.finish()
+    }
+
+    private func recordUnreadable(
+        _ operation: PendingSyncOperationSnapshot, handler: any PendingSyncOperationHandling, context: SyncContext
+    ) async throws {
+        try Task.checkCancellation()
+        await handler.gaveUp(on: operation, context: context)
+        try await context.pendingOperationStore.markTerminalFailure(
+            clientOperationID: operation.operation.id, errorDescription: "The saved data could not be read", at: Date()
+        )
     }
 
     private func recordFailedTry(
@@ -241,6 +269,10 @@ struct PendingSyncOperationDrainStream: SyncStream {
         handler: any PendingSyncOperationHandling,
         context: SyncContext
     ) async throws {
+        if error is PendingSyncOperationPayloadError {
+            try await recordUnreadable(operation, handler: handler, context: context)
+            return
+        }
         if try await recordedTooManyRequests(error, of: operation, handler: handler, context: context) { return }
         let timedOut = error is OperationDeadlineExceeded
         // The time limit's clock runs on while iOS pauses the app in the background, so a
@@ -269,7 +301,6 @@ struct PendingSyncOperationDrainStream: SyncStream {
     private func record(
         _ result: PendingSyncOperationSendResult,
         for operation: PendingSyncOperationSnapshot,
-        attemptNumber: Int,
         handler: any PendingSyncOperationHandling,
         context: SyncContext
     ) async throws {
@@ -285,7 +316,7 @@ struct PendingSyncOperationDrainStream: SyncStream {
         case let .retry(nextRetryAt):
             try await recordRetryOrTerminalFailure(
                 operation: operation,
-                attemptNumber: attemptNumber,
+                attemptNumber: operation.attemptCount + 1,
                 failure: .retryLater,
                 nextRetryAt: nextRetryAt,
                 handler: handler,
@@ -299,10 +330,12 @@ struct PendingSyncOperationDrainStream: SyncStream {
             )
         }
     }
+}
 
+extension PendingSyncOperationDrainStream {
     /// Cancels the send once `limit` passes and throws `OperationDeadlineExceeded`, or
     /// once the person takes it back and throws `OperationTakenBack`.
-    private nonisolated static func sendWithinLimit(
+    private nonisolated func sendWithinLimit(
         _ operation: PendingSyncOperationSnapshot,
         with handler: any PendingSyncOperationHandling,
         context: SyncContext,
@@ -311,9 +344,14 @@ struct PendingSyncOperationDrainStream: SyncStream {
         // Listens before asking, so a take-back between the two is not missed.
         let changes = LocalStoreChanges.changes(in: .pendingOperations)
         let wasTakenBack = await handler.isTakenBack(operation, context: context)
+        guard try await context.pendingOperationStore.isSending(operation) else { throw OperationSuperseded() }
         return try await withThrowingTaskGroup(of: PendingSyncOperationSendResult.self) { group in
             group.addTask {
-                try await handler.send(operation, context: context)
+                try Task.checkCancellation()
+                try access?.validate(PaeoniaEncryption.pendingIdentity)
+                return try await handler.sendRecoveringRotation(
+                    operation, context: context, access: access, lookup: receiptLookup
+                )
             }
             group.addTask {
                 // Runs on while iOS pauses the app in the background, so `recordFailedTry`
@@ -325,6 +363,9 @@ struct PendingSyncOperationDrainStream: SyncStream {
             if !wasTakenBack {
                 group.addTask {
                     for await change in changes where change.ownerUserID == operation.ownerUserID {
+                        guard try await context.pendingOperationStore.isSending(operation) else {
+                            throw OperationSuperseded()
+                        }
                         if await handler.isTakenBack(operation, context: context) { throw OperationTakenBack() }
                     }
                     throw CancellationError()
@@ -378,6 +419,11 @@ struct PendingSyncOperationDrainStream: SyncStream {
             createdAt: operation.operation.localCreatedAt,
             now: now
         ) {
+            if access != nil {
+                return try await recoverUnconfirmed(
+                    operation, handler: handler, context: context, message: failure.description
+                )
+            }
             await handler.gaveUp(on: operation, context: context)
             try await context.pendingOperationStore.markTerminalFailure(
                 clientOperationID: operation.operation.id,
@@ -400,29 +446,6 @@ struct PendingSyncOperationDrainStream: SyncStream {
 }
 
 extension PendingSyncOperationDrainStream {
-    private func nextReadyBatch(
-        ownerUserID: UUID,
-        reason: SyncRequestReason,
-        now: Date,
-        store: any PendingSyncOperationPersisting,
-        seen: inout Set<UUID>
-    ) async throws -> [PendingSyncOperationSnapshot] {
-        let fetchLimit = batchSize >= 25 ? max(seen.count + batchSize, 100) : seen.count + batchSize
-        let fetched = try await store.readyOperations(
-            ownerUserID: ownerUserID,
-            limit: fetchLimit,
-            now: reason == .localChange ? now : .distantFuture
-        )
-        return fetched.enumerated()
-            .sorted { lhs, rhs in
-                let lhsPriority = lhs.element.operationKind?.drainPriority ?? 0
-                let rhsPriority = rhs.element.operationKind?.drainPriority ?? 0
-                return lhsPriority != rhsPriority ? lhsPriority < rhsPriority : lhs.offset < rhs.offset
-            }
-            .map(\.element)
-            .filter { seen.insert($0.operation.id).inserted }
-    }
-
     /// True when the server refused because this person sent too much at once. Nothing is
     /// wrong with the write, so it never gives up. It waits at least its full delay, because
     /// trying sooner spends the account's budget again.
@@ -440,116 +463,11 @@ extension PendingSyncOperationDrainStream {
             operation: operation,
             attemptNumber: attemptNumber,
             failure: .retryLater,
-            nextRetryAt: retryPolicy.nextRateLimitRetryDate(
-                attemptNumber: attemptNumber, now: Date(), scale: .random(in: 1...1.5)
-            ),
+            nextRetryAt: retryPolicy.nextRateLimitRetryDate(attemptNumber: attemptNumber, now: Date()),
             mayGiveUp: false,
             handler: handler,
             context: context
         )
         return true
-    }
-}
-
-private extension PendingSyncOperationSnapshot {
-    /// Whether this write sits out a run for `reason` to wait for its retry date. A pull to
-    /// refresh tries every write. A run at launch, on coming back to the app or when the
-    /// connection comes back also tries a write that failed only because the phone had no
-    /// connection, so it goes as soon as the phone is online again. Its retry date still
-    /// paces the retry timer, so a phone that stays offline does not try in a loop, and a
-    /// run for a new write tries that new write first. A write that failed another way,
-    /// such as a server error, waits out its delay, so a failing server is not asked again
-    /// and again.
-    nonisolated func waitsForItsRetry(in reason: SyncRequestReason, at now: Date) -> Bool {
-        guard reason != .manualRefresh,
-              status == .failedRetryable,
-              lastFailureKind != .offline || reason == .localChange,
-              let nextRetryAt
-        else {
-            return false
-        }
-        return nextRetryAt > now
-    }
-}
-
-nonisolated struct PendingSyncOperationRetryPolicy: Equatable, Sendable {
-    /// A write older than this stops retrying after a failure that is not a lost
-    /// connection, and shows as not sent.
-    let maximumAgeSeconds: TimeInterval?
-    let baseDelaySeconds: TimeInterval
-    let maximumDelaySeconds: TimeInterval
-    /// Floor delay for `53300` rate-limit responses so transient retries stay fast without
-    /// hammering an exhausted server bucket.
-    let rateLimitBaseDelaySeconds: TimeInterval
-    /// A write that ran out of its time limit this many times with the app in front shows as
-    /// not sent. The limit already allows a slow connection, so trying more only spends data
-    /// again.
-    let maximumTimeouts: Int
-
-    init(
-        maximumAgeSeconds: TimeInterval? = 24 * 60 * 60,
-        baseDelaySeconds: TimeInterval = 3,
-        // Fast initial backoff (1.5-3s, 3-6s, 6-12s...) recovers immediately after a brief
-        // tunnel or flaky cell blip, capping at two minutes while offline.
-        maximumDelaySeconds: TimeInterval = 120,
-        rateLimitBaseDelaySeconds: TimeInterval = 60,
-        maximumTimeouts: Int = 3
-    ) {
-        self.maximumAgeSeconds = maximumAgeSeconds
-        self.baseDelaySeconds = baseDelaySeconds
-        self.maximumDelaySeconds = maximumDelaySeconds
-        self.rateLimitBaseDelaySeconds = rateLimitBaseDelaySeconds
-        self.maximumTimeouts = maximumTimeouts
-    }
-
-    func hasTimedOutTooOften(_ timeouts: Int) -> Bool {
-        timeouts >= maximumTimeouts
-    }
-
-    /// Age alone never ends a write on its first tries, so one bad response after a
-    /// long time offline does not discard it.
-    func shouldMarkTerminal(attemptNumber: Int, createdAt: Date, now: Date) -> Bool {
-        guard let maximumAgeSeconds else { return false }
-        return attemptNumber > 3 && now.timeIntervalSince(createdAt) >= maximumAgeSeconds
-    }
-
-    /// The delay doubles from `baseDelaySeconds` up to `maximumDelaySeconds`, times
-    /// `scale`. The random scale keeps phones that failed together from all trying
-    /// again at the same moment.
-    func nextRetryDate(attemptNumber: Int, now: Date, scale: Double = .random(in: 0.5...1)) -> Date {
-        let exponent = max(0, attemptNumber - 1)
-        let multiplier = pow(2.0, Double(min(exponent, 10)))
-        let delay = min(baseDelaySeconds * multiplier, maximumDelaySeconds)
-        return now.addingTimeInterval(delay * scale)
-    }
-
-    /// Rate-limit (`53300`) retry delay, honoring `baseDelaySeconds == 0` in tests while keeping
-    /// real rate-limited writes backed off politely (`rateLimitBaseDelaySeconds` up to `300 s`).
-    func nextRateLimitRetryDate(attemptNumber: Int, now: Date, scale: Double = .random(in: 1...1.5)) -> Date {
-        guard baseDelaySeconds > 0 else {
-            return now
-        }
-        let exponent = max(0, attemptNumber - 1)
-        let multiplier = pow(2.0, Double(min(exponent, 10)))
-        let base = max(baseDelaySeconds, rateLimitBaseDelaySeconds)
-        let delay = min(base * multiplier, max(maximumDelaySeconds, 300))
-        return now.addingTimeInterval(delay * scale)
-    }
-}
-
-extension SyncPendingOperationKind {
-    /// Drain priority lane. Lower runs first while preserving strict FIFO order within
-    /// every lane (so entity-dependent ops like Memories, Chat, and Location stay ordered).
-    nonisolated var drainPriority: Int {
-        switch self {
-        case .postStory,
-             .createMemory, .updateMemory, .setMemoryPlace, .hideMemory,
-             .upsertMemoryNote, .deleteMemoryNote, .attachMemoryMedia, .removeMemoryMedia:
-            1
-        case .updateLocationSharingPreference, .updateLatestPartnerLocation:
-            2
-        default:
-            0
-        }
     }
 }

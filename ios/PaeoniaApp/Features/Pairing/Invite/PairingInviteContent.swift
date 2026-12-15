@@ -142,6 +142,7 @@ struct PairingInviteContent: View {
     private func actionCluster(_ invite: PairingInvite) -> some View {
         PairingInviteActionCluster(
             invite: invite,
+            ownerID: viewModel.userID,
             shareMessage: firstDay?.shareMessage ?? .pairingInviteShareMessage,
             didCopyCode: viewModel.didCopyCode,
             isBusy: viewModel.isBusy,
@@ -149,6 +150,9 @@ struct PairingInviteContent: View {
             onNewCode: { isConfirmingNewCode = true },
             onEnterCode: { isEnteringCode = true }
         )
+        // Rebuild the shared message if the person signs out their other
+        // devices without leaving the invitation screen.
+        .id([invite.id, EncryptionAccess.shared.activeIdentity?.deviceID])
     }
 
     private func inviteDetails(_ invite: PairingInvite) -> some View {

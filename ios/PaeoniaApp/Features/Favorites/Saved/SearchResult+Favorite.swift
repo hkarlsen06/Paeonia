@@ -8,7 +8,7 @@ extension SearchResult {
         switch favorite.target.kind {
         case .dailyQuestion: result = Self.question(favorite, locale: locale)
         case .dailyAnswer: result = Self.answer(favorite, people: people, locale: locale)
-        case .widgetDrawing: result = Self.drawing(favorite)
+        case .widgetDrawing: result = favorite.unreadable ? nil : Self.drawing(favorite)
         case .gameRound, .corpseFigure, .storyChainStory: result = Self.gameItem(favorite)
         }
         guard let result else { return nil }
@@ -89,6 +89,7 @@ extension SearchResult {
 
     /// What an answer says: its words, else the option or partner it picked, else the kind of media.
     private static func answerText(of favorite: FavoriteSummary, people: StoryPeople, locale: Locale) -> String? {
+        if favorite.unreadable { return String(localized: .dailyAnswerUnavailableHere) }
         if let text = favorite.answerText, !text.isEmpty { return text }
         if let option = favorite.option(for: locale) { return option }
         if let name = people.name(ofUser: favorite.selectedUserID) { return name }

@@ -12,6 +12,7 @@ nonisolated struct StoryChainDare: Equatable, Sendable {
     let word: String
     /// The suggested word's id. Nil for a word the person typed.
     let wordID: String?
+    var language: String?
 }
 
 /// A finished story as the reveal shows it.
@@ -97,6 +98,7 @@ extension StoryChainViewModel {
         if case let .opening(opening) = choice {
             start.openingID = opening.openingID
             start.openingText = opening.text
+            start.choiceLanguage = opening.language
         }
         isSavingMove = true
         defer { isSavingMove = false }
@@ -116,7 +118,7 @@ extension StoryChainViewModel {
 
     func giveDare(_ word: RemoteStoryDareWord) {
         guard canGiveDare else { return }
-        dareToGive = StoryChainDare(word: word.word, wordID: word.wordID)
+        dareToGive = StoryChainDare(word: word.word, wordID: word.wordID, language: word.language)
     }
 
     /// Gives the partner a word the person typed. False when it is not one word
@@ -149,7 +151,9 @@ extension StoryChainViewModel {
             isLast: isLast,
             dareWord: dare?.word,
             dareWordID: dare?.wordID,
-            createdAt: dependencies.now()
+            createdAt: dependencies.now(),
+            choiceLanguage: dare?.language,
+            previousLineID: story?.story.lines.last?.id
         )
         isSavingMove = true
         defer { isSavingMove = false }

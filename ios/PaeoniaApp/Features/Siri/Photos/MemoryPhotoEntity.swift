@@ -57,6 +57,7 @@ struct MemoryPhotoEntity: IndexedEntity, OwnershipProvidingEntity {
     var isPortraitModeEnabled: Bool?
     /// The memory it is in. Nil for an incoming photo.
     let memoryID: UUID?
+    private let mediaContext: MediaReadContext
     let memoryTitle: String?
     /// What the person wrote about the photo, for VoiceOver.
     let photoDescription: String?
@@ -84,6 +85,7 @@ struct MemoryPhotoEntity: IndexedEntity, OwnershipProvidingEntity {
 
     init(media: MemoryMediaSnapshot, in record: MemoryRecord) {
         id = .saved(mediaAssetID: media.mediaAssetID)
+        mediaContext = media.mediaContext
         memoryID = record.snapshot.memoryID
         memoryTitle = record.snapshot.title ?? ""
         photoDescription = media.accessibilityText?.trimmedNonEmpty
@@ -103,6 +105,7 @@ struct MemoryPhotoEntity: IndexedEntity, OwnershipProvidingEntity {
 
     init(incoming id: UUID) {
         self.id = .incoming(id)
+        mediaContext = .init(.memory)
         memoryID = nil
         memoryTitle = nil
         photoDescription = nil
@@ -148,7 +151,8 @@ struct MemoryPhotoEntity: IndexedEntity, OwnershipProvidingEntity {
         }
         guard !AppLockModel.shared.hidesContentFromQueries else { throw SiriFailure(.siriAppLockStillLocked) }
         let data: Data? = switch id {
-        case let .saved(mediaAssetID): await MemoryMediaImageProviderFactory.shared?.imageData(for: mediaAssetID)
+        case let .saved(mediaAssetID):
+            await MemoryMediaImageProviderFactory.shared?.imageData(for: mediaAssetID, context: mediaContext)
         case let .incoming(id): MemoryPhotoInbox.data(for: id)
         }
         guard let data else { throw SiriFailure(.siriPhotosUnavailable) }

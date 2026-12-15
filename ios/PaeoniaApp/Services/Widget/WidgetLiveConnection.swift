@@ -9,6 +9,9 @@ nonisolated struct WidgetLiveTicket: Decodable, Sendable {
 /// Keeps one socket open to the live drawing relay while the canvas is on
 /// screen. After a drop it waits (1 s doubling to 30 s, scaled by a random 0.5 to 1)
 /// and connects again with a fresh ticket, so Convex checks access on every connect.
+/// Every frame this phone sends is sealed for the partner (`LiveFrameSeal`), and only the partner's
+/// sealed frames and the relay's own `welcome`, `joined` and `left` are taken. A call's frames come
+/// sealed by `CallSignalSeal` and pass as they are, in the call's room only.
 /// Not final, so the two-phone simulation tests can stand in a fake relay for the socket.
 class WidgetLiveConnection {
     typealias TicketProvider = @Sendable (UUID) async throws -> WidgetLiveTicket?
@@ -23,12 +26,12 @@ class WidgetLiveConnection {
 
     /// How the connection notices that it is gone.
     nonisolated enum KeepAlive: Sendable {
-        /// A WebSocket ping every 25 seconds, because proxies close a socket that has been quiet for
+        /// A WebSocket ping every 15 seconds, because proxies close a socket that has been quiet for
         /// about 100 seconds.
         case standard
-        /// The text `ping` every 4 seconds, which the relay's presence room answers with `pong` without
+        /// The text `ping` every 5 seconds, which the relay's presence room answers with `pong` without
         /// waking. The room closes a socket that stops pinging, and this side drops one that hears
-        /// nothing for 10 seconds, so both phones learn of a lost connection within seconds.
+        /// nothing for 15 seconds, so both phones learn of a lost connection within seconds.
         case presence
         /// The text `ping` about as often as the call's stats, so `roundTrip` stays fresh. The call keeps its socket
         /// while a ping waits, because a weak network holds the pong behind the call's video.
@@ -56,7 +59,7 @@ class WidgetLiveConnection {
     private static let stableConnection: Duration = .seconds(10)
 
     var onMessage: ((WidgetLiveMessage) -> Void)?
-    /// A call setup message, as the JSON of a `CallLiveEnvelope`. `CallRelay` decodes it.
+    /// A call setup message, as the JSON of a `CallSealedEnvelope`. `CallRelay` decodes it.
     var onCallData: ((Data) -> Void)?
     /// A presence message, as the JSON of a `PresenceRelayMessage`.
     var onPresenceData: ((Data) -> Void)?
@@ -66,6 +69,12 @@ class WidgetLiveConnection {
     var onUnavailable: (() -> Void)?
 
     private let coupleID: UUID
+    private let room: LiveRelayRoom
+    private let encryption: PaeoniaEncryption
+    /// Takes the slot of each frame this phone sends, and checks the partner's for a replay.
+    private var frameSeal: LiveFrameSeal
+    /// Seals and sends the frames off the main actor, in the order of their slots.
+    private let outbox: LiveFrameOutbox
     private let ticketProvider: TicketProvider
     private var initialTicket: WidgetLiveTicket?
     private let session: URLSession
@@ -82,7 +91,6 @@ class WidgetLiveConnection {
     private var lastPingRoundTrip: Duration?
     private var runTask: Task<Void, Never>?
     private var socket: URLSessionWebSocketTask?
-    private let encoder = JSONEncoder()
     private let decoder = JSONDecoder()
     /// Each game's handler of its own messages, keyed by the `game` tag of the
     /// envelope. One room can carry several message types, such as a board
@@ -95,9 +103,15 @@ class WidgetLiveConnection {
         initialTicket: WidgetLiveTicket? = nil,
         session: URLSession = .paeonia,
         maxBackoff: Duration = .seconds(30),
-        keepAlive: KeepAlive = .standard
+        keepAlive: KeepAlive = .standard,
+        room: LiveRelayRoom = .canvas,
+        encryption: PaeoniaEncryption = .shared
     ) {
         self.coupleID = coupleID
+        self.room = room
+        self.encryption = encryption
+        frameSeal = LiveFrameSeal(room: room, encryption: encryption)
+        outbox = LiveFrameOutbox(room: room.object)
         self.ticketProvider = ticketProvider
         self.initialTicket = initialTicket
         self.session = session
@@ -137,19 +151,14 @@ class WidgetLiveConnection {
     /// Sends when connected. A message sent while offline is dropped: the next
     /// connect sends the whole drawing again.
     func send(_ message: WidgetLiveMessage) {
-        guard let socket,
-              let data = try? encoder.encode(message),
-              let text = String(data: data, encoding: .utf8)
-        else {
-            return
-        }
-        socket.send(.string(text)) { _ in }
+        // A whole canvas takes milliseconds to encode, so the outbox encodes it too.
+        send(sealing: { try JSONEncoder().encode(message) })
     }
 
     /// Sends a game's own message, the JSON of a `GameLiveEnvelope`. Dropped
     /// while offline, like `send(_:)`.
     func send(gameData: Data) {
-        send(text: gameData)
+        send(sealing: { gameData })
     }
 
     /// Takes the messages whose envelope names `game`, replacing the handler
@@ -171,21 +180,46 @@ class WidgetLiveConnection {
         gameHandlers[tag.game]?(data)
     }
 
-    /// Sends a call setup message, the JSON of a `CallLiveEnvelope`. Dropped while offline.
-    func send(callData: Data) {
-        send(text: callData)
+    /// Sends a call setup message, the JSON of a `CallSealedEnvelope` that `seal` makes off the main actor,
+    /// in order with the call's other messages. Dropped while offline. Only the call's room carries it, because
+    /// `CallSignalSeal` seals it.
+    func send(callSealing seal: @escaping @Sendable () throws -> Data) {
+        guard room == .call, let socket else {
+            return
+        }
+        outbox.send(on: socket) { try Self.text(seal()) }
     }
 
     /// Sends a presence message, the JSON of a `PresenceRelayMessage`. Dropped while offline.
     func send(presenceData: Data) {
-        send(text: presenceData)
+        send(sealing: { presenceData })
     }
 
-    private func send(text data: Data) {
-        guard let socket, let text = String(data: data, encoding: .utf8) else {
+    /// Seals a drawing, game or presence frame and sends it, after every frame sent before it. A phone without
+    /// verified keys sends nothing.
+    private func send(sealing frame: @escaping @Sendable () throws -> Data) {
+        guard room != .call, let socket else {
             return
         }
-        socket.send(.string(text)) { _ in }
+        let slot = frameSeal.nextSlot()
+        outbox.send(on: socket) { [encryption] in
+            try LiveFrameSeal.seal(Self.text(frame()), in: slot, encryption: encryption)
+        }
+    }
+
+    private nonisolated static func text(_ data: Data) throws -> String {
+        guard let text = String(data: data, encoding: .utf8) else { throw CocoaError(.coderInvalidValue) }
+        return text
+    }
+}
+
+extension WidgetLiveConnection {
+    private func nextTicket() async throws -> WidgetLiveTicket? {
+        if let initialTicket {
+            self.initialTicket = nil
+            return initialTicket
+        }
+        return try await ticketProvider(coupleID)
     }
 
     private func run() async {
@@ -199,16 +233,11 @@ class WidgetLiveConnection {
         }
         while !Task.isCancelled {
             let ticket: WidgetLiveTicket?
-            if let preloaded = initialTicket {
-                initialTicket = nil
-                ticket = preloaded
-            } else {
-                do {
-                    ticket = try await ticketProvider(coupleID)
-                } catch {
-                    await waitBeforeRetry()
-                    continue
-                }
+            do {
+                ticket = try await nextTicket()
+            } catch {
+                await waitBeforeRetry()
+                continue
             }
             // No relay is set up on the server. Drawing works as before.
             guard let ticket, !Task.isCancelled else {
@@ -218,37 +247,7 @@ class WidgetLiveConnection {
 
             let socket = openSocket(with: ticket)
             lastHeard = .now
-            let keepAlive = keepAlive
-            let pinger = Task { [weak self] in
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: keepAlive.interval)
-                    guard !Task.isCancelled else { return }
-                    if let limit = keepAlive.silenceLimit, let self, ContinuousClock.now - lastHeard > limit {
-                        socket.cancel(with: .goingAway, reason: nil)
-                        return
-                    }
-                    // A failed ping means the connection is gone even if receive has not noticed.
-                    // Cancelling makes receive return, so the loop reconnects.
-                    switch keepAlive {
-                    case .standard:
-                        let pingTimer = Task {
-                            try? await Task.sleep(for: .seconds(8))
-                            guard !Task.isCancelled else { return }
-                            socket.cancel(with: .goingAway, reason: nil)
-                        }
-                        socket.sendPing { error in
-                            pingTimer.cancel()
-                            if error != nil { socket.cancel(with: .goingAway, reason: nil) }
-                        }
-                    case .presence, .call:
-                        self?.pingsOut.append(.now)
-                        socket.send(.string("ping")) { error in
-                            if error != nil { socket.cancel(with: .goingAway, reason: nil) }
-                        }
-                    }
-                }
-            }
-
+            let pinger = startKeepAlive(on: socket)
             let openedAt = ContinuousClock.now
             await receiveUntilClosed(socket)
             let isCleanSessionRollover = socket.closeCode.rawValue == 4_001
@@ -291,13 +290,46 @@ class WidgetLiveConnection {
         }
     }
 
+    private func startKeepAlive(on socket: URLSessionWebSocketTask) -> Task<Void, Never> {
+        let keepAlive = keepAlive
+        return Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: keepAlive.interval)
+                guard !Task.isCancelled else { return }
+                if let limit = keepAlive.silenceLimit, let self, ContinuousClock.now - lastHeard > limit {
+                    socket.cancel(with: .goingAway, reason: nil)
+                    return
+                }
+                // A failed ping means the connection is gone even if receive has not noticed.
+                // Cancelling makes receive return, so the loop reconnects.
+                switch keepAlive {
+                case .standard:
+                    let pingTimer = Task {
+                        try? await Task.sleep(for: .seconds(8))
+                        guard !Task.isCancelled else { return }
+                        socket.cancel(with: .goingAway, reason: nil)
+                    }
+                    socket.sendPing { error in
+                        pingTimer.cancel()
+                        if error != nil { socket.cancel(with: .goingAway, reason: nil) }
+                    }
+                case .presence, .call:
+                    self?.pingsOut.append(.now)
+                    socket.send(.string("ping")) { error in
+                        if error != nil { socket.cancel(with: .goingAway, reason: nil) }
+                    }
+                }
+            }
+        }
+    }
+
     private func openSocket(with ticket: WidgetLiveTicket) -> URLSessionWebSocketTask {
         var request = URLRequest(url: ticket.url)
         request.setValue("Bearer \(ticket.ticket)", forHTTPHeaderField: "Authorization")
         let socket = session.webSocketTask(with: request)
         // A full drawing sent to someone who joins can be larger than the
-        // 1 MB default. The relay forwards up to 3 MB (`MAX_MESSAGE_BYTES`).
-        socket.maximumMessageSize = 3 * 1_048_576
+        // 1 MB default. Sealed, it stays within the relay's `MAX_MESSAGE_BYTES`.
+        socket.maximumMessageSize = LiveFrameSeal.maxSealedBytes
         self.socket = socket
         socket.resume()
         return socket
@@ -317,23 +349,26 @@ class WidgetLiveConnection {
             guard case let .string(text) = message, text != "pong" else {
                 continue
             }
-            // Parsing waits for each message in turn, so they keep their order.
-            let incoming = await Self.parse(text)
+            // Opening and parsing wait for each message in turn, so they keep their order.
+            let received = await Self.receive(text, room: room, encryption: encryption)
             guard !Task.isCancelled else {
                 break
             }
-            switch incoming {
-            case let .game(data):
-                receive(gameData: data)
-            case let .call(data):
-                onCallData?(data)
-            case let .presence(data):
-                onPresenceData?(data)
-            case let .live(decoded):
-                onMessage?(decoded)
-            case nil:
-                break
-            }
+            if let received { deliver(received) }
+        }
+    }
+
+    private func deliver(_ received: Received) {
+        if let opened = received.opened, (try? frameSeal.admit(opened)) == nil { return }
+        switch received.incoming {
+        case let .game(data):
+            receive(gameData: data)
+        case let .call(data):
+            onCallData?(data)
+        case let .presence(data):
+            onPresenceData?(data)
+        case let .live(decoded):
+            onMessage?(decoded)
         }
     }
 
@@ -343,6 +378,37 @@ class WidgetLiveConnection {
         case call(Data)
         case presence(Data)
         case live(WidgetLiveMessage)
+    }
+
+    /// A relay message and, when the partner sealed it, what `LiveFrameSeal.admit` checks for a replay.
+    nonisolated struct Received: Sendable {
+        let incoming: Incoming
+        let opened: LiveFrameSeal.Opened?
+    }
+
+    /// Opens a sealed frame and parses what it holds. Plaintext passes only as the relay's own `welcome`,
+    /// `joined` and `left`, rebuilt from their relay fields, or as a call frame in the call's room, which
+    /// `CallRelay` opens. Anything else readable is dropped, as is a sealed frame that claims to be the relay.
+    @concurrent
+    static func receive(_ text: String, room: LiveRelayRoom, encryption: PaeoniaEncryption) async -> Received? {
+        if text.hasPrefix("p1.") {
+            guard room != .call,
+                  let opened = try? LiveFrameSeal.open(text, room: room, encryption: encryption),
+                  let incoming = await parse(opened.frame), incoming.isPartnerFrame
+            else { return nil }
+            return Received(incoming: incoming, opened: opened)
+        }
+        switch await parse(text) {
+        case let .call(data):
+            return room == .call ? Received(incoming: .call(data), opened: nil) : nil
+        case let .live(message) where message.type.isFromRelay:
+            let control = WidgetLiveMessage(
+                type: message.type, id: message.id, peers: message.peers, reason: message.reason
+            )
+            return Received(incoming: .live(control), opened: nil)
+        case .live, .game, .presence, nil:
+            return nil
+        }
     }
 
     /// Decodes a message once. A game or call message keeps its JSON for its channel. A
@@ -363,6 +429,28 @@ class WidgetLiveConnection {
             return message.isWithinLimits ? .live(message) : nil
         case nil:
             return nil
+        }
+    }
+}
+
+nonisolated extension WidgetLiveConnection.Incoming {
+    /// What the partner may send inside a sealed frame: never a call frame, which has its own seal, nor a
+    /// message only the relay sends.
+    var isPartnerFrame: Bool {
+        switch self {
+        case .game, .presence: true
+        case .call: false
+        case let .live(message): !message.type.isFromRelay
+        }
+    }
+}
+
+nonisolated extension WidgetLiveMessage.Kind {
+    /// `welcome`, `joined` and `left` come from the relay, never from the partner.
+    var isFromRelay: Bool {
+        switch self {
+        case .welcome, .joined, .left: true
+        case .live, .liveEnd, .ops, .hello: false
         }
     }
 }

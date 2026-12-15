@@ -208,9 +208,11 @@ extension RootViewModel {
     /// shuts down. `purgingLocalData` removes everything this person had on the
     /// phone; without it their data and queued writes stay for their return.
     func endSession(purgingLocalData: Bool) async {
+        let owner = localOwnerUserID
+        if authService is ClerkAuthService { EncryptionAccess.shared.close() }
+        privacyLifecycle.cancelRecovery()
         sessionEpoch &+= 1
-        // Usage statistics and crash reports queued for this account must not
-        // go out under whoever uses the phone next.
+        // Keep queued statistics and diagnostics out of the next account.
         PaeoniaAnalytics.stopSharingAndDeleteQueued()
         stopObservingAccessChanges()
         invalidateAccessResolution()
@@ -221,7 +223,7 @@ extension RootViewModel {
         await systemSideEffects.endCall()
         await liveSync?.stop()
         if purgingLocalData {
-            await syncService.resetForUserChange()
+            await resetSyncForDeparture(of: owner)
             deviceOwnerStore.ownerUserID = nil
         } else {
             await syncService.stop()
@@ -235,6 +237,7 @@ extension RootViewModel {
     /// Nobody is signed in. A session that ended while the app was closed
     /// still has its Live Activity install on the phone, so that ends here.
     func showSignedOut() {
+        if authService is ClerkAuthService { EncryptionAccess.shared.close() }
         systemSideEffects.endLiveActivitySession()
         stopObservingAccessChanges()
         invalidateAccessResolution()
@@ -247,30 +250,47 @@ extension RootViewModel {
     /// signing out would have. The same person signing back in keeps it all.
     func clearDataFromAnotherAccount(before session: AuthSession) async {
         defer { deviceOwnerStore.ownerUserID = session.id }
-        guard let previousOwner = deviceOwnerStore.ownerUserID,
-              !AuthUserIdentity.matches(previousOwner, session.id),
-              let previousOwnerUserID = UUID(uuidString: previousOwner)
+        guard let previousOwner = localOwnerUserID,
+              !AuthUserIdentity.matches(previousOwner.uuidString, session.id)
         else {
             return
         }
 
-        await purgeLocalData(of: previousOwnerUserID)
+        if currentSession != nil {
+            // A restore can change accounts without an intervening signed-out route.
+            if authService is ClerkAuthService { EncryptionAccess.shared.close() }
+            privacyLifecycle.cancelRecovery()
+            stopObservingAccessChanges()
+            invalidateAccessResolution()
+            leaveRelationshipSurfaces()
+            route = .launching
+        }
+        await purgeLocalData(of: previousOwner)
+    }
+
+    private var localOwnerUserID: UUID? {
+        deviceOwnerStore.ownerUserID.flatMap(UUID.init(uuidString:))
+            ?? currentSession.flatMap { UUID(uuidString: $0.id) }
+    }
+
+    /// A person can sign out at the encryption gate, before sync ever starts.
+    /// The sync service purges its configured owner, even when it has no feeds.
+    private func resetSyncForDeparture(of owner: UUID?) async {
+        if let pending = inFlightAccessPrivacyPurge { _ = await pending.task.value }
+        if let owner, configuredSyncSession?.userID != owner {
+            await syncService.configure(session: SyncSession(userID: owner))
+        }
+        await syncService.resetForUserChange()
     }
 
     /// Removes everything `ownerUserID` left on this phone while nobody of theirs is
     /// signed in, exactly as signing out would have.
     private func purgeLocalData(of ownerUserID: UUID) async {
         sessionEpoch &+= 1
-        // Their usage statistics and crash reports must not go out once PostHog
-        // starts for the next account.
+        // Clear their statistics and diagnostics before the next account starts.
         PaeoniaAnalytics.stopSharingAndDeleteQueued()
         await liveSync?.stop()
-        // The purge runs for the sync service's configured user, so point it at
-        // the owner first. Nothing starts syncing for them.
-        await syncService.configure(
-            session: SyncSession(userID: ownerUserID, activeCoupleID: nil, relationshipCoupleID: nil)
-        )
-        await syncService.resetForUserChange()
+        await resetSyncForDeparture(of: ownerUserID)
         systemSideEffects.resetPushRegistrationState()
         systemSideEffects.endLiveActivitySession()
         hasStartedSync = false
@@ -363,14 +383,7 @@ extension RootViewModel {
 
     func logAuthError(_ error: Error, notice: RootNotice?) {
         #if DEBUG
-        let noticeDescription = notice.map { String(describing: $0) } ?? "none"
-        let errorDescription = String(describing: error)
-        logger.error(
-            """
-            Auth action failed; notice=\(noticeDescription, privacy: .public); \
-            error=\(errorDescription, privacy: .public)
-            """
-        )
+        logger.error("Auth action failed (notice shown: \(notice != nil)): \(error.logDescription, privacy: .public)")
         #endif
     }
 }

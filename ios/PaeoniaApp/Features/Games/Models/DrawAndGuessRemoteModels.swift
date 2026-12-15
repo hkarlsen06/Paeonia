@@ -167,6 +167,9 @@ nonisolated struct RemoteDrawAndGuessState: Codable, Equatable, Sendable {
     var myPresent: Bool
     var partnerPresent: Bool
     let lastInviteAt: Date?
+    /// With `choices`: the drawer's own sealed word history after this turn's offer, opened by
+    /// `DrawGuessProtection`. The pick seals it again.
+    var nextWordHistory: DrawAndGuessWordHistory?
 
     enum CodingKeys: String, CodingKey {
         case userID = "user_id"
@@ -181,6 +184,7 @@ nonisolated struct RemoteDrawAndGuessState: Codable, Equatable, Sendable {
         case myPresent = "my_present"
         case partnerPresent = "partner_present"
         case lastInviteAt = "last_invite_at"
+        case nextWordHistory = "next_word_history"
     }
 }
 

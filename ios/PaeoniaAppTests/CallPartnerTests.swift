@@ -30,6 +30,16 @@ struct CallPartnerTests {
         #expect(await !robin.answersCallBack(to: PartnerContact.address(for: UUID()), lastRing: nil))
     }
 
+    @Test func siriGetsOnlyTheCurrentPartnerReference() async {
+        let handle = CallPartnerCache.intentHandle(for: robin.userID)
+        #expect(!handle.contains(robin.name))
+        #expect(await robin.answersCallBack(to: handle, lastRing: nil))
+        #expect(await !robin.answersCallBack(to: handle, contactID: "other", lastRing: nil))
+        #expect(await !robin.answersCallBack(to: CallPartnerCache.intentHandle(for: UUID()), lastRing: nil))
+        let neutral = CallPartner(userID: robin.userID, name: CallPartner.neutralName)
+        #expect(await !neutral.answersCallBack(to: CallPartner.neutralName, lastRing: neutral))
+    }
+
     @Test func aCallBackToTheNameARingShowedCallsThePartnerBeforeTheStoreHearsOfIt() async {
         // A ring showed the new nickname the server sent, while the store still has the old name.
         let rung = CallPartner(userID: robin.userID, name: "Bunny")

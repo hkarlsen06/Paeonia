@@ -115,8 +115,7 @@ extension FileGuessMySpotPhotoStore {
             guard ticket.generation == generation else { return false }
             return try LocalPrivacyWriteGuard.shared.write(ownerUserID: ownerUserID, token: ticket.privacy) {
                 let url = draftURL(ownerUserID: ownerUserID, coupleID: coupleID)
-                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                        withIntermediateDirectories: true)
+                try AppStoragePrivacy.createDirectory(at: url.deletingLastPathComponent())
                 let photoURL = fileURL(ownerUserID: ownerUserID, roundID: draft.roundID)
                 if !FileManager.default.fileExists(atPath: photoURL.path) {
                     try draft.photo.jpeg.write(to: photoURL,

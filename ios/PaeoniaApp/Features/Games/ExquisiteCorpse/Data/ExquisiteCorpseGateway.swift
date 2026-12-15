@@ -80,10 +80,15 @@ nonisolated struct LiveExquisiteCorpseGateway: ExquisiteCorpseGateway {
         beforeFigureNumber: Int?,
         limit: Int
     ) async throws -> RemoteExquisiteCorpseHistoryPage {
-        try await client.query(
-            "exquisiteCorpse:get_exquisite_corpse_history",
-            args: HistoryRequest(starredOnly: starredOnly, beforeFigureNumber: beforeFigureNumber, limit: limit)
-        )
+        try await GameHistoryPaging.load(
+            before: beforeFigureNumber, encryption: client.encryption,
+            status: { ($0.figures.isEmpty, $0.nextBeforeFigureNumber) }
+        ) { cursor -> RemoteExquisiteCorpseHistoryPage in
+            try await client.query(
+                "exquisiteCorpse:get_exquisite_corpse_history",
+                args: HistoryRequest(starredOnly: starredOnly, beforeFigureNumber: cursor, limit: limit)
+            )
+        }
     }
 
     func loadExquisiteCorpseFigure(figureID: UUID) async throws -> RemoteExquisiteCorpseFigure? {
@@ -102,6 +107,7 @@ nonisolated private struct SubmitPartRequest: Encodable {
     let stripAssetID: UUID?
     /// Nil when the part has no idea, so the key is left out.
     let ideaID: String?
+    let ideaText: String?
     let operation: ClientOperationFields
 
     init(
@@ -117,6 +123,7 @@ nonisolated private struct SubmitPartRequest: Encodable {
         self.drawingAssetID = drawingAssetID
         self.stripAssetID = stripAssetID
         ideaID = payload.idea?.id
+        ideaText = payload.idea?.text
         self.operation = ClientOperationFields(operation)
     }
 
@@ -128,6 +135,7 @@ nonisolated private struct SubmitPartRequest: Encodable {
         case drawingAssetID = "p_drawing_media_asset_id"
         case stripAssetID = "p_strip_media_asset_id"
         case ideaID = "p_idea_id"
+        case ideaText = "p_idea_text"
     }
 
     func encode(to encoder: Encoder) throws {
@@ -139,6 +147,7 @@ nonisolated private struct SubmitPartRequest: Encodable {
         try container.encode(drawingAssetID, forKey: .drawingAssetID)
         try container.encodeIfPresent(stripAssetID, forKey: .stripAssetID)
         try container.encodeIfPresent(ideaID, forKey: .ideaID)
+        try container.encodeIfPresent(ideaText, forKey: .ideaText)
         try operation.encode(to: encoder)
     }
 }

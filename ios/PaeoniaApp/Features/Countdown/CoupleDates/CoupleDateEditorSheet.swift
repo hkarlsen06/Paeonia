@@ -15,10 +15,12 @@ enum CoupleDateEditor: Identifiable, Hashable {
         case .milestone:
             return nil
         case let .countdown(countdown):
+            guard countdown.unreadable != true else { return nil }
             self = .countdown(countdown.id)
         case let .birthday(userID):
             self = .birthday(userID)
         case let .visit(visit):
+            guard visit.unreadable != true else { return nil }
             self = .visit(visit)
         }
     }
@@ -43,15 +45,20 @@ struct CoupleDateEditorSheet: View {
             }
         case let .countdown(id):
             let countdown = coupleDates.dates.countdowns.first { $0.id == id }
-            CountdownEditorView(
-                countdown: countdown,
-                onSave: { title, day, repeats in
-                    await coupleDates.saveCountdown(id: id, title: title, on: day, repeats: repeats)
-                },
-                onDelete: {
-                    await coupleDates.deleteCountdown(id: id)
-                }
-            )
+            if countdown?.unreadable == true {
+                Text(.plansUnavailableHere)
+                    .padding()
+            } else {
+                CountdownEditorView(
+                    countdown: countdown,
+                    onSave: { title, day, repeats in
+                        await coupleDates.saveCountdown(id: id, title: title, on: day, repeats: repeats)
+                    },
+                    onDelete: {
+                        await coupleDates.deleteCountdown(id: id)
+                    }
+                )
+            }
         case let .birthday(userID):
             BirthdayEditorView(
                 title: CoupleDateNames.birthdayTitle(for: userID, names: names),

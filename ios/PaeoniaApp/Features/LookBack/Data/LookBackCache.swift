@@ -78,8 +78,7 @@ nonisolated final class FileLookBackCache: @unchecked Sendable, LookBackCaching 
     private nonisolated func write(_ entry: LookBackCacheEntry, ownerUserID: UUID) {
         let envelope = Envelope(schemaVersion: Self.schemaVersion, ownerUserID: ownerUserID, entry: entry)
         guard let data = try? JSONEncoder().encode(envelope) else { return }
-        try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        try? data.write(to: fileURL(for: ownerUserID), options: .atomic)
+        try? AppStoragePrivacy.write(data, to: fileURL(for: ownerUserID))
     }
 
     private nonisolated func fileURL(for ownerUserID: UUID) -> URL {

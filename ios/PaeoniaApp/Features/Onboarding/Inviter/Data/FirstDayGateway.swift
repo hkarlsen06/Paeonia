@@ -2,14 +2,15 @@ import CoreGraphics
 import Foundation
 
 /// The calls behind the inviter's first day draft: the start date, the answer to the
-/// first question, and the first drawing. Every write refuses a person who is already paired.
+/// first question, and the first drawing. A question still open after pairing can be saved
+/// to the verified couple's current round.
 nonisolated protocol FirstDayGateway: Sendable {
     /// Creates the draft and picks its question the first time, then returns it.
     func startDraft() async throws -> FirstDayDraft
 
     func setStartedOn(_ startedOn: String?, operation: SyncClientOperation) async throws
 
-    func saveAnswer(questionVersionID: UUID, text: String, operation: SyncClientOperation) async throws
+    func saveAnswer(ownerID: UUID, questionVersionID: UUID, text: String, operation: SyncClientOperation) async throws
 
     func reserveDrawingUpload(revisionID: UUID, operation: SyncClientOperation) async throws -> MediaUploadReservation
 
@@ -18,15 +19,19 @@ nonisolated protocol FirstDayGateway: Sendable {
 
     func finalizeDrawingUpload(_ input: WidgetDrawingFinalizeInput, operation: SyncClientOperation) async throws
 
+    func drawingDraftForRetry() async throws -> FirstDayDraft?
+
     func saveDrawing(
         _ payload: WidgetDrawingUploadPayload,
         mediaAssetID: UUID,
-        operation: SyncClientOperation
+        operation: SyncClientOperation,
+        condition: FirstDayDrawingPrecondition?
     ) async throws -> FirstDayDrawingReference
 }
 
 actor LiveFirstDayGateway: FirstDayGateway {
     private let client: PaeoniaConvexClient
+    nonisolated var drawingEncryption: PaeoniaEncryption { client.encryption }
     /// The drawing upload, finalize and download are the widget's own calls.
     private let widget: LiveWidgetCanvasGateway
     private let isSignedIn: PaeoniaSignedInCheck
@@ -51,10 +56,26 @@ actor LiveFirstDayGateway: FirstDayGateway {
         )
     }
 
-    func saveAnswer(questionVersionID: UUID, text: String, operation: SyncClientOperation) async throws {
+    func saveAnswer(
+        ownerID: UUID, questionVersionID: UUID, text: String, operation: SyncClientOperation
+    ) async throws {
+        let identity = try client.encryption.requireIdentity()
+        guard identity.userID == ownerID else { throw ContentProtectionError.wrongContext }
+        var target: PairedFirstDayTarget?
+        if let couple = identity.coupleID, identity.epochID != nil {
+            target = try await client.query(
+                "firstDay:get_paired_first_day_target", args: ["p_question_version_id": questionVersionID]
+            )
+            guard target?.coupleID == couple, try client.encryption.requireIdentity() == identity else {
+                throw ContentProtectionError.wrongContext
+            }
+        }
         try await client.mutation(
             "firstDay:save_first_day_answer",
-            args: SaveFirstDayAnswerRequest(questionVersionID: questionVersionID, text: text, operation: operation)
+            args: SaveFirstDayAnswerRequest(
+                questionVersionID: questionVersionID, text: text, operation: operation,
+                ownerID: ownerID, target: target
+            )
         )
     }
 
@@ -73,15 +94,32 @@ actor LiveFirstDayGateway: FirstDayGateway {
         try await widget.finalizeDrawingUpload(input, operation: operation)
     }
 
+    func drawingDraftForRetry() async throws -> FirstDayDraft? {
+        try await client.query("firstDay:get_first_day_draft", args: ["p_drawing_only": true])
+    }
+
     func saveDrawing(
         _ payload: WidgetDrawingUploadPayload,
         mediaAssetID: UUID,
-        operation: SyncClientOperation
+        operation: SyncClientOperation,
+        condition: FirstDayDrawingPrecondition?
     ) async throws -> FirstDayDrawingReference {
-        try await client.mutation(
-            "firstDay:save_first_day_drawing",
-            args: SaveFirstDayDrawingRequest(payload: payload, mediaAssetID: mediaAssetID, operation: operation)
+        let drawing = try await ProtectedWidgetDrawingRequest(
+            payload: payload, mediaAssetID: mediaAssetID, operation: operation, encryption: client.encryption
         )
+        return try await client.mutation(
+            "firstDay:save_first_day_drawing", args: FirstDayDrawingRequest(drawing: drawing, condition: condition)
+        )
+    }
+}
+
+nonisolated private struct FirstDayDrawingRequest: Encodable {
+    let drawing: ProtectedWidgetDrawingRequest
+    let condition: FirstDayDrawingPrecondition?
+
+    func encode(to encoder: any Encoder) throws {
+        try drawing.encode(to: encoder)
+        try condition?.encode(to: encoder)
     }
 }
 
@@ -112,69 +150,48 @@ nonisolated struct SetFirstDayStartedOnRequest: Encodable {
     }
 }
 
+nonisolated struct PairedFirstDayTarget: Decodable {
+    let coupleID: UUID
+    let instanceID: UUID
+    let answerID: UUID?
+    let previousRevision: UUID?
+
+    enum CodingKeys: String, CodingKey {
+        case coupleID = "couple_id"
+        case instanceID = "instance_id"
+        case answerID = "answer_id"
+        case previousRevision = "previous_revision"
+    }
+}
+
 nonisolated struct SaveFirstDayAnswerRequest: Encodable {
     let questionVersionID: UUID
     let text: String
     let operation: SyncClientOperation
+    let ownerID: UUID
+    let target: PairedFirstDayTarget?
 
     enum CodingKeys: String, CodingKey {
         case questionVersionID = "p_question_version_id"
         case text = "p_text"
+        case ownerID = "p_expected_owner_id"
+        case coupleID = "p_expected_couple_id"
+        case instanceID = "p_instance_id"
+        case answerID = "p_answer_id"
+        case previousRevision = "p_previous_revision"
     }
 
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(questionVersionID, forKey: .questionVersionID)
         try container.encode(text, forKey: .text)
-        try ClientOperationFields(operation).encode(to: encoder)
-    }
-}
-
-/// The same payload description `widget:submit_widget_drawing_revision` takes, without
-/// a canvas or a parent revision.
-nonisolated struct SaveFirstDayDrawingRequest: Encodable {
-    let payload: WidgetDrawingUploadPayload
-    let mediaAssetID: UUID
-    let operation: SyncClientOperation
-
-    enum CodingKeys: String, CodingKey {
-        case payloadMediaAssetID = "p_payload_media_asset_id"
-        case payloadBytes = "p_payload_bytes"
-        case uncompressedBytes = "p_uncompressed_bytes"
-        case compression = "p_compression"
-        case strokeCount = "p_stroke_count"
-        case pointCount = "p_point_count"
-        case bounds = "p_bounds"
-        case sha256Hex = "p_sha256_hex"
-        case clientDecodeValidatedAt = "p_client_decode_validated_at"
-        case clientRendererVersion = "p_client_renderer_version"
-        case clientValidationVersion = "p_client_validation_version"
-    }
-
-    func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        let byteCount = Int64(payload.drawingData.count)
-        try container.encode(mediaAssetID, forKey: .payloadMediaAssetID)
-        try container.encode(byteCount, forKey: .payloadBytes)
-        try container.encode(byteCount, forKey: .uncompressedBytes)
-        try container.encode("none", forKey: .compression)
-        try container.encode(payload.strokeCount, forKey: .strokeCount)
-        try container.encode(payload.pointCount, forKey: .pointCount)
-        try container.encode(
-            WidgetDrawingBounds(
-                x: Double(payload.bounds.origin.x),
-                y: Double(payload.bounds.origin.y),
-                width: Double(payload.bounds.width),
-                height: Double(payload.bounds.height),
-                canvasSide: Double(payload.canvasSide),
-                accessibilityText: payload.accessibilityText
-            ),
-            forKey: .bounds
-        )
-        try container.encode(WidgetCanvasUploadService.sha256Hex(of: payload.drawingData), forKey: .sha256Hex)
-        try container.encode(operation.localCreatedAt, forKey: .clientDecodeValidatedAt)
-        try container.encode(LiveWidgetCanvasGateway.rendererVersion, forKey: .clientRendererVersion)
-        try container.encode(LiveWidgetCanvasGateway.validationVersion, forKey: .clientValidationVersion)
+        try container.encode(ownerID, forKey: .ownerID)
+        if let target {
+            try container.encode(target.coupleID, forKey: .coupleID)
+            try container.encode(target.instanceID, forKey: .instanceID)
+            try container.encode(target.answerID ?? operation.id, forKey: .answerID)
+            try container.encodeIfPresent(target.previousRevision, forKey: .previousRevision)
+        }
         try ClientOperationFields(operation).encode(to: encoder)
     }
 }

@@ -1,5 +1,12 @@
 import Foundation
 
+nonisolated extension ThreadChatMessage {
+    /// The replacement label belongs only in the bubble and its previews.
+    var displayBody: String {
+        unreadable == true ? String(localized: .chatsMessageUnavailableHere) : body
+    }
+}
+
 /// Where a bubble sits in a run of messages from the same person, which decides its
 /// corner shape and whether the avatar shows. Ported from Tidex's chat grouping.
 nonisolated enum ThreadChatGroupPosition: Hashable {
@@ -286,7 +293,7 @@ struct ThreadChatProjection {
         return ThreadChatReplyPreview(
             target: .message(id),
             senderName: message == nil ? input.partnerName : (isOwn ? input.youName : input.partnerName),
-            snippet: message.map { $0.voice == nil ? $0.body : "" },
+            snippet: message.map { $0.voice == nil ? $0.displayBody : "" },
             isVoice: message?.voice != nil,
             // The server refuses a reply to a view-once message, and its quote never shows the picture.
             attachments: message?.isViewOnce == true ? [] : message?.attachments ?? []
@@ -309,7 +316,9 @@ struct ThreadChatProjection {
         let answer = found.answer
         let isVoice = answer.hasMedia && found.mediaKind == .voice
         let pickedName = answer.selectedUserID.map { $0 == input.currentUserID ? input.youName : input.partnerName }
-        let snippet = answer.textBody?.trimmedNonEmpty ?? answer.selectedOptionLabel ?? pickedName ?? ""
+        let snippet = answer.unreadable == true
+            ? String(localized: .dailyAnswerUnavailableHere)
+            : answer.textBody?.trimmedNonEmpty ?? answer.selectedOptionLabel ?? pickedName ?? ""
         return ThreadChatReplyPreview(
             target: .answer(answerID),
             senderName: answer.isOwnAnswer
@@ -318,7 +327,9 @@ struct ThreadChatProjection {
             snippet: isVoice ? "" : snippet,
             isVoice: isVoice,
             attachments: answer.hasMedia && !isVoice
-                ? answer.mediaAssetIDs.map { ThreadChatAttachment(kind: .photo, mediaAssetID: $0) }
+                ? answer.mediaAssetIDs.map {
+                    ThreadChatAttachment(kind: .photo, mediaAssetID: $0, mediaContext: answer.photoContext)
+                }
                 : []
         )
     }
@@ -381,7 +392,7 @@ extension ThreadChatProjection {
             quotedPreview: ThreadChatReplyPreview?,
             reactions: [EmojiReaction]
         ) {
-            body = message.body
+            body = message.displayBody
             delivery = message.delivery
             voiceAssetID = message.voice?.mediaAssetID
             hasLocalVoice = message.voice?.data != nil

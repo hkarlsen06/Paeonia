@@ -519,7 +519,7 @@ extension CallOverlayModel {
             do {
                 try await CallFollowUp.queueDeclineReply(reply, callID: session.id, from: account)
             } catch {
-                await NotificationQuickActionHandler.reportReplyNotSent(reply)
+                await NotificationQuickActionHandler.reportReplyNotSent()
             }
             if center.session?.id == session.id {
                 center.engine.decline()

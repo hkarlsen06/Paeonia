@@ -13,6 +13,7 @@ extension LookBackItem.Answer {
     }
 
     nonisolated var display: Display {
+        if unreadable == true { return .text(String(localized: .dailyAnswerUnavailableHere)) }
         if let text = text?.trimmedNonEmpty { return .text(text) }
         if hasPhoto { return .photo }
         if hasVoice { return .voice }

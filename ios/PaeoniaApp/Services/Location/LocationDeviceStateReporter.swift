@@ -10,23 +10,30 @@ final class LocationDeviceStateReporter {
     /// the state the server now holds, or `nil` to send again next time.
     var handleAnswer: @MainActor (LocationDeviceState, Bool) -> LocationDeviceState? = { state, _ in state }
 
-    private var gateway: LiveLocationGateway?
+    typealias Send = @MainActor (LocationDeviceState, Date) async throws -> Bool
+    private var send: Send?
     private var task: Task<Void, Never>?
     private var reportsAgain = false
     private var lastConfirmed: LocationDeviceState?
+
+    init(send: Send? = nil) {
+        self.send = send
+    }
 
     func report() {
         guard task == nil else {
             reportsAgain = true
             return
         }
-        guard let state = currentState(), state != lastConfirmed, let gateway = makeGateway() else {
+        guard let state = currentState(), state != lastConfirmed, let send = makeSender() else {
             return
         }
         task = Task {
-            if let kept = try? await gateway.reportDeviceState(state, reportedAt: Date()) {
-                lastConfirmed = handleAnswer(state, kept)
-            }
+            guard !Task.isCancelled else { return }
+            let kept = try? await send(state, Date())
+            // A reply to the same account and couple can predate a key reset.
+            guard !Task.isCancelled else { return }
+            if let kept { lastConfirmed = handleAnswer(state, kept) }
             task = nil
             if reportsAgain {
                 reportsAgain = false
@@ -37,15 +44,18 @@ final class LocationDeviceStateReporter {
 
     /// Called when local data is cleared, so the next sign-in reports again.
     func forget() {
+        task?.cancel()
+        task = nil
+        reportsAgain = false
         lastConfirmed = nil
     }
 
-    private func makeGateway() -> LiveLocationGateway? {
-        if let gateway {
-            return gateway
-        }
-        let made = (try? PaeoniaConvexClientProvider.shared.client()).map { LiveLocationGateway(client: $0) }
-        gateway = made
+    private func makeSender() -> Send? {
+        if let send { return send }
+        guard let client = try? PaeoniaConvexClientProvider.shared.client() else { return nil }
+        let gateway = LiveLocationGateway(client: client)
+        let made: Send = { try await gateway.reportDeviceState($0, reportedAt: $1) }
+        send = made
         return made
     }
 }

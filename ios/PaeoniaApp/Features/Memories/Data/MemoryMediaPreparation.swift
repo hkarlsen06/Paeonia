@@ -49,7 +49,9 @@ final class MemoryMediaPreparation {
             if let earlier = prepared[key], earlier.coupleID == coupleID {
                 upload = earlier
             } else {
-                guard let made = await prepare(item, coupleID: coupleID, videoGeneration: videoGeneration) else {
+                guard let made = await prepare(
+                    item, coupleID: coupleID, ownerUserID: ownerUserID, videoGeneration: videoGeneration
+                ) else {
                     return nil
                 }
                 upload = made
@@ -72,9 +74,11 @@ final class MemoryMediaPreparation {
     }
 
     private func prepare(
-        _ item: MemoryDraftMedia, coupleID: UUID, videoGeneration: UInt64
+        _ item: MemoryDraftMedia, coupleID: UUID, ownerUserID: UUID, videoGeneration: UInt64
     ) async -> MemoryQueuedUpload? {
         let mediaAssetID = UUID()
+        let memoryMediaID = UUID()
+        let context = MediaReadContext(.memory, parentID: memoryMediaID, authorID: ownerUserID)
         let local: MemoryQueuedUpload.Local
         let size: (width: Int, height: Int)
         var motion: MemoryQueuedUpload.Motion?
@@ -83,19 +87,21 @@ final class MemoryMediaPreparation {
             guard let compressed = await Self.compress(photo) else { return nil }
             local = .photo(compressed.data, mimeType: compressed.mediaType, fileExtension: compressed.fileExtension)
             size = (compressed.width, compressed.height)
-            await imageCache?.cacheImageData(compressed.data, for: mediaAssetID)
+            await imageCache?.cacheImageData(compressed.data, for: mediaAssetID, context: context)
             if let clip = item.motion {
-                motion = await prepareMotion(clip, videoGeneration: videoGeneration)
+                motion = await prepareMotion(clip, context: context, videoGeneration: videoGeneration)
             }
         case .video(let video):
             local = .video(fileName: video.fileURL.lastPathComponent)
             size = (video.width, video.height)
             // The person plays their own copy, before and after it uploads.
-            await VideoFileCache.shared?.store(video.fileURL, for: mediaAssetID, privacyGeneration: videoGeneration)
+            await VideoFileCache.shared?.store(
+                video.fileURL, for: mediaAssetID, context: context, privacyGeneration: videoGeneration
+            )
         }
         return MemoryQueuedUpload(
             mediaAssetID: mediaAssetID,
-            memoryMediaID: UUID(),
+            memoryMediaID: memoryMediaID,
             coupleID: coupleID,
             local: local,
             width: size.width,
@@ -108,10 +114,14 @@ final class MemoryMediaPreparation {
         )
     }
 
-    private func prepareMotion(_ clip: PreparedVideo, videoGeneration: UInt64) async -> MemoryQueuedUpload.Motion {
+    private func prepareMotion(
+        _ clip: PreparedVideo, context: MediaReadContext, videoGeneration: UInt64
+    ) async -> MemoryQueuedUpload.Motion {
         let mediaAssetID = UUID()
         // The person plays their own copy, before and after it uploads.
-        await VideoFileCache.shared?.store(clip.fileURL, for: mediaAssetID, privacyGeneration: videoGeneration)
+        await VideoFileCache.shared?.store(
+            clip.fileURL, for: mediaAssetID, context: context, privacyGeneration: videoGeneration
+        )
         return MemoryQueuedUpload.Motion(
             mediaAssetID: mediaAssetID,
             fileName: clip.fileURL.lastPathComponent,

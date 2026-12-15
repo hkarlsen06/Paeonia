@@ -9,7 +9,7 @@ nonisolated enum MailLetterPhotoCache {
     static func evict(_ mediaAssetIDs: [UUID]) async {
         await MemoryMediaImageService.shared?.evict(mediaAssetIDs: mediaAssetIDs)
         for mediaAssetID in mediaAssetIDs {
-            MemoryImageDecoding.remove(mediaAssetID, maxPixelSize: maxPixelSize)
+            MemoryImageDecoding.remove(mediaAssetID)
         }
     }
 }
@@ -17,6 +17,8 @@ nonisolated enum MailLetterPhotoCache {
 /// The photo in a letter. A tap opens it full screen, and a failed photo retries on tap.
 struct MailLetterPhoto: View {
     let mediaAssetID: UUID
+    let context: MediaReadContext
+    @Environment(\.attachmentImageProvider) private var attachmentImageProvider
     @State private var load = ImageLoad<UUID>.loading
     @State private var viewerSelection: PaeoniaImageViewerSelection?
 
@@ -63,9 +65,9 @@ struct MailLetterPhoto: View {
     private func showFullScreen(_ image: UIImage) {
         let mediaAssetID = mediaAssetID
         let description = String(localized: .mailReaderPhoto)
-        let item = if let provider = MemoryMediaImageProviderFactory.shared {
+        let item = if let provider = attachmentImageProvider ?? MemoryMediaImageProviderFactory.shared {
             PaeoniaImageViewerItem(id: mediaAssetID, accessibilityText: description) {
-                guard let data = await provider.imageData(for: mediaAssetID) else { return nil }
+                guard let data = await provider.imageData(for: mediaAssetID, context: context) else { return nil }
                 return await MemoryImageDecoding.downsample(
                     data, maxPixelSize: MemoryImageDecoding.fullScreenMaxPixelSize
                 )
@@ -78,20 +80,23 @@ struct MailLetterPhoto: View {
 
     private func loadPhoto() async {
         if load.image(for: mediaAssetID) != nil { return }
-        if let cached = MemoryImageDecoding.cachedImage(for: mediaAssetID, maxPixelSize: Self.maxPixelSize) {
+        if let cached = MemoryImageDecoding.cachedImage(
+            for: mediaAssetID, context: context, maxPixelSize: Self.maxPixelSize
+        ) {
             load = .loaded(mediaAssetID, cached)
             return
         }
         load = .loading
         let generation = MemoryImageDecoding.generation
         var decoded: UIImage?
-        if let data = await MemoryMediaImageProviderFactory.shared?.imageData(for: mediaAssetID) {
+        let provider = attachmentImageProvider ?? MemoryMediaImageProviderFactory.shared
+        if let data = await provider?.imageData(for: mediaAssetID, context: context) {
             decoded = await MemoryImageDecoding.downsample(data, maxPixelSize: Self.maxPixelSize)
         }
         guard !Task.isCancelled else { return }
-        if let decoded {
+        if let decoded, attachmentImageProvider == nil {
             MemoryImageDecoding.store(
-                decoded, for: mediaAssetID, maxPixelSize: Self.maxPixelSize, generation: generation
+                decoded, for: mediaAssetID, context: context, maxPixelSize: Self.maxPixelSize, generation: generation
             )
         }
         withAnimation(PaeoniaMotion.stateChange) {

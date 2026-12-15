@@ -15,6 +15,11 @@ nonisolated struct WidgetDrawingHistoryItem: Identifiable, Sendable, Equatable {
     let canvasSide: CGFloat
     var accessibilityText: String?
     var descriptionVersion: Int64?
+    var authorUserID: UUID?
+
+    var drawingReference: WidgetDrawingReference {
+        WidgetDrawingReference(revisionID: id, mediaAssetID: mediaAssetID, authorUserID: authorUserID)
+    }
 }
 
 /// Loads the couple's past drawings newest-first, one page at a time, for the
@@ -188,8 +193,7 @@ final class WidgetDrawingHistoryViewModel {
         let exporter = exporter
         return PaeoniaShareable(title: String(localized: .shareTitleDrawing), text: item.accessibilityText) {
             guard let png = await exporter.exportPNG(
-                mediaAssetID: item.mediaAssetID,
-                canvasSide: item.canvasSide
+                for: item.drawingReference, canvasSide: item.canvasSide
             ), let ink = UIImage(data: png) else {
                 return nil
             }
@@ -343,7 +347,8 @@ final class WidgetDrawingHistoryViewModel {
                 createdAt: summary.createdAt,
                 mediaAssetID: mediaAssetID,
                 canvasSide: summary.bounds.map { CGFloat($0.canvasSide) } ?? WidgetDrawingViewModel.fallbackCanvasSide,
-                accessibilityText: summary.bounds?.accessibilityText, descriptionVersion: summary.descriptionVersion
+                accessibilityText: summary.bounds?.accessibilityText, descriptionVersion: summary.descriptionVersion,
+                authorUserID: summary.authorUserID
             )
         }
     }

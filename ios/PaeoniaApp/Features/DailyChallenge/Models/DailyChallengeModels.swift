@@ -160,6 +160,13 @@ nonisolated struct DailyAnswerMediaDraft: Codable, Equatable, Sendable {
 /// and media ids together in a single payload — so this carries any combination
 /// (e.g. a photo *and* a caption), and the service maps whatever is present.
 nonisolated struct DailyAnswerPayload: Equatable, Sendable {
+    /// Checked against the signing session and removed before the HTTP request leaves the device.
+    struct Destination: Equatable, Sendable {
+        let ownerID: UUID
+        let coupleID: UUID
+    }
+
+    var destination: Destination?
     var text: String?
     var partnerChoiceUserID: UUID?
     var mediaAssetIDs: [UUID]
@@ -171,8 +178,10 @@ nonisolated struct DailyAnswerPayload: Equatable, Sendable {
         partnerChoiceUserID: UUID? = nil,
         mediaAssetIDs: [UUID] = [],
         optionChoice: DailyAnswerOption? = nil,
-        mediaAccessibilityText: String? = nil
+        mediaAccessibilityText: String? = nil,
+        destination: Destination? = nil
     ) {
+        self.destination = destination
         self.text = text
         self.partnerChoiceUserID = partnerChoiceUserID
         self.mediaAssetIDs = mediaAssetIDs
@@ -299,6 +308,8 @@ nonisolated struct DailyQuestionAnswerDetail: Equatable, Hashable, Sendable {
     var selectedOption: DailyAnswerOption?
     var selectedOptionLabel: String?
     var mediaAccessibilityText: String?
+    /// The answer was released, but this device lacks one or more of its keys.
+    var unreadable: Bool?
 
     var hasMedia: Bool {
         !mediaAssetIDs.isEmpty

@@ -14,10 +14,10 @@ struct WidgetCanvasUploadServiceTests {
         )
         let first = widgetPublicationTestPayload(copying: Self.samplePayload, description: "A circle")
         let second = widgetPublicationTestPayload(copying: first, description: "The sun above our house")
-        _ = await service.markPending(first)
+        _ = try await service.markPending(first)
         let retry = Task { await service.send(first) }
         while !gateway.isSubmitHeld { await Task.yield() }
-        _ = await service.markPending(second)
+        _ = try await service.markPending(second)
         let send = Task { await service.send(second) }
         gateway.releaseHeldSubmit()
         #expect(await retry.value == .delivered)
@@ -48,8 +48,17 @@ struct WidgetCanvasUploadServiceTests {
 
         // The storage id the upload returned reaches finalize as `p_storage_id`.
         #expect(gateway.finalizeInputs.count == 1)
-        #expect(gateway.finalizeInputs.first?.storageID == WidgetCanvasGatewaySpy.storageID)
-        #expect(gateway.finalizeInputs.first?.reservation == upload.reservation)
+        let finalize = try #require(gateway.finalizeInputs.first)
+        #expect(finalize.storageID == WidgetCanvasGatewaySpy.storageID)
+        #expect(finalize.revisionID == reserve.revisionID)
+        #expect(finalize.reservedByOperationID == gateway.reserveOperationIDs.first)
+        // Only the upload consumes the short-lived URL. Finalization resumes from the saved identity.
+        #expect(upload.reservation.uploadURL != nil)
+        #expect(finalize.reservation.uploadURL == nil)
+        #expect(finalize.reservation.mediaAssetID == upload.reservation.mediaAssetID)
+        #expect(finalize.reservation.bucket == upload.reservation.bucket)
+        #expect(finalize.reservation.storagePath == upload.reservation.storagePath)
+        #expect(finalize.reservation.context == upload.reservation.context)
         #expect(gateway.callOrder == ["reserve", "upload", "finalize", "submit"])
 
         let submission = try #require(gateway.submitCalls.first)
@@ -105,15 +114,15 @@ struct WidgetCanvasUploadServiceTests {
         let second = Self.payload(byte: 0x02)
         let third = Self.payload(byte: 0x03)
 
-        _ = await service.markPending(first)
+        _ = try await service.markPending(first)
         let firstSend = Task { await service.send(first) }
         while !gateway.isSubmitHeld {
             await Task.yield()
         }
 
-        _ = await service.markPending(second)
+        _ = try await service.markPending(second)
         let secondSend = Task { await service.send(second) }
-        _ = await service.markPending(third)
+        _ = try await service.markPending(third)
         let thirdSend = Task { await service.send(third) }
         gateway.releaseHeldSubmit()
 
@@ -137,7 +146,7 @@ struct WidgetCanvasUploadServiceTests {
             localStore: WidgetCanvasServiceSpy()
         )
 
-        _ = await service.markPending(Self.samplePayload)
+        _ = try await service.markPending(Self.samplePayload)
         let delivery = await service.send(Self.samplePayload)
 
         #expect(delivery == .waiting)
@@ -156,9 +165,9 @@ struct WidgetCanvasUploadServiceTests {
         )
         let older = Self.payload(byte: 0x0A)
         let newer = Self.payload(byte: 0x0B)
-        _ = await service.markPending(older)
+        _ = try await service.markPending(older)
 
-        let previous = await service.markPending(newer)
+        let previous = try await service.markPending(newer)
         await service.restorePending(previous, replacing: newer)
 
         #expect(pendingStore.pendingSnapshot?.contentHash == WidgetCanvasUploadService.sha256Hex(of: older.drawingData))
@@ -171,7 +180,7 @@ struct WidgetCanvasUploadServiceTests {
         gateway.loseFirstSubmitResponse = true
         let (service, pendingStore) = Self.makeService(gateway: gateway)
 
-        _ = await service.markPending(Self.samplePayload)
+        _ = try await service.markPending(Self.samplePayload)
         #expect(await service.send(Self.samplePayload) == .waiting)
         try await service.uploadPending(Self.samplePayload)
 
@@ -190,7 +199,7 @@ struct WidgetCanvasUploadServiceTests {
         gateway.failFirstUpload = true
         let (service, pendingStore) = Self.makeService(gateway: gateway)
 
-        _ = await service.markPending(Self.samplePayload)
+        _ = try await service.markPending(Self.samplePayload)
         #expect(await service.send(Self.samplePayload) == .waiting)
         try await service.uploadPending(Self.samplePayload)
 
@@ -208,7 +217,7 @@ struct WidgetCanvasUploadServiceTests {
         gateway.expireFirstReserve = true
         let (service, _) = Self.makeService(gateway: gateway)
 
-        _ = await service.markPending(Self.samplePayload)
+        _ = try await service.markPending(Self.samplePayload)
         #expect(await service.send(Self.samplePayload) == .waiting)
         try await service.uploadPending(Self.samplePayload)
 
@@ -224,7 +233,7 @@ struct WidgetCanvasUploadServiceTests {
         let gateway = WidgetCanvasGatewaySpy()
         gateway.hangFirstSubmitUntilCancelled = true
         let (service, pendingStore) = Self.makeService(gateway: gateway)
-        _ = await service.markPending(Self.samplePayload)
+        _ = try await service.markPending(Self.samplePayload)
 
         let retry = Task { try await service.uploadPending(Self.samplePayload) }
         while !gateway.isSubmitHeld {
@@ -446,7 +455,7 @@ nonisolated final class WidgetCanvasGatewaySpy: WidgetCanvasGateway, @unchecked 
     }
 
     func getCanvasState() -> WidgetCanvasState? { nil }
-    func signedPayloadURL(mediaAssetID: UUID) -> URL? { nil }
+    func downloadPayload(_: WidgetDrawingReference, using _: any WidgetPayloadDownloading) -> Data? { nil }
     func listRevisions(
         canvasID: UUID,
         limit: Int,

@@ -1,39 +1,5 @@
 import Foundation
 
-nonisolated private struct MediaSignedURLRequest: Encodable, Sendable {
-    let mediaAssetID: UUID
-    let expiresInSeconds: Int
-
-    enum CodingKeys: String, CodingKey {
-        case mediaAssetID = "p_media_asset_id"
-        case expiresInSeconds = "p_expires_in_seconds"
-    }
-}
-
-/// A row of `media:get_media_signed_url`. `signed_url` is a plain GET URL that
-/// needs no auth header.
-nonisolated struct MediaSignedURLRow: Decodable, Sendable {
-    let signedURL: URL
-
-    enum CodingKeys: String, CodingKey {
-        case signedURL = "signed_url"
-    }
-}
-
-extension PaeoniaConvexClient {
-    /// Returns a download URL for a media asset, or nil when the backend returns no row.
-    nonisolated func signedMediaURL(for mediaAssetID: UUID, expiresInSeconds: Int) async throws -> URL? {
-        let rows: [MediaSignedURLRow] = try await mutation(
-            "media:get_media_signed_url",
-            args: MediaSignedURLRequest(
-                mediaAssetID: mediaAssetID,
-                expiresInSeconds: expiresInSeconds
-            )
-        )
-        return rows.first?.signedURL
-    }
-}
-
 /// Remembers media assets that just failed for a reason retrying will not fix, such as
 /// a missing or forbidden file or a response that is not an image. While an asset is
 /// remembered, showing it again skips the signed URL request and the download. It
@@ -64,6 +30,7 @@ nonisolated struct MediaMissLog: Sendable {
     /// a transient 5xx/408/429 gateway error, a cancelled request and a refusal for too many
     /// requests are likely to work on a later try.
     static func isLasting(_ error: any Error) -> Bool {
+        if error is ContentProtectionError { return false }
         if error is URLError || error.isCancellation || MediaLinkPacing.isTooManyRequests(error) {
             return false
         }

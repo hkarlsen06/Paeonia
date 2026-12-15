@@ -104,11 +104,12 @@ extension MainTabView {
             profileTabIcon = nil
         }
 
+        let ownerID = try? PaeoniaEncryption.shared.requireIdentity().userID
         let photo: UIImage?
-        if let cached = PaeoniaImageMemoryCache.image(for: assetID) {
+        if let cached = PaeoniaImageMemoryCache.image(for: assetID, ownerID: ownerID) {
             photo = cached
         } else if let provider = environmentPhotoProvider ?? ProfilePhotoImageProviderFactory.shared {
-            photo = await ProfilePhotoLoader.load(assetID: assetID, provider: provider)
+            photo = await ProfilePhotoLoader.load(assetID: assetID, ownerID: ownerID, provider: provider)
         } else {
             photo = nil
         }

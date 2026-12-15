@@ -26,6 +26,7 @@ nonisolated struct ReactionsLiveFeed: LiveFeed {
 
         await Self.pager.follow(
             from: await cache.cursor(ownerUserID: session.userID, coupleID: coupleID),
+            encryption: live.encryption,
             subscribe: { cursor in
                 var args: [String: ConvexEncodable?] = [:]
                 if let cursor {

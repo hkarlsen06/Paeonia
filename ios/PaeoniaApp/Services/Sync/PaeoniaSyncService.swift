@@ -211,6 +211,19 @@ actor PaeoniaSyncService: PaeoniaSyncing {
         releaseRunLock()
     }
 
+    /// A cancelled pull may still have a file write in flight. Join every writer and
+    /// keep manual runs waiting until new access has been reconciled with local history.
+    func prepareHistory(for owner: UUID, _ work: @Sendable () async throws -> Void) async throws {
+        guard session == nil || session?.userID == owner else { throw CancellationError() }
+        let generation = sessionGeneration
+        await quiesceActiveWorkForPrivacyPurge()
+        defer { finishPrivacyPurgeQuiescence() }
+        try Task.checkCancellation()
+        guard generation == sessionGeneration else { throw CancellationError() }
+        stop()
+        try await work()
+    }
+
     func resetForUserChange() async {
         let oldUserID = session?.userID
         let scheduledRun = scheduledTask

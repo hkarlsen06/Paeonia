@@ -113,8 +113,7 @@ nonisolated struct GamesDocumentStore<Document: GamesPersistedDocument> {
         let envelope = Envelope(schemaVersion: schemaVersion, ownerUserID: ownerUserID, document: document.persisted())
         do {
             let data = try PaeoniaConvexClient.encoder.encode(envelope)
-            try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-            try data.write(to: fileURL(for: ownerUserID), options: [.atomic])
+            try AppStoragePrivacy.write(data, to: fileURL(for: ownerUserID))
             return true
         } catch {
             return false

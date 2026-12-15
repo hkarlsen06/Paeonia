@@ -126,12 +126,14 @@ nonisolated final class FileGameDrawingStore: GameDrawingStoring, @unchecked Sen
     static let shared = FileGameDrawingStore()
 
     private let directoryURL: URL
+    private let encryption: PaeoniaEncryption
     private let lock = NSLock()
     private var draftTickets = GameDraftTickets()
     private var downloadClears = 0
 
-    init(directoryURL: URL = FileGameDrawingStore.defaultDirectoryURL()) {
+    init(directoryURL: URL = FileGameDrawingStore.defaultDirectoryURL(), encryption: PaeoniaEncryption = .shared) {
         self.directoryURL = directoryURL
+        self.encryption = encryption
     }
 
     static func defaultDirectoryURL() -> URL {
@@ -178,9 +180,7 @@ nonisolated final class FileGameDrawingStore: GameDrawingStoring, @unchecked Sen
         try lock.withLock {
             let id = draftTickets.markPublication(ownerUserID, roundID)
             let url = publicationURL(ownerUserID: ownerUserID, roundID: roundID)
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                    withIntermediateDirectories: true)
-            try JSONEncoder().encode(id).write(to: url, options: .atomic)
+            try AppStoragePrivacy.write(JSONEncoder().encode(id), to: url)
             return id
         }
     }
@@ -232,11 +232,8 @@ nonisolated final class FileGameDrawingStore: GameDrawingStoring, @unchecked Sen
             try lock.withLock {
                 if let roundID { invalidatePublication(ownerUserID: ownerUserID, roundID: roundID) }
                 let url = draftDescriptionURL(ownerUserID: ownerUserID, roundID: roundID)
-                try FileManager.default.createDirectory(
-                    at: url.deletingLastPathComponent(), withIntermediateDirectories: true
-                )
-                try JSONEncoder().encode(GameDrawingDescriptionDraft(coupleID: coupleID, text: text))
-                    .write(to: url, options: .atomic)
+                let draft = GameDrawingDescriptionDraft(coupleID: coupleID, text: text)
+                try AppStoragePrivacy.write(JSONEncoder().encode(draft), to: url)
             }
         }
     }
@@ -250,10 +247,7 @@ nonisolated final class FileGameDrawingStore: GameDrawingStoring, @unchecked Sen
                 let source = draftDescriptionURL(ownerUserID: ownerUserID, roundID: from)
                 guard FileManager.default.fileExists(atPath: source.path) else { return }
                 let destination = draftDescriptionURL(ownerUserID: ownerUserID, roundID: to)
-                try FileManager.default.createDirectory(
-                    at: destination.deletingLastPathComponent(), withIntermediateDirectories: true
-                )
-                try Data(contentsOf: source).write(to: destination, options: .atomic)
+                try AppStoragePrivacy.write(Data(contentsOf: source), to: destination)
                 try FileManager.default.removeItem(at: source)
             }
         }
@@ -286,15 +280,32 @@ nonisolated final class FileGameDrawingStore: GameDrawingStoring, @unchecked Sen
     }
 
     func downloadedDrawing(mediaAssetID: UUID) -> Data? {
-        lock.withLock { try? Data(contentsOf: downloadURL(mediaAssetID: mediaAssetID)) }
+        lock.withLock {
+            let generation = currentDownloadGeneration
+            guard let file = downloadURL(mediaAssetID: mediaAssetID),
+                  let data = try? Data(contentsOf: file), generation == currentDownloadGeneration else { return nil }
+            return data
+        }
     }
 
-    var downloadGeneration: Int { lock.withLock { downloadClears } }
+    private var currentDownloadGeneration: Int {
+        downloadClears &+ Int(truncatingIfNeeded: encryption.accessGeneration)
+    }
+    var downloadGeneration: Int { lock.withLock { currentDownloadGeneration } }
 
     func saveDownloadedDrawing(_ data: Data, mediaAssetID: UUID, ifCurrent generation: Int?) -> Bool {
         lock.withLock {
-            if let generation, generation != downloadClears { return false }
-            write(data, to: downloadURL(mediaAssetID: mediaAssetID))
+            let started = currentDownloadGeneration
+            if let generation, generation != started { return false }
+            guard let file = downloadURL(mediaAssetID: mediaAssetID), started == currentDownloadGeneration else {
+                return false
+            }
+            // The file is optional. A full disk must not hide a successfully opened drawing.
+            try? AppStoragePrivacy.write(data, to: file, complete: true)
+            guard started == currentDownloadGeneration else {
+                try? FileManager.default.removeItem(at: file)
+                return false
+            }
             return true
         }
     }
@@ -317,11 +328,17 @@ nonisolated final class FileGameDrawingStore: GameDrawingStoring, @unchecked Sen
         }
     }
 
+    /// A retry after a restart must cover the same folders as the first attempt.
+    func directoriesForPurge(keepingDrafts: Bool) -> [URL] {
+        if !keepingDrafts { return [directoryURL] }
+        return ["downloads", "snapshots"].map { directoryURL.appendingPathComponent($0, isDirectory: true) }
+    }
+
     func clearDownloads() {
         lock.withLock {
             downloadClears += 1
-            for folder in ["downloads", "snapshots"] {
-                try? FileManager.default.removeItem(at: directoryURL.appendingPathComponent(folder, isDirectory: true))
+            for folder in directoriesForPurge(keepingDrafts: true) {
+                try? FileManager.default.removeItem(at: folder)
             }
         }
     }
@@ -336,11 +353,7 @@ nonisolated final class FileGameDrawingStore: GameDrawingStoring, @unchecked Sen
     }
 
     private func write(_ data: Data, to url: URL) {
-        try? FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try? data.write(to: url, options: [.atomic])
+        try? AppStoragePrivacy.write(data, to: url)
     }
 
     private func draftURL(ownerUserID: UUID, roundID: UUID) -> URL {
@@ -363,10 +376,13 @@ nonisolated final class FileGameDrawingStore: GameDrawingStoring, @unchecked Sen
             .appendingPathComponent(roundID.uuidString.lowercased() + ".pkdrawing", isDirectory: false)
     }
 
-    private func downloadURL(mediaAssetID: UUID) -> URL {
-        directoryURL
+    private func downloadURL(mediaAssetID: UUID) -> URL? {
+        guard let identity = try? encryption.requireIdentity(), identity.epochID != nil,
+              identity.coupleID != nil, identity.partnerID != nil else { return nil }
+        let name = mediaAssetID.encryptionID + "." + MediaCacheScope(identity).suffix + ".pkdrawing"
+        return directoryURL
             .appendingPathComponent("downloads", isDirectory: true)
-            .appendingPathComponent(mediaAssetID.uuidString.lowercased() + ".pkdrawing", isDirectory: false)
+            .appendingPathComponent(name, isDirectory: false)
     }
 }
 

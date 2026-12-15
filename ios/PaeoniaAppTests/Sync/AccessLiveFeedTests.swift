@@ -23,20 +23,24 @@ final class RecordingLiveTransport: LiveQueryTransport, @unchecked Sendable {
 
     /// Sends to the newest subscription, like the server pushes to the live one.
     func send(_ value: some Encodable) throws {
-        let data = try PaeoniaConvexClient.encoder.encode(value)
+        sendEncoded(try PaeoniaConvexClient.encoder.encode(value))
+    }
+
+    func sendEncoded(_ data: Data) {
         continuations.value.last?.yield(.value(data))
     }
 }
 
 struct AccessLiveFeedTests {
-    private let ownerUserID = UUID()
-    private let coupleID = UUID()
+    private let pair = EncryptionFixture.Pair()
+    private var ownerUserID: UUID { pair.alice.id }
+    private var coupleID: UUID { pair.couple }
 
     @Test func writesTheSnapshotIntoTheStore() async throws {
-        let env = AccessFeedEnv(ownerUserID: ownerUserID)
+        let env = AccessFeedEnv(pair: pair)
         await env.start()
 
-        try env.transport.send([RemoteAccessSnapshot.paired(ownerUserID: ownerUserID, coupleID: coupleID)])
+        try env.sendProtected()
 
         #expect(await waitUntil { (try? await env.store.load(ownerUserID: ownerUserID)) != nil })
         let stored = try await env.store.load(ownerUserID: ownerUserID)
@@ -49,14 +53,12 @@ struct AccessLiveFeedTests {
     }
 
     @Test func aNewNicknameReplacesTheStoredSnapshot() async throws {
-        let env = AccessFeedEnv(ownerUserID: ownerUserID)
+        let env = AccessFeedEnv(pair: pair)
         await env.start()
-        try env.transport.send([RemoteAccessSnapshot.paired(ownerUserID: ownerUserID, coupleID: coupleID)])
+        try env.sendProtected()
         #expect(await waitUntil { (try? await env.store.load(ownerUserID: ownerUserID)) != nil })
 
-        try env.transport.send([
-            RemoteAccessSnapshot.paired(ownerUserID: ownerUserID, coupleID: coupleID, partnerNickname: "Babe")
-        ])
+        try env.sendProtected(nickname: "Babe")
 
         #expect(await waitUntil {
             (try? await env.store.load(ownerUserID: ownerUserID))?.relationshipState?.partnerName.display == "Babe"
@@ -65,19 +67,12 @@ struct AccessLiveFeedTests {
     }
 
     @Test func partnerChangesReplaceTheStoredSnapshot() async throws {
-        let env = AccessFeedEnv(ownerUserID: ownerUserID)
+        let env = AccessFeedEnv(pair: pair)
         await env.start()
-        try env.transport.send([RemoteAccessSnapshot.paired(ownerUserID: ownerUserID, coupleID: coupleID)])
+        try env.sendProtected()
         #expect(await waitUntil { (try? await env.store.load(ownerUserID: ownerUserID)) != nil })
 
-        try env.transport.send([
-            RemoteAccessSnapshot.paired(
-                ownerUserID: ownerUserID,
-                coupleID: coupleID,
-                partnerDisplayName: "Alexandra",
-                startedOn: "2025-01-02"
-            )
-        ])
+        try env.sendProtected(name: "Alexandra", startedOn: "2025-01-02")
 
         #expect(await waitUntil {
             (try? await env.store.load(ownerUserID: ownerUserID))?.relationshipState?.startedOn == "2025-01-02"
@@ -88,7 +83,7 @@ struct AccessLiveFeedTests {
     }
 
     @Test func storesAnEndedRelationshipAndLostEntitlement() async throws {
-        let env = AccessFeedEnv(ownerUserID: ownerUserID)
+        let env = AccessFeedEnv(pair: pair)
         await env.start()
 
         try env.transport.send([
@@ -108,8 +103,20 @@ struct AccessLiveFeedTests {
         await env.stop()
     }
 
+    @Test func anUnprotectedNameCannotReachTheLocalStore() async throws {
+        let env = AccessFeedEnv(pair: pair)
+        await env.start()
+        try env.transport.send([
+            RemoteAccessSnapshot.paired(ownerUserID: ownerUserID, coupleID: coupleID, partnerNickname: "Unverified")
+        ])
+        #expect(await waitUntil { (try? await env.store.load(ownerUserID: ownerUserID)) != nil })
+        let stored = try await env.store.load(ownerUserID: ownerUserID)
+        #expect(stored?.relationshipState?.partnerName.display == nil)
+        await env.stop()
+    }
+
     @Test func anUnchangedSnapshotIsNotWrittenAgain() async throws {
-        let env = AccessFeedEnv(ownerUserID: ownerUserID)
+        let env = AccessFeedEnv(pair: pair)
         let writes = LockedBox(0)
         let ownerUserID = ownerUserID
         let changes = LocalStoreChanges.changes(in: .access)
@@ -119,12 +126,12 @@ struct AccessLiveFeedTests {
             }
         }
         await env.start()
-        let snapshot = RemoteAccessSnapshot.paired(ownerUserID: ownerUserID, coupleID: coupleID)
+        let snapshot = try env.snapshot()
 
-        try env.transport.send([snapshot])
+        env.transport.sendEncoded(snapshot)
         #expect(await waitUntil { writes.value == 1 })
-        try env.transport.send([snapshot])
-        try env.transport.send([snapshot])
+        env.transport.sendEncoded(snapshot)
+        env.transport.sendEncoded(snapshot)
         try? await Task.sleep(for: .milliseconds(80))
 
         #expect(writes.value == 1)
@@ -133,7 +140,7 @@ struct AccessLiveFeedTests {
     }
 
     @Test func anEmptyResultStoresAnEmptySnapshot() async throws {
-        let env = AccessFeedEnv(ownerUserID: ownerUserID)
+        let env = AccessFeedEnv(pair: pair)
         await env.start()
 
         try env.transport.send([RemoteAccessSnapshot]())
@@ -146,11 +153,11 @@ struct AccessLiveFeedTests {
     }
 
     @Test func stopsWritingAfterCancel() async throws {
-        let env = AccessFeedEnv(ownerUserID: ownerUserID)
+        let env = AccessFeedEnv(pair: pair)
         await env.start()
         await env.stop()
 
-        try env.transport.send([RemoteAccessSnapshot.paired(ownerUserID: ownerUserID, coupleID: coupleID)])
+        try env.sendProtected()
         try? await Task.sleep(for: .milliseconds(80))
 
         #expect(try await env.store.load(ownerUserID: ownerUserID) == nil)
@@ -165,10 +172,47 @@ private final class AccessFeedEnv: @unchecked Sendable {
     private let live: LiveQueryService
     private var task: Task<Void, Never>?
 
-    init(ownerUserID: UUID) {
-        session = SyncSession(userID: ownerUserID)
+    private let pair: EncryptionFixture.Pair
+    private let viewer: PaeoniaEncryption
+    private let partner: PaeoniaEncryption
+    private let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+
+    init(pair: EncryptionFixture.Pair) {
+        self.pair = pair
+        session = SyncSession(userID: pair.alice.id)
         feed = AccessLiveFeed(snapshotStore: store)
-        live = LiveQueryService(transport: transport)
+        viewer = PaeoniaEncryption(retries: ContentRetryStore(directory: directory.appending(path: "viewer")))
+        partner = PaeoniaEncryption(retries: ContentRetryStore(directory: directory.appending(path: "partner")))
+        viewer.install(pair.session(for: pair.alice))
+        partner.install(pair.session(for: pair.bob))
+        live = LiveQueryService(transport: transport, encryption: viewer)
+    }
+
+    func sendProtected(name: String = "Alex", nickname: String? = nil, startedOn: String = "2024-06-24") throws {
+        transport.sendEncoded(try snapshot(name: name, nickname: nickname, startedOn: startedOn))
+    }
+
+    func snapshot(name: String = "Alex", nickname: String? = nil, startedOn: String = "2024-06-24") throws -> Data {
+        let source = RemoteAccessSnapshot.paired(
+            ownerUserID: pair.alice.id, coupleID: pair.couple, startedOn: startedOn
+        )
+        let encoded = try PaeoniaConvexClient.encoder.encode(source)
+        var row = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        var state = try #require(row["relationship_state"] as? [String: Any])
+        let revision = UUID()
+        let binding = ProfileProtection.sharedNameBinding(pair.bob.id, revision, epoch: pair.epoch)
+        state["partner_user_id"] = pair.bob.id.encryptionID
+        state["partner_name_revision"] = revision.encryptionID
+        state["partner_account_name"] = try partner.sealText(name, for: binding)
+        if let nickname {
+            let edit = UUID()
+            state["partner_nickname_revision"] = edit.encryptionID
+            state["partner_nickname"] = try viewer.sealText(
+                nickname, for: ProfileProtection.nicknameBinding(pair.couple, edit)
+            )
+        }
+        row["relationship_state"] = state
+        return try JSONSerialization.data(withJSONObject: [row])
     }
 
     func start() async {
@@ -179,6 +223,7 @@ private final class AccessFeedEnv: @unchecked Sendable {
     func stop() async {
         task?.cancel()
         await task?.value
+        try? FileManager.default.removeItem(at: directory)
     }
 }
 

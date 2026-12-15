@@ -20,9 +20,8 @@ nonisolated enum PaeoniaClerk {
     /// a launch burst after >15 minutes idle makes one network call to Clerk.
     @MainActor private static var inFlightTokenFetches: [String: Task<String?, Error>] = [:]
 
-    /// An HTTP call needs its token to outlive the request, not the next refresh.
-    /// Clerk's own default for this buffer is 10 seconds.
-    private static let httpTokenMinimumLifetime: TimeInterval = 10
+    /// A query may reuse the bearer token after a ten-second first attempt.
+    private static let httpTokenMinimumLifetime = PaeoniaConvexClient.timeoutInterval(forKind: "query")
 
     /// The configured key, or `nil` when the build has no Clerk key yet.
     static func publishableKey(in bundle: Bundle = .main) -> String? {
@@ -91,14 +90,13 @@ nonisolated enum PaeoniaClerk {
             else {
                 throw PaeoniaConvexError.notAuthenticated
             }
-            guard let token = try await convexToken(for: session, minimumLifetime: httpTokenMinimumLifetime) else {
-                // If the session is still active locally, Clerk could not vend a token (e.g. offline)
-                // rather than signing the user out. Throw a transport error so cached launch stays alive.
-                if await activeSession()?.id == session.id {
-                    throw URLError(.cannotLoadFromNetwork)
-                }
+            let token = try await convexToken(for: session, minimumLifetime: httpTokenMinimumLifetime)
+            // Every waiter must still belong to this session when the shared fetch completes.
+            guard await activeSession()?.id == session.id else {
                 throw PaeoniaConvexError.notAuthenticated
             }
+            // A missing token for the same active session can be an offline launch.
+            guard let token else { throw URLError(.cannotLoadFromNetwork) }
             return token
         }
     }
@@ -184,13 +182,14 @@ nonisolated enum PaeoniaClerk {
         let sessionID = session.id
         let options = Session.GetTokenOptions(
             template: convexTokenTemplate,
-            expirationBuffer: minimumLifetime,
+            // A live login may join this HTTP fetch and needs the full refresh lead.
+            expirationBuffer: max(minimumLifetime, ConvexTokenSchedule.refreshLead),
             skipCache: skipSaved
         )
         let fetchTask = Task<String?, Error> { @MainActor in
             let token = try await session.getToken(options)
             // Clerk's session may have changed while the token was on its way.
-            if let token, Clerk.shared.session?.id == sessionID {
+            if let token, activeSession()?.id == sessionID {
                 ConvexTokenStore.save(token, sessionID: sessionID)
             }
             return token

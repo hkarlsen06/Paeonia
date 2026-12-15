@@ -10,11 +10,9 @@ nonisolated enum CallMicrophoneNotice {
     static let type = "call_microphone_denied"
 
     static func post() async {
-        guard let partner = CallPartner.cached else { return }
-        let ring = CallPartner.lastRing
-        let name = ring?.userID == partner.userID ? ring?.name ?? partner.name : partner.name
+        guard CallPartner.cached != nil else { return }
         let content = UNMutableNotificationContent()
-        content.title = String(localized: .notificationsCallMicrophoneTitle(name))
+        content.title = String(localized: .notificationsCallMicrophoneTitle)
         content.body = String(localized: .notificationsCallMicrophoneMessage)
         content.threadIdentifier = "call-microphone"
         content.userInfo = ["type": type]

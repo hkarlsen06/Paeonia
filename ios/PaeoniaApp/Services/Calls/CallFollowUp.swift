@@ -106,7 +106,8 @@ nonisolated enum CallFollowUp {
         guard !body.isEmpty else { return }
         let operation = await SyncClientOperationFactory.shared.makeOperation()
         let payload = DeclineCallReplyPayload(callID: callID, coupleID: account.coupleID, body: body)
-        let store = SwiftDataPendingSyncOperationRepository(container: PaeoniaLocalStore.shared.container)
+        guard let local = PaeoniaLocalStore.sharedIfAvailable else { throw ContentProtectionError.locked }
+        let store = SwiftDataPendingSyncOperationRepository(container: local.container)
         try await store.enqueue(
             PendingSyncOperationRequest(
                 ownerUserID: account.userID,
@@ -211,16 +212,22 @@ nonisolated struct DeclineCallReplyPayload: Codable, Equatable, Sendable {
     }
 }
 
+nonisolated protocol CallReplyDeclining: Sendable {
+    func declineCall(callID: UUID, reply: String, operation: SyncClientOperation) async throws -> DeclinedCallReply
+}
+
+extension CallBackend: CallReplyDeclining {}
+
 /// Sends a queued decline with a reply. It calls only `calls:decline_call`, which ends the ring
 /// if the call still rings and writes the reply in one step. A second call to
 /// `send_thread_message` with the same operation id would fail the server's replay check.
 struct DeclineCallReplyOperationHandler: PendingSyncOperationHandling {
     nonisolated let operationKind: SyncPendingOperationKind = .declineCallWithReply
 
-    private let backend: CallBackend
+    private let backend: any CallReplyDeclining
     private let cache: any ThreadChatCaching
 
-    init(backend: CallBackend = CallBackend(), cache: any ThreadChatCaching) {
+    init(backend: any CallReplyDeclining = CallBackend(), cache: any ThreadChatCaching) {
         self.backend = backend
         self.cache = cache
     }
@@ -234,41 +241,122 @@ struct DeclineCallReplyOperationHandler: PendingSyncOperationHandling {
         }
         let payload = try JSONDecoder().decodeQueuedPayload(DeclineCallReplyPayload.self, from: data)
         // A reply belongs to the couple the call was in.
+        guard operation.ownerUserID == context.session.userID else { throw ContentProtectionError.revoked }
         if let coupleID = context.session.activeCoupleID, coupleID != payload.coupleID {
             await markFailed(operation)
             return .terminalFailure("The call belongs to an earlier relationship")
         }
+        let generation = await cache.recoveryGeneration()
         let declined: DeclinedCallReply
         do {
             declined = try await backend.declineCall(
-                callID: payload.callID, reply: payload.body, operationID: operation.operation.id)
+                callID: payload.callID, reply: payload.body, operation: operation.operation)
         } catch {
             guard Self.isPermanent(error) else { throw error }
             await markFailed(operation)
             return .terminalFailure("The reply to the call was refused")
         }
-        guard let messageID = declined.replyMessageID else {
-            await markFailed(operation)
-            return .terminalFailure("The couple has no access, so the reply was refused")
+        if declined.unavailable == true {
+            guard declined.replyMessageID == nil else { throw ContentProtectionError.staleRevision }
+            return await discardOriginal(operation)
         }
-        await cache.confirm(
-            ThreadChatConfirmedSend(
-                subject: .couple,
-                coupleID: payload.coupleID,
-                clientOperationID: operation.operation.id,
-                threadID: declined.threadID,
-                messageID: messageID,
-                body: payload.body,
-                senderUserID: operation.ownerUserID,
-                createdAt: operation.operation.localCreatedAt
-            ),
-            ownerUserID: operation.ownerUserID
+        return try await finish(declined, operation, payload, context, generation)
+    }
+
+    func reconcile(
+        _ receipt: OperationAcknowledgment, for operation: PendingSyncOperationSnapshot, context: SyncContext
+    ) async throws -> PendingSyncOperationSendResult {
+        guard receipt.committed, operation.operationKind == operationKind, let data = operation.requestData,
+              operation.ownerUserID == context.session.userID, receipt.memoryID == nil else {
+            throw ContentProtectionError.staleRevision
+        }
+        let payload = try JSONDecoder().decodeQueuedPayload(DeclineCallReplyPayload.self, from: data)
+        guard receipt.callID == payload.callID, context.session.activeCoupleID == payload.coupleID,
+              context.session.relationshipCoupleID == payload.coupleID,
+              operation.coupleID == nil || operation.coupleID == payload.coupleID else {
+            throw ContentProtectionError.staleRevision
+        }
+        if receipt.unavailable == true {
+            guard receipt.threadID == nil, receipt.messageID == nil, receipt.mediaAssetIDs == nil else {
+                throw ContentProtectionError.staleRevision
+            }
+            return await discardOriginal(operation)
+        }
+        guard let threadID = receipt.threadID,
+              receipt.mediaAssetIDs == (receipt.messageID == nil ? nil : []) else {
+            throw ContentProtectionError.staleRevision
+        }
+        let response = DeclinedCallReply(replyMessageID: receipt.messageID, threadID: threadID)
+        return try await finish(response, operation, payload, context, cache.recoveryGeneration())
+    }
+
+    private func discardOriginal(_ operation: PendingSyncOperationSnapshot) async -> PendingSyncOperationSendResult {
+        await cache.discardUnsent(
+            ownerUserID: operation.ownerUserID, subjectID: ThreadChatSubject.couple.id,
+            clientOperationID: operation.operation.id
         )
         LocalStoreChanges.post(.threadChat, ownerUserID: operation.ownerUserID)
         return .succeeded
     }
 
+    private func finish(
+        _ declined: DeclinedCallReply, _ operation: PendingSyncOperationSnapshot, _ payload: DeclineCallReplyPayload,
+        _ context: SyncContext, _ generation: Int
+    ) async throws -> PendingSyncOperationSendResult {
+        guard let messageID = declined.replyMessageID else {
+            if PaeoniaEncryption.pendingIdentity != nil {
+                guard await recoverUnconfirmed(operation, context: context) else { throw DeliveryUnconfirmed() }
+            } else {
+                await markFailed(operation)
+            }
+            return .terminalFailure("The couple has no access, so the reply was refused")
+        }
+        guard messageID == operation.operation.id else { throw ContentProtectionError.staleRevision }
+        let takenBack = try await pendingDeletion(operation, context)
+        let send = ThreadChatConfirmedSend(
+            subject: .couple, coupleID: payload.coupleID, clientOperationID: operation.operation.id,
+            threadID: declined.threadID, messageID: messageID, body: takenBack ? "" : payload.body,
+            senderUserID: operation.ownerUserID, createdAt: operation.operation.localCreatedAt
+        )
+        try await cache.confirmDecline(
+            send, pending: payload.sendingCopy(operation: operation.operation, senderUserID: operation.ownerUserID),
+            takenBack: takenBack, since: generation
+        )
+        LocalStoreChanges.post(.threadChat, ownerUserID: operation.ownerUserID)
+        return .succeeded
+    }
+
+    func isTakenBack(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
+        (try? await pendingDeletion(operation, context)) == true
+    }
+
+    /// A live result can give the callee an id to delete before this send gets its reply.
+    /// On this one route the operation id and the final message id are the same.
+    private func pendingDeletion(
+        _ operation: PendingSyncOperationSnapshot, _ context: SyncContext
+    ) async throws -> Bool {
+        guard let deletes = try? await context.pendingOperationStore.operationsForMediaRetention(
+            ownerUserID: operation.ownerUserID, kind: .deleteThreadMessage
+        ) else { throw ContentProtectionError.staleRevision }
+        for deletion in deletes {
+            guard let data = deletion.requestData,
+                  let payload = try? JSONDecoder().decode(DeleteChatMessagePayload.self, from: data)
+            else { throw ContentProtectionError.staleRevision }
+            guard payload.target == .sentBy(operationID: operation.operation.id) ||
+                payload.target == .message(operation.operation.id) else { continue }
+            guard deletion.ownerUserID == operation.ownerUserID, payload.subjectID == ThreadChatSubject.couple.id,
+                  deletion.coupleID == nil || deletion.coupleID == context.session.activeCoupleID
+            else { throw ContentProtectionError.staleRevision }
+            return true
+        }
+        return false
+    }
+
     nonisolated var showsGivenUpWrites: Bool { true }
+
+    func recoverUnconfirmed(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
+        await recoverChatMessage(operation, context: context, in: cache)
+    }
 
     func gaveUp(on operation: PendingSyncOperationSnapshot, context _: SyncContext) async {
         await markFailed(operation)
@@ -292,5 +380,35 @@ struct DeclineCallReplyOperationHandler: PendingSyncOperationHandling {
             "client operation replay mismatch",
             "a reply needs a client operation id"
         ].contains { description.contains($0) }
+    }
+}
+
+private extension ThreadChatCaching {
+    /// Keep the call reference when a recovered row is the first local copy. If a delete
+    /// is waiting, retain just the confirmed id it needs and never publish the old body.
+    func confirmDecline(
+        _ send: ThreadChatConfirmedSend, pending: ThreadChatMessage, takenBack: Bool, since generation: Int
+    ) throws {
+        let owner = send.senderUserID
+        guard !Task.isCancelled, generation == recoveryGeneration() else { throw ContentProtectionError.revoked }
+        let chats = summaries(ownerUserID: owner)
+        guard chats.allSatisfy({ summary in
+            if summary.subject != .couple && summary.threadID != send.threadID { return true }
+            return summary.subject == .couple && summary.coupleID == send.coupleID && summary.threadID == send.threadID
+        }) else { throw ContentProtectionError.staleRevision }
+        let linked = messages(ownerUserID: owner, subjectID: pending.subjectID).filter {
+            $0.id == pending.id || $0.clientOperationID == send.clientOperationID
+        }
+        guard linked.count <= 1, linked.allSatisfy({ row in
+            row.id == send.messageID && row.senderUserID == owner &&
+                (row.threadID == nil || row.threadID == send.threadID) &&
+                (row.clientOperationID == nil || row.clientOperationID == send.clientOperationID) &&
+                (!row.isUnsent || row.body == pending.body)
+        }) else { throw ContentProtectionError.staleRevision }
+        if !takenBack, linked.isEmpty { append(pending, ownerUserID: owner) }
+        confirm(send, ownerUserID: owner)
+        if takenBack {
+            markDeleted(ownerUserID: owner, subjectID: pending.subjectID, messageID: send.messageID, at: Date())
+        }
     }
 }

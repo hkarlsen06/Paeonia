@@ -549,15 +549,10 @@
   /// The signed-out flow with local stores that count nothing and keep the drawing in
   /// memory, opened at welcome, at the first drawing or at sign-in.
   struct DeveloperWelcomeScenarioView: View {
-    enum Entry {
-      case welcome
-      case drawing
-      case returning
-      case joining
-    }
+    enum Entry { case welcome, drawing, returning, joining }
 
     @State private var model: WelcomeFlowModel
-    @State private var pendingInviteCode: String?
+    @State private var pendingInvite: PendingJoinInvite?
 
     init(entry: Entry) {
       let model = WelcomeFlowModel(
@@ -578,7 +573,7 @@
         model.chooseReturning()
       }
       _model = State(initialValue: model)
-      _pendingInviteCode = State(initialValue: entry == .joining ? "LOVE26" : nil)
+      _pendingInvite = State(initialValue: entry == .joining ? PendingJoinInvite(code: "LOVE26") : nil)
     }
 
     var body: some View {
@@ -586,14 +581,15 @@
         model: model,
         isWorking: false,
         signingInWith: nil,
-        pendingInviteCode: pendingInviteCode,
+        pendingInvite: pendingInvite,
         onAppleSignIn: {},
         onGoogleSignIn: {},
         onSendEmailCode: { _ in nil },
         onVerifyEmailCode: { _ in nil },
-        onSubmitInviteCode: { pendingInviteCode = $0 },
-        onForgetInviteCode: { pendingInviteCode = nil }
+        onSubmitInviteCode: { pendingInvite = $0 },
+        onForgetInviteCode: { pendingInvite = nil }
       )
+      .onDisappear { pendingInvite?.discard() }
     }
   }
 #endif

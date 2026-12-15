@@ -271,6 +271,7 @@ private actor BackgroundTestLocationGateway: LocationGateway {
     }
 
     func updateLocationSharingPreference(
+        ownerUserID _: UUID?,
         payload _: LocationSharingOperationPayload,
         operation _: SyncClientOperation
     ) throws -> LocationSharingPreferenceUpdateResponse? {
@@ -278,6 +279,7 @@ private actor BackgroundTestLocationGateway: LocationGateway {
     }
 
     func updateLatestPartnerLocation(
+        ownerUserID _: UUID,
         payload: LatestPartnerLocationOperationPayload,
         operation _: SyncClientOperation
     ) async throws -> LatestPartnerLocationUpdateResponse? {

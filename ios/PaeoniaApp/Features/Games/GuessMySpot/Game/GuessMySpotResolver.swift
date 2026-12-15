@@ -51,7 +51,8 @@ nonisolated struct GuessMySpotResolver: Sendable {
         if let unseen = rounds.first(where: { isUnseenReveal($0, pending, deferredReveals) }) {
             return GuessMySpotResolution(phase: .reveal(isHeld: unseen.spot == nil), round: unseen)
         }
-        guard let newest = rounds.last else {
+        // A reset can retire a newer round while an older reveal remains readable.
+        guard let newest = rounds.last, newest.roundNumber >= game.roundCount else {
             return GuessMySpotResolution(phase: game.turnUserID == userID ? .send : .waitingForPhoto)
         }
         if !newest.isGuessed {
@@ -77,8 +78,12 @@ nonisolated struct GuessMySpotResolver: Sendable {
             // A send only follows a round this person guessed, or starts the game,
             // and only for the next round. One left from a turn that moved on shows nowhere.
             let next = max(rounds.last?.roundNumber ?? 0, state.game?.roundCount ?? 0) + 1
-            let isMyTurn = rounds.last.map { $0.isGuessed && $0.guesserUserID == userID }
-                ?? (state.game?.turnUserID == userID)
+            let isMyTurn: Bool
+            if let last = rounds.last, last.roundNumber >= (state.game?.roundCount ?? 0) {
+                isMyTurn = last.isGuessed && last.guesserUserID == userID
+            } else {
+                isMyTurn = state.game?.turnUserID == userID
+            }
             guard isMyTurn, send.details.roundNumber == next else { continue }
             rounds.append(queuedRound(send, state: state))
         }

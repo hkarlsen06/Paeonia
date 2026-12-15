@@ -19,8 +19,21 @@ nonisolated protocol BoardGamesGateway: Sendable {
     ) async throws -> RemoteBoardGame
     /// Saves the caller's mark (`PKDrawing` data), or removes it with nil. Returns
     /// when it was saved, and nil after a removal. The last write wins, so a retry
-    /// is safe.
+    /// is safe. Each save is sealed under a fresh revision.
     func setMark(_ data: Data?) async throws -> Date?
+}
+
+extension BoardGamesGateway {
+    /// Saves a mark drawn before pairing again, sealed for the couple this
+    /// time, so the partner sees it instead of the initial. Call it once the
+    /// pair is verified. Returns whether a mark was saved.
+    func shareMarkDrawnBeforePairing() async throws -> Bool {
+        guard let mine = try await loadMarks().mine, mine.needsSharing == true,
+              let data = Data(base64Encoded: mine.drawing)
+        else { return false }
+        _ = try await setMark(data)
+        return true
+    }
 }
 
 nonisolated struct LiveBoardGamesGateway: BoardGamesGateway {
@@ -69,7 +82,7 @@ nonisolated struct LiveBoardGamesGateway: BoardGamesGateway {
     func setMark(_ data: Data?) async throws -> Date? {
         let saved: SavedMark? = try await client.mutation(
             "boardGames:set_board_game_mark",
-            args: SetMarkRequest(drawing: data?.base64EncodedString())
+            args: SetMarkRequest(drawing: data?.base64EncodedString(), revision: data.map { _ in UUID() })
         )
         return saved?.updatedAt
     }
@@ -103,6 +116,8 @@ nonisolated private struct MakeMoveRequest: Encodable {
     let move: Int
     /// Only the first move of a game carries one, so the key is left out otherwise.
     let stake: String?
+    /// Goes with a stake, which is sealed for this game number.
+    let gameNumber: Int
     /// Ludo only, and only on a player's first move of a game.
     let ludoColor: LudoColor?
     let operation: ClientOperationFields
@@ -112,6 +127,7 @@ nonisolated private struct MakeMoveRequest: Encodable {
         expectedVersion = payload.expectedVersion
         move = payload.move
         stake = payload.stake
+        gameNumber = payload.gameNumber
         ludoColor = payload.ludoColor
         self.operation = ClientOperationFields(operation)
     }
@@ -121,6 +137,7 @@ nonisolated private struct MakeMoveRequest: Encodable {
         case expectedVersion = "p_expected_version"
         case move = "p_move"
         case stake = "p_stake"
+        case gameNumber = "p_game_number"
         case ludoColor = "p_ludo_color"
     }
 
@@ -129,7 +146,10 @@ nonisolated private struct MakeMoveRequest: Encodable {
         try container.encode(gameID, forKey: .gameID)
         try container.encode(expectedVersion, forKey: .expectedVersion)
         try container.encode(move, forKey: .move)
-        try container.encodeIfPresent(stake, forKey: .stake)
+        if let stake {
+            try container.encode(stake, forKey: .stake)
+            try container.encode(gameNumber, forKey: .gameNumber)
+        }
         try container.encodeIfPresent(ludoColor, forKey: .ludoColor)
         try operation.encode(to: encoder)
     }
@@ -162,14 +182,19 @@ nonisolated private struct StartRematchRequest: Encodable {
 nonisolated private struct SetMarkRequest: Encodable {
     /// Base64 `PKDrawing` data. Nil removes the mark, so the key is sent as null.
     let drawing: String?
+    /// The binding revision `BoardProtection` seals the mark under, new for
+    /// every save.
+    let revision: UUID?
 
     enum CodingKeys: String, CodingKey {
         case drawing = "p_drawing"
+        case revision = "p_revision"
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(drawing, forKey: .drawing)
+        try container.encodeIfPresent(revision, forKey: .revision)
     }
 }
 

@@ -22,7 +22,7 @@ enum PaeoniaHapticPattern {
             try player.start(atTime: CHHapticTimeImmediate)
             return player
         } catch {
-            logger.error("haptic pattern did not play: \(error.localizedDescription, privacy: .public)")
+            logger.error("haptic pattern did not play: \(error.logDescription, privacy: .public)")
             return nil
         }
     }

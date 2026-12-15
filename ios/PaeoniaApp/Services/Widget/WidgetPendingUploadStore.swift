@@ -19,7 +19,8 @@ nonisolated struct WidgetPendingUploadSnapshot: Codable, Equatable, Sendable {
     var progress: WidgetUploadProgress?
     /// The inviter's first drawing, made before any partner joined. It belongs to
     /// no couple, so an ended relationship's purge keeps it (`LocalPrivacyPurgeService`).
-    let isFirstDay: Bool
+    var isFirstDay: Bool
+    var uploadOwner: WidgetUploadOwner?
 
     init(
         contentHash: String,
@@ -98,12 +99,60 @@ nonisolated final class WidgetPendingUploadStore: @unchecked Sendable {
         Self.lock.withLock { readSnapshotUnlocked() }
     }
 
+    /// Keep a send from claiming the drawing between the ownership check and removal.
+    func withPendingForReset(_ body: (WidgetPendingUploadSnapshot?) throws -> Void) throws {
+        try Self.lock.withLock {
+            let snapshot = readSnapshotUnlocked()
+            if snapshot == nil, defaults.data(forKey: key) != nil {
+                throw WidgetCanvasError.unclaimedPendingDrawing
+            }
+            try body(snapshot)
+        }
+    }
+
+    private var migrationKey: String { key + ".sealed" }
+
     private func readSnapshotUnlocked() -> WidgetPendingUploadSnapshot? {
         guard let data = defaults.data(forKey: key) else {
+            if !defaults.bool(forKey: migrationKey) { defaults.set(true, forKey: migrationKey) }
             return nil
         }
 
-        return try? JSONDecoder().decode(WidgetPendingUploadSnapshot.self, from: data)
+        if let marker = try? JSONDecoder().decode(WidgetPrivateUpload.self, from: data) {
+            return try? marker.read(in: key)
+        }
+        // A pending drawing made by a previous build must remain retryable.
+        guard !defaults.bool(forKey: migrationKey),
+              let old = try? JSONDecoder().decode(WidgetPendingUploadSnapshot.self, from: data),
+              (try? writeSnapshotUnlocked(old)) != nil else { return nil }
+        return old
+    }
+
+    private func markerUnlocked() -> WidgetPrivateUpload? {
+        guard let data = defaults.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(WidgetPrivateUpload.self, from: data)
+    }
+
+    private func writeSnapshotUnlocked(_ snapshot: WidgetPendingUploadSnapshot) throws {
+        let marker = WidgetPrivateUpload(snapshot)
+        let previous = markerUnlocked()
+        let data = try JSONEncoder().encode(marker)
+        do {
+            try marker.save(snapshot, in: key)
+            guard try marker.read(in: key) == snapshot else { throw CocoaError(.fileWriteUnknown) }
+        } catch {
+            marker.remove(in: key)
+            throw error
+        }
+        defaults.set(data, forKey: key)
+        defaults.set(true, forKey: migrationKey)
+        previous?.remove(in: key)
+    }
+
+    private func clearUnlocked() {
+        markerUnlocked()?.remove(in: key)
+        defaults.removeObject(forKey: key)
+        defaults.set(true, forKey: migrationKey)
     }
 
     @discardableResult
@@ -111,23 +160,45 @@ nonisolated final class WidgetPendingUploadStore: @unchecked Sendable {
         _ payload: WidgetDrawingUploadPayload,
         contentHash: String,
         isFirstDay: Bool = false,
+        uploadOwner: WidgetUploadOwner? = nil,
         at date: Date = Date()
-    ) -> WidgetPendingUploadSnapshot? {
-        let snapshot = WidgetPendingUploadSnapshot(
+    ) throws -> WidgetPendingUploadSnapshot? {
+        var snapshot = WidgetPendingUploadSnapshot(
             contentHash: contentHash,
             markedAt: date,
             lastAttemptAt: date,
             payload: payload,
             isFirstDay: isFirstDay
         )
-        return Self.lock.withLock {
+        snapshot.uploadOwner = uploadOwner
+        return try Self.lock.withLock {
             let previous = readSnapshotUnlocked()
+            if previous == nil, defaults.data(forKey: key) != nil {
+                throw CocoaError(.fileReadCorruptFile)
+            }
             // Re-marking a retry must retain its operations and retry clock.
             guard previous?.publicationID != payload.publicationID else { return previous }
-            if let data = try? JSONEncoder().encode(snapshot) {
-                defaults.set(data, forKey: key)
-            }
+            try writeSnapshotUnlocked(snapshot)
             return previous
+        }
+    }
+
+    /// Stamp a welcome drawing at its first signed-in attempt. Since this
+    /// marker also survives a restart, never adopt an ambiguous older send.
+    func bindUpload(
+        publicationID: UUID, identity: EncryptionIdentity, personal: Bool
+    ) throws -> WidgetPendingUploadSnapshot {
+        try Self.lock.withLock {
+            guard var snapshot = readSnapshotUnlocked(), snapshot.publicationID == publicationID else {
+                throw CancellationError()
+            }
+            let source = try snapshot.source(for: identity, personal: personal)
+            if snapshot.uploadOwner != source || snapshot.isFirstDay != personal {
+                snapshot.uploadOwner = source
+                snapshot.isFirstDay = personal
+                try writeSnapshotUnlocked(snapshot)
+            }
+            return snapshot
         }
     }
 
@@ -143,9 +214,7 @@ nonisolated final class WidgetPendingUploadStore: @unchecked Sendable {
         Self.lock.withLock {
             guard var snapshot = readSnapshotUnlocked(), snapshot.publicationID == publicationID else { return }
             snapshot.lastAttemptAt = date
-            if let data = try? JSONEncoder().encode(snapshot) {
-                defaults.set(data, forKey: key)
-            }
+            try? writeSnapshotUnlocked(snapshot)
         }
     }
 
@@ -155,16 +224,14 @@ nonisolated final class WidgetPendingUploadStore: @unchecked Sendable {
         Self.lock.withLock {
             guard var snapshot = readSnapshotUnlocked(), snapshot.publicationID == publicationID else { return }
             snapshot.progress = progress
-            if let data = try? JSONEncoder().encode(snapshot) {
-                defaults.set(data, forKey: key)
-            }
+            try? writeSnapshotUnlocked(snapshot)
         }
     }
 
     func clearPending(_ publicationID: UUID) {
         Self.lock.withLock {
             if readSnapshotUnlocked()?.publicationID == publicationID {
-                defaults.removeObject(forKey: key)
+                clearUnlocked()
             }
         }
     }
@@ -174,15 +241,11 @@ nonisolated final class WidgetPendingUploadStore: @unchecked Sendable {
     func restore(_ previous: WidgetPendingUploadSnapshot?, replacingPublicationID publicationID: UUID) {
         Self.lock.withLock {
             guard readSnapshotUnlocked()?.publicationID == publicationID else { return }
-            if let previous, let data = try? JSONEncoder().encode(previous) {
-                defaults.set(data, forKey: key)
-            } else {
-                defaults.removeObject(forKey: key)
-            }
+            if let previous { try? writeSnapshotUnlocked(previous) } else { clearUnlocked() }
         }
     }
 
     func clearAll() {
-        Self.lock.withLock { defaults.removeObject(forKey: key) }
+        Self.lock.withLock { clearUnlocked() }
     }
 }

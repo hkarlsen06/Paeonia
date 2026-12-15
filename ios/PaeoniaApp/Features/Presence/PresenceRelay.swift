@@ -26,14 +26,16 @@ nonisolated enum PresenceRelayLeave: String, Sendable {
     /// The socket's session ended, and the phone connects again at once.
     case expired
     case replaced
-    /// The presence room was revoked, as when either partner changes "Show when I'm here".
+    /// The room was revoked, as when either partner changes "Show when I'm here" or the couple's keys change.
     case revoked
     case budget
+    /// The relay refused a frame that was not sealed for the room, which an honest phone never sends.
+    case refused
 
     /// The partner is gone now. Otherwise their phone is likely to connect again within seconds.
     var isFinal: Bool {
         switch self {
-        case .closed, .quiet, .budget: true
+        case .closed, .quiet, .budget, .refused: true
         case .expired, .replaced, .revoked: false
         }
     }
@@ -209,30 +211,16 @@ final class LivePresenceRelayLink: PresenceRelayLink {
                     if ticket == nil { logger.notice("Presence room: no ticket") }
                     return ticket
                 } catch {
-                    logger.error("Presence room: ticket failed: \(error.localizedDescription, privacy: .public)")
+                    logger.error("Presence room: ticket failed: \(error.logDescription, privacy: .public)")
                     throw error
                 }
             },
-            keepAlive: .presence)
+            keepAlive: .presence,
+            room: .presence)
         let continuation = continuation
         let decoder = JSONDecoder()
         connection.onMessage = { message in
-            switch message.type {
-            case .welcome:
-                guard let id = message.id else { return }
-                logger.notice("Presence room: connected with \(message.peers ?? 0) partner sockets")
-                continuation.yield(.connected(socketID: id, partnerSockets: message.peers ?? 0))
-            case .joined:
-                guard let id = message.id else { return }
-                logger.notice("Presence room: a socket joined")
-                continuation.yield(.partnerJoined(socketID: id))
-            case .left:
-                guard let id = message.id else { return }
-                logger.notice("Presence room: a socket left (\(message.reason ?? "no reason", privacy: .public))")
-                continuation.yield(.partnerLeft(socketID: id, reason: message.reason.flatMap(PresenceRelayLeave.init)))
-            case .live, .liveEnd, .ops, .hello:
-                break
-            }
+            if let event = Self.roomEvent(for: message) { continuation.yield(event) }
         }
         connection.onPresenceData = { data in
             guard let message = try? decoder.decode(PresenceRelayMessage.self, from: data) else {
@@ -251,6 +239,23 @@ final class LivePresenceRelayLink: PresenceRelayLink {
             continuation.yield(.unavailable)
         }
         connection.start()
+    }
+
+    private static func roomEvent(for message: WidgetLiveMessage) -> PresenceRelayEvent? {
+        guard let id = message.id else { return nil }
+        switch message.type {
+        case .welcome:
+            logger.notice("Presence room: connected with \(message.peers ?? 0) partner sockets")
+            return .connected(socketID: id, partnerSockets: message.peers ?? 0)
+        case .joined:
+            logger.notice("Presence room: a socket joined")
+            return .partnerJoined(socketID: id)
+        case .left:
+            logger.notice("Presence room: a socket left")
+            return .partnerLeft(socketID: id, reason: message.reason.flatMap(PresenceRelayLeave.init))
+        case .live, .liveEnd, .ops, .hello:
+            return nil
+        }
     }
 
     func send(_ body: PresenceRelayMessage.Body) {

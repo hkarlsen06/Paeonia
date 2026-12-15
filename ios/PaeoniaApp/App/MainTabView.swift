@@ -472,11 +472,18 @@ struct MainTabView: View {
             await refreshStoryBadge()
         }
         .onChange(of: storiesViewModel.refusedPostID) { _, id in
-            guard id != nil else { return }
+            guard let id else { return }
             bannerCenter.show(PaeoniaBannerContent(
                 style: .error,
-                message: String(localized: .storiesErrorPostRefused),
-                action: { Task { await storiesViewModel.retryRefusedPost() } },
+                message: storiesViewModel.postUnconfirmed
+                    ? String(localized: .storiesErrorPostUnconfirmed)
+                    : String(localized: .storiesErrorPostRefused),
+                action: {
+                    Task {
+                        guard storiesViewModel.refusedPostID == id else { return }
+                        await storiesViewModel.retryRefusedPost()
+                    }
+                },
                 timing: .untilDismissed
             ))
         }

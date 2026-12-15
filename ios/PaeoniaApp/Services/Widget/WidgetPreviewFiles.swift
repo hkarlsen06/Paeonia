@@ -2,43 +2,81 @@ import Foundation
 
 /// File housekeeping for the widget files in the App Group container.
 nonisolated enum WidgetPreviewFiles {
-    /// Removes the payload and the preview folder. Returns true when something
-    /// was removed.
+    static let privatePaths = [
+        PaeoniaAppGroup.widgetPayloadPath, PaeoniaAppGroup.widgetPreviewsDirectory,
+        WidgetPhotoFiles.payloadPath, WidgetPhotoFiles.directory, LockScreenCache.relativePath,
+        PaeoniaAppGroup.communicationPartnerAvatarPath, WidgetPrivateDetails.path, WidgetProjectionApproval.path,
+    ]
+
+    /// Revoke retained previews before deleting the files a reader can still find.
     static func removeWidgetVisibleFiles(in containerURL: URL, fileManager: FileManager) -> Bool {
-        (try? WidgetPayloadFileLock.withExclusiveAccess(in: containerURL) {
-            var didRemoveSomething = false
-            let payloadURL = containerURL.appendingPathComponent(PaeoniaAppGroup.widgetPayloadPath)
-            if fileManager.fileExists(atPath: payloadURL.path) {
-                try? fileManager.removeItem(at: payloadURL)
-                didRemoveSomething = true
-            }
+        // A partial cleanup also warrants a widget reload.
+        (try? revokeWidgetVisibleFiles(in: containerURL, fileManager: fileManager)) ?? true
+    }
 
-            let previewsURL = containerURL.appendingPathComponent(
-                PaeoniaAppGroup.widgetPreviewsDirectory,
-                isDirectory: true
-            )
-            if fileManager.fileExists(atPath: previewsURL.path) {
-                try? fileManager.removeItem(at: previewsURL)
-                didRemoveSomething = true
+    static func revokeWidgetVisibleFiles(in containerURL: URL, fileManager: FileManager) throws -> Bool {
+        try WidgetPayloadFileLock.withExclusiveAccess(in: containerURL) {
+            var failure: (any Error)?
+            do {
+                try WidgetProjectionKeychain.previews(in: containerURL).remove()
+            } catch {
+                failure = error
             }
-
-            // The photo widget keeps the partner's photo here.
-            for path in [WidgetPhotoFiles.payloadPath, WidgetPhotoFiles.directory] {
-                let url = containerURL.appendingPathComponent(path)
-                if fileManager.fileExists(atPath: url.path) {
-                    try? fileManager.removeItem(at: url)
-                    didRemoveSomething = true
+            var removed = false
+            for path in privatePaths {
+                let url = containerURL.appending(path: path)
+                do {
+                    try fileManager.removeItem(at: url)
+                    removed = true
+                } catch CocoaError.fileNoSuchFile {
+                    continue
+                } catch {
+                    failure = failure ?? error
                 }
             }
+            if let failure { throw failure }
+            return removed
+        }
+    }
 
-            // The Lock Screen widgets keep names, dates and countdown titles here.
-            let lockScreenURL = containerURL.appendingPathComponent(LockScreenCache.relativePath)
-            if fileManager.fileExists(atPath: lockScreenURL.path) {
-                try? fileManager.removeItem(at: lockScreenURL)
-                didRemoveSomething = true
+    static func resetSavedDrawing(
+        at drawing: URL, owner: UUID, couple: UUID?, pendingStore: WidgetPendingUploadStore
+    ) throws {
+        let directory = drawing.deletingLastPathComponent()
+        let files: [URL]
+        do {
+            files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
+        } catch CocoaError.fileReadNoSuchFile {
+            return
+        }
+        let name = drawing.lastPathComponent
+        for file in files where file.lastPathComponent.hasPrefix(".\(name).") && file.pathExtension == "staged" {
+            try FileManager.default.removeItem(at: file)
+        }
+        guard files.contains(where: { $0.lastPathComponent == name }) else { return }
+        try pendingStore.withPendingForReset { pending in
+            if let pending,
+               try WidgetCanvasUploadService.sha256Hex(of: Data(contentsOf: drawing)) == pending.contentHash {
+                try requireOwner(of: pending, owner: owner, couple: couple)
+                return
             }
-            return didRemoveSomething
-        }) ?? false
+            try FileManager.default.removeItem(at: drawing)
+        }
+    }
+
+    private static func requireOwner(of pending: WidgetPendingUploadSnapshot, owner: UUID, couple: UUID?) throws {
+        // An earlier build can have a reservation before the separate owner stamp.
+        let receipt = pending.progress?.reservation?.context.map(WidgetUploadOwner.init)
+        guard let saved = pending.uploadOwner ?? receipt, saved.userID == owner,
+              pending.isFirstDay ? saved.coupleID == nil : (couple != nil && saved.coupleID == couple) else {
+            throw WidgetCanvasError.unclaimedPendingDrawing
+        }
+        if let receipt {
+            let originalCouple = pending.progress?.personal == true ? nil : saved.coupleID
+            guard receipt.userID == owner, receipt.coupleID == originalCouple else {
+                throw WidgetCanvasError.unclaimedPendingDrawing
+            }
+        }
     }
 
     /// Preview names include the revision so a new timeline never points at the

@@ -1,11 +1,18 @@
 import Foundation
 
-nonisolated struct EditThreadMessageRequest: Encodable {
+nonisolated struct EditThreadMessageRequest: Encodable, Sendable {
     let messageID: UUID
     let body: String
+    let expectedRevision: UUID
+    let bodyRevision = UUID()
+    /// Local only. An edit belongs to the account and keys that opened the composer.
+    let identity: EncryptionIdentity?
+
     enum CodingKeys: String, CodingKey {
         case messageID = "p_message_id"
         case body = "p_body"
+        case expectedRevision = "p_expected_revision"
+        case bodyRevision = "p_body_revision"
     }
 }
 
@@ -120,6 +127,7 @@ nonisolated struct CreateThreadMessageRequest: Encodable {
     let coupleID: UUID
     let subject: ThreadChatSubject
     let body: String
+    let attachmentMessageID: UUID?
     let mediaAssetIDs: [UUID]
     /// Left out of the request when nil.
     let replyToAnswerID: UUID?
@@ -139,6 +147,7 @@ nonisolated struct CreateThreadMessageRequest: Encodable {
         coupleID = payload.coupleID
         subject = payload.subject
         body = payload.body
+        attachmentMessageID = payload.voice?.messageID ?? payload.attachments?.messageID
         self.mediaAssetIDs = mediaAssetIDs
         replyToAnswerID = payload.replyToAnswerID
         replyToGameResultSource = payload.replyToGameResultSource
@@ -156,6 +165,7 @@ nonisolated struct CreateThreadMessageRequest: Encodable {
         case storyID = "p_story_id"
         case gameKind = "p_game_kind"
         case body = "p_body"
+        case attachmentMessageID = "p_attachment_message_id"
         case mediaAssetIDs = "p_media_asset_ids"
         case replyToAnswerID = "p_reply_to_answer_id"
         case replyToGameResultSource = "p_reply_to_game_result_source"
@@ -185,6 +195,7 @@ nonisolated struct CreateThreadMessageRequest: Encodable {
             try container.encode(coupleID, forKey: .coupleID)
         }
         try container.encode(body, forKey: .body)
+        try container.encodeIfPresent(attachmentMessageID, forKey: .attachmentMessageID)
         try container.encode(mediaAssetIDs, forKey: .mediaAssetIDs)
         try container.encode(clientOperationID, forKey: .clientOperationID)
         try container.encode(clientID, forKey: .clientID)
@@ -197,6 +208,7 @@ nonisolated struct CreateThreadMessageRequest: Encodable {
 nonisolated struct SendThreadMessageRequest: Encodable {
     let threadID: UUID
     let body: String
+    let attachmentMessageID: UUID?
     let mediaAssetIDs: [UUID]
     /// What the message replies to. Each is left out of the request when nil.
     let replyToMessageID: UUID?
@@ -212,6 +224,7 @@ nonisolated struct SendThreadMessageRequest: Encodable {
     init(
         threadID: UUID,
         body: String,
+        attachmentMessageID: UUID? = nil,
         mediaAssetIDs: [UUID],
         replyTo: ThreadChatItemID?,
         operation: SyncClientOperation,
@@ -219,6 +232,7 @@ nonisolated struct SendThreadMessageRequest: Encodable {
     ) {
         self.threadID = threadID
         self.body = body
+        self.attachmentMessageID = attachmentMessageID
         self.mediaAssetIDs = mediaAssetIDs
         replyToMessageID = replyTo?.messageID
         replyToAnswerID = replyTo?.answerID
@@ -233,6 +247,7 @@ nonisolated struct SendThreadMessageRequest: Encodable {
     enum CodingKeys: String, CodingKey {
         case threadID = "p_thread_id"
         case body = "p_body"
+        case attachmentMessageID = "p_attachment_message_id"
         case mediaAssetIDs = "p_media_asset_ids"
         case replyToMessageID = "p_reply_to_message_id"
         case replyToAnswerID = "p_reply_to_answer_id"

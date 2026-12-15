@@ -23,7 +23,12 @@ struct VisitEditorView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                editorContent
+                if unavailable {
+                    Text(.visitsPlaceUnavailableHere)
+                        .padding()
+                } else {
+                    editorContent
+                }
             }
             .paeoniaScreenBackground(.paeoniaSurfacePrimary)
             .navigationTitle(Text(visit == nil ? .homeVisitPlanAction : .visitEditorEditTitle))
@@ -78,9 +83,14 @@ struct VisitEditorView: View {
 
         ToolbarItem(placement: .confirmationAction) {
             PaeoniaToolbarConfirmation(.homeMilestoneEditorSaveAction, action: save)
-            .disabled(!draft.isRangeValid || isWorking || isDeleted)
+            .disabled(!draft.isRangeValid || isWorking || isDeleted || unavailable)
             .accessibilityIdentifier("visit.editor.save")
         }
+    }
+
+    private var unavailable: Bool {
+        guard let visit else { return false }
+        return visit.unreadable == true || visits.state.isVisitUnavailable(visit.id)
     }
 
     /// The visit being edited is gone, deleted by the partner while this sheet was open.

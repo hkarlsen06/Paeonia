@@ -180,7 +180,7 @@ struct ThreadChatMessageRow: View {
                             attachmentPayloads(attachments, message: message)
                         } else {
                             bubbleBody(fill: bubbleFill) {
-                                senderAndTime(messageText(message.body))
+                                senderAndTime(messageText(message.displayBody))
                             }
                         }
                     }
@@ -205,7 +205,7 @@ struct ThreadChatMessageRow: View {
 
     private func voicePayload(_ message: ThreadChatMessage) -> some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            if let source = voiceSource(message) {
+            if let source = ThreadChatAttachmentLayout.voiceSource(message) {
                 DailyVoicePlaybackView(source: source, fallbackDurationMs: message.voice?.durationMs)
             } else {
                 Text(.dailyChatVoicePreview)
@@ -220,11 +220,6 @@ struct ThreadChatMessageRow: View {
         }
         .frame(maxWidth: 300)
         .background(bubbleFill, in: bubbleShape)
-    }
-
-    private func voiceSource(_ message: ThreadChatMessage) -> DailyVoiceSource? {
-        if let data = message.voice?.data { return .data(data) }
-        return message.voice?.mediaAssetID.map(DailyVoiceSource.mediaAsset)
     }
 
     func bubble(fill: Color, @ViewBuilder content: () -> some View) -> some View {

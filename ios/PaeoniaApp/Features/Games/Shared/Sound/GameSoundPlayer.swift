@@ -218,7 +218,7 @@ nonisolated final class GameSoundPlayer: @unchecked Sendable {
             do {
                 try connectVoices(in: engine)
             } catch {
-                CallAudio.log.error("game sounds not connected: \(error.localizedDescription, privacy: .public)")
+                CallAudio.log.error("game sounds not connected: \(error.logDescription, privacy: .public)")
             }
         }
     }

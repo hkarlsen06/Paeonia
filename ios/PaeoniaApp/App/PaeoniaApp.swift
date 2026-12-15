@@ -6,14 +6,16 @@ import SwiftUI
 @main
 struct PaeoniaApp: App {
     @UIApplicationDelegateAdaptor(PaeoniaAppDelegate.self) private var appDelegate
-    @State private var deepLink: PaeoniaDeepLink?
-    @State private var pendingJoinInvite = UserDefaultsPairingJoinInviteStore.shared.loadInvite()
+    @State private var links = PaeoniaAppLinks(
+        pending: UserDefaultsPairingJoinInviteStore.shared.loadInvite()
+    )
     @State private var notificationRouter = PaeoniaNotificationRouter.shared
     @State private var gateMonitor = AppGateMonitor.shared
     @Environment(\.scenePhase) private var scenePhase
     /// Built once, in `init` or at the first unlock after a restart. `RootView`'s initializer runs
     /// on every update of this body, so defaults built there would be made and thrown away each time.
     @State private var root: LaunchedRoot?
+    @State private var hasEarlierChanges = false
     private let usesClerk: Bool
     #if DEBUG
     @State private var developerDestination = DeveloperScenarioLaunch.destination()
@@ -34,6 +36,7 @@ struct PaeoniaApp: App {
         // from the catalog creates the real root in launchRootIfReadable().
         if Self.opensProductionRoot, PaeoniaLocalStore.isReadable {
             _root = State(initialValue: LaunchedRoot(usesClerk: usesClerk))
+            _hasEarlierChanges = State(initialValue: PaeoniaLocalStore.shared.hasUnresolvedRecovery)
         }
     }
 
@@ -49,16 +52,12 @@ struct PaeoniaApp: App {
             // A call back from the Phone app's Recents, or a call asked of Siri, reaches
             // `PaeoniaSceneDelegate`, because a scene delegate takes user activities from SwiftUI.
             .onOpenURL { url in
-                if let deepLink = PaeoniaDeepLink(url) {
-                    self.deepLink = deepLink
-                    return
-                }
-
-                if let invite = PairingJoinURL.inviteCode(from: url).flatMap(PendingJoinInvite.init(code:)) {
-                    pendingJoinInvite = invite
-                }
+                #if DEBUG
+                guard case .production = developerDestination else { return }
+                #endif
+                links.open(url)
             }
-            .onChange(of: pendingJoinInvite) { _, invite in
+            .onChange(of: links.invites.pending) { _, invite in
                 if let invite {
                     UserDefaultsPairingJoinInviteStore.shared.saveInvite(invite)
                 } else {
@@ -72,7 +71,7 @@ struct PaeoniaApp: App {
                     return
                 }
 
-                self.deepLink = deepLink
+                links.deepLink = deepLink
                 notificationRouter.consumePendingDeepLink()
             }
         }
@@ -86,13 +85,14 @@ struct PaeoniaApp: App {
     /// Whether the app opens the real root. Developer scenarios open their own
     /// screens and must not start a sign-in check.
     static var opensProductionRoot: Bool {
+        guard !isHostingUnitTests else { return false }
         #if DEBUG
         if case .production = DeveloperScenarioLaunch.destination() {
             return true
         }
         return false
         #else
-        true
+        return true
         #endif
     }
 
@@ -167,25 +167,67 @@ struct PaeoniaApp: App {
     private var productionRoot: some View {
         if let root {
             RootView(
-                deepLink: $deepLink,
-                pendingJoinInvite: $pendingJoinInvite,
+                deepLink: $links.deepLink,
+                inviteDelivery: $links.invites,
                 viewModel: root.viewModel,
                 locationViewModel: root.locationViewModel
             )
             .environment(\.mediaAlternativeEditingService, MediaAlternativeEditingService.live())
+            .alert(Text(.storeRecoveryTitle), isPresented: $hasEarlierChanges) {
+                Button(role: .cancel) {} label: { Text(.storeRecoveryDismiss) }
+            } message: {
+                Text(.storeRecoveryMessage)
+            }
         } else {
-            Color.clear
-                .onAppear(perform: launchRootIfReadable)
-                .onReceive(NotificationCenter.default.publisher(
-                    for: UIApplication.protectedDataDidBecomeAvailableNotification
-                )) { _ in launchRootIfReadable() }
+            PaeoniaScreenFrame {
+                PaeoniaLoadFailureView(
+                    failure: .other, offlineMessage: .storeUnavailableMessage, failedMessage: .storeUnavailableMessage
+                ) {
+                    VStack {
+                        Button(action: launchRootIfReadable) { Text(.commonTryAgain) }
+                            .buttonStyle(PaeoniaPrimaryButtonStyle())
+                        if let address = URL(string: "mailto:support@paeonia.no") {
+                            Link(destination: address) { Text(.authAccountClosedEmailSupport) }
+                                .buttonStyle(PaeoniaQuietButtonStyle())
+                        }
+                    }
+                }
+            }
+            .onAppear(perform: launchRootIfReadable)
+            .onReceive(NotificationCenter.default.publisher(
+                for: UIApplication.protectedDataDidBecomeAvailableNotification
+            )) { _ in launchRootIfReadable() }
         }
     }
 
     private func launchRootIfReadable() {
         guard root == nil, PaeoniaLocalStore.isReadable else { return }
+        hasEarlierChanges = PaeoniaLocalStore.shared.hasUnresolvedRecovery
         root = LaunchedRoot(usesClerk: usesClerk)
     }
+}
+
+/// A private invitation never reaches the general deep-link router.
+struct PaeoniaAppLinks {
+    var deepLink: PaeoniaDeepLink?
+    var invites: PairingInviteDelivery
+
+    init(pending: PendingJoinInvite? = nil, opening url: URL? = nil) {
+        invites = PairingInviteDelivery(pending: pending)
+        if let url { open(url) }
+    }
+
+    mutating func open(_ url: URL) {
+        if !invites.open(url), let link = PaeoniaDeepLink(url) { deepLink = link }
+    }
+
+    #if DEBUG
+    mutating func openLocalTestInvite(_ url: URL) {
+        guard UserDefaults.standard.bool(forKey: "paeonia-test-invite-delivery"),
+              PairingJoinURL.recognizes(url) else { return }
+        open(url)
+    }
+    #endif
 }
 
 /// The root's view models, which open the local store.
@@ -195,6 +237,11 @@ private struct LaunchedRoot {
     let locationViewModel = LocationMapViewModel()
 
     init(usesClerk: Bool) {
+        if usesClerk {
+            AppStoragePrivacy.prepare()
+            WidgetPrivacyMigration.prepare()
+            try? DataExportWorkspace.purge()
+        }
         let sessionIsActive: (@MainActor () -> Bool?)? = usesClerk ? PaeoniaApp.clerkSessionIsActive : nil
         let appleIsLinked: (@MainActor () async -> Bool)? = usesClerk ? ClerkSignInMethodLinker.appleIsLinked : nil
         viewModel = RootViewModel(

@@ -73,14 +73,14 @@
   nonisolated struct DeveloperGuessMySpotPhotoProvider: MemoryMediaImageProviding {
     let fallback: (any MemoryMediaImageProviding)?
 
-    func imageData(for mediaAssetID: UUID?) async -> Data? {
+    func imageData(for mediaAssetID: UUID?, context: MediaReadContext) async -> Data? {
       switch mediaAssetID {
       case DeveloperGuessMySpotScenarioFactory.harborAssetID:
         await MainActor.run { DeveloperGuessMySpotScenarioFactory.photoData(.harbor) }
       case DeveloperGuessMySpotScenarioFactory.lakeAssetID:
         await MainActor.run { DeveloperGuessMySpotScenarioFactory.photoData(.lake) }
       default:
-        await fallback?.imageData(for: mediaAssetID)
+        await fallback?.imageData(for: mediaAssetID, context: context)
       }
     }
   }

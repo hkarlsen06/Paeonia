@@ -20,6 +20,7 @@ final class StoryVideoPlayback {
 
     let player = AVPlayer()
     private(set) var phase = Phase.idle
+    private var media: Story.DisplayMedia?
     /// The ready video's picture size, for `MediaFit`.
     private(set) var videoSize = CGSize.zero
 
@@ -33,12 +34,12 @@ final class StoryVideoPlayback {
         player.allowsExternalPlayback = false
     }
 
-    func isReady(_ mediaAssetID: UUID) -> Bool {
-        phase == .ready(mediaAssetID)
+    func isReady(_ story: Story) -> Bool {
+        story.isVideo && media == story.displayMedia && phase == .ready(story.mediaAssetID)
     }
 
-    func hasFailed(_ mediaAssetID: UUID) -> Bool {
-        phase == .failed(mediaAssetID)
+    func hasFailed(_ story: Story) -> Bool {
+        story.isVideo && media == story.displayMedia && phase == .failed(story.mediaAssetID)
     }
 
     /// How far the video has played, from 0 to 1.
@@ -51,21 +52,29 @@ final class StoryVideoPlayback {
 
     /// Loads a story's video from `VideoFileCache`, paused at the start. A newer load or
     /// `stop()` cancels this one, so a skipped story stops downloading.
-    func load(_ mediaAssetID: UUID) {
-        if phase == .ready(mediaAssetID) || phase == .loading(mediaAssetID) { return }
+    func load(_ story: Story) {
+        guard let requested = story.displayMedia, requested.isCurrent,
+              case let .video(mediaAssetID, _) = requested.reference else {
+            stop()
+            return
+        }
+        if media == requested, phase == .ready(mediaAssetID) || phase == .loading(mediaAssetID) { return }
+        media = requested
         // The viewer says when to play, once the first frame shows.
         wantsPlaying = false
         clearItem()
         phase = .loading(mediaAssetID)
-        loadTask = Task { await prepare(mediaAssetID) }
+        loadTask = Task { await prepare(mediaAssetID, context: requested.context) }
     }
 
-    private func prepare(_ mediaAssetID: UUID) async {
+    private func prepare(_ mediaAssetID: UUID, context: MediaReadContext) async {
         let item: AVPlayerItem
         do {
             guard let cache = VideoFileCache.shared else { throw VideoFileCacheError.unavailable }
             // A damaged file leaves the cache, so Try again downloads it anew.
-            item = AVPlayerItem(url: try await cache.fileURL(for: mediaAssetID, priority: .playback))
+            item = AVPlayerItem(url: try await cache.fileURL(
+                for: mediaAssetID, context: context, priority: .playback
+            ))
         } catch {
             if !Task.isCancelled { phase = .failed(mediaAssetID) }
             return
@@ -138,6 +147,7 @@ final class StoryVideoPlayback {
     }
 
     func stop() {
+        media = nil
         wantsPlaying = false
         clearItem()
         phase = .idle
@@ -176,7 +186,7 @@ final class StoryVideoPlayback {
 /// until its first frame can show. A failed video retries on tap.
 struct StoryVideoView: View {
     let playback: StoryVideoPlayback
-    let mediaAssetID: UUID
+    let story: Story
     /// Called once the first frame can show, so the viewer only starts then.
     var onLoaded: () -> Void = {}
 
@@ -188,13 +198,13 @@ struct StoryVideoView: View {
 
     var body: some View {
         ZStack {
-            if playback.isReady(mediaAssetID) {
+            if playback.isReady(story) {
                 StoryPlayerLayerView(player: playback.player, videoGravity: gravity)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                     .onAppear(perform: onLoaded)
-            } else if playback.hasFailed(mediaAssetID) {
-                StoryMediaRetry(message: .storiesViewerVideoFailed) { playback.load(mediaAssetID) }
+            } else if playback.hasFailed(story) {
+                StoryMediaRetry(message: .storiesViewerVideoFailed) { playback.load(story) }
             } else {
                 PaeoniaLoadingState { ProgressView().tint(.white) }
             }

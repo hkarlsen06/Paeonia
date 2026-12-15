@@ -77,10 +77,10 @@
 
   /// Every drawing is the sample sketch the widget shows.
   private struct SketchThumbnailLoader: WidgetRevisionThumbnailLoading {
-    func thumbnailPNG(revisionID: UUID, mediaAssetID: UUID, canvasSide: CGFloat) async -> Data? {
+    func thumbnailPNG(for _: WidgetDrawingReference, canvasSide: CGFloat) async -> Data? {
       await MainActor.run { UIImage(resource: .placeholderSketch).pngData() }
     }
 
-    func exportPNG(mediaAssetID: UUID, canvasSide: CGFloat) -> Data? { nil }
+    func exportPNG(for _: WidgetDrawingReference, canvasSide: CGFloat) -> Data? { nil }
   }
 #endif

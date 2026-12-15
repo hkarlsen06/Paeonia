@@ -86,9 +86,11 @@ nonisolated enum CallMotion {
         guard size.width > 0, size.height > 0 else { return nil }
         let length = moment.upperBound - moment.lowerBound
         let timeline = Timeline(start: moment.lowerBound, count: Int(length * framesPerSecond) + 1)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).mp4")
+        guard let folder = try? PrivateMediaWorkspace.directory() else { return nil }
+        let url = folder.appendingPathComponent("\(UUID().uuidString).mp4")
         do {
             try await write(layout: layout, sides: sides, timeline: timeline, size: size, to: url)
+            try PrivateMediaWorkspace.protect(url)
             if let sound {
                 let start = timeline.start
                 try? await addSound(sound.samples(from: start, to: start + timeline.duration), to: url)
@@ -217,7 +219,7 @@ extension CallMotion {
 
     /// Adds `samples` to the clip as its sound, without encoding its video again.
     private static func addSound(_ samples: [Float], to url: URL) async throws {
-        let folder = FileManager.default.temporaryDirectory
+        let folder = url.deletingLastPathComponent()
         let soundURL = folder.appendingPathComponent("\(UUID().uuidString).m4a")
         let joinedURL = folder.appendingPathComponent("\(UUID().uuidString).mp4")
         defer {
@@ -225,6 +227,7 @@ extension CallMotion {
             try? FileManager.default.removeItem(at: joinedURL)
         }
         try writeSound(samples, to: soundURL)
+        try PrivateMediaWorkspace.protect(soundURL)
         let video = AVURLAsset(url: url)
         let sound = AVURLAsset(url: soundURL)
         let composition = AVMutableComposition()
@@ -246,6 +249,7 @@ extension CallMotion {
             throw CallMotionError.writing
         }
         try await export.export(to: joinedURL, as: .mp4)
+        try PrivateMediaWorkspace.protect(joinedURL)
         _ = try FileManager.default.replaceItemAt(url, withItemAt: joinedURL)
     }
 

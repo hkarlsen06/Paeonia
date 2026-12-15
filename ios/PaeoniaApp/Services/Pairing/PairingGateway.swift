@@ -32,7 +32,8 @@ protocol PairingGateway: Actor {
         inviteCode: String,
         operation: PairingClientOperation,
         startedOn: PairingStartDate?,
-        restore: Bool
+        restore: Bool,
+        privateInviteID: UUID?
     ) async throws -> UUID?
 
     func answerRestore(
@@ -104,7 +105,8 @@ actor LivePairingGateway: PairingGateway {
         inviteCode: String,
         operation: PairingClientOperation,
         startedOn: PairingStartDate?,
-        restore: Bool
+        restore: Bool,
+        privateInviteID: UUID? = nil
     ) async throws -> UUID? {
         let result: AcceptPairingInviteResult = try await client.mutation(
             "pairing:accept_pairing_invite",
@@ -112,7 +114,8 @@ actor LivePairingGateway: PairingGateway {
                 inviteCode: inviteCode,
                 operation: operation,
                 startedOn: startedOn,
-                restore: restore
+                restore: restore,
+                privateInviteID: privateInviteID
             )
         )
         // The server answers a code that cannot be joined instead of failing, so that it can
@@ -238,12 +241,14 @@ nonisolated private struct AcceptPairingInviteRequest: Encodable {
     let localCreatedAt: Date
     let startedOn: String?
     let restore: Bool
+    let privateInviteID: UUID?
 
     init(
         inviteCode: String,
         operation: PairingClientOperation,
         startedOn: PairingStartDate?,
-        restore: Bool
+        restore: Bool,
+        privateInviteID: UUID?
     ) {
         self.inviteCode = inviteCode
         self.clientOperationID = operation.id
@@ -252,6 +257,7 @@ nonisolated private struct AcceptPairingInviteRequest: Encodable {
         self.localCreatedAt = operation.localCreatedAt
         self.startedOn = startedOn?.rawValue
         self.restore = restore
+        self.privateInviteID = privateInviteID
     }
 
     enum CodingKeys: String, CodingKey {
@@ -262,6 +268,7 @@ nonisolated private struct AcceptPairingInviteRequest: Encodable {
         case localCreatedAt = "p_local_created_at"
         case startedOn = "p_started_on"
         case restore = "p_restore"
+        case privateInviteID = "p_private_invite_id"
     }
 }
 

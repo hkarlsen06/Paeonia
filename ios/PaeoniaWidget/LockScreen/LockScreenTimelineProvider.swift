@@ -49,14 +49,14 @@ struct LockScreenTimelineProvider: TimelineProvider {
         if schedule == .everyMinute, hasPartnerClock {
             return Timeline(
                 entries: LockScreenPartnerClock.minuteEntryDates(from: now).map {
-                    LockScreenEntry(date: $0, snapshot: snapshot)
+                    LockScreenEntry(date: $0, snapshot: snapshot?.redactingExpiredDetails(at: $0))
                 },
                 policy: .atEnd
             )
         }
         let dates = LockScreenTimeline.entryDates(for: snapshot, now: now, calendar: calendar)
         return Timeline(
-            entries: dates.map { LockScreenEntry(date: $0, snapshot: snapshot) },
+            entries: dates.map { LockScreenEntry(date: $0, snapshot: snapshot?.redactingExpiredDetails(at: $0)) },
             policy: .after(LockScreenTimeline.reloadDate(for: snapshot, entryDates: dates, now: now))
         )
     }

@@ -242,15 +242,15 @@
     }
 
     func sendMessage(
-      threadID: UUID, body: String, mediaAssetIDs _: [UUID], replyTo: ThreadChatItemID?,
+      threadID: UUID, payload: SendChatMessagePayload, mediaAssetIDs _: [UUID],
       operation: SyncClientOperation
     ) throws -> ThreadChatMessageResponse {
       guard let summary = summaries.first(where: { $0.threadID == threadID }) else {
         throw ThreadChatServiceError.unavailable
       }
       return record(
-        body: body, subject: summary.subject, coupleID: summary.coupleID,
-        replyTo: replyTo, operation: operation)
+        body: payload.body, subject: summary.subject, coupleID: summary.coupleID,
+        replyTo: payload.replyTo, operation: operation)
     }
 
     private func record(

@@ -145,7 +145,7 @@ final class DailyVoicePlayer {
 /// or a revealed answer's media asset (downloaded and cached).
 enum DailyVoiceSource: Equatable {
     case data(Data)
-    case mediaAsset(UUID)
+    case mediaAsset(UUID, context: MediaReadContext)
 }
 
 /// Tap-to-play voice playback with a scrubber and a running time. Used both for the
@@ -153,7 +153,9 @@ enum DailyVoiceSource: Equatable {
 struct DailyVoicePlaybackView: View {
     let source: DailyVoiceSource
     var fallbackDurationMs: Int?
-    var fetch: (UUID) async -> Data? = { await DailyAnswerMediaImageProviderFactory.shared?.imageData(for: $0) }
+    var fetch: (UUID, MediaReadContext) async -> Data? = {
+        await DailyAnswerMediaImageProviderFactory.shared?.imageData(for: $0, context: $1)
+    }
 
     @Environment(\.dailyAnswerComposerColors) private var colors
     @Environment(\.threadChatMenu) private var threadChatMenu
@@ -282,8 +284,9 @@ struct DailyVoicePlaybackView: View {
     }
 
     private var isDownloading: Bool {
-        if case let .mediaAsset(id) = source {
-            return loadState == .loading && !Self.loadedAssetIDs.contains(id)
+        if case let .mediaAsset(id, context) = source {
+            let key = context.cacheKey(for: id)?.id
+            return loadState == .loading && !(key.map { Self.loadedAssetIDs.contains($0) } ?? false)
         }
         return false
     }
@@ -302,8 +305,8 @@ struct DailyVoicePlaybackView: View {
         switch source {
         case let .data(bytes):
             data = bytes
-        case let .mediaAsset(id):
-            data = await fetch(id)
+        case let .mediaAsset(id, context):
+            data = await fetch(id, context)
         }
 
         // The view left or the source changed while downloading. The next load owns the state.
@@ -311,8 +314,8 @@ struct DailyVoicePlaybackView: View {
 
         if let data, player.load(data: data) {
             loadState = .loaded
-            if case let .mediaAsset(id) = source {
-                Self.loadedAssetIDs.insert(id)
+            if case let .mediaAsset(id, context) = source, let key = context.cacheKey(for: id) {
+                Self.loadedAssetIDs.insert(key.id)
             }
         } else {
             loadState = .failed

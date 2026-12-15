@@ -32,6 +32,22 @@ nonisolated struct PiccanteSniff: Codable, Equatable, Sendable {
     }
 }
 
+/// An encrypted bite waits until a phone sends both hiders' openings for its tile. The revealed
+/// game carries them here (`SecretGameProtection`), so either phone can settle the bite.
+nonisolated struct PiccanteBiteSettlement: Codable, Equatable, Sendable {
+    struct Opening: Codable, Equatable, Sendable {
+        let userID: UUID
+        let chili: Bool
+        let salt: String
+        enum CodingKeys: String, CodingKey {
+            case chili, salt
+            case userID = "user_id"
+        }
+    }
+    let tile: Int
+    let openings: [Opening]
+}
+
 nonisolated struct RemotePiccanteGame: Codable, Equatable, Sendable, Identifiable {
     let id: UUID
     var gameNumber: Int
@@ -53,8 +69,9 @@ nonisolated struct RemotePiccanteGame: Codable, Equatable, Sendable, Identifiabl
     var gamesFinished: Int
     var startedAt: Date
     var finishedAt: Date?
+    var resolution: PiccanteBiteSettlement?
     enum CodingKeys: String, CodingKey {
-        case id, version, phase, size, bites, chilis
+        case id, version, phase, size, bites, chilis, resolution
         case gameNumber = "game_number"
         case starterUserID = "starter_user_id"
         case turnUserID = "turn_user_id"
@@ -103,6 +120,7 @@ nonisolated extension RemotePiccanteGame {
         box.myChili = nil
         box.myNote = nil
         box.mySniff = nil
+        box.resolution = nil
         box.winnerUserID = nil
         box.loserUserID = nil
         return box

@@ -37,7 +37,7 @@ final class WidgetPhotoViewModel {
     /// Photos this phone sent on this visit, so they show at once without a download.
     private(set) var sentImages: [UUID: UIImage] = [:]
 
-    private let ownerUserID: UUID?
+    let ownerUserID: UUID?
     private let coupleID: UUID?
     private let gateway: (any WidgetPhotoGatewaying)?
     private let cache: any WidgetPhotoCaching

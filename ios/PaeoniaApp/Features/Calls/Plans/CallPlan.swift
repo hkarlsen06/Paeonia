@@ -25,6 +25,7 @@ nonisolated struct CallPlan: Decodable, Equatable, Identifiable, Sendable {
     let weekday: Int?
     let timeZoneID: String?
     let revision: Int
+    var unreadable: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id = "plan_id"
@@ -39,7 +40,7 @@ nonisolated struct CallPlan: Decodable, Equatable, Identifiable, Sendable {
         case localTime = "local_time"
         case weekday
         case timeZoneID = "time_zone_id"
-        case revision
+        case revision, unreadable
     }
 }
 
@@ -74,7 +75,9 @@ nonisolated struct CallPlanLine: Equatable, Sendable {
     ) -> CallPlanLine? {
         let recent = plan.lastOccurrenceAt.flatMap { now.timeIntervalSince($0) < recentWindow ? $0 : nil }
         guard let occurrence = recent ?? plan.nextAt else { return nil }
-        let title = plan.title ?? defaultTitle(plan, occurrence: occurrence, calendar: calendar)
+        let title = plan.unreadable == true
+            ? String(localized: .plansUnavailableHere)
+            : plan.title ?? defaultTitle(plan, occurrence: occurrence, calendar: calendar)
         if let seconds = plan.talkedSeconds, plan.talkedOccurrenceAt == occurrence {
             return CallPlanLine(
                 title: title, detail: String(localized: .callsPlanTalked(ThreadChatCall.length(seconds: seconds))),

@@ -31,36 +31,90 @@ final class UserDefaultsDailyChallengeDraftStore: DailyChallengeDraftStoring {
     }
 
     func drafts(for userID: UUID) -> [UUID: DailyAnswerDraft] {
-        guard let data = defaults.data(forKey: key(for: userID)),
-              let envelope = try? decoder.decode(DraftEnvelope.self, from: data)
-        else {
-            return [:]
-        }
+        (try? load(for: userID)) ?? [:]
+    }
 
-        return map(envelope.drafts)
+    /// Distinguish an empty draft set from a protected record we cannot currently read.
+    private func load(for userID: UUID) throws -> [UUID: DailyAnswerDraft] {
+        guard let data = try defaults.privateData(forKey: key(for: userID)) else { return [:] }
+        let envelope = try decoder.decode(DraftEnvelope.self, from: data)
+        guard envelope.schemaVersion == Self.schemaVersion else { throw CocoaError(.fileReadCorruptFile) }
+        let drafts = map(envelope.drafts)
+        guard drafts.count == envelope.drafts.count else { throw CocoaError(.fileReadCorruptFile) }
+        return drafts
     }
 
     func setDraft(_ draft: DailyAnswerDraft, for instanceID: UUID, userID: UUID) {
-        var current = drafts(for: userID)
+        guard var current = try? load(for: userID) else { return }
         if draft.hasContent {
             current[instanceID] = draft
         } else {
             current[instanceID] = nil
         }
-        persist(current, for: userID)
+        try? persist(current, for: userID)
     }
 
     func clearDraft(for instanceID: UUID, userID: UUID) {
-        var current = drafts(for: userID)
+        guard var current = try? load(for: userID) else { return }
         current[instanceID] = nil
-        persist(current, for: userID)
+        try? persist(current, for: userID)
     }
 
     func clearDrafts(for userID: UUID) {
         defaults.removeObject(forKey: key(for: userID))
     }
 
-    private func persist(_ drafts: [UUID: DailyAnswerDraft], for userID: UUID) {
+    /// A late response cannot replace an edit made while the original was sending.
+    /// Return success only after the protected record and its attachment are readable.
+    func keepReturnedAnswer(
+        _ payload: DailySubmitAnswerOperationPayload, owner: UUID, mediaStore: any DailyAnswerMediaDraftStoring,
+        token: LocalPrivacyWriteGuard.Token
+    ) -> Bool {
+        let instance = payload.instanceID
+        let draft = payload.content.restoredDraft
+        guard draft.hasContent, !Task.isCancelled else { return false }
+        do {
+            return try LocalPrivacyWriteGuard.shared.write(ownerUserID: owner, token: token) {
+                var current = try load(for: owner)
+                if let saved = current[instance], saved != draft { return false }
+                if let media = payload.media {
+                    guard try ensureStaged(media, for: instance, in: mediaStore) else { return false }
+                }
+                if current[instance] == draft { return true }
+                current[instance] = draft
+                try persist(current, for: owner)
+                return try load(for: owner) == current
+            }
+        } catch {
+            return false
+        }
+    }
+
+    private func ensureStaged(
+        _ media: DailySubmitAnswerOperationPayload.Media, for instance: UUID, in store: any DailyAnswerMediaDraftStoring
+    ) throws -> Bool {
+        if let existing = store.stagedMediaData(instanceID: instance) {
+            return !existing.isEmpty && (media.stagedData == nil || media.stagedData == existing)
+        }
+        guard let fallback = media.stagedData, !fallback.isEmpty else { return false }
+        try store.writeStagedMedia(fallback, instanceID: instance)
+        return store.stagedMediaData(instanceID: instance) == fallback
+    }
+
+    /// A completed send owns only the bytes it actually used. A replacement
+    /// selected in the meantime still belongs to the composer.
+    func removeSubmittedMedia(
+        _ instance: UUID, sent: Data, owner: UUID, mediaStore: any DailyAnswerMediaDraftStoring,
+        token: LocalPrivacyWriteGuard.Token
+    ) {
+        try? LocalPrivacyWriteGuard.shared.write(ownerUserID: owner, token: token) {
+            guard try load(for: owner)[instance]?.media == nil,
+                  mediaStore.stagedMediaData(instanceID: instance) == sent else { return }
+            mediaStore.removeStagedMedia(instanceID: instance)
+        }
+    }
+
+    private func persist(_ drafts: [UUID: DailyAnswerDraft], for userID: UUID) throws {
         guard !drafts.isEmpty else {
             defaults.removeObject(forKey: key(for: userID))
             return
@@ -71,9 +125,7 @@ final class UserDefaultsDailyChallengeDraftStore: DailyChallengeDraftStoring {
             drafts: Dictionary(uniqueKeysWithValues: drafts.map { ($0.key.uuidString, $0.value) })
         )
 
-        if let data = try? encoder.encode(envelope) {
-            defaults.set(data, forKey: key(for: userID))
-        }
+        try defaults.setPrivateData(encoder.encode(envelope), forKey: key(for: userID))
     }
 
     private func map(_ raw: [String: DailyAnswerDraft]) -> [UUID: DailyAnswerDraft] {

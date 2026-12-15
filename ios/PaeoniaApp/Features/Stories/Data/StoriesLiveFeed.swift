@@ -24,15 +24,19 @@ nonisolated struct StoriesLiveFeed: LiveFeed {
             return
         }
 
+        // Read once, before anything else: a page that arrives after a sign-out or privacy purge
+        // must find the newer generation and write nothing, so it can't bring the stories back.
+        let generation = await cache.purgeGeneration
         let kept = await cache.snapshot(ownerUserID: session.userID).cursor
         await Self.pager.follow(
             from: kept?.coupleID == coupleID ? kept : nil,
+            encryption: live.encryption,
             subscribe: { cursor in
                 live.subscribe("stories:get_stories", args: Self.arguments(for: cursor), as: RemoteStories.self)
             },
             apply: { page in
-                let generation = await cache.purgeGeneration
-                guard await cache.update(ownerUserID: session.userID, ifGeneration: generation, { $0.apply(page) }),
+                guard !Task.isCancelled, page.coupleID == coupleID,
+                      await cache.update(ownerUserID: session.userID, ifGeneration: generation, { $0.apply(page) }),
                       !Task.isCancelled
                 else {
                     return .stop

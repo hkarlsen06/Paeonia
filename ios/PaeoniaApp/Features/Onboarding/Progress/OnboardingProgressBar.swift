@@ -5,13 +5,9 @@ import SwiftUI
 struct OnboardingProgressBar: View {
     let fraction: Double
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         ProgressView(value: clampedFraction)
-            .progressViewStyle(OnboardingProgressBarStyle(
-                animation: reduceMotion ? nil : PaeoniaMotion.meaningfulMoment
-            ))
+            .progressViewStyle(OnboardingProgressBarStyle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(.onboardingProgressLabel))
             .accessibilityValue(Text(clampedFraction, format: .percent.precision(.fractionLength(0))))
@@ -22,16 +18,24 @@ struct OnboardingProgressBar: View {
     }
 }
 
-/// Draws the bar without its label. Only the fill's scale animates, so the bar's
-/// first layout never animates with it.
 private struct OnboardingProgressBarStyle: ProgressViewStyle {
-    let animation: Animation?
-
     func makeBody(configuration: Configuration) -> some View {
+        OnboardingProgressTrack(fraction: configuration.fractionCompleted ?? 0)
+    }
+}
+
+/// Screens with their own step count use just the track, without a
+/// second progress indicator announcing onboarding percentages.
+struct OnboardingProgressTrack: View {
+    let fraction: Double
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
         Rectangle()
             .fill(.paeoniaAccentPrimary)
-            .animation(animation) { fill in
-                fill.scaleEffect(x: configuration.fractionCompleted ?? 0, anchor: .leading)
+            .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment) { fill in
+                fill.scaleEffect(x: fraction, anchor: .leading)
             }
             .background(Color.paeoniaTextPrimary.paeoniaShade(.subtle))
             .clipShape(.capsule)

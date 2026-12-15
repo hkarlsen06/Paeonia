@@ -72,7 +72,8 @@ actor FakePairingGateway: PairingGateway {
         inviteCode: String,
         operation: PairingClientOperation,
         startedOn: PairingStartDate?,
-        restore _: Bool
+        restore _: Bool,
+        privateInviteID _: UUID?
     ) async throws -> UUID? {
         acceptedInviteCode = inviteCode
         acceptedOperation = operation
@@ -176,7 +177,8 @@ actor CachedInviteRecoveryPairingService: PairingServicing {
         codeInput: String,
         operation: PairingClientOperation,
         startedOn: PairingStartDate?,
-        restore _: Bool
+        restore _: Bool,
+        privateInviteID _: UUID?
     ) throws -> PairingJoinResult {
         fatalError("unused")
     }
@@ -251,7 +253,8 @@ actor PendingCreatePairingService: PairingServicing {
         codeInput: String,
         operation: PairingClientOperation,
         startedOn: PairingStartDate?,
-        restore _: Bool
+        restore _: Bool,
+        privateInviteID _: UUID?
     ) async throws -> PairingJoinResult {
         await Task.yield()
         return .paired(coupleID: UUID())

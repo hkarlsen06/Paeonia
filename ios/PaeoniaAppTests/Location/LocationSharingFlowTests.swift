@@ -122,6 +122,12 @@ struct LocationSharingFlowTests {
         )
         #expect(queued.count == 2)
         #expect(queued.contains { $0.operation.id == sending.operation.id })
+        for item in queued {
+            #expect(item.coupleID == coupleID)
+            let data = try #require(item.requestData)
+            let fields = try #require(JSONSerialization.jsonObject(with: data) as? [String: String])
+            #expect(fields == ["coupleID": coupleID.uuidString])
+        }
     }
 
     /// A privacy purge deletes the snapshot rows, so their unconfirmed choices

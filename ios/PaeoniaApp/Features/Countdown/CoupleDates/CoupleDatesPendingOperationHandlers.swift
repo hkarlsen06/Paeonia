@@ -15,6 +15,10 @@ struct SaveCountdownPendingOperationHandler: PendingSyncOperationHandling {
         guard case let .save(countdown) = CoupleDatesWrite(operation) else {
             return .terminalFailure("Missing countdown payload")
         }
+        let saved = await cache.dates(ownerUserID: operation.ownerUserID)
+        guard countdown.unreadable != true, !saved.isUnavailable(countdown.id) else {
+            throw ContentProtectionError.missingKey
+        }
         do {
             let stored = try await gateway.saveCountdown(countdown, operation: operation.operation)
             // Nil means the countdown was deleted, so the cache drops it too.
@@ -41,6 +45,8 @@ struct DeleteCountdownPendingOperationHandler: PendingSyncOperationHandling {
         guard case let .delete(id) = CoupleDatesWrite(operation) else {
             return .terminalFailure("Missing countdown delete payload")
         }
+        let saved = await cache.dates(ownerUserID: operation.ownerUserID)
+        guard !saved.isUnavailable(id) else { throw ContentProtectionError.missingKey }
         do {
             try await gateway.deleteCountdown(id: id, operation: operation.operation)
             await cache.apply(.delete(id), ownerUserID: operation.ownerUserID)

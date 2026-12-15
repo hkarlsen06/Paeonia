@@ -6,12 +6,17 @@ import Observation
 @Observable
 final class StoryReplies {
     private(set) var chat: ThreadChatViewModel?
-    private var storyID: UUID?
+    struct Target: Equatable {
+        let id: UUID
+        let media: Story.DisplayMedia?
+    }
+
+    private var target: Target?
     private var privacySession = UUID()
 
     func clearForPrivacy() {
         privacySession = UUID()
-        storyID = nil
+        target = nil
         chat = nil
     }
 
@@ -20,16 +25,17 @@ final class StoryReplies {
     /// not have.
     func load(for story: Story, header: ThreadChatHeader, context: ThreadChatContext) async {
         guard context.isAvailable, !story.isSending else {
-            storyID = nil
+            target = nil
             chat = nil
             return
         }
-        guard story.id != storyID || chat == nil else { return }
-        storyID = story.id
+        let requested = Target(id: story.id, media: story.displayMedia)
+        guard target != requested || chat == nil else { return }
+        target = requested
         chat = nil
         let session = privacySession
         let loaded = await context.makeViewModel(subject: .story(story.id), header: header)
-        guard !Task.isCancelled, storyID == story.id, privacySession == session else { return }
+        guard !Task.isCancelled, target == requested, privacySession == session else { return }
         chat = loaded
     }
 }
@@ -43,7 +49,7 @@ extension ThreadChatHeader {
                 : String(localized: .chatHeaderStory(people.partnerName)),
             title: story.caption ?? "",
             detail: story.createdAt.formatted(date: .abbreviated, time: .shortened),
-            media: story.media
+            media: story.media, mediaContext: story.mediaContext
         )
     }
 }

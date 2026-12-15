@@ -4,30 +4,31 @@ import SwiftUI
 /// A screen can contain dozens of these, so they share the paper treatment without
 /// starting an animation loop for each square.
 struct GameHistoryThumbnail: View {
-    let mediaAssetID: UUID?
+    let item: GameDrawingReference?
     let drawings: GameHistoryDrawings
 
     var body: some View {
         Color.paeoniaBackgroundPrimary
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                Picture(mediaAssetID: mediaAssetID, drawings: drawings)
-                    .id(mediaAssetID)
+                Picture(item: item, drawings: drawings)
+                    .id(item)
             }
     }
 
     private struct Picture: View {
-        let mediaAssetID: UUID?
+        let item: GameDrawingReference?
         let drawings: GameHistoryDrawings
 
         @State private var image: UIImage?
         @State private var didFail = false
 
-        init(mediaAssetID: UUID?, drawings: GameHistoryDrawings) {
-            self.mediaAssetID = mediaAssetID
+        init(item: GameDrawingReference?, drawings: GameHistoryDrawings) {
+            self.item = item
             self.drawings = drawings
             // Returning from the detail shows a cached picture on the first frame.
-            _image = State(initialValue: mediaAssetID.flatMap(GameDrawingThumbnails.cachedImage(for:)))
+            let key = item.flatMap { drawings.transfer.cacheID(for: $0.assetID, use: $0.use) }
+            _image = State(initialValue: key.flatMap(GameDrawingThumbnails.cachedImage(for:)))
         }
 
         var body: some View {
@@ -38,7 +39,7 @@ struct GameHistoryThumbnail: View {
                         .scaledToFit()
                         .accessibilityHidden(true)
                         .transition(.opacity)
-                } else if didFail || mediaAssetID == nil {
+                } else if didFail || item == nil {
                     Image(systemName: "photo")
                         .font(.body)
                         .foregroundStyle(.paeoniaTextTertiary)
@@ -52,9 +53,9 @@ struct GameHistoryThumbnail: View {
             }
             .animation(PaeoniaMotion.buttonPress, value: image != nil || didFail)
             .task {
-                guard image == nil, let mediaAssetID else { return }
+                guard image == nil, let item else { return }
                 didFail = false
-                let loaded = await drawings.thumbnail(for: mediaAssetID)
+                let loaded = await drawings.thumbnail(for: item.assetID, use: item.use)
                 guard !Task.isCancelled else { return }
                 image = loaded
                 didFail = loaded == nil

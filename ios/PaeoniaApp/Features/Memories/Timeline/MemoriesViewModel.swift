@@ -341,19 +341,23 @@ extension MemoriesViewModel {
         let result: PhotoLibrarySaveResult
         var savedStill = false
         if media.isVideo {
-            guard let file = try? await VideoFileCache.shared?.fileURL(for: media.mediaAssetID) else {
+            guard let file = try? await VideoFileCache.shared?.fileURL(
+                for: media.mediaAssetID, context: media.mediaContext
+            ) else {
                 notice = failed
                 return
             }
             result = await photoSaver.saveVideo(fileURL: file)
         } else {
-            guard let data = await imageProvider?.imageData(for: media.mediaAssetID) else {
+            guard let data = await imageProvider?.imageData(for: media.mediaAssetID, context: media.mediaContext) else {
                 notice = failed
                 return
             }
             if let motionAssetID = media.motionAssetID {
                 (result, savedStill) = await photoSaver.saveLivePhoto(data) {
-                    try await VideoFileCache.shared?.fileURL(for: motionAssetID, priority: .playback)
+                    try await VideoFileCache.shared?.fileURL(
+                        for: motionAssetID, context: media.mediaContext, priority: .playback
+                    )
                 }
             } else {
                 result = await photoSaver.saveImage(data)
@@ -435,7 +439,7 @@ extension MemoriesViewModel {
 
     func logFailure(_ context: String, _ error: Error) {
         #if DEBUG
-        logger.error("\(context, privacy: .public): \(String(describing: error))")
+        logger.error("\(context, privacy: .public): \(error.logDescription)")
         #endif
     }
 }

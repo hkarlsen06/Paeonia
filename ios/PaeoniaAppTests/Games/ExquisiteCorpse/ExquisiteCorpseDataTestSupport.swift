@@ -271,7 +271,7 @@ final class ScriptedCorpseDrawingTransfer: GameDrawingTransferring, @unchecked S
             : ExquisiteCorpseFixture.drawingAssetID
     }
 
-    func downloadDrawing(mediaAssetID _: UUID) async throws -> Data {
+    func downloadDrawing(mediaAssetID _: UUID, use _: GameDrawingUse) async throws -> Data {
         Data()
     }
 }

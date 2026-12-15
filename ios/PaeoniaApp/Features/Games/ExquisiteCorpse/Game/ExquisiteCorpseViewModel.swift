@@ -48,7 +48,7 @@ final class ExquisiteCorpseViewModel {
     var notice: GamesNotice?
     /// The idea on the chip. Nil shows "Need an idea?".
     var idea: RemoteExquisiteCorpseIdea?
-    /// The server dealt ideas for this part, so the chip can come.
+    /// Ideas are available for this part.
     var hasIdeas = false
     var strip: PKDrawing?
     var isLoadingStrip = false

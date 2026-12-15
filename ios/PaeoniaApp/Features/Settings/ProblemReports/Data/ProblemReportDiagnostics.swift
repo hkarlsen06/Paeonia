@@ -11,31 +11,31 @@ nonisolated struct ProblemReportDiagnostics: Encodable, Equatable, Sendable {
         case dark
     }
 
-    var appVersion: String
-    var appBuild: String
-    var osVersion: String
+    let appVersion: String
+    let appBuild: String
+    let osVersion: String
     /// The hardware identifier, such as `iPhone17,1`.
-    var deviceModel: String
-    var appLanguage: String
-    var locale: String
-    var timeZone: String
-    var textSize: String
-    var appearance: Appearance
-    var voiceOver: Bool
-    var reduceMotion: Bool
-    var lowPowerMode: Bool
-    var notifications: String
-    var notificationsAlert: String
-    var notificationsAlertStyle: String
-    var notificationsLockScreen: String
-    var notificationsCenter: String
-    var notificationsSound: String
-    var notificationsBadge: String
-    var notificationsScheduledDelivery: String
-    var notificationsTimeSensitive: String
-    var notificationsShowPreviews: String
+    let deviceModel: String
+    let appLanguage: String
+    let locale: String
+    let timeZone: String
+    let textSize: String
+    let appearance: Appearance
+    let voiceOver: Bool
+    let reduceMotion: Bool
+    let lowPowerMode: Bool
+    let notifications: String
+    let notificationsAlert: String
+    let notificationsAlertStyle: String
+    let notificationsLockScreen: String
+    let notificationsCenter: String
+    let notificationsSound: String
+    let notificationsBadge: String
+    let notificationsScheduledDelivery: String
+    let notificationsTimeSensitive: String
+    let notificationsShowPreviews: String
 
-    enum CodingKeys: String, CodingKey {
+    enum CodingKeys: String, CodingKey, CaseIterable, Sendable {
         case appVersion = "app_version"
         case appBuild = "app_build"
         case osVersion = "os_version"

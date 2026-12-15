@@ -87,7 +87,7 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
                 try engine.connectNode(player, to: mixer, format: playerFormat)
                 keepScreenSound()
             } catch {
-                CallAudio.log.error("screen sound not connected: \(error.localizedDescription, privacy: .public)")
+                CallAudio.log.error("screen sound not connected: \(error.logDescription, privacy: .public)")
             }
             let ownMixer = isMicrophoneOnOwnMixer
             CallAudio.log.notice("""
@@ -113,12 +113,12 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
             keepMicrophoneSound()
         } catch {
             CallAudio.log.error(
-                "microphone mixer not connected, trying direct: \(error.localizedDescription, privacy: .public)"
+                "microphone mixer not connected, trying direct: \(error.logDescription, privacy: .public)"
             )
             do {
                 try engine.connectNode(source, to: mixer, format: format)
             } catch {
-                CallAudio.log.error("microphone not connected: \(error.localizedDescription, privacy: .public)")
+                CallAudio.log.error("microphone not connected: \(error.logDescription, privacy: .public)")
             }
         }
     }
@@ -158,7 +158,7 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
         } catch {
             CallAudio.log.error("""
                 \(String(describing: side), privacy: .public) not kept for photos: \
-                \(error.localizedDescription, privacy: .public)
+                \(error.logDescription, privacy: .public)
                 """)
         }
     }
@@ -203,7 +203,7 @@ nonisolated final class CallScreenAudio: @unchecked Sendable {
                 try player.playAudio()
                 keepScreenSound()
             } catch {
-                CallAudio.log.error("screen sound did not start: \(error.localizedDescription, privacy: .public)")
+                CallAudio.log.error("screen sound did not start: \(error.logDescription, privacy: .public)")
             }
         }
     }

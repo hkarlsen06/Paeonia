@@ -21,7 +21,8 @@ protocol PairingServicing: Actor {
         codeInput: String,
         operation: PairingClientOperation,
         startedOn: PairingStartDate?,
-        restore: Bool
+        restore: Bool,
+        privateInviteID: UUID?
     ) async throws -> PairingJoinResult
 
     func leaveRelationship(operation: PairingClientOperation) async throws -> Bool
@@ -95,14 +96,16 @@ actor RemotePairingService: PairingServicing, RelationshipRestoreAnswering {
         codeInput: String,
         operation: PairingClientOperation,
         startedOn: PairingStartDate?,
-        restore: Bool
+        restore: Bool,
+        privateInviteID: UUID? = nil
     ) async throws -> PairingJoinResult {
         let inviteCode = try PairingInviteCode.normalized(codeInput)
         let coupleID = try await gateway.acceptInvite(
             inviteCode: inviteCode,
             operation: operation,
             startedOn: startedOn,
-            restore: restore
+            restore: restore,
+            privateInviteID: privateInviteID
         )
 
         return coupleID.map { .paired(coupleID: $0) } ?? .waitingForPartner

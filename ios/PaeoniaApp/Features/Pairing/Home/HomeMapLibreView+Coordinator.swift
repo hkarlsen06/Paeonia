@@ -136,11 +136,7 @@ extension HomeMapLibreView {
         }
 
         func mapViewDidFailLoadingMap(_ mapView: MLNMapView, withError error: any Error) {
-            let underlying = error as NSError
-            HomeMapTileStatus.logger.error("""
-                MapLibre load failed: domain=\(underlying.domain, privacy: .public) \
-                code=\(underlying.code) detail=\(underlying.localizedDescription, privacy: .private)
-                """)
+            HomeMapTileStatus.logger.error("MapLibre load failed: \(error.logDescription, privacy: .public)")
             isLoaded = false
             didFail = true
             checkAfterLoadFailure(mapView)

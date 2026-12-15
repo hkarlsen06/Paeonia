@@ -67,7 +67,7 @@ nonisolated struct NoOpWidgetCanvasGateway: WidgetCanvasGateway {
         throw WidgetCanvasGatewayError.emptyResponse
     }
     func getCanvasState() -> WidgetCanvasState? { nil }
-    func signedPayloadURL(mediaAssetID: UUID) -> URL? { nil }
+    func downloadPayload(_: WidgetDrawingReference, using _: any WidgetPayloadDownloading) -> Data? { nil }
     func listRevisions(
         canvasID: UUID, limit: Int, createdBefore: Date?, createdBeforeRevisionID: UUID?
     ) -> [WidgetDrawingRevisionSummary] { [] }

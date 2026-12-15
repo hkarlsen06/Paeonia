@@ -43,6 +43,11 @@ extension RootView {
 
         foregroundActivationTask = Task {
             defer { foregroundActivationTask = nil }
+            guard mayPresentProtectedContent else {
+                // Privacy withdrawals must still reach the server during recovery.
+                await viewModel.refreshAfterForegroundActivation()
+                return
+            }
             async let locationRefresh: Void = locationViewModel.refreshOwnLocationIfSharingEnabled(
                 source: .foregroundOpen,
                 mayPromptForAuthorization: false
@@ -62,7 +67,8 @@ extension RootView {
     /// The battery for the partner. Battery changes while the app is open report themselves from now on.
     private func reportMemberStatus() async {
         let identity = locationViewModel.identity
-        guard allowsSystemIntegrations, identity.currentUserID != nil, identity.coupleID != nil else {
+        guard allowsSystemIntegrations, mayPresentProtectedContent,
+              identity.currentUserID != nil, identity.coupleID != nil else {
             return
         }
         MemberStatusReporter.shared.watchBattery()
@@ -72,7 +78,7 @@ extension RootView {
     /// A notification tap or link that arrives while the app is locked waits for
     /// the unlock. Handling it again when the lock opens routes it then.
     var isHeldByAppLock: Bool {
-        allowsSystemIntegrations && AppLockModel.shared.isLocked
+        !mayPresentProtectedContent || (allowsSystemIntegrations && AppLockModel.shared.isLocked)
     }
 
     /// The link the tabs see. Nothing while the lock is closed, so the tabs open
@@ -199,7 +205,8 @@ extension RootView {
     /// `syncsCanvas` false only saves the names and stages the avatar. The canvas
     /// service reloads the widget itself when it saves a new drawing.
     func performWidgetSyncIfPaired(_ state: AppState, syncsCanvas: Bool = true) async {
-        guard allowsSystemIntegrations, state == .paired, viewModel.inFlightAccessPrivacyPurge == nil else {
+        guard allowsSystemIntegrations, mayPresentProtectedContent,
+              state == .paired, viewModel.inFlightAccessPrivacyPurge == nil else {
             return
         }
 
@@ -208,24 +215,25 @@ extension RootView {
             currentDisplayName: viewModel.currentSession?.displayName,
             partnerDisplayName: viewModel.currentPartnerDisplayName
         )
-        // Persist so a silent-push-triggered background sync can label the
-        // drawing with the right nickname even when no view is alive.
+        // Persist only the id. A foreground refresh can use in-memory names.
         WidgetSyncIdentityStore.shared.save(identity)
         if syncsCanvas {
+            async let details: Void = WidgetDetailsPublisher.shared.refresh()
+            async let photo: Void = WidgetPhotoPublisher.shared.refresh(ownerUserID: identity.currentUserID)
             await widgetCanvasSync.sync(identity: identity)
+            _ = await (photo, details)
         }
-        guard viewModel.state == .paired, viewModel.inFlightAccessPrivacyPurge == nil else {
+        guard mayPresentProtectedContent, viewModel.state == .paired, viewModel.inFlightAccessPrivacyPurge == nil else {
             return
         }
-        // Stage the partner's avatar so the alert can render it as a
-        // communication notification while the app is in the background.
+        // Only a foreground banner can use this protected thumbnail.
         await partnerAvatarSharing?.cachePartnerAvatar(assetID: viewModel.currentPartnerProfilePhotoAssetID)
     }
 
     /// The partner photo that alerts and in-app banners show. A new photo, or the
     /// partner removing theirs, changes it while the app is open.
     var partnerAvatarIdentity: PartnerAvatarIdentity? {
-        guard allowsSystemIntegrations, viewModel.state == .paired,
+        guard allowsSystemIntegrations, mayPresentProtectedContent, viewModel.state == .paired,
               let coupleID = viewModel.currentActiveCoupleID
         else {
             return nil
@@ -265,6 +273,7 @@ extension RootView {
     /// Pull-to-refresh on Home after the Daily Challenge refresh has run: refreshes
     /// shared local surfaces and widget sync without delaying the challenge rollover.
     func refreshHomeSurfacesFromPull() async {
+        guard mayPresentProtectedContent else { return }
         async let locationRefresh: Void = locationViewModel.refreshOwnLocationIfSharingEnabled(
             source: .manualRefresh,
             mayPromptForAuthorization: false
@@ -275,6 +284,10 @@ extension RootView {
 
     func showForegroundNotice(_ notice: PaeoniaForegroundNotice?) {
         guard let notice else {
+            return
+        }
+        guard mayPresentProtectedContent else {
+            PaeoniaNotificationRouter.shared.consumeForegroundNotice()
             return
         }
 
@@ -342,9 +355,10 @@ extension RootView {
     var locationUpdateInputs: LocationUpdateInputs {
         LocationUpdateInputs(
             identity: locationIdentity,
-            sharingEnabled: locationViewModel.hasResolvedSharingPreference ? locationViewModel.sharingEnabled : nil,
+            sharingEnabled: mayPresentProtectedContent && locationViewModel.hasResolvedSharingPreference
+                ? locationViewModel.sharingEnabled : nil,
             isSharingPaused: locationViewModel.isSharingPaused,
-            isAppActive: scenePhase == .active
+            isAppActive: mayPresentProtectedContent && scenePhase == .active
         )
     }
 
@@ -378,7 +392,7 @@ extension RootView {
             state: viewModel.state,
             partnerName: viewModel.currentPartnerUserID != nil ? partnerNameForCopy : nil,
             isAppLockEnabled: AppLockModel.shared.isEnabled,
-            isPurging: viewModel.inFlightAccessPrivacyPurge != nil
+            isPurging: !mayPresentProtectedContent || viewModel.inFlightAccessPrivacyPurge != nil
         )
     }
 

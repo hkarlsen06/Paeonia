@@ -38,7 +38,7 @@ nonisolated struct LiveProblemReportGateway: ProblemReportGatewaying {
                 width: screenshot.photo.width,
                 height: screenshot.photo.height
             )
-            assetIDs.append(try await uploader.upload(
+            assetIDs.append(try await uploader.uploadDisclosedScreenshot(
                 screenshot.photo.jpeg,
                 as: upload,
                 reserveOperation: screenshot.reserve,
@@ -61,7 +61,7 @@ nonisolated struct LiveProblemReportGateway: ProblemReportGatewaying {
         try await client.mutation("problemReports:mark_problem_report_replies_seen")
     }
 
-    private struct SendRequest: Encodable {
+    struct SendRequest: Encodable {
         let reportID: UUID
         let message: String
         let screenshotAssetIDs: [UUID]

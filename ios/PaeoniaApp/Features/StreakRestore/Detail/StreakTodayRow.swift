@@ -132,7 +132,6 @@ struct StreakTodayRow: View {
     }
 
     private func headline(_ today: StreakToday) -> LocalizedStringResource {
-        if today.isResting { return .streakTogetherResting }
         switch (today.ownDone, today.partnerDone) {
         case (true, true): return .streakTodayBothDone
         case (true, false): return .streakTodayWaitingForPartner(people.partnerName)

@@ -49,10 +49,14 @@ struct ExquisiteCorpseHistoryCell: View {
     private var picture: some View {
         VStack(spacing: 0) {
             ForEach(ExquisiteCorpsePartKind.allCases, id: \.self) { kind in
-                GameHistoryThumbnail(
-                    mediaAssetID: figure.part(at: kind.rawValue)?.drawingMediaAssetID,
-                    drawings: drawings
-                )
+                let item = figure.part(at: kind.rawValue).flatMap { part in
+                    part.drawingMediaAssetID.map {
+                        GameDrawingReference(
+                            assetID: $0, use: .corpseDrawing(partID: part.id, drawerID: part.drawerUserID)
+                        )
+                    }
+                }
+                GameHistoryThumbnail(item: item, drawings: drawings)
             }
         }
         .overlay { folds }

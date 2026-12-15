@@ -222,15 +222,7 @@ final class PaywallViewModel {
 
     private static func logDiagnosticReason(from error: Error) {
         #if DEBUG
-        if let localizedError = error as? LocalizedError,
-           let description = localizedError.errorDescription?.nilIfBlank {
-            logger.debug("\(description, privacy: .public)")
-            return
-        }
-
-        if let description = String(describing: error).nilIfBlank {
-            logger.debug("\(description, privacy: .public)")
-        }
+        logger.debug("Purchase: \(error.logDescription, privacy: .public)")
         #endif
     }
 }

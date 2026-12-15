@@ -49,7 +49,9 @@ struct GameConversationHeader: View {
         case .mindMeld(let game):
             mindMeld(game)
         case .drawAndGuess(let round, let guesses):
-            GameConversationDrawing(assetID: round.drawingMediaAssetID)
+            GameConversationDrawing(
+                assetID: round.drawingMediaAssetID, use: .drawAndGuess(roundID: round.id, drawerID: round.drawerUserID)
+            )
             Text(verbatim: round.word).font(PaeoniaTypography.sectionTitle)
             Text(.gamesConversationGuesses(people.name(for: round.guesserUserID)))
                 .font(PaeoniaTypography.caption)
@@ -107,7 +109,9 @@ struct GameConversationHeader: View {
             VStack(spacing: 0) {
                 ForEach(figure.parts.sorted { $0.partIndex < $1.partIndex }) { part in
                     if let assetID = part.drawingMediaAssetID {
-                        GameConversationDrawing(assetID: assetID)
+                        GameConversationDrawing(
+                            assetID: assetID, use: .corpseDrawing(partID: part.id, drawerID: part.drawerUserID)
+                        )
                     }
                 }
             }

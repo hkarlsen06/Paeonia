@@ -52,10 +52,15 @@ struct ExquisiteCorpseSubmitPartHandler: PendingSyncOperationHandling {
         }
 
         do {
+            let generation = drawingStore.downloadGeneration
             let drawingAssetID = try await upload(payload.drawing, of: payload, purpose: Self.drawingPurpose)
             // Kept as the server's copy, so the reveal never has to download the
             // drawer's own part, also after a relaunch while offline.
-            drawingStore.saveDownloadedDrawing(payload.drawing.data, mediaAssetID: drawingAssetID)
+            let use = GameDrawingUse.corpseDrawing(partID: payload.partID, drawerID: operation.ownerUserID)
+            if LocalPrivacyWriteGuard.shared.isCurrent(privacyToken),
+               let key = transfer.cacheID(for: drawingAssetID, use: use) {
+                _ = drawingStore.saveDownloadedDrawing(payload.drawing.data, mediaAssetID: key, ifCurrent: generation)
+            }
             var stripAssetID: UUID?
             if let strip = payload.strip {
                 stripAssetID = try await upload(strip, of: payload, purpose: Self.stripPurpose)

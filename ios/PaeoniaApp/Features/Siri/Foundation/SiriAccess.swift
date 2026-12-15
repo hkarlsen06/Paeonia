@@ -29,6 +29,15 @@ nonisolated enum SiriAccess: Equatable, Sendable {
         if case let .allowed(couple) = self { couple } else { nil }
     }
 
+    /// A cached session cannot authorize reading the previous account or a revoked archive.
+    func authorized(for identity: EncryptionIdentity?) -> Self {
+        guard case let .allowed(couple) = self else { return self }
+        guard let identity, identity.userID == couple.ownerUserID,
+              identity.coupleID == couple.coupleID, identity.partnerID != nil,
+              identity.partnerID == couple.partnerUserID, identity.epochID != nil else { return .noAccess }
+        return self
+    }
+
     /// Entity queries cannot open the app to unlock it, so they return no private content while locked.
     func coupleForEntityQuery(appIsLocked: Bool) -> SiriCouple? {
         appIsLocked ? nil : couple

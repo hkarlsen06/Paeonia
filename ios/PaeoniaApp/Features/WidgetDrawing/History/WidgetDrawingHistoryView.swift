@@ -335,11 +335,7 @@ private struct WidgetDrawingHistoryThumbnail: View {
     }
 
     private func load() async {
-        let data = await loader.thumbnailPNG(
-            revisionID: item.id,
-            mediaAssetID: item.mediaAssetID,
-            canvasSide: item.canvasSide
-        )
+        let data = await loader.thumbnailPNG(for: item.drawingReference, canvasSide: item.canvasSide)
         // A cancelled load (the row left the screen, or a retry replaced it) says
         // nothing about whether the drawing can load.
         guard !Task.isCancelled else {

@@ -44,6 +44,15 @@ actor FileReactionsCache: ReactionsCaching {
         return stored.cursor
     }
 
+    func rewindAfterImport(owner: UUID, couple: UUID, historyChanged: Bool = false) throws {
+        guard var updated = try loadEnvelope(ownerUserID: owner),
+              historyChanged || (updated.coupleID == couple && updated.cursor != nil) else { return }
+        if historyChanged { updated.rows = [] }
+        updated.cursor = nil
+        try AppStoragePrivacy.write(encoder.encode(updated), to: fileURL(for: owner))
+        cachedEnvelopes[owner] = updated
+    }
+
     func apply(_ page: RemoteReactions, ownerUserID: UUID) {
         let stored = envelope(ownerUserID: ownerUserID).flatMap { $0.coupleID == page.coupleID ? $0 : nil }
         let updated = Envelope(
@@ -56,8 +65,7 @@ actor FileReactionsCache: ReactionsCaching {
         guard updated != stored else { return }
         cachedEnvelopes[ownerUserID] = updated
         guard let data = try? encoder.encode(updated) else { return }
-        try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        try? data.write(to: fileURL(for: ownerUserID), options: [.atomic])
+        try? AppStoragePrivacy.write(data, to: fileURL(for: ownerUserID))
     }
 
     func clearAll() {
@@ -71,11 +79,18 @@ actor FileReactionsCache: ReactionsCaching {
     }
 
     private func envelope(ownerUserID: UUID) -> Envelope? {
+        try? loadEnvelope(ownerUserID: ownerUserID)
+    }
+
+    private func loadEnvelope(ownerUserID: UUID) throws -> Envelope? {
         if let cached = cachedEnvelopes[ownerUserID] {
             return cached
         }
-        guard let data = try? Data(contentsOf: fileURL(for: ownerUserID)),
-              let decoded = try? decoder.decode(Envelope.self, from: data),
+        let data: Data
+        do {
+            data = try Data(contentsOf: fileURL(for: ownerUserID))
+        } catch CocoaError.fileReadNoSuchFile { return nil }
+        guard let decoded = try? decoder.decode(Envelope.self, from: data),
               decoded.schemaVersion == Self.schemaVersion,
               decoded.ownerUserID == ownerUserID
         else {
@@ -89,7 +104,7 @@ actor FileReactionsCache: ReactionsCaching {
         let schemaVersion: Int
         let ownerUserID: UUID
         let coupleID: UUID
-        let cursor: String?
-        let rows: [ReactionRow]
+        var cursor: String?
+        var rows: [ReactionRow]
     }
 }

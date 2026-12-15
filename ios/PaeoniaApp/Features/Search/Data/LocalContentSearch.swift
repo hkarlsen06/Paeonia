@@ -1,20 +1,32 @@
 import Foundation
 
-/// What the phone already holds and searches without a connection.
-nonisolated struct SearchLocalContent: Sendable {
-    var memories: [MemoryRecord] = []
-    var stories: [Story] = []
-}
-
-/// Search over memories (title, notes and place) and story captions. Both sit in the local
-/// store in full, so this works offline and needs no server index.
+/// Search over everything the phone holds: memories (title, notes and place), story captions,
+/// questions, answers, chat messages and Story Chain stories. It runs on the phone only, so it
+/// works offline and what the person types never leaves the phone.
+///
+/// It follows what the screens show:
+/// - A partner's answer appears only when the phone was allowed to read it.
+/// - A question, an answer or a question's message appears only when the question's page can
+///   open, which needs a round where both partners answered.
+/// - A message on a memory or a story appears only while that memory or story is on the phone.
+/// - Messages taken back, still sending or failed, and calls never appear.
 nonisolated enum LocalContentSearch {
     /// The most results of one kind.
     static let limitPerKind = 60
 
     static func search(_ query: SearchQuery, in content: SearchLocalContent) -> [SearchResult] {
         guard query.isSearchable else { return [] }
-        return memoryResults(query, memories: content.memories) + storyResults(query, stories: content.stories)
+        return memoryResults(query, memories: content.memories)
+            + storyResults(query, stories: content.stories)
+            + questionResults(query, in: content)
+            + answerResults(query, in: content)
+            + messageResults(query, in: content)
+            + storyChainResults(query, stories: content.storyChain)
+    }
+
+    /// The newest `limitPerKind` results.
+    static func newest(_ results: [SearchResult]) -> [SearchResult] {
+        Array(results.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }.prefix(limitPerKind))
     }
 
     private static func memoryResults(_ query: SearchQuery, memories: [MemoryRecord]) -> [SearchResult] {
@@ -41,10 +53,11 @@ nonisolated enum LocalContentSearch {
                 date: day ?? memory.createdAt,
                 dateIsCalendarDay: day != nil,
                 media: memory.firstPhotoAssetID.map(MediaReference.photo),
+                mediaContext: memory.firstPhoto?.mediaContext ?? .init(.memory),
                 destination: .memory(memory.memoryID)
             )
         }
-        return Array(matches.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }.prefix(limitPerKind))
+        return newest(matches)
     }
 
     private static func storyResults(_ query: SearchQuery, stories: [Story]) -> [SearchResult] {
@@ -61,7 +74,7 @@ nonisolated enum LocalContentSearch {
                     title: story.caption.map { SearchText.snippet(of: $0, words: query.words) },
                     authorUserID: story.authorUserID,
                     date: story.createdAt,
-                    media: story.media,
+                    media: story.media, mediaContext: story.mediaContext,
                     destination: .story(story.id)
                 )
             }

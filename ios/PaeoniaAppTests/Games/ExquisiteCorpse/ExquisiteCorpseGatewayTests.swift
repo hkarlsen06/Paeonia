@@ -25,8 +25,9 @@ struct ExquisiteCorpseGatewayTests {
             return Data(Self.submitAnswer.utf8)
         }
         let head = Fixture.queuedPart(figure: 2, partIndex: 0, idea: Fixture.idea("a grandma"))
+        let pair = try EncryptionFixture.makePair()
 
-        let result = try await Self.makeGateway().submitExquisiteCorpsePart(
+        let result = try await Self.makeGateway(encryption: pair.alice).submitExquisiteCorpsePart(
             head,
             drawingAssetID: Fixture.drawingAssetID,
             stripAssetID: Fixture.stripAssetID,
@@ -46,7 +47,16 @@ struct ExquisiteCorpseGatewayTests {
         #expect(args["p_part_index"] as? Int == 0)
         #expect(args["p_drawing_media_asset_id"] as? String == Fixture.drawingAssetID.uuidString)
         #expect(args["p_strip_media_asset_id"] as? String == Fixture.stripAssetID.uuidString)
-        #expect(args["p_idea_id"] as? String == "idea-a-grandma")
+        let object = head.figureID.encryptionID + ":" + head.partID.encryptionID + ":0"
+        for (field, kind, value) in [
+            ("p_idea_id", "creature_idea_id", "idea-a-grandma"), ("p_idea_text", "creature_idea", "a grandma"),
+        ] {
+            let wire = try #require(args[field] as? String)
+            let binding = ContentBinding(kind, object: object, revision: operation.id.encryptionID, audience: .gated)
+            let opened = try pair.bob.openText(wire, for: binding, author: pair.alice.requireIdentity().userID)
+            #expect(opened.trimmingCharacters(in: .whitespaces) == value)
+            #expect(!wire.contains(value))
+        }
         #expect(args["p_client_operation_id"] as? String == operation.id.uuidString)
         #expect(args["p_client_id"] as? String == operation.clientID.uuidString)
         #expect(args["p_client_sequence"] as? Int == 42)
@@ -79,15 +89,18 @@ struct ExquisiteCorpseGatewayTests {
 
     @Test func theStateIsAQueryOfTheScreensFunction() async throws {
         let recorder = CorpseRequestRecorder()
+        let pair = try EncryptionFixture.makePair()
+        let identity = try pair.alice.requireIdentity()
+        let state = try Self.stateAnswer(identity: identity)
         CorpseStubURLProtocol.handler = { request in
             recorder.record(request)
-            return Data(Self.stateAnswer.utf8)
+            return Data(state.utf8)
         }
 
-        let state = try await Self.makeGateway().loadExquisiteCorpse()
+        let loaded = try await Self.makeGateway(encryption: pair.alice).loadExquisiteCorpse()
 
-        #expect(state.userID == Fixture.me)
-        #expect(state.game == nil)
+        #expect(loaded.userID == identity.userID)
+        #expect(loaded.game == nil)
         let request = try #require(recorder.last)
         #expect(request.url?.path == "/api/query")
         let body = try Self.body(of: request)
@@ -98,29 +111,42 @@ struct ExquisiteCorpseGatewayTests {
         let recorder = CorpseRequestRecorder()
         CorpseStubURLProtocol.handler = { request in
             recorder.record(request)
+            if recorder.all.count > 1 {
+                return Data(#"{"status":"success","value":{"figures":[],"next_before_figure_number":null}}"#.utf8)
+            }
             return Data(#"{"status":"success","value":{"figures":[],"next_before_figure_number":4}}"#.utf8)
         }
 
-        let page = try await Self.makeGateway().loadExquisiteCorpseHistory(
+        let pair = try EncryptionFixture.makePair()
+        let page = try await Self.makeGateway(encryption: pair.alice).loadExquisiteCorpseHistory(
             starredOnly: true,
             beforeFigureNumber: 9,
             limit: 30
         )
 
-        #expect(page.nextBeforeFigureNumber == 4)
-        let body = try Self.body(of: #require(recorder.last))
-        let args = try #require(body["args"] as? [String: Any])
-        #expect(args["p_starred_only"] as? Bool == true)
-        #expect(args["p_before_figure_number"] as? Int == 9)
+        #expect(page.nextBeforeFigureNumber == nil)
+        #expect(page.figures.isEmpty)
+        let cursors = try recorder.all.map { request in
+            let body = try Self.body(of: request)
+            let args = try #require(body["args"] as? [String: Any])
+            #expect(args["p_starred_only"] as? Bool == true)
+            #expect(args["p_limit"] as? Int == 30)
+            return try #require(args["p_before_figure_number"] as? Int)
+        }
+        #expect(cursors == [9, 4])
     }
 
     // MARK: Helpers
 
-    private static let stateAnswer = """
-    {"status":"success","value":{"user_id":"11111111-1111-4111-8111-111111111111","partner_user_id":null,\
-    "couple_id":"33333333-3333-4333-8333-333333333333","data_epoch":"","game":null,"current_figure":null,\
-    "recent_figures":[],"ideas":[]}}
-    """
+    private static func stateAnswer(identity: EncryptionIdentity) throws -> String {
+        let couple = try #require(identity.coupleID)
+        let partner = try #require(identity.partnerID)
+        return """
+        {"status":"success","value":{"user_id":"\(identity.userID)","partner_user_id":"\(partner)",\
+        "couple_id":"\(couple)","data_epoch":"","game":null,"current_figure":null,\
+        "recent_figures":[],"ideas":[]}}
+        """
+    }
 
     private static let submitAnswer = """
     {"status":"success","value":{"figure_id":"55555555-5555-4555-8555-555555555555",\
@@ -128,12 +154,13 @@ struct ExquisiteCorpseGatewayTests {
     "created_at":"2026-10-13T10:00:00.123Z"}}
     """
 
-    private static func makeGateway() -> LiveExquisiteCorpseGateway {
+    private static func makeGateway(encryption: PaeoniaEncryption = .shared) -> LiveExquisiteCorpseGateway {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [CorpseStubURLProtocol.self]
         let client = PaeoniaConvexClient(
             deploymentURL: URL(string: "https://convex.test") ?? URL(fileURLWithPath: "/"),
             session: URLSession(configuration: configuration),
+            encryption: encryption,
             tokenProvider: { "token" }
         )
         return LiveExquisiteCorpseGateway(client: client)
@@ -171,6 +198,10 @@ private extension URLRequest {
 private final class CorpseRequestRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private var requests: [URLRequest] = []
+
+    var all: [URLRequest] {
+        lock.withLock { requests }
+    }
 
     var last: URLRequest? {
         lock.withLock { requests.last }

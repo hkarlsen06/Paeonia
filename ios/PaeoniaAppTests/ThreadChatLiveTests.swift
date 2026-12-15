@@ -90,27 +90,36 @@ struct ThreadChatLiveTests {
         let fixture = ChatTestFixture()
         let cache = fixture.cache
         let transport = ChatPushTransport()
+        let keys = LivePageKeys(
+            owner: fixture.ownerUserID, partner: fixture.partnerUserID, couple: fixture.question.coupleID
+        )
         let session = SyncSession(userID: fixture.ownerUserID, activeCoupleID: fixture.question.coupleID)
         let feed = ThreadChatLiveFeed(cache: cache)
-        let task = Task { await feed.run(session: session, live: LiveQueryService(transport: transport)) }
+        let live = LiveQueryService(transport: transport, encryption: keys.reader)
+        let task = Task { await feed.run(session: session, live: live) }
+        defer { task.cancel() }
 
-        await transport.push(
-            """
-            [{"thread_id":"\(fixture.threadID.uuidString)","couple_id":"\(fixture.question.coupleID.uuidString)",
-            "kind":"daily_question","daily_question_id":"\(fixture.question.questionID.uuidString)",
-            "created_at":"2026-05-01T10:00:00.000Z","updated_at":"2026-05-01T10:00:05.000Z","deleted_at":null,
-            "moderation_status":"visible","last_message_id":"\(fixture.messageID.uuidString)",
-            "last_message_at":"2026-05-01T10:00:05.000Z",
-            "last_message_sender_user_id":"\(fixture.partnerUserID.uuidString)",
-            "last_message_deleted_at":null,"last_message_moderation_status":"visible","last_message_body":"Miss you",
-            "has_unread":true,"available":true}]
-            """
+        let revision = fixture.messageID.encryptionID
+        let (sealed, auth) = try fixture.signedPreview(keys.writer)
+        // A plaintext preview and a valid preview attached to a different message must both
+        // be discarded before the cache or cursor sees either thread.
+        await transport.push(fixture.liveSummaryPage(
+            thread: UUID(), message: fixture.messageID, body: "Unprotected", revision: revision
+        ))
+        await transport.push(fixture.liveSummaryPage(
+            thread: UUID(), message: UUID(), body: sealed, revision: revision, auth: auth
+        ))
+        let valid = fixture.liveSummaryPage(
+            thread: fixture.threadID, message: fixture.messageID, body: sealed, revision: revision, auth: auth
         )
+        #expect(!valid.contains("Miss you"))
+        await transport.push(valid)
 
         let owner = fixture.ownerUserID
         let stored = await waitUntil { await cache.summaries(ownerUserID: owner).count == 1 }
         #expect(stored)
         let summaries = await cache.summaries(ownerUserID: owner)
+        #expect(summaries.map(\.threadID) == [fixture.threadID])
         #expect(summaries.first?.lastMessageBody == "Miss you")
         #expect(summaries.first?.threadID == fixture.threadID)
         // After a page with chats, the feed subscribes again from its last chat.
@@ -144,5 +153,36 @@ struct ThreadChatLiveTests {
         #expect(!isStillSending)
         observing.cancel()
         await observing.value
+    }
+}
+
+private extension ChatTestFixture {
+    func signedPreview(_ writer: PaeoniaEncryption) throws -> (String, String) {
+        let revision = messageID.encryptionID
+        var arguments: [String: Any] = [
+            "p_thread_id": threadID.encryptionID, "p_client_operation_id": revision, "p_body": "Miss you",
+        ]
+        try ChatProtection.protect(path: "threads:send_thread_message", arguments: &arguments, encryption: writer)
+        let sealed = try #require(arguments["p_body"] as? String)
+        let proof = try ChatPlacementFixture.projection(
+            #require(arguments["p_message_auth"] as? String), route: "thread:" + threadID.encryptionID,
+            wire: sealed
+        )
+        let auth = try #require(String(data: JSONEncoder().encode(proof), encoding: .utf8))
+        return (sealed, auth)
+    }
+
+    func liveSummaryPage(thread: UUID, message: UUID, body: String, revision: String, auth: String = "null") -> String {
+        """
+        [{"thread_id":"\(thread.uuidString)","couple_id":"\(question.coupleID.uuidString)",
+        "kind":"daily_question","daily_question_id":"\(question.questionID.uuidString)",
+        "created_at":"2026-05-01T10:00:00.000Z","updated_at":"2026-05-01T10:00:05.000Z","deleted_at":null,
+        "moderation_status":"visible","last_message_id":"\(message.uuidString)",
+        "last_message_at":"2026-05-01T10:00:05.000Z",
+        "last_message_sender_user_id":"\(partnerUserID.uuidString)",
+        "last_message_deleted_at":null,"last_message_moderation_status":"visible","last_message_body":"\(body)",
+        "last_message_body_revision":"\(revision)","last_message_auth":\(auth),
+        "has_unread":true,"available":true}]
+        """
     }
 }

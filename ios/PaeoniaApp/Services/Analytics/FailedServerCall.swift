@@ -1,24 +1,17 @@
 import Foundation
 
-/// A server call that failed, as PostHog's error tracking sees it. It carries the
-/// function's name, the error's code and the backend's message, never the call's
-/// arguments, which can hold what a person wrote.
+/// Only locally known function names and error categories may enter diagnostics.
+/// A server or library can echo arguments, tokens or plaintext anywhere in a message.
 nonisolated struct FailedServerCall: LocalizedError, Equatable {
     let kind: String
     let path: String
-    /// Names the failure without anything that differs between two calls, so
-    /// PostHog files every failure of one function with one code as one issue.
     let reason: String
-    /// The backend's message with every quoted part dropped, since the backend
-    /// quotes a value it echoes back from the call.
-    let message: String?
-    /// `logDescription`, which keeps the Convex request id of a system error for
-    /// looking the call up in the backend log.
-    let detail: String
 
-    /// Nil for a failure that only means the phone is offline or sent too much,
-    /// which the app already waits out and retries.
     init?(kind: String, path: String, error: any Error) {
+        guard ["query", "mutation", "action"].contains(kind),
+              AnalyticsPolicy.functions.contains(path), !error.isCancellation else {
+            return nil
+        }
         if let error = error as? URLError, Self.offlineCodes.contains(error.code) {
             return nil
         }
@@ -27,23 +20,20 @@ nonisolated struct FailedServerCall: LocalizedError, Equatable {
         }
         self.kind = kind
         self.path = path
-        switch error as? PaeoniaConvexError {
-        case .server(code: nil, _):
-            reason = "server system error"
-            message = nil
-        case let .server(code: _?, message: serverMessage):
+        switch error {
+        case is PaeoniaConvexError, is URLError:
             reason = error.logDescription
-            message = serverMessage.replacing(/"[^"]*"/, with: "\"…\"")
+        case is DecodingError:
+            reason = "decoding"
+        case is EncodingError:
+            reason = "encoding"
         default:
-            reason = error.logDescription
-            message = nil
+            reason = "other"
         }
-        detail = error.logDescription
     }
 
     var errorDescription: String? {
-        let summary = "\(kind) \(path) failed: \(reason)"
-        return message.map { "\(summary): \($0)" } ?? summary
+        "\(kind) \(path) failed: \(reason)"
     }
 
     /// One issue per function and code. Without the fingerprint PostHog groups by
@@ -52,7 +42,7 @@ nonisolated struct FailedServerCall: LocalizedError, Equatable {
         [
             "function": path,
             "function_kind": kind,
-            "convex_error": detail,
+            "convex_error": reason,
             "$exception_fingerprint": "\(kind) \(path) \(reason)",
         ]
     }

@@ -1,15 +1,28 @@
 import Contacts
+import CryptoKit
 import Foundation
 @testable import PaeoniaApp
 import Testing
 
-struct PartnerContactCardTests {
+final class PartnerContactCardTests {
     private let photo = Data([1, 2, 3])
+    private let owner = UUID()
+    private let key: SymmetricKey
+
+    init() throws {
+        key = try PartnerContactName.keychain(for: owner).forWriting()
+    }
+
+    deinit {
+        try? PartnerContactName.keychain(for: owner).remove()
+    }
 
     /// The card as Paeonia wrote it: the name Robin and `photo`.
     private var record: PartnerContact.Record {
-        PartnerContact.Record(
-            partnerUserID: UUID(), contactID: "card", ownsCard: true, name: "Robin", photoKey: "photo",
+        let partner = UUID()
+        let proof = PartnerContactName("Robin", owner: owner, partner: partner, contactID: "card", key: key)
+        return PartnerContact.Record(
+            partnerUserID: partner, contactID: "card", ownsCard: true, nameProof: proof, photoKey: "photo",
             photoDigest: PartnerContactCard.photoDigest(photo))
     }
 
@@ -51,6 +64,51 @@ struct PartnerContactCardTests {
 
     @Test func aCardThatStillShowsWhatPaeoniaWroteStaysPaeonias() {
         #expect(!PartnerContactCard.isTakenOver(card(), from: record))
+    }
+
+    @Test(arguments: [true, false])
+    func upgradingTheLinkDropsTheNameAndKeepsOwnership(_ createdByApp: Bool) throws {
+        let partner = UUID()
+        let saved = try JSONSerialization.data(withJSONObject: [
+            "partnerUserID": partner.uuidString, "contactID": "card", "ownsCard": createdByApp,
+            "name": "Robin", "photoKey": "photo", "photoDigest": try #require(PartnerContactCard.photoDigest(photo)),
+        ] as [String: Any])
+        let migrated = try #require(try PartnerContact.Record.migrated(saved, owner: owner))
+        let protected = try JSONEncoder().encode(migrated)
+        #expect(!protected.contains(Data("Robin".utf8)))
+        #expect(try PartnerContact.Record.migrated(protected, owner: UUID()) == nil)
+        let restored = try JSONDecoder().decode(PartnerContact.Record.self, from: protected)
+        #expect(restored.ownsCard == createdByApp && restored.partnerUserID == partner && restored.contactID == "card")
+        #expect(restored.matchesName("Robin") == createdByApp)
+        #expect(restored.releasing().nameProof == nil)
+        #expect(PartnerContactCard.isTakenOver(card(givenName: "Edited"), from: restored))
+    }
+
+    @Test func aComparisonCannotMoveToAnotherCardOrSurviveKeyLoss() throws {
+        let linked = record
+        let proof = try #require(linked.nameProof)
+        #expect(!proof.matches("Robin", partner: UUID(), contactID: linked.contactID))
+        #expect(!proof.matches("Robin", partner: linked.partnerUserID, contactID: "another-card"))
+        #expect(!linked.matchesName("Rob"))
+        #expect(linked.matchesName("Robin"))
+        let chain = PartnerContactName.keychain(for: owner)
+        try chain.remove()
+        #expect(PartnerContactCard.isTakenOver(card(), from: linked))
+        _ = try chain.forWriting()
+        #expect(PartnerContactCard.isTakenOver(card(), from: linked))
+    }
+
+    @Test(arguments: [false, true])
+    func unlinkingOrReleasingTheCardRevokesTheNameComparison(_ unlink: Bool) throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let linked = record
+        PartnerContact.store(linked, in: defaults)
+        #expect(linked.matchesName("Robin"))
+        PartnerContact.store(unlink ? nil : linked.releasing(), in: defaults)
+        #expect(!linked.matchesName("Robin"))
+        #expect(throws: (any Error).self) { try PartnerContactName.keychain(for: owner).read() }
     }
 
     @Test func aCardThePersonMadeTheirsStopsFollowingTheNicknameAndIsNeverDeleted() {

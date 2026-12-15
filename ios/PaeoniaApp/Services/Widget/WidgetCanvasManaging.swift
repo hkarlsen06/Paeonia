@@ -44,6 +44,9 @@ nonisolated protocol WidgetCanvasManaging: Sendable {
     /// linger on the Home Screen after a session ends.
     func clearForPrivacy() async
 
+    /// Recheck for a local edit on the store's executor, after a network read.
+    func removeUnreadableDrawing(unlessPendingIn store: WidgetPendingUploadStore) async
+
     /// Hides widget-visible derivatives while preserving the canonical drawing
     /// for a temporary entitlement loss.
     func hideForPrivacy() async
@@ -64,6 +67,10 @@ extension WidgetCanvasManaging {
 
     func hideForPrivacy() async {
         await clearForPrivacy()
+    }
+
+    func removeUnreadableDrawing(unlessPendingIn store: WidgetPendingUploadStore) async {
+        if !store.hasPending { await clearForPrivacy() }
     }
 
     func isShowingSavedDrawing() -> Bool {

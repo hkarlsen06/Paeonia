@@ -137,8 +137,6 @@ nonisolated struct CoupleStreakRow: Codable, Equatable, Sendable {
     let nextActivityDeadlineAt: Date?
     let saveDeadline: Date?
     let savedOn: String?
-    let restStartsAt: Date?
-    let restEndsAt: Date?
 
     init(
         currentCount: Int,
@@ -154,9 +152,7 @@ nonisolated struct CoupleStreakRow: Codable, Equatable, Sendable {
         freezeSavedStreak: Bool = false,
         nextActivityDeadlineAt: Date? = nil,
         saveDeadline: Date? = nil,
-        savedOn: String? = nil,
-        restStartsAt: Date? = nil,
-        restEndsAt: Date? = nil
+        savedOn: String? = nil
     ) {
         self.currentCount = currentCount
         self.longestCount = longestCount
@@ -172,8 +168,6 @@ nonisolated struct CoupleStreakRow: Codable, Equatable, Sendable {
         self.nextActivityDeadlineAt = nextActivityDeadlineAt
         self.saveDeadline = saveDeadline
         self.savedOn = savedOn
-        self.restStartsAt = restStartsAt
-        self.restEndsAt = restEndsAt
     }
 
     enum CodingKeys: String, CodingKey {
@@ -191,13 +185,6 @@ nonisolated struct CoupleStreakRow: Codable, Equatable, Sendable {
         case nextActivityDeadlineAt = "next_activity_deadline_at"
         case saveDeadline = "save_deadline"
         case savedOn = "saved_on"
-        case restStartsAt = "rest_starts_at"
-        case restEndsAt = "rest_ends_at"
-    }
-
-    private var rest: Range<Date>? {
-        guard let restStartsAt, let restEndsAt, restStartsAt < restEndsAt else { return nil }
-        return restStartsAt..<restEndsAt
     }
 
     var streak: CoupleStreak {
@@ -215,8 +202,7 @@ nonisolated struct CoupleStreakRow: Codable, Equatable, Sendable {
             freezeSavedStreak: freezeSavedStreak,
             endsAt: nextActivityDeadlineAt,
             saveDeadline: saveDeadline,
-            savedOn: savedOn,
-            rest: rest
+            savedOn: savedOn
         )
     }
 }
@@ -234,6 +220,7 @@ nonisolated struct DailyAnswerDetailRow: Codable, Equatable, Sendable {
     let mediaAssetIDs: [UUID]
     var selectedOption: DailyAnswerOption?
     var mediaAccessibilityText: String?
+    var unreadable: Bool?
 
     enum CodingKeys: String, CodingKey {
         case coupleDayID = "couple_day_id"
@@ -248,6 +235,7 @@ nonisolated struct DailyAnswerDetailRow: Codable, Equatable, Sendable {
         case mediaAssetIDs = "media_asset_ids"
         case selectedOption = "selected_option"
         case mediaAccessibilityText = "media_accessibility_text"
+        case unreadable
     }
 
     var detail: DailyQuestionAnswerDetail {
@@ -261,7 +249,8 @@ nonisolated struct DailyAnswerDetailRow: Codable, Equatable, Sendable {
             selectedUserID: selectedUserID,
             mediaAssetIDs: mediaAssetIDs,
             selectedOption: selectedOption,
-            mediaAccessibilityText: mediaAccessibilityText
+            mediaAccessibilityText: mediaAccessibilityText,
+            unreadable: unreadable
         )
     }
 }

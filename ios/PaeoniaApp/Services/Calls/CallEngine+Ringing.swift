@@ -169,7 +169,7 @@ extension CallEngine {
     func receivePush(_ ring: IncomingRing?, mustReport: Bool, completion: @escaping @Sendable () -> Void) {
         let callID = ring?.callID.uuidString ?? "none"
         Self.ringLog.notice(
-            "push: call=\(callID, privacy: .public), call push=\(ring != nil), must report=\(mustReport)")
+            "push: call=\(callID, privacy: .private), call push=\(ring != nil), must report=\(mustReport)")
         Task {
             if let ring {
                 await reportIncoming(ring, mustReport: mustReport)
@@ -177,7 +177,7 @@ extension CallEngine {
                 // Not a call push, but iOS stops VoIP pushes to an app that reports no call.
                 await reportEndedCall(UUID(), handle: CallPartner.handle(name: CallPartner.neutralName))
             }
-            Self.ringLog.notice("push handled: call=\(callID, privacy: .public)")
+            Self.ringLog.notice("push handled: call=\(callID, privacy: .private)")
             completion()
         }
     }
@@ -257,7 +257,7 @@ extension CallEngine {
         if let run, !run.isFinished, run.callID == ring.callID || run.conversationID == ring.callID {
             let report = run.systemReport
             Self.ringLog.notice(
-                "already rings: call=\(callID, privacy: .public), waits for its report=\(report != nil)")
+                "already rings: call=\(callID, privacy: .private), waits for its report=\(report != nil)")
             await report?.value
             if ring.callerName != nil, run.machine.phase == .ringing {
                 system.reportRenamed(run.conversationID, to: CallPartner.handle(for: ring))
@@ -288,7 +288,7 @@ extension CallEngine {
             ringsInApp: ringsInApp
         )
         Self.ringLog.notice(
-            "rings: call=\(callID, privacy: .public), must report=\(mustReport), in app=\(ringsInApp)")
+            "rings: call=\(callID, privacy: .private), must report=\(mustReport), in app=\(ringsInApp)")
         let report = Task { await reportToSystem(run, from: handle, isVideo: ring.isVideo) }
         run.systemReport = report
         await report.value
@@ -298,7 +298,7 @@ extension CallEngine {
         let (idle, seen, ended) = (isIdle, reportedCallIDs.contains(ring.callID), finishedCallIDs.contains(ring.callID))
         Self.ringLog.notice(
             """
-            not rung: call=\(ring.callID.uuidString, privacy: .public), idle=\(idle), seen=\(seen), \
+            not rung: call=\(ring.callID.uuidString, privacy: .private), idle=\(idle), seen=\(seen), \
             ended=\(ended), expired=\(ring.ringExpiresAt <= .now), must report=\(mustReport)
             """)
     }
@@ -306,14 +306,14 @@ extension CallEngine {
     private func reportToSystem(_ run: CallRun, from handle: Handle, isVideo: Bool) async {
         do {
             try await system.reportIncoming(run.conversationID, from: handle, isVideo: isVideo)
-            Self.ringLog.notice("the system rings: call=\(run.callID.uuidString, privacy: .public)")
+            Self.ringLog.notice("the system rings: call=\(run.callID.uuidString, privacy: .private)")
             let (backend, callID, deviceID) = (backend, run.callID, deviceID)
             Task { await backend.ringReached(callID: callID, deviceID: deviceID) }
         } catch {
             // The system did not ring, such as under a Focus that silences calls.
-            let (callID, reason) = (run.callID.uuidString, String(describing: error))
+            let (callID, reason) = (run.callID.uuidString, error.logDescription)
             Self.ringLog.error(
-                "the system refused to ring: call=\(callID, privacy: .public), error=\(reason, privacy: .public)")
+                "the system refused to ring: call=\(callID, privacy: .private), error=\(reason, privacy: .public)")
             send(.ended(.missed), to: run)
         }
     }

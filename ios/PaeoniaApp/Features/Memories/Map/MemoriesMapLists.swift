@@ -3,6 +3,7 @@ import SwiftUI
 /// A memory in the map's lists: photo, date, and title.
 struct MemoryMapRow<Trailing: View>: View {
     let photoAssetID: UUID?
+    let mediaContext: MediaReadContext
     let caption: String?
     let title: String
     @ViewBuilder let trailing: () -> Trailing
@@ -13,7 +14,7 @@ struct MemoryMapRow<Trailing: View>: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: PaeoniaSpacing.space8))
             : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
         layout {
-            MemoryMapThumbnail(media: photoAssetID.map(MediaReference.photo), size: 44)
+            MemoryMapThumbnail(media: photoAssetID.map(MediaReference.photo), context: mediaContext, size: 44)
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                 if let caption {
                     Text(verbatim: caption)
@@ -52,6 +53,7 @@ struct MemoriesUnplacedList: View {
             ForEach(records, id: \.snapshot.memoryID) { record in
                 MemoryMapRow(
                     photoAssetID: record.snapshot.firstPhotoAssetID,
+                    mediaContext: record.snapshot.firstPhoto?.mediaContext ?? .init(.memory),
                     caption: MemoryMapText.date(record.snapshot.memoryDate),
                     title: record.snapshot.title ?? ""
                 ) {
@@ -200,7 +202,7 @@ struct MemoriesMapClusterSheet: View {
             onOpen(entry.id)
         } label: {
             MemoryMapRow(
-                photoAssetID: entry.photoAssetID,
+                photoAssetID: entry.photoAssetID, mediaContext: entry.mediaContext,
                 caption: MemoryMapText.dateAndPlace(entry),
                 title: entry.title
             ) {

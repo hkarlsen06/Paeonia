@@ -7,7 +7,7 @@ nonisolated struct InviterPhotoProvider: ProfilePhotoImageProviding {
     let url: URL?
     var downloader: any ProfilePhotoDataDownloading = URLSessionProfilePhotoDataDownloader()
 
-    func profilePhotoData(for _: UUID?) async -> Data? {
+    func profilePhotoData(for _: UUID?, ownerID _: UUID?) async -> Data? {
         guard let url,
               let download = try? await downloader.download(from: url),
               (200..<300).contains(download.statusCode ?? 200),

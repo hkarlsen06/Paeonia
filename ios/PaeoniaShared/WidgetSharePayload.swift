@@ -89,7 +89,7 @@ nonisolated extension WidgetSharePayload {
             let url = containerURL.appendingPathComponent("Widget/current.json")
             let bytes: Data
             do {
-                bytes = try Data(contentsOf: url)
+                bytes = try WidgetProjection.read(url, in: containerURL)
             } catch CocoaError.fileReadNoSuchFile {
                 return false
             }
@@ -97,7 +97,7 @@ nonisolated extension WidgetSharePayload {
             let previous = current
             try update(&current)
             guard current != previous else { return false }
-            try encoder().encode(current).write(to: url, options: .atomic)
+            try WidgetProjection.write(encoder().encode(current), to: url, in: containerURL)
             return true
         }
     }

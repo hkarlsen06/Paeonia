@@ -17,8 +17,12 @@ nonisolated enum VideoPoster {
 
     /// The first frame of an uploaded video. The file downloads once, through the cache
     /// the full-screen player reads too.
-    static func image(forMediaAsset mediaAssetID: UUID, maxPixelSize: CGFloat) async -> UIImage? {
-        guard let file = try? await VideoFileCache.shared?.fileURL(for: mediaAssetID) else { return nil }
+    static func image(
+        forMediaAsset mediaAssetID: UUID, context: MediaReadContext, maxPixelSize: CGFloat
+    ) async -> UIImage? {
+        guard let file = try? await VideoFileCache.shared?.fileURL(
+            for: mediaAssetID, context: context
+        ) else { return nil }
         return await image(for: file, maxPixelSize: maxPixelSize)
     }
 }

@@ -14,6 +14,7 @@ struct PairingJoinViewModelTests {
         let model = makeViewModel(service: service)
         #expect(await model.checkCode(partnerCode, currentUserID: userID))
         let consent = try #require(model.drawingConsent(for: partnerCode, restore: false))
+        #expect(model.drawingConsent(for: partnerCode, reference: UUID(), restore: false) != consent)
         #expect(await model.checkCode("ABCDEF", currentUserID: userID))
         #expect(model.drawingConsent(for: partnerCode, restore: false) == nil)
         #expect(model.drawingConsent(for: "ABCDEF", restore: false) != consent)
@@ -30,7 +31,7 @@ struct PairingJoinViewModelTests {
         #expect(viewModel.checkedCode == partnerCode)
         #expect(viewModel.lastError == nil)
 
-        #expect(await viewModel.acceptCheckedCode(partnerCode))
+        #expect(await accept(viewModel))
 
         let accepted = await service.acceptedJoins
         #expect(accepted.count == 1)
@@ -60,13 +61,27 @@ struct PairingJoinViewModelTests {
         #expect(viewModel.isBusy)
 
         let second = await viewModel.checkCode("03CDEF", currentUserID: userID)
-        let accepted = await viewModel.acceptCheckedCode(partnerCode)
+        let accepted = await accept(viewModel)
         await gate.open()
 
         #expect(!second)
         #expect(!accepted)
         #expect(await first.value)
         #expect(await service.previewedCodes == [partnerCode])
+        #expect(await service.acceptedJoins.isEmpty)
+    }
+
+    @Test func aLatePreviewCannotReplaceTheInviteThatOpenedWhileItWasLoading() async throws {
+        let gate = JoinFlowGate()
+        let service = JoinFlowPairingService(preview: makePreview(), previewGate: gate)
+        let model = makeViewModel(service: service)
+        let old = Task { await model.checkCode(partnerCode, currentUserID: userID) }
+        await gate.waitUntilWaiting()
+        #expect(await model.checkCode("03CDEF", currentUserID: userID, replacingCheck: true))
+        await gate.open()
+        #expect(!(await old.value))
+        #expect(model.checkedCode == "03CDEF")
+        #expect(model.preview(for: partnerCode) == nil)
         #expect(await service.acceptedJoins.isEmpty)
     }
 
@@ -78,7 +93,7 @@ struct PairingJoinViewModelTests {
         _ = await viewModel.checkCode(partnerCode, currentUserID: userID)
 
         // A newer link brought another code that has not been checked yet.
-        #expect(!(await viewModel.acceptCheckedCode("03CDEF")))
+        #expect(!(await accept(viewModel, code: "03CDEF")))
 
         #expect(await service.acceptedJoins.isEmpty)
     }
@@ -91,13 +106,13 @@ struct PairingJoinViewModelTests {
         let viewModel = PairingJoinViewModel(pairingService: pairing, operationProvider: CountingOperationProvider())
 
         #expect(await viewModel.checkCode(partnerCode, currentUserID: userID))
-        #expect(!(await viewModel.acceptCheckedCode(partnerCode)))
+        #expect(!(await accept(viewModel)))
         #expect(viewModel.lastError == .joinFailed(.offline))
 
         // Going back and entering the same code again still replays the join.
         viewModel.clearCheckedCode()
         #expect(await viewModel.checkCode(partnerCode, currentUserID: userID))
-        #expect(await viewModel.acceptCheckedCode(partnerCode))
+        #expect(await accept(viewModel))
 
         #expect(await pairing.previewCount == 1)
         let operations = await pairing.acceptOperations
@@ -111,8 +126,8 @@ struct PairingJoinViewModelTests {
         let pairing = LostAnswerPairing()
         let viewModel = PairingJoinViewModel(pairingService: pairing, operationProvider: CountingOperationProvider())
         _ = await viewModel.checkCode(partnerCode, currentUserID: userID)
-        _ = await viewModel.acceptCheckedCode(partnerCode, restore: true)
-        _ = await viewModel.acceptCheckedCode(partnerCode, restore: false)
+        _ = await accept(viewModel, restore: true)
+        _ = await accept(viewModel, restore: false)
 
         let operations = await pairing.acceptOperations
         #expect(operations.count == 2)
@@ -124,8 +139,8 @@ struct PairingJoinViewModelTests {
         let viewModel = PairingJoinViewModel(pairingService: pairing, operationProvider: CountingOperationProvider())
 
         _ = await viewModel.checkCode(partnerCode, currentUserID: userID)
-        _ = await viewModel.acceptCheckedCode(partnerCode)
-        _ = await viewModel.acceptCheckedCode(partnerCode)
+        _ = await accept(viewModel)
+        _ = await accept(viewModel)
 
         let operations = await pairing.acceptOperations
         #expect(operations.count == 2)
@@ -136,7 +151,7 @@ struct PairingJoinViewModelTests {
         let pairing = LostAnswerPairing()
         let viewModel = PairingJoinViewModel(pairingService: pairing, operationProvider: CountingOperationProvider())
         _ = await viewModel.checkCode(partnerCode, currentUserID: userID)
-        _ = await viewModel.acceptCheckedCode(partnerCode)
+        _ = await accept(viewModel)
 
         viewModel.clearCheckedCode()
         _ = await viewModel.checkCode(partnerCode, currentUserID: "33333333-3333-3333-3333-333333333333")
@@ -144,7 +159,91 @@ struct PairingJoinViewModelTests {
         #expect(await pairing.previewCount == 2)
     }
 
+    @Test func privateLinkNeedsApprovalOfTheSameAccountAndPreview() async throws {
+        let checked = makePreview()
+        let service = JoinFlowPairingService(preview: checked)
+        let invite = try #require(PendingJoinInvite(code: partnerCode, reference: UUID()))
+        let model = PairingJoinViewModel(
+            pairingService: service, operationProvider: CountingOperationProvider(), retire: { _, _ in }
+        ) {
+            reference, code, user, preview in
+            #expect(invite.reference == reference && code == invite.code)
+            #expect(user == self.userID && preview == checked)
+            return checked.inviteID
+        }
+        #expect(await model.checkCode(invite.code, currentUserID: userID))
+        #expect(!(await model.acceptCheckedInvite(invite, ownerID: UUID().uuidString, preview: checked)))
+        #expect(!(await model.acceptCheckedInvite(invite, ownerID: userID, preview: makePreview())))
+        #expect(await service.acceptedJoins.isEmpty)
+        #expect(await model.acceptCheckedInvite(invite, ownerID: userID, preview: checked))
+        #expect(await service.acceptedJoins.first?.privateInviteID == checked.inviteID)
+    }
+
+    @Test func aDifferentPrivateInvitationCannotAuthenticateThisJoinAndRestoreUsesNoProof() async throws {
+        let checked = makePreview()
+        let service = JoinFlowPairingService(preview: checked)
+        let invite = try #require(PendingJoinInvite(code: partnerCode, reference: UUID()))
+        let model = PairingJoinViewModel(
+            pairingService: service, operationProvider: CountingOperationProvider(), retire: { _, _ in }
+        ) {
+            _, _, _, _ in UUID()
+        }
+        #expect(await model.checkCode(invite.code, currentUserID: userID))
+        #expect(!(await model.acceptCheckedInvite(invite, ownerID: userID, preview: checked)))
+        #expect(model.lastError == .privateInvite)
+        #expect(await service.acceptedJoins.isEmpty)
+        #expect(await model.acceptCheckedInvite(invite, ownerID: userID, preview: checked, restore: true))
+        let joins = await service.acceptedJoins
+        #expect(joins.count == 1 && joins.first?.privateInviteID == nil)
+    }
+
+    @Test func lostPrivateJoinReplyReplaysBothTheOperationAndTheApprovedInvite() async throws {
+        let service = LostAnswerPairing()
+        let invite = try #require(PendingJoinInvite(code: partnerCode, reference: UUID()))
+        var staged = false
+        let model = PairingJoinViewModel(
+            pairingService: service, operationProvider: CountingOperationProvider(), retire: { _, _ in }
+        ) {
+            _, _, _, preview in
+            guard !staged else { throw PairingInviteCodeError.invalidJoinURL }
+            staged = true
+            return preview.inviteID
+        }
+        #expect(await model.checkCode(invite.code, currentUserID: userID))
+        let preview = try #require(model.invitePreview)
+        #expect(!(await model.acceptCheckedInvite(invite, ownerID: userID, preview: preview)))
+        model.clearCheckedCode()
+        #expect(await model.checkCode(invite.code, currentUserID: userID))
+        #expect(await model.acceptCheckedInvite(invite, ownerID: userID, preview: preview))
+        #expect(await service.privateInviteIDs == [preview.inviteID, preview.inviteID])
+        let attempts = await service.acceptOperations
+        #expect(attempts.count == 2 && attempts.first == attempts.last)
+    }
+
+    @Test func startingFreshWithAFormerPartnerAlsoRequiresManualVerification() async throws {
+        var checked = makePreview()
+        checked.canRestore = true
+        let service = JoinFlowPairingService(preview: checked)
+        let invite = try #require(PendingJoinInvite(code: partnerCode, reference: UUID()))
+        let model = PairingJoinViewModel(
+            pairingService: service, operationProvider: CountingOperationProvider(), retire: { _, _ in }
+        ) {
+            _, _, _, _ in throw PairingInviteCodeError.invalidJoinURL
+        }
+        #expect(await model.checkCode(invite.code, currentUserID: userID))
+        #expect(await model.acceptCheckedInvite(invite, ownerID: userID, preview: checked, restore: false))
+        let joins = await service.acceptedJoins
+        #expect(joins.count == 1 && joins.first?.privateInviteID == nil)
+    }
+
     // MARK: - Helpers
+
+    private func accept(_ model: PairingJoinViewModel, code: String? = nil, restore: Bool = false) async -> Bool {
+        guard let invite = PendingJoinInvite(code: code ?? partnerCode) else { return false }
+        return await model.acceptCheckedInvite(
+            invite, ownerID: userID, preview: model.invitePreview ?? makePreview(), restore: restore
+        )
+    }
 
     private func makePreview(inviterUserID: String = "22222222-2222-2222-2222-222222222222") -> PairingInvitePreview {
         PairingInvitePreview(
@@ -195,6 +294,7 @@ private actor JoinFlowGate {
 private struct JoinFlowAcceptedJoin: Equatable {
     let code: String
     let startedOn: PairingStartDate?
+    let privateInviteID: UUID?
 }
 
 // Fakes implement only what joining uses, so unused requirements trap and sync
@@ -217,7 +317,7 @@ private actor JoinFlowPairingService: PairingServicing {
 
     func previewInvite(codeInput: String) async throws -> PairingInvitePreview? {
         previewedCodes.append(codeInput)
-        await previewGate?.wait()
+        if previewedCodes.count == 1 { await previewGate?.wait() }
         return preview
     }
 
@@ -225,9 +325,10 @@ private actor JoinFlowPairingService: PairingServicing {
         codeInput: String,
         operation: PairingClientOperation,
         startedOn: PairingStartDate?,
-        restore _: Bool
+        restore _: Bool,
+        privateInviteID: UUID?
     ) async throws -> PairingJoinResult {
-        acceptedJoins.append(JoinFlowAcceptedJoin(code: codeInput, startedOn: startedOn))
+        acceptedJoins.append(.init(code: codeInput, startedOn: startedOn, privateInviteID: privateInviteID))
         return .paired(coupleID: UUID())
     }
 
@@ -260,6 +361,7 @@ private actor LostAnswerPairing: PairingServicing {
     private var pairedOperation: PairingClientOperation?
     private(set) var previewCount = 0
     private(set) var acceptOperations = [PairingClientOperation]()
+    private(set) var privateInviteIDs = [UUID?]()
 
     init(firstFailure: PaeoniaConvexError? = nil) {
         self.firstFailure = firstFailure
@@ -283,9 +385,11 @@ private actor LostAnswerPairing: PairingServicing {
         codeInput: String,
         operation: PairingClientOperation,
         startedOn: PairingStartDate?,
-        restore _: Bool
+        restore _: Bool,
+        privateInviteID: UUID?
     ) async throws -> PairingJoinResult {
         acceptOperations.append(operation)
+        privateInviteIDs.append(privateInviteID)
         if let pairedOperation {
             guard pairedOperation == operation else {
                 throw PaeoniaConvexError.server(code: "22023", message: "pairing invite is not pending")

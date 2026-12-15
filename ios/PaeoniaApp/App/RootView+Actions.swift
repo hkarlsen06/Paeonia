@@ -3,6 +3,11 @@ import SwiftUI
 /// User actions the routed screens forward to the root, and the root's
 /// reactions to session, state, and invite-code changes.
 extension RootView {
+    var pendingJoinInvite: PendingJoinInvite? {
+        get { inviteDelivery.pending }
+        nonmutating set { inviteDelivery.pending = newValue }
+    }
+
     func signInWithApple() {
         Task {
             await viewModel.signInWithApple(using: appleSignInProvider)
@@ -15,21 +20,18 @@ extension RootView {
         }
     }
 
-    /// Stashes an invite code a joining partner entered before signing in. After
-    /// sign-in the root shows the join screen for it. The binding owner persists
-    /// production changes, so this view stays safe to host with an in-memory
-    /// binding in local flows and previews.
-    func captureInviteCode(_ code: String) {
-        pendingJoinInvite = PendingJoinInvite(code: code)
-    }
-
     /// A code typed on the paywall, the invite screen or the join screen. The server
     /// checks it. A code that does not work keeps the code sheet open, and the banner
     /// says why. Once the sheet takes a code it becomes the pending code, which shows
     /// the join screen for it.
     var joinCodeSubmission: PairingCodeSubmission {
-        PairingCodeSubmission(check: checkJoinCode) { code in
-            pendingJoinInvite = PendingJoinInvite(code: pairingJoinViewModel.checkedCode ?? code)
+        PairingCodeSubmission(check: checkJoinCode) { invite in
+            guard let owner = viewModel.currentSession?.id, owner == pairingJoinViewModel.checkedUserID,
+                  pairingJoinViewModel.checkedCode == invite.code else {
+                invite.discard()
+                return
+            }
+            pendingJoinInvite = invite
         }
     }
 
@@ -37,7 +39,7 @@ extension RootView {
     /// join screen stays and asks for a new code. Only "Invite my partner instead" forgets
     /// the code and starts the steps for someone who starts the couple.
     func joinInviteRefused(_ refused: PendingJoinInvite) {
-        guard pendingJoinInvite?.code == refused.code else {
+        guard pendingJoinInvite?.code == refused.code, pendingJoinInvite?.reference == refused.reference else {
             return
         }
         withAnimation(PaeoniaMotion.stateChange) {
@@ -134,6 +136,7 @@ extension RootView {
         // out, deleted the account, or the session ended on its own. A code saved
         // while signed out stays for whoever signs in next.
         if !Self.keepsJoinInviteCode(from: previousUserID, to: userID) {
+            pairingJoinViewModel.endSession()
             pendingJoinInvite = nil
         }
         // Signing back in as the same person starts the steps before the paywall over.
@@ -175,16 +178,9 @@ extension RootView {
         }
         // A paired couple cannot join anyone. Drop a code left over from an
         // invite accepted just before the app closed, or saved on an old link.
-        // A link that opened the app is still explained.
         if Self.blocksJoining(state) {
-            let explains = joinLinkOpenedDuringLaunch && pendingJoinInvite != nil
-            joinLinkOpenedDuringLaunch = false
             pendingJoinInvite = nil
-            if explains {
-                showAlreadyPairedNotice()
-            }
-        } else if state != .launching {
-            joinLinkOpenedDuringLaunch = false
+            isRecoveringInvite = false
         }
         if isLaunchIntroComplete {
             syncWidgetIfPaired(state)
@@ -205,25 +201,31 @@ extension RootView {
         )
     }
 
-    /// A partner's invite link opened while this person is already paired would
-    /// otherwise do nothing visible, then resurface much later after an unpair.
-    func pendingJoinInviteCodeChanged(to code: String?) {
-        guard code != nil else {
-            pairingJoinViewModel.clearCheckedCode()
-            return
-        }
+    /// Wait for the account and launch overlay. A cold launch and a second
+    /// link opened while the app is running take the same path.
+    var inviteFeedback: PairingInviteDelivery.Feedback? {
+        guard scenePhase == .active, isLaunchIntroComplete else { return nil }
+        return inviteDelivery.feedback(for: viewModel.state)
+    }
 
-        if viewModel.state == .launching {
-            joinLinkOpenedDuringLaunch = true
-            return
+    func respondToInvite(_ feedback: PairingInviteDelivery.Feedback) {
+        inviteDelivery.acknowledge()
+        isRecoveringInvite = feedback == .enterCode
+        if feedback == .alreadyPaired {
+            pendingJoinInvite = nil
+            showAlreadyPairedNotice()
         }
+    }
 
-        guard Self.blocksJoining(viewModel.state) else {
-            return
+    /// Until profile setup is complete, manual entry just saves a code for
+    /// later. A signed-in partner sees the usual preview before approving.
+    var recoverySubmission: PairingCodeSubmission {
+        switch viewModel.state {
+        case .unpaired, .invitePending, .limitedAuthenticated:
+            joinCodeSubmission
+        default:
+            PairingCodeSubmission(accept: { pendingJoinInvite = $0 })
         }
-
-        pendingJoinInvite = nil
-        showAlreadyPairedNotice()
     }
 
     private func showAlreadyPairedNotice() {

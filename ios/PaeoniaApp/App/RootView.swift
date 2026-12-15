@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 import UIKit
@@ -34,9 +35,7 @@ struct RootView: View {
     /// The running foreground pass. A second activation while it runs is
     /// skipped instead of starting an overlapping pass.
     @State var foregroundActivationTask: Task<Void, Never>?
-    /// An invite link opened the app before the route was known. If the route
-    /// turns out to be paired, the root explains why the link did nothing.
-    @State var joinLinkOpenedDuringLaunch = false
+    @State var isRecoveringInvite = false
     /// A permission primer appeared since the app last came to the front. Only
     /// one is offered per visit; the flag resets when the app goes to the background.
     @State var primerShownThisVisit = false
@@ -48,7 +47,7 @@ struct RootView: View {
     /// The usage statistics question is showing. It takes a primer's turn.
     @State var isUsageQuestionPresented = false
     @Binding var deepLink: PaeoniaDeepLink?
-    @Binding var pendingJoinInvite: PendingJoinInvite?
+    @Binding var inviteDelivery: PairingInviteDelivery
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) var voiceOverEnabled
     @Environment(\.openURL) var openURL
@@ -70,7 +69,7 @@ struct RootView: View {
     @MainActor
     init(
         deepLink: Binding<PaeoniaDeepLink?> = .constant(nil),
-        pendingJoinInvite: Binding<PendingJoinInvite?> = .constant(nil),
+        inviteDelivery: Binding<PairingInviteDelivery> = .constant(PairingInviteDelivery()),
         viewModel: RootViewModel? = nil,
         locationViewModel: LocationMapViewModel? = nil,
         appleSignInProvider: (any AppleSignInProviding)? = nil,
@@ -104,7 +103,7 @@ struct RootView: View {
             )
         )
         _deepLink = deepLink
-        _pendingJoinInvite = pendingJoinInvite
+        _inviteDelivery = inviteDelivery
         self.appleSignInProvider = appleSignInProvider ?? AppleSignInService()
         self.widgetCanvasSync = widgetCanvasSync ?? WidgetCanvasSyncServiceFactory.makeDefault()
         self.pushAuthorization = pushAuthorization ?? PushAuthorizationService()
@@ -158,6 +157,7 @@ struct RootView: View {
                 showBanner(for: notice)
             }
             .onChange(of: viewModel.currentSession?.id, initial: true) { previousUserID, userID in
+                if previousUserID != userID { bannerCenter.clearClockWarningForSessionChange() }
                 sessionChanged(from: previousUserID, to: userID)
             }
             .task(id: partnerAvatarIdentity) {
@@ -168,6 +168,12 @@ struct RootView: View {
                     return
                 }
                 await usageSharing.follow(usageAnswerUserID, counts: usageSharingUserID != nil)
+            }
+            .onReceive(
+                NotificationCenter.default.publisher(for: .paeoniaOperationTimeAhead).receive(on: DispatchQueue.main)
+            ) { _ in
+                guard allowsSystemIntegrations, viewModel.currentSession != nil else { return }
+                bannerCenter.showClockWarning(String(localized: .encryptionDeliveryCheckClock))
             }
             .onReceive(NotificationCenter.default.publisher(for: .paeoniaSubscriptionDidUpdate)) { _ in
                 guard allowsSystemIntegrations else {
@@ -189,8 +195,11 @@ struct RootView: View {
             .onChange(of: callQuickActionInputs, initial: true) { _, inputs in
                 callQuickActionInputsChanged(to: inputs)
             }
-            .onChange(of: pendingJoinInvite?.code) { _, code in
-                pendingJoinInviteCodeChanged(to: code)
+            .onChange(of: pendingJoinInvite) { _, invite in
+                if invite == nil { pairingJoinViewModel.clearCheckedCode() }
+            }
+            .onChange(of: inviteFeedback, initial: true) { _, feedback in
+                if let feedback { respondToInvite(feedback) }
             }
             .onChange(of: scenePhase) { oldPhase, phase in
                 if phase == .background {
@@ -267,7 +276,7 @@ struct RootView: View {
 
     private var rootContent: some View {
         ZStack {
-            routedRootContent
+            protectedContent
                 // The overlay cues the surface to bring its content in as it starts to
                 // fade, so the Home map's intro plays where the person can see it.
                 .environment(\.launchContentRevealed, launchContentRevealed)

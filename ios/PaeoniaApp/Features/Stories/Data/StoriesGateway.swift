@@ -11,7 +11,9 @@ nonisolated protocol StoriesGateway: Sendable {
     /// Tells the server the partner's story was opened. The server keeps the first time.
     func markSeen(id: UUID) async throws
     /// Sets this person's note, or removes it when `text` is nil. Returns the note as stored.
-    func setNote(_ text: String?, operation: SyncClientOperation) async throws -> StoryNote?
+    func submitNote(
+        _ text: String?, owner: UUID, couple: UUID, operation: SyncClientOperation
+    ) async throws -> StoryNote?
 }
 
 nonisolated struct LiveStoriesGateway: StoriesGateway {
@@ -39,6 +41,33 @@ nonisolated struct LiveStoriesGateway: StoriesGateway {
 
     func markSeen(id: UUID) async throws {
         try await client.mutation("stories:mark_story_seen", args: ["p_story_id": id.uuidString])
+    }
+
+    private struct Notes: Decodable {
+        let notes: [StoryNote]
+    }
+
+    func submitNote(
+        _ text: String?, owner: UUID, couple: UUID, operation: SyncClientOperation
+    ) async throws -> StoryNote? {
+        let current = try client.encryption.requireOnlineIdentity()
+        guard current.userID == owner, current.coupleID == couple, current.epochID != nil else {
+            throw ContentProtectionError.revoked
+        }
+        return try await PaeoniaEncryption.$pendingIdentity.withValue(current) {
+            do {
+                return try await setNote(text, operation: operation)
+            } catch let rotation as RotationRequired {
+                if try await client.wasCommitted(operation, kind: "set_note", previousEpoch: rotation.previousEpoch) {
+                    // A later note may already have superseded this one.
+                    let page: Notes = try await client.query("stories:get_stories")
+                    return page.notes.first { $0.userID == owner }
+                }
+                return try await PaeoniaEncryption.$retryEpoch.withValue(rotation.previousEpoch) {
+                    try await setNote(text, operation: operation)
+                }
+            }
+        }
     }
 
     func setNote(_ text: String?, operation: SyncClientOperation) async throws -> StoryNote? {

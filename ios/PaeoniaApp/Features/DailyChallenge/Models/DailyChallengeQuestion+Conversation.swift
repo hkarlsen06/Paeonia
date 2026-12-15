@@ -12,7 +12,9 @@ nonisolated extension DailyChallengeQuestion {
             .compactMap { $0 }.filter(\.canViewAnswer)
         guard let answer = answers.max(by: { $0.answeredAt < $1.answeredAt }) else { return nil }
         let text: String
-        if let body = answer.textBody?.trimmedNonEmpty {
+        if answer.unreadable == true {
+            text = String(localized: .dailyAnswerUnavailableHere)
+        } else if let body = answer.textBody?.trimmedNonEmpty {
             text = body
         } else if let option = answer.selectedOptionLabel?.trimmedNonEmpty {
             text = option

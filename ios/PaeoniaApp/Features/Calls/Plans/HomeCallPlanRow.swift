@@ -38,6 +38,12 @@ struct HomeCallPlanRow: View {
                 }
             }
         }
+        .onChange(of: model.reading) { _, reading in
+            guard case let .edit(plan, _) = starter?.planEditor,
+                  reading?.plans.contains(where: { $0.id == plan.id && $0.unreadable == true }) == true
+            else { return }
+            starter?.planEditor = nil
+        }
     }
 
     /// The plans with a line, soonest first.
@@ -78,6 +84,7 @@ struct HomeCallPlanRow: View {
                 .paeoniaTapTarget()
             }
             .buttonStyle(.paeoniaPressableRow)
+            .disabled(plan.unreadable == true)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("home.callPlan")
         }

@@ -11,13 +11,13 @@ struct DailyAnswerContent: View {
         // A combined answer can carry several parts at once, so each present part is
         // shown — media first, then a partner pick, then the text caption beneath.
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
-            if detail.canViewAnswer, let mediaAssetID = detail.mediaAssetIDs.first {
-                if mediaKind == .voice {
-                    DailyVoicePlaybackView(source: .mediaAsset(mediaAssetID))
-                } else {
-                    DailyAnswerImageView(mediaAssetID: mediaAssetID, authoredDescription: detail.mediaAccessibilityText)
-                        .dailyRevealMorphPart(.answerPhoto)
-                }
+            if detail.unreadable == true {
+                Text(.dailyAnswerUnavailableHere)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if detail.canViewAnswer, let mediaAssetID = detail.mediaAssetIDs.first {
+                answerMedia(mediaAssetID)
                 DailyMediaAccessibilityText(
                     text: detail.mediaAccessibilityText, isVoice: mediaKind == .voice,
                     editingTarget: detail.isOwnAnswer && detail.answerUserID == participants.currentUserID
@@ -45,6 +45,21 @@ struct DailyAnswerContent: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .dailyRevealMorphPart(.answerText)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func answerMedia(_ mediaAssetID: UUID) -> some View {
+        if mediaKind == .voice {
+            DailyVoicePlaybackView(source: .mediaAsset(
+                mediaAssetID, context: .init(.voice, parentID: detail.answerID, authorID: detail.answerUserID)
+            ))
+        } else {
+            DailyAnswerImageView(
+                mediaAssetID: mediaAssetID, context: detail.photoContext,
+                authoredDescription: detail.mediaAccessibilityText
+            )
+            .dailyRevealMorphPart(.answerPhoto)
         }
     }
 }

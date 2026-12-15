@@ -11,6 +11,7 @@ nonisolated struct CustomCountdown: Codable, Equatable, Identifiable, Sendable {
     var targetDate: String
     /// How often the day comes back, such as every year for the day they met. Nil for a one-off.
     var repeats: CountdownRepeat?
+    var unreadable: Bool?
 
     /// The server's limit for a trimmed title, in Unicode code points (`ShortTitle`).
     static let maxTitleLength = 40
@@ -21,7 +22,7 @@ nonisolated struct CustomCountdown: Codable, Equatable, Identifiable, Sendable {
         case id
         case title
         case targetDate = "target_date"
-        case repeats
+        case repeats, unreadable
     }
 }
 
@@ -30,6 +31,10 @@ nonisolated struct CustomCountdown: Codable, Equatable, Identifiable, Sendable {
 nonisolated struct CoupleDates: Codable, Equatable, Sendable {
     var countdowns: [CustomCountdown] = []
     var birthdays: [UUID: String] = [:]
+
+    func isUnavailable(_ id: UUID) -> Bool {
+        countdowns.contains { $0.id == id && $0.unreadable == true }
+    }
 
     mutating func upsert(_ countdown: CustomCountdown) {
         if let index = countdowns.firstIndex(where: { $0.id == countdown.id }) {
@@ -54,9 +59,9 @@ nonisolated struct CoupleDates: Codable, Equatable, Sendable {
         for write in writes {
             switch write {
             case let .save(countdown):
-                dates.upsert(countdown)
+                if !isUnavailable(countdown.id) { dates.upsert(countdown) }
             case let .delete(id):
-                dates.removeCountdown(id: id)
+                if !isUnavailable(id) { dates.removeCountdown(id: id) }
             case let .birthday(payload):
                 dates.setBirthday(payload.birthday, for: payload.userID)
             }

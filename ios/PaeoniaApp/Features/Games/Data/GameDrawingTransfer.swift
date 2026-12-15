@@ -25,6 +25,12 @@ nonisolated struct GameUploadParent: Equatable, Sendable {
     }
 }
 
+/// Preserve the expected parent and drawer even when a thumbnail is all the screen needs.
+nonisolated struct GameDrawingReference: Hashable, Sendable {
+    let assetID: UUID
+    let use: GameDrawingUse
+}
+
 /// Sends a finished drawing to the game bucket and fetches the partner's.
 nonisolated protocol GameDrawingTransferring: Sendable {
     /// Reserves, uploads, and finalizes the `.pkdrawing` for `parent`, and returns
@@ -38,7 +44,15 @@ nonisolated protocol GameDrawingTransferring: Sendable {
         finalizeOperation: SyncClientOperation
     ) async throws -> UUID
 
-    func downloadDrawing(mediaAssetID: UUID) async throws -> Data
+    func downloadDrawing(mediaAssetID: UUID, use: GameDrawingUse) async throws -> Data
+
+    /// Use the same scope for cached bytes, previews and network reads.
+    func cacheID(for mediaAssetID: UUID, use: GameDrawingUse) -> UUID?
+}
+
+nonisolated extension GameDrawingTransferring {
+    /// Local examples and in-memory simulations have no signed-in encryption session.
+    func cacheID(for mediaAssetID: UUID, use _: GameDrawingUse) -> UUID? { mediaAssetID }
 }
 
 nonisolated struct LiveGameDrawingTransfer: GameDrawingTransferring {
@@ -80,23 +94,17 @@ nonisolated struct LiveGameDrawingTransfer: GameDrawingTransferring {
         )
     }
 
-    func downloadDrawing(mediaAssetID: UUID) async throws -> Data {
-        guard let url = try await MediaLinkPacing.shared.run({ [client] in
-            try await client.signedMediaURL(
-                for: mediaAssetID,
-                expiresInSeconds: Self.signedURLExpiresInSeconds
+    func downloadDrawing(mediaAssetID: UUID, use: GameDrawingUse) async throws -> Data {
+        let link = try await MediaLinkPacing.shared.run { [client] in
+            try await client.authorizedMedia(
+                for: mediaAssetID, use: .gameDrawing(use), expiresInSeconds: Self.signedURLExpiresInSeconds
             )
-        }) else {
-            throw GameDrawingTransferError.downloadUnavailable
         }
-        var request = URLRequest(url: url)
-        request.timeoutInterval = 25
-        let (data, response) = try await PaeoniaConvexClient.withDeadline(.seconds(35)) { [request] in
-            try await URLSession.paeonia.data(for: request)
-        }
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw GameDrawingTransferError.downloadUnavailable
-        }
-        return data
+        guard let link else { throw GameDrawingTransferError.downloadUnavailable }
+        return try await link.download()
+    }
+
+    func cacheID(for mediaAssetID: UUID, use: GameDrawingUse) -> UUID? {
+        use.scope.cacheID(for: mediaAssetID, encryption: client.encryption)
     }
 }

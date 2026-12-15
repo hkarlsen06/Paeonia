@@ -22,10 +22,10 @@ struct GameChatPreviewContent<Fallback: View>: View {
             GameChatBoardThumbnail(kind: board.kind, moves: board.moves, me: board.me, colors: board.colors)
                 .environment(\.gameBoardShowsControls, false)
                 .padding(PaeoniaSpacing.space16)
-        case .drawing(let id):
-            drawing([id])
-        case .creature(let ids):
-            drawing(ids)
+        case .drawing(let item):
+            drawing([item])
+        case .creature(let parts):
+            drawing(parts)
         case .spot(let preview):
             GuessMySpotPreviewMap(preview: preview)
         case .words(let mine, let theirs):
@@ -68,8 +68,8 @@ struct GameChatPreviewContent<Fallback: View>: View {
         }
     }
 
-    private func drawing(_ ids: [UUID]) -> some View {
-        GameChatDrawingThumbnail(assetIDs: ids, drawings: drawings, ownerUserID: ownerUserID) {
+    private func drawing(_ items: [GameDrawingReference]) -> some View {
+        GameChatDrawingThumbnail(items: items, drawings: drawings, ownerUserID: ownerUserID) {
             fallback().transaction { $0.disablesAnimations = true }
         }
     }
@@ -88,21 +88,21 @@ struct GameChatPreviewContent<Fallback: View>: View {
 }
 
 private struct GameChatDrawingThumbnail<Fallback: View>: View {
-    let assetIDs: [UUID]
+    let items: [GameDrawingReference]
     let drawings: GameHistoryDrawings?
     let ownerUserID: UUID?
     @ViewBuilder let fallback: () -> Fallback
     @Environment(\.scenePhase) private var scenePhase
     /// Kept while the view is off screen, so the drawing is there when it comes back.
-    @State private var loaded: (assetIDs: [UUID], images: [UIImage])?
+    @State private var loaded: (items: [GameDrawingReference], images: [UIImage])?
 
     private struct LoadKey: Hashable {
-        let assetIDs: [UUID]
+        let items: [GameDrawingReference]
         let isActive: Bool
     }
 
     private var images: [UIImage]? {
-        guard let loaded, loaded.assetIDs == assetIDs, !loaded.images.isEmpty else { return nil }
+        guard let loaded, loaded.items == items, !loaded.images.isEmpty else { return nil }
         return loaded.images
     }
 
@@ -121,7 +121,7 @@ private struct GameChatDrawingThumbnail<Fallback: View>: View {
             }
         }
         .clipped()
-        .task(id: LoadKey(assetIDs: assetIDs, isActive: scenePhase == .active)) {
+        .task(id: LoadKey(items: items, isActive: scenePhase == .active)) {
             let changes = LocalStoreChanges.changes(in: .games)
             if images == nil { await load() }
             for await change in changes where change.ownerUserID == ownerUserID {
@@ -132,11 +132,12 @@ private struct GameChatDrawingThumbnail<Fallback: View>: View {
 
     private func load() async {
         var loaded: [UIImage] = []
-        for id in assetIDs {
-            guard let image = await drawings?.thumbnail(for: id), !Task.isCancelled else { return }
+        for item in items {
+            guard let image = await drawings?.thumbnail(for: item.assetID, use: item.use),
+                  !Task.isCancelled else { return }
             loaded.append(image)
         }
         guard !Task.isCancelled else { return }
-        self.loaded = (assetIDs, loaded)
+        self.loaded = (items, loaded)
     }
 }

@@ -146,6 +146,7 @@ final class PaeoniaBannerCenter {
     @ObservationIgnored private var pausedBannerID: UUID?
     /// The newest news that came while an error was on screen.
     @ObservationIgnored private var waitingNews: PaeoniaBannerContent?
+    @ObservationIgnored private var clockWarning: PaeoniaBannerContent?
 
     /// Errors and actionable notices stay until dismissed so reading or operating
     /// another control never makes someone miss a problem or an available action.
@@ -211,7 +212,30 @@ final class PaeoniaBannerCenter {
         }
     }
 
+    /// The screen can report its own send error before or after the clock refusal.
+    /// Keep its retry action available and the clock advice until the user dismisses it.
+    func showClockWarning(_ message: String) {
+        guard clockWarning == nil else { return }
+        let warning = PaeoniaBannerContent.error(message: message)
+        clockWarning = warning
+        if content?.style != .error { show(warning) }
+    }
+
+    func clearClockWarningForSessionChange() {
+        guard let warning = clockWarning else { return }
+        clockWarning = nil
+        waitingNews = nil
+        dismiss(id: warning.id)
+    }
+
     func dismiss() {
+        if let clockWarning {
+            guard content?.id == clockWarning.id else {
+                show(clockWarning)
+                return
+            }
+            self.clockWarning = nil
+        }
         dismissTask?.cancel()
         dismissTask = nil
         pausedBannerID = nil

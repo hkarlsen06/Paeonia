@@ -129,6 +129,7 @@ struct DailyAnswerImageView: View {
     static let defaultHeight: CGFloat = 220
 
     let mediaAssetID: UUID?
+    let context: MediaReadContext
     var provider: (any DailyAnswerMediaImageProviding)? = DailyAnswerMediaImageProviderFactory.shared
     var height: CGFloat = defaultHeight
     var allowsViewing = true
@@ -143,34 +144,39 @@ struct DailyAnswerImageView: View {
 
     init(
         mediaAssetID: UUID?,
+        context: MediaReadContext,
         provider: (any DailyAnswerMediaImageProviding)? = DailyAnswerMediaImageProviderFactory.shared,
         height: CGFloat = defaultHeight,
         allowsViewing: Bool = true,
         authoredDescription: String? = nil
     ) {
         self.mediaAssetID = mediaAssetID
+        self.context = context
         self.provider = provider
         self.height = height
         self.allowsViewing = allowsViewing
         self.authoredDescription = authoredDescription
         // A photo shown before is in the first frame, with no placeholder in between.
-        let key = Self.cacheKey(for: mediaAssetID, height: height)
+        let key = Self.cacheKey(for: mediaAssetID, context: context, height: height)
         if let cached = key.flatMap(PaeoniaImageMemoryCache.image(forKey:)) {
-            _load = State(initialValue: .loaded(LoadKey(mediaAssetID: mediaAssetID, attempt: 0), cached))
+            let key = LoadKey(mediaAssetID: mediaAssetID, context: context, attempt: 0)
+            _load = State(initialValue: .loaded(key, cached))
         }
     }
 
     /// The memory cache holds the copy decoded for this frame height, not the full photo.
-    private static func cacheKey(for mediaAssetID: UUID?, height: CGFloat) -> String? {
-        mediaAssetID.map { "answer-\($0.uuidString)-\(MemoryImageDecoding.maxPixelSize(forHeight: height))" }
+    private static func cacheKey(for mediaAssetID: UUID?, context: MediaReadContext, height: CGFloat) -> String? {
+        guard let mediaAssetID, let key = context.cacheKey(for: mediaAssetID) else { return nil }
+        return "answer-\(key.name)-\(MemoryImageDecoding.maxPixelSize(forHeight: height))"
     }
 
     private struct LoadKey: Hashable {
         let mediaAssetID: UUID?
+        let context: MediaReadContext
         let attempt: Int
     }
 
-    private var loadKey: LoadKey { LoadKey(mediaAssetID: mediaAssetID, attempt: attempt) }
+    private var loadKey: LoadKey { LoadKey(mediaAssetID: mediaAssetID, context: context, attempt: attempt) }
     private var image: UIImage? { load.image(for: loadKey) }
     private var didFail: Bool { load.hasFailed(for: loadKey) }
 
@@ -235,7 +241,7 @@ struct DailyAnswerImageView: View {
     private func loadPhoto() async {
         // Already showing this photo from memory. A new photo or a retry loads again.
         let loadKey = loadKey
-        let key = Self.cacheKey(for: mediaAssetID, height: height)
+        let key = Self.cacheKey(for: mediaAssetID, context: context, height: height)
         if let image, let key, image === PaeoniaImageMemoryCache.image(forKey: key) { return }
         load = .loading
 
@@ -244,7 +250,7 @@ struct DailyAnswerImageView: View {
             return
         }
 
-        let loaded = await Self.loadIntoMemory(mediaAssetID, provider: provider, height: height)
+        let loaded = await Self.loadIntoMemory(mediaAssetID, context: context, provider: provider, height: height)
         guard !Task.isCancelled else { return }
         load = ImageLoad(loaded, for: loadKey)
     }
@@ -253,28 +259,30 @@ struct DailyAnswerImageView: View {
     /// first frame. The chat waits on this before it plays a photo answer's reveal.
     static func preload(
         _ mediaAssetID: UUID,
+        context: MediaReadContext,
         provider: (any DailyAnswerMediaImageProviding)? = DailyAnswerMediaImageProviderFactory.shared,
         height: CGFloat = defaultHeight
     ) async {
         guard let provider,
-              let key = cacheKey(for: mediaAssetID, height: height),
+              let key = cacheKey(for: mediaAssetID, context: context, height: height),
               PaeoniaImageMemoryCache.image(forKey: key) == nil
         else { return }
-        _ = await loadIntoMemory(mediaAssetID, provider: provider, height: height)
+        _ = await loadIntoMemory(mediaAssetID, context: context, provider: provider, height: height)
     }
 
     private static func loadIntoMemory(
-        _ mediaAssetID: UUID, provider: any DailyAnswerMediaImageProviding, height: CGFloat
+        _ mediaAssetID: UUID, context: MediaReadContext, provider: any DailyAnswerMediaImageProviding, height: CGFloat
     ) async -> UIImage? {
         let generation = PaeoniaImageMemoryCache.generation
-        guard let data = await provider.imageData(for: mediaAssetID), !Task.isCancelled else { return nil }
+        guard let data = await provider.imageData(for: mediaAssetID, context: context),
+              !Task.isCancelled else { return nil }
         // Decoded off the main thread at the size this frame needs, so the memory cache
         // pays for that copy and not for the full camera photo.
         let loaded = await MemoryImageDecoding.downsample(
             data,
             maxPixelSize: MemoryImageDecoding.maxPixelSize(forHeight: height)
         )
-        if let loaded, !Task.isCancelled, let key = cacheKey(for: mediaAssetID, height: height) {
+        if let loaded, !Task.isCancelled, let key = cacheKey(for: mediaAssetID, context: context, height: height) {
             PaeoniaImageMemoryCache.store(loaded, forKey: key, generation: generation)
         }
         return loaded
@@ -292,9 +300,9 @@ struct DailyAnswerImageView: View {
             id: mediaAssetID,
             image: image,
             accessibilityText: authoredDescription,
-            saveDataLoader: { await provider.imageData(for: mediaAssetID) },
+            saveDataLoader: { await provider.imageData(for: mediaAssetID, context: context) },
             imageLoader: {
-                guard let data = await provider.imageData(for: mediaAssetID) else { return nil }
+                guard let data = await provider.imageData(for: mediaAssetID, context: context) else { return nil }
                 return await MemoryImageDecoding.downsample(data, maxPixelSize: Self.viewerPixelSize)
             }
         )
@@ -302,4 +310,8 @@ struct DailyAnswerImageView: View {
     }
 
     private static let viewerPixelSize = 2_048
+}
+
+nonisolated extension DailyQuestionAnswerDetail {
+    var photoContext: MediaReadContext { .init(.daily, parentID: answerID, authorID: answerUserID) }
 }

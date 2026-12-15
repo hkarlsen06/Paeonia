@@ -19,15 +19,19 @@ nonisolated struct LivePhotoPair: Sendable {
     @concurrent
     static func write(photo: Data, clip: URL) async throws -> LivePhotoPair {
         let identifier = UUID().uuidString
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(identifier, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let folder = try PrivateMediaWorkspace.directory().appendingPathComponent(identifier, isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: folder, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete]
+        )
         let pair = LivePhotoPair(
             photoURL: folder.appendingPathComponent("photo.jpg"),
             clipURL: folder.appendingPathComponent("clip.mov")
         )
         do {
             try writePhoto(photo, identifier: identifier, to: pair.photoURL)
+            try PrivateMediaWorkspace.protect(pair.photoURL)
             try await writeClip(clip, identifier: identifier, to: pair.clipURL)
+            try PrivateMediaWorkspace.protect(pair.clipURL)
         } catch {
             pair.remove()
             throw error

@@ -28,8 +28,7 @@ struct PaeoniaWidgetRefreshIntent: AppIntent {
             "Widget refresh intent started in bundle: \(bundleIdentifier, privacy: .public)"
         )
 #endif
-        // The new timeline fetches the latest drawing (`refreshWithinDeadline`), so
-        // fetching here too would download it twice.
+        // The new timeline checks that the app's latest preview is still authorized.
         WidgetCenter.shared.reloadTimelines(ofKind: "PaeoniaWidget")
         return .result()
     }

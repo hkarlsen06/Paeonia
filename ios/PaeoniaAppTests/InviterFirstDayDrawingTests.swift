@@ -11,10 +11,10 @@ struct FirstDayDrawingUploadServiceTests {
         let (service, pending) = makeService(gateway: gateway, defaults: try firstDayTestDefaults())
         let first = widgetPublicationTestPayload(copying: firstDayPayload(), description: "A circle")
         let second = widgetPublicationTestPayload(copying: first, description: "The sun above our house")
-        _ = await service.markPending(first)
+        _ = try await service.markPending(first)
         let retry = Task { await service.send(first) }
         while !(await gateway.isDrawingHeld) { await Task.yield() }
-        _ = await service.markPending(second)
+        _ = try await service.markPending(second)
         let send = Task { await service.send(second) }
         await gateway.releaseDrawing()
         #expect(await retry.value == .delivered)
@@ -44,7 +44,7 @@ struct FirstDayDrawingUploadServiceTests {
         let (service, pendingStore) = makeService(gateway: gateway, defaults: defaults)
         let payload = firstDayPayload()
 
-        _ = await service.markPending(payload)
+        _ = try await service.markPending(payload)
         let delivery = await service.send(payload)
 
         #expect(delivery == .delivered)
@@ -59,7 +59,7 @@ struct FirstDayDrawingUploadServiceTests {
         let (service, pendingStore) = makeService(gateway: gateway, defaults: defaults)
         let payload = firstDayPayload()
 
-        _ = await service.markPending(payload)
+        _ = try await service.markPending(payload)
         let delivery = await service.send(payload)
 
         #expect(delivery == .waiting)
@@ -79,7 +79,7 @@ struct FirstDayDrawingUploadServiceTests {
             canvas: FirstDayCanvasFake(drawingData: payload.drawingData),
             defaults: defaults
         )
-        _ = await service.markPending(payload)
+        _ = try await service.markPending(payload)
         #expect(await service.send(payload) == .waiting)
 
         await gateway.fail("none")
@@ -88,6 +88,106 @@ struct FirstDayDrawingUploadServiceTests {
         #expect(isSent)
         #expect(!pendingStore.hasPending)
         #expect(await gateway.steps.suffix(4) == ["reserve", "upload", "finalize", "save"])
+    }
+
+    @Test func anUnavailableFirstDrawingStopsOnlyAutomaticReplacement() async throws {
+        let payload = firstDayPayload()
+        let draft = try JSONDecoder().decode(
+            FirstDayDraft.self, from: Data(#"{"drawing":null,"drawing_unreadable":true}"#.utf8)
+        )
+        let gateway = FirstDayGatewaySpy(draft: draft)
+        let (service, pending) = makeService(
+            gateway: gateway, canvas: FirstDayCanvasFake(drawingData: payload.drawingData),
+            defaults: try firstDayTestDefaults()
+        )
+        _ = try await service.markPending(payload)
+        #expect(await !service.retryPending())
+        #expect(pending.pendingSnapshot?.publicationID == payload.publicationID)
+        #expect(await gateway.steps == ["readDrawing"])
+        #expect(await gateway.acceptedDrawings.isEmpty)
+
+        let explicitEdit = firstDayPayload("I chose a different drawing")
+        _ = try await service.markPending(explicitEdit)
+        #expect(await service.send(explicitEdit) == .delivered)
+        #expect(!pending.hasPending)
+        #expect(await gateway.acceptedDrawings.count == 1)
+    }
+
+    @Test func aDrawingChangedWhileTheRetryWasInFlightKeepsBothCopies() async throws {
+        let payload = firstDayPayload()
+        let gateway = FirstDayGatewaySpy()
+        let defaults = try firstDayTestDefaults()
+        let (service, pending) = makeService(
+            gateway: gateway, canvas: FirstDayCanvasFake(drawingData: payload.drawingData), defaults: defaults
+        )
+        _ = try await service.markPending(payload)
+        await gateway.holdNextDrawing()
+        let retry = Task { await service.retryPending() }
+        while !(await gateway.isDrawingHeld) { await Task.yield() }
+        let remote = FirstDayDrawingReference(mediaAssetID: UUID(), revisionID: UUID())
+        await gateway.replaceDraft(FirstDayDraft(startedOn: nil, question: nil, drawing: remote))
+        await gateway.releaseDrawing()
+        #expect(await !retry.value)
+        #expect(await gateway.draft.drawing == remote)
+        #expect(await gateway.acceptedDrawings.isEmpty)
+        #expect(pending.pendingSnapshot?.publicationID == payload.publicationID)
+
+        let (relaunched, restored) = makeService(
+            gateway: gateway, canvas: FirstDayCanvasFake(drawingData: payload.drawingData), defaults: defaults
+        )
+        let condition = try #require(restored.pendingSnapshot?.progress?.firstDayCondition)
+        #expect(condition.revisionID == nil)
+        #expect(await !relaunched.retryPending())
+        #expect(await gateway.acceptedDrawings.isEmpty)
+        #expect(await gateway.steps.last == "readDrawing")
+        #expect(restored.pendingSnapshot?.publicationID == payload.publicationID)
+        let replacement = firstDayPayload("Replace the old drawing")
+        _ = try await relaunched.markPending(replacement)
+        #expect(await relaunched.send(replacement) == .delivered)
+        #expect(!restored.hasPending)
+    }
+
+    @Test func anOlderProgressRecordAdoptsItsFirstVerifiedDraftOnlyOnce() async throws {
+        let payload = firstDayPayload()
+        let remote = FirstDayDrawingReference(mediaAssetID: UUID(), revisionID: UUID())
+        let gateway = FirstDayGatewaySpy(draft: FirstDayDraft(startedOn: nil, question: nil, drawing: remote))
+        let (service, pending) = makeService(
+            gateway: gateway, canvas: FirstDayCanvasFake(drawingData: payload.drawingData),
+            defaults: try firstDayTestDefaults()
+        )
+        _ = try await service.markPending(payload)
+        var progress = WidgetUploadProgress(
+            revisionID: UUID(), reserveOperation: .init(clientID: UUID(), clientSequence: 1),
+            finalizeOperation: .init(clientID: UUID(), clientSequence: 2), personal: true
+        )
+        progress.submitOperation = .init(clientID: UUID(), clientSequence: 3)
+        let bytes = try JSONEncoder().encode(progress)
+        #expect(!bytes.contains(Data("firstDayCondition".utf8)))
+        let old = try JSONDecoder().decode(WidgetUploadProgress.self, from: bytes)
+        try pending.persistProgress(old, publicationID: payload.publicationID)
+        await gateway.fail("upload")
+        #expect(await !service.retryPending())
+        #expect(pending.pendingSnapshot?.progress?.firstDayCondition?.revisionID == remote.revisionID)
+        await gateway.fail("none")
+        #expect(await service.retryPending())
+        #expect(!pending.hasPending)
+    }
+
+    @Test func anUnavailableDraftReadCannotBeMistakenForAnEmptyDraft() async throws {
+        let payload = firstDayPayload()
+        let gateway = FirstDayGatewaySpy()
+        let (service, pending) = makeService(
+            gateway: gateway, canvas: FirstDayCanvasFake(drawingData: payload.drawingData),
+            defaults: try firstDayTestDefaults()
+        )
+        _ = try await service.markPending(payload)
+        await gateway.fail("readDrawing")
+        #expect(await !service.retryPending())
+        #expect(await gateway.steps == ["readDrawing"])
+        #expect(pending.hasPending)
+        await gateway.fail("none")
+        #expect(await service.retryPending())
+        #expect(!pending.hasPending)
     }
 
     @Test func aRetryLeavesAPairedDrawingToTheCouplesUploader() async throws {
@@ -99,7 +199,9 @@ struct FirstDayDrawingUploadServiceTests {
             canvas: FirstDayCanvasFake(drawingData: payload.drawingData),
             defaults: defaults
         )
-        pendingStore.markPending(payload, contentHash: FirstDayDrawingUploadService.sha256Hex(of: payload.drawingData))
+        try pendingStore.markPending(
+            payload, contentHash: FirstDayDrawingUploadService.sha256Hex(of: payload.drawingData)
+        )
 
         let isSent = await service.retryPending()
 
@@ -115,7 +217,8 @@ struct InviterFirstDayModelTests {
         gateway: FirstDayGatewaySpy,
         canvas: FirstDayCanvasFake = FirstDayCanvasFake(),
         push: FirstDayPushFake = FirstDayPushFake(),
-        defaults: UserDefaults
+        defaults: UserDefaults,
+        identityStore: WidgetSyncIdentityStore? = nil
     ) -> InviterFirstDayModel {
         InviterFirstDayModel(
             ownerUserID: firstDayUUID(100),
@@ -129,7 +232,7 @@ struct InviterFirstDayModelTests {
             ),
             canvas: canvas,
             pushAuthorization: push,
-            identityStore: WidgetSyncIdentityStore(defaults: defaults),
+            identityStore: identityStore ?? WidgetSyncIdentityStore(defaults: defaults),
             questionPreferences: FirstDayPreferencesFake()
         )
     }
@@ -151,16 +254,27 @@ struct InviterFirstDayModelTests {
         #expect(model.draft?.question != nil)
     }
 
+    /// The widget sync in the signed-in app reads the same store the model writes, so it
+    /// names the first drawing. The name stays in that process and never reaches the
+    /// App Group defaults an extension or a later launch can read.
     @Test func loadSavesTheNameTheWidgetShowsForTheFirstDrawing() async throws {
         let defaults = try firstDayTestDefaults()
-        let model = makeModel(gateway: FirstDayGatewaySpy(), defaults: defaults)
+        let store = WidgetSyncIdentityStore(defaults: defaults)
+        let model = makeModel(gateway: FirstDayGatewaySpy(), defaults: defaults, identityStore: store)
 
         await model.load()
 
-        let identity = WidgetSyncIdentityStore(defaults: defaults).load()
+        let identity = store.load()
         #expect(identity.currentUserID == firstDayUUID(100))
         #expect(identity.currentDisplayName == "Alex")
         #expect(identity.partnerDisplayName == nil)
+        #expect(WidgetCanvasSyncService.authorName(for: firstDayUUID(100), identity: identity) == "Alex")
+
+        let relaunched = WidgetSyncIdentityStore(defaults: defaults).load()
+        #expect(relaunched.currentUserID == firstDayUUID(100))
+        #expect(relaunched.currentDisplayName == nil)
+        let stored = defaults.dictionaryRepresentation().values.compactMap { $0 as? String }
+        #expect(!stored.contains { $0.contains("Alex") })
     }
 
     /// The drawing made on the welcome flow's drawing screen before there is an account
@@ -206,7 +320,7 @@ struct FirstDayPurgeTests {
 
     private func pending(isFirstDay: Bool) throws -> WidgetPendingUploadSnapshot? {
         let store = WidgetPendingUploadStore(defaults: try firstDayTestDefaults())
-        store.markPending(
+        try store.markPending(
             firstDayPayload("first drawing"),
             contentHash: WidgetCanvasUploadService.sha256Hex(of: drawing),
             isFirstDay: isFirstDay

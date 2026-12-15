@@ -1,5 +1,65 @@
 import Foundation
 
+/// A story to post again, as the composer shows it.
+nonisolated struct StoryDraft: Sendable {
+    let media: StoryPostMedia
+    let caption: String
+    let accessibilityText: String
+
+    /// A delayed receipt can delete the outbox file while this editor is still open.
+    /// Give the editor its own file in the directory it clears when dismissed.
+    @concurrent
+    func copyForComposer() async throws -> StoryDraft {
+        guard case let .video(video) = media else { return self }
+        let directory = StoryComposerModel.directory()
+        try VideoPreparation.createOutgoingDirectory(directory)
+        let copy = directory.appendingPathComponent(UUID().uuidString + "." + MediaUpload.videoFileExtension)
+        try FileManager.default.copyItem(at: video.fileURL, to: copy)
+        return StoryDraft(
+            media: .video(PreparedVideo(
+                fileURL: copy, width: video.width, height: video.height,
+                durationMs: video.durationMs, byteSize: video.byteSize
+            )),
+            caption: caption, accessibilityText: accessibilityText
+        )
+    }
+}
+
+/// What a story shares: a photo as it was taken or picked, or a video the composer prepared.
+nonisolated enum StoryPostMedia: Equatable, Sendable {
+    case photo(Data)
+    case video(PreparedVideo)
+
+    var isVideo: Bool {
+        if case .video = self { true } else { false }
+    }
+}
+
+/// A queued post and its payload.
+nonisolated struct QueuedStoryPost {
+    let operation: PendingSyncOperationSnapshot
+    let payload: PostStoryOperationPayload
+
+    init?(_ operation: PendingSyncOperationSnapshot) {
+        guard let payload = PostStoryOperationPayload.decoded(from: operation),
+              payload.matches(operation) else { return nil }
+        self.operation = operation
+        self.payload = payload
+    }
+
+    static func visible(
+        in store: any PendingSyncOperationPersisting, owner: UUID, couple: UUID?
+    ) async -> [PostStoryOperationPayload] {
+        guard let couple else { return [] }
+        let operations = (try? await store.inFlightOperations(ownerUserID: owner, kind: .postStory)) ?? []
+        return operations.compactMap { operation in
+            guard operation.ownerUserID == owner, let queued = QueuedStoryPost(operation),
+                  queued.payload.upload.coupleID == couple else { return nil }
+            return queued.payload
+        }
+    }
+}
+
 /// A story shared on this phone, queued until the server has it. It holds the compressed photo
 /// or names the video's file (`MemoryQueuedUpload`), with the ids and operations picked when the
 /// person shared it, so every try sends the same story. Home and the archive build the sending
@@ -34,13 +94,18 @@ nonisolated struct PostStoryOperationPayload: Codable, Equatable, Sendable {
 
     /// What the composer opens with to try a refused post again. Nil when its video is gone.
     var draft: StoryDraft? {
+        guard hasOwnMedia else { return nil }
         let media: StoryPostMedia
         switch upload.local {
         case let .photo(data, _, _):
+            guard !data.isEmpty else { return nil }
             media = .photo(data)
         case .video:
             guard let url = upload.videoFileURL,
-                  let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? NSNumber
+                  let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  attributes[.type] as? FileAttributeType == .typeRegular,
+                  let size = attributes[.size] as? NSNumber, size.int64Value > 0,
+                  FileManager.default.isReadableFile(atPath: url.path)
             else { return nil }
             media = .video(PreparedVideo(
                 fileURL: url, width: upload.width ?? 0, height: upload.height ?? 0,
@@ -48,6 +113,24 @@ nonisolated struct PostStoryOperationPayload: Codable, Equatable, Sendable {
             ))
         }
         return StoryDraft(media: media, caption: caption ?? "", accessibilityText: upload.accessibilityText)
+    }
+
+    private var hasOwnMedia: Bool {
+        guard upload.memoryMediaID == storyID, upload.motion == nil else { return false }
+        guard case let .video(fileName) = upload.local else { return true }
+        return fileName == "\(upload.mediaAssetID.uuidString.lowercased()).\(MediaUpload.videoFileExtension)"
+    }
+
+    func matches(_ operation: PendingSyncOperationSnapshot) -> Bool {
+        hasOwnMedia && operation.operationKind == .postStory &&
+            operation.idempotencyScope == "story:\(storyID.uuidString.lowercased())" &&
+            (operation.coupleID == nil || operation.coupleID == upload.coupleID)
+    }
+
+    func matches(_ operation: PendingSyncOperationSnapshot, session: SyncSession) -> Bool {
+        guard session.userID == operation.ownerUserID, matches(operation) else { return false }
+        guard let couple = session.relationshipCoupleID else { return session.activeCoupleID == nil }
+        return couple == session.activeCoupleID && couple == upload.coupleID
     }
 
     static func decoded(from operation: PendingSyncOperationSnapshot) -> Self? {
@@ -93,6 +176,37 @@ nonisolated struct StoryQueuedMedia: Sendable {
             )
         }
     }
+
+    /// The story's one upload, with every id and operation picked here, so each try sends the
+    /// same story.
+    @MainActor
+    func makePayload(
+        using operationProvider: any SyncClientOperationProviding,
+        mediaAssetID: UUID,
+        coupleID: UUID,
+        caption: String,
+        accessibilityText: String
+    ) -> PostStoryOperationPayload {
+        let storyID = UUID()
+        return PostStoryOperationPayload(
+            storyID: storyID,
+            caption: StoriesViewModel.cleanCaption(caption),
+            upload: MemoryQueuedUpload(
+                mediaAssetID: mediaAssetID,
+                memoryMediaID: storyID,
+                coupleID: coupleID,
+                local: local,
+                width: width,
+                height: height,
+                durationMs: durationMs,
+                accessibilityText: accessibilityText,
+                reserveOperation: operationProvider.makeOperation(),
+                finalizeOperation: operationProvider.makeOperation()
+            ),
+            createdAt: Date(),
+            deleteOperation: operationProvider.makeOperation()
+        )
+    }
 }
 
 /// Sends a queued story: its photo or video first, then the story. The server's story goes into
@@ -124,15 +238,13 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
         }
         let payload = try JSONDecoder().decodeQueuedPayload(PostStoryOperationPayload.self, from: data)
         let owner = operation.ownerUserID
+        guard payload.matches(operation, session: context.session) else { throw DeliveryUnconfirmed() }
         // Read before the server call, so an answer after a privacy purge writes nothing.
         let generation = await cache.purgeGeneration
         if await isTakenBack(payload, ownerUserID: owner) {
             return try await deleteTakenBack(payload, ownerUserID: owner, generation: generation)
         }
-        if let file = payload.upload.videoFileURL, !FileManager.default.fileExists(atPath: file.path) {
-            await recordRefusal(payload, ownerUserID: owner, generation: generation)
-            return .terminalFailure("The story's video is no longer on this phone")
-        }
+        guard payload.draft != nil else { throw DeliveryUnconfirmed() }
         do {
             try await MemoryQueuedUploads.send([payload.upload], purpose: .story, with: uploader)
             let story = try await gateway.post(
@@ -153,7 +265,10 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
             }
             return .succeeded
         } catch let error as PaeoniaConvexError where Self.isPermanentRefusal(error) {
-            await recordRefusal(payload, ownerUserID: owner, generation: generation)
+            guard await cache.keepRefusedPost(payload, ownerUserID: owner, ifGeneration: generation) else {
+                throw DeliveryUnconfirmed()
+            }
+            LocalStoreChanges.post(.stories, ownerUserID: owner)
             return .terminalFailure(error.description)
         }
     }
@@ -163,9 +278,38 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
         return await isTakenBack(payload, ownerUserID: operation.ownerUserID)
     }
 
-    // swiftlint:disable:next async_without_await
+    func recoverUnconfirmed(_ operation: PendingSyncOperationSnapshot, context: SyncContext) async -> Bool {
+        let owner = operation.ownerUserID
+        guard !Task.isCancelled, context.session.activeCoupleID != nil,
+              let post = PostStoryOperationPayload.decoded(from: operation),
+              post.matches(operation, session: context.session) else { return false }
+        let generation = await cache.purgeGeneration
+        guard await cache.keepUnconfirmedPost(post, ownerUserID: owner, ifGeneration: generation) else {
+            return false
+        }
+        LocalStoreChanges.post(.stories, ownerUserID: owner)
+        return true
+    }
+
+    func reconcile(
+        _: OperationAcknowledgment, for operation: PendingSyncOperationSnapshot, context: SyncContext
+    ) async throws -> PendingSyncOperationSendResult {
+        guard let payload = PostStoryOperationPayload.decoded(from: operation) else {
+            throw PendingSyncOperationPayloadError()
+        }
+        guard payload.matches(operation, session: context.session) else { throw DeliveryUnconfirmed() }
+        let generation = await cache.purgeGeneration
+        if await isTakenBack(payload, ownerUserID: operation.ownerUserID) {
+            return try await deleteTakenBack(payload, ownerUserID: operation.ownerUserID, generation: generation)
+        }
+        return .succeeded
+    }
+
     func didRecordSuccess(of operation: PendingSyncOperationSnapshot) async {
-        MemoryQueuedUploads.deleteFiles(of: MemoryQueuedUploads.uploads(in: operation))
+        guard let queued = QueuedStoryPost(operation), let file = queued.payload.upload.videoFileURL else { return }
+        let retained = await cache.snapshot(ownerUserID: operation.ownerUserID).refusedPost
+        guard retained?.upload.videoFileURL != file else { return }
+        MemoryQueuedUploads.deleteFiles(of: [queued.payload.upload])
     }
 
     nonisolated func timeLimit(for operation: PendingSyncOperationSnapshot) -> Duration? {
@@ -193,15 +337,6 @@ struct PostStoryPendingOperationHandler: PendingSyncOperationHandling {
             snapshot.stories.removeAll { $0.id == payload.storyID }
         }
         return .succeeded
-    }
-
-    /// Keeps the refused post, with its files, for the composer. Only the newest is kept.
-    private func recordRefusal(_ payload: PostStoryOperationPayload, ownerUserID: UUID, generation: Int) async {
-        let earlier = await cache.snapshot(ownerUserID: ownerUserID).refusedPost
-        if let earlier, earlier.storyID != payload.storyID {
-            MemoryQueuedUploads.deleteFiles(of: [earlier.upload])
-        }
-        await apply(ownerUserID: ownerUserID, generation: generation) { $0.refusedPost = payload }
     }
 
     private func apply(

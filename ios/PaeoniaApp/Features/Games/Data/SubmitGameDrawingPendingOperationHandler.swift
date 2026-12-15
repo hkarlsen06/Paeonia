@@ -43,17 +43,15 @@ struct SubmitGameDrawingPendingOperationHandler: PendingSyncOperationHandling {
         }
 
         do {
+            let generation = drawingStore.downloadGeneration
             let assetID = try await transfer.uploadDrawing(
                 payload.drawingData,
                 parent: .drawAndGuessRound(gameID: payload.gameID, roundID: payload.roundID,
                                           accessibilityText: payload.drawingAccessibilityText),
                 coupleID: payload.coupleID,
-                reserveOperation: payload.reserveOperation,
-                finalizeOperation: payload.finalizeOperation
+                reserveOperation: payload.reserveOperation, finalizeOperation: payload.finalizeOperation
             )
-            // Kept as the server's copy, so the drawer's own result never has to
-            // download it, also after a relaunch while offline.
-            drawingStore.saveDownloadedDrawing(payload.drawingData, mediaAssetID: assetID)
+            cacheDrawing(payload, assetID: assetID, owner: operation.ownerUserID, token: privacyToken, at: generation)
             _ = try await gateway.submitDrawing(
                 roundID: payload.roundID,
                 mediaAssetID: assetID,
@@ -72,6 +70,16 @@ struct SubmitGameDrawingPendingOperationHandler: PendingSyncOperationHandling {
             return try await handleRefusal(error, payload: payload, operation: operation,
                                           context: context, privacyToken: privacyToken)
         }
+    }
+
+    private func cacheDrawing(
+        _ payload: GameSubmitDrawingPayload, assetID: UUID, owner: UUID, token: LocalPrivacyWriteGuard.Token,
+        at generation: Int
+    ) {
+        let use = GameDrawingUse.drawAndGuess(roundID: payload.roundID, drawerID: owner)
+        guard LocalPrivacyWriteGuard.shared.isCurrent(token),
+              let key = transfer.cacheID(for: assetID, use: use) else { return }
+        _ = drawingStore.saveDownloadedDrawing(payload.drawingData, mediaAssetID: key, ifCurrent: generation)
     }
 
     private func handleRefusal(

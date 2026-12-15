@@ -18,11 +18,14 @@ struct AccountFooterLinks: View {
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
-            dataActions
-            accountActions
+            EncryptionAccountButton()
+            Group {
+                dataActions
+                accountActions
+            }
+            .font(PaeoniaTypography.caption)
+            .foregroundStyle(.paeoniaTextTertiary)
         }
-        .font(PaeoniaTypography.caption)
-        .foregroundStyle(.paeoniaTextTertiary)
         .signOutConfirmation(isPresented: $isConfirmingSignOut, onSignOut: onSignOut)
         .deleteAccountConfirmation(isPresented: $isConfirmingDelete, onDeleteAccount: onDeleteAccount)
         .sheet(isPresented: $isShowingDataExport) {

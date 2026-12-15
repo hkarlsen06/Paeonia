@@ -12,6 +12,8 @@ final class DataExportViewModel {
         case limitReached
         case downloadFailed(PaeoniaFailure)
         case notAvailable
+        case diskFull
+        case integrity
         case deleteFailed(PaeoniaFailure)
     }
 
@@ -44,14 +46,24 @@ final class DataExportViewModel {
 
     private let service: DataExportService?
 
-    private(set) var export: DataExport?
+    private(set) var export: DataExport? {
+        didSet {
+            if oldValue != export { finishedSharing() }
+        }
+    }
     private(set) var hasLoaded = false
     private(set) var loadFailure: PaeoniaFailure?
     private(set) var isSending = false
     private(set) var downloadProgress: DataExportDownloadProgress?
     private(set) var notice: Notice?
-    /// The downloaded zip files. The view hands them to the share sheet.
-    var filesToShare: [URL]?
+    @ObservationIgnored private var transfer: Task<Void, Never>?
+    @ObservationIgnored private var attempt = UUID()
+    private var receipt: DataExportReceipt?
+    var isConfirmingSave = false
+    private(set) var filesToShare: [URL]?
+    var hasUnavailableItems: Bool { (receipt?.unavailable ?? 0) > 0 }
+    var needsRecovery: Bool { receipt?.needsRecovery == true }
+
     /// Whether the next copy holds photos, voice messages and drawings. They make
     /// most of a copy's size, so the person can leave them out.
     var includesFiles = true
@@ -134,46 +146,81 @@ final class DataExportViewModel {
         }
     }
 
-    func download() async {
-        guard let service, let export, export.status == .ready, downloadProgress == nil else {
-            return
-        }
-        downloadProgress = DataExportDownloadProgress(part: 1, partCount: max(export.partCount, 1), fraction: 0)
-        defer { downloadProgress = nil }
-        do {
-            let files = try await service.downloadFiles(of: export) { [weak self] progress in
-                Task { @MainActor in
-                    // A report that arrives after the download ended must not bring the bar back.
-                    guard let self, self.downloadProgress != nil else {
-                        return
+    func download() {
+        guard let service, let export, transfer == nil, receipt == nil else { return }
+        let id = UUID()
+        attempt = id
+        downloadProgress = .init(part: 1, partCount: max(export.partCount, 1), fraction: 0)
+        transfer = Task { [weak self] in
+            do {
+                let copy = try await service.downloadFiles(of: export) { [weak self] progress in
+                    Task { @MainActor in
+                        guard let self, self.attempt == id, self.downloadProgress != nil else { return }
+                        self.downloadProgress = progress
                     }
-                    self.downloadProgress = progress
                 }
+                guard let self, id == attempt, !Task.isCancelled else { return }
+                receipt = copy
+                transfer = nil
+                downloadProgress = nil
+                isConfirmingSave = true
+            } catch {
+                await self?.handleDownloadError(error, id: id)
             }
-            filesToShare = files
-        } catch DataExportServiceError.notAvailable {
+        }
+    }
+
+    func confirmSave() {
+        guard let service, let export, let receipt, transfer == nil else { return }
+        let id = attempt
+        isConfirmingSave = false
+        transfer = Task { [weak self] in
+            do {
+                try await service.transfer(export).recheck(receipt)
+                guard let self, id == attempt, !Task.isCancelled else { return }
+                filesToShare = receipt.files
+                transfer = nil
+            } catch {
+                await self?.handleDownloadError(error, id: id)
+            }
+        }
+    }
+
+    private func handleDownloadError(_ error: Error, id: UUID) async {
+        guard attempt == id else { return }
+        transfer = nil
+        finishedSharing()
+        guard !Task.isCancelled, !error.isCancellation else { return }
+        switch error {
+        case DataExportServiceError.notAvailable:
             notice = .notAvailable
             await load()
-        } catch {
-            guard !Task.isCancelled, !error.isCancellation else {
-                return
-            }
+        case DataExportServiceError.diskFull:
+            notice = .diskFull
+        case DataExportServiceError.integrity:
+            notice = .integrity
+        default:
             notice = .downloadFailed(PaeoniaFailure(error))
         }
     }
 
-    /// The share sheet closed, so the downloaded files are no longer needed here.
+    /// Cancels an in-flight transfer or removes its plaintext copy after sharing or dismissal.
     func finishedSharing() {
+        attempt = UUID()
+        transfer?.cancel()
+        transfer = nil
+        downloadProgress = nil
         filesToShare = nil
-        if let service, let export {
-            service.removeDownloadedFiles(of: export)
-        }
+        isConfirmingSave = false
+        receipt?.workspace.remove()
+        receipt = nil
     }
 
     func deleteCopy() async {
         guard let service, let export else {
             return
         }
+        finishedSharing()
         do {
             try await service.deleteExport(export)
             await load()
@@ -187,5 +234,19 @@ final class DataExportViewModel {
 
     func dismissNotice() {
         notice = nil
+    }
+}
+
+nonisolated extension DataExportService {
+    /// Emits the newest copy now and again whenever it changes on the server.
+    /// Nil means the person never asked for one. The stream ends when the
+    /// consuming task is cancelled.
+    func exportUpdates() -> AsyncStream<DataExport?> {
+        ScreenLiveUpdates.values(
+            "dataExportStatus:get_data_export",
+            as: RemoteDataExport?.self
+        ) { row in
+            row?.export
+        }
     }
 }

@@ -107,7 +107,9 @@ final class GuessMySpotHistoryViewModel {
 
     /// A round's photo, from the shared media cache.
     func photo(of round: RemoteGuessMySpotRound) async -> UIImage? {
-        guard let data = await dependencies.memoryPhotos?.imageData(for: round.photoMediaAssetID) else { return nil }
+        guard let data = await dependencies.memoryPhotos?.imageData(
+                for: round.photoMediaAssetID, context: round.mediaContext
+            ) else { return nil }
         return await MemoryImageDecoding.downsample(data, maxPixelSize: GuessMySpotViewModel.displayPixelSize)
     }
 

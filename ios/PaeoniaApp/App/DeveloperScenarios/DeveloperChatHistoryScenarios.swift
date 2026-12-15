@@ -127,7 +127,7 @@
     }
 
     func sendMessage(
-      threadID _: UUID, body _: String, mediaAssetIDs _: [UUID], replyTo _: ThreadChatItemID?,
+      threadID _: UUID, payload _: SendChatMessagePayload, mediaAssetIDs _: [UUID],
       operation _: SyncClientOperation
     ) throws -> ThreadChatMessageResponse {
       throw ThreadChatServiceError.unavailable

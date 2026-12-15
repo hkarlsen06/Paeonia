@@ -10,7 +10,7 @@ struct VideoFileCachePurgeTests {
             let generation = await cache.privacyGeneration
             await cache.clearAll()
 
-            await cache.store(sent, for: UUID(), privacyGeneration: generation)
+            await cache.store(sent, for: UUID(), context: .init(.memory), privacyGeneration: generation)
 
             #expect(Self.files(in: directory).isEmpty)
         }
@@ -18,7 +18,9 @@ struct VideoFileCachePurgeTests {
 
     @Test func aPurgeRemovesAStoredVideo() async throws {
         try await withCache { cache, directory, sent in
-            await cache.store(sent, for: UUID(), privacyGeneration: await cache.privacyGeneration)
+            await cache.store(
+                sent, for: UUID(), context: .init(.memory), privacyGeneration: await cache.privacyGeneration
+            )
             try #require(Self.files(in: directory).count == 1)
 
             await cache.clearAll()
@@ -39,6 +41,7 @@ struct VideoFileCachePurgeTests {
         let client = PaeoniaConvexClient(
             deploymentURL: try #require(URL(string: "https://video-cache.paeonia.test")),
             session: URLSession(configuration: .ephemeral),
+            encryption: try EncryptionFixture.makePair().alice,
             tokenProvider: { "token" }
         )
         let directory = root.appendingPathComponent("Videos", isDirectory: true)

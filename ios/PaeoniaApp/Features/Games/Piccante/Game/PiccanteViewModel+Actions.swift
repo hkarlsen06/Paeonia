@@ -15,7 +15,8 @@ extension PiccanteViewModel {
         let move = PiccanteMove(
             action: action, gameID: game.id, gameNumber: game.gameNumber,
             expectedVersion: game.version, tile: action == .hide || action == .bite || action == .sniff ? chosen : nil,
-            size: size,
+            // A hide names the box size, which the encrypted hide commits to.
+            size: action == .hide ? game.size : size,
             note: action == .hide && !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? note.trimmingCharacters(in: .whitespacesAndNewlines) : nil)
         if action == .bite {

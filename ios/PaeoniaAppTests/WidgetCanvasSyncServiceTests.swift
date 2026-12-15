@@ -6,6 +6,31 @@ import Testing
 
 @MainActor
 struct WidgetCanvasSyncServiceTests {
+    @Test func lostDrawingKeyRemovesThePreviewEvenAtTheSameRevision() async throws {
+        let env = SyncEnvironment()
+        let identity = Self.identity()
+        let state = Self.state(authorUserID: UUID(), canvasSide: 280)
+        env.gateway.state = state
+        env.gateway.signedURL = URL(string: "https://example.com/payload")
+        await env.service.sync(identity: identity)
+        let synced = WidgetCanvasSyncService.lastSyncedRevisionID(defaults: env.defaults)
+        #expect(synced == state.activeRevisionID?.uuidString)
+        #expect(env.localStore.savedCalls.count == 1)
+
+        env.gateway.state = WidgetCanvasState(
+            canvasID: state.canvasID, activeRevisionID: state.activeRevisionID,
+            activeRevisionAuthorUserID: state.activeRevisionAuthorUserID,
+            payloadMediaAssetID: nil, bounds: nil, revisionCreatedAt: state.revisionCreatedAt, unreadable: true
+        )
+        await env.service.sync(identity: identity)
+        #expect(WidgetCanvasSyncService.lastSyncedRevisionID(defaults: env.defaults) == nil)
+        #expect(env.localStore.clearCount == 1)
+
+        env.gateway.state = state
+        await env.service.sync(identity: identity)
+        #expect(env.localStore.savedCalls.count == 2)
+    }
+
     @Test func syncDownloadsActiveRevisionAndPublishesLocally() async throws {
         let env = SyncEnvironment()
         let partnerID = UUID()
@@ -182,7 +207,7 @@ struct WidgetCanvasSyncServiceTests {
         async let sync: Void = env.service.sync(identity: Self.identity())
         await downloader.waitUntilDownloadStarted()
         // The person sends a drawing while the partner's one downloads.
-        env.pendingStore.markPending(
+        try env.pendingStore.markPending(
             Self.uploadPayload(for: Data([0x09])),
             contentHash: WidgetCanvasUploadService.sha256Hex(of: Data([0x09]))
         )
@@ -192,11 +217,11 @@ struct WidgetCanvasSyncServiceTests {
         #expect(env.localStore.savedCalls.isEmpty)
     }
 
-    @Test func syncSkipsWhileLocalUploadIsPending() async {
+    @Test func syncSkipsWhileLocalUploadIsPending() async throws {
         let env = SyncEnvironment()
         env.gateway.state = Self.state(authorUserID: UUID(), canvasSide: 280)
         env.gateway.signedURL = URL(string: "https://example.com/payload")
-        env.pendingStore.markPending(
+        try env.pendingStore.markPending(
             Self.uploadPayload(for: env.downloadedData),
             contentHash: WidgetCanvasUploadService.sha256Hex(of: env.downloadedData)
         )
@@ -207,13 +232,13 @@ struct WidgetCanvasSyncServiceTests {
         #expect(env.uploadSpy.uploadedPayloads.isEmpty)
     }
 
-    @Test func syncRetriesStalePendingUploadBeforePullingRemoteRevision() async {
+    @Test func syncRetriesStalePendingUploadBeforePullingRemoteRevision() async throws {
         let env = SyncEnvironment()
         let contentHash = WidgetCanvasUploadService.sha256Hex(of: env.downloadedData)
         env.localStore.savedDrawingData = env.downloadedData
         env.gateway.state = Self.state(authorUserID: UUID(), canvasSide: 280)
         env.gateway.signedURL = URL(string: "https://example.com/payload")
-        env.pendingStore.markPending(
+        try env.pendingStore.markPending(
             Self.uploadPayload(for: env.downloadedData),
             contentHash: contentHash,
             at: Date(timeIntervalSince1970: 0)
@@ -226,14 +251,14 @@ struct WidgetCanvasSyncServiceTests {
         #expect(env.localStore.savedCalls.count == 1)
     }
 
-    @Test func syncKeepsPendingUploadWhenRetryFails() async {
+    @Test func syncKeepsPendingUploadWhenRetryFails() async throws {
         let env = SyncEnvironment()
         let contentHash = WidgetCanvasUploadService.sha256Hex(of: env.downloadedData)
         env.localStore.savedDrawingData = env.downloadedData
         env.uploadSpy.error = WidgetCanvasGatewayError.emptyResponse
         env.gateway.state = Self.state(authorUserID: UUID(), canvasSide: 280)
         env.gateway.signedURL = URL(string: "https://example.com/payload")
-        env.pendingStore.markPending(
+        try env.pendingStore.markPending(
             Self.uploadPayload(for: env.downloadedData),
             contentHash: contentHash,
             at: Date(timeIntervalSince1970: 0)
@@ -246,9 +271,9 @@ struct WidgetCanvasSyncServiceTests {
         #expect(env.localStore.savedCalls.isEmpty)
     }
 
-    @Test func temporaryPrivacyHidePreservesPendingDrawingUntilPermanentPurge() async {
+    @Test func temporaryPrivacyHidePreservesPendingDrawingUntilPermanentPurge() async throws {
         let env = SyncEnvironment()
-        env.pendingStore.markPending(
+        try env.pendingStore.markPending(
             Self.uploadPayload(for: env.downloadedData),
             contentHash: WidgetCanvasUploadService.sha256Hex(of: env.downloadedData)
         )
@@ -296,76 +321,41 @@ struct WidgetCanvasSyncServiceTests {
         #expect(await downloader.downloadCount == 1)
         #expect(env.localStore.savedCalls.isEmpty)
     }
-
-    static let revisionCreatedAt = Date(timeIntervalSince1970: 1_700_000_000)
-
-    private static func state(authorUserID: UUID, canvasSide: Double) -> WidgetCanvasState {
-        WidgetCanvasState(
-            canvasID: UUID(),
-            activeRevisionID: UUID(),
-            activeRevisionAuthorUserID: authorUserID,
-            payloadMediaAssetID: UUID(),
-            bounds: WidgetDrawingBounds(x: 0, y: 0, width: 100, height: 100, canvasSide: canvasSide),
-            revisionCreatedAt: revisionCreatedAt
-        )
-    }
-
-    private static func identity() -> WidgetSyncIdentity {
-        WidgetSyncIdentity(currentUserID: UUID(), currentDisplayName: "Me", partnerDisplayName: "Partner")
-    }
-
-    private static func uploadPayload(for data: Data) -> WidgetDrawingUploadPayload {
-        WidgetDrawingUploadPayload(
-            drawingData: data,
-            canvasSide: 320,
-            strokeCount: 1,
-            pointCount: 1,
-            bounds: CGRect(x: 0, y: 0, width: 100, height: 100)
-        )
-    }
 }
 
 @MainActor
-private final class SyncEnvironment {
+final class SyncEnvironment {
     let gateway = SyncGatewaySpy()
     let localStore = SyncLocalStoreSpy()
     let uploadSpy: SyncUploadSpy
     let pendingStore: WidgetPendingUploadStore
     let downloadedData: Data
-    let defaults = UserDefaults(suiteName: UUID().uuidString) ?? .standard
+    let defaults: UserDefaults
     let service: WidgetCanvasSyncService
 
     init(
         downloadedData: Data? = nil,
-        downloader: (any WidgetPayloadDownloading)? = nil
+        downloader: (any WidgetPayloadDownloading)? = nil,
+        store: (any WidgetCanvasSyncStore)? = nil
     ) {
         let drawingData = downloadedData ?? Self.makeDrawing().dataRepresentation()
         self.downloadedData = drawingData
-        let pendingDefaults = UserDefaults(suiteName: UUID().uuidString) ?? .standard
+        let suite = UUID().uuidString
+        guard let reader = UserDefaults(suiteName: suite), let writer = UserDefaults(suiteName: suite),
+              let pendingDefaults = UserDefaults(suiteName: UUID().uuidString) else {
+            preconditionFailure("Widget sync tests need isolated defaults.")
+        }
+        defaults = reader
         pendingStore = WidgetPendingUploadStore(defaults: pendingDefaults)
         uploadSpy = SyncUploadSpy(pendingStore: pendingStore)
         service = WidgetCanvasSyncService(
             gateway: gateway,
-            localStore: localStore,
+            localStore: store ?? localStore,
             downloader: downloader ?? SyncDownloaderSpy(data: drawingData),
             pendingStore: pendingStore,
             pendingUploader: uploadSpy,
-            defaults: defaults
+            defaults: writer
         )
-    }
-
-    static func makeDrawing() -> PKDrawing {
-        let point = PKStrokePoint(
-            location: CGPoint(x: 10, y: 10),
-            timeOffset: 0,
-            size: CGSize(width: 4, height: 4),
-            opacity: 1,
-            force: 1,
-            azimuth: 0,
-            altitude: 0
-        )
-        let path = PKStrokePath(controlPoints: [point], creationDate: Date())
-        return PKDrawing(strokes: [PKStroke(ink: PKInk(.pen, color: .black), path: path)])
     }
 }
 
@@ -379,74 +369,7 @@ private nonisolated final class SyncDownloaderSpy: WidgetPayloadDownloading, @un
     }
 }
 
-private actor SyncSuspendingDownloaderSpy: WidgetPayloadDownloading {
-    private let data: Data
-    private var downloadContinuation: CheckedContinuation<Data, Never>?
-    private var downloadStartWaiters: [CheckedContinuation<Void, Never>] = []
-    private var didStartDownload = false
-    private(set) var downloadCount = 0
-
-    init(data: Data) {
-        self.data = data
-    }
-
-    func download(from url: URL) async -> Data {
-        downloadCount += 1
-        if downloadCount > 1 {
-            return data
-        }
-        return await withTaskCancellationHandler {
-            await withCheckedContinuation { continuation in
-                downloadContinuation = continuation
-                didStartDownload = true
-                let waiters = downloadStartWaiters
-                downloadStartWaiters.removeAll()
-                waiters.forEach { $0.resume() }
-            }
-        } onCancel: {
-            Task { await self.markDownloadCancelled() }
-        }
-    }
-
-    func waitUntilDownloadStarted() async {
-        guard !didStartDownload else {
-            return
-        }
-
-        await withCheckedContinuation { continuation in
-            downloadStartWaiters.append(continuation)
-        }
-    }
-
-    /// Suspends until the in-flight download's task has been cancelled, so a test
-    /// can order a privacy clear strictly before resuming the download.
-    func waitUntilDownloadCancelled() async {
-        guard !didObserveCancellation else {
-            return
-        }
-
-        await withCheckedContinuation { continuation in
-            cancellationWaiters.append(continuation)
-        }
-    }
-
-    private var didObserveCancellation = false
-    private var cancellationWaiters: [CheckedContinuation<Void, Never>] = []
-
-    private func markDownloadCancelled() {
-        didObserveCancellation = true
-        let waiters = cancellationWaiters
-        cancellationWaiters.removeAll()
-        waiters.forEach { $0.resume() }
-    }
-
-    func resume() {
-        downloadContinuation?.resume(returning: data)
-        downloadContinuation = nil
-    }
-}
-
-private nonisolated final class SyncLocalStoreSpy: WidgetCanvasManaging, @unchecked Sendable {
+nonisolated final class SyncLocalStoreSpy: WidgetCanvasSyncStore, @unchecked Sendable {
     func capturePublicationTicket(for payload: WidgetDrawingUploadPayload) -> WidgetCanvasPublicationTicket {
         widgetPublicationTestTicket(for: payload)
     }
@@ -462,6 +385,13 @@ private nonisolated final class SyncLocalStoreSpy: WidgetCanvasManaging, @unchec
     private(set) var savedCalls: [SaveCall] = []
     var savedDrawingData: Data?
     var isShowingDrawing = true
+
+    var retryRead: (@Sendable () async throws -> Data?)?
+
+    func readDrawingForRetry() async throws -> Data? {
+        if let retryRead { return try await retryRead() }
+        return savedDrawingData
+    }
 
     func loadSavedDrawing() -> Data? { savedDrawingData }
     func loadSavedSnapshot() -> WidgetCanvasSnapshot? {
@@ -484,10 +414,11 @@ private nonisolated final class SyncLocalStoreSpy: WidgetCanvasManaging, @unchec
             )
         )
     }
-    func clearForPrivacy() {}
+    private(set) var clearCount = 0
+    func clearForPrivacy() { clearCount += 1 }
 }
 
-private nonisolated final class SyncUploadSpy: WidgetCanvasUploading, @unchecked Sendable {
+nonisolated final class SyncUploadSpy: WidgetCanvasUploading, @unchecked Sendable {
     private let pendingStore: WidgetPendingUploadStore
     private(set) var uploadedPayloads: [WidgetDrawingUploadPayload] = []
     var error: Error?
@@ -508,7 +439,7 @@ private nonisolated final class SyncUploadSpy: WidgetCanvasUploading, @unchecked
     }
 }
 
-private nonisolated final class SyncGatewaySpy: WidgetCanvasGateway, @unchecked Sendable {
+nonisolated final class SyncGatewaySpy: WidgetCanvasGateway, @unchecked Sendable {
     var state: WidgetCanvasState?
     var signedURL: URL?
     var stateError: (any Error)?
@@ -519,7 +450,12 @@ private nonisolated final class SyncGatewaySpy: WidgetCanvasGateway, @unchecked 
         if let stateError { throw stateError }
         return state
     }
-    func signedPayloadURL(mediaAssetID: UUID) -> URL? { signedURL }
+    func downloadPayload(
+        _ drawing: WidgetDrawingReference, using downloader: any WidgetPayloadDownloading
+    ) async throws -> Data? {
+        guard let signedURL else { return nil }
+        return try await downloader.download(from: signedURL)
+    }
     func listRevisions(
         canvasID: UUID,
         limit: Int,

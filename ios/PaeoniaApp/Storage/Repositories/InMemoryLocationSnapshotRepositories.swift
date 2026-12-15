@@ -95,8 +95,8 @@ actor InMemoryLocationVisibilityRepository: LocationVisibilitySnapshotPersisting
             visibilityState: nextState,
             viewerSharingEnabled: choice.isEnabled,
             partnerSharingEnabled: existing?.partnerSharingEnabled ?? false,
-            partnerLocation: existing?.partnerLocation,
-            partnerLocationIsStale: existing?.partnerLocationIsStale ?? false,
+            partnerLocation: nextState == .visible ? existing?.partnerLocation : nil,
+            partnerLocationIsStale: nextState == .visible && existing?.partnerLocationIsStale == true,
             updatedAt: updatedAt,
             refreshedAt: updatedAt,
             viewerPausedUntil: choice.pausedUntil
@@ -120,23 +120,18 @@ actor InMemoryOwnLocationSnapshotRepository: OwnLocationSnapshotPersisting {
         snapshots[key(ownerUserID: ownerUserID, coupleID: coupleID)]
     }
 
-    func clearPendingOperation(
-        ownerUserID: UUID,
-        coupleID: UUID,
-        operationID: UUID
+    func saveIfNewer(_ snapshot: OwnLocationSnapshot) throws {
+        let current = try load(ownerUserID: snapshot.ownerUserID, coupleID: snapshot.coupleID)
+        if let current, current.location.capturedAt >= snapshot.location.capturedAt { return }
+        try save(snapshot)
+    }
+
+    func finishUpload(
+        ownerUserID: UUID, coupleID: UUID, operationID: UUID, result: LocationUploadResult
     ) throws {
         let snapshotKey = key(ownerUserID: ownerUserID, coupleID: coupleID)
-        guard let existing = snapshots[snapshotKey], existing.pendingOperationID == operationID else {
-            return
-        }
-        snapshots[snapshotKey] = OwnLocationSnapshot(
-            ownerUserID: existing.ownerUserID,
-            coupleID: existing.coupleID,
-            location: existing.location,
-            source: existing.source,
-            pendingOperationID: nil,
-            updatedAt: Date()
-        )
+        guard let existing = snapshots[snapshotKey], existing.pendingOperationID == operationID else { return }
+        snapshots[snapshotKey] = existing.finishing(operationID, with: result)
         LocalStoreChanges.post(.ownLocation, ownerUserID: ownerUserID)
     }
 

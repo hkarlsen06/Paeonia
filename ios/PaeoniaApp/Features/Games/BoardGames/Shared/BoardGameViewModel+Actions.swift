@@ -328,7 +328,8 @@ extension BoardGameViewModel {
         photo = nil
         guard let assetID, let provider = dependencies.memoryPhotos else { return }
         photoTask = Task { [weak self] in
-            guard let data = await provider.imageData(for: assetID), !Task.isCancelled else { return }
+            guard let data = await provider.imageData(for: assetID, context: .init(.boardSelection)),
+                  !Task.isCancelled else { return }
             let image = await MemoryImageDecoding.downsample(data, maxPixelSize: 1_200)
             guard let self, !Task.isCancelled, photoAssetID == assetID else { return }
             photo = image

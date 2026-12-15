@@ -28,11 +28,13 @@ nonisolated enum VisitMemoryPrompt: Equatable, Sendable {
     /// from day 15 after its last day, once the viewer hid it, and once the viewer has a photo in
     /// a memory of the visit. `memories` are the couple's memories on this phone.
     init?(visit: Visit, memories: [MemorySnapshot], viewerID: UUID, today: LockScreenCalendarDate) {
-        guard !visit.memoryPromptDismissed, let end = LockScreenCalendarDate(visit.endDate) else { return nil }
+        guard visit.unreadable != true, !visit.memoryPromptDismissed,
+              let end = LockScreenCalendarDate(visit.endDate) else { return nil }
         guard (1...Self.shownDays).contains(end.days(until: today)) else { return nil }
         let linked = memories
             .filter { $0.visitID == visit.id && $0.isVisible }
             .sorted { $0.createdAt < $1.createdAt }
+        guard !linked.contains(where: \.isUnavailable) else { return nil }
         guard let memory = linked.first else {
             self = .startMemory(visit)
             return

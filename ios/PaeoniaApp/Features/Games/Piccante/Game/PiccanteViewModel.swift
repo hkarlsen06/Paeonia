@@ -43,6 +43,8 @@ final class PiccanteViewModel {
     @ObservationIgnored var reloadGate = GameReloadGate()
     @ObservationIgnored var playbackClockTask: Task<Void, Never>?
     @ObservationIgnored var playbackClock: PiccantePlaybackClock?
+    /// The game version whose waiting bite this phone last tried to settle.
+    @ObservationIgnored var settledVersion: Int?
     var reduceMotion = false
 
     init(dependencies: GamesDependencies) {
@@ -209,6 +211,7 @@ final class PiccanteViewModel {
         }
         game = next
         if versionChanged { sendSelection() }
+        settleWaitingBite(document.state?.game)
         if let game, replayTask == nil, shownBites != game.bites.count || !revealSettled && game.phase == .finished {
             beginReplay(from: document.shown)
         }
@@ -229,6 +232,12 @@ final class PiccanteViewModel {
                 selected = hide.tile
             }
         }
+    }
+    /// A bite waiting for its openings came from the live feed. A read settles it, once per version.
+    private func settleWaitingBite(_ waiting: RemotePiccanteGame?) {
+        guard running, let waiting, waiting.resolution != nil, settledVersion != waiting.version else { return }
+        settledVersion = waiting.version
+        Task { await refresh() }
     }
     func select(_ tile: Int) {
         guard let game, canAct, !game.bites.contains(where: { $0.tile == tile }) else { return }

@@ -81,7 +81,7 @@ extension MemoryVisitJoinTests {
 
     /// Sends the create, which joins, and ends the app after the join queued its writes and
     /// before it failed the old ones and removed the waiting copy.
-    private func joinThenEndTheApp(_ phone: Phone) async throws {
+    func joinThenEndTheApp(_ phone: Phone) async throws {
         let create = try #require(try await phone.queued(.createMemory).first)
         let ending = HookedPendingStore(phone.pending) { throw HookedPendingStore.Crash() }
         let context = SyncContext(

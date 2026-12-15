@@ -3,13 +3,15 @@ import Foundation
 nonisolated protocol DailyAnswerMediaImageProviding: Sendable {
     /// Returns the bytes for a revealed answer's media asset, fetching and caching a
     /// signed download the first time and serving from the local cache thereafter.
-    func imageData(for mediaAssetID: UUID?) async -> Data?
+    func imageData(for mediaAssetID: UUID?, context: MediaReadContext) async -> Data?
 }
 
 /// Its `evict` also removes the copies a send left in the video cache and the memory cache.
 nonisolated protocol DailyAnswerMediaImageCacheWriting: MediaCacheEvicting {
     /// Saves bytes this phone just uploaded, so showing them never downloads them again.
-    func cacheImageData(_ data: Data, for mediaAssetID: UUID) async
+    func cacheImageData(
+        _ data: Data, for mediaAssetID: UUID, context: MediaReadContext, generation: PurgeableImageCache.Generation
+    ) async
 }
 
 nonisolated protocol DailyAnswerMediaCacheClearing: Sendable {
@@ -20,75 +22,85 @@ nonisolated protocol DailyAnswerMediaCacheClearing: Sendable {
 
 /// Fetches and caches revealed daily-answer media. Mirrors the profile photo image
 /// service: check the on-disk cache first, otherwise resolve a signed URL through
-/// `get_media_signed_url`, download, and cache by media asset id.
+/// `get_media_signed_url`, download, and cache by reader, source and media asset ID.
 actor DailyAnswerMediaImageService: DailyAnswerMediaImageProviding, DailyAnswerMediaCacheClearing,
     MediaCacheEvicting, DailyAnswerMediaImageCacheWriting {
     nonisolated static let shared: DailyAnswerMediaImageService? = try? live()
 
     private let client: PaeoniaConvexClient
     private let directoryURL: URL
+    private let fetchFile: EncryptedMediaDownload.FetchFile
     private let expiresInSeconds = 3_600
     /// Past this the files shown longest ago leave the cache.
     private static let maxBytes = 500_000_000
-    private var inFlightDownloads: [UUID: Task<Data?, Never>] = [:]
+    private var inFlightDownloads: [MediaCacheKey: Task<Data?, Never>] = [:]
     private var misses = MediaMissLog()
 
     init(
         client: PaeoniaConvexClient,
-        directoryURL: URL = DailyAnswerMediaImageService.defaultDirectoryURL()
+        directoryURL: URL = DailyAnswerMediaImageService.defaultDirectoryURL(),
+        fetchFile: @escaping EncryptedMediaDownload.FetchFile = EncryptedMediaDownload.network
     ) {
         self.client = client
         self.directoryURL = directoryURL
+        self.fetchFile = fetchFile
     }
 
     nonisolated static func live() throws -> DailyAnswerMediaImageService {
         DailyAnswerMediaImageService(client: try PaeoniaConvexClientProvider.shared.client())
     }
 
-    func imageData(for mediaAssetID: UUID?) async -> Data? {
-        guard let mediaAssetID else {
+    func imageData(for mediaAssetID: UUID?, context: MediaReadContext) async -> Data? {
+        guard let mediaAssetID, [.daily, .chat, .voice].contains(context.purpose), context.mediaType != "video",
+              let key = context.cacheKey(for: mediaAssetID, encryption: client.encryption) else {
             return nil
         }
 
-        if let cached = try? Data(contentsOf: fileURL(for: mediaAssetID)) {
+        if let cached = try? Data(contentsOf: fileURL(for: key)) {
             if !MediaDownloadCheck.isWebPage(cached, mimeType: nil) {
-                MediaCacheTrimming.markUsed(fileURL(for: mediaAssetID))
-                return cached
+                MediaCacheTrimming.markUsed(fileURL(for: key))
+                return key.isCurrent(in: client.encryption) && !Task.isCancelled ? cached : nil
             }
             // A file that is a web page (for example a captive-portal page)
             // would otherwise stay cached under this asset ID for good.
-            try? FileManager.default.removeItem(at: fileURL(for: mediaAssetID))
+            try? FileManager.default.removeItem(at: fileURL(for: key))
         }
 
-        if misses.isRecentMiss(mediaAssetID) {
+        if misses.isRecentMiss(key.id) {
             return nil
         }
 
-        if let inFlightDownload = inFlightDownloads[mediaAssetID] {
-            return await inFlightDownload.value
+        let download: Task<Data?, Never>
+        if let existing = inFlightDownloads[key] {
+            download = existing
+        } else {
+            download = Task { await fetchAndCache(key: key) }
+            inFlightDownloads[key] = download
         }
-
-        let download = Task { await fetchAndCache(mediaAssetID: mediaAssetID) }
-        inFlightDownloads[mediaAssetID] = download
         let data = await download.value
-        // A privacy purge may have cleared the map and a newer download started since.
-        if inFlightDownloads[mediaAssetID] == download {
-            inFlightDownloads[mediaAssetID] = nil
-        }
+        if inFlightDownloads[key] == download { inFlightDownloads[key] = nil }
+        guard !Task.isCancelled, !download.isCancelled, key.isCurrent(in: client.encryption) else { return nil }
         return data
     }
 
-    func cacheImageData(_ data: Data, for mediaAssetID: UUID) {
-        store(data, for: mediaAssetID)
+    func cacheImageData(
+        _ data: Data, for mediaAssetID: UUID, context: MediaReadContext,
+        generation: PurgeableImageCache.Generation = PaeoniaImageMemoryCache.generation
+    ) {
+        guard !Task.isCancelled, generation == PaeoniaImageMemoryCache.generation else { return }
+        guard [.daily, .chat, .voice].contains(context.purpose), context.mediaType != "video",
+              let key = context.cacheKey(for: mediaAssetID, encryption: client.encryption) else { return }
+        store(data, for: key)
     }
 
     /// A chat message may hold a video, so its file goes too.
     func evict(mediaAssetIDs: [UUID]) async {
-        for mediaAssetID in mediaAssetIDs {
-            PaeoniaImageMemoryCache.remove(mediaAssetID: mediaAssetID)
-            inFlightDownloads.removeValue(forKey: mediaAssetID)?.cancel()
-            try? FileManager.default.removeItem(at: fileURL(for: mediaAssetID))
+        let ids = Set(mediaAssetIDs)
+        for key in inFlightDownloads.keys where ids.contains(key.assetID) {
+            inFlightDownloads.removeValue(forKey: key)?.cancel()
         }
+        for id in ids { PaeoniaImageMemoryCache.remove(mediaAssetID: id) }
+        MediaCacheKey.removeFiles(for: mediaAssetIDs, in: directoryURL)
         await VideoFileCache.shared?.evict(mediaAssetIDs: mediaAssetIDs)
     }
 
@@ -101,64 +113,41 @@ actor DailyAnswerMediaImageService: DailyAnswerMediaImageProviding, DailyAnswerM
         try? FileManager.default.removeItem(at: directoryURL)
     }
 
-    private func fetchAndCache(mediaAssetID: UUID) async -> Data? {
-        let url: URL?
+    private func fetchAndCache(key: MediaCacheKey) async -> Data? {
         do {
-            url = try await signedURL(for: mediaAssetID)
-        } catch {
-            if MediaMissLog.isLasting(error) { misses.record(mediaAssetID) }
-            return nil
-        }
-        // No URL usually means the photo's row is not visible to this phone yet. It may be a moment
-        // away, so it is not remembered as a miss and a tap on the photo tries again.
-        guard let url else {
-            return nil
-        }
-
-        do {
-            var request = URLRequest(url: url)
-            request.timeoutInterval = 25
-            let (data, response) = try await PaeoniaConvexClient.withDeadline(.seconds(35)) { [request] in
-                try await URLSession.paeonia.data(for: request)
+            let link = try await MediaLinkPacing.shared.run { [client, expiresInSeconds] in
+                try await client.authorizedMedia(
+                    for: key.assetID, use: .attachment(key.context), expiresInSeconds: expiresInSeconds
+                )
             }
-            guard !Task.isCancelled else {
-                return nil
-            }
-
-            if let statusCode = (response as? HTTPURLResponse)?.statusCode,
-               !(200..<300).contains(statusCode) {
-                if MediaMissLog.isLasting(statusCode: statusCode) { misses.record(mediaAssetID) }
-                return nil
-            }
-
-            // A sign-in page from a captive portal answers 200 too, and would otherwise
-            // become a permanent broken photo or voice note. Do not record it as a lasting miss
-            // so switching off train Wi-Fi to cellular recovers immediately on retry.
-            guard !MediaDownloadCheck.isWebPage(data, mimeType: response.mimeType) else {
-                return nil
-            }
-
-            store(data, for: mediaAssetID)
+            guard let link else { return nil }
+            let data = try await link.download(fetch: fetchFile)
+            try Task.checkCancellation()
+            guard key.isCurrent(in: client.encryption) else { return nil }
+            store(data, for: key)
             return data
+        } catch let PaeoniaConvexError.http(status, _) {
+            if MediaMissLog.isLasting(statusCode: status) { misses.record(key.id) }
+            return nil
         } catch {
+            if MediaMissLog.isLasting(error) { misses.record(key.id) }
             return nil
         }
     }
 
-    private func signedURL(for mediaAssetID: UUID) async throws -> URL? {
-        try await MediaLinkPacing.shared.run { [client, expiresInSeconds] in
-            try await client.signedMediaURL(for: mediaAssetID, expiresInSeconds: expiresInSeconds)
-        }
+    private func store(_ data: Data, for key: MediaCacheKey) {
+        let file = fileURL(for: key)
+        do {
+            try MediaCacheRotation.publish(key, to: file, encryption: client.encryption) {
+                try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+                try data.write(to: file, options: [.atomic, .completeFileProtection])
+            }
+            MediaCacheTrimming.trim(directoryURL, toBytes: Self.maxBytes)
+        } catch { return }
     }
 
-    private func store(_ data: Data, for mediaAssetID: UUID) {
-        try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        try? data.write(to: fileURL(for: mediaAssetID), options: [.atomic])
-        MediaCacheTrimming.trim(directoryURL, toBytes: Self.maxBytes)
-    }
-
-    private func fileURL(for mediaAssetID: UUID) -> URL {
-        directoryURL.appendingPathComponent(mediaAssetID.uuidString.lowercased(), isDirectory: false)
+    private func fileURL(for key: MediaCacheKey) -> URL {
+        directoryURL.appendingPathComponent(key.name, isDirectory: false)
     }
 
     /// In Caches, so the private files are not backed up and the system can reclaim

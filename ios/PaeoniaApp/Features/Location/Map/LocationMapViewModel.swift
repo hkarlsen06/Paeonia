@@ -459,3 +459,43 @@ extension LocationMapViewModel {
         )
     }
 }
+
+extension LocationMapViewModel {
+    /// The map can preview this phone's pending update. Only a confirmed fix and a visible
+    /// partner in the same unlocked relationship can suggest a visit. Nothing is recorded.
+    func nearbyVisitExpiry(
+        userID: UUID?, coupleID: UUID?, partnerID: UUID?,
+        at now: Date = .now, encryption: PaeoniaEncryption = .shared
+    ) -> Date? {
+        guard authorizationState == .authorized, sharingEnabled, !isUpdatingSharing,
+              (pausedUntil ?? .distantPast) <= now,
+              identity == LocationIdentity(currentUserID: userID, coupleID: coupleID),
+              let me = try? encryption.requireIdentity(), me.userID == userID,
+              me.coupleID == coupleID, me.partnerID == partnerID else { return nil }
+        return Self.nearbyVisitExpiry(
+            on: mapState, visibility: loadedVisibility, own: loadedOwnLocation, for: me, at: now
+        )
+    }
+
+    static func nearbyVisitExpiry(
+        on map: CoupleMapState, visibility: LocationVisibilitySnapshot?, own: OwnLocationSnapshot?,
+        for me: EncryptionIdentity, at now: Date
+    ) -> Date? {
+        guard let couple = me.coupleID, let other = me.partnerID, other != me.userID, me.epochID != nil,
+              let visibility, visibility.coupleID == couple, visibility.ownerUserID == me.userID,
+              visibility.viewerUserID == me.userID, visibility.partnerUserID == other,
+              visibility.visibilityState == .visible, visibility.viewerSharingEnabled, visibility.partnerSharingEnabled,
+              visibility.pausedUntil(at: now) == nil, !visibility.partnerLocationIsStale,
+              let own, own.coupleID == couple, own.ownerUserID == me.userID, own.pendingOperationID == nil,
+              case let .ready(current, partner, stale) = map,
+              current == own.location, partner == visibility.partnerLocation else { return nil }
+        guard CoupleMapFraming.areTogether(
+            current: current.coordinate, partner: partner.coordinate, partnerIsStale: stale
+        ), let mine = Int64(exactly: (current.capturedAt.timeIntervalSince1970 * 1_000).rounded()),
+           let theirs = Int64(exactly: (partner.capturedAt.timeIntervalSince1970 * 1_000).rounded())
+        else { return nil }
+        return LocationProtection.meetingFixExpiry(
+            author: (current.accuracyMeters, mine), partner: (partner.accuracyMeters, theirs), at: now
+        )
+    }
+}

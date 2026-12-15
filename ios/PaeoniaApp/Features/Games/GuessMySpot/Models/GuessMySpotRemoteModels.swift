@@ -27,6 +27,7 @@ nonisolated struct RemoteGuessMySpotRound: Codable, Equatable, Identifiable, Sen
     let senderUserID: UUID
     let guesserUserID: UUID
     let photoMediaAssetID: UUID
+    var mediaContext: MediaReadContext { .init(.guessMySpot, parentID: id, authorID: senderUserID) }
     let photoWidth: Int?
     let photoHeight: Int?
     /// The real spot. The guesser gets it, the place name and the date only once the round has a guess.
@@ -49,6 +50,8 @@ nonisolated struct RemoteGuessMySpotRound: Codable, Equatable, Identifiable, Sen
     var canDelete: Bool?
     /// Authored scene text, readable with the photo before guessing. Never derived from the hidden spot.
     var photoAccessibilityText: String?
+    /// An encrypted round this phone can measure but the server has not scored yet.
+    var scorePending: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -73,6 +76,7 @@ nonisolated struct RemoteGuessMySpotRound: Codable, Equatable, Identifiable, Sen
         case myRevealSeenAt = "my_reveal_seen_at"
         case canDelete = "can_delete"
         case photoAccessibilityText = "photo_accessibility_text"
+        case scorePending = "score_pending"
     }
 }
 

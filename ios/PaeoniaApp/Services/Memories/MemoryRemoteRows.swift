@@ -33,6 +33,7 @@ nonisolated struct MemoryRemoteRow: Codable, Equatable, Sendable {
     let threadID: UUID?
     var visitID: UUID?
     var call: MemoryCall?
+    var ownNoteBodyRevision: UUID?
 
     enum CodingKeys: String, CodingKey {
         case memoryID = "memory_id"
@@ -50,6 +51,7 @@ nonisolated struct MemoryRemoteRow: Codable, Equatable, Sendable {
         case syncUpdatedAt = "sync_updated_at"
         case ownNoteID = "own_note_id"
         case ownNoteBody = "own_note_body"
+        case ownNoteBodyRevision = "own_note_body_revision"
         case ownNoteRevision = "own_note_revision"
         case ownNoteUpdatedAt = "own_note_updated_at"
         case ownNoteDeletedAt = "own_note_deleted_at"

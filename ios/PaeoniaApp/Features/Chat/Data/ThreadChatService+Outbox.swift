@@ -68,25 +68,9 @@ extension ThreadChatService {
         coupleID: UUID?,
         subjectID: UUID
     ) -> ThreadChatMessage? {
-        guard
-            let data = operation.requestData,
-            let content = PendingChatContent(operation, data: data, coupleID: coupleID, subjectID: subjectID)
-        else { return nil }
-
-        return ThreadChatMessage(
-            id: content.voice?.messageID ?? content.attachments?.messageID ?? operation.operation.id,
-            threadID: content.threadID,
-            subjectID: subjectID,
-            senderUserID: operation.ownerUserID,
-            body: content.body,
-            createdAt: operation.operation.localCreatedAt,
-            clientOperationID: operation.operation.id,
-            delivery: .sending,
-            voice: content.voice?.pendingVoice,
-            attachments: content.attachments?.pendingAttachments,
-            replyTo: content.replyTo,
-            viewOnce: content.viewOnce ? .unopened : nil
-        )
+        guard let content = PendingChatContent(operation), content.subject.id == subjectID,
+              coupleID == nil || content.coupleID == coupleID else { return nil }
+        return content.message
     }
 
     // swiftlint:disable:next function_parameter_count
@@ -253,51 +237,45 @@ private nonisolated struct OutgoingChatMessage {
     }
 }
 
-/// What a queued chat operation says about the message it will send.
-private nonisolated struct PendingChatContent {
-    let body: String
-    let threadID: UUID?
-    let voice: ThreadChatVoicePayload?
-    let attachments: ThreadChatAttachmentsPayload?
-    var replyTo: ThreadChatItemID?
-    var viewOnce = false
+/// Reconstruct the same local message for a pending overlay and for a lost delivery confirmation.
+nonisolated struct PendingChatContent: Sendable {
+    let subject: ThreadChatSubject
+    let coupleID: UUID
+    let message: ThreadChatMessage
 
-    /// Nil when the operation is not a chat message, or belongs to another question or couple.
-    /// A nil `coupleID` matches every couple.
-    init?(_ operation: PendingSyncOperationSnapshot, data: Data, coupleID: UUID?, subjectID: UUID) {
+    init?(_ operation: PendingSyncOperationSnapshot) {
+        guard let data = operation.requestData else { return nil }
+        let decoder = JSONDecoder()
+        let outgoing: OutgoingChatMessage
         switch operation.operationKind {
         case .createChatThreadWithMessage:
-            guard let payload = try? JSONDecoder().decode(CreateChatThreadPayload.self, from: data),
-                  payload.subject.id == subjectID, coupleID == nil || payload.coupleID == coupleID
-            else { return nil }
-            body = payload.body
-            threadID = nil
-            voice = payload.voice
-            attachments = payload.attachments
-            replyTo = payload.replyToGameResultSource.map(ThreadChatItemID.gameResult)
+            guard let payload = try? decoder.decode(CreateChatThreadPayload.self, from: data) else { return nil }
+            let reply = payload.replyToGameResultSource.map(ThreadChatItemID.gameResult)
                 ?? payload.replyToAnswerID.map(ThreadChatItemID.answer)
-            viewOnce = payload.viewOnce
+            outgoing = OutgoingChatMessage(
+                ownerUserID: operation.ownerUserID, coupleID: payload.coupleID, subject: payload.subject,
+                threadID: nil, body: payload.body, voice: payload.voice, attachments: payload.attachments,
+                createThread: true, replyTo: reply, operation: operation.operation, viewOnce: payload.viewOnce
+            )
         case .sendThreadMessage:
-            guard let payload = try? JSONDecoder().decode(SendChatMessagePayload.self, from: data),
-                  payload.subject.id == subjectID, coupleID == nil || payload.coupleID == coupleID
-            else { return nil }
-            body = payload.body
-            threadID = payload.threadID
-            voice = payload.voice
-            attachments = payload.attachments
-            replyTo = payload.replyTo
-            viewOnce = payload.viewOnce
+            guard let payload = try? decoder.decode(SendChatMessagePayload.self, from: data) else { return nil }
+            outgoing = OutgoingChatMessage(
+                ownerUserID: operation.ownerUserID, coupleID: payload.coupleID, subject: payload.subject,
+                threadID: payload.threadID, body: payload.body, voice: payload.voice, attachments: payload.attachments,
+                createThread: false, replyTo: payload.replyTo, operation: operation.operation,
+                viewOnce: payload.viewOnce
+            )
         case .declineCallWithReply:
-            guard subjectID == ThreadChatSubject.couple.id,
-                  let payload = try? JSONDecoder().decode(DeclineCallReplyPayload.self, from: data),
-                  coupleID == nil || payload.coupleID == coupleID
-            else { return nil }
-            body = payload.body
-            threadID = nil
-            voice = nil
-            attachments = nil
+            guard let payload = try? decoder.decode(DeclineCallReplyPayload.self, from: data) else { return nil }
+            subject = .couple
+            coupleID = payload.coupleID
+            message = payload.sendingCopy(operation: operation.operation, senderUserID: operation.ownerUserID)
+            return
         default:
             return nil
         }
+        subject = outgoing.subject
+        coupleID = outgoing.coupleID
+        message = outgoing.sendingCopy
     }
 }

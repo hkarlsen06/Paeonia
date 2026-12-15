@@ -38,8 +38,6 @@ nonisolated struct LockScreenStreak: Equatable, Sendable {
 
     let count: Int
     let ring: Ring
-    /// The streak needs nothing at this time because the partners are together.
-    let restsWhileTogether: Bool
 
     /// After the couple's day ends, nobody has been active yet in the new day.
     init?(_ snapshot: LockScreenSnapshot, at date: Date) {
@@ -50,8 +48,6 @@ nonisolated struct LockScreenStreak: Equatable, Sendable {
             meActive: isToday && streak.meActiveToday,
             partnerActive: isToday && streak.partnerActiveToday
         )
-        restsWhileTogether = count >= 1 && (streak.restStartsAt.map { $0 <= date } ?? false)
-            && (streak.restEndsAt.map { date < $0 } ?? false)
     }
 }
 

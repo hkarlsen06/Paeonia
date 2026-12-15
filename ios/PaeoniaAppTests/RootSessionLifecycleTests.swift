@@ -328,7 +328,7 @@ struct PhoneWithAnotherAccount {
         let defaults = try firstDayTestDefaults()
         widgetCanvas = FirstDayCanvasFake(drawingData: previousDrawing)
         widgetPending = WidgetPendingUploadStore(defaults: defaults)
-        widgetPending.markPending(
+        try widgetPending.markPending(
             firstDayPayload("previous person's drawing"),
             contentHash: WidgetCanvasUploadService.sha256Hex(of: previousDrawing)
         )

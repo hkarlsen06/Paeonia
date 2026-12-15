@@ -101,7 +101,7 @@ extension WidgetCanvasService {
             var payload = Self.makePayload(publication, fileRevisionID: fileRevisionID, previews: previews)
             let payloadURL = containerURL.appendingPathComponent(PaeoniaAppGroup.widgetPayloadPath)
             // Rendering may have suspended while the author corrected this exact revision's text.
-            if let data = try? Data(contentsOf: payloadURL),
+            if let data = try? WidgetProjection.read(payloadURL, in: containerURL),
                let current = try? WidgetSharePayload.decoder().decode(WidgetSharePayload.self, from: data),
                current.revisionID == payload.revisionID, current.contentHash == payload.contentHash,
                current.descriptionVersion != nil || current.pendingDescriptionOperationID != nil
@@ -114,7 +114,7 @@ extension WidgetCanvasService {
             }
             let payloadData = try WidgetSharePayload.encoder().encode(payload)
             try checkGenerations(generations)
-            try payloadData.write(to: payloadURL, options: .atomic)
+            try WidgetProjection.write(payloadData, to: payloadURL, in: containerURL)
         }
     }
 
@@ -144,7 +144,8 @@ extension WidgetCanvasService {
 
             let fileName = spec.fileName(revisionID: fileRevisionID)
             let previewURL = previewsURL.appendingPathComponent(fileName)
-            try pngData.write(to: previewURL, options: .atomic)
+            guard let appGroupContainerURL else { throw WidgetCanvasError.persistenceFailed }
+            try WidgetProjection.write(pngData, to: previewURL, in: appGroupContainerURL)
             writtenURLs.append(previewURL)
             previews[spec.family] = "\(PaeoniaAppGroup.widgetPreviewsDirectory)/\(fileName)"
         }

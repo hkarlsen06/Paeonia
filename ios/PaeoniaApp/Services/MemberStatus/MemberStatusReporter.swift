@@ -2,7 +2,7 @@ import UIKit
 
 /// Sends this phone's battery to the partner (`MemberStatusGateway`), as often as
 /// `MemberStatusReportPolicy` allows, one report at a time. A report that fails is dropped, and the
-/// next wake sends a fresh one. The server looks up the weather itself.
+/// next wake sends a fresh one. The viewer's phone looks up weather separately.
 @MainActor
 final class MemberStatusReporter {
     static let shared = MemberStatusReporter()

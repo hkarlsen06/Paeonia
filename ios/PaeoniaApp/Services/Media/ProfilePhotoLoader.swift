@@ -10,10 +10,14 @@ enum ProfilePhotoLoader {
     /// Tries again after a failed download until the calling task is cancelled, then
     /// returns nil. Without an asset id only a custom provider has a photo, such as an
     /// invite preview's link, and it gets one try.
-    static func load(assetID: UUID?, provider: any ProfilePhotoImageProviding) async -> UIImage? {
+    static func load(
+        assetID: UUID?, ownerID: UUID? = nil, provider: any ProfilePhotoImageProviding
+    ) async -> UIImage? {
+        let context = MediaReadContext(.profile, parentID: ownerID, authorID: ownerID)
+        let key = assetID.flatMap { context.cacheKey(for: $0) }
         let generation = PaeoniaImageMemoryCache.generation
         let load = { () async -> UIImage? in
-            guard let data = await provider.profilePhotoData(for: assetID) else {
+            guard let data = await provider.profilePhotoData(for: assetID, ownerID: ownerID) else {
                 return nil
             }
             // One decoded copy serves every avatar size, from this asset's cache entry.
@@ -31,7 +35,8 @@ enum ProfilePhotoLoader {
         }
 
         if let assetID {
-            PaeoniaImageMemoryCache.store(image, for: assetID, generation: generation)
+            guard key == context.cacheKey(for: assetID) else { return nil }
+            if let key { PaeoniaImageMemoryCache.store(image, forKey: key.name, generation: generation) }
         }
         return image
     }

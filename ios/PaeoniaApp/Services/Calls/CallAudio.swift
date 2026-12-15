@@ -95,7 +95,7 @@ enum CallAudio {
                 options: usesSpeaker ? options.union(.defaultToSpeaker) : options
             )
         } catch {
-            log.error("the call's category was refused: \(String(describing: error), privacy: .public)")
+            log.error("the call's category was refused: \(error.logDescription, privacy: .public)")
         }
         try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
     }

@@ -33,7 +33,9 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
     }
 
     /// Core Spotlight's index is safe to use from any thread, which its Swift type doesn't say.
-    private nonisolated(unsafe) let index = CSSearchableIndex(name: "no.paeonia.app.entities")
+    private nonisolated(unsafe) let index = CSSearchableIndex(
+        name: "no.paeonia.app.entities.protected", protectionClass: .complete
+    )
     /// What the index holds, as each entity's id and shown values. Nil when unknown, so the
     /// next pass replaces everything of each type.
     private var indexed: Indexed?
@@ -50,7 +52,7 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
 
     /// Persisted digest of the last successfully indexed entity set, so unchanged cold launches
     /// skip deleting and re-indexing all 7 entity types over CoreSpotlight XPC.
-    private static let persistedDigestKey = "no.paeonia.siri.entityIndexDigest.v1"
+    private static let persistedDigestKey = "no.paeonia.siri.entityIndexDigest.v2"
 
     private nonisolated init() {}
 
@@ -105,18 +107,23 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
         // Spotlight shows indexed text to whoever holds the unlocked phone, without opening the
         // app. App Lock is there to stop that person, so the index stays empty while it is on.
         // Without access to the couple, as after a subscription ends or the relationship ends,
-        // the app shows none of it, so Spotlight shows none of it either. Signed out is left
-        // to the sign-out purge, because a launch can read it before Clerk has loaded the session.
+        // the app shows none of it, so Spotlight shows none of it either.
         let started = generation
+        try? await removeLegacyIndex()
         let access = AppLockModel.shared.isEnabled ? nil : await SiriAppContext.shared.access()
-        if access == .signedOut { return }
         guard let couple = access?.couple else { return await emptyOnce() }
+        guard generation == started else { return }
         isEmptied = false
+        await indexContents(of: couple, force: force, started: started)
+    }
+
+    private func indexContents(of couple: SiriCouple, force: Bool, started: Int) async {
         let dates = await SiriContent.dates(for: couple)
         let records = await SiriContent.memories(for: couple)
         let memories = records.map(MemoryAlbumEntity.init)
         let photos = MemoryPhotoEntity.all(in: records)
         let chats = await SiriChats.snapshot(for: couple, preloadedMemories: records)
+        guard generation == started else { return }
         let people = SiriChats.people(couple)
         let wanted = Indexed(
             people: Dictionary(uniqueKeysWithValues: people.map { ($0.id, $0.name) }),
@@ -129,13 +136,11 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
         )
         let wantedDigest = Self.digest(of: wanted)
         if !force, indexed == nil,
-           UserDefaults.standard.string(forKey: Self.persistedDigestKey) == wantedDigest {
-            if generation == started {
-                indexed = wanted
-            }
+           UserDefaults.standard.privateString(forKey: Self.persistedDigestKey) == wantedDigest {
+            indexed = wanted
             return
         }
-        guard generation == started, force || wanted != indexed else { return }
+        guard force || wanted != indexed else { return }
         let previous = force ? nil : indexed
         indexed = nil
         do {
@@ -148,7 +153,7 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
             try await sync(photos, wanted.photos, previous?.photos, started)
             if generation == started {
                 indexed = wanted
-                UserDefaults.standard.set(wantedDigest, forKey: Self.persistedDigestKey)
+                try UserDefaults.standard.setPrivateData(Data(wantedDigest.utf8), forKey: Self.persistedDigestKey)
             }
         } catch {
             UserDefaults.standard.removeObject(forKey: Self.persistedDigestKey)
@@ -185,8 +190,6 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
 
     nonisolated func removeAllEntities() async throws {
         try await removeAll()
-        // Each chat and drawing alert gave Siri a message from the partner, with their name and
-        // its text (`NotificationService`), and Siri suggests people from those.
         try await INInteraction.deleteAll()
     }
 
@@ -195,6 +198,17 @@ final class SiriEntityIndexer: SiriEntityIndexClearing {
         indexed = nil
         UserDefaults.standard.removeObject(forKey: Self.persistedDigestKey)
         try await index.deleteAllSearchableItems()
+        try await removeLegacyIndex()
+    }
+
+    /// Earlier builds used a less restricted index and donated partner names to Siri.
+    private func removeLegacyIndex() async throws {
+        let done = "no.paeonia.siri.removedLegacyIndex.v1"
+        guard !UserDefaults.standard.bool(forKey: done) else { return }
+        UserDefaults.standard.removeObject(forKey: "no.paeonia.siri.entityIndexDigest.v1")
+        try await CSSearchableIndex(name: "no.paeonia.app.entities").deleteAllSearchableItems()
+        try await INInteraction.deleteAll()
+        UserDefaults.standard.set(true, forKey: done)
     }
 
     private func sync<Entity: IndexedEntity>(

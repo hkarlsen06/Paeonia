@@ -9,6 +9,7 @@
         private var storedGames: [UUID: [UUID: GameConversationResult]] = [:]
         private var storedTimelines: [UUID: [UUID: GameChatTimeline]] = [:]
         private var generation = 0
+        private var discards = 0
         private var fetchOrder = ThreadChatFetchOrder()
         private var storedReadMarks: [UUID: [UUID: ThreadChatMessageCursor]] = [:]
         private var seenAnswers: [UUID: Set<UUID>] = [:]
@@ -138,8 +139,9 @@
 
         func append(_ message: ThreadChatMessage, ownerUserID: UUID) {
             let existing = storedMessages[ownerUserID]?[message.subjectID] ?? []
-            if let operationID = message.clientOperationID,
-                existing.contains(where: { $0.clientOperationID == operationID && $0.delivery != .sending })
+            if let operationID = message.clientOperationID, existing.contains(where: {
+                $0.confirmsLocalSend(message) || ($0.clientOperationID == operationID && $0.delivery != .sending)
+            })
             {
                 return
             }
@@ -151,28 +153,18 @@
             for subjectID in subjectIDs {
                 guard
                     let messages = storedMessages[ownerUserID]?[subjectID],
-                    let index = messages.firstIndex(where: { $0.clientOperationID == clientOperationID })
+                    let index = messages.firstIndex(where: {
+                        $0.clientOperationID == clientOperationID && $0.senderUserID == ownerUserID &&
+                            $0.delivery == .sending && !$0.isDeleted
+                    })
                 else { continue }
-                let message = messages[index]
-                storedMessages[ownerUserID]?[subjectID]?[index] = ThreadChatMessage(
-                    id: message.id,
-                    threadID: message.threadID,
-                    subjectID: message.subjectID,
-                    senderUserID: message.senderUserID,
-                    body: message.body,
-                    createdAt: message.createdAt,
-                    clientOperationID: clientOperationID,
-                    delivery: .failed,
-                    voice: message.voice,
-                    attachments: message.attachments,
-                    replyTo: message.replyTo,
-                    viewOnce: message.viewOnce
-                )
+                storedMessages[ownerUserID]?[subjectID]?[index].delivery = .failed
                 return
             }
         }
 
         func discardFailed(ownerUserID: UUID, clientOperationID: UUID) {
+            discards &+= 1
             guard let subjectIDs = storedMessages[ownerUserID]?.keys else { return }
             for subjectID in Array(subjectIDs) {
                 storedMessages[ownerUserID]?[subjectID]?.removeAll {
@@ -182,6 +174,7 @@
         }
 
         func discardUnsent(ownerUserID: UUID, subjectID: UUID, clientOperationID: UUID) {
+            discards &+= 1
             storedMessages[ownerUserID]?[subjectID]?.removeAll {
                 $0.clientOperationID == clientOperationID && $0.isUnsent
             }
@@ -212,8 +205,9 @@
 
         func confirm(_ send: ThreadChatConfirmedSend, ownerUserID: UUID) {
             var document = ThreadChatSubjectDocument(messages: storedMessages[ownerUserID]?[send.subject.id] ?? [])
-            document.storeConfirmedMessage(send)
+            let includeInSummary = document.storeConfirmedMessage(send)
             storedMessages[ownerUserID, default: [:]][send.subject.id] = document.messages
+            guard includeInSummary else { return }
             var core = ThreadChatCoreDocument(summaries: storedSummaries[ownerUserID] ?? [])
             core.updateSummary(for: send)
             storedSummaries[ownerUserID] = core.summaries
@@ -234,6 +228,22 @@
 
         func purgeGeneration() -> Int {
             generation
+        }
+
+        func recoveryGeneration() -> Int { generation &+ discards }
+
+        func recoverMessage(
+            _ content: PendingChatContent, since version: Int, token: LocalPrivacyWriteGuard.Token
+        ) -> Bool {
+            let owner = content.message.senderUserID
+            let key = content.subject.id
+            let core = ThreadChatCoreDocument(summaries: storedSummaries[owner] ?? [],
+                                              summaryCursor: storedSummaryCursors[owner])
+            var document = ThreadChatSubjectDocument(messages: storedMessages[owner]?[key] ?? [])
+            guard !Task.isCancelled, version == recoveryGeneration(), LocalPrivacyWriteGuard.shared.isCurrent(token),
+                  content.matches(core), content.recover(in: &document) else { return false }
+            storedMessages[owner, default: [:]][key] = document.messages
+            return true
         }
 
         func saveSummaries(

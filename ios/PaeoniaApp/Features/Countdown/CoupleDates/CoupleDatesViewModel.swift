@@ -90,7 +90,7 @@ final class CoupleDatesViewModel {
         newID: UUID = UUID()
     ) async -> Bool {
         let title = ShortTitle.normalized(title, maxCodePoints: CustomCountdown.maxTitleLength)
-        guard !title.isEmpty else { return false }
+        guard !title.isEmpty, !dates.isUnavailable(id ?? newID) else { return false }
         // A write the server refuses for good would drop out of the list without a word.
         guard id != nil || dates.countdowns.count < CustomCountdown.maxCount else {
             error = .countdownLimit
@@ -107,7 +107,8 @@ final class CoupleDatesViewModel {
 
     @discardableResult
     func deleteCountdown(id: UUID) async -> Bool {
-        await enqueue(.delete(id), kind: .deleteCountdown, payload: DeleteCountdownPayload(id: id))
+        guard !dates.isUnavailable(id) else { return false }
+        return await enqueue(.delete(id), kind: .deleteCountdown, payload: DeleteCountdownPayload(id: id))
     }
 
     /// Sets `userID`'s birthday, or removes it when `day` is nil.

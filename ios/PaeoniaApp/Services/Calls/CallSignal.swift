@@ -1,8 +1,8 @@
 import Foundation
 
-/// One call setup message on the relay, sent as `{"call": {...}}` next to the drawing and game
-/// messages that share the socket code. `call_id` names the call, so a message for another call
-/// is ignored.
+/// One call setup message, encoded as `{"call_id": "…", "devices_version": 3, "type": "offer", "sdp": "…",
+/// "offer_number": 7}` and sealed for the relay (`CallSealedEnvelope`), next to the drawing and game messages
+/// that share the socket code. `call_id` names the call, so a message for another call is ignored.
 nonisolated struct CallSignal: Equatable, Sendable {
     nonisolated enum Message: Equatable, Sendable {
         /// The caller's session description. A later offer restarts the connection. `number`
@@ -82,12 +82,6 @@ nonisolated struct CallIceCandidate: Equatable, Sendable {
     let sdp: String
     let sdpMid: String?
     let sdpMLineIndex: Int32
-}
-
-/// How a call message travels:
-/// `{"call": {"call_id": "…", "devices_version": 3, "type": "offer", "sdp": "…", "offer_number": 7}}`.
-nonisolated struct CallLiveEnvelope: Codable, Sendable {
-    let call: CallSignal
 }
 
 /// Reads only whether the `call` key is there, so the connection can route a message before
@@ -382,115 +376,5 @@ nonisolated extension CallCameraState: Codable {
         case .on: try container.encode("on")
         case .paused: try container.encode("paused")
         }
-    }
-}
-
-/// The call's room on the relay. It carries the setup messages and says when the partner's
-/// phone is in the room, which is when the caller sends its offer.
-@MainActor
-final class CallRelay {
-    /// The relay reconnects fast during a call, because the call ends after 60 seconds without one.
-    private static let maxBackoff: Duration = .seconds(2)
-
-    var onSignal: ((CallSignal.Message, _ devicesVersion: Int) -> Void)?
-    /// Goes on every message this phone sends (`CallSignal.devicesVersion`).
-    var devicesVersion: Int
-    /// The partner's phone joined the room, or this phone joined a room the partner was in.
-    var onPartnerPresent: (() -> Void)?
-    /// The partner's last phone left the room, or this phone's own socket dropped, so nothing the
-    /// partner's phone says arrives for now.
-    var onPartnerAbsent: (() -> Void)?
-
-    let callID: UUID
-    private let connection: WidgetLiveConnection
-    private let encoder = JSONEncoder()
-    private let decoder = JSONDecoder()
-    private var partnerSockets = 0 {
-        didSet {
-            if oldValue > 0, partnerSockets == 0 {
-                onPartnerAbsent?()
-            }
-        }
-    }
-
-    init(callID: UUID, devicesVersion: Int, backend: CallBackend, initialTicket: WidgetLiveTicket? = nil) {
-        self.callID = callID
-        self.devicesVersion = devicesVersion
-        // The ticket names the call's room, so the connection's id is the call's.
-        connection = WidgetLiveConnection(
-            coupleID: callID,
-            ticketProvider: { callID in try await backend.liveTicket(callID: callID) },
-            initialTicket: initialTicket,
-            maxBackoff: Self.maxBackoff,
-            keepAlive: .call
-        )
-        connection.onMessage = { [weak self] message in
-            self?.receivePresence(message)
-        }
-        connection.onCallData = { [weak self] data in
-            self?.receiveCall(data)
-        }
-        connection.onDisconnect = { [weak self] in
-            self?.partnerSockets = 0
-        }
-    }
-
-    var isPartnerPresent: Bool {
-        partnerSockets > 0
-    }
-
-    /// This phone's round trip to the relay (`WidgetLiveConnection.roundTrip`).
-    var roundTripSeconds: Double? {
-        connection.roundTrip.map { Double($0.components.seconds) + Double($0.components.attoseconds) / 1e18 }
-    }
-
-    func start() {
-        connection.start()
-    }
-
-    func stop() {
-        connection.stop()
-        partnerSockets = 0
-    }
-
-    /// Drops the socket and connects again at once, such as after the phone changed networks.
-    func reconnectNow() {
-        partnerSockets = 0
-        connection.reconnectNow()
-    }
-
-    func send(_ message: CallSignal.Message) {
-        let envelope = CallLiveEnvelope(
-            call: CallSignal(callID: callID, devicesVersion: devicesVersion, message: message))
-        guard let data = try? encoder.encode(envelope) else {
-            return
-        }
-        connection.send(callData: data)
-    }
-
-    private func receivePresence(_ message: WidgetLiveMessage) {
-        switch message.type {
-        case .welcome:
-            partnerSockets = message.peers ?? 0
-        case .joined:
-            partnerSockets += 1
-        case .left:
-            partnerSockets = max(0, partnerSockets - 1)
-            return
-        default:
-            return
-        }
-        if isPartnerPresent {
-            onPartnerPresent?()
-        }
-    }
-
-    private func receiveCall(_ data: Data) {
-        guard let envelope = try? decoder.decode(CallLiveEnvelope.self, from: data),
-              envelope.call.callID == callID
-        else {
-            return
-        }
-        onSignal?(envelope.call.message, envelope.call.devicesVersion)
     }
 }

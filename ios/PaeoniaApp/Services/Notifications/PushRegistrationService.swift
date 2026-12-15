@@ -96,7 +96,7 @@ actor ConvexPushRegistrationService: PushRegistering {
             // Best effort: a failed registration just means no silent push yet;
             // on-open sync still delivers the partner's drawing.
             #if DEBUG
-            logger.error("Device registration failed: \(String(describing: error))")
+            logger.error("Device registration failed: \(error.logDescription)")
             #endif
         }
     }

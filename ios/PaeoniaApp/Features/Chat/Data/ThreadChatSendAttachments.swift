@@ -25,7 +25,7 @@ enum ThreadChatSendAttachments {
         case takenBack
     }
 
-    /// Uploads the attachments in order and returns their asset ids. A taken-back message
+    /// Returns the uploaded asset ids in the order picked. A taken-back message
     /// only replays its reservations, which send no bytes, so a big video that never got
     /// through does not start again. The fixed operations make a retry pick up the same
     /// uploads. Upload errors throw, so the operation retries later. A message that stops
@@ -37,19 +37,23 @@ enum ThreadChatSendAttachments {
         imageCache: (any DailyAnswerMediaImageCacheWriting)?,
         context: SyncContext
     ) async throws -> Outcome {
+        try Task.checkCancellation()
         if await isTakenBack(operation, context: context) {
             let finished = try await finishedUploads(of: payload, with: uploader)
-            // Also when every upload finished: the send then goes, and its delete follows it.
-            await imageCache?.evict(mediaAssetIDs: finished.compactMap { $0 })
-            if !finished.contains(nil) {
-                return .ready(mediaAssetIDs: finished.compactMap { $0 })
-            }
+            // When every upload finished, the send goes and its delete follows it.
+            let ids = finished.compactMap { $0 }
+            await imageCache?.evict(mediaAssetIDs: ids)
+            try Task.checkCancellation()
+            if ids.count == finished.count { return .ready(mediaAssetIDs: ids) }
             ThreadChatMediaFiles.delete(payload.attachments?.pendingAttachments ?? [])
             return .takenBack
         }
         do {
-            return .ready(mediaAssetIDs: try await uploadAll(of: payload, with: uploader, imageCache: imageCache))
+            return .ready(mediaAssetIDs: try await uploadAll(
+                of: payload, with: uploader, imageCache: imageCache, ownerID: operation.ownerUserID
+            ))
         } catch is MissingFile {
+            try Task.checkCancellation()
             await evictFinishedUploads(of: payload, with: uploader, from: imageCache)
             return .missingFile
         }
@@ -130,59 +134,63 @@ enum ThreadChatSendAttachments {
 
     /// An attachment this phone no longer has, such as a video whose file was removed.
     private struct MissingFile: Error {}
+}
 
-    private static func uploadAll(
+private extension ThreadChatSendAttachments {
+    static func uploadAll(
         of payload: some ChatMessagePayload,
         with uploader: (any DailyAnswerMediaUploading)?,
-        imageCache: (any DailyAnswerMediaImageCacheWriting)?
+        imageCache: (any DailyAnswerMediaImageCacheWriting)?,
+        ownerID: UUID
     ) async throws -> [UUID] {
         guard payload.voice != nil || payload.attachments != nil else { return [] }
         guard let uploader else { throw ThreadChatServiceError.unavailable }
-        // Read before the uploads, so a purge while they run keeps their files out of the caches.
-        let generations = (
-            video: await VideoFileCache.shared?.privacyGeneration ?? 0, image: PaeoniaImageMemoryCache.generation
-        )
-        var orderedAssetIDs = try await uploadAttachmentItems(
-            payload.attachments?.items ?? [],
-            messageID: payload.attachments?.messageID ?? UUID(),
-            coupleID: payload.coupleID,
-            isViewOnce: payload.viewOnce,
-            uploader: uploader,
-            imageCache: imageCache,
-            generations: generations
-        )
+        let generation = PaeoniaImageMemoryCache.generation
+        let token = LocalPrivacyWriteGuard.shared.token(ownerUserID: ownerID)
+        var assetIDs: [UUID] = []
+        if let attachments = payload.attachments {
+            let cache = SentMediaCache(
+                video: await VideoFileCache.shared?.privacyGeneration ?? 0, image: generation, token: token,
+                context: .init(.chat, parentID: attachments.messageID, authorID: ownerID)
+            )
+            assetIDs = try await uploadAttachmentItems(
+                attachments, coupleID: payload.coupleID, uploader: uploader,
+                imageCache: imageCache, cache: payload.viewOnce ? nil : cache
+            )
+        }
         if let voice = payload.voice {
-            let voiceAssetID = try await uploader.uploadMedia(
+            try Task.checkCancellation()
+            let assetID = try await uploader.uploadMedia(
                 voiceMedia(voice),
                 answerID: voice.messageID,
                 coupleID: payload.coupleID,
                 reserveOperation: voice.reserveOperation,
                 finalizeOperation: voice.finalizeOperation
             )
-            // Keep our own uploaded voice note in the local media cache so playback never re-downloads it.
-            if (await VideoFileCache.shared?.privacyGeneration ?? 0) == generations.video {
-                await imageCache?.cacheImageData(voice.data, for: voiceAssetID)
+            try Task.checkCancellation()
+            if !payload.viewOnce, LocalPrivacyWriteGuard.shared.isCurrent(token) {
+                await imageCache?.cacheImageData(
+                    voice.data, for: assetID, context: .init(.voice, parentID: voice.messageID, authorID: ownerID),
+                    generation: generation
+                )
             }
-            orderedAssetIDs.append(voiceAssetID)
+            assetIDs.append(assetID)
         }
-        return orderedAssetIDs
+        try Task.checkCancellation()
+        return assetIDs
     }
 
-    /// Uploads up to 3 attachments concurrently so multi-photo messages avoid 3N sequential
-    /// round-trips on high-latency links, returning asset IDs in the original item order.
-    // swiftlint:disable:next function_parameter_count
-    private static func uploadAttachmentItems(
-        _ items: [ThreadChatAttachmentsPayload.Item],
-        messageID: UUID,
+    /// Upload at most three files at once. Keep each item's original operations and position
+    /// through a retry, even when a later upload finishes first.
+    static func uploadAttachmentItems(
+        _ attachments: ThreadChatAttachmentsPayload,
         coupleID: UUID,
-        isViewOnce: Bool,
         uploader: any DailyAnswerMediaUploading,
         imageCache: (any DailyAnswerMediaImageCacheWriting)?,
-        generations: (video: UInt64, image: PurgeableImageCache.Generation)
+        cache: SentMediaCache?
     ) async throws -> [UUID] {
-        guard !items.isEmpty else { return [] }
+        let items = attachments.items
         var assetIDs = [UUID?](repeating: nil, count: items.count)
-        let maxConcurrentUploads = 3
         try await withThrowingTaskGroup(of: (Int, UUID).self) { group in
             var nextIndex = 0
             func enqueueNext() {
@@ -191,24 +199,25 @@ enum ThreadChatSendAttachments {
                 let item = items[index]
                 nextIndex += 1
                 group.addTask {
+                    try Task.checkCancellation()
                     let media = try uploadMedia(for: item)
                     let assetID = try await uploader.uploadMedia(
                         media,
-                        answerID: messageID,
+                        answerID: attachments.messageID,
                         coupleID: coupleID,
                         reserveOperation: item.reserveOperation,
                         finalizeOperation: item.finalizeOperation
                     )
-                    if !isViewOnce {
-                        await cacheSentCopy(
-                            of: item, media: media, as: assetID, imageCache: imageCache, generations: generations
-                        )
+                    try Task.checkCancellation()
+                    if let cache {
+                        await cacheSentCopy(of: item, media: media, as: assetID, imageCache: imageCache, cache: cache)
                     }
                     return (index, assetID)
                 }
             }
-            for _ in 0..<min(maxConcurrentUploads, items.count) { enqueueNext() }
+            for _ in 0..<min(3, items.count) { enqueueNext() }
             for try await (index, assetID) in group {
+                try Task.checkCancellation()
                 assetIDs[index] = assetID
                 enqueueNext()
             }
@@ -216,58 +225,72 @@ enum ThreadChatSendAttachments {
         return assetIDs.compactMap { $0 }
     }
 
+    nonisolated struct SentMediaCache: Sendable {
+        let video: UInt64
+        let image: PurgeableImageCache.Generation
+        let token: LocalPrivacyWriteGuard.Token
+        let context: MediaReadContext
+    }
+
     /// The sender's own copy then shows from this phone, with no download or flash when the
-    /// server's copy of the message replaces the local one. A purge since `generations` were
-    /// read keeps it out of every cache.
-    private static func cacheSentCopy(
+    /// server's copy of the message replaces the local one. A purge since the upload
+    /// started keeps it out of every cache.
+    static func cacheSentCopy(
         of item: ThreadChatAttachmentsPayload.Item,
         media: DailyAnswerUploadMedia,
         as assetID: UUID,
         imageCache: (any DailyAnswerMediaImageCacheWriting)?,
-        generations: (video: UInt64, image: PurgeableImageCache.Generation)
+        cache: SentMediaCache
     ) async {
+        let context = cache.context
         let videoCache = VideoFileCache.shared
-        guard (await videoCache?.privacyGeneration ?? 0) == generations.video else { return }
+        guard (await videoCache?.privacyGeneration ?? 0) == cache.video, !Task.isCancelled,
+              LocalPrivacyWriteGuard.shared.isCurrent(cache.token) else { return }
         switch (item.kind, item.local) {
         case let (.video, .file(name)):
             await videoCache?.store(
-                ThreadChatMediaFiles.url(named: name), for: assetID, privacyGeneration: generations.video
+                ThreadChatMediaFiles.url(named: name), for: assetID, context: context,
+                privacyGeneration: cache.video
             )
+            guard !Task.isCancelled else { return }
             await ThreadChatAttachmentLayout.cacheSentPoster(
-                ofVideoNamed: name, for: assetID, generation: generations.image
+                ofVideoNamed: name, for: assetID, context: context, generation: cache.image
             )
-        case (.photo, _), (.gif, _), (.video, .bytes):
-            await imageCache?.cacheImageData(media.data, for: assetID)
-            if item.kind == .photo {
+        case (.video, .bytes):
+            // A video without a local file still downloads through the video cache.
+            return
+        case (.photo, _), (.gif, _):
+            await imageCache?.cacheImageData(media.data, for: assetID, context: context, generation: cache.image)
+            if !Task.isCancelled, item.kind == .photo, let key = context.cacheKey(for: assetID) {
                 _ = await ThreadChatAttachmentLayout.decodeAndCache(
-                    media.data, key: "chat-\(assetID.uuidString)", generation: generations.image
+                    media.data, key: "chat-\(key.name)", generation: cache.image
                 )
             }
         }
     }
 
-    /// The asset ids of the uploads that finished on an earlier try, in the order `uploadAll`
-    /// returns them, then nil for the first that did not. The uploads run in order, so none
-    /// after it can have started, and asking about them would reserve uploads for nothing.
-    /// Sends no bytes. The server can only have the message when they all finished.
-    private static func finishedUploads(
+    /// Replay reservations without sending bytes. Any later photo can already have a cached
+    /// copy even if the first upload never finished. Voice starts only after all attachments.
+    static func finishedUploads(
         of payload: some ChatMessagePayload,
         with uploader: (any DailyAnswerMediaUploading)?
     ) async throws -> [UUID?] {
         guard payload.voice != nil || payload.attachments != nil else { return [] }
         guard let uploader else { throw ThreadChatServiceError.unavailable }
         var assetIDs: [UUID?] = []
-        for item in payload.attachments?.items ?? [] {
-            let assetID = try await uploader.finishedUpload(
-                of: try uploadMedia(for: item, readsFile: false),
-                answerID: payload.attachments?.messageID ?? UUID(),
-                coupleID: payload.coupleID,
-                reserveOperation: item.reserveOperation
-            )
-            assetIDs.append(assetID)
-            if assetID == nil { return assetIDs }
+        if let attachments = payload.attachments {
+            for item in attachments.items {
+                try Task.checkCancellation()
+                assetIDs.append(try await uploader.finishedUpload(
+                    of: try uploadMedia(for: item, readsFile: false),
+                    answerID: attachments.messageID,
+                    coupleID: payload.coupleID,
+                    reserveOperation: item.reserveOperation
+                ))
+            }
         }
-        if let voice = payload.voice {
+        if let voice = payload.voice, !assetIDs.contains(nil) {
+            try Task.checkCancellation()
             assetIDs.append(try await uploader.finishedUpload(
                 of: voiceMedia(voice),
                 answerID: voice.messageID,
@@ -278,7 +301,7 @@ enum ThreadChatSendAttachments {
         return assetIDs
     }
 
-    private nonisolated static func voiceMedia(_ voice: ThreadChatVoicePayload) -> DailyAnswerUploadMedia {
+    nonisolated static func voiceMedia(_ voice: ThreadChatVoicePayload) -> DailyAnswerUploadMedia {
         DailyAnswerUploadMedia(
             data: voice.data,
             purpose: .voice,
@@ -291,7 +314,7 @@ enum ThreadChatSendAttachments {
 
     /// What the server is told about one attachment. A GIF's or a video's bytes are mapped
     /// from its file. With `readsFile` false they stay empty, for a reservation, which sends none.
-    private nonisolated static func uploadMedia(
+    nonisolated static func uploadMedia(
         for item: ThreadChatAttachmentsPayload.Item,
         readsFile: Bool = true
     ) throws -> DailyAnswerUploadMedia {

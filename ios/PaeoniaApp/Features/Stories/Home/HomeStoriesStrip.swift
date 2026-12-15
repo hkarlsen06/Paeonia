@@ -31,7 +31,7 @@ struct HomeStoriesStrip: View {
     var onMarkerMeasurements: (StoryMarkerMeasurements) -> Void = { _ in }
 
     @State private var viewer: StoryViewerContent?
-    @State private var isComposing = false
+    @State private var composer: StoryComposerSession?
     /// A story went from the composer, so its wave plays once the composer has closed.
     @State private var hasPostedStory = false
     @State private var openNote: OpenNote?
@@ -99,12 +99,18 @@ struct HomeStoriesStrip: View {
             openComposer()
         }
         // Clear behind, so Home shows as a swipe from the left edge moves the composer away.
-        .fullScreenCover(isPresented: $isComposing, onDismiss: playPostedWave) {
-            StoryComposerView(destination: viewModel, partnerName: people.partnerName) {
-                hasPostedStory = true
+        .fullScreenCover(item: $composer, onDismiss: playPostedWave) { session in
+            if session.isCurrent {
+                StoryComposerView(destination: session, partnerName: people.partnerName) {
+                    hasPostedStory = true
+                }
+                .onDisappear { session.finish() }
+                .analyticsScreen("story_composer")
+                .presentationBackground(.clear)
             }
-            .analyticsScreen("story_composer")
-            .presentationBackground(.clear)
+        }
+        .onChange(of: viewModel.composerID) { _, id in
+            if composer?.id != id { composer = nil }
         }
         .sheet(isPresented: $isStyling) {
             if let avatarStyling {
@@ -130,7 +136,9 @@ struct HomeStoriesStrip: View {
             .analyticsScreen("story_note")
             .presentationBackground(.clear)
         }
-        .onChange(of: viewer != nil || isComposing || openNote != nil) { _, covers in Task { isStoryOpen = covers } }
+        .onChange(of: viewer != nil || composer != nil || openNote != nil) { _, covers in
+            Task { isStoryOpen = covers }
+        }
         // Keeps what the partner's status badge says, whose sheet covers Home too.
         .transformPreference(HomeIsCoveredKey.self) { covered in
             covered = covered || isStoryOpen || isStyling
@@ -457,7 +465,8 @@ extension HomeStoriesStrip {
 
     /// The composer slides in from the right by itself (`StoryComposerView`).
     private func openComposer() {
-        withoutCoverSlide { isComposing = true }
+        guard let session = viewModel.beginComposer() else { return }
+        withoutCoverSlide { composer = session }
     }
 
     private func openComposerAfterViewer() {

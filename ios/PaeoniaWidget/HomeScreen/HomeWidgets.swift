@@ -14,6 +14,7 @@ struct DaysTogetherHomeWidget: Widget {
             provider: LockScreenTimelineProvider(schedule: .daily)
         ) { entry in
             DaysTogetherHomeView(entry: entry)
+                .privacySensitive()
                 .containerBackground(.paeoniaWidgetBackground, for: .widget)
         }
         .configurationDisplayName(String(localized: .widgetLockScreenDaysTogetherName))
@@ -31,6 +32,7 @@ struct CountdownHomeWidget: Widget {
             provider: CountdownTimelineProvider()
         ) { entry in
             CountdownHomeView(entry: entry)
+                .privacySensitive()
                 .containerBackground(.paeoniaWidgetBackground, for: .widget)
         }
         .configurationDisplayName(String(localized: .widgetHomeCountdownName))
@@ -80,6 +82,7 @@ struct RightNowHomeWidget: Widget {
             provider: LockScreenTimelineProvider(schedule: .everyMinute)
         ) { entry in
             RightNowHomeView(entry: entry)
+                .privacySensitive()
                 .containerBackground(.paeoniaWidgetBackground, for: .widget)
         }
         .configurationDisplayName(String(localized: .widgetHomeRightNowName))

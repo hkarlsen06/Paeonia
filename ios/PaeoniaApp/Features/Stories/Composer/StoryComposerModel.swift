@@ -291,13 +291,21 @@ final class StoryComposerModel {
     }
 
     /// Shows a story the server refused, to post it again. A refused video is its own original.
-    func restore(_ draft: StoryPostMedia) {
+    func restore(_ draft: StoryPostMedia, ifCurrent: () -> Bool) async -> Bool {
+        guard ifCurrent(), !isClosed, !Task.isCancelled, !holdsMedia else { return false }
         switch draft {
         case let .photo(data):
-            setPhoto(data)
+            let image = await MemoryImageDecoding.downsample(data, maxPixelSize: StoryPhotoView.maxPixelSize)
+            guard ifCurrent(), !isClosed, !Task.isCancelled, !holdsMedia else { return false }
+            guard let image else {
+                onMessage(.error(message: String(localized: .storiesErrorPhotoUnreadable)))
+                return false
+            }
+            media = .photo(data, preview: image)
         case let .video(video):
             show(Video(prepared: video, source: Recording(fileURL: video.fileURL, ticket: VideoPreparation.ticket())))
         }
+        return media != nil
     }
 
     private func show(_ video: Video) {

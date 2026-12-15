@@ -4,29 +4,53 @@ import Testing
 
 @MainActor
 struct SearchViewModelTests {
-    @Test func changingTheQueryDropsEarlierRemoteMatchesDuringTheNextReadAndItsFailure() async {
-        let service = GatedSearchService()
-        let model = SearchViewModel(service: service, pause: .zero)
+    @Test func aSearchTypedBeforeThePhonesContentLoadsWaitsForItInsteadOfFindingNothing() async {
+        let model = SearchViewModel()
+        let gate = ContentGate()
         let story = Story(
             id: UUID(), authorUserID: UUID(), mediaAssetID: UUID(),
             caption: "Birthday dinner", createdAt: .now
         )
-        await model.begin(query: "train") { SearchLocalContent(stories: [story]) }
+        let opening = Task {
+            await model.begin(query: "birthday") {
+                await gate.wait()
+                return SearchLocalContent(stories: [story], historyIsPartial: true)
+            }
+        }
+        #expect(await waitFor { await gate.isWaiting })
+        #expect(model.phase == .searching)
+        #expect(model.results.isEmpty)
+
+        await gate.open()
+        await opening.value
         #expect(await waitFor { model.phase == .finished })
-        #expect(model.results.byKind[.question]?.first?.title == "A train trip")
+        #expect(model.results.results(of: .story).map(\.destination) == [.story(story.id)])
+        #expect(model.historyIsPartial)
+
+        model.end()
+        #expect(model.results.isEmpty)
+        #expect(!model.historyIsPartial)
+    }
+
+    @Test func contentThatLoadsAfterSearchClosedIsDropped() async {
+        let model = SearchViewModel()
+        let gate = ContentGate()
+        let opening = Task {
+            await model.begin(query: "birthday") {
+                await gate.wait()
+                return SearchLocalContent(stories: [
+                    Story(id: UUID(), authorUserID: UUID(), mediaAssetID: UUID(), caption: "Birthday", createdAt: .now),
+                ])
+            }
+        }
+        #expect(await waitFor { await gate.isWaiting })
+        model.end()
+        await gate.open()
+        await opening.value
 
         model.query = "birthday"
+        try? await Task.sleep(for: .milliseconds(20))
         #expect(model.results.isEmpty)
-        #expect(await waitFor { await service.isWaiting })
-        #expect(model.results.byKind[.question] == nil)
-        #expect(model.results.byKind[.story]?.first?.destination == .story(story.id))
-
-        await service.failWaitingRead()
-        #expect(await waitFor { model.phase == .finished })
-        #expect(model.onlineProblem == .other)
-        #expect(model.results.byKind[.question] == nil)
-        #expect(model.results.byKind[.story]?.first?.destination == .story(story.id))
-        model.end()
     }
 
     private func waitFor(_ condition: () async -> Bool) async -> Bool {
@@ -38,25 +62,17 @@ struct SearchViewModelTests {
     }
 }
 
-private actor GatedSearchService {
-    private var continuation: CheckedContinuation<Void, any Error>?
+private actor ContentGate {
+    private var continuation: CheckedContinuation<Void, Never>?
     private(set) var isWaiting = false
 
-    func search(_ query: SearchQuery, locale _: Locale) async throws -> RemoteSearchResponse {
-        if query.words == ["birthday"] {
-            isWaiting = true
-            try await withCheckedThrowingContinuation { continuation = $0 }
-        }
-        return RemoteSearchResponse(
-            questions: [.init(questionID: UUID(), prompt: "A train trip", topicTitle: nil, localDate: "2026-11-06")],
-            answers: [], messages: [], storyChain: []
-        )
+    func wait() async {
+        isWaiting = true
+        await withCheckedContinuation { continuation = $0 }
     }
 
-    func failWaitingRead() {
-        continuation?.resume(throwing: URLError(.badServerResponse))
+    func open() {
+        continuation?.resume()
         continuation = nil
     }
 }
-
-extension GatedSearchService: SearchServing {}

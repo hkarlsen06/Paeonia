@@ -255,6 +255,23 @@ private actor FakeProfilePhotoCache: ProfilePhotoImageCaching {
     }
 }
 
+/// Test fixtures supply a URL for their in-memory bytes. Production requests a signed descriptor.
+nonisolated protocol ProfilePhotoURLProviding: ProfilePhotoFetching {
+    func signedProfilePhotoURL(for mediaAssetID: UUID?) async throws -> URL?
+}
+
+nonisolated extension ProfilePhotoURLProviding {
+    func request(for assetID: UUID, ownerID: UUID?) -> ProfilePhotoRequest? {
+        ProfilePhotoRequest(assetID: assetID, ownerID: ownerID, cacheID: assetID)
+    }
+
+    func fetch(_ request: ProfilePhotoRequest, using downloader: any ProfilePhotoDataDownloading) async throws
+        -> ProfilePhotoDownload? {
+        guard let url = try await signedProfilePhotoURL(for: request.assetID) else { return nil }
+        return try await downloader.download(from: url)
+    }
+}
+
 private actor FakeProfilePhotoURLProvider: ProfilePhotoURLProviding {
     private(set) var requestedMediaAssetIDs: [UUID?] = []
     private let waitsForRelease: Bool
@@ -328,3 +345,17 @@ private actor SuspendingProfilePhotoDownloader: ProfilePhotoDataDownloading {
     }
 }
 // swiftlint:enable async_without_await
+
+nonisolated extension ProfilePhotoImageCaching {
+    func removePhoto(_ request: ProfilePhotoRequest) async throws {
+        try await removeProfilePhotoData(for: request.assetID)
+    }
+
+    func cachedPhoto(_ request: ProfilePhotoRequest) async -> Data? {
+        await profilePhotoData(for: request.assetID)
+    }
+
+    func storePhoto(_ data: Data, request: ProfilePhotoRequest) async throws {
+        try await storeProfilePhotoData(data, for: request.assetID)
+    }
+}

@@ -1,0 +1,156 @@
+import Foundation
+
+extension PendingSyncOperationHandling {
+    func recoverChatMessage(
+        _ operation: PendingSyncOperationSnapshot, context: SyncContext, in cache: any ThreadChatCaching
+    ) async -> Bool {
+        let owner = operation.ownerUserID
+        let token = LocalPrivacyWriteGuard.shared.token(ownerUserID: owner)
+        let generation = await cache.recoveryGeneration()
+        guard operation.operationKind == operationKind, context.session.userID == owner,
+              let identity = PaeoniaEncryption.pendingIdentity, identity.userID == owner,
+              let couple = identity.coupleID, identity.epochID != nil, identity.partnerID != nil,
+              context.session.activeCoupleID == couple, context.session.relationshipCoupleID == couple,
+              operation.coupleID == nil || operation.coupleID == couple,
+              let content = PendingChatContent(operation), content.coupleID == couple else { return false }
+
+        // Include older, unscoped deletes. A lost send response may be the very reason
+        // the deletion still names the send operation instead of a confirmed message.
+        guard let deletes = try? await context.pendingOperationStore.operationsForMediaRetention(
+            ownerUserID: owner, kind: .deleteThreadMessage
+        ), deletes.allSatisfy(content.excludesDeletion),
+              await cache.recoverMessage(content, since: generation, token: token)
+        else { return false }
+        LocalStoreChanges.post(.threadChat, ownerUserID: owner)
+        return true
+    }
+}
+
+nonisolated extension ThreadChatCacheFiles {
+    func persistRecovery(
+        _ content: PendingChatContent, cached: ThreadChatSubjectDocument?, token: LocalPrivacyWriteGuard.Token
+    ) throws -> ThreadChatSubjectDocument? {
+        let owner = content.message.senderUserID
+        let url = subjectURL(owner, content.subject.id.uuidString)
+        let saved = try loadForRecovery(ThreadChatSubjectDocument.self, from: url)
+        var document = cached ?? saved ?? ThreadChatSubjectDocument()
+        let core = try loadForRecovery(ThreadChatCoreDocument.self, from: coreURL(owner))
+        guard content.matches(core), content.recover(in: &document) else { return nil }
+        if let saved, saved.messages.contains(where: content.isStoredConfirmation),
+           !document.messages.contains(where: content.isStoredConfirmation) { return nil }
+        try LocalPrivacyWriteGuard.shared.write(ownerUserID: owner, token: token) {
+            try persist(document, to: url)
+        }
+        return document
+    }
+
+    private func loadForRecovery<Document: Codable>(_ type: Document.Type, from url: URL) throws -> Document? {
+        let saved = try load(type, from: url)
+        if saved == nil, FileManager.default.fileExists(atPath: url.path) {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return saved
+    }
+}
+
+nonisolated extension PendingChatContent {
+    func excludesDeletion(_ operation: PendingSyncOperationSnapshot) -> Bool {
+        guard operation.ownerUserID == message.senderUserID, let data = operation.requestData,
+              let payload = try? JSONDecoder().decode(DeleteChatMessagePayload.self, from: data) else { return false }
+        switch payload.target {
+        case let .message(id): return id != message.id
+        case let .sentBy(id): return id != message.clientOperationID
+        }
+    }
+
+    func matches(_ core: ThreadChatCoreDocument?) -> Bool {
+        guard let core else { return true }
+        if let cursor = core.summaryCursor, cursor.coupleID != coupleID { return false }
+        for summary in core.summaries where summary.subject.id == subject.id || summary.threadID == message.threadID {
+            guard summary.coupleID == coupleID, summary.subject == subject,
+                  message.threadID == nil || summary.threadID == message.threadID else { return false }
+            if summary.lastMessageID == message.id, summary.lastMessageUnreadable == true { return false }
+        }
+        return true
+    }
+
+    func isStoredConfirmation(_ row: ThreadChatMessage) -> Bool {
+        !row.isUnsent && (row.id == message.id || row.clientOperationID == message.clientOperationID)
+    }
+
+    /// Keep an authenticated row exactly as received, including edits. Never turn an unreadable
+    /// or deleted message back into its earlier plaintext from the queue.
+    func recover(in document: inout ThreadChatSubjectDocument) -> Bool {
+        let matches = document.messages.indices.filter { index in
+            let row = document.messages[index]
+            return row.id == message.id || row.clientOperationID == message.clientOperationID
+        }
+        guard matches.count <= 1 else { return false }
+        if let index = matches.first {
+            let row = document.messages[index]
+            if !row.isUnsent { return row.confirmsLocalSend(message) }
+            guard row.samePendingMessage(as: message), message.canRestoreAfterUnconfirmedSend else { return false }
+            document.messages[index].delivery = .failed
+        } else {
+            guard message.canRestoreAfterUnconfirmedSend else { return false }
+            var failed = message
+            failed.delivery = .failed
+            document.messages.append(failed)
+            document.messages.sort { $0.createdAt < $1.createdAt }
+        }
+        return true
+    }
+}
+
+nonisolated extension ThreadChatMessage {
+    /// A late encrypted result can arrive after the operation left the queue. It retains
+    /// the message id through edits, even when the feed can no longer link the operation.
+    func confirmsLocalSend(_ pending: Self) -> Bool {
+        guard delivery == .sent, !isCallOrTalk, unreadable != true, id == pending.id,
+              subjectID == pending.subjectID, senderUserID == pending.senderUserID, let threadID,
+              pending.threadID == nil || pending.threadID == threadID, let operation = pending.clientOperationID
+        else { return false }
+        if let clientOperationID { return clientOperationID == operation }
+        return bodyRevision != nil
+    }
+
+    func replacesPendingCopy(_ pending: Self) -> Bool {
+        if id == pending.id, unreadable == true || isDeleted { return true }
+        if confirmsLocalSend(pending) { return true }
+        guard let operation = pending.clientOperationID, clientOperationID == operation,
+              subjectID == pending.subjectID, senderUserID == pending.senderUserID else { return false }
+        return pending.threadID == nil || pending.threadID == threadID
+    }
+
+    fileprivate func samePendingMessage(as queued: Self) -> Bool {
+        id == queued.id && subjectID == queued.subjectID && threadID == queued.threadID &&
+            senderUserID == queued.senderUserID && clientOperationID == queued.clientOperationID &&
+            body == queued.body && voice == queued.voice && attachments == queued.attachments &&
+            replyTo == queued.replyTo && viewOnce == queued.viewOnce && !isDeleted &&
+            unreadable != true && !isCallOrTalk && editedAt == nil && bodyRevision == nil
+    }
+
+    fileprivate var canRestoreAfterUnconfirmedSend: Bool {
+        // The recipient could have opened a view-once message already.
+        guard viewOnce == nil else { return false }
+        if let voice { return voice.data?.isEmpty == false && attachments == nil && body.isEmpty }
+        if let attachments { return !attachments.isEmpty && attachments.allSatisfy(\.hasLocalCopy) }
+        return !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+private nonisolated extension ThreadChatAttachment {
+    var hasLocalCopy: Bool {
+        switch (kind, local) {
+        case let (.photo, .bytes(data)): return !data.isEmpty
+        case let (.gif, .file(name)), let (.video, .file(name)):
+            guard let url = localFileURL, name == url.lastPathComponent,
+                  let attributes = try? url.resourceValues(forKeys: [
+                    .isRegularFileKey, .isSymbolicLinkKey, .isReadableKey, .fileSizeKey
+                  ]) else { return false }
+            return attributes.isRegularFile == true && attributes.isSymbolicLink == false &&
+                attributes.isReadable == true && (attributes.fileSize ?? 0) > 0
+        default: return false
+        }
+    }
+}

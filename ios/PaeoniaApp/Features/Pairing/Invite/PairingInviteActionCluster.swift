@@ -5,8 +5,11 @@ import SwiftUI
 /// tap targets.
 struct PairingInviteActionCluster: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @State private var share = Share.preparing
 
     let invite: PairingInvite
+    let ownerID: String?
     /// The line the share sheet sends with the link (`InviterFirstDayModel.shareMessage`).
     let shareMessage: LocalizedStringResource
     let didCopyCode: Bool
@@ -44,22 +47,65 @@ struct PairingInviteActionCluster: View {
         .animation(PaeoniaMotion.stateChange, value: didCopyCode)
     }
 
+    private enum Share {
+        case preparing
+        case ready(URL?)
+        case failed
+    }
+
     private var shareButton: some View {
-        ShareLink(
-            item: invite.joinURL,
-            subject: Text(.pairingInviteShareSubject),
-            message: Text(shareMessage)
-        ) {
-            Label {
-                Text(.pairingInviteShareButton)
-            } icon: {
-                Image(systemName: "square.and.arrow.up")
-                    .accessibilityHidden(true)
+        Group {
+            switch share {
+            case let .ready(.some(url)):
+                ShareLink(
+                    item: Self.message(shareMessage, url: url),
+                    subject: Text(.pairingInviteShareSubject),
+                    preview: SharePreview(Text(.pairingInviteShareSubject))
+                ) { shareLabel }
+            case .ready(nil):
+                ShareLink(
+                    item: invite.joinURL, subject: Text(.pairingInviteShareSubject), message: Text(shareMessage)
+                ) { shareLabel }
+            case .preparing:
+                Button(action: prepareShare) { shareLabel }.disabled(true)
+            case .failed:
+                Button(action: prepareShare) { Text(.pairingInviteRetryButton) }
             }
         }
         .buttonStyle(PaeoniaPrimaryButtonStyle())
         .disabled(isBusy)
         .accessibilityIdentifier("pairing.share")
+        .onAppear {
+            if case .preparing = share { prepareShare() }
+        }
+    }
+
+    private var shareLabel: some View {
+        Label {
+            Text(.pairingInviteShareButton)
+        } icon: {
+            Image(systemName: "square.and.arrow.up").accessibilityHidden(true)
+        }
+    }
+
+    private func prepareShare() {
+        guard let ownerID else { return }
+        do {
+            share = .ready(try PrivatePairingInvites.shareURL(for: invite, ownerID: ownerID))
+        } catch {
+            share = .failed
+            bannerCenter.show(.error(message: String(localized: .commonActionFailedMessage)))
+        }
+    }
+
+    /// Some destinations drop the optional ShareLink message. Send the complete
+    /// invitation as one text item so it can also be pasted after installation.
+    static func message(_ greeting: LocalizedStringResource, url: URL) -> String {
+        [
+            String(localized: greeting), url.absoluteString,
+            String(localized: .pairingInviteSharePrivateInstructions),
+            "https://apps.apple.com/app/id6779833892"
+        ].joined(separator: "\n")
     }
 
     private func quietButton(

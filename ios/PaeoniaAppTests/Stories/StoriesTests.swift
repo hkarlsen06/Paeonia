@@ -216,6 +216,26 @@ struct StoriesViewModelTests {
         #expect(model.stories.map(\.id) == [mine.id])
     }
 
+    @Test func retryingAfterALostNoteReplyReusesOnlyTheSameUnchangedSubmission() async throws {
+        let gateway = FakeStoriesGateway()
+        let model = await makeModel(gateway: gateway)
+        await gateway.loseNextNoteResponse()
+        #expect(await !model.setNote("One"))
+        #expect(await model.setNote(" One "))
+        #expect(await model.setNote("One"))
+        await gateway.loseNextNoteResponse()
+        #expect(await !model.setNote("Two"))
+        #expect(await model.setNote("Three"))
+        await gateway.loseNextNoteResponse()
+        #expect(await !model.setNote("Four"))
+        model.updateCoupleID(UUID())
+        #expect(await model.setNote("Four"))
+        let attempts = await gateway.noteOperations
+        try #require(attempts.count == 7)
+        #expect(attempts[0] == attempts[1])
+        #expect(Set(attempts.dropFirst().map(\.id)).count == 6)
+    }
+
     @Test func aSavedNoteReplacesTheOldOneAndBlankRemovesIt() async {
         let gateway = FakeStoriesGateway()
         let cache = InMemoryStoriesCache()
@@ -248,6 +268,13 @@ struct StoriesViewModelTests {
 actor InMemoryStoriesCache {
     private var byOwner: [UUID: StoriesSnapshot] = [:]
     private(set) var purgeGeneration = 0
+
+    func keepUnconfirmedPost(
+        _ post: PostStoryOperationPayload, ownerUserID owner: UUID, ifGeneration generation: Int
+    ) -> Bool {
+        guard generation == purgeGeneration else { return false }
+        return byOwner[owner, default: StoriesSnapshot()].hold(post, owner: owner)
+    }
 
     func snapshot(ownerUserID: UUID) -> StoriesSnapshot {
         byOwner[ownerUserID] ?? StoriesSnapshot()
@@ -289,6 +316,8 @@ actor FakeStoriesGateway {
     private(set) var deletedIDs: [UUID] = []
     private(set) var seenIDs: [UUID] = []
     private(set) var noteTexts: [String?] = []
+    private(set) var noteOperations: [SyncClientOperation] = []
+    private var loseNoteResponse = false
     private var postError: (any Error)?
     private var deleteError: (any Error)?
     private var seenFails = false
@@ -303,9 +332,20 @@ actor FakeStoriesGateway {
         beforeAnswer = action
     }
 
-    func setNote(_ text: String?, operation: SyncClientOperation) async throws -> StoryNote? {
+    func loseNextNoteResponse() {
+        loseNoteResponse = true
+    }
+
+    func submitNote(
+        _ text: String?, owner: UUID, couple: UUID, operation: SyncClientOperation
+    ) async throws -> StoryNote? {
         await beforeAnswer?()
         noteTexts.append(text)
+        noteOperations.append(operation)
+        if loseNoteResponse {
+            loseNoteResponse = false
+            throw URLError(.networkConnectionLost)
+        }
         return text.map { StoryNote(userID: StoryFixture.me, text: $0, createdAt: Date()) }
     }
 

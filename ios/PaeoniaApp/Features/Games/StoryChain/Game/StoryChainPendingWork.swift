@@ -12,6 +12,7 @@ nonisolated struct StoryChainQueuedStart: Codable, Equatable, Sendable {
     var openingID: String?
     var openingText: String?
     let createdAt: Date
+    var choiceLanguage: String?
 }
 
 /// A line this person wrote. The line id is chosen on this phone.
@@ -26,6 +27,8 @@ nonisolated struct StoryChainQueuedLine: Codable, Equatable, Sendable {
     /// The suggested word's id. Nil for a word the person typed.
     var dareWordID: String?
     let createdAt: Date
+    var choiceLanguage: String?
+    var previousLineID: UUID?
 }
 
 /// A title this person gave to a story.

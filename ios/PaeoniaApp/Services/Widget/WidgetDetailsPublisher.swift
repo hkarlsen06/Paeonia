@@ -1,0 +1,165 @@
+import CoreLocation
+import Foundation
+import SwiftData
+
+/// Publishes only the widget views of dates, battery, weather, clock and distance.
+/// No partner name, coordinate, place, note or visit checklist crosses this boundary.
+actor WidgetDetailsPublisher {
+    static let shared = WidgetDetailsPublisher()
+
+    private var generation: UInt64 = 0
+    private let privacy = LocalPrivacyWriteGuard.shared
+
+    func refresh() async {
+        guard let identity = try? PaeoniaEncryption.shared.requireIdentity(),
+              let coupleID = identity.coupleID, let epoch = identity.epochID, identity.partnerID != nil,
+              let container = PaeoniaAppGroup.containerURL, PaeoniaLocalStore.isReadable else { return }
+        generation &+= 1
+        let ticket = generation
+        let token = privacy.token(ownerUserID: identity.userID)
+        let store = PaeoniaLocalStore.shared.container
+        let access = SwiftDataAccessSyncSnapshotRepository(container: store)
+        guard let relationship = try? await access.load(ownerUserID: identity.userID)?.relationshipState,
+              relationship.coupleID == coupleID, relationship.partnerUserID == identity.partnerID else { return }
+        let dates = await FileCoupleDatesCache.shared.dates(ownerUserID: identity.userID)
+        let visits = await FileVisitsCache.shared.state(ownerUserID: identity.userID).visits
+        let visibility = try? await SwiftDataLocationVisibilityRepository(container: store)
+            .load(ownerUserID: identity.userID, coupleID: coupleID)
+        let own = try? await SwiftDataOwnLocationSnapshotRepository(container: store)
+            .load(ownerUserID: identity.userID, coupleID: coupleID)
+        guard generation == ticket, !Task.isCancelled else { return }
+        let now = Date()
+        let old = previous(in: container, identity: identity)
+        let calendar = Self.project(dates: dates, visits: visits, identity: identity, old: old?.dates, now: now)
+        var details = WidgetPrivateDetails(
+            ownerID: identity.userID, coupleID: coupleID, epochID: epoch, updatedAt: now,
+            startedOn: relationship.startedOn.flatMap(Self.day), dates: calendar,
+            battery: old?.battery
+        )
+        if let visibility, Self.permitsLocation(visibility, identity: identity, now: now) {
+            details.distance = Self.distance(visibility, own: own)
+            details.weather = old?.weather
+            details.timeZoneID = old?.timeZoneID
+            details.locationUpdatedAt = visibility.refreshedAt
+        }
+        publish(details, identity: identity, token: token, container: container)
+    }
+
+    func update(_ status: PartnerStatusReading?, coupleID: UUID) {
+        guard let identity = try? PaeoniaEncryption.shared.requireIdentity(),
+              identity.coupleID == coupleID, let epoch = identity.epochID,
+              let container = PaeoniaAppGroup.containerURL else { return }
+        let token = privacy.token(ownerUserID: identity.userID)
+        let old = previous(in: container, identity: identity)
+        var details = old ?? WidgetPrivateDetails(
+            ownerID: identity.userID, coupleID: coupleID, epochID: epoch,
+            updatedAt: .now, dates: .init(countdowns: [], birthdays: [])
+        )
+        details.battery = status?.battery
+        if let status, status.weatherFixID != nil {
+            details.timeZoneID = status.partnerTimeZoneID
+            details.weather = status.weather
+            details.locationUpdatedAt = .now
+        } else {
+            details.timeZoneID = nil
+            details.weather = nil
+            details.distance = nil
+            details.locationUpdatedAt = nil
+        }
+        if old != details {
+            publish(details, identity: identity, token: token, container: container)
+        }
+    }
+
+    private func previous(in container: URL, identity: EncryptionIdentity) -> WidgetPrivateDetails? {
+        guard let old = WidgetPrivateDetails.load(in: container),
+              old.ownerID == identity.userID, old.coupleID == identity.coupleID,
+              old.epochID == identity.epochID else { return nil }
+        return old
+    }
+
+    private func publish(
+        _ details: WidgetPrivateDetails, identity: EncryptionIdentity,
+        token: LocalPrivacyWriteGuard.Token, container: URL
+    ) {
+        try? privacy.write(ownerUserID: identity.userID, token: token) {
+            guard WidgetSyncIdentityStore.shared.load().currentUserID == identity.userID else { return }
+            try WidgetPayloadFileLock.withExclusiveAccess(in: container) {
+                guard try PaeoniaEncryption.shared.requireIdentity() == identity else { return }
+                let url = container.appending(path: WidgetPrivateDetails.path)
+                do {
+                    try FileManager.default.createDirectory(
+                        at: url.deletingLastPathComponent(), withIntermediateDirectories: true
+                    )
+                    try WidgetProjection.write(JSONEncoder().encode(details), to: url, in: container)
+                } catch {
+                    // Purge only while this writer still owns the session and the file lock.
+                    try? FileManager.default.removeItem(at: url)
+                }
+            }
+        }
+    }
+}
+
+extension WidgetDetailsPublisher {
+    nonisolated static func permitsLocation(
+        _ visibility: LocationVisibilitySnapshot, identity: EncryptionIdentity, now: Date
+    ) -> Bool {
+        visibility.ownerUserID == identity.userID && visibility.viewerUserID == identity.userID
+            && visibility.coupleID == identity.coupleID && visibility.partnerUserID == identity.partnerID
+            && visibility.viewerSharingEnabled && visibility.partnerSharingEnabled
+            && visibility.visibilityState == .visible && visibility.pausedUntil(at: now) == nil
+            && !visibility.partnerLocationIsStale && (0..<3_600).contains(now.timeIntervalSince(visibility.refreshedAt))
+    }
+
+    nonisolated private static func distance(
+        _ visibility: LocationVisibilitySnapshot, own: OwnLocationSnapshot?
+    ) -> LockScreenSnapshot.Distance? {
+        guard let other = visibility.partnerLocation, let own,
+              own.ownerUserID == visibility.ownerUserID, own.coupleID == visibility.coupleID else { return nil }
+        guard [own.location, other].allSatisfy({
+            (-90...90).contains($0.latitude) && (-180...180).contains($0.longitude)
+        }) else { return nil }
+        let here = CLLocation(latitude: own.location.latitude, longitude: own.location.longitude)
+        let there = CLLocation(latitude: other.latitude, longitude: other.longitude)
+        let meters = here.distance(from: there)
+        guard meters.isFinite, meters >= 0 else { return nil }
+        return .init(meters: meters, asOf: min(own.location.capturedAt, other.capturedAt))
+    }
+
+    nonisolated static func project(
+        dates: CoupleDates, visits: CoupleVisits, identity: EncryptionIdentity,
+        old: LockScreenSnapshot.Dates?, now: Date
+    ) -> LockScreenSnapshot.Dates {
+        let countdowns = dates.countdowns.compactMap { item -> LockScreenSnapshot.DatedCountdown? in
+            guard let target = day(item.targetDate),
+                  (1...CustomCountdown.maxTitleLength).contains(item.title.unicodeScalars.count) else { return nil }
+            let id = item.id.uuidString.lowercased()
+            let firstSeen = old?.countdowns.first { $0.id == id }?.createdAt ?? now
+            return .init(id: id, title: item.title, targetDate: target, repeats: item.repeats, createdAt: firstSeen)
+        }
+        let birthdays = dates.birthdays.compactMap { userID, value -> LockScreenSnapshot.Birthday? in
+            guard userID == identity.userID || userID == identity.partnerID, let birthday = day(value) else {
+                return nil
+            }
+            return .init(isMine: userID == identity.userID, birthday: birthday)
+        }
+        let today = LockScreenCalendarDate(containing: now, in: .current)
+        let future = visits.visits.compactMap { visit -> LockScreenSnapshot.DatedVisit? in
+            guard let start = day(visit.startDate), let end = day(visit.endDate),
+                  end >= today, end >= start else { return nil }
+            let id = visit.id.uuidString.lowercased()
+            let firstSeen = old?.visits.first { $0.id == id }?.createdAt ?? now
+            return .init(id: id, startDate: start, endDate: end, createdAt: firstSeen)
+        }
+        return .init(countdowns: countdowns, birthdays: birthdays, visits: future)
+    }
+
+    nonisolated private static func day(_ raw: String) -> LockScreenCalendarDate? {
+        let calendar = Calendar(identifier: .gregorian)
+        guard raw.utf8.count == 10, raw.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}/) != nil,
+              let day = LockScreenCalendarDate(raw), let date = day.startOfDay(in: calendar),
+              day == LockScreenCalendarDate(containing: date, in: calendar) else { return nil }
+        return day
+    }
+}

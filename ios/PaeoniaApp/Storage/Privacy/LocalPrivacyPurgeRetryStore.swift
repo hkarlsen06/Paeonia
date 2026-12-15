@@ -15,27 +15,65 @@ nonisolated enum LocalPrivacyPurgeRetryResult: Equatable, Sendable {
     case recordsPendingRetry
 }
 
+nonisolated enum LocalPrivateFileGroup: String, Codable, CaseIterable, Sendable {
+    case approval, invitations, exports, sealedOperations, mediaUploads, recoveryFiles, caches
+}
+
 nonisolated struct LocalPrivacyPurgeRequest: Codable, Equatable, Sendable {
+    enum Step: Codable, Hashable, CaseIterable, Sendable {
+        case files(LocalPrivateFileGroup)
+        case records
+        case spotlight
+
+        static let allCases = LocalPrivateFileGroup.allCases.map(Step.files) + [.records, .spotlight]
+    }
+
     let ownerUserID: UUID
     let scope: LocalPrivacyPurgeScope
+    // Older ledgers have only the owner and scope. Treat them as interrupted
+    // before the first deletion. A new request always has its own revision.
+    private var revision: UUID? = UUID()
+    private var unfinished: [Step: LocalPrivacyPurgeScope]?
+
+    init(ownerUserID: UUID, scope: LocalPrivacyPurgeScope) {
+        self.ownerUserID = ownerUserID
+        self.scope = scope
+    }
+
+    var pending: [Step: LocalPrivacyPurgeScope] {
+        if let unfinished { return unfinished }
+        var result: [Step: LocalPrivacyPurgeScope] = [.records: scope, .spotlight: scope]
+        let groups: [LocalPrivateFileGroup] = scope == .relationshipAccessHidden
+            ? [.approval, .exports, .caches] : LocalPrivateFileGroup.allCases
+        for group in groups { result[.files(group)] = scope }
+        return result
+    }
+
+    func remaining(_ steps: [Step: LocalPrivacyPurgeScope]) -> Self? {
+        guard !steps.isEmpty else { return nil }
+        var request = self
+        request.unfinished = steps
+        return request
+    }
 
     nonisolated func merging(_ other: LocalPrivacyPurgeRequest) -> LocalPrivacyPurgeRequest {
         precondition(ownerUserID == other.ownerUserID)
-        return LocalPrivacyPurgeRequest(
-            ownerUserID: ownerUserID,
-            scope: scope.merging(other.scope)
-        )
+        var request = Self(ownerUserID: ownerUserID, scope: scope.merging(other.scope))
+        // A stale Spotlight retry must not turn a later temporary hide into
+        // another sign-out. Merge only the work that still overlaps.
+        request.unfinished = pending.merging(other.pending) { $0.merging($1) }
+        return request
     }
 }
 
 nonisolated protocol LocalPrivacyPurgeRetryStoring: Actor {
-    func enqueue(_ request: LocalPrivacyPurgeRequest) throws
+    @discardableResult func enqueue(_ request: LocalPrivacyPurgeRequest) throws -> LocalPrivacyPurgeRequest
     func pendingRequests() throws -> [LocalPrivacyPurgeRequest]
     func request(for ownerUserID: UUID) throws -> LocalPrivacyPurgeRequest?
-    func remove(_ completedRequest: LocalPrivacyPurgeRequest) throws
+    func replace(_ request: LocalPrivacyPurgeRequest, with remaining: LocalPrivacyPurgeRequest?) throws
 }
 
-actor UserDefaultsLocalPrivacyPurgeRetryStore: LocalPrivacyPurgeRetryStoring {
+actor UserDefaultsLocalPrivacyPurgeRetryStore {
     /// Every purge service shares this one, so each read-change-write of the
     /// ledger runs alone. Two instances on the same key could drop a request.
     static let shared = UserDefaultsLocalPrivacyPurgeRetryStore()
@@ -50,14 +88,13 @@ actor UserDefaultsLocalPrivacyPurgeRetryStore: LocalPrivacyPurgeRetryStoring {
         self.defaults = defaults
     }
 
-    func enqueue(_ request: LocalPrivacyPurgeRequest) throws {
+    @discardableResult
+    func enqueue(_ request: LocalPrivacyPurgeRequest) throws -> LocalPrivacyPurgeRequest {
         var requests = try load()
-        if let existing = requests[request.ownerUserID] {
-            requests[request.ownerUserID] = existing.merging(request)
-        } else {
-            requests[request.ownerUserID] = request
-        }
+        let queued = requests[request.ownerUserID]?.merging(request) ?? request
+        requests[request.ownerUserID] = queued
         try save(requests)
+        return queued
     }
 
     func pendingRequests() throws -> [LocalPrivacyPurgeRequest] {
@@ -70,14 +107,10 @@ actor UserDefaultsLocalPrivacyPurgeRetryStore: LocalPrivacyPurgeRetryStoring {
         try load()[ownerUserID]
     }
 
-    func remove(_ completedRequest: LocalPrivacyPurgeRequest) throws {
+    func replace(_ request: LocalPrivacyPurgeRequest, with remaining: LocalPrivacyPurgeRequest?) throws {
         var requests = try load()
-        guard requests[completedRequest.ownerUserID] == completedRequest else {
-            // A stronger request was queued while this idempotent deletion was
-            // in flight. Leave it durable for the next drain.
-            return
-        }
-        requests.removeValue(forKey: completedRequest.ownerUserID)
+        guard requests[request.ownerUserID] == request else { return }
+        requests[request.ownerUserID] = remaining
         try save(requests)
     }
 
@@ -100,6 +133,8 @@ actor UserDefaultsLocalPrivacyPurgeRetryStore: LocalPrivacyPurgeRetryStoring {
         defaults.set(try encoder.encode(orderedRequests), forKey: Self.storageKey)
     }
 }
+
+extension UserDefaultsLocalPrivacyPurgeRetryStore: LocalPrivacyPurgeRetryStoring {}
 
 private extension LocalPrivacyPurgeScope {
     nonisolated func merging(_ other: LocalPrivacyPurgeScope) -> LocalPrivacyPurgeScope {

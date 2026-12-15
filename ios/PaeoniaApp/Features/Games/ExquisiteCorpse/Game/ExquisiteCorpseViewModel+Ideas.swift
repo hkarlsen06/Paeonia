@@ -1,6 +1,6 @@
 import Foundation
 
-// The idea chip. The server deals a deck for the part, and the chip walks
+// The idea chip. The phone deals a deck for the part, and the chip walks
 // through it. Whatever chip shows when the person taps Done is saved with the
 // part. The chip is also kept in the cache as it changes, so a relaunch shows
 // the same idea.
@@ -14,7 +14,7 @@ extension ExquisiteCorpseViewModel {
         idea = savedID.flatMap { id in ideas.first { $0.id == id } }
     }
 
-    /// The server's deck changed while the person drew, such as after a new game
+    /// The deck changed while the person drew, such as after a new game
     /// language. The chip stays, and the deck goes on from it.
     func refreshIdeaDeck() {
         let ideas = state?.ideas ?? []

@@ -22,9 +22,9 @@ nonisolated struct Letter: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
     let authorUserID: UUID
     let recipientUserID: UUID
-    /// Nil on a letter this person received and has not opened.
+    /// Nil before opening and when this device lacks the letter key.
     let templateKey: LetterTemplate.Key?
-    /// Nil on a letter this person received and has not opened.
+    /// Nil before opening and when this device lacks the letter key.
     let body: String?
     let mediaAssetID: UUID?
     let deliveryKind: LetterDeliveryKind?
@@ -34,6 +34,7 @@ nonisolated struct Letter: Codable, Equatable, Identifiable, Sendable {
     var openedAt: Date?
     /// When it was written. Nil on a letter this person received and has not opened.
     let createdAt: Date?
+    var unreadable: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -48,6 +49,7 @@ nonisolated struct Letter: Codable, Equatable, Identifiable, Sendable {
         case deliveredAt = "delivered_at"
         case openedAt = "opened_at"
         case createdAt = "created_at"
+        case unreadable
     }
 }
 

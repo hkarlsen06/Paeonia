@@ -70,10 +70,7 @@ actor ClerkAuthService: AuthServicing {
             }
             // A sign-out can finish while the profile loads. Saving the profile
             // now would put the person back on a signed-in screen with no session.
-            guard try await gateway.restoreSession()?.accountID == remoteSession.accountID else {
-                await sessionCache.clear()
-                return nil
-            }
+            guard await isCurrent(remoteSession) else { return nil }
             let session = await makeSession(remoteSession: remoteSession, profile: launch.profile)
             return RestoredSession(session: session, access: launch.access)
         } catch {
@@ -82,11 +79,22 @@ actor ClerkAuthService: AuthServicing {
             }
             if AuthSessionFallbackPolicy.allowsCachedSession(for: error),
                let cachedSession = await sessionCache.load(accountID: remoteSession.accountID) {
+                guard await isCurrent(remoteSession) else { return nil }
                 return RestoredSession(session: cachedSession, access: nil)
             }
+            guard await isCurrent(remoteSession) else { return nil }
             await sessionCache.clear()
             throw error
         }
+    }
+
+    /// An old restore can finish after another account has already saved its profile.
+    private func isCurrent(_ session: RemoteAuthSession) async -> Bool {
+        guard let current = await gateway.localSession() else {
+            await sessionCache.clear()
+            return false
+        }
+        return current.accountID == session.accountID
     }
 
     func savedSession() async -> AuthSession? {
@@ -95,7 +103,9 @@ actor ClerkAuthService: AuthServicing {
         }
         return await sessionCache.load(accountID: remoteSession.accountID)
     }
+}
 
+extension ClerkAuthService {
     func signInWithApple(_ credential: AppleSignInCredential) async throws -> AuthSession {
         // The Apple sheet has closed, so everything from here is network.
         let deadline = ContinuousClock.now + signInTimeout

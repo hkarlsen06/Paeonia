@@ -15,8 +15,8 @@ nonisolated struct PartnerStatusSummary: Equatable, Sendable {
         battery = LockScreenBattery(reading?.battery, now: now)
         weather = LockScreenWeather(reading?.weather, now: now)
         clock = LockScreenPartnerClock(timeZoneID: reading?.partnerTimeZoneID)
-        isBusy = reading?.partnerTalkStatus.isBusy(at: now) == true
-        busyUntil = isBusy ? reading?.partnerTalkStatus.busyUntil : nil
+        isBusy = reading?.partnerTalkStatus?.isBusy(at: now) == true
+        busyUntil = isBusy ? reading?.partnerTalkStatus?.busyUntil : nil
     }
 
     /// The badge by the partner's avatar shows only while there is a value to show.

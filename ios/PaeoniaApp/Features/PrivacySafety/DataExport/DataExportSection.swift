@@ -32,6 +32,18 @@ struct DataExportSection: View {
             showBanner(for: notice)
             viewModel.dismissNotice()
         }
+        .onDisappear { viewModel.finishedSharing() }
+        .alert(Text(.privacySafetyDataExportSaveTitle), isPresented: $viewModel.isConfirmingSave) {
+            Button {
+                viewModel.confirmSave()
+            } label: {
+                Text(viewModel.hasUnavailableItems
+                    ? .privacySafetyDataExportSaveAvailable : .privacySafetyDataExportSaveChoose)
+            }
+            Button(role: .cancel) { viewModel.finishedSharing() } label: { Text(.commonCancel) }
+        } message: {
+            Text(saveWarning)
+        }
         .sheet(
             isPresented: Binding(
                 get: { viewModel.filesToShare != nil },
@@ -48,6 +60,11 @@ struct DataExportSection: View {
             .presentationDetents(dynamicTypeSize.isAccessibilitySize ? [.large] : [.medium, .large])
             .presentationBackground(.paeoniaBackgroundPrimary)
         }
+    }
+
+    private var saveWarning: LocalizedStringResource {
+        guard viewModel.hasUnavailableItems else { return .privacySafetyDataExportSaveMessage }
+        return viewModel.needsRecovery ? .privacySafetyDataExportSaveIncomplete : .privacySafetyDataExportSaveOlder
     }
 
     @ViewBuilder
@@ -136,7 +153,7 @@ struct DataExportSection: View {
             readyDetails(export)
 
             Button {
-                Task { await viewModel.download() }
+                viewModel.download()
             } label: {
                 Text(.privacySafetyDataExportDownload)
             }
@@ -148,6 +165,9 @@ struct DataExportSection: View {
                 Text(.privacySafetyDataExportDelete)
             }
             .buttonStyle(PaeoniaSecondaryButtonStyle())
+
+            PaeoniaSupportLink()
+                .frame(maxWidth: .infinity)
         }
     }
 
@@ -188,6 +208,9 @@ struct DataExportSection: View {
                 .foregroundStyle(.paeoniaTextPrimary)
 
             progressBar(progress.fraction, label: .privacySafetyDataExportDownloading)
+
+            Button { viewModel.finishedSharing() } label: { Text(.commonCancel) }
+                .buttonStyle(PaeoniaSecondaryButtonStyle())
         }
     }
 
@@ -278,6 +301,13 @@ extension DataExportSection {
             showError(.privacySafetyDataExportRequestFailedTitle, failure: failure)
         case let .downloadFailed(failure):
             showError(.privacySafetyDataExportDownloadFailedTitle, failure: failure)
+        case .diskFull, .integrity:
+            let message: LocalizedStringResource = notice == .diskFull
+                ? .privacySafetyDataExportDiskFull : .privacySafetyDataExportIntegrity
+            bannerCenter.show(.error(
+                title: String(localized: .privacySafetyDataExportDownloadFailedTitle),
+                message: String(localized: message)
+            ))
         case let .deleteFailed(failure):
             showError(.privacySafetyDataExportDeleteFailedTitle, failure: failure)
         }

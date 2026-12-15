@@ -40,6 +40,8 @@ nonisolated struct LiveMailGateway: MailGateway {
     private func write(
         _ name: String, _ letter: LetterSend, photo: MemoryUploadMedia?, coupleID: UUID
     ) async throws -> Letter? {
+        let identity = try client.encryption.requireIdentity()
+        guard identity.coupleID == coupleID, identity.epochID != nil else { throw ContentProtectionError.unverified }
         var mediaAssetID = letter.content.storedPhotoID
         if let photo {
             mediaAssetID = try await uploader.uploadMedia(
@@ -50,7 +52,9 @@ nonisolated struct LiveMailGateway: MailGateway {
                 finalizeOperation: letter.operations.finalize
             ).mediaAssetID
         }
-        return try await client.mutation(name, args: SendLetterRequest(letter: letter, mediaAssetID: mediaAssetID))
+        return try await client.mutation(name, args: SendLetterRequest(
+            letter: letter, mediaAssetID: mediaAssetID, ownerID: identity.userID, coupleID: coupleID
+        ))
     }
 
     func open(id: UUID) async throws -> Letter {
@@ -72,10 +76,22 @@ nonisolated struct LiveMailGateway: MailGateway {
     }
 
     func deliveryOptions(at now: Date) async throws -> MailDeliveryOptions {
-        try await client.query(
+        var options: MailDeliveryOptions = try await client.query(
             "letters:get_letter_delivery_options",
             args: DeliveryOptionsRequest(now: now)
         )
+        // The server knows the visit calendar. Only this phone can compare the two fixes.
+        if options.bothShareLocation && !options.togetherNow {
+            let identity = try client.encryption.requireIdentity()
+            guard await LiveLocationGateway.permitsMeeting(for: identity) else {
+                options.bothShareLocation = false
+                return options
+            }
+            let local: [String: Bool]? = try await client.query("location:get_meeting_positions")
+            guard try identity == client.encryption.requireIdentity() else { throw ContentProtectionError.wrongContext }
+            options.togetherNow = local?["together_now"] == true
+        }
+        return options
     }
 }
 
@@ -111,6 +127,8 @@ nonisolated private struct DeliveryOptionsRequest: Encodable {
 nonisolated private struct SendLetterRequest: Encodable {
     let letter: LetterSend
     let mediaAssetID: UUID?
+    let ownerID: UUID
+    let coupleID: UUID
 
     enum CodingKeys: String, CodingKey {
         case id = "p_letter_id"
@@ -119,11 +137,15 @@ nonisolated private struct SendLetterRequest: Encodable {
         case mediaAssetID = "p_media_asset_id"
         case deliveryKind = "p_delivery_kind"
         case deliverAt = "p_deliver_at"
+        case expectedOwnerID = "p_expected_owner_id"
+        case expectedCoupleID = "p_expected_couple_id"
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(letter.id, forKey: .id)
+        try container.encode(ownerID, forKey: .expectedOwnerID)
+        try container.encode(coupleID, forKey: .expectedCoupleID)
         try container.encode(letter.content.templateKey, forKey: .templateKey)
         try container.encode(letter.content.trimmedBody, forKey: .body)
         try container.encodeIfPresent(mediaAssetID, forKey: .mediaAssetID)

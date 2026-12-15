@@ -28,9 +28,9 @@ struct LookBackContent<Header: View>: View {
             }
         } else if let memory = item.memory, item.kind == .memory {
             pictureRow {
-                if let photoID = memory.photoMediaAssetID {
+                if memory.unreadable != true, let photoID = memory.photoMediaAssetID {
                     MemoryMediaImageView(
-                        media: .photo(photoID),
+                        media: .photo(photoID), context: .init(.memory),
                         height: LookBackLayout.pictureSide,
                         cornerRadius: LookBackLayout.pictureRadius,
                         allowsViewing: false
@@ -39,7 +39,11 @@ struct LookBackContent<Header: View>: View {
                     .lookBackPrint()
                 }
             } text: {
-                Text(verbatim: memory.title)
+                if memory.unreadable == true {
+                    Text(.memoriesUnavailableHere)
+                } else {
+                    Text(verbatim: memory.title)
+                }
             }
         }
     }
@@ -128,6 +132,7 @@ struct LookBackContent<Header: View>: View {
             return drawingTitle(drawing, currentUserID: currentUserID, partnerName: partnerName)
         }
         if let memory = item.memory, item.kind == .memory {
+            if memory.unreadable == true { return String(localized: .memoriesUnavailableHere) }
             return String(localized: .homeLookBackMemoryAccessibility(memory.title))
         }
         return nil
@@ -200,7 +205,7 @@ private struct LookBackAnswerRow: View {
             Text(verbatim: text)
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextPrimary)
-                .lineLimit(showsFullText ? nil : 2)
+                .lineLimit(showsFullText || answer.unreadable == true ? nil : 2)
         case .photo:
             indicator("photo", Text(.dailyChallengeKindPhoto))
         case .voice:
@@ -265,11 +270,11 @@ private struct LookBackDrawingThumbnail: View {
             .task(id: drawing.revisionID) {
                 image = nil
                 let side = drawing.canvasSide.map { CGFloat($0) } ?? WidgetDrawingViewModel.fallbackCanvasSide
-                let data = await loader.thumbnailPNG(
-                    revisionID: drawing.revisionID,
-                    mediaAssetID: drawing.mediaAssetID,
-                    canvasSide: side
+                let reference = WidgetDrawingReference(
+                    revisionID: drawing.revisionID, mediaAssetID: drawing.mediaAssetID,
+                    authorUserID: drawing.authorUserID
                 )
+                let data = await loader.thumbnailPNG(for: reference, canvasSide: side)
                 guard !Task.isCancelled, let data else { return }
                 withAnimation(PaeoniaMotion.buttonPress) { image = UIImage(data: data) }
             }

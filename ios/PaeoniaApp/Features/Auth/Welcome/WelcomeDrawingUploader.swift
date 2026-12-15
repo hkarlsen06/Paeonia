@@ -12,20 +12,23 @@ import Foundation
 /// screen.
 actor WelcomeDrawingUploader: WidgetCanvasUploading {
     private let pendingStore: WidgetPendingUploadStore
+    private let ownerUserID: UUID?
 
-    init(pendingStore: WidgetPendingUploadStore = WelcomeDrawingStorage.pendingUploads) {
+    init(pendingStore: WidgetPendingUploadStore = WelcomeDrawingStorage.pendingUploads, ownerUserID: UUID? = nil) {
         self.pendingStore = pendingStore
+        self.ownerUserID = ownerUserID
     }
 
     var hasPendingUpload: Bool {
         false
     }
 
-    func markPending(_ payload: WidgetDrawingUploadPayload) -> WidgetPendingUploadSnapshot? {
-        pendingStore.markPending(
+    func markPending(_ payload: WidgetDrawingUploadPayload) throws -> WidgetPendingUploadSnapshot? {
+        try pendingStore.markPending(
             payload,
             contentHash: WidgetCanvasUploadService.sha256Hex(of: payload.drawingData),
-            isFirstDay: true
+            isFirstDay: true,
+            uploadOwner: ownerUserID.map(WidgetUploadOwner.init(welcomeUserID:))
         )
     }
 

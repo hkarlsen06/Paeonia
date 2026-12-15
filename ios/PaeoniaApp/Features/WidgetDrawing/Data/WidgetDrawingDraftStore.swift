@@ -51,10 +51,7 @@ final class FileWidgetDrawingDraftStore: WidgetDrawingDraftStoring {
         // closing the canvas, and the existing privacy purge removes it.
         let snapshot = RetainedDraft(data: data, base: base, description: description)
         retainedDrafts[key] = snapshot
-        try FileManager.default.createDirectory(
-            at: ownerDirectoryURL(for: key.ownerUserID), withIntermediateDirectories: true
-        )
-        try JSONEncoder().encode(snapshot).write(to: fileURL(for: key), options: .atomic)
+        try AppStoragePrivacy.write(JSONEncoder().encode(snapshot), to: fileURL(for: key), complete: true)
         retainedDrafts[key] = nil
     }
 

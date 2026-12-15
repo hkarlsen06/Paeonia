@@ -131,7 +131,7 @@ final class CallScreenCapture {
                 try await stream.startCapture()
             } catch {
                 if case let .starting(current) = phase, current === stream {
-                    CallStatsLog.note("screen share did not start: \(error.localizedDescription)")
+                    CallStatsLog.note("screen share did not start: \(error.logDescription)")
                     phase = .idle
                     startLimit?.cancel()
                     startLimit = nil
@@ -176,7 +176,7 @@ final class CallScreenCapture {
         switch phase {
         case let .starting(current) where current === stream, let .sharing(current) where current === stream:
             let byPerson = (error as? SCStreamError)?.code == .userStopped
-            CallStatsLog.note("screen share stopped by the system: \(error.localizedDescription)")
+            CallStatsLog.note("screen share stopped by the system: \(error.logDescription)")
             stop(notice: byPerson ? nil : .stopped)
         default:
             break

@@ -23,8 +23,8 @@ struct WelcomeSignInStep: View {
     /// Signs in with the emailed code. Returns nil once signed in.
     let onVerifyEmailCode: (String) async -> EmailSignInError?
     /// Saves a replacement invite code.
-    let onSubmitInviteCode: (String) -> Void
-    var pendingInviteCode: String?
+    let onSubmitInviteCode: (PendingJoinInvite) -> Void
+    var pendingInvite: PendingJoinInvite?
     /// The first drawing that waits, for `.start`.
     var drawing: UIImage?
     var arrival: DrawingArrival = .landed
@@ -60,7 +60,7 @@ struct WelcomeSignInStep: View {
                 title: .welcomeInviteCodeTitle,
                 submitTitle: .welcomeInviteCodeContinue,
                 submission: PairingCodeSubmission(accept: onSubmitInviteCode),
-                savedCode: pendingInviteCode
+                savedInvite: pendingInvite
             )
         }
         .sheet(isPresented: $isEmailSheetPresented) {

@@ -160,6 +160,25 @@ struct ExquisiteCorpseViewModelDraftTests {
         return HandOff(env: env, viewModel: viewModel, stripID: stripID, live: live)
     }
 
+    @Test func aStripThatFinishedDuringRotationCannotReplaceTheLiveStrip() async throws {
+        let handOff = try await handOffToTheBody()
+        let (env, model, asset) = (handOff.env, handOff.viewModel, handOff.stripID)
+        #expect(await waitUntil { model.stripLoadFailed })
+        let file = ExquisiteCorpseFold.strip(of: CorpseDrawings.crossingFold)
+        env.transfer.setFile(file.dataRepresentation(), for: asset)
+        let replacement = UUID()
+        env.transfer.rotateDuringDownload(of: asset, to: replacement)
+        model.retryLoadingStrip()
+        #expect(await waitUntil { !model.isLoadingStrip })
+        #expect(model.stripLoadFailed)
+        #expect(model.strip?.paeoniaContentSignature == handOff.live.paeoniaContentSignature)
+        #expect(env.drawingStore.downloadedDrawing(mediaAssetID: asset) == nil)
+        #expect(env.drawingStore.downloadedDrawing(mediaAssetID: replacement) == nil)
+        model.retryLoadingStrip()
+        #expect(await waitUntil { model.strip?.paeoniaContentSignature == file.paeoniaContentSignature })
+        #expect(env.drawingStore.downloadedDrawing(mediaAssetID: replacement) != nil)
+    }
+
     @Test func aLiveStripShowsOnMyDrawingScreenUntilTheDownloadedStripArrives() async throws {
         let handOff = try await handOffToTheBody()
         let (env, viewModel, stripID, live) = (handOff.env, handOff.viewModel, handOff.stripID, handOff.live)

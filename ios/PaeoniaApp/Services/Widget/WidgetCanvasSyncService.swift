@@ -20,15 +20,14 @@ nonisolated protocol WidgetPayloadDownloading: Sendable {
 
 struct URLSessionWidgetPayloadDownloader: WidgetPayloadDownloading {
     func download(from url: URL) async throws -> Data {
-        var request = URLRequest(url: url)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData)
         request.timeoutInterval = 30
-        let (data, response) = try await PaeoniaConvexClient.withDeadline(.seconds(45)) { [request] in
-            try await URLSession.paeonia.data(for: request)
+        return try await PaeoniaConvexClient.withDeadline(.seconds(45)) { [request] in
+            let (file, response) = try await URLSession.paeonia.download(for: request)
+            defer { try? FileManager.default.removeItem(at: file) }
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            return try EncryptedMediaDownload.ciphertext(at: file, limit: MediaFileIdentity.widgetPayloadLimit)
         }
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw URLError(.badServerResponse)
-        }
-        return data
     }
 }
 
@@ -40,10 +39,15 @@ nonisolated protocol WidgetCanvasSyncing: Sendable {
     func clearForPrivacy() async
 }
 
+nonisolated protocol WidgetCanvasSyncStore: WidgetCanvasManaging {
+    /// Only a definitely missing file returns nil. A locked file must keep its upload marker.
+    func readDrawingForRetry() async throws -> Data?
+}
+
 actor WidgetCanvasSyncService: WidgetCanvasSyncing {
     private let descriptions: (any WidgetDrawingDescriptionCaching)?
     private let gateway: any WidgetCanvasGateway
-    private let localStore: any WidgetCanvasManaging
+    private let localStore: any WidgetCanvasSyncStore
     private let downloader: any WidgetPayloadDownloading
     private let pendingStore: WidgetPendingUploadStore
     private let pendingUploader: (any WidgetCanvasUploading)?
@@ -66,7 +70,7 @@ actor WidgetCanvasSyncService: WidgetCanvasSyncing {
 
     init(
         gateway: any WidgetCanvasGateway,
-        localStore: any WidgetCanvasManaging,
+        localStore: any WidgetCanvasSyncStore,
         downloader: any WidgetPayloadDownloading = URLSessionWidgetPayloadDownloader(),
         pendingStore: WidgetPendingUploadStore = .shared,
         pendingUploader: (any WidgetCanvasUploading)? = nil,
@@ -165,6 +169,7 @@ actor WidgetCanvasSyncService: WidgetCanvasSyncing {
     }
 
     private func stopInFlightSyncForPrivacy() async {
+        cancelPendingRetry()
         let runningTask = inFlightSync?.task
         runningTask?.cancel()
         pendingRerunIdentities.removeAll()
@@ -195,22 +200,18 @@ actor WidgetCanvasSyncService: WidgetCanvasSyncing {
         logger.debug("Widget canvas sync started.")
         #endif
 
-        // Don't overwrite a local save that hasn't reached the server yet.
-        if let pendingSnapshot = pendingStore.pendingSnapshot {
-            guard await retryPendingUploadIfNeeded(pendingSnapshot) else {
-                schedulePendingRetry(identity: identity)
-                return false
-            }
-            pendingRetryTask?.cancel()
-            pendingRetryTask = nil
-        } else if pendingStore.hasPending {
-            schedulePendingRetry(identity: identity)
-            return false
-        }
+        guard await readyToPull(identity: identity) else { return false }
 
         do {
-            guard let state = try await gateway.getCanvasState(),
-                  let revisionID = state.activeRevisionID,
+            guard let state = try await gateway.getCanvasState() else { return true }
+            try Task.checkCancellation()
+            if state.unreadable == true {
+                guard !pendingStore.hasPending else { return false }
+                Self.clearPersistedState(defaults: defaults)
+                await localStore.removeUnreadableDrawing(unlessPendingIn: pendingStore)
+                return !pendingStore.hasPending
+            }
+            guard let revisionID = state.activeRevisionID,
                   let mediaAssetID = state.payloadMediaAssetID
             else {
                 return true
@@ -231,10 +232,16 @@ actor WidgetCanvasSyncService: WidgetCanvasSyncing {
             return await localStore.isShowingSavedDrawing()
         } catch {
             #if DEBUG
-            logger.error("Widget sync failed: \(String(describing: error))")
+            logger.error("Widget sync failed: \(error.logDescription)")
             #endif
             return false
         }
+    }
+
+    /// A locked marker still protects an unconfirmed local drawing.
+    private func canPullRemoteDrawing() async -> Bool {
+        guard let snapshot = pendingStore.pendingSnapshot else { return !pendingStore.hasPending }
+        return await retryPendingUploadIfNeeded(snapshot)
     }
 
     private func updateDescription(of state: WidgetCanvasState, revisionID: UUID,
@@ -289,66 +296,24 @@ actor WidgetCanvasSyncService: WidgetCanvasSyncing {
             return false
         }
 
-        guard let drawingData = await localStore.loadSavedDrawing() else {
-            pendingStore.clearPending(snapshot.publicationID)
-            return true
-        }
-
-        guard WidgetCanvasUploadService.sha256Hex(of: drawingData) == snapshot.contentHash,
-              (try? PKDrawing(data: drawingData)) != nil
-        else {
-            pendingStore.clearPending(snapshot.publicationID)
-            return true
-        }
-
-        guard let pendingUploader else {
-            return false
-        }
-
         do {
+            let data = try await localStore.readDrawingForRetry()
+            // A privacy reset, another save or an upload may have passed us during the read.
+            guard !Task.isCancelled, pendingStore.pendingSnapshot == snapshot else { return false }
+            guard let drawingData = data else {
+                pendingStore.clearPending(snapshot.publicationID)
+                return !pendingStore.hasPending
+            }
+            guard WidgetCanvasUploadService.sha256Hex(of: drawingData) == snapshot.contentHash,
+                  (try? PKDrawing(data: drawingData)) != nil, let pendingUploader else { return false }
             try await pendingUploader.uploadPending(snapshot.uploadPayload(with: drawingData))
-            return true
+            return !Task.isCancelled && !pendingStore.hasPending
         } catch {
             #if DEBUG
-            logger.error("Pending widget upload retry failed: \(String(describing: error))")
+            logger.error("Pending widget upload retry failed: \(error.logDescription)")
             #endif
             return false
         }
-    }
-
-    private func schedulePendingRetry(identity: WidgetSyncIdentity) {
-        guard pendingRetryTask == nil else { return }
-        pendingRetryTask = Task { [weak self] in
-            await Self.waitBeforePendingRetry()
-            guard !Task.isCancelled, let self else { return }
-            await self.clearPendingRetryTask()
-            if await self.hasPendingUpload() {
-                await self.sync(identity: identity)
-            }
-        }
-    }
-
-    private nonisolated static func waitBeforePendingRetry() async {
-        // Retry after a short delay or immediately when the network path changes.
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { try? await Task.sleep(for: .seconds(5)) }
-            group.addTask {
-                for await _ in NetworkReconnectSignal.shared.reconnects() {
-                    return
-                }
-                try? await Task.sleep(for: .seconds(86_400))
-            }
-            _ = await group.next()
-            group.cancelAll()
-        }
-    }
-
-    private func clearPendingRetryTask() {
-        pendingRetryTask = nil
-    }
-
-    private func hasPendingUpload() -> Bool {
-        pendingStore.hasPending
     }
 
     nonisolated static func authorName(for authorID: UUID?, identity: WidgetSyncIdentity) -> String? {
@@ -419,13 +384,15 @@ extension WidgetCanvasSyncService {
         mediaAssetID: UUID,
         identity: WidgetSyncIdentity
     ) async throws {
+        let reference = WidgetDrawingReference(
+            revisionID: revisionID, mediaAssetID: mediaAssetID, authorUserID: state.activeRevisionAuthorUserID
+        )
         guard revisionID.uuidString != defaults.string(forKey: Self.undecodableKey),
-              let url = try await gateway.signedPayloadURL(mediaAssetID: mediaAssetID)
+              let data = try await gateway.downloadPayload(reference, using: downloader)
         else {
             return
         }
 
-        let data = try await downloader.download(from: url)
         try Task.checkCancellation()
         // Required precondition: only show data we can re-render.
         guard (try? PKDrawing(data: data)) != nil else {
@@ -456,5 +423,53 @@ extension WidgetCanvasSyncService {
 
         try Task.checkCancellation()
         defaults.set(revisionID.uuidString, forKey: Self.lastSyncedKey)
+    }
+}
+
+private extension WidgetCanvasSyncService {
+    func readyToPull(identity: WidgetSyncIdentity) async -> Bool {
+        guard await canPullRemoteDrawing() else {
+            schedulePendingRetry(identity: identity)
+            return false
+        }
+        cancelPendingRetry()
+        return !Task.isCancelled && privacyResetCount == 0
+    }
+
+    func cancelPendingRetry() {
+        pendingRetryTask?.cancel()
+        pendingRetryTask = nil
+    }
+
+    func schedulePendingRetry(identity: WidgetSyncIdentity) {
+        guard pendingRetryTask == nil, !Task.isCancelled, privacyResetCount == 0 else { return }
+        let generation = privacyGeneration
+        pendingRetryTask = Task { [weak self] in
+            await Self.waitBeforePendingRetry()
+            await self?.retryIfCurrent(identity, generation: generation)
+        }
+    }
+
+    func retryIfCurrent(_ identity: WidgetSyncIdentity, generation: UInt64) async {
+        guard !Task.isCancelled, generation == privacyGeneration else { return }
+        pendingRetryTask = nil
+        if pendingStore.hasPending {
+            await sync(identity: identity, privacyGeneration: generation)
+        }
+    }
+
+    nonisolated static func waitBeforePendingRetry() async {
+        // Retry after a short delay or immediately when the network path changes.
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { try? await Task.sleep(for: .seconds(5)) }
+            group.addTask {
+                for await _ in NetworkReconnectSignal.shared.reconnects() {
+                    return
+                }
+                try? await Task.sleep(for: .seconds(86_400))
+            }
+            _ = await group.next()
+            group.cancelAll()
+        }
     }
 }

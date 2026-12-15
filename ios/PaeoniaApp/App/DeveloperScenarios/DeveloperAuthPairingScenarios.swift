@@ -113,6 +113,7 @@
             onDeleteAccount: {}
           )
         }
+        .environment(\.encryptionAccountPreview, DeveloperEncryptionFixture(.ready, comparison: nil).state)
       }
     }
 
@@ -202,7 +203,7 @@
   /// Alex's photo by its asset, and Robin's for the invite preview, which has no asset.
   private nonisolated struct DeveloperJoinPhotoProvider: ProfilePhotoImageProviding {
     // swiftlint:disable:next async_without_await
-    func profilePhotoData(for mediaAssetID: UUID?) async -> Data? {
+    func profilePhotoData(for mediaAssetID: UUID?, ownerID _: UUID?) async -> Data? {
       DeveloperAvatarFixture.photoData(for: mediaAssetID ?? DeveloperAvatarFixture.partnerPhoto)
     }
   }
@@ -241,10 +242,7 @@
       throw URLError(.notConnectedToInternet)
     }
 
-    func submitReportAndLeave(
-      target _: PrivacyReportTarget, reason _: PrivacyReportReason, note _: String?, blockPartner _: Bool,
-      operation _: SyncClientOperation
-    ) throws -> UUID {
+    func submitReportAndLeave(_: PrivacyReportSubmission) throws -> UUID {
       throw URLError(.notConnectedToInternet)
     }
   }
@@ -310,6 +308,11 @@
           privacySafetyService: DeveloperScenarioPrivacySafetyService()
         )
       }
+      .environment(
+        \.encryptionAccountPreview,
+        DeveloperEncryptionFixture(.ready, comparison: audience.isPaired ? .some(DeveloperEncryptionFixture.pair) : nil)
+          .state
+      )
     }
 
     private var viewModel: PaywallViewModel {

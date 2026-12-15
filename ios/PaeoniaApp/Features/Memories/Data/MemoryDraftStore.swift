@@ -50,7 +50,7 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
     }
 
     func draft(for userID: UUID) throws -> MemoryDraft? {
-        guard let data = defaults.data(forKey: key(for: userID)) else { return nil }
+        guard let data = try defaults.privateData(forKey: key(for: userID)) else { return nil }
         let stored = try decoder.decode(StoredDraft.self, from: data)
         var incomplete = false
         let media = stored.media.enumerated().compactMap { index, item -> MemoryDraftMedia? in
@@ -108,7 +108,7 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
             place: draft.place,
             visitID: draft.visitID
         )
-        let data = try encoder.encode(stored)
+        let data = try AppPrivatePreferences.seal(encoder.encode(stored), key: key(for: userID))
         if writtenMedia[userID] != mediaIDs {
             try writePhotos(draft.media, userID: userID)
             writtenMedia[userID] = mediaIDs
@@ -119,6 +119,7 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
     func clearDraft(for userID: UUID) {
         defaults.removeObject(forKey: key(for: userID))
         try? FileManager.default.removeItem(at: userDirectory(for: userID))
+        try? FileManager.default.removeItem(at: stagingDirectory(for: userID))
         writtenMedia[userID] = nil
     }
 
@@ -134,15 +135,15 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
             return
         }
 
-        let staging = directoryURL.appendingPathComponent(
-            "\(userID.uuidString.lowercased()).staging",
-            isDirectory: true
-        )
+        let staging = stagingDirectory(for: userID)
         do {
             try? fileManager.removeItem(at: staging)
-            try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
+            try AppStoragePrivacy.createDirectory(at: directoryURL)
+            try AppStoragePrivacy.createDirectory(at: staging)
             for (index, data) in photos {
-                try data.write(to: staging.appendingPathComponent("\(index)", isDirectory: false))
+                try data.write(
+                    to: staging.appendingPathComponent("\(index)"), options: [.atomic, .completeFileProtection]
+                )
             }
             if fileManager.fileExists(atPath: directory.path) {
                 _ = try fileManager.replaceItemAt(directory, withItemAt: staging)
@@ -160,8 +161,8 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
     func videoFileNamesInAllDrafts() -> Set<String> {
         let prefix = key(forUserIDString: "")
         var names = Set<String>()
-        for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) {
-            guard let data = value as? Data,
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
+            guard let data = try? defaults.privateData(forKey: key),
                   let stored = try? decoder.decode(StoredDraft.self, from: data)
             else { continue }
             names.formUnion(stored.media.compactMap { ($0.video ?? $0.motion)?.fileName })
@@ -175,6 +176,10 @@ final class LocalMemoryDraftStore: MemoryDraftStoring {
 
     private func key(forUserIDString userID: String) -> String {
         "paeonia.memories.draft.v\(Self.schemaVersion).\(userID)"
+    }
+
+    private func stagingDirectory(for userID: UUID) -> URL {
+        directoryURL.appending(path: "\(userID.uuidString.lowercased()).staging", directoryHint: .isDirectory)
     }
 
     private func userDirectory(for userID: UUID) -> URL {

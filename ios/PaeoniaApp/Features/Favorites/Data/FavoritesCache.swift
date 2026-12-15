@@ -98,8 +98,7 @@ actor FileFavoritesCache: FavoritesCaching {
 
     private func write(_ envelope: Envelope, ownerUserID: UUID) {
         guard let data = try? JSONEncoder().encode(envelope) else { return }
-        try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        try? data.write(to: fileURL(for: ownerUserID), options: [.atomic])
+        try? AppStoragePrivacy.write(data, to: fileURL(for: ownerUserID))
     }
 
     private func fileURL(for ownerUserID: UUID) -> URL {

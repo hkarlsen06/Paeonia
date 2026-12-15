@@ -348,7 +348,7 @@ final class ScriptedDrawingTransfer: GameDrawingTransferring, @unchecked Sendabl
         return GameFixture.assetID
     }
 
-    func downloadDrawing(mediaAssetID: UUID) async throws -> Data {
+    func downloadDrawing(mediaAssetID: UUID, use _: GameDrawingUse) async throws -> Data {
         lock.withLock { recordedDownloads.append(mediaAssetID) }
         return await MainActor.run { GameFixture.umbrella().dataRepresentation() }
     }

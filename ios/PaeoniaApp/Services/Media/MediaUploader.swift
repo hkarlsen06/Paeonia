@@ -1,0 +1,207 @@
+import Foundation
+
+/// Keep the upload and its retry inside the same reservation. Only a disclosure
+/// selected in a problem report has a separate, deliberately readable path.
+nonisolated struct MediaUploader: Sendable {
+    let client: PaeoniaConvexClient
+    private let store: EncryptedMediaUploadStore
+
+    init(client: PaeoniaConvexClient, store: EncryptedMediaUploadStore = .shared) {
+        self.client = client
+        self.store = store
+    }
+
+    func upload(
+        _ data: Data, as upload: MediaUpload, reserveOperation: SyncClientOperation,
+        finalizeOperation: SyncClientOperation
+    ) async throws -> UUID {
+        let backgroundTask = await BackgroundTaskToken(name: "Media upload")
+        defer { Task { @MainActor in backgroundTask.end() } }
+        // A crash can leave a freshly sealed file beside an older reservation.
+        // Check the file's own key first and make its replacement durable
+        // before authorizing the server to retire the previous upload.
+        let staged: EncryptedMediaUploadStore.Prepared?
+        if PaeoniaEncryption.pendingIdentity != nil, upload.coupleID != nil {
+            let context = try upload.context(for: reserveOperation, encryption: client.encryption)
+            staged = try await store.prepare(
+                data, metadata: upload.metadata, context: context, encryption: client.encryption
+            )
+        } else {
+            staged = nil
+        }
+        let reservation = try await reserve(upload, operation: reserveOperation, replacing: staged != nil)
+        if reservation.isFinalized { return reservation.mediaAssetID }
+        let prepared = if let staged {
+            staged
+        } else {
+            try await prepare(data, metadata: upload.metadata, reservation: reservation)
+        }
+        let storageID = try await post(prepared, reservation: reservation)
+        return try await finalize(
+            upload, reservation: reservation, storageID: storageID,
+            reference: prepared.reference, operation: finalizeOperation
+        )
+    }
+
+    func reserve(
+        _ upload: MediaUpload, operation: SyncClientOperation, replacing: Bool = false
+    ) async throws -> MediaUploadReservation {
+        let encryption = client.encryption
+        let context = try upload.context(for: operation, encryption: encryption)
+        var request = upload
+        request.mediaAssetID = context.item.id
+        if let text = upload.accessibilityText?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+            let usesAssetID = ["thread_message_media", "memory_media"].contains(upload.parentKind)
+            let object = usesAssetID ? context.item.id : upload.parentID
+            request.accessibilityText = try MediaDescriptionProtection.seal(
+                text, object: object, revision: operation.id, encryption: encryption
+            )
+        } else {
+            request.accessibilityText = nil
+        }
+        let intent = try encryption.seal(Data([1]), for: context.item.reservation(audience: context.audience))
+        try context.validate(using: encryption)
+        let proof = replacing ? try context.rotationProof(using: encryption) : nil
+        var reservation: MediaUploadReservation
+        do {
+            reservation = try await reserve(MediaReserveRequest(
+                upload: request, operation: operation, signedIntent: intent, signedRotation: proof
+            ))
+        } catch let error as PaeoniaConvexError {
+            throw try context.reservationError(error, using: encryption)
+        }
+        try context.validate(using: encryption)
+        guard reservation.mediaAssetID == context.item.id, reservation.storagePath.hasSuffix(".bin") else {
+            throw MediaUploadError.reservationFailed
+        }
+        reservation.context = context
+        if reservation.isFinalized { await store.finalized(context.item) }
+        return reservation
+    }
+
+    func uploadDrawing(_ data: Data, reservation: MediaUploadReservation) async throws -> String {
+        let metadata = EncryptedMediaMetadata(mimeType: EncryptedMedia.mimeType, fileExtension: "pkdrawing")
+        let prepared = try await prepare(data, metadata: metadata, reservation: reservation)
+        return try await post(prepared, reservation: reservation)
+    }
+
+    func finalizeDrawing(_ input: WidgetDrawingFinalizeInput, operation: SyncClientOperation) async throws {
+        let reference = try await store.widgetReference(
+            mediaAssetID: input.reservation.mediaAssetID, encryption: client.encryption
+        )
+        guard reference.item.parentID == input.revisionID,
+              reference.item.reserveOperationID == input.reservedByOperationID else {
+            throw ContentProtectionError.wrongContext
+        }
+        _ = try await finalize(
+            .widgetDrawing(revisionID: input.revisionID), reservation: input.reservation, storageID: input.storageID,
+            reference: reference, operation: operation
+        )
+    }
+
+    func uploadDisclosedScreenshot(
+        _ data: Data, as upload: MediaUpload, reserveOperation: SyncClientOperation,
+        finalizeOperation: SyncClientOperation
+    ) async throws -> UUID {
+        guard upload.parentKind == "problem_report", upload.purpose == "problem_report_screenshot",
+              upload.mediaType == "image", upload.mimeType == "image/jpeg", upload.fileExtension == "jpg",
+              upload.accessibilityText == nil, upload.coupleID == nil else {
+            throw ContentProtectionError.wrongContext
+        }
+        let reservation = try await reserve(MediaReserveRequest(
+            upload: upload, operation: reserveOperation, signedIntent: nil
+        ))
+        if reservation.isFinalized { return reservation.mediaAssetID }
+        let storageID = try await client.upload(data, contentType: upload.mimeType, to: reservation.requireUploadURL())
+        return try await finalize(MediaFinalizeRequest(
+            upload: upload, reservation: reservation, storageID: storageID, content: MediaUploadContent(data),
+            reserveOperationID: reserveOperation.id, operation: finalizeOperation,
+            encryptedDescriptor: nil, sharedDescriptor: nil
+        ))
+    }
+
+    private func prepare(
+        _ data: Data, metadata: EncryptedMediaMetadata, reservation: MediaUploadReservation
+    ) async throws -> EncryptedMediaUploadStore.Prepared {
+        guard let context = reservation.context, reservation.mediaAssetID == context.item.id else {
+            throw ContentProtectionError.wrongContext
+        }
+        return try await store.prepare(data, metadata: metadata, context: context, encryption: client.encryption)
+    }
+
+    private func post(
+        _ prepared: EncryptedMediaUploadStore.Prepared, reservation: MediaUploadReservation
+    ) async throws -> String {
+        guard let context = reservation.context, context.item == prepared.reference.item else {
+            throw ContentProtectionError.wrongContext
+        }
+        try context.validate(using: client.encryption)
+        try Task.checkCancellation()
+        return try await client.upload(
+            fromFile: prepared.url, contentType: EncryptedMedia.mimeType, to: reservation.requireUploadURL()
+        )
+    }
+
+    private func finalize(
+        _ upload: MediaUpload, reservation: MediaUploadReservation, storageID: String,
+        reference: EncryptedMediaReference, operation: SyncClientOperation
+    ) async throws -> UUID {
+        guard let context = reservation.context, reference.item == context.item,
+              reservation.mediaAssetID == reference.item.id else { throw ContentProtectionError.wrongContext }
+        let encryption = client.encryption
+        try context.validate(using: encryption)
+        let sharedDescriptor: String?
+        if upload.purpose == "profile_photo", try encryption.requireIdentity().epochID != nil {
+            sharedDescriptor = try EncryptedMedia.transfer(reference, encryption: encryption)
+        } else {
+            sharedDescriptor = nil
+        }
+        let id = try await finalize(MediaFinalizeRequest(
+            upload: upload, reservation: reservation, storageID: storageID,
+            content: MediaUploadContent(byteSize: Int64(reference.byteSize), sha256Hex: reference.sha256),
+            reserveOperationID: context.item.reserveOperationID, operation: operation,
+            encryptedDescriptor: reference.encryptedDescriptor, sharedDescriptor: sharedDescriptor
+        ))
+        try context.validate(using: encryption)
+        await store.finalized(context.item)
+        return id
+    }
+
+    private func reserve(_ request: MediaReserveRequest) async throws -> MediaUploadReservation {
+        let rows: [MediaUploadReservation] = try await client.mutation(
+            "media:create_pending_media_upload", args: request
+        )
+        guard let reservation = rows.first else { throw MediaUploadError.reservationFailed }
+        return reservation
+    }
+
+    // A dropped final response retries only the same signed request, never the file upload.
+    private func finalize(_ request: MediaFinalizeRequest) async throws -> UUID {
+        guard let context = request.reservation.context else { throw ContentProtectionError.wrongContext }
+        let encryption = client.encryption
+        let generation = encryption.accessGeneration
+        var pauses = [Duration.milliseconds(500), .milliseconds(1_500)].makeIterator()
+        while true {
+            try Task.checkCancellation()
+            guard generation == encryption.accessGeneration else { throw ContentProtectionError.revoked }
+            try context.validate(using: encryption)
+            do {
+                return try await submitFinalization(request)
+            } catch {
+                guard PaeoniaConvexClient.isRetryableTransientError(error), let pause = pauses.next() else {
+                    throw error
+                }
+                try await Task.sleep(for: pause)
+            }
+        }
+    }
+
+    private func submitFinalization(_ request: MediaFinalizeRequest) async throws -> UUID {
+        let rows: [FinalizedMediaUploadResponse] = try await client.mutation(
+            "media:finalize_media_upload", args: request
+        )
+        guard let row = rows.first, row.uploadStatus == "finalized",
+              row.mediaAssetID == request.reservation.mediaAssetID else { throw MediaUploadError.finalizeFailed }
+        return row.mediaAssetID
+    }
+}

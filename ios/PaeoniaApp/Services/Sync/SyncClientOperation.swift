@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 nonisolated struct SyncClientOperation: Codable, Equatable, Sendable {
@@ -48,54 +49,31 @@ protocol SyncClientOperationProviding: AnyObject {
 final class SyncClientOperationFactory: SyncClientOperationProviding {
     static let shared = SyncClientOperationFactory()
 
-    private enum DefaultsKey {
-        static let clientID = "paeonia.sync.clientID"
-        static let clientSequence = "paeonia.sync.clientSequence"
-    }
+    private static let sequenceKey = "paeonia.sync.clientSequence"
 
     private let defaults: UserDefaults
+    private let clientID: UUID
 
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard,
+        installationID: () throws -> UUID = { try EncryptionKeychain.installationID() }
+    ) {
         self.defaults = defaults
+        // Preferences migrate to a replacement phone. The installation marker
+        // does not. Never expose the marker itself or reuse the backed-up ID if
+        // device storage is temporarily unavailable.
+        let installation = (try? installationID()) ?? UUID()
+        let digest = SHA256.hash(data: Data(("paeonia.sync.client.v1." + installation.uuidString).utf8))
+        var bytes = Array(digest.prefix(16))
+        bytes[6] = (bytes[6] & 0x0F) | 0x80
+        bytes[8] = (bytes[8] & 0x3F) | 0x80
+        clientID = bytes.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
     }
 
     func makeOperation() -> SyncClientOperation {
-        SyncClientOperation(
-            clientID: resolvedClientID(),
-            clientSequence: nextSequence()
-        )
-    }
-
-    private func resolvedClientID() -> UUID {
-        if let storedID = uuid(forKey: DefaultsKey.clientID) {
-            return storedID
-        }
-
-        let clientID = UUID()
-        defaults.set(clientID.uuidString, forKey: DefaultsKey.clientID)
-        return clientID
-    }
-
-    private func nextSequence() -> Int64 {
-        let currentValue = int64(forKey: DefaultsKey.clientSequence) ?? 0
-        let nextValue = max(currentValue + 1, 1)
-        defaults.set(nextValue, forKey: DefaultsKey.clientSequence)
-        return nextValue
-    }
-
-    private func uuid(forKey key: String) -> UUID? {
-        guard let storedValue = defaults.string(forKey: key) else {
-            return nil
-        }
-
-        return UUID(uuidString: storedValue)
-    }
-
-    private func int64(forKey key: String) -> Int64? {
-        guard let storedValue = defaults.object(forKey: key) as? NSNumber else {
-            return nil
-        }
-
-        return storedValue.int64Value
+        let current = (defaults.object(forKey: Self.sequenceKey) as? NSNumber)?.int64Value ?? 0
+        let sequence = current >= 0 && current < Int64.max ? current + 1 : 1
+        defaults.set(sequence, forKey: Self.sequenceKey)
+        return SyncClientOperation(clientID: clientID, clientSequence: sequence)
     }
 }

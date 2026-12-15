@@ -48,6 +48,14 @@ extension RootView {
         .onChange(of: paywallArrivalInput, initial: true) { _, input in
             paywallArrival.observe(input)
         }
+        .sheet(isPresented: $isRecoveringInvite) {
+            PairingCodeEntrySheet(
+                title: .pairingCodeEntryTitle,
+                submitTitle: .pairingCodeEntrySubmit,
+                submission: recoverySubmission,
+                recovering: true
+            )
+        }
         .modifier(AppLockRootModifier(isActive: allowsSystemIntegrations, bannerCenter: bannerCenter))
         .sheet(isPresented: $viewModel.isShowingDataExport) {
             DataExportScreen()
@@ -205,12 +213,12 @@ extension RootView {
             model: viewModel.welcomeFlow,
             isWorking: viewModel.isWorking,
             signingInWith: viewModel.signingInWith,
-            pendingInviteCode: pendingJoinInvite?.code,
+            pendingInvite: pendingJoinInvite,
             onAppleSignIn: signInWithApple,
             onGoogleSignIn: signInWithGoogle,
             onSendEmailCode: viewModel.sendEmailSignInCode(to:),
             onVerifyEmailCode: viewModel.signInWithEmailCode,
-            onSubmitInviteCode: captureInviteCode,
+            onSubmitInviteCode: { pendingJoinInvite = $0 },
             onForgetInviteCode: { pendingJoinInvite = nil }
         )
     }

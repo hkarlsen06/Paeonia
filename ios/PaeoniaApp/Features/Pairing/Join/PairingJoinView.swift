@@ -77,6 +77,7 @@ struct PairingJoinView: View {
         }
         .task(id: invite) {
             drawingConsent = nil
+            isConfirmingStartFresh = false
             // A different code, from a new link, must not keep showing who the
             // last one belonged to.
             if code != nil, viewModel.preview(for: code) == nil {
@@ -100,7 +101,7 @@ struct PairingJoinView: View {
         .signOutConfirmation(isPresented: $isConfirmingSignOut, onSignOut: onSignOut)
         .alert(Text(drawingTitle), isPresented: drawingAlert, presenting: drawingConsent) { consent in
             Button {
-                guard consent == viewModel.drawingConsent(for: code, restore: consent.restore) else { return }
+                guard consent == drawingApproval(restore: consent.restore) else { return }
                 accept(restore: consent.restore)
             } label: { Text(.pairingJoinDrawingConfirm) }
             .accessibilityIdentifier("pairing.join.confirmDrawing")
@@ -273,7 +274,8 @@ extension PairingJoinView {
     /// as refused, and the screen says why.
     private func checkCode() async {
         guard let invite, invite.refusal == nil,
-              !(await viewModel.checkCode(invite.code, currentUserID: session?.id)),
+              !(await viewModel.checkCode(invite.code, currentUserID: session?.id, replacingCheck: true)),
+              !Task.isCancelled,
               case let .refused(refusal) = viewModel.lastError
         else {
             return
@@ -292,23 +294,27 @@ extension PairingJoinView {
 
     private func join(restore: Bool) {
         if hasWaitingDrawing() {
-            drawingConsent = viewModel.drawingConsent(for: code, restore: restore)
+            drawingConsent = drawingApproval(restore: restore)
         } else {
             accept(restore: restore)
         }
     }
 
+    private func drawingApproval(restore: Bool) -> PairingJoinViewModel.DrawingConsent? {
+        viewModel.drawingConsent(for: code, reference: invite?.reference, restore: restore)
+    }
+
     /// With `restore`, asks the inviter to bring back what the two had. The screen then
     /// waits for their answer, and either answer pairs the two.
     private func accept(restore: Bool) {
-        guard !viewModel.isBusy, !didJoin else {
+        guard !viewModel.isBusy, !didJoin, let invite, let ownerID = session?.id, let shownPreview else {
             return
         }
 
         restoreChosen = restore
         PaeoniaHaptics.partnerJoinSent()
         Task {
-            if await viewModel.acceptCheckedCode(code, restore: restore) {
+            if await viewModel.acceptCheckedInvite(invite, ownerID: ownerID, preview: shownPreview, restore: restore) {
                 bannerCenter.dismiss()
                 guard !viewModel.isWaitingForPartner else {
                     return
@@ -317,8 +323,8 @@ extension PairingJoinView {
                 // Forgetting it here would show the previous screen for a moment.
                 didJoin = true
                 onAccepted()
-            } else if case let .refused(refusal) = viewModel.lastError, let invite {
-                shownPreview = nil
+            } else if case let .refused(refusal) = viewModel.lastError {
+                self.shownPreview = nil
                 onRefused(invite.refused(refusal))
             } else if let error = viewModel.lastError {
                 bannerCenter.show(.error(message: String(localized: error.message)))

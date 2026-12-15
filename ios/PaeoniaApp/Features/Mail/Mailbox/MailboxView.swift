@@ -198,7 +198,7 @@ private struct MailboxRow: View {
                 Text(headline)
                     .font(PaeoniaTypography.bodyEmphasis)
                     .foregroundStyle(.paeoniaTextPrimary)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize || letter.unreadable == true ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
                 Text(status)
                     .font(PaeoniaTypography.caption)
@@ -222,6 +222,7 @@ private struct MailboxRow: View {
     }
 
     private var headline: String {
+        if letter.unreadable == true { return String(localized: .mailLetterUnavailableHere) }
         if let body = letter.body?.split(separator: "\n").first {
             return String(body)
         }

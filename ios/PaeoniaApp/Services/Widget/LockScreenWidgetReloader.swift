@@ -4,9 +4,8 @@ import UIKit
 @preconcurrency import WidgetKit
 
 /// Asks WidgetKit to rebuild the widgets that read the shared snapshot: the Lock
-/// Screen ones, the Home Screen ones except the drawing, and the call controls,
-/// whose labels hold the partner's name. The widgets fetch their
-/// own data from the server, so reload only after the server already has the change.
+/// Screen ones, the Home Screen ones except the drawing, and the call controls.
+/// The app updates the private projection before WidgetKit reads it alongside progress.
 /// These widgets are hidden while Paeonia is open, so the app reloads them
 /// once as it leaves the foreground instead of after every change.
 nonisolated enum LockScreenWidgetReloader {
@@ -15,6 +14,7 @@ nonisolated enum LockScreenWidgetReloader {
         UserDefaults(suiteName: PaeoniaAppGroup.identifier)?
             .set(Date(), forKey: LockScreenCache.invalidatedAtKey)
         Task { @MainActor in
+            await WidgetDetailsPublisher.shared.refresh()
             for kind in SnapshotWidgetKind.all {
                 WidgetCenter.shared.reloadTimelines(ofKind: kind)
             }
@@ -22,7 +22,7 @@ nonisolated enum LockScreenWidgetReloader {
         reloadControls()
     }
 
-    /// Rebuilds the call controls, such as after a privacy purge took the partner's name away.
+    /// Rebuilds call controls after pairing changes or a privacy purge.
     static func reloadControls() {
         Task { @MainActor in
             ControlCenter.shared.reloadAllControls()

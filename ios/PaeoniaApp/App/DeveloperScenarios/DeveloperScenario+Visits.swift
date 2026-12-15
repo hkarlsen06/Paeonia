@@ -3,12 +3,11 @@
 
   /// The visit scenarios. `visit-none`, `visit-upcoming`, `visit-together`,
   /// `visit-ended-yesterday` and the three `visit-ended` photo card scenarios open the real
-  /// paired tabs on the Us tab. `visit-streak-sheet` opens
-  /// the streak sheet on a day together. The others open the visit screen or the editor on their own.
+  /// paired tabs on the Us tab. The others open the visit screen or the editor on their own.
   nonisolated extension DeveloperScenario {
     static let visits: [DeveloperScenario] = [
       visitNone, visitUpcoming, visitTogether, visitEndedYesterday, visitEnded, visitEndedPartnerAdded,
-      visitEndedOld, visitStreakSheet, visitDetail, visitDetailNone, visitDetailTogetherToday, visitEditor,
+      visitEndedOld, visitDetail, visitDetailNone, visitDetailTogetherToday, visitEditor,
       visitListFull, visitEditorFull, visitRefused,
     ]
 
@@ -19,11 +18,11 @@
       "visit-upcoming", "Visit · upcoming", "The Us tab counts down to a visit in Bergen", .relationship
     ) { DeveloperPairedScenarioHost(scenario: $0) }
     static let visitTogether = DeveloperScenario(
-      "visit-together", "Visit · together", "The partners are together in Bergen and the streak rests",
+      "visit-together", "Visit · together", "The partners are together in Bergen",
       .relationship
     ) { DeveloperPairedScenarioHost(scenario: $0) }
     static let visitEndedYesterday = DeveloperScenario(
-      "visit-ended-yesterday", "Visit · ended yesterday", "The first day apart again, so the streak needs both",
+      "visit-ended-yesterday", "Visit · ended yesterday", "The first day apart again, and the streak ends tonight",
       .relationship
     ) { DeveloperPairedScenarioHost(scenario: $0) }
     static let visitEnded = DeveloperScenario(
@@ -37,10 +36,6 @@
       "visit-ended-old", "Visit · ended 15 days ago", "The photo question is gone two weeks after a visit",
       .relationship
     ) { DeveloperPairedScenarioHost(scenario: $0) }
-    static let visitStreakSheet = DeveloperScenario(
-      "visit-streak-sheet", "Visit · streak sheet", "The streak pill and sheet on a day the partners are together",
-      .streak
-    ) { DeveloperStreakScenarioView(scenario: $0) }
     static let visitDetail = DeveloperScenario(
       "visit-detail", "Visit · detail", "The next visit with three things to do, one ticked", .relationship
     ) { _ in DeveloperVisitScreen(content: .detail, visits: DeveloperVisitsFixture.planned()) }

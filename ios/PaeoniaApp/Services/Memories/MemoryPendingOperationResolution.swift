@@ -94,9 +94,7 @@ enum MemoryPendingOperationRefresh {
                 limit: pageSize
             )
 
-            guard !rows.isEmpty else {
-                return
-            }
+            guard !rows.isEmpty else { return }
 
             // Other memories keep any change of theirs that hasn't been sent.
             let written = rows.filter { $0.memoryID == writtenMemoryID }
@@ -107,11 +105,7 @@ enum MemoryPendingOperationRefresh {
             )
             if let writtenMemoryID, !written.isEmpty {
                 // Read right before saving, so a write queued meanwhile counts too.
-                let isStillWriting = try await hasOtherWrites(
-                    to: writtenMemoryID,
-                    than: operation,
-                    in: pendingStore
-                )
+                let isStillWriting = try await hasOtherWrites(to: writtenMemoryID, than: operation, in: pendingStore)
                 try await memoryStore.saveRemote(
                     written,
                     ownerUserID: ownerUserID,
@@ -222,6 +216,12 @@ enum MemoryPendingOperationRefresh {
         older.nextRetryAt ?? Date().addingTimeInterval(5)
     }
 
+    /// A placeholder cannot tell us whether a photo or note was removed, or provide a base for an edit.
+    private nonisolated static func readable(_ row: MemoryRemoteRow) throws -> MemoryRemoteRow {
+        guard !row.isVisibleMemory || row.title != nil else { throw ContentProtectionError.missingKey }
+        return row
+    }
+
     /// The server's current row for one memory, or nil if the server doesn't have it
     /// (for example, its create hasn't been sent yet).
     nonisolated static func serverRow(
@@ -231,7 +231,7 @@ enum MemoryPendingOperationRefresh {
     ) async throws -> MemoryRemoteRow? {
         switch try await gateway.loadMemory(id: memoryID) {
         case let .row(row):
-            return row
+            return try readable(row)
         case .notFound:
             return nil
         case .unsupported:
@@ -245,7 +245,7 @@ enum MemoryPendingOperationRefresh {
                 limit: pageSize
             )
             if let match = rows.last(where: { $0.memoryID == memoryID }) {
-                return match
+                return try readable(match)
             }
             guard let next = nextCursor(after: rows, from: cursor) else {
                 return nil
@@ -275,7 +275,7 @@ enum MemoryPendingOperationRefresh {
         if isReplayOfRebasedWrite(error) {
             return try await succeeded(operation, gateway: gateway, memoryStore: memoryStore, context: context)
         }
-        guard let row = try? await serverRow(memoryID: memoryID, gateway: gateway) else {
+        guard let row = try await serverRow(memoryID: memoryID, gateway: gateway) else {
             throw error
         }
         guard row.isVisibleMemory else {
@@ -284,7 +284,7 @@ enum MemoryPendingOperationRefresh {
         guard case let PaeoniaConvexError.server(code, _) = error, code == "23514" else {
             throw error
         }
-        return .terminalFailure("Memory change refused: \(error)")
+        return .terminalFailure("Memory change refused: \(error.logDescription)")
     }
 
     nonisolated static func acceptRemoval(
@@ -308,10 +308,8 @@ enum MemoryPendingOperationRefresh {
     /// The backend ran the function and refused the write, as opposed to a network or
     /// sign-in failure.
     nonisolated static func isServerRejection(_ error: any Error) -> Bool {
-        if case PaeoniaConvexError.server = error {
-            return true
-        }
-        return false
+        guard case let PaeoniaConvexError.server(code, _) = error else { return false }
+        return code != PaeoniaConvexError.tooManyRequestsCode && !PendingSyncAccess.waitsForAccess(error)
     }
 
     /// A rebased resend reuses the operation id with a different request. If its
@@ -319,5 +317,13 @@ enum MemoryPendingOperationRefresh {
     /// reports a hash mismatch, which means this operation already went through.
     nonisolated static func isReplayOfRebasedWrite(_ error: any Error) -> Bool {
         String(describing: error).lowercased().contains("replay hash mismatch")
+    }
+}
+
+extension MemoryRecordPersisting {
+    /// Existing outbox payloads stay intact while the corresponding memory cannot be opened.
+    func requireAvailable(_ memoryID: UUID, for operation: PendingSyncOperationSnapshot) async throws {
+        let cached = try await load(ownerUserID: operation.ownerUserID, memoryID: memoryID)
+        guard cached?.snapshot.isUnavailable != true else { throw ContentProtectionError.missingKey }
     }
 }

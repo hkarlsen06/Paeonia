@@ -33,6 +33,7 @@ nonisolated extension Visit {
 
     /// The dates timeline row: "Together in Bergen", or "Together again" without a place.
     var timelineTitle: String {
+        if unreadable == true { return String(localized: .visitsPlaceUnavailableHere) }
         guard let place else { return String(localized: .visitTimelineTitle) }
         return String(localized: .visitTimelineTitlePlace(place.shortName))
     }

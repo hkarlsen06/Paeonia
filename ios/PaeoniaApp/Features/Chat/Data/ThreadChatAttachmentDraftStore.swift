@@ -75,7 +75,7 @@ nonisolated final class FileThreadChatAttachmentDraftStore: @unchecked Sendable 
             // A photo still loading in a dismissed composer must not recreate private files after a purge.
             guard generation == purgeGeneration, writers[key] == writerID else { return false }
             let folder = directory.appendingPathComponent(key.directoryName, isDirectory: true)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try AppStoragePrivacy.createDirectory(at: folder)
             let attachments = try draft.attachments.map { try storeAttachment($0, in: folder) }
             // Only the small manifest changes while someone dictates a caption or description.
             // Commit it after every file is safe, so a failed write preserves the previous draft.

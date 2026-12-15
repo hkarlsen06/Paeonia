@@ -38,9 +38,36 @@ struct CreateMemoryPendingOperationHandler: PendingSyncOperationHandling {
         }
 
         let payload = try JSONDecoder().decodeQueuedPayload(CreateMemoryOperationPayload.self, from: requestData)
+        if let source = try await MemoryPendingOperationRefresh.pendingJoin(
+            from: payload.joinedFrom, operation: operation, context: context
+        ) {
+            return .retry(after: MemoryPendingOperationRefresh.retryDate(after: source))
+        }
+        try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         try await MemoryQueuedUploads.send(payload.uploads, with: uploader)
         let storedID = try await gateway.createMemory(payload, operation: operation.operation)
-        if storedID != payload.memoryID {
+        return try await reconcile(
+            OperationAcknowledgment(committed: true, memoryID: storedID), for: operation, context: context
+        )
+    }
+
+    func reconcile(
+        _ receipt: OperationAcknowledgment, for operation: PendingSyncOperationSnapshot, context: SyncContext
+    ) async throws -> PendingSyncOperationSendResult {
+        guard receipt.committed, let data = operation.requestData,
+              (receipt.unavailable == true) != (receipt.memoryID != nil) else {
+            throw ContentProtectionError.staleRevision
+        }
+        let payload = try JSONDecoder().decodeQueuedPayload(CreateMemoryOperationPayload.self, from: data)
+        let original = payload.memoryID
+        if receipt.unavailable == true {
+            try await discardRemovedCreate(operation, payload: payload, context: context)
+            return .succeeded
+        }
+        if let storedID = receipt.memoryID, storedID != original {
+            guard payload.joinedFrom == nil, payload.visitID != nil || payload.callID != nil else {
+                throw ContentProtectionError.staleRevision
+            }
             try await MemoryPendingOperationRefresh.joined(
                 operation,
                 into: storedID,
@@ -55,6 +82,23 @@ struct CreateMemoryPendingOperationHandler: PendingSyncOperationHandling {
             memoryStore: memoryStore,
             context: context
         )
+    }
+
+    /// Only remove the optimistic copy of this particular creation. A
+    /// subsequent user edit or delete still has its own outbox entry.
+    private func discardRemovedCreate(
+        _ operation: PendingSyncOperationSnapshot, payload: CreateMemoryOperationPayload, context: SyncContext
+    ) async throws {
+        let id = payload.memoryID
+        let owner = operation.ownerUserID
+        await MemoryWriteLock.shared.take([id])
+        defer { MemoryWriteLock.shared.release([id]) }
+        guard let current = try await memoryStore.load(ownerUserID: owner, memoryID: id),
+              current.snapshot.coupleID == payload.coupleID, current.pendingOperationID == operation.operation.id,
+              try await !MemoryPendingOperationRefresh.hasOtherWrites(
+                  to: id, than: operation, in: context.pendingOperationStore
+              ) else { return }
+        try await memoryStore.remove(ownerUserID: owner, memoryID: id)
     }
 
     // swiftlint:disable:next async_without_await
@@ -73,10 +117,7 @@ struct UpdateMemoryPendingOperationHandler: PendingSyncOperationHandling {
     private let gateway: any MemoryGateway
     private let memoryStore: any MemoryRecordPersisting
 
-    init(
-        gateway: any MemoryGateway,
-        memoryStore: any MemoryRecordPersisting
-    ) {
+    init(gateway: any MemoryGateway, memoryStore: any MemoryRecordPersisting) {
         self.gateway = gateway
         self.memoryStore = memoryStore
     }
@@ -90,6 +131,7 @@ struct UpdateMemoryPendingOperationHandler: PendingSyncOperationHandling {
         }
 
         let payload = try JSONDecoder().decodeQueuedPayload(UpdateMemoryOperationPayload.self, from: requestData)
+        try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         let refresh = MemoryPendingOperationRefresh.self
         if let older = try await refresh.olderPendingWrite(
             before: operation,
@@ -182,10 +224,7 @@ struct SetMemoryPlacePendingOperationHandler: PendingSyncOperationHandling {
     private let gateway: any MemoryGateway
     private let memoryStore: any MemoryRecordPersisting
 
-    init(
-        gateway: any MemoryGateway,
-        memoryStore: any MemoryRecordPersisting
-    ) {
+    init(gateway: any MemoryGateway, memoryStore: any MemoryRecordPersisting) {
         self.gateway = gateway
         self.memoryStore = memoryStore
     }
@@ -199,6 +238,7 @@ struct SetMemoryPlacePendingOperationHandler: PendingSyncOperationHandling {
         }
 
         let payload = try JSONDecoder().decodeQueuedPayload(SetMemoryPlaceOperationPayload.self, from: requestData)
+        try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         let refresh = MemoryPendingOperationRefresh.self
         // The server keeps the last place it receives, so an older place still waiting
         // to retry must land first.
@@ -233,10 +273,7 @@ struct HideMemoryPendingOperationHandler: PendingSyncOperationHandling {
     private let gateway: any MemoryGateway
     private let memoryStore: any MemoryRecordPersisting
 
-    init(
-        gateway: any MemoryGateway,
-        memoryStore: any MemoryRecordPersisting
-    ) {
+    init(gateway: any MemoryGateway, memoryStore: any MemoryRecordPersisting) {
         self.gateway = gateway
         self.memoryStore = memoryStore
     }
@@ -250,6 +287,7 @@ struct HideMemoryPendingOperationHandler: PendingSyncOperationHandling {
         }
 
         let payload = try JSONDecoder().decodeQueuedPayload(HideMemoryOperationPayload.self, from: requestData)
+        try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         let refresh = MemoryPendingOperationRefresh.self
 
         do {
@@ -274,69 +312,6 @@ struct HideMemoryPendingOperationHandler: PendingSyncOperationHandling {
             _ = try await gateway.hideMemory(
                 HideMemoryOperationPayload(memoryID: payload.memoryID, expectedRevision: row.revision),
                 operation: operation.operation
-            )
-        }
-
-        return try await refresh.succeeded(operation, gateway: gateway, memoryStore: memoryStore, context: context)
-    }
-}
-
-struct UpsertMemoryNotePendingOperationHandler: PendingSyncOperationHandling {
-    nonisolated let operationKind: SyncPendingOperationKind = .upsertMemoryNote
-
-    private let gateway: any MemoryGateway
-    private let memoryStore: any MemoryRecordPersisting
-
-    init(
-        gateway: any MemoryGateway,
-        memoryStore: any MemoryRecordPersisting
-    ) {
-        self.gateway = gateway
-        self.memoryStore = memoryStore
-    }
-
-    func send(
-        _ operation: PendingSyncOperationSnapshot,
-        context: SyncContext
-    ) async throws -> PendingSyncOperationSendResult {
-        guard let requestData = operation.requestData else {
-            return .terminalFailure("Missing upsert memory note payload")
-        }
-
-        let payload = try JSONDecoder().decodeQueuedPayload(UpsertMemoryNoteOperationPayload.self, from: requestData)
-        let refresh = MemoryPendingOperationRefresh.self
-        if let older = try await refresh.olderPendingWrite(
-            before: operation,
-            memoryID: payload.memoryID,
-            context: context,
-            memoryIDIn: { try? JSONDecoder().decode(UpsertMemoryNoteOperationPayload.self, from: $0).memoryID }
-        ) {
-            return .retry(after: refresh.retryDate(after: older))
-        }
-
-        do {
-            _ = try await gateway.upsertMemoryNote(payload, operation: operation.operation)
-        } catch where refresh.isMemoryConflict(error) {
-            // Only this person writes their own note, so a conflict means another of
-            // their devices saved first. The newest save wins.
-            guard let row = try await refresh.serverRow(memoryID: payload.memoryID, gateway: gateway) else {
-                throw error
-            }
-            guard row.isVisibleMemory else {
-                return try await refresh.acceptRemoval(row, operation, memoryStore: memoryStore)
-            }
-            _ = try await gateway.upsertMemoryNote(
-                UpsertMemoryNoteOperationPayload(
-                    memoryID: payload.memoryID,
-                    expectedRevision: row.ownNoteRevision,
-                    body: payload.body
-                ),
-                operation: operation.operation
-            )
-        } catch {
-            return try await refresh.settleRejectedWrite(
-                error, memoryID: payload.memoryID, operation,
-                gateway: gateway, memoryStore: memoryStore, context: context
             )
         }
 
@@ -370,6 +345,7 @@ struct AttachMemoryMediaPendingOperationHandler: PendingSyncOperationHandling {
         }
 
         let payload = try JSONDecoder().decodeQueuedPayload(AttachMemoryMediaOperationPayload.self, from: requestData)
+        try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         try await MemoryQueuedUploads.send(payload.uploads, with: uploader)
         do {
             _ = try await gateway.attachMemoryMedia(payload, operation: operation.operation)
@@ -407,10 +383,7 @@ struct RemoveMemoryMediaPendingOperationHandler: PendingSyncOperationHandling {
     private let gateway: any MemoryGateway
     private let memoryStore: any MemoryRecordPersisting
 
-    init(
-        gateway: any MemoryGateway,
-        memoryStore: any MemoryRecordPersisting
-    ) {
+    init(gateway: any MemoryGateway, memoryStore: any MemoryRecordPersisting) {
         self.gateway = gateway
         self.memoryStore = memoryStore
     }
@@ -424,6 +397,7 @@ struct RemoveMemoryMediaPendingOperationHandler: PendingSyncOperationHandling {
         }
 
         let payload = try JSONDecoder().decodeQueuedPayload(RemoveMemoryMediaOperationPayload.self, from: requestData)
+        try await memoryStore.requireAvailable(payload.memoryID, for: operation)
         let refresh = MemoryPendingOperationRefresh.self
         do {
             _ = try await gateway.removeMemoryMedia(payload, operation: operation.operation)

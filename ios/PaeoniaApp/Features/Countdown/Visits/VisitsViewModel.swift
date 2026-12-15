@@ -124,12 +124,12 @@ final class VisitsViewModel {
         if isActive { show(local.refusals) }
     }
 
-    func homeCard(at now: Date, streak: StreakPillState, calendar: Calendar = .current) -> HomeVisitCardState {
+    func homeCard(at now: Date, nearbyUntil: Date? = nil, calendar: Calendar = .current) -> HomeVisitCardState {
         guard hasLoaded else { return .hidden }
         return HomeVisitCardState(
             visits: state,
             on: LockScreenCalendarDate(containing: now, in: calendar),
-            restsTogether: streak.resolved(at: now).restsWhileTogether,
+            nearby: nearbyUntil.map { now < $0 } ?? false,
             promptReturnDay: promptReturnDay,
             movedVisitID: movedVisitID
         )
@@ -164,7 +164,7 @@ final class VisitsViewModel {
     ) async -> Bool {
         let startDate = PairingStartDate(date: start, calendar: calendar).rawValue
         let endDate = PairingStartDate(date: end, calendar: calendar).rawValue
-        guard endDate >= startDate else { return false }
+        guard endDate >= startDate, !state.isVisitUnavailable(id ?? newID) else { return false }
         let normalizedPlace: MemoryPlace?
         do {
             normalizedPlace = try MemoryDataService.normalizedPlace(place)
@@ -184,7 +184,8 @@ final class VisitsViewModel {
 
     @discardableResult
     func deleteVisit(id: UUID) async -> Bool {
-        await enqueue(.deleteVisit(id), kind: .deleteVisit, payload: VisitIDPayload(id: id))
+        guard !state.isVisitUnavailable(id) else { return false }
+        return await enqueue(.deleteVisit(id), kind: .deleteVisit, payload: VisitIDPayload(id: id))
     }
 
     /// Hides the Us tab card that asks this person for the visit's photos, on all their phones.
@@ -214,13 +215,15 @@ final class VisitsViewModel {
 
     @discardableResult
     func setItemDone(_ item: TogetherListItem, _ isDone: Bool) async -> Bool {
+        guard item.unreadable != true, !state.isItemUnavailable(item.id) else { return false }
         let payload = SetTogetherItemDonePayload(id: item.id, title: item.title, isDone: isDone)
         return await enqueue(.setItemDone(payload), kind: .setTogetherItemDone, payload: payload)
     }
 
     @discardableResult
     func deleteItem(id: UUID) async -> Bool {
-        await enqueue(.deleteItem(id), kind: .deleteTogetherItem, payload: VisitIDPayload(id: id))
+        guard !state.isItemUnavailable(id) else { return false }
+        return await enqueue(.deleteItem(id), kind: .deleteTogetherItem, payload: VisitIDPayload(id: id))
     }
 
     func clearError() {
@@ -249,6 +252,9 @@ final class VisitsViewModel {
         bannerRefusals = []
     }
 
+}
+
+extension VisitsViewModel {
     private func forget(_ refusals: [VisitsRefusal]) async {
         guard let ownerUserID, !refusals.isEmpty else { return }
         // Drops a reload that read the cache before they left it, which would show them again.

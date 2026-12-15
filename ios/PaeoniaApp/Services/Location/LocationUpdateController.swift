@@ -212,6 +212,12 @@ final class LocationUpdateController: NSObject {
         }
     }
 
+    /// Archive loss can finish after the account or relationship changed.
+    func resetUpdatesWhileClosed(owner: UUID, couple: UUID) {
+        guard let storedIdentity, storedIdentity.userID == owner, storedIdentity.coupleID == couple else { return }
+        resetUpdatesWhileClosed()
+    }
+
     /// Stops updates while closed and forgets the choice. Used when local
     /// private data is cleared: signing out, account deletion, or the
     /// relationship ending.
@@ -350,11 +356,11 @@ final class LocationUpdateController: NSObject {
         else {
             return
         }
-        let uploader = makeUploader()
+        guard let uploader = makeUploader() else { return }
 
         let outcome = await uploader.upload(location, ownerUserID: identity.userID, coupleID: identity.coupleID)
         if outcome == .sent {
-            // The server looks up the weather at the new position.
+            // The receiving phone chooses whether to fetch weather locally.
             await MemberStatusReporter.shared.reportBattery()
         }
         if outcome == .sharingOff {
@@ -366,11 +372,11 @@ final class LocationUpdateController: NSObject {
 
     /// `nil` while the local store cannot open. Without it there is no way to
     /// check the sharing choice, so nothing is sent.
-    private func makeUploader() -> BackgroundLocationUploader {
+    private func makeUploader() -> BackgroundLocationUploader? {
         if let uploader {
             return uploader
         }
-        let localStore = PaeoniaLocalStore.shared
+        guard let localStore = PaeoniaLocalStore.sharedIfAvailable else { return nil }
         let made = BackgroundLocationUploader(
             gateway: (try? PaeoniaConvexClientProvider.shared.client()).map { LiveLocationGateway(client: $0) },
             visibilityStore: SwiftDataLocationVisibilityRepository(container: localStore.container),

@@ -178,6 +178,7 @@ final class TopicRoundModel: Identifiable {
     /// What the cards say once they turn over: the picked option, the picked person, or the words.
     func answer(_ detail: DailyQuestionAnswerDetail?) -> String? {
         guard let detail else { return nil }
+        if detail.unreadable == true { return String(localized: .dailyAnswerUnavailableHere) }
         if let option = detail.selectedOption {
             return detail.selectedOptionLabel ?? question?.options?.label(for: option)
         }

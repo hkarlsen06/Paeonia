@@ -21,28 +21,31 @@ extension DrawAndGuessViewModel {
         // or the drawer leaves and the live canvas empties.
         if !round.isDrawer(userID), !round.isFinished, isWatchingLiveCanvas(of: round) { return }
 
+        let transfer = dependencies.drawingTransfer
+        let use = GameDrawingUse.drawAndGuess(roundID: round.id, drawerID: round.drawerUserID)
+        guard let download = GameDrawingDownload(
+            assetID, use: use, store: dependencies.drawingStore, transfer: transfer
+        ) else { drawingLoadFailed = true; return }
         loadingAssetID = assetID
         drawingLoadFailed = false
-        let store = dependencies.drawingStore
         // A drawing already on the phone shows in the same update, so a reveal
         // that opens directly never starts on an empty square.
-        if let cached = store.downloadedDrawing(mediaAssetID: assetID) {
-            finishLoading(assetID: assetID, ownerUserID: userID, data: cached, isDownloaded: false)
+        if let cached = download.cached() {
+            finishLoading(download, ownerUserID: userID, data: cached, cached: true)
             return
         }
         isLoadingDrawing = true
-        let transfer = dependencies.drawingTransfer
         drawingLoadTask = Task { [weak self, sleep] in
             // A finished round gets no later change that would fetch it again,
             // so a dropped download is tried again here.
-            var data = try? await transfer.downloadDrawing(mediaAssetID: assetID)
+            var data = try? await transfer.downloadDrawing(mediaAssetID: assetID, use: use)
             for delay in Self.drawingDownloadRetryDelays where data == nil {
                 do { try await sleep(delay) } catch { return }
-                guard !Task.isCancelled, self?.loadingAssetID == assetID else { return }
-                data = try? await transfer.downloadDrawing(mediaAssetID: assetID)
+                guard download.isCurrent, self?.loadingAssetID == assetID else { break }
+                data = try? await transfer.downloadDrawing(mediaAssetID: assetID, use: use)
             }
             guard !Task.isCancelled else { return }
-            self?.finishLoading(assetID: assetID, ownerUserID: userID, data: data, isDownloaded: true)
+            self?.finishLoading(download, ownerUserID: userID, data: data)
         }
     }
 
@@ -74,29 +77,28 @@ extension DrawAndGuessViewModel {
         isLoadingDrawing = false
     }
 
-    private func finishLoading(assetID: UUID, ownerUserID: UUID, data: Data?, isDownloaded: Bool) {
+    private func finishLoading(_ download: GameDrawingDownload, ownerUserID: UUID, data: Data?, cached: Bool = false) {
         // A fetch that outlived its round, or this person's session, writes nothing.
+        let assetID = download.assetID
         guard loadingAssetID == assetID, currentUserID == ownerUserID else { return }
         loadingAssetID = nil
         drawingLoadTask = nil
         isLoadingDrawing = false
-        if isDownloaded, let data {
-            dependencies.drawingStore.saveDownloadedDrawing(data, mediaAssetID: assetID)
-        }
-        guard let data, let decoded = try? PKDrawing(data: data) else {
+        guard let round, round.drawingMediaAssetID == assetID,
+              download.use == .drawAndGuess(roundID: round.id, drawerID: round.drawerUserID) else { return }
+        guard download.isCurrent, let data, let decoded = try? PKDrawing(data: data),
+              cached ? download.isCurrent : download.keep(data) else {
             // Every try failed. "Try again", the screen coming back, or the next
             // state change fetches it again.
-            drawingLoadFailed = round?.drawingMediaAssetID == assetID
+            drawingLoadFailed = true
             return
         }
         drawingLoadFailed = false
         downloadedDrawing = decoded
         loadedAssetID = assetID
         // The drawer's final drawing replaces what the live room showed.
-        if let round, round.drawingMediaAssetID == assetID {
-            liveSnapshots[round.id] = nil
-            dependencies.drawingStore.removeLiveSnapshot(ownerUserID: ownerUserID, roundID: round.id)
-        }
+        liveSnapshots[round.id] = nil
+        dependencies.drawingStore.removeLiveSnapshot(ownerUserID: ownerUserID, roundID: round.id)
         loadedDrawingVersion += 1
         replayTimeline = GameReplayTimeline(drawing: decoded)
         startReplayIfNeeded()

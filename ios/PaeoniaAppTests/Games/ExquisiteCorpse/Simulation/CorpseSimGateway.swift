@@ -204,7 +204,7 @@ final class CorpseSimTransfer: GameDrawingTransferring, @unchecked Sendable {
         }
     }
 
-    func downloadDrawing(mediaAssetID: UUID) async throws -> Data {
+    func downloadDrawing(mediaAssetID: UUID, use _: GameDrawingUse) async throws -> Data {
         try await download(mediaAssetID)
     }
 

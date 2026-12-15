@@ -29,8 +29,10 @@ nonisolated struct CallPartner: Equatable, Sendable {
     @MainActor
     func answersCallBack(to handle: String?, contactID: String? = nil, lastRing: CallPartner?) async -> Bool {
         if let handle, !handle.isEmpty {
+            if handle == CallPartnerCache.intentHandle(for: userID), contactID?.isEmpty != false { return true }
             if handle.caseInsensitiveCompare(PartnerContact.address(for: userID)) == .orderedSame { return true }
             if contactID?.isEmpty != false,
+               handle != Self.neutralName,
                handle == name || (lastRing?.userID == userID && lastRing?.name == handle) {
                 return true
             }
@@ -38,17 +40,13 @@ nonisolated struct CallPartner: Equatable, Sendable {
         return await PartnerContact.matchesCallBack(userID: userID, contactID: contactID, handle: handle)
     }
 
-    /// The handle for a ring. The caller is named only when they are the cached partner, because
-    /// the store cannot be read on a locked phone and the report cannot wait for it, and a phone
-    /// that signed out has no cache and shows no name from a late push. The name the push
-    /// brought comes first, since it is what this person calls the caller right now, and the
-    /// cache takes it.
+    /// A push can wake a phone before the account opens. Use only a locally
+    /// verified contact link or a neutral handle, never a push-supplied name.
     static func handle(for ring: IncomingRing) -> Handle {
         guard let partner = cached, partner.userID == ring.callerUserID else {
             return handle(name: neutralName)
         }
-        let shown = CallPartner(userID: partner.userID, name: ring.callerName ?? partner.name)
-        if shown != partner { cache(shown) }
+        let shown = CallPartner(userID: partner.userID, name: neutralName)
         rememberRing(shown)
         return shown.handle
     }
@@ -70,7 +68,8 @@ nonisolated struct CallPartner: Equatable, Sendable {
         guard let ownerUserID = WidgetSyncIdentityStore.shared.load().currentUserID else {
             return nil
         }
-        let store = SwiftDataAccessSyncSnapshotRepository(container: PaeoniaLocalStore.shared.container)
+        guard let local = PaeoniaLocalStore.sharedIfAvailable else { return nil }
+        let store = SwiftDataAccessSyncSnapshotRepository(container: local.container)
         return CallPartner(relationship: try? await store.load(ownerUserID: ownerUserID)?.relationshipState)
     }
 }
@@ -84,16 +83,8 @@ nonisolated extension CallPartner {
     }
 }
 
-/// The partner as this phone last knew them, so a call can ring with their name on a locked
-/// phone. Every unlocked read of the store writes it (`current()`), and so does every save of
-/// the access snapshot (`SwiftDataAccessSyncSnapshotRepository.save`), so a nickname saved on
-/// this phone is here at once. A ring's push updates the name (`handle(for:)`). It lives in the
-/// App Group's defaults (`CallPartnerCache`), where the Siri call handler reads it too. The
-/// privacy purge clears it.
-///
-/// `lastRing` is the partner as the last ring named them, which Recents hands back for a call
-/// back. Only a ring writes it, so a read of a store that has not synced the new nickname yet
-/// cannot replace it. Clearing the cache clears it too.
+/// Identifiers alone survive a restart. Access snapshots supply the in-app
+/// name again when unlocked. A privacy purge discards both the ids and names.
 nonisolated extension CallPartner {
     static var cached: CallPartner? {
         CallPartner(CallPartnerCache.read(.partner))

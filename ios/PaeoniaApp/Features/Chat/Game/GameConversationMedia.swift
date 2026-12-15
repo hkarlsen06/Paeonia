@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GameConversationDrawing: View {
     let assetID: UUID
+    let use: GameDrawingUse
     @Environment(\.threadChatContext) private var context
     @State private var image: UIImage?
     @State private var failed = false
@@ -26,7 +27,7 @@ struct GameConversationDrawing: View {
 
     private func loadImage() async {
         failed = false
-        image = await context.gameDrawings?.thumbnail(for: assetID)
+        image = await context.gameDrawings?.thumbnail(for: assetID, use: use)
         failed = image == nil
     }
 }
@@ -38,9 +39,7 @@ struct GameConversationSpot: View {
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
-            MemoryMediaImageView(media: .photo(round.photoMediaAssetID),
-                                 accessibilityText: round.photoAccessibilityText, height: 200, allowsViewing: true)
-            MediaAlternativeReadout(text: round.photoAccessibilityText, isVoice: false)
+            photo
             if let place = round.placeName {
                 Text(verbatim: place).font(PaeoniaTypography.sectionTitle)
             }
@@ -69,5 +68,14 @@ struct GameConversationSpot: View {
                 .font(PaeoniaTypography.body)
             }
         }
+    }
+
+    @ViewBuilder
+    private var photo: some View {
+        MemoryMediaImageView(
+            media: .photo(round.photoMediaAssetID), context: round.mediaContext,
+            accessibilityText: round.photoAccessibilityText, height: 200, allowsViewing: true
+        )
+        MediaAlternativeReadout(text: round.photoAccessibilityText, isVoice: false)
     }
 }

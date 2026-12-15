@@ -18,13 +18,14 @@ struct InviteLinkPasteChoice: View {
     }
 
     let placement: Placement
-    /// A Paeonia join link was pasted, with its code.
-    let onJoinLink: (String) -> Void
+    /// A Paeonia join link or a complete invitation message was pasted.
+    let onJoinLink: (PendingJoinInvite) -> Void
     /// Something else was pasted, or the prompt button was tapped. The screen opens its
     /// code sheet, so the partner can still type the code.
     let openCodeSheet: () -> Void
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @State private var clipboardHasLink = false
 
     private var inviteIdentifier: String {
@@ -126,11 +127,15 @@ struct InviteLinkPasteChoice: View {
 
     private var pasteButton: some View {
         PasteButton(payloadType: String.self) { strings in
-            if let code = PairingInviteCode.joinLinkCode(in: strings.joined(separator: " ")) {
-                onJoinLink(code)
-            } else {
-                openCodeSheet()
+            do {
+                if let invite = try PendingJoinInvite.pasted(in: strings.joined(separator: " ")) {
+                    onJoinLink(invite)
+                    return
+                }
+            } catch {
+                bannerCenter.show(.error(message: String(localized: .pairingJoinErrorPrivateInvite)))
             }
+            openCodeSheet()
         }
         .paeoniaPasteStyle()
         .accessibilityIdentifier(placement == .welcome ? "welcome.paste" : "paywall.paste")

@@ -75,10 +75,11 @@ protocol ThreadChatServicing: ThreadChatViewOnceServicing {
         replyTo: ThreadChatItemID?,
         operation: SyncClientOperation
     ) async throws -> ThreadChatMessage
+    nonisolated var editIdentity: EncryptionIdentity? { get }
     /// Replaces the text of the user's own message. The live message query brings the
     /// change to both phones. Throws `ThreadChatEditWindowClosedError` once the
     /// server says the five minutes are over.
-    func editMessage(messageID: UUID, body: String) async throws
+    func editMessage(_ request: EditThreadMessageRequest) async throws
     func canCancelSend(ownerUserID: UUID, operationID: UUID) async -> Bool
     func pendingDeletions(ownerUserID: UUID, subjectID: UUID?) async -> ThreadChatPendingDeletions
     /// Takes back the user's own message for both people. A message the server has is
@@ -149,7 +150,8 @@ extension ThreadChatServicing {
         AsyncStream { $0.finish() }
     }
 
-    func editMessage(messageID _: UUID, body _: String) throws {
+    nonisolated var editIdentity: EncryptionIdentity? { nil }
+    func editMessage(_: EditThreadMessageRequest) throws {
         throw ThreadChatServiceError.unavailable
     }
 
@@ -424,11 +426,13 @@ actor ThreadChatService: ThreadChatServicing {
         await cache.readMarks(ownerUserID: ownerUserID)
     }
 
+    nonisolated var editIdentity: EncryptionIdentity? { gateway.editIdentity }
+
     // An edit is not queued. It only makes sense within minutes of sending, so a
     // failure leaves the text in the message box for the person to try again.
-    func editMessage(messageID: UUID, body: String) async throws {
+    func editMessage(_ request: EditThreadMessageRequest) async throws {
         do {
-            try await gateway.editMessage(messageID: messageID, body: body)
+            try await gateway.editMessage(request)
         } catch {
             if String(describing: error).contains("messages can only be edited for 5 minutes") {
                 throw ThreadChatEditWindowClosedError()

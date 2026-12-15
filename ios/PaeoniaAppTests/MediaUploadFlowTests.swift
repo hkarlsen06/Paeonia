@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Testing
 @testable import PaeoniaApp
@@ -8,19 +9,19 @@ struct MediaUploadFlowTests {
     private static let storageID = "kg2storage-id"
 
     @Test func memoryUploadReservesUploadsThenFinalizesWithStorageID() async throws {
-        let stub = MediaUploadStub()
+        let stub = try MediaUploadStub()
         let service = LiveMemoryMediaUploadService(client: try stub.makeClient(), isSignedIn: { true })
         let media = MemoryUploadMedia(
-            data: Data([0x0A, 0x0B, 0x0C]),
+            data: try EncryptedMediaTests.photo(),
             purpose: .photo,
             mimeType: "image/jpeg",
-            fileExtension: "jpg"
+            fileExtension: "jpg", width: 20, height: 10
         )
 
         let result = try await service.uploadMedia(
             media,
             memoryMediaID: UUID(),
-            coupleID: UUID(),
+            coupleID: stub.coupleID,
             reserveOperation: Self.operation(sequence: 1),
             finalizeOperation: Self.operation(sequence: 2)
         )
@@ -31,24 +32,26 @@ struct MediaUploadFlowTests {
             "upload",
             "mutation media:finalize_media_upload"
         ])
-        #expect(stub.uploadedBody == media.data)
-        #expect(stub.uploadContentType == "image/jpeg")
+        try stub.verifyUpload(original: media.data)
+        #expect(stub.uploadContentType == "application/octet-stream")
+        #expect(stub.finalizeArgs["p_width"] == nil)
+        #expect(stub.finalizeArgs["p_height"] == nil)
         #expect(stub.finalizeArgs["p_storage_id"] as? String == Self.storageID)
         #expect(stub.finalizeArgs["p_media_asset_id"] as? String == stub.mediaAssetID.uuidString)
     }
 
     @Test func dailyAnswerUploadReservesUploadsThenFinalizesWithStorageID() async throws {
-        let stub = MediaUploadStub()
+        let stub = try MediaUploadStub()
         let service = LiveDailyAnswerMediaUploadService(client: try stub.makeClient())
         let media = DailyAnswerUploadMedia(
-            data: Data([0x01, 0x02]),
+            data: MediaUploadStub.recording,
             purpose: .voice,
             mimeType: "audio/mp4",
             fileExtension: "m4a",
             durationMs: 900
         )
 
-        let coupleID = UUID()
+        let coupleID = stub.coupleID
         let assetID = try await service.uploadMedia(
             media,
             answerID: UUID(),
@@ -63,20 +66,24 @@ struct MediaUploadFlowTests {
             "upload",
             "mutation media:finalize_media_upload"
         ])
-        #expect(stub.uploadContentType == "audio/mp4")
+        try stub.verifyUpload(original: media.data)
+        #expect(stub.uploadContentType == "application/octet-stream")
         #expect(stub.reserveArgs["p_upload_purpose"] as? String == "voice_note")
         #expect(stub.reserveArgs["p_media_type"] as? String == "voice")
-        #expect(stub.reserveArgs["p_file_extension"] as? String == "m4a")
+        #expect(stub.reserveArgs["p_file_extension"] as? String == "bin")
         #expect(stub.reserveArgs["p_couple_id"] as? String == coupleID.uuidString)
         #expect(stub.finalizeArgs["p_upload_purpose"] as? String == "voice_note")
         #expect(stub.finalizeArgs["p_media_type"] as? String == "voice")
-        #expect(stub.finalizeArgs["p_mime_type"] as? String == "audio/mp4")
-        #expect(stub.finalizeArgs["p_duration_ms"] as? Int == 900)
+        #expect(stub.finalizeArgs["p_mime_type"] as? String == "application/octet-stream")
+        #expect(stub.finalizeArgs["p_duration_ms"] == nil)
+        let metadata = try EncryptedMedia.metadata(reference: stub.reference(), encryption: stub.bob)
+        #expect(metadata.durationMs == 900)
+        #expect(metadata.mimeType == "audio/mp4")
         #expect(stub.finalizeArgs["p_storage_id"] as? String == Self.storageID)
     }
 
     @Test func aRetryWhoseFileIsAlreadyFinalizedSendsNothingAgain() async throws {
-        let stub = MediaUploadStub()
+        let stub = try MediaUploadStub()
         stub.reservesFinalizedAsset = true
         let service = LiveDailyAnswerMediaUploadService(client: try stub.makeClient())
         let media = DailyAnswerUploadMedia(
@@ -86,7 +93,7 @@ struct MediaUploadFlowTests {
         let assetID = try await service.uploadMedia(
             media,
             answerID: UUID(),
-            coupleID: UUID(),
+            coupleID: stub.coupleID,
             reserveOperation: Self.operation(sequence: 1),
             finalizeOperation: Self.operation(sequence: 2)
         )
@@ -96,7 +103,7 @@ struct MediaUploadFlowTests {
     }
 
     @Test func memoryUploadFailsLocallyWhenSignedOut() async throws {
-        let stub = MediaUploadStub()
+        let stub = try MediaUploadStub()
         let service = LiveMemoryMediaUploadService(client: try stub.makeClient(), isSignedIn: { false })
         let media = MemoryUploadMedia(
             data: Data([0x01]),
@@ -109,7 +116,7 @@ struct MediaUploadFlowTests {
             _ = try await service.uploadMedia(
                 media,
                 memoryMediaID: UUID(),
-                coupleID: UUID(),
+                coupleID: stub.coupleID,
                 reserveOperation: Self.operation(sequence: 1),
                 finalizeOperation: Self.operation(sequence: 2)
             )
@@ -117,14 +124,47 @@ struct MediaUploadFlowTests {
         #expect(stub.requestLabels.isEmpty)
     }
 
-    @Test func signedMediaURLReadsSignedURLFromFirstRow() async throws {
-        let stub = MediaUploadStub()
-        let assetID = UUID()
+    @Test func aStoryPhotoAndItsDescriptionReachThePartnerOnlyAsCiphertext() async throws {
+        let stub = try MediaUploadStub()
+        let service = LiveMemoryMediaUploadService(client: try stub.makeClient(), isSignedIn: { true })
+        let original = try EncryptedMediaTests.photo()
+        let marker = "synthetic-only-\(UUID())"
+        let storyID = UUID()
+        let media = MemoryUploadMedia(
+            data: original, purpose: .story, mimeType: "image/jpeg", fileExtension: "jpg",
+            width: 20, height: 10, accessibilityText: marker, mediaAssetID: UUID()
+        )
+        let result = try await service.uploadMedia(
+            media, memoryMediaID: storyID, coupleID: stub.coupleID,
+            reserveOperation: Self.operation(sequence: 1), finalizeOperation: Self.operation(sequence: 2)
+        )
+        try stub.verifyUpload(original: original)
+        let description = try #require(stub.reserveArgs["p_accessibility_text"] as? String)
+        #expect(!description.contains(marker))
+        #expect(try MediaDescriptionProtection.open(
+            description, object: storyID, author: stub.ownerUserID, encryption: stub.bob
+        ) == marker)
+        #expect(stub.reserveArgs["p_upload_purpose"] as? String == "story_photo")
+        let partner = try stub.makeClient(as: stub.bob)
+        let expected = MediaReadContext(.story, parentID: storyID, authorID: stub.ownerUserID)
+        let link = try #require(try await partner.authorizedMedia(for: result.mediaAssetID, use: .attachment(expected)))
+        #expect(link.url == URL(string: "https://media.paeonia.test/media?asset=1&exp=2&sig=3"))
+        #expect(stub.requestLabels.last == "mutation media:get_media_signed_url")
+        #expect(try link.open(#require(stub.uploadedBody)) == original)
+        await #expect(throws: (any Error).self) {
+            try await partner.authorizedMedia(for: UUID(), use: .attachment(expected))
+        }
+        await #expect(throws: (any Error).self) {
+            try await partner.authorizedMedia(for: result.mediaAssetID, use: .attachment(.init(.widgetPhoto)))
+        }
+    }
 
-        let url = try await stub.makeClient().signedMediaURL(for: assetID, expiresInSeconds: 3_600)
-
-        #expect(url == URL(string: "https://media.paeonia.test/media?asset=1&exp=2&sig=3"))
-        #expect(stub.requestLabels == ["mutation media:get_media_signed_url"])
+    @Test func aBareURLDoesNotAuthorizePlaintext() async throws {
+        let stub = try MediaUploadStub()
+        let client = try stub.makeClient()
+        await #expect(throws: (any Error).self) {
+            try await client.authorizedMedia(for: UUID(), use: .attachment(.init(.memory)))
+        }
     }
 
     /// The connection drops during the upload of a daily voice answer. The answer
@@ -142,11 +182,14 @@ struct MediaUploadFlowTests {
         #expect(queued.first?.status == .failedRetryable)
         #expect(queued.first?.requestData == answer.requestData)
 
+        let firstAttempt = try #require(answer.stub.uploadedBody)
+        #expect(firstAttempt != answer.recording)
         answer.stub.failsUploads = false
         // Pull to refresh tries a write that is waiting out its retry delay.
         try await answer.push(.manualRefresh)
 
-        #expect(answer.stub.uploadedBody == answer.recording)
+        #expect(answer.stub.uploadedBody == firstAttempt)
+        try answer.stub.verifyUpload(original: answer.recording)
         #expect(answer.stub.requestLabels.suffix(3) == [
             "upload",
             "mutation media:finalize_media_upload",
@@ -170,10 +213,10 @@ struct MediaUploadFlowTests {
 /// recording staged on disk, a copy in the payload, and a row in the real outbox.
 /// It sends through the real handler and upload service to `MediaUploadStub`.
 private struct QueuedDailyVoiceAnswer {
-    let stub = MediaUploadStub()
-    let recording = Data([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70])
+    let stub: MediaUploadStub
+    let recording = MediaUploadStub.recording
     let instanceID = UUID()
-    let ownerUserID = UUID()
+    let ownerUserID: UUID
     let operation = QueuedDailyVoiceAnswer.clientOperation(sequence: 1)
     let requestData: Data
     private let localStore: PaeoniaLocalStore
@@ -182,6 +225,8 @@ private struct QueuedDailyVoiceAnswer {
     private let drain: PendingSyncOperationDrainStream
 
     private init() throws {
+        stub = try MediaUploadStub()
+        ownerUserID = stub.ownerUserID
         mediaStore = FileDailyAnswerMediaDraftStore(
             directoryURL: FileManager.default.temporaryDirectory
                 .appendingPathComponent("MediaUploadFlowTests-\(UUID().uuidString)", isDirectory: true)
@@ -196,7 +241,7 @@ private struct QueuedDailyVoiceAnswer {
                 height: nil,
                 durationMs: 1_200
             ),
-            coupleID: UUID(),
+            coupleID: stub.coupleID,
             reserveOperation: Self.clientOperation(sequence: 2),
             finalizeOperation: Self.clientOperation(sequence: 3),
             stagedData: recording
@@ -247,158 +292,5 @@ private struct QueuedDailyVoiceAnswer {
 
     private static func clientOperation(sequence: Int64) -> SyncClientOperation {
         SyncClientOperation(id: UUID(), clientID: UUID(), clientSequence: sequence, localCreatedAt: Date())
-    }
-}
-
-/// A stubbed backend. Each instance gets its own host, so parallel tests do not
-/// share recorded requests.
-private final class MediaUploadStub: @unchecked Sendable {
-    let mediaAssetID = UUID()
-    let host = "stub-\(UUID().uuidString.lowercased()).test"
-    private let lock = NSLock()
-    private var labels: [String] = []
-    private var uploaded: Data?
-    private var uploadType: String?
-    private var reserve: [String: Any] = [:]
-    private var finalize: [String: Any] = [:]
-    private var uploadsFail = false
-    private var finalizedReservation = false
-
-    /// While set, the reservation is a replay of one whose file is already finalized.
-    var reservesFinalizedAsset: Bool {
-        get { lock.withLock { finalizedReservation } }
-        set { lock.withLock { finalizedReservation = newValue } }
-    }
-
-    /// While set, every upload fails as if the connection dropped.
-    var failsUploads: Bool {
-        get { lock.withLock { uploadsFail } }
-        set { lock.withLock { uploadsFail = newValue } }
-    }
-
-    func makeClient() throws -> PaeoniaConvexClient {
-        let baseURL = try #require(URL(string: "https://\(host)"))
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [StubURLProtocol.self]
-        StubURLProtocol.register(host: host) { [self] request in respond(to: request) }
-        return PaeoniaConvexClient(
-            deploymentURL: baseURL,
-            session: URLSession(configuration: configuration),
-            tokenProvider: { "token" }
-        )
-    }
-
-    var requestLabels: [String] { lock.withLock { labels } }
-    var uploadedBody: Data? { lock.withLock { uploaded } }
-    var uploadContentType: String? { lock.withLock { uploadType } }
-    var reserveArgs: [String: Any] { lock.withLock { reserve } }
-    var finalizeArgs: [String: Any] { lock.withLock { finalize } }
-
-    private func respond(to request: StubRequest) -> Data? {
-        if request.path.hasPrefix("/upload") {
-            let fails = lock.withLock {
-                labels.append("upload")
-                guard !uploadsFail else { return true }
-                uploaded = request.body
-                uploadType = request.contentType
-                return false
-            }
-            return fails ? nil : Data(#"{"storageId":"kg2storage-id"}"#.utf8)
-        }
-
-        let body = (try? JSONSerialization.jsonObject(with: request.body)) as? [String: Any] ?? [:]
-        let path = body["path"] as? String ?? ""
-        let args = body["args"] as? [String: Any] ?? [:]
-        lock.withLock { labels.append("mutation \(path)") }
-
-        let value: String
-        switch path {
-        case "media:create_pending_media_upload":
-            let status = lock.withLock {
-                reserve = args
-                return finalizedReservation ? "finalized" : "pending"
-            }
-            value = """
-            [{"media_asset_id":"\(mediaAssetID.uuidString)","bucket":"couple-media",
-            "storage_path":"couple/asset.bin","upload_url":"https://\(host)/upload/abc",
-            "upload_status":"\(status)"}]
-            """
-        case "media:finalize_media_upload":
-            lock.withLock { finalize = args }
-            value = #"[{"media_asset_id":"\#(mediaAssetID.uuidString)","upload_status":"finalized"}]"#
-        case "daily:submit_daily_answer":
-            value = #""\#(UUID().uuidString)""#
-        default:
-            value = #"[{"signed_url":"https://media.paeonia.test/media?asset=1&exp=2&sig=3"}]"#
-        }
-        return Data(#"{"status":"success","value":\#(value)}"#.utf8)
-    }
-}
-
-private struct StubRequest {
-    let path: String
-    let contentType: String?
-    let body: Data
-}
-
-private final class StubURLProtocol: URLProtocol, @unchecked Sendable {
-    private static let lock = NSLock()
-    nonisolated(unsafe) private static var handlers: [String: @Sendable (StubRequest) -> Data?] = [:]
-
-    /// A handler that returns nil drops the connection.
-    static func register(host: String, handler: @escaping @Sendable (StubRequest) -> Data?) {
-        lock.withLock { handlers[host] = handler }
-    }
-
-    // swiftlint:disable static_over_final_class
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
-    // swiftlint:enable static_over_final_class
-
-    override func startLoading() {
-        guard let url = request.url,
-              let host = url.host(),
-              let handler = Self.lock.withLock({ Self.handlers[host] }) else {
-            client?.urlProtocol(self, didFailWithError: URLError(.cannotFindHost))
-            return
-        }
-
-        let stubRequest = StubRequest(
-            path: url.path(),
-            contentType: request.value(forHTTPHeaderField: "Content-Type"),
-            body: Self.readBody(of: request)
-        )
-        guard let data = handler(stubRequest) else {
-            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
-            return
-        }
-        guard let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else {
-            client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
-            return
-        }
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: data)
-        client?.urlProtocolDidFinishLoading(self)
-    }
-
-    override func stopLoading() {}
-
-    private static func readBody(of request: URLRequest) -> Data {
-        if let body = request.httpBody {
-            return body
-        }
-        guard let stream = request.httpBodyStream else {
-            return Data()
-        }
-        stream.open()
-        defer { stream.close() }
-        var data = Data()
-        var buffer = [UInt8](repeating: 0, count: 4_096)
-        while stream.hasBytesAvailable {
-            let count = stream.read(&buffer, maxLength: buffer.count)
-            if count <= 0 { break }
-            data.append(buffer, count: count)
-        }
-        return data
     }
 }

@@ -21,22 +21,20 @@ struct LockScreenStatusTests {
         #expect(after?.count == 7)
     }
 
-    @Test func streakRestsFromTheServersStartToItsEnd() {
-        let start = Date(timeIntervalSince1970: 1_794_177_000)
-        let end = start.addingTimeInterval(3 * 86_400)
-        let snapshot = Support.snapshot(
-            streak: .init(
-                currentCount: 7,
-                meActiveToday: false,
-                partnerActiveToday: false,
-                restStartsAt: start,
-                restEndsAt: end
-            )
+    /// A snapshot saved from a server that still sent when the streak rests reads as any other.
+    @Test func aSavedStreakWithTheServersOldRestStillNeedsBothPartners() throws {
+        let data = Data(
+            #"""
+            {"current_count":7,"me_active_today":false,"partner_active_today":true,
+            "rest_starts_at":"2026-11-10T07:00:00.000Z","rest_ends_at":"2026-11-13T07:00:00.000Z"}
+            """#.utf8
         )
+        let streak = try PaeoniaConvexClient.decoder.decode(LockScreenSnapshot.Streak.self, from: data)
+        let end = Date(timeIntervalSince1970: 1_794_177_000)
+        let snapshot = Support.snapshot(coupleDayEndsAt: end, streak: streak)
 
-        #expect(LockScreenStreak(snapshot, at: start.addingTimeInterval(-1))?.restsWhileTogether == false)
-        #expect(LockScreenStreak(snapshot, at: start)?.restsWhileTogether == true)
-        #expect(LockScreenStreak(snapshot, at: end)?.restsWhileTogether == false)
+        #expect(LockScreenStreak(snapshot, at: end.addingTimeInterval(-60))?.ring == .partner)
+        #expect(LockScreenStreak(snapshot, at: end.addingTimeInterval(-60))?.count == 7)
     }
 
     @Test func questionAnswersResetWhenTheCoupleDayEnds() {

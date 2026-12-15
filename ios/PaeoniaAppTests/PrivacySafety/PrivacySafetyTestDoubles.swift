@@ -8,19 +8,11 @@ nonisolated enum PrivacyFakeError: Error {
     case failed
 }
 
-nonisolated struct PrivacyCapturedReportSubmission: Equatable, Sendable {
-    let target: PrivacyReportTarget
-    let reason: PrivacyReportReason
-    let note: String?
-    let blockPartner: Bool
-    let operation: SyncClientOperation
-}
-
 actor PrivacyFakeGateway {
     private let rows: [PrivacyRequestRemoteRow]
     private let createdRow: PrivacyRequestRemoteRow?
     private(set) var createCallCount = 0
-    private(set) var lastReportSubmission: PrivacyCapturedReportSubmission?
+    private(set) var lastReportSubmission: PrivacyReportSubmission?
 
     init(
         rows: [PrivacyRequestRemoteRow] = [],
@@ -34,6 +26,8 @@ actor PrivacyFakeGateway {
         rows
     }
 
+    func loadReportEvidence(target: PrivacyReportTarget) -> ReportEvidence { .none }
+
     func createPrivacyRequest(
         id: UUID,
         kind: PrivacyRequestKind,
@@ -46,20 +40,8 @@ actor PrivacyFakeGateway {
         return createdRow
     }
 
-    func submitReportAndLeave(
-        target: PrivacyReportTarget,
-        reason: PrivacyReportReason,
-        note: String?,
-        blockPartner: Bool,
-        operation: SyncClientOperation
-    ) -> UUID {
-        lastReportSubmission = PrivacyCapturedReportSubmission(
-            target: target,
-            reason: reason,
-            note: note,
-            blockPartner: blockPartner,
-            operation: operation
-        )
+    func submitReportAndLeave(_ submission: PrivacyReportSubmission) -> UUID {
+        lastReportSubmission = submission
         return UUID()
     }
 }
@@ -68,14 +50,24 @@ extension PrivacyFakeGateway: PrivacySafetyGateway {}
 
 actor PrivacyFakeService {
     private let failFirstReport: Bool
+    private var changedEvidence: ReportEvidence?
+    private var evidence: ReportEvidence
     private var didFailFirstReport = false
     private(set) var privacyRequestCallCount = 0
-    private(set) var lastReportSubmission: PrivacyCapturedReportSubmission?
+    private(set) var lastReportSubmission: PrivacyReportSubmission?
     private(set) var reportOperations = [SyncClientOperation]()
 
-    init(failFirstReport: Bool = false) {
+    init(
+        failFirstReport: Bool = false,
+        evidence: ReportEvidence = .none,
+        changedEvidence: ReportEvidence? = nil
+    ) {
         self.failFirstReport = failFirstReport
+        self.evidence = evidence
+        self.changedEvidence = changedEvidence
     }
+
+    func loadReportEvidence(target _: PrivacyReportTarget) throws -> ReportEvidence { evidence }
 
     func loadPrivacyRequests() throws -> [PrivacyRequest] {
         []
@@ -93,25 +85,18 @@ actor PrivacyFakeService {
         throw PrivacyFakeError.failed
     }
 
-    func submitReportAndLeave(
-        target: PrivacyReportTarget,
-        reason: PrivacyReportReason,
-        note: String?,
-        blockPartner: Bool,
-        operation: SyncClientOperation
-    ) throws -> UUID {
-        reportOperations.append(operation)
+    func submitReportAndLeave(_ submission: PrivacyReportSubmission) throws -> UUID {
+        reportOperations.append(submission.operation)
+        if let changedEvidence {
+            evidence = changedEvidence
+            self.changedEvidence = nil
+            throw PaeoniaConvexError.server(code: "40001", message: "Evidence changed")
+        }
         if failFirstReport && !didFailFirstReport {
             didFailFirstReport = true
             throw PrivacyFakeError.failed
         }
-        lastReportSubmission = PrivacyCapturedReportSubmission(
-            target: target,
-            reason: reason,
-            note: note,
-            blockPartner: blockPartner,
-            operation: operation
-        )
+        lastReportSubmission = submission
         return UUID()
     }
 }
@@ -135,13 +120,7 @@ actor PrivacyGatedReportService {
         throw PrivacyFakeError.failed
     }
 
-    func submitReportAndLeave(
-        target: PrivacyReportTarget,
-        reason: PrivacyReportReason,
-        note: String?,
-        blockPartner: Bool,
-        operation: SyncClientOperation
-    ) async -> UUID {
+    func submitReportAndLeave(_: PrivacyReportSubmission) async -> UUID {
         reportCallCount += 1
         if !isReleased {
             await withCheckedContinuation { continuation = $0 }

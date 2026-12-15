@@ -1,4 +1,5 @@
 import Foundation
+import WidgetKit
 
 /// The lock setting. It belongs to this phone, not to an account.
 nonisolated protocol AppLockPersisting {
@@ -7,8 +8,7 @@ nonisolated protocol AppLockPersisting {
     func clear()
 }
 
-/// Kept in the App Group, because the notification service extension reads `enabledKey`
-/// (`NotificationService.appLockEnabledKey`) to keep alerts out of Siri while the lock is on.
+/// The widget extension uses the same setting to withhold private projections.
 nonisolated struct UserDefaultsAppLockStore: AppLockPersisting {
     private static let enabledKey = "paeonia.appLock.enabled"
     private static let timeoutKey = "paeonia.appLock.timeout"
@@ -21,7 +21,11 @@ nonisolated struct UserDefaultsAppLockStore: AppLockPersisting {
 
     var isEnabled: Bool {
         get { defaults.bool(forKey: Self.enabledKey) }
-        nonmutating set { defaults.set(newValue, forKey: Self.enabledKey) }
+        nonmutating set {
+            let changed = isEnabled != newValue
+            defaults.set(newValue, forKey: Self.enabledKey)
+            if changed { WidgetCenter.shared.reloadAllTimelines() }
+        }
     }
 
     var timeout: AppLockTimeout {

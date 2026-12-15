@@ -13,7 +13,7 @@ nonisolated protocol DailyAnswerMediaDraftStoring: Sendable {
 }
 
 final class FileDailyAnswerMediaDraftStore: @unchecked Sendable, DailyAnswerMediaDraftStoring {
-    private let directoryURL: URL
+    nonisolated let directoryURL: URL
 
     nonisolated init(directoryURL: URL = FileDailyAnswerMediaDraftStore.defaultDirectoryURL()) {
         self.directoryURL = directoryURL
@@ -24,8 +24,7 @@ final class FileDailyAnswerMediaDraftStore: @unchecked Sendable, DailyAnswerMedi
     }
 
     func writeStagedMedia(_ data: Data, instanceID: UUID) throws {
-        try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        try data.write(to: fileURL(for: instanceID), options: [.atomic])
+        try AppStoragePrivacy.write(data, to: fileURL(for: instanceID))
     }
 
     func stagedMediaData(instanceID: UUID) -> Data? {

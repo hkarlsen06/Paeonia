@@ -53,12 +53,6 @@
         streak.currentUserContributedToday = false
         streak.partnerContributedToday = false
       }
-      if scenario == .visitStreakSheet {
-        // Together from yesterday to tomorrow, so the streak needs both partners again the day after.
-        let today = Calendar.current.startOfDay(for: .now)
-        streak.endsAt = today.addingTimeInterval(3 * 86_400)
-        streak.rest = today.addingTimeInterval(-86_400)..<today.addingTimeInterval(2 * 86_400)
-      }
       return streak
     }
 
@@ -90,7 +84,7 @@
           playsCelebration: true,
           ambientMotion: false
         )
-      case .streakOneDay, .streakAtRisk, .streakFrozen, .visitStreakSheet:
+      case .streakOneDay, .streakAtRisk, .streakFrozen:
         let streak = statusStreak
         Color.paeoniaBackgroundPrimary
           .overlay(alignment: .topTrailing) {

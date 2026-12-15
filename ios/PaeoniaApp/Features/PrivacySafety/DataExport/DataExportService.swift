@@ -1,32 +1,30 @@
+import CryptoKit
 import Foundation
 
-/// "Download my data": asks the server for a copy, follows its progress, and
-/// downloads the zip files of a ready copy.
+/// Requests an authorized export and assembles readable ZIP files on this device.
 nonisolated struct DataExportService {
     private let client: PaeoniaConvexClient
     private let downloader: any DataExportFileDownloading
     private let language: String
+    private let owner: DataExportOwner
 
     init(
         client: PaeoniaConvexClient,
         downloader: any DataExportFileDownloading = URLSessionDataExportDownloader(),
-        language: String = Locale.preferredLanguages.first ?? "en"
+        language: String = Locale.preferredLanguages.first ?? "en",
+        ownerVault: (@Sendable (UUID) throws -> EncryptionVault)? = nil
     ) {
         self.client = client
         self.downloader = downloader
         self.language = language
-    }
-
-    /// Emits the newest copy now and again whenever it changes on the server.
-    /// Nil means the person never asked for one. The stream ends when the
-    /// consuming task is cancelled.
-    func exportUpdates() -> AsyncStream<DataExport?> {
-        ScreenLiveUpdates.values(
-            "dataExportStatus:get_data_export",
-            as: RemoteDataExport?.self
-        ) { row in
-            row?.export
-        }
+        owner = DataExportOwner(vault: ownerVault ?? { user in
+            let storage = try EncryptionKeychain(
+                user: user, deployment: client.deploymentURL, installation: EncryptionKeychain.installationID()
+            )
+            return EncryptionVault(user: user, storage: storage)
+        }, read: { proof in
+            try await client.query("dataExportStatus:get_export_keys", args: proof)
+        })
     }
 
     func loadExport() async throws -> DataExport? {
@@ -51,17 +49,28 @@ nonisolated struct DataExportService {
         }
     }
 
-    /// Downloads every zip file of a ready copy to a folder on this phone and
-    /// returns their locations, in order.
+    /// The links only work with a fresh proof sent separately in a request header.
     func downloadFiles(
         of export: DataExport,
         onProgress: @escaping @Sendable (DataExportDownloadProgress) -> Void
-    ) async throws -> [URL] {
+    ) async throws -> DataExportReceipt {
+        guard export.isReady() else { throw DataExportServiceError.notAvailable }
+        let proof = SymmetricKey(size: .bits256).encryptionBytes.paeoniaHexString
+        let hash = SHA256.hash(data: Data(proof.utf8)).paeoniaHexString
+        let issue: @Sendable () async throws -> [DataExportDownloadLink] = {
+            try await links(for: export, hash: hash)
+        }
+        return try await transfer(export).download(
+            links: issue(), proof: proof, renew: issue, onProgress: onProgress
+        )
+    }
+
+    private func links(for export: DataExport, hash: String) async throws -> [DataExportDownloadLink] {
         let links: [DataExportDownloadLink]
         do {
             links = try await client.mutation(
                 "dataExport:create_data_export_download_links",
-                args: ExportArguments(exportID: export.id)
+                args: ExportArguments(exportID: export.id, proofHash: hash)
             )
         } catch let error as PaeoniaConvexError {
             if case .server(code: PaeoniaConvexError.accessDeniedCode, message: _) = error {
@@ -69,32 +78,13 @@ nonisolated struct DataExportService {
             }
             throw error
         }
-        let ordered = links.sorted { $0.partNumber < $1.partNumber }
-        guard !ordered.isEmpty else {
-            throw DataExportServiceError.notAvailable
-        }
+        return links.sorted { $0.partNumber < $1.partNumber }
+    }
 
-        let directory = Self.downloadDirectory(for: export)
-        try? FileManager.default.removeItem(at: directory)
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-
-        let totalBytes = max(ordered.reduce(Int64(0)) { $0 + $1.byteSize }, 1)
-        var finishedBytes: Int64 = 0
-        var files = [URL]()
-        for (index, link) in ordered.enumerated() {
-            let base = finishedBytes
-            let part = index + 1
-            let count = ordered.count
-            let start = Double(base) / Double(totalBytes)
-            onProgress(DataExportDownloadProgress(part: part, partCount: count, fraction: start))
-            let file = try await downloader.download(link, to: directory) { received in
-                let fraction = min(Double(base + received) / Double(totalBytes), 1)
-                onProgress(DataExportDownloadProgress(part: part, partCount: count, fraction: fraction))
-            }
-            files.append(file)
-            finishedBytes += link.byteSize
-        }
-        return files
+    func transfer(_ export: DataExport) -> DataExportTransfer {
+        DataExportTransfer(
+            export: export, encryption: client.encryption, downloader: downloader, current: loadExport, owner: owner
+        )
     }
 
     /// Deletes the copy from the server before it expires.
@@ -104,32 +94,27 @@ nonisolated struct DataExportService {
             args: ExportArguments(exportID: export.id)
         )
     }
-
-    /// Removes the downloaded files from this phone.
-    func removeDownloadedFiles(of export: DataExport) {
-        try? FileManager.default.removeItem(at: Self.downloadDirectory(for: export))
-    }
-
-    private static func downloadDirectory(for export: DataExport) -> URL {
-        FileManager.default.temporaryDirectory.appending(path: "PaeoniaData-\(export.id.uuidString)")
-    }
 }
 
 nonisolated private struct RequestArguments: Encodable {
     let includeFiles: Bool
     let language: String
+    let deviceAssembly = true
 
     enum CodingKeys: String, CodingKey {
         case includeFiles = "p_include_files"
         case language = "p_language"
+        case deviceAssembly = "p_device_assembly"
     }
 }
 
 nonisolated private struct ExportArguments: Encodable {
     let exportID: UUID
+    var proofHash: String?
 
     enum CodingKeys: String, CodingKey {
         case exportID = "p_export_id"
+        case proofHash = "p_proof_hash"
     }
 }
 

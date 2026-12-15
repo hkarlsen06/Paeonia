@@ -1,9 +1,12 @@
 import SwiftUI
 
-/// The Us tab card about the next time the partners meet. While they are together it says until
-/// when, or that they are together today when only their phones showed it, and that the streak
-/// rests on the days it does. With a visit planned it counts the days and names the place and
-/// dates. Without one it asks when they meet next. The person can swipe the countdown under the
+extension EnvironmentValues {
+    /// The card only needs the deadline. The two positions stay with the map.
+    @Entry var nearbyVisitExpiry: Date?
+}
+
+/// The Us tab card counts down to a visit or says how long it lasts. Without one it asks when
+/// the partners meet next or offers to plan today's visit. The person can swipe the countdown under the
 /// other cards until the visit starts, and the question for 30 days. Each is a short row that
 /// opens the visit screen with the shared list.
 ///
@@ -13,7 +16,6 @@ struct HomeVisitCard: View {
     let card: HomeVisitCardState
     /// The time `card` was worked out for.
     let now: Date
-    let streak: StreakPillState
     /// The card under the other cards, which shows only the question the person moved there.
     let isBelow: Bool
 
@@ -26,7 +28,7 @@ struct HomeVisitCard: View {
     var body: some View {
         content
             .sheet(isPresented: $isDetailPresented) {
-                VisitDetailView(visits: visits, isTogetherToday: card == .together(until: nil, place: nil))
+                VisitDetailView(visits: visits, isTogetherToday: card == .togetherToday)
                     .analyticsScreen("visit_detail")
             }
             .preference(key: HomeIsCoveredKey.self, value: isDetailPresented)
@@ -52,15 +54,11 @@ struct HomeVisitCard: View {
                 countdown(visit)
             case let .together(until, place):
                 cardButton {
-                    visitCard(
-                        headline: until.map { Visit.togetherUntilTitle($0) }
-                            ?? String(localized: .homeVisitTogetherToday),
-                        details: [
-                            place?.nameAndCity,
-                            streak.resolved(at: now).restsWhileTogether
-                                ? String(localized: .streakTogetherResting) : nil,
-                        ]
-                    )
+                    visitCard(headline: Visit.togetherUntilTitle(until), details: [place?.nameAndCity])
+                }
+            case .togetherToday:
+                cardButton {
+                    visitCard(headline: String(localized: .homeVisitTogetherToday), details: [])
                 }
             }
         }
@@ -69,11 +67,12 @@ struct HomeVisitCard: View {
     private func countdown(_ visit: Visit) -> some View {
         let phase = visit.phase(on: LockScreenCalendarDate(containing: now, in: .current))
         let daysToGo: Int? = if case let .upcoming(days) = phase { days } else { nil }
+        let place = visit.unreadable == true ? String(localized: .visitsPlaceUnavailableHere) : visit.place?.nameAndCity
         return cardButton {
             visitCard(
                 headline: phase.headline ?? "",
                 count: daysToGo,
-                details: [visit.place?.nameAndCity, visit.dateRangeText()]
+                details: [place, visit.dateRangeText()]
             )
         }
     }
@@ -158,17 +157,16 @@ struct HomeVisitCard: View {
 }
 
 extension View {
-    /// Keeps `now` on the time the visit card is worked out for. It moves on at midnight, so
-    /// the count moves on and a hidden question comes back while the app stays open, and when
-    /// the streak starts or stops resting.
-    func visitClock(_ now: Binding<Date>, streak: StreakPillState) -> some View {
+    /// Redraw on calendar changes and as soon as the first of the two positions expires,
+    /// even when neither phone has moved and no new map state arrives.
+    func visitClock(_ now: Binding<Date>, nearbyUntil: Date?) -> some View {
         onCalendarDayChange { now.wrappedValue = Date() }
-            .task(id: streak.changeDates) {
-                for date in streak.changeDates where date > Date() {
-                    try? await Task.sleep(for: .seconds(date.timeIntervalSinceNow))
-                    guard !Task.isCancelled else { return }
-                    now.wrappedValue = Date()
-                }
+            .task(id: nearbyUntil) {
+                guard let nearbyUntil else { return }
+                let delay = nearbyUntil.timeIntervalSinceNow
+                if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+                guard !Task.isCancelled else { return }
+                now.wrappedValue = Date()
             }
     }
 }

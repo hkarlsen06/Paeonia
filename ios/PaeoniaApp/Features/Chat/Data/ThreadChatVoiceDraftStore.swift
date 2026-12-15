@@ -55,7 +55,7 @@ nonisolated final class FileThreadChatVoiceDraftStore: @unchecked Sendable {
         try lock.withLock {
             // A disappearing composer must not recreate private files after sign-out.
             guard generation == purgeGeneration, writers[key] == writerID else { return false }
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try AppStoragePrivacy.createDirectory(at: directory)
             try JSONEncoder().encode(draft).write(
                 to: directory.appendingPathComponent(key.filename),
                 options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]

@@ -107,19 +107,17 @@ struct PrivacySafetyServiceTests {
             localCreatedAt: Date(timeIntervalSince1970: 30)
         )
 
-        _ = try await service.submitReportAndLeave(
-            target: .conduct(userID: partnerID),
-            reason: .privacy,
-            note: "  Shared a private photo  ",
-            blockPartner: false,
-            operation: operation
+        let draft = PrivacyReportSubmission.Draft(
+            target: .conduct(userID: partnerID), reason: .privacy, note: "  Shared a private photo  ",
+            blockPartner: false, evidence: .none
         )
+        _ = try await service.submitReportAndLeave(.init(draft: draft, operation: operation))
 
         let submission = await gateway.lastReportSubmission
-        #expect(submission?.target == .conduct(userID: partnerID))
-        #expect(submission?.reason == .privacy)
-        #expect(submission?.note == "Shared a private photo")
-        #expect(submission?.blockPartner == false)
+        #expect(submission?.draft.target == .conduct(userID: partnerID))
+        #expect(submission?.draft.reason == .privacy)
+        #expect(submission?.draft.note == "Shared a private photo")
+        #expect(submission?.draft.blockPartner == false)
         #expect(submission?.operation == operation)
     }
 }
@@ -140,6 +138,54 @@ struct PrivacySafetyViewModelTests {
 
 @MainActor
 struct ReportAndLeaveViewModelTests {
+    @Test func anEditedFieldWithTheSameIDRequiresFreshConsent() async {
+        let original = ReportEvidenceItem(content: .text(field: "body", text: "before"))
+        let edited = ReportEvidenceItem(content: .text(field: "body", text: "after"))
+        let replacement = ReportEvidence(revision: UUID(), items: [edited], unavailableCount: 0)
+        let service = PrivacyFakeService(
+            evidence: ReportEvidence(revision: UUID(), items: [original], unavailableCount: 0),
+            changedEvidence: replacement
+        )
+        let model = ReportAndLeaveViewModel(service: service, operationProvider: PrivacyIncrementingOperationProvider())
+        let target = PrivacyReportTarget.threadMessage(messageID: UUID(), sentAt: .now, hasMedia: false)
+        model.selectedReason = .privacy
+        await model.loadEvidence(target: target)
+        #expect(model.selectedEvidence.items.isEmpty)
+        model.selectedEvidenceIDs = [original.id]
+        #expect(model.selectedEvidence.items == [original])
+        #expect(await model.submit(target: target) == false)
+        #expect(model.notice == .evidenceChanged)
+        #expect(model.evidenceState == .loaded(replacement))
+        #expect(edited.id == original.id)
+        #expect(model.selectedEvidenceIDs.isEmpty)
+        #expect(model.selectedEvidence.items.isEmpty)
+
+        model.selectedEvidenceIDs = [edited.id]
+        #expect(await model.submit(target: target))
+        #expect(await service.lastReportSubmission?.draft.evidence == replacement)
+        #expect(model.evidenceState == .loaded(.none))
+        let operations = await service.reportOperations
+        #expect(operations.count == 2 && operations.first != operations.last)
+    }
+
+    @Test func withdrawingASelectionAfterAnUncertainReplyCannotRetryThePreviousDisclosure() async {
+        let item = ReportEvidenceItem(content: .text(field: "body", text: "selected"))
+        let service = PrivacyFakeService(
+            failFirstReport: true, evidence: .init(revision: UUID(), items: [item], unavailableCount: 0)
+        )
+        let model = ReportAndLeaveViewModel(service: service, operationProvider: PrivacyIncrementingOperationProvider())
+        let target = PrivacyReportTarget.threadMessage(messageID: UUID(), sentAt: .now, hasMedia: false)
+        model.selectedReason = .privacy
+        await model.loadEvidence(target: target)
+        model.selectedEvidenceIDs = [item.id]
+        #expect(await model.submit(target: target) == false)
+        model.selectedEvidenceIDs = []
+        #expect(await model.submit(target: target))
+        let operations = await service.reportOperations
+        #expect(operations.count == 2 && operations.first != operations.last)
+        #expect(await service.lastReportSubmission?.draft.evidence.items == [])
+    }
+
     @Test func successfulReportUsesCurrentPartnerAndDoesNotSurpriseBlock() async {
         let service = PrivacyFakeService()
         let operationProvider = PrivacyFixedOperationProvider()
@@ -158,8 +204,8 @@ struct ReportAndLeaveViewModelTests {
         #expect(viewModel.notice == nil)
         #expect(viewModel.isSubmitting == false)
         let submission = await service.lastReportSubmission
-        #expect(submission?.target == .conduct(userID: partnerID))
-        #expect(submission?.blockPartner == false)
+        #expect(submission?.draft.target == .conduct(userID: partnerID))
+        #expect(submission?.draft.blockPartner == false)
         #expect(submission?.operation == operationProvider.operation)
     }
 
@@ -216,7 +262,7 @@ struct ReportAndLeaveViewModelTests {
         let didSubmit = await viewModel.submit(target: .conduct(userID: UUID()))
 
         #expect(didSubmit)
-        #expect(await service.lastReportSubmission?.blockPartner == true)
+        #expect(await service.lastReportSubmission?.draft.blockPartner == true)
     }
 
     @Test func retryAfterLostResponseReusesIdempotencyOperation() async {

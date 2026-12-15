@@ -1,8 +1,7 @@
 import Foundation
 
-/// Where the photo widget keeps the partner's photo in the App Group container. The widget
-/// extension writes the files, and the app reloads the widget and removes the files in every
-/// privacy purge (`WidgetPreviewFiles.removeWidgetVisibleFiles`).
+/// The app publishes authenticated previews in the App Group for WidgetKit and
+/// removes both the files and their scoped key on a privacy purge.
 nonisolated enum WidgetPhotoFiles {
     /// The photo widget's kind, for reloads and the push token lookup.
     static let kind = "PaeoniaPhotoWidget"
@@ -41,7 +40,8 @@ nonisolated struct WidgetPhotoPayload: Codable, Equatable, Sendable {
 
     /// The payload on disk, or nil when there is none or it is from another version.
     static func load(in containerURL: URL) -> Self? {
-        guard let data = try? Data(contentsOf: containerURL.appendingPathComponent(WidgetPhotoFiles.payloadPath)),
+        let url = containerURL.appendingPathComponent(WidgetPhotoFiles.payloadPath)
+        guard let data = try? WidgetProjection.read(url, in: containerURL),
               let payload = try? decoder().decode(Self.self, from: data),
               payload.schemaVersion == currentSchemaVersion
         else {

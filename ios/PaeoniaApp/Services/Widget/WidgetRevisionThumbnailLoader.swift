@@ -6,77 +6,95 @@ import Foundation
 nonisolated protocol WidgetRevisionThumbnailLoading: Sendable {
     /// PNG data for a revision's thumbnail, or nil if it can't be built. Cached
     /// after the first successful render so re-scrolling is free.
-    func thumbnailPNG(revisionID: UUID, mediaAssetID: UUID, canvasSide: CGFloat) async -> Data?
+    func thumbnailPNG(for drawing: WidgetDrawingReference, canvasSide: CGFloat) async -> Data?
 
     /// A full-quality PNG of a revision for saving to the device, rendered larger
     /// than the timeline thumbnail. Not cached: saving is a one-off action.
-    func exportPNG(mediaAssetID: UUID, canvasSide: CGFloat) async -> Data?
+    func exportPNG(for drawing: WidgetDrawingReference, canvasSide: CGFloat) async -> Data?
 }
 
 /// Downloads a revision's payload and rasterizes it into a thumbnail. Loads are
-/// lazy (driven per cell), deduped while in flight, and cached by revision id.
+/// lazy (driven per cell), deduped while in flight, and cached by revision, asset and author.
 actor WidgetRevisionThumbnailLoader: WidgetRevisionThumbnailLoading {
     private let gateway: any WidgetCanvasGateway
     private let downloader: any WidgetPayloadDownloading
     private let rasterizer = WidgetDrawingRasterizer()
     private let pixelWidth: CGFloat
     private let exportPixelWidth: CGFloat
-    private var cache: [UUID: Data] = [:]
-    private var payloadCache: [UUID: Data] = [:]
-    private var inFlight: [UUID: Task<Data?, Never>] = [:]
+    private let encryption: PaeoniaEncryption
+    private var cache: [Key: Data] = [:]
+    private var payloads: [UUID: Data] = [:]
+    private var cacheGeneration: UInt64?
+    private var inFlight: [Key: Task<Data?, Never>] = [:]
+
+    private struct Key: Hashable {
+        let id: UUID
+        let canvasSide: CGFloat
+        let generation: UInt64
+    }
 
     init(
         gateway: any WidgetCanvasGateway,
         downloader: any WidgetPayloadDownloading = URLSessionWidgetPayloadDownloader(),
         pixelWidth: CGFloat = 240,
-        exportPixelWidth: CGFloat = 1_024
+        exportPixelWidth: CGFloat = 1_024,
+        encryption: PaeoniaEncryption = .shared
     ) {
         self.gateway = gateway
         self.downloader = downloader
         self.pixelWidth = pixelWidth
         self.exportPixelWidth = exportPixelWidth
+        self.encryption = encryption
     }
 
-    func thumbnailPNG(revisionID: UUID, mediaAssetID: UUID, canvasSide: CGFloat) async -> Data? {
-        if let cached = cache[revisionID] {
-            return cached
+    private func key(_ drawing: WidgetDrawingReference, side: CGFloat) -> Key? {
+        let generation = encryption.accessGeneration
+        if generation != cacheGeneration {
+            cache.removeAll()
+            payloads.removeAll()
+            cacheGeneration = generation
         }
-        if let existing = inFlight[revisionID] {
-            return await existing.value
-        }
+        guard side.isFinite, side > 0,
+              let id = drawing.scope?.cacheID(for: drawing.mediaAssetID, encryption: encryption) else { return nil }
+        guard generation == encryption.accessGeneration else { return nil }
+        return Key(id: id, canvasSide: side, generation: generation)
+    }
 
-        let task = Task {
-            await self.render(mediaAssetID: mediaAssetID, canvasSide: canvasSide, pixelWidth: pixelWidth)
+    func thumbnailPNG(for drawing: WidgetDrawingReference, canvasSide: CGFloat) async -> Data? {
+        guard let requested = key(drawing, side: canvasSide) else { return nil }
+        if let cached = cache[requested] { return cached }
+        let task: Task<Data?, Never>
+        if let existing = inFlight[requested] {
+            task = existing
+        } else {
+            task = Task { await self.render(drawing, requested: requested, pixelWidth: pixelWidth) }
+            inFlight[requested] = task
         }
-        inFlight[revisionID] = task
         let data = await task.value
-        inFlight[revisionID] = nil
-        if let data {
-            cache[revisionID] = data
-        }
+        if inFlight[requested] == task { inFlight[requested] = nil }
+        guard !Task.isCancelled, requested == key(drawing, side: canvasSide) else { return nil }
+        if let data { cache[requested] = data }
         return data
     }
 
-    func exportPNG(mediaAssetID: UUID, canvasSide: CGFloat) async -> Data? {
-        // Render fresh at full quality; the small thumbnail cache isn't reused so
-        // the saved image is crisp rather than a 240pt preview blown up.
-        await render(mediaAssetID: mediaAssetID, canvasSide: canvasSide, pixelWidth: exportPixelWidth)
+    func exportPNG(for drawing: WidgetDrawingReference, canvasSide: CGFloat) async -> Data? {
+        guard let requested = key(drawing, side: canvasSide) else { return nil }
+        let data = await render(drawing, requested: requested, pixelWidth: exportPixelWidth)
+        return !Task.isCancelled && requested == key(drawing, side: canvasSide) ? data : nil
     }
 
-    private func render(mediaAssetID: UUID, canvasSide: CGFloat, pixelWidth: CGFloat) async -> Data? {
+    private func render(_ drawing: WidgetDrawingReference, requested: Key, pixelWidth: CGFloat) async -> Data? {
+        let canvasSide = requested.canvasSide
+        guard !Task.isCancelled, requested == key(drawing, side: canvasSide) else { return nil }
         let payload: Data
-        if let cached = payloadCache[mediaAssetID] {
+        if let cached = payloads[requested.id] {
             payload = cached
         } else {
-            let gateway = self.gateway
-            guard let url = try? await MediaLinkPacing.shared.run({
-                try await gateway.signedPayloadURL(mediaAssetID: mediaAssetID)
-            }),
-                  let downloaded = try? await downloader.download(from: url) else {
-                return nil
-            }
-            payloadCache[mediaAssetID] = downloaded
-            payload = downloaded
+            guard let bytes = try? await gateway.downloadPayload(drawing, using: downloader),
+                  !Task.isCancelled, requested == key(drawing, side: canvasSide) else { return nil }
+            // The identifier also binds revision, author, installation, couple and key period.
+            payloads[requested.id] = bytes
+            payload = bytes
         }
         return await rasterizer.renderPNG(
             fromDrawingData: payload,
@@ -89,6 +107,6 @@ actor WidgetRevisionThumbnailLoader: WidgetRevisionThumbnailLoading {
 /// A loader that produces nothing — used as a default for previews and tests that
 /// never exercise thumbnail or export rendering.
 nonisolated struct NoOpWidgetRevisionThumbnailLoader: WidgetRevisionThumbnailLoading {
-    func thumbnailPNG(revisionID: UUID, mediaAssetID: UUID, canvasSide: CGFloat) -> Data? { nil }
-    func exportPNG(mediaAssetID: UUID, canvasSide: CGFloat) -> Data? { nil }
+    func thumbnailPNG(for drawing: WidgetDrawingReference, canvasSide: CGFloat) -> Data? { nil }
+    func exportPNG(for drawing: WidgetDrawingReference, canvasSide: CGFloat) -> Data? { nil }
 }

@@ -63,6 +63,10 @@ struct MemoriesMapCarousel: View {
         }
     }
 
+    private func thumbnail(_ entry: MemoryMapEntry) -> some View {
+        MemoryMapThumbnail(media: entry.photoAssetID.map(MediaReference.photo), context: entry.mediaContext, size: 56)
+    }
+
     /// The title, then the place without its city (the map shows where it is), then
     /// the date. A Guess my spot round shows its place, then "From Guess my spot", then
     /// the date. Titles and places stay on one line at standard text sizes. At
@@ -76,7 +80,7 @@ struct MemoriesMapCarousel: View {
             onOpen(entry.id)
         } label: {
             layout {
-                MemoryMapThumbnail(media: entry.photoAssetID.map(MediaReference.photo), size: 56)
+                thumbnail(entry)
                 VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                     Text(entry.title)
                         .font(PaeoniaTypography.bodyEmphasis)
@@ -115,13 +119,14 @@ struct MemoriesMapCarousel: View {
 /// tile without one.
 struct MemoryMapThumbnail: View {
     let media: MediaReference?
+    let context: MediaReadContext
     var size: CGFloat = 44
 
     var body: some View {
         Group {
             if let media {
                 MemoryMediaImageView(
-                    media: media.withoutDuration,
+                    media: media.withoutDuration, context: context,
                     height: size,
                     cornerRadius: PaeoniaRadius.radius12,
                     allowsViewing: false

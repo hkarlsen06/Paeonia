@@ -320,7 +320,8 @@
       codeInput _: String,
       operation _: PairingClientOperation,
       startedOn _: PairingStartDate?,
-      restore _: Bool
+      restore _: Bool,
+      privateInviteID _: UUID?
     ) async throws -> PairingJoinResult {
       await store.acceptInvite()
       return .paired(coupleID: DeveloperScenarioFixture.coupleID)
@@ -390,6 +391,16 @@
     func captureCurrentLocation() async throws -> LocationPoint {
       throw ForegroundLocationCaptureError.unavailable
     }
+  }
+
+  @MainActor
+  final class DeveloperLocalFlowMemoryDraftStore: MemoryDraftStoring {
+    private var storage: [UUID: MemoryDraft] = [:]
+    func draft(for userID: UUID) -> MemoryDraft? { storage[userID] }
+    func setDraft(_ draft: MemoryDraft, for userID: UUID) {
+      storage[userID] = draft.isEmpty ? nil : draft
+    }
+    func clearDraft(for userID: UUID) { storage[userID] = nil }
   }
 
   @MainActor

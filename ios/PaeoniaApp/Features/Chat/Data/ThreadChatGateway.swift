@@ -27,9 +27,8 @@ protocol ThreadChatGateway: Actor {
     ) async throws -> ThreadChatMessageResponse
     func sendMessage(
         threadID: UUID,
-        body: String,
+        payload: SendChatMessagePayload,
         mediaAssetIDs: [UUID],
-        replyTo: ThreadChatItemID?,
         operation: SyncClientOperation
     ) async throws -> ThreadChatMessageResponse
     /// Sends one uploaded photo or video the partner can open once.
@@ -45,7 +44,8 @@ protocol ThreadChatGateway: Actor {
         action: ThreadChatViewOnceAction,
         operation: SyncClientOperation
     ) async throws
-    func editMessage(messageID: UUID, body: String) async throws
+    nonisolated var editIdentity: EncryptionIdentity? { get }
+    func editMessage(_ request: EditThreadMessageRequest) async throws
     /// Takes back the user's own message for both phones. Deleting one that is already
     /// gone is fine, so a retry from the send queue is safe.
     func deleteMessage(messageID: UUID, operation: SyncClientOperation) async throws
@@ -84,7 +84,8 @@ extension ThreadChatGateway {
         AsyncStream { $0.finish() }
     }
 
-    func editMessage(messageID _: UUID, body _: String) throws {
+    nonisolated var editIdentity: EncryptionIdentity? { nil }
+    func editMessage(_: EditThreadMessageRequest) throws {
         throw ThreadChatServiceError.unavailable
     }
 
@@ -177,7 +178,7 @@ actor LiveThreadChatGateway: ThreadChatGateway {
             "threads:get_thread_messages",
             args: ThreadMessagesRequest(threadID: threadID, before: before)
         )
-        return row.page(subjectID: subjectID)
+        return try row.checkedPage(threadID: threadID, subjectID: subjectID)
     }
 
     func loadRounds(coupleID: UUID, questionID: UUID) async throws -> DailyQuestionChatRoundsRow {
@@ -221,7 +222,10 @@ actor LiveThreadChatGateway: ThreadChatGateway {
                     as: ThreadMessagesPageRow.self
                 )
                 for await result in results {
-                    if case let .value(row) = result { continuation.yield(row.page(subjectID: subjectID)) }
+                    if case let .value(row) = result,
+                       let page = try? row.checkedPage(threadID: threadID, subjectID: subjectID) {
+                        continuation.yield(page)
+                    }
                 }
                 continuation.finish()
             }
@@ -229,12 +233,20 @@ actor LiveThreadChatGateway: ThreadChatGateway {
         }
     }
 
-    func editMessage(messageID: UUID, body: String) async throws {
+    nonisolated var editIdentity: EncryptionIdentity? { try? client.encryption.requireIdentity() }
+
+    func editMessage(_ request: EditThreadMessageRequest) async throws {
         try await PaeoniaSignedIn.require(isSignedIn)
-        try await client.mutation(
-            "threads:edit_thread_message",
-            args: EditThreadMessageRequest(messageID: messageID, body: body)
-        )
+        guard let identity = request.identity, try client.encryption.requireOnlineIdentity() == identity else {
+            throw ContentProtectionError.revoked
+        }
+        let batch = ContentRetryBatch()
+        try await PaeoniaEncryption.$pendingIdentity.withValue(identity) {
+            try await ContentRetryBatch.$current.withValue(batch) {
+                try await client.mutation("threads:edit_thread_message", args: request)
+            }
+        }
+        batch.finish()
     }
 
     func sendViewOnceMessage(
@@ -360,9 +372,8 @@ actor LiveThreadChatGateway: ThreadChatGateway {
 
     func sendMessage(
         threadID: UUID,
-        body: String,
+        payload: SendChatMessagePayload,
         mediaAssetIDs: [UUID],
-        replyTo: ThreadChatItemID?,
         operation: SyncClientOperation
     ) async throws -> ThreadChatMessageResponse {
         try await PaeoniaSignedIn.require(isSignedIn)
@@ -370,9 +381,10 @@ actor LiveThreadChatGateway: ThreadChatGateway {
             "threads:send_thread_message",
             args: SendThreadMessageRequest(
                 threadID: threadID,
-                body: body,
+                body: payload.body,
+                attachmentMessageID: payload.voice?.messageID ?? payload.attachments?.messageID,
                 mediaAssetIDs: mediaAssetIDs,
-                replyTo: replyTo,
+                replyTo: payload.replyTo,
                 operation: operation
             )
         )

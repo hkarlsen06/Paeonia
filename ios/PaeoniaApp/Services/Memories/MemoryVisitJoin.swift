@@ -19,15 +19,18 @@ nonisolated enum MemoryJoinKind: Equatable, Sendable {
 nonisolated struct VisitMemoryJoin: Sendable {
     enum Write: Sendable {
         case note(String, expectedRevision: Int)
+        case separate
+        case place(MemoryPlace)
         case deleteNote(expectedRevision: Int)
         case remove(UUID)
         case attach([MemoryMediaSnapshot], callID: UUID?)
         case describe([MemoryPhotoDescription])
     }
 
-    /// Each write's key holds what it writes, so a join that runs again after the app ended in
-    /// the middle of one queues a changed write anew and skips an unchanged one.
+    /// The operation ID reaches the service. Base it on which edits contributed,
+    /// never a digest of a note, photo description or place.
     let writes: [(key: String, write: Write)]
+    private(set) var writing: CreateMemoryOperationPayload?
 
     /// `localJoinedNote` is the person's note on the joined memory as this phone has it, which
     /// holds a change of theirs that has not reached the server yet.
@@ -36,21 +39,25 @@ nonisolated struct VisitMemoryJoin: Sendable {
         sentCreate sent: CreateMemoryOperationPayload,
         joinedRow joined: MemoryRemoteRow,
         localJoinedNote: String? = nil,
-        descriptionEdits descriptions: [MemoryPhotoDescription]
+        descriptionEdits descriptions: [MemoryPhotoDescription],
+        sourceRevision: UUID
     ) {
         let owner = waiting.ownerUserID
         let kind = MemoryJoinKind(visitID: sent.visitID)
         let sentIDs = Set(sent.optimisticMedia.map(\.memoryMediaID))
         let ownOnJoined = joined.memoryMediaStates.map(\.snapshot).filter { $0.ownerUserID == owner && $0.isVisible }
-        let addedByJoin = ownOnJoined.filter { sentIDs.contains($0.memoryMediaID) }
+        let initialNote = Self.note(title: sent.title, body: sent.noteBody, joinedTitle: joined.title)
+        let cameWithJoin = kind == .visit && joined.ownNoteBodyRevision == nil &&
+            initialNote != nil && initialNote == joined.ownNoteBody
         guard waiting.deletedAt == nil else {
             let theirs = sentIDs.union(waiting.media.filter { $0.ownerUserID == owner }.map(\.memoryMediaID))
             let theirPhotos = ownOnJoined.filter { theirs.contains($0.memoryMediaID) }
-            writes = Self.undoingJoin(joined: joined, theirPhotos: theirPhotos, removesNote: kind == .visit)
+            writes = Self.undoingJoin(joined: joined, theirPhotos: theirPhotos, removesNote: cameWithJoin)
             return
         }
 
         var writes: [(key: String, write: Write)] = []
+        let version = "\(sourceRevision)/\(joined.memoryID)/\(joined.revision)"
         // A call's note goes after the person's newest note there, so the join's write, which is
         // queued after their own change, never sends an older note over it.
         let joinedNote = kind == .call ? localJoinedNote ?? joined.ownNoteBody : joined.ownNoteBody
@@ -59,8 +66,32 @@ nonisolated struct VisitMemoryJoin: Sendable {
             joined: joinedNote, joinedTitle: joined.title
         )
         if let note, note != joinedNote {
-            writes.append(("note:\(Self.digest(note))", .note(note, expectedRevision: joined.ownNoteRevision ?? 0)))
+            let revision = joined.ownNoteRevision ?? 0
+            let concurrentNote = kind == .visit && !cameWithJoin &&
+                (joined.ownNoteRevision != nil || (localJoinedNote != nil && localJoinedNote != note))
+            writing = Self.contribution(waiting, sent, version: sourceRevision.uuidString, note: note)
+            if concurrentNote || note.unicodeScalars.count > MemoryDataService.noteCharacterLimit {
+                writes.append(("separate:\(sourceRevision)", .separate))
+            } else {
+                writes.append(("note:\(version)/\(revision)", .note(note, expectedRevision: revision)))
+            }
         }
+        if kind == .visit, joined.place == nil, let place = waiting.place {
+            writes.append(("place:\(version)", .place(place)))
+        }
+        self.writes = writes + Self.mediaWrites(
+            waiting, sent, ownOnJoined: ownOnJoined, descriptions: descriptions, version: version
+        )
+    }
+
+    private static func mediaWrites(
+        _ waiting: MemorySnapshot, _ sent: CreateMemoryOperationPayload, ownOnJoined: [MemoryMediaSnapshot],
+        descriptions: [MemoryPhotoDescription], version: String
+    ) -> [(key: String, write: Write)] {
+        var writes: [(key: String, write: Write)] = []
+        let owner = waiting.ownerUserID
+        let sentIDs = Set(sent.optimisticMedia.map(\.memoryMediaID))
+        let addedByJoin = ownOnJoined.filter { sentIDs.contains($0.memoryMediaID) }
         let kept = waiting.media.filter { $0.ownerUserID == owner && $0.isVisible }
         let keptIDs = Set(kept.map(\.memoryMediaID))
         writes += addedByJoin.filter { !keptIDs.contains($0.memoryMediaID) }
@@ -70,20 +101,36 @@ nonisolated struct VisitMemoryJoin: Sendable {
             !onJoinedIDs.contains($0.memoryMediaID) && !sentIDs.contains($0.memoryMediaID)
         }
         writes += addedWhileWaiting.map { ("attach:\($0.memoryMediaID)", .attach([$0], callID: sent.callID)) }
-        let keptAssets = Set(kept.map(\.mediaAssetID))
-        let latest = Dictionary(descriptions.map { ($0.mediaAssetID, $0) }, uniquingKeysWith: { $1 })
-        let changed = latest.values.filter { keptAssets.contains($0.mediaAssetID) }
-            .sorted { $0.mediaAssetID.uuidString < $1.mediaAssetID.uuidString }
+        let changed = Self.edits(descriptions, on: kept)
         if !changed.isEmpty {
-            let text = changed.map { "\($0.mediaAssetID)=\($0.text)" }.joined(separator: "\n")
-            writes.append(("describe:\(Self.digest(text))", .describe(changed)))
+            writes.append(("describe:\(version)", .describe(changed)))
         }
-        self.writes = writes
+        return writes
     }
 
-    /// The person deleted their waiting memory. Their note on a visit's joined memory came with
-    /// the join, because the server joins a visit only when they have no note there, so it goes
-    /// with their photos from the waiting memory. A call's join brings no note.
+    /// The photos already belong to the joined memory. Preserve only the waiting person's
+    /// writing if the combined note no longer fits or another phone saved a note first.
+    private static func contribution(
+        _ waiting: MemorySnapshot, _ sent: CreateMemoryOperationPayload, version: String, note: String
+    ) -> CreateMemoryOperationPayload {
+        CreateMemoryOperationPayload(
+            memoryID: UUID(hashing: "writing/\(waiting.memoryID)/\(version)"),
+            coupleID: sent.coupleID, title: waiting.title ?? sent.title, memoryDate: waiting.memoryDate,
+            noteBody: waiting.ownNote?.visibleBody ?? note, mediaAssetIDs: [], optimisticMedia: [],
+            place: waiting.place, visitID: sent.visitID, joinedFrom: waiting.memoryID
+        )
+    }
+
+    private static func edits(_ descriptions: [MemoryPhotoDescription], on kept: [MemoryMediaSnapshot])
+        -> [MemoryPhotoDescription] {
+        let keptAssets = Set(kept.map(\.mediaAssetID))
+        let latest = Dictionary(descriptions.map { ($0.mediaAssetID, $0) }, uniquingKeysWith: { $1 })
+        return latest.values.filter { keptAssets.contains($0.mediaAssetID) }
+            .sorted { $0.mediaAssetID.uuidString < $1.mediaAssetID.uuidString }
+    }
+
+    /// Deleting the waiting copy only undoes the contribution made by the original join.
+    /// An encrypted join moves photos and never adds a note on the server.
     private static func undoingJoin(
         joined: MemoryRemoteRow,
         theirPhotos: [MemoryMediaSnapshot],
@@ -98,10 +145,6 @@ nonisolated struct VisitMemoryJoin: Sendable {
 
     func operationIDs(after create: SyncClientOperation) -> Set<UUID> {
         Set(writes.map { Self.stableOperation($0.key, after: create, order: 0).id })
-    }
-
-    private static func digest(_ text: String) -> String {
-        SHA256.hash(data: Data(text.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
     }
 
     /// The person's note on the joined memory. A visit's keeps their title on its first line. A
@@ -148,97 +191,6 @@ nonisolated extension UUID {
     }
 }
 
-private nonisolated struct JoinedMemoryNotOnServerYet: Error {}
-
-extension MemoryPendingOperationRefresh {
-    nonisolated static func joined(
-        _ create: PendingSyncOperationSnapshot,
-        into joined: UUID,
-        gateway: any MemoryGateway,
-        memoryStore: any MemoryRecordPersisting,
-        pendingStore: any PendingSyncOperationPersisting
-    ) async throws {
-        let owner = create.ownerUserID
-        let sent = try JSONDecoder()
-            .decodeQueuedPayload(CreateMemoryOperationPayload.self, from: create.requestData ?? Data())
-        guard try await memoryStore.load(ownerUserID: owner, memoryID: sent.memoryID) != nil else {
-            try await fail(writes(on: sent.memoryID, owner: owner, pendingStore: pendingStore), in: pendingStore)
-            return
-        }
-        guard let row = try await serverRow(memoryID: joined, gateway: gateway) else {
-            throw JoinedMemoryNotOnServerYet()
-        }
-        await MemoryWriteLock.shared.take([sent.memoryID, joined])
-        defer { MemoryWriteLock.shared.release([sent.memoryID, joined]) }
-        let queued = try await writes(on: sent.memoryID, owner: owner, pendingStore: pendingStore)
-        var planned: Set<UUID> = []
-        if let waiting = try await memoryStore.load(ownerUserID: owner, memoryID: sent.memoryID) {
-            try await memoryStore.saveRemote([row], ownerUserID: owner, mergePolicy: .preserveLocalChanges)
-            if row.isVisibleMemory {
-                let descriptions = queued.filter { $0.operationKind == .updateMemory }.flatMap {
-                    (try? JSONDecoder().decode(UpdateMemoryOperationPayload.self, from: $0.requestData ?? Data()))?
-                        .photoDescriptions ?? []
-                }
-                let local = try await memoryStore.load(ownerUserID: owner, memoryID: joined)
-                let plan = VisitMemoryJoin(
-                    waitingCopy: waiting.snapshot, sentCreate: sent, joinedRow: row,
-                    localJoinedNote: local?.snapshot.ownNote?.visibleBody, descriptionEdits: descriptions
-                )
-                planned = plan.operationIDs(after: create.operation)
-                try await MemoryDataService(memoryStore: memoryStore, pendingOperationStore: pendingStore)
-                    .queue(plan, on: joined, ownerUserID: owner, after: create.operation)
-                try await moveComments(from: sent.memoryID, to: joined, owner: owner, pendingStore: pendingStore)
-            }
-        }
-        try await fail(
-            earlierRun(of: create, on: joined, other: planned, pendingStore: pendingStore), in: pendingStore
-        )
-        try await fail(queued, in: pendingStore)
-        try await memoryStore.remove(ownerUserID: owner, memoryID: sent.memoryID)
-    }
-
-    /// Writes an earlier run of this join queued and did not send before the app ended, which the
-    /// current plan replaces. They share the create's client and sequence.
-    private nonisolated static func earlierRun(
-        of create: PendingSyncOperationSnapshot,
-        on joined: UUID,
-        other planned: Set<UUID>,
-        pendingStore: any PendingSyncOperationPersisting
-    ) async throws -> [PendingSyncOperationSnapshot] {
-        try await writes(on: joined, owner: create.ownerUserID, pendingStore: pendingStore).filter {
-            $0.operation.clientID == create.operation.clientID
-                && $0.operation.clientSequence == create.operation.clientSequence
-                && !planned.contains($0.operation.id)
-        }
-    }
-
-    private nonisolated static func writes(
-        on memoryID: UUID,
-        owner: UUID,
-        pendingStore: any PendingSyncOperationPersisting
-    ) async throws -> [PendingSyncOperationSnapshot] {
-        var queued: [PendingSyncOperationSnapshot] = []
-        for kind in memoryWriteKinds where kind != .createMemory {
-            queued += try await pendingStore.inFlightOperations(ownerUserID: owner, kind: kind)
-                .filter { $0.requestData.flatMap(memoryID(in:)) == memoryID }
-        }
-        return queued
-    }
-
-    private nonisolated static func fail(
-        _ writes: [PendingSyncOperationSnapshot],
-        in pendingStore: any PendingSyncOperationPersisting
-    ) async throws {
-        for write in writes {
-            try await pendingStore.markTerminalFailure(
-                clientOperationID: write.operation.id,
-                errorDescription: "The memory joined the partner's memory for the visit",
-                at: Date()
-            )
-        }
-    }
-}
-
 extension MemoryDataService {
     /// Takes the person's own note off a memory. The memory and the partner's note stay.
     func deleteOwnNote(ownerUserID: UUID, memoryID: UUID, operation: SyncClientOperation) async throws
@@ -265,7 +217,7 @@ extension MemoryDataService {
         guard var record = try await memoryStore.load(ownerUserID: ownerUserID, memoryID: joinedID) else { return }
         for (order, entry) in plan.writes.enumerated() {
             let operation = VisitMemoryJoin.stableOperation(entry.key, after: create, order: order)
-            try await enqueue(entry.write, on: record.snapshot, operation: operation)
+            try await enqueue(entry.write, on: record.snapshot, operation: operation, writing: plan.writing)
             record = applying(entry.write, to: record, operation: operation)
         }
         try await memoryStore.saveLocal(record)
@@ -274,7 +226,8 @@ extension MemoryDataService {
     private func enqueue(
         _ write: VisitMemoryJoin.Write,
         on memory: MemorySnapshot,
-        operation: SyncClientOperation
+        operation: SyncClientOperation,
+        writing: CreateMemoryOperationPayload? = nil
     ) async throws {
         let memoryID = memory.memoryID
         let scope = memoryID.uuidString.lowercased()
@@ -285,10 +238,16 @@ extension MemoryDataService {
         }
         switch write {
         case let .note(body, revision):
-            try await queue(
-                .upsertMemoryNote, "memory-note:\(scope)",
-                UpsertMemoryNoteOperationPayload(memoryID: memoryID, expectedRevision: revision, body: body)
-            )
+            try await queue(.upsertMemoryNote, "memory-note:\(scope)",
+                UpsertMemoryNoteOperationPayload(
+                    memoryID: memoryID, expectedRevision: revision, body: body, joinedWriting: writing
+                ))
+        case .separate:
+            guard let writing else { throw ContentProtectionError.malformed }
+            try await queueCreation(writing, ownerUserID: memory.ownerUserID, operation: operation)
+        case let .place(place):
+            let payload = SetMemoryPlaceOperationPayload(memoryID: memoryID, place: place, onlyIfAbsent: true)
+            try await queue(.setMemoryPlace, "memory-place:\(scope)", payload)
         case let .deleteNote(revision):
             try await queue(
                 .deleteMemoryNote, "memory-note:\(scope)",
@@ -326,10 +285,14 @@ extension MemoryDataService {
             )
         }
         switch write {
+        case .separate:
+            return record
         case let .note(body, revision):
             return self.record(
                 from: record, operation: operation, syncStatus: .dirty, ownNote: note(body, revision + 1)
             )
+        case let .place(place):
+            return self.record(from: record, operation: operation, syncStatus: .dirty, place: place)
         case let .deleteNote(revision):
             return self.record(from: record, operation: operation, syncStatus: .dirty, ownNote: note(nil, revision))
         case let .remove(mediaID):
@@ -353,49 +316,6 @@ extension MemoryDataService {
             from: record, operation: operation, syncStatus: .dirty,
             visibleMemoryMediaIDs: visible.map(\.memoryMediaID), visibleMediaAssetIDs: visible.map(\.mediaAssetID),
             media: media
-        )
-    }
-}
-
-struct DeleteMemoryNotePendingOperationHandler: PendingSyncOperationHandling {
-    nonisolated let operationKind: SyncPendingOperationKind = .deleteMemoryNote
-
-    private let gateway: any MemoryGateway
-    private let memoryStore: any MemoryRecordPersisting
-
-    init(gateway: any MemoryGateway, memoryStore: any MemoryRecordPersisting) {
-        self.gateway = gateway
-        self.memoryStore = memoryStore
-    }
-
-    func send(
-        _ operation: PendingSyncOperationSnapshot,
-        context: SyncContext
-    ) async throws -> PendingSyncOperationSendResult {
-        guard let requestData = operation.requestData else {
-            return .terminalFailure("Missing delete memory note payload")
-        }
-        let payload = try JSONDecoder().decodeQueuedPayload(DeleteMemoryNoteOperationPayload.self, from: requestData)
-        let refresh = MemoryPendingOperationRefresh.self
-        do {
-            try await gateway.deleteMemoryNote(payload, operation: operation.operation)
-        } catch where refresh.isMemoryConflict(error) {
-            return try await keepNoteChangedSinceTheDelete(operation, context: context)
-        } catch {
-            return try await refresh.settleRejectedWrite(
-                error, memoryID: payload.memoryID, operation,
-                gateway: gateway, memoryStore: memoryStore, context: context
-            )
-        }
-        return try await refresh.succeeded(operation, gateway: gateway, memoryStore: memoryStore, context: context)
-    }
-
-    private func keepNoteChangedSinceTheDelete(
-        _ operation: PendingSyncOperationSnapshot,
-        context: SyncContext
-    ) async throws -> PendingSyncOperationSendResult {
-        try await MemoryPendingOperationRefresh.succeeded(
-            operation, gateway: gateway, memoryStore: memoryStore, context: context
         )
     }
 }

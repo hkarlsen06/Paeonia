@@ -5,7 +5,8 @@ import SwiftUI
 /// extension supplies the paired identity, the sheets, and their actions.
 extension RootView {
     var locationIdentity: LocationIdentity {
-        LocationIdentity(
+        guard mayPresentProtectedContent else { return LocationIdentity(currentUserID: nil, coupleID: nil) }
+        return LocationIdentity(
             currentUserID: viewModel.currentSession.flatMap { UUID(uuidString: $0.id) },
             coupleID: viewModel.currentActiveCoupleID
         )

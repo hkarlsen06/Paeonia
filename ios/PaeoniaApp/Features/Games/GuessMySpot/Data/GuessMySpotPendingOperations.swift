@@ -233,7 +233,10 @@ struct GuessMySpotSendPendingOperationHandler: PendingSyncOperationHandling {
                 reserve: payload.reserveOperation,
                 finalize: payload.finalizeOperation
             )
-            await imageCache?.cacheImageData(jpeg, for: assetID)
+            await imageCache?.cacheImageData(
+                jpeg, for: assetID,
+                context: .init(.guessMySpot, parentID: payload.roundID, authorID: operation.ownerUserID)
+            )
             _ = try await gateway.sendGuessMySpotPhoto(
                 payload.details,
                 mediaAssetID: assetID,

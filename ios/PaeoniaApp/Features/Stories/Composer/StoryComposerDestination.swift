@@ -5,8 +5,9 @@ import Foundation
 protocol StoryComposerDestination: AnyObject {
     /// True while a send is being saved. The composer stays open and its controls wait.
     var isPosting: Bool { get }
-    /// What the composer opens with, such as a refused story to try again. Taken once.
-    func takeComposerDraft() -> StoryDraft?
+    var isCurrent: Bool { get }
+    /// Hand the media to the editor before releasing the saved copy.
+    func restoreComposerDraft(_ receive: (StoryDraft) async -> Bool) async
     /// The line above Share, or nil when there is nothing to explain.
     func explainer(partnerName: String) -> LocalizedStringResource?
     func shareLabel(partnerName: String) -> LocalizedStringResource
@@ -21,10 +22,48 @@ protocol StoryComposerDestination: AnyObject {
     func post(_ media: StoryPostMedia, caption: String, accessibilityText: String) async -> Bool
 }
 
-extension StoriesViewModel: StoryComposerDestination {
+extension StoryComposerDestination {
+    var isCurrent: Bool { true }
+    func restoreComposerDraft(_: (StoryDraft) async -> Bool) {}
+}
+
+/// One camera presentation belongs to one relationship, even if rendering finishes later.
+final class StoryComposerSession: StoryComposerDestination, Identifiable {
+    let id = UUID()
+    private let model: StoriesViewModel
+    private let privacy: LocalPrivacyWriteGuard.Token
+
+    init(model: StoriesViewModel, owner: UUID) {
+        self.model = model
+        privacy = LocalPrivacyWriteGuard.shared.token(ownerUserID: owner)
+    }
+
+    var isCurrent: Bool { model.composerID == id && LocalPrivacyWriteGuard.shared.isCurrent(privacy) }
+    var isPosting: Bool { model.isPosting }
+
+    func finish() { model.endComposer(id) }
+
+    func restoreComposerDraft(_ receive: (StoryDraft) async -> Bool) async {
+        await model.restoreComposerDraft(for: self) { draft in
+            let prepared = try await draft.copyForComposer()
+            guard isCurrent, !Task.isCancelled, await receive(prepared) else {
+                if case let .video(video) = prepared.media {
+                    try? FileManager.default.removeItem(at: video.fileURL)
+                }
+                return false
+            }
+            return true
+        }
+    }
+
+    func post(_ media: StoryPostMedia, caption: String, accessibilityText: String) async -> Bool {
+        guard isCurrent else { return false }
+        return await model.post(media, caption: caption, accessibilityText: accessibilityText)
+    }
+
     /// The first time, it explains that a story shows on Home for a day and then stays in Memories.
     func explainer(partnerName: String) -> LocalizedStringResource? {
-        hasPostedBefore ? nil : .storiesComposerExplainer(partnerName)
+        model.hasPostedBefore ? nil : .storiesComposerExplainer(partnerName)
     }
 
     func shareLabel(partnerName: String) -> LocalizedStringResource {

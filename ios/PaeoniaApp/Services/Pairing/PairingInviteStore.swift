@@ -16,8 +16,8 @@ final class UserDefaultsPairingInviteStore: PairingInviteStoring {
     }
 
     func loadInvite(for userID: String) -> PairingInvite? {
-        guard let data = defaults.data(forKey: key(for: userID)),
-              let storedInvite = try? JSONDecoder().decode(StoredPairingInvite.self, from: data),
+        guard let data = try? defaults.privateData(forKey: key(for: userID)) else { return nil }
+        guard let storedInvite = try? JSONDecoder().decode(StoredPairingInvite.self, from: data),
               storedInvite.expiresAt > Date()
         else {
             clearInvite(for: userID)
@@ -33,7 +33,7 @@ final class UserDefaultsPairingInviteStore: PairingInviteStoring {
             return
         }
 
-        defaults.set(data, forKey: key(for: userID))
+        try? defaults.setPrivateData(data, forKey: key(for: userID))
     }
 
     func clearInvite(for userID: String) {

@@ -146,11 +146,6 @@ struct SettingsView: View {
                 SettingsSubscriptionHelpSection(
                     viewModel: viewModel,
                     onPurchasesRestored: onPurchasesRestored,
-                    partnerUserID: partnerUserID,
-                    partnerName: partnerName,
-                    privacySafetyService: privacySafetyService,
-                    privacyOperationProvider: privacyOperationProvider,
-                    onLeftRelationship: onLeftRelationship,
                     problemReports: problemReports
                 )
             }
@@ -249,6 +244,7 @@ extension SettingsView {
         .listRowInsets(EdgeInsets())
     }
 
+    @ViewBuilder
     private var youSection: some View {
         Section {
             profileRow
@@ -261,6 +257,26 @@ extension SettingsView {
             }
         } header: {
             Text(.settingsSectionYou)
+        }
+
+        Section {
+            EncryptionSettingsRow()
+            AppLockSettingsRow()
+
+            // Reporting can end the relationship. It stays inside Privacy and safety.
+            NavigationLink {
+                PrivacySafetyView(
+                    partnerUserID: partnerUserID,
+                    partnerName: partnerName,
+                    service: privacySafetyService,
+                    operationProvider: privacyOperationProvider,
+                    onReportedAndLeft: onLeftRelationship
+                )
+                .analyticsScreen("privacy_safety")
+            } label: {
+                SettingsMenuLabel(.privacySafetyTitle, systemImage: "checkmark.shield.fill")
+            }
+            .accessibilityIdentifier("settings.privacy")
         }
     }
 
@@ -356,8 +372,6 @@ extension SettingsView {
                     value: notificationsValue
                 )
             }
-
-            AppLockSettingsRow()
 
             SoundSettingsRow()
 

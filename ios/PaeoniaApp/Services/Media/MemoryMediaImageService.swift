@@ -3,13 +3,13 @@ import Foundation
 nonisolated protocol MemoryMediaImageProviding: Sendable {
     /// Returns the bytes for a memory's photo asset, fetching and caching a signed
     /// download the first time and serving from the local cache thereafter.
-    func imageData(for mediaAssetID: UUID?) async -> Data?
+    func imageData(for mediaAssetID: UUID?, context: MediaReadContext) async -> Data?
 }
 
 nonisolated protocol MemoryMediaImageCacheWriting: Sendable {
     /// Stores bytes for a media asset that was just uploaded by this device, so the UI
     /// can render it immediately without waiting for a signed download retry.
-    func cacheImageData(_ data: Data, for mediaAssetID: UUID) async
+    func cacheImageData(_ data: Data, for mediaAssetID: UUID, context: MediaReadContext) async
 }
 
 nonisolated protocol MemoryMediaImageCacheClearing: Sendable {
@@ -27,28 +27,35 @@ actor MemoryMediaImageDiskCache: MemoryMediaImageCacheWriting {
         self.directoryURL = directoryURL
     }
 
-    func imageData(for mediaAssetID: UUID?) -> Data? {
-        guard let mediaAssetID else {
-            return nil
-        }
-        let file = fileURL(for: mediaAssetID)
+    func imageData(for key: MediaCacheKey) -> Data? {
+        let file = fileURL(for: key)
         guard let data = try? Data(contentsOf: file) else { return nil }
         MediaCacheTrimming.markUsed(file)
         return data
     }
 
-    func cacheImageData(_ data: Data, for mediaAssetID: UUID) {
-        store(data, for: mediaAssetID)
+    func cacheImageData(_ data: Data, for mediaAssetID: UUID, context: MediaReadContext) {
+        guard let key = context.cacheKey(for: mediaAssetID) else { return }
+        store(data, for: key, encryption: .shared)
     }
 
-    func store(_ data: Data, for mediaAssetID: UUID) {
-        try? FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
-        try? data.write(to: fileURL(for: mediaAssetID), options: [.atomic])
-        MediaCacheTrimming.trim(directoryURL, toBytes: Self.maxBytes)
+    func store(_ data: Data, for key: MediaCacheKey, encryption: PaeoniaEncryption) {
+        let file = fileURL(for: key)
+        do {
+            try MediaCacheRotation.publish(key, to: file, encryption: encryption) {
+                try FileManager.default.createDirectory(at: directoryURL, withIntermediateDirectories: true)
+                try data.write(to: file, options: [.atomic, .completeFileProtection])
+            }
+            MediaCacheTrimming.trim(directoryURL, toBytes: Self.maxBytes)
+        } catch { return }
     }
 
-    func remove(for mediaAssetID: UUID) {
-        try? FileManager.default.removeItem(at: fileURL(for: mediaAssetID))
+    func remove(for key: MediaCacheKey) {
+        try? FileManager.default.removeItem(at: fileURL(for: key))
+    }
+
+    func evict(_ assetIDs: [UUID]) {
+        MediaCacheKey.removeFiles(for: assetIDs, in: directoryURL)
     }
 
     func clearAll() {
@@ -58,8 +65,8 @@ actor MemoryMediaImageDiskCache: MemoryMediaImageCacheWriting {
         try? FileManager.default.removeItem(at: directoryURL)
     }
 
-    func fileURL(for mediaAssetID: UUID) -> URL {
-        directoryURL.appendingPathComponent(mediaAssetID.uuidString.lowercased(), isDirectory: false)
+    func fileURL(for key: MediaCacheKey) -> URL {
+        directoryURL.appendingPathComponent(key.name, isDirectory: false)
     }
 
     /// In Caches, so the private photos are not backed up and the system can reclaim
@@ -80,8 +87,9 @@ actor MemoryMediaImageService: MemoryMediaImageProviding, MemoryMediaImageCacheC
 
     private let client: PaeoniaConvexClient
     private let cache: MemoryMediaImageDiskCache
+    private let fetchFile: EncryptedMediaDownload.FetchFile
     private let expiresInSeconds = 3_600
-    private var inFlightDownloads: [UUID: Task<Data?, Never>] = [:]
+    private var inFlightDownloads: [MediaCacheKey: Task<Data?, Never>] = [:]
     private var misses = MediaMissLog()
     /// Bumped by every purge, so a download that started before it can tell and drop
     /// its photo instead of saving it.
@@ -89,9 +97,11 @@ actor MemoryMediaImageService: MemoryMediaImageProviding, MemoryMediaImageCacheC
 
     init(
         client: PaeoniaConvexClient,
-        directoryURL: URL = MemoryMediaImageService.defaultDirectoryURL()
+        directoryURL: URL = MemoryMediaImageService.defaultDirectoryURL(),
+        fetchFile: @escaping EncryptedMediaDownload.FetchFile = EncryptedMediaDownload.network
     ) {
         self.client = client
+        self.fetchFile = fetchFile
         self.cache = MemoryMediaImageDiskCache(directoryURL: directoryURL)
     }
 
@@ -104,46 +114,37 @@ actor MemoryMediaImageService: MemoryMediaImageProviding, MemoryMediaImageCacheC
     /// `clearAll` bumps the shared generation, so other photos keep loading. A memory or a
     /// story may hold a video, so its file goes too.
     func evict(mediaAssetIDs: [UUID]) async {
-        for mediaAssetID in mediaAssetIDs {
-            inFlightDownloads.removeValue(forKey: mediaAssetID)?.cancel()
-            PaeoniaImageMemoryCache.remove(mediaAssetID: mediaAssetID)
-            await cache.remove(for: mediaAssetID)
+        let ids = Set(mediaAssetIDs)
+        for key in inFlightDownloads.keys where ids.contains(key.assetID) {
+            inFlightDownloads.removeValue(forKey: key)?.cancel()
         }
+        for id in ids {
+            PaeoniaImageMemoryCache.remove(mediaAssetID: id)
+            MemoryImageDecoding.remove(id)
+        }
+        await cache.evict(mediaAssetIDs)
         await VideoFileCache.shared?.evict(mediaAssetIDs: mediaAssetIDs)
     }
 
-    func imageData(for mediaAssetID: UUID?) async -> Data? {
-        guard let mediaAssetID else {
+    func imageData(for mediaAssetID: UUID?, context: MediaReadContext) async -> Data? {
+        guard let mediaAssetID, context.mediaType == "image",
+              let key = context.cacheKey(for: mediaAssetID, encryption: client.encryption) else {
             return nil
         }
 
-        if let cached = await cache.imageData(for: mediaAssetID) {
-            if ProfilePhotoImageService.isDecodableImage(cached) {
-                return cached
-            }
-            // A file that is not an image (for example a captive-portal page)
-            // would otherwise stay cached under this asset ID for good.
-            await cache.remove(for: mediaAssetID)
+        let requested = privacyGeneration
+        let download: Task<Data?, Never>
+        if let existing = inFlightDownloads[key] {
+            download = existing
+        } else {
+            // A targeted eviction must also cancel a pending disk read of that same asset.
+            download = Task { await fetchAndCache(key: key, privacyGeneration: requested) }
+            inFlightDownloads[key] = download
         }
-
-        if misses.isRecentMiss(mediaAssetID) {
-            return nil
-        }
-
-        if let inFlightDownload = inFlightDownloads[mediaAssetID] {
-            return await inFlightDownload.value
-        }
-
-        let requestedPrivacyGeneration = privacyGeneration
-        let download = Task {
-            await fetchAndCache(mediaAssetID: mediaAssetID, privacyGeneration: requestedPrivacyGeneration)
-        }
-        inFlightDownloads[mediaAssetID] = download
         let data = await download.value
-        // A purge may have cleared the map and a newer download started since.
-        if inFlightDownloads[mediaAssetID] == download {
-            inFlightDownloads[mediaAssetID] = nil
-        }
+        if inFlightDownloads[key] == download { inFlightDownloads[key] = nil }
+        guard !Task.isCancelled, !download.isCancelled, requested == privacyGeneration,
+              key.isCurrent(in: client.encryption) else { return nil }
         return data
     }
 
@@ -162,67 +163,48 @@ actor MemoryMediaImageService: MemoryMediaImageProviding, MemoryMediaImageCacheC
         await cache.clearAll()
     }
 
-    private func fetchAndCache(mediaAssetID: UUID, privacyGeneration requested: UInt64) async -> Data? {
-        guard let data = await download(mediaAssetID: mediaAssetID, privacyGeneration: requested) else {
-            return nil
+    private func fetchAndCache(key: MediaCacheKey, privacyGeneration requested: UInt64) async -> Data? {
+        if let cached = await cache.imageData(for: key) {
+            guard !Task.isCancelled, requested == privacyGeneration,
+                  key.isCurrent(in: client.encryption) else { return nil }
+            if ProfilePhotoImageService.isDecodableImage(cached) { return cached }
+            await cache.remove(for: key)
         }
+        guard !Task.isCancelled, requested == privacyGeneration, key.isCurrent(in: client.encryption),
+              !misses.isRecentMiss(key.id),
+              let data = await download(key: key, privacyGeneration: requested) else { return nil }
 
-        await cache.store(data, for: mediaAssetID)
-        guard !Task.isCancelled, requested == privacyGeneration else {
-            await cache.remove(for: mediaAssetID)
+        await cache.store(data, for: key, encryption: client.encryption)
+        guard !Task.isCancelled, requested == privacyGeneration, key.isCurrent(in: client.encryption) else {
+            await cache.remove(for: key)
             return nil
         }
         return data
     }
 
     /// The photo's bytes, or nil. Remembers a failure that retrying will not fix.
-    private func download(mediaAssetID: UUID, privacyGeneration requested: UInt64) async -> Data? {
-        let url: URL?
+    private func download(key: MediaCacheKey, privacyGeneration requested: UInt64) async -> Data? {
         do {
-            url = try await signedURL(for: mediaAssetID)
-        } catch {
-            if MediaMissLog.isLasting(error) { misses.record(mediaAssetID) }
-            return nil
-        }
-        // No URL usually means the photo's row is not visible to this phone yet. It may be a moment
-        // away, so it is not remembered as a miss and a tap on the photo tries again.
-        guard let url else {
-            return nil
-        }
-
-        do {
-            var request = URLRequest(url: url)
-            request.timeoutInterval = 25
-            let (data, response) = try await PaeoniaConvexClient.withDeadline(.seconds(35)) { [request] in
-                try await URLSession.paeonia.data(for: request)
+            let link = try await MediaLinkPacing.shared.run { [client, expiresInSeconds] in
+                try await client.authorizedMedia(
+                    for: key.assetID, use: .attachment(key.context), expiresInSeconds: expiresInSeconds
+                )
             }
-            guard !Task.isCancelled, requested == privacyGeneration else {
-                return nil
-            }
-
-            if let statusCode = (response as? HTTPURLResponse)?.statusCode,
-               !(200..<300).contains(statusCode) {
-                if MediaMissLog.isLasting(statusCode: statusCode) { misses.record(mediaAssetID) }
-                return nil
-            }
-
-            // Only an image is worth keeping. A sign-in page from a captive portal
-            // answers 200 too, and must not poison the miss log when switching to cellular.
+            guard let link else { return nil }
+            let data = try await link.download(fetch: fetchFile)
+            guard !Task.isCancelled, requested == privacyGeneration,
+                  key.isCurrent(in: client.encryption) else { return nil }
             guard ProfilePhotoImageService.isDecodableImage(data) else {
-                if !MediaDownloadCheck.isWebPage(data, mimeType: response.mimeType) {
-                    misses.record(mediaAssetID)
-                }
+                if !MediaDownloadCheck.isWebPage(data, mimeType: nil) { misses.record(key.id) }
                 return nil
             }
             return data
-        } catch {
+        } catch let PaeoniaConvexError.http(status, _) {
+            if MediaMissLog.isLasting(statusCode: status) { misses.record(key.id) }
             return nil
-        }
-    }
-
-    private func signedURL(for mediaAssetID: UUID) async throws -> URL? {
-        try await MediaLinkPacing.shared.run { [client, expiresInSeconds] in
-            try await client.signedMediaURL(for: mediaAssetID, expiresInSeconds: expiresInSeconds)
+        } catch {
+            if MediaMissLog.isLasting(error) { misses.record(key.id) }
+            return nil
         }
     }
 

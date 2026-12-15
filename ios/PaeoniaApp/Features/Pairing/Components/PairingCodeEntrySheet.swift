@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// What happens to a code typed in `PairingCodeEntrySheet`. Both closures get a
-/// normalized 6-character code.
+/// The check receives only the code. A link's local reference follows it on acceptance.
 struct PairingCodeSubmission {
     /// Asks whether the code works before the sheet takes it. On `false` the cells shake
     /// and the sheet stays open with the keyboard up, so the user can fix the code. The
@@ -10,7 +9,15 @@ struct PairingCodeSubmission {
     /// Keeps the code. The sheet calls it once it has closed. A caller that moves to
     /// another screen here takes the sheet with it, so any earlier would cut off the lit
     /// cells or the sheet sliding away.
-    let accept: (String) -> Void
+    let accept: (PendingJoinInvite) -> Void
+
+    func submitLink(_ invite: PendingJoinInvite) async {
+        if await check?(invite.code) ?? true {
+            accept(invite)
+        } else {
+            invite.discard()
+        }
+    }
 }
 
 /// Where the code in `PairingCodeEntrySheet` stands. Its cells draw each state.
@@ -39,7 +46,8 @@ struct PairingCodeEntrySheet: View {
     var message: LocalizedStringResource?
     let submitTitle: LocalizedStringResource
     let submission: PairingCodeSubmission
-    var savedCode: String?
+    var savedInvite: PendingJoinInvite?
+    var recovering = false
 
     /// How long the lit cells stay on screen before the sheet closes. Long enough for
     /// the wave to reach the last cell and settle.
@@ -48,16 +56,15 @@ struct PairingCodeEntrySheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
-    @State private var code = ""
+    @State private var entry = PairingCodeInput()
     @State private var state = PairingCodeEntryState.editing
-    @State private var submittedCode: String?
+    @State private var submittedInvite: PendingJoinInvite?
     @State private var refusals = 0
-    @State private var invalidEntry = false
     @FocusState private var fieldFocused: Bool
 
-    private var isComplete: Bool {
-        code.count == PairingInviteCode.length
-    }
+    private var code: String { entry.code }
+
+    private var invalidEntry: Bool { entry.error != nil }
 
     var body: some View {
         // The content sits in the middle of the space above the keyboard.
@@ -66,7 +73,7 @@ struct PairingCodeEntrySheet: View {
                 ScrollView {
                     VStack(spacing: PaeoniaSpacing.space24) {
                         heading
-                        if savedCode == nil {
+                        if savedInvite == nil {
                             codeField
                         } else {
                             savedCodeField
@@ -96,7 +103,7 @@ struct PairingCodeEntrySheet: View {
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(state == .accepted)
         .onAppear {
-            if let savedCode { code = savedCode }
+            entry = PairingCodeInput(saved: savedInvite, recovering: recovering)
             fieldFocused = true
         }
         .task(id: state) {
@@ -116,8 +123,10 @@ struct PairingCodeEntrySheet: View {
             dismiss()
         }
         .onDisappear {
-            if state == .accepted, let submittedCode {
-                submission.accept(submittedCode)
+            if state == .accepted, let submittedInvite {
+                submission.accept(submittedInvite)
+            } else {
+                entry.discardEdits()
             }
         }
     }
@@ -130,7 +139,7 @@ struct PairingCodeEntrySheet: View {
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
 
-            if let detail = invalidEntry ? .pairingCodeEntryInvalid : message {
+            if let detail = entry.error ?? message {
                 Text(detail)
                     .font(PaeoniaTypography.body)
                     .foregroundStyle(invalidEntry ? .paeoniaErrorText : .paeoniaTextSecondary)
@@ -218,28 +227,24 @@ struct PairingCodeEntrySheet: View {
         .buttonStyle(PaeoniaPrimaryButtonStyle(
             isLoading: state == .checking, isComplete: state == .accepted && submission.check != nil
         ))
-        .disabled(!isComplete || state.locksCode)
+        .disabled(entry.invite == nil || invalidEntry || state.locksCode)
         .accessibilityIdentifier("pairing.codeEntry.submit")
     }
 
     private func codeChanged(_ input: String) {
         guard !state.locksCode else { return }
-        guard let cleaned = PairingInviteCode.entryText(input) else {
+        let previous = code
+        guard entry.edit(input) else {
             refuse()
-            invalidEntry = true
             return
         }
-        invalidEntry = false
-        let previous = code
-        guard cleaned != previous else { return }
-        code = cleaned
         if state == .refused {
             state = .editing
         }
-        if cleaned.count < PairingInviteCode.length, cleaned.count > previous.count {
+        if code.count < PairingInviteCode.length, code.count > previous.count {
             PaeoniaHaptics.codeCharacterEntered()
         }
-        if savedCode == nil, cleaned.count == PairingInviteCode.length, cleaned != submittedCode {
+        if savedInvite == nil, let invite = entry.invite, invite != submittedInvite {
             submit()
         }
     }
@@ -249,13 +254,12 @@ struct PairingCodeEntrySheet: View {
             return
         }
 
-        let entry = code
-        guard entry.count == PairingInviteCode.length else {
+        guard let invite = entry.invite, !invalidEntry else {
             fieldFocused = true
             return
         }
 
-        submittedCode = entry
+        submittedInvite = invite
         guard let check = submission.check else {
             accept()
             return
@@ -263,7 +267,7 @@ struct PairingCodeEntrySheet: View {
 
         state = .checking
         Task {
-            if await check(entry) {
+            if await check(invite.code) {
                 accept()
             } else {
                 refuse()

@@ -18,7 +18,19 @@ nonisolated struct ThreadChatCacheFiles: Sendable {
 
     /// The subjects the user has a file for.
     func subjectKeys(_ ownerUserID: UUID) -> Set<String> {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: ownerURL(ownerUserID).path)) ?? []
+        (try? savedSubjectKeys(ownerUserID)) ?? []
+    }
+
+    /// During a change of archive an unreadable directory must be retried.
+    func savedSubjectKeys(_ ownerUserID: UUID) throws -> Set<String> {
+        let names: [String]
+        do {
+            names = try FileManager.default.contentsOfDirectory(atPath: ownerURL(ownerUserID).path)
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        } catch CocoaError.fileNoSuchFile {
+            return []
+        }
         return Set(names.compactMap { name in
             guard name.hasPrefix(Self.subjectFilePrefix), name.hasSuffix(".json") else { return nil }
             return String(name.dropFirst(Self.subjectFilePrefix.count).dropLast(".json".count))
@@ -26,20 +38,24 @@ nonisolated struct ThreadChatCacheFiles: Sendable {
     }
 
     func read<Document: Codable>(_ type: Document.Type, from url: URL) -> Document? {
-        guard let data = try? Data(contentsOf: url),
-              let envelope = try? Self.decoder.decode(ThreadChatCacheEnvelope<Document>.self, from: data),
+        try? load(type, from: url)
+    }
+
+    func load<Document: Codable>(_: Document.Type, from url: URL) throws -> Document? {
+        let data: Data
+        do { data = try Data(contentsOf: url) } catch CocoaError.fileReadNoSuchFile { return nil }
+        guard let envelope = try? Self.decoder.decode(ThreadChatCacheEnvelope<Document>.self, from: data),
               envelope.schemaVersion == Self.schemaVersion else { return nil }
         return envelope.document
     }
 
     func write<Document: Codable>(_ document: Document, to url: URL) {
+        try? persist(document, to: url)
+    }
+
+    func persist<Document: Codable>(_ document: Document, to url: URL) throws {
         let envelope = ThreadChatCacheEnvelope(schemaVersion: Self.schemaVersion, document: document)
-        guard let data = try? Self.encoder.encode(envelope) else { return }
-        try? FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try? data.write(to: url, options: .atomic)
+        try AppStoragePrivacy.write(Self.encoder.encode(envelope), to: url)
     }
 
     func removeAll() {

@@ -97,7 +97,7 @@
   }
 
   private struct DeveloperWidgetPhotoImages: MemoryMediaImageProviding {
-    func imageData(for mediaAssetID: UUID?) async -> Data? {
+    func imageData(for mediaAssetID: UUID?, context: MediaReadContext) async -> Data? {
       switch mediaAssetID {
       case DeveloperWidgetPhotoFixture.mineAssetID?:
         await MainActor.run { DeveloperWidgetPhotoFixture.photoData(top: .systemOrange, bottom: .systemBrown) }
