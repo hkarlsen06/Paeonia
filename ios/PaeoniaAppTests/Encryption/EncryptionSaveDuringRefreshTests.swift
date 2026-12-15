@@ -14,6 +14,7 @@ struct EncryptionSaveDuringRefreshTests {
         let screen = EncryptionScreenModel(access: test.access)
         let refresh = try await test.holdRead()
         let release = Task { @MainActor in
+            #expect(EncryptionScreenModel(access: test.access).activity == .savingKey)
             #expect((try? test.saved()) == false)
             await test.remote.resume()
         }
@@ -60,19 +61,117 @@ struct EncryptionSaveDuringRefreshTests {
         #expect(try !test.saved())
     }
 
-    @Test func aLostReadbackCannotClaimThatTheKeyWasDelivered() async throws {
+    @Test(arguments: [false, true])
+    func aSavedKeyNeverOffersLaterEvenWhenTheNextFetchFails(fromSettings: Bool) async throws {
         let test = try await Phone()
         defer { test.clean() }
+        if fromSettings { test.access.deferCloudRecovery(for: test.device) }
         let screen = EncryptionScreenModel(access: test.access)
         await test.remote.disconnect(afterReads: 1)
         let issue = await screen.perform(.enableCloudRecovery(device: test.device))
-        #expect(issue == .offline)
+        #expect(issue == nil)
         #expect(try test.saved())
-        #expect(screen.keySavedHere(test.device) == false)
-        #expect(test.access.state.cloudRecoveryOffer == test.device)
-        await test.access.perform(.refresh)
         #expect(screen.keySavedHere(test.device) == true)
-        #expect(test.access.state.cloudRecoveryOffer == nil)
+        #expect(test.access.state.rotationRecovery == nil)
+        screen.deferCloudRecovery(test.device)
+        #expect(test.access.state.rotationRecovery == nil)
+        #expect(test.vault.deferredCloudRecovery(for: test.device) == fromSettings)
+        await test.access.perform(.refresh)
+        #expect(test.access.needsConnection)
+        #expect(screen.keySavedHere(test.device) == true)
+        #expect(test.access.state.rotationRecovery == nil)
+    }
+
+    @Test func anInterruptedPinWriteIsAKeychainIssueAndKeepsTheKeyLocal() async throws {
+        let test = try await Phone(failPin: true)
+        defer { test.clean() }
+        let screen = EncryptionScreenModel(access: test.access)
+        let issue = await screen.perform(.enableCloudRecovery(device: test.device))
+        #expect(issue == .cloudUnavailable)
+        #expect(test.access.state.cloudRecoveryOffer == test.device)
+        #expect(try !test.saved())
+    }
+
+    @Test func settingsExplainsWhenAnotherChangePreventsSaving() async throws {
+        let test = try await Phone()
+        defer { test.clean() }
+        test.access.deferCloudRecovery(for: test.device)
+        let screen = EncryptionScreenModel(access: test.access)
+        let started = await test.remote.pauseNext()
+        let saving = Task { await screen.perform(.enableCloudRecovery(device: test.device)) }
+        for await _ in started { break }
+        let blocked = await screen.perform(.enableCloudRecovery(device: test.device))
+        #expect(blocked == .unavailable)
+        #expect(test.access.issue == .unavailable)
+        await test.remote.resume()
+        _ = await saving.value
+        #expect(try test.saved())
+    }
+
+    @Test(arguments: [true, false])
+    func aBackgroundTransitionWithdrawsConsent(queued: Bool) async throws {
+        let test = try await Phone()
+        defer { test.clean() }
+        let screen = EncryptionScreenModel(access: test.access)
+        let synchronized = try test.vault.storage.names(synchronized: true).sorted()
+        let refresh = queued ? try await test.holdRead() : nil
+        if queued {
+            let leave = Task { @MainActor in
+                #expect(test.access.savingKey)
+                test.access.cancelCloudSave()
+                await test.remote.resume()
+            }
+            await screen.perform(.enableCloudRecovery(device: test.device))
+            await leave.value
+        } else {
+            let started = await test.remote.pauseNext()
+            let save = Task { await screen.perform(.enableCloudRecovery(device: test.device)) }
+            for await _ in started { break }
+            test.access.cancelCloudSave()
+            await test.remote.resume()
+            _ = await save.value
+        }
+        await refresh?.value
+        #expect(try test.vault.storage.names(synchronized: true).sorted() == synchronized)
+        #expect(try !test.saved())
+        #expect(!test.access.savingKey)
+        await test.access.perform(.refresh)
+        #expect(test.access.state.cloudRecoveryOffer == test.device)
+        #expect(try !test.saved())
+        await screen.perform(.enableCloudRecovery(device: test.device))
+        #expect(try test.saved())
+    }
+
+    @Test func aQueuedConfirmationExpiresWithoutWaitingForTheNetwork() async throws {
+        let test = try await Phone(consentLifetime: .milliseconds(50))
+        defer { test.clean() }
+        let refresh = try await test.holdRead()
+        let issue = await test.access.perform(.enableCloudRecovery(device: test.device))
+        #expect(issue == .unavailable)
+        #expect(!test.access.savingKey)
+        await test.remote.resume()
+        await refresh.value
+        #expect(try !test.saved())
+        #expect(!test.access.isWorking)
+        #expect(test.access.state.cloudRecoveryOffer == test.device)
+    }
+
+    @Test func anUnreadableSecretAfterInsertionCannotBeDeferredAsLocalOnly() async throws {
+        let test = try await Phone(loseReadback: true)
+        defer { test.clean() }
+        let issue = await test.access.perform(.enableCloudRecovery(device: test.device))
+        #expect(issue == .cloudUnconfirmed)
+        #expect(test.access.state.cloudSaveUnconfirmed)
+        #expect(!test.access.state.cloudRecoveryEnabled)
+        #expect(try test.vault.storage.names(synchronized: true).contains("secret." + test.archive.encryptionID))
+        await test.remote.disconnect()
+        let retry = await test.access.perform(.enableCloudRecovery(device: test.device))
+        #expect(retry == .offline)
+        #expect(test.access.state.cloudSaveUnconfirmed)
+        test.access.deferCloudRecovery(for: test.device)
+        #expect(!test.vault.deferredCloudRecovery(for: test.device))
+        #expect(test.access.state.rotationRecovery == nil)
+        #expect(test.access.state.cloudSaveUnconfirmed)
     }
 
     @Test func closingDuringTheReadCancelsTheWaitingSave() async throws {
@@ -100,18 +199,21 @@ struct EncryptionSaveDuringRefreshTests {
         let device: UUID
         private let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
 
-        init() async throws {
+        init(failPin: Bool = false, loseReadback: Bool = false, consentLifetime: Duration = .seconds(30)) async throws {
             let phone = RestorePhone(user: UUID(), peer: UUID(), server: RestoreDirectory())
             await phone.server.rewind(RestoreSnapshot(couple: nil))
             _ = try await phone.resolve(.create)
             let rotation = try await phone.resolve(.rotate)
             device = try #require(rotation.state.cloudRecoveryOffer)
             archive = try #require(rotation.session?.archiveID)
-            vault = EncryptionVault(user: phone.user, storage: phone.storage)
+            let storage = InterruptingKeychain(
+                base: phone.storage, failPin: failPin, unreadable: loseReadback ? "secret." + archive.encryptionID : nil
+            )
+            vault = EncryptionVault(user: phone.user, storage: storage)
             remote = SaveDirectory(phone)
             access = EncryptionAccess(
                 encryption: .inMemory(), approvals: OfflineApprovalStore(in: root),
-                coordinator: EncryptionCoordinator(vault: vault, remote: remote)
+                coordinator: EncryptionCoordinator(vault: vault, remote: remote), consentLifetime: consentLifetime
             )
             await access.open(user: phone.user) { nil }
             try #require(access.state.cloudRecoveryOffer == device)
@@ -192,4 +294,26 @@ private actor SaveDirectory: EncryptionRemote {
     func accept(_ acceptance: EpochAcceptance) throws { throw RestoreError.unexpected }
     func restore(_ receipt: EpochRestoration) throws { throw RestoreError.unexpected }
     func restoreArchives(_ repair: VaultRestoration) throws { throw RestoreError.unexpected }
+}
+
+private nonisolated struct InterruptingKeychain: EncryptionStorage {
+    let base: LifecycleStore
+    let failPin: Bool
+    let unreadable: String?
+
+    func read(_ name: String, synchronized: Bool) throws -> Data? {
+        if synchronized, failPin, name.hasPrefix("pin.") { return nil }
+        let bytes = try base.read(name, synchronized: synchronized)
+        if synchronized, bytes != nil, name == unreadable { throw ContentProtectionError.locked }
+        return bytes
+    }
+
+    func insert(_ value: Data, name: String, synchronized: Bool) throws {
+        if synchronized, failPin, name.hasPrefix("pin.") { throw ContentProtectionError.locked }
+        try base.insert(value, name: name, synchronized: synchronized)
+    }
+
+    func names(synchronized: Bool) throws -> [String] {
+        try base.names(synchronized: synchronized).filter { !synchronized || !failPin || !$0.hasPrefix("pin.") }
+    }
 }

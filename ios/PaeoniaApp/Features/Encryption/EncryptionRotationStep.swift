@@ -23,7 +23,7 @@ struct EncryptionRotationStep: View {
             progress: !resumed && model.deviceChange == .signedOutOthers(device) ? .init(.devices, .last) : nil,
             symbol: "key.icloud",
             title: .encryptionRotationTitle,
-            message: retryAnchor == nil ? .encryptionRotationMessage : nil,
+            message: introduction,
             primary: OnboardingStepAction(
                 title: retryAnchor == nil ? .encryptionSettingsCloudEnableButton : .encryptionRotationTryAgain,
                 isLoading: model.activity == .savingKey, isEnabled: !model.isWorking,
@@ -31,8 +31,9 @@ struct EncryptionRotationStep: View {
             ) { confirming = true },
             primaryContext: retryMessage ?? .encryptionRotationIfLostHere,
             secondary: OnboardingStepAction(
-                title: .encryptionRotationLater, isEnabled: !model.isWorking,
-                identifier: "encryption.rotation.later"
+                title: model.state.cloudSaveUnconfirmed ? .commonDone : .encryptionRotationLater,
+                isEnabled: !model.isWorking,
+                identifier: model.state.cloudSaveUnconfirmed ? "encryption.rotation.done" : "encryption.rotation.later"
             ) {
                 if resumed { dismiss() } else { model.deferCloudRecovery(device) }
             },
@@ -70,6 +71,14 @@ struct EncryptionRotationStep: View {
         }
     }
 
+    // A second attempt may fail before it can check the first save.
+    private var introduction: LocalizedStringResource? {
+        if model.state.cloudSaveUnconfirmed {
+            return retryMessage == .encryptionRotationUnconfirmed ? nil : .encryptionRotationUnconfirmed
+        }
+        return retryAnchor == nil ? .encryptionRotationMessage : nil
+    }
+
     // Keep the buttons in place as help opens. With accessibility sizes
     // the whole page scrolls, starting with the first line of the advice.
     private var scrollTarget: AnyHashable? {
@@ -79,33 +88,37 @@ struct EncryptionRotationStep: View {
 
     private var recoveryHelp: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space4) {
-            EncryptionDisclosure(
-                title: .encryptionRotationKeepLocal, identifier: "encryption.rotation.options",
-                expansion: showing(.later)
-            ) {
-                EncryptionFacts {
-                    EncryptionFact(symbol: "iphone", text: .encryptionRotationUntil)
-                    if hasPartner {
-                        EncryptionFact(symbol: "person.2", text: .encryptionRotationPaired)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("encryption.rotation.options.detail")
-                Text(.encryptionRotationReturn)
-                    .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("encryption.rotation.return")
-                    .id(Help.later)
-            }
+            if !model.state.cloudSaveUnconfirmed { laterHelp }
             EncryptionDisclosure(
                 title: .encryptionSettingsLostDeviceRow, identifier: "encryption.rotation.lost",
                 expansion: showing(.lostDevice)
             ) {
-                EncryptionMissingDeviceHelp()
+                EncryptionMissingDeviceHelp(saveUnconfirmed: model.state.cloudSaveUnconfirmed)
                     .accessibilityIdentifier("encryption.rotation.lost.detail")
                     .id(Help.lostDevice)
             }
+        }
+    }
+
+    private var laterHelp: some View {
+        EncryptionDisclosure(
+            title: .encryptionRotationKeepLocal, identifier: "encryption.rotation.options",
+            expansion: showing(.later)
+        ) {
+            EncryptionFacts {
+                EncryptionFact(symbol: "iphone", text: .encryptionRotationUntil)
+                if hasPartner {
+                    EncryptionFact(symbol: "person.2", text: .encryptionRotationPaired)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("encryption.rotation.options.detail")
+            Text(.encryptionRotationReturn)
+                .font(PaeoniaTypography.body)
+                .foregroundStyle(.paeoniaTextSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("encryption.rotation.return")
+                .id(Help.later)
         }
     }
 
@@ -129,11 +142,14 @@ struct EncryptionRotationStep: View {
 /// independent decision before making the replacement key synchronizable.
 struct EncryptionMissingDeviceHelp: View {
     var showsLater = true
+    var saveUnconfirmed = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-            Text(showsLater ? .encryptionRotationIfLost : .encryptionRemoveDelay)
-                .font(PaeoniaTypography.bodyEmphasis)
+            if !saveUnconfirmed {
+                Text(showsLater ? .encryptionRotationIfLost : .encryptionRemoveDelay)
+                    .font(PaeoniaTypography.bodyEmphasis)
+            }
             Text(.encryptionRotationHelp)
             Text(.encryptionRemoveMessage)
             Text(.encryptionRemoveAppleAccountMessage)

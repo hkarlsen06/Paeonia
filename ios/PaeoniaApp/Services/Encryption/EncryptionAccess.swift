@@ -25,6 +25,7 @@ final class EncryptionAccess {
     @ObservationIgnored private var coordinator: EncryptionCoordinator?
     @ObservationIgnored private(set) var generation = UUID()
     @ObservationIgnored private var cloudSave = EncryptionCloudSave()
+    private let consentLifetime: Duration
     @ObservationIgnored private var needsRefresh = false
     @ObservationIgnored private var eligibility: (@MainActor () async -> OfflineMembership?)?
     typealias PrepareHistory = @MainActor (EncryptionIdentity, EncryptionAccessState) async throws -> Void
@@ -36,14 +37,20 @@ final class EncryptionAccess {
     init(
         encryption: PaeoniaEncryption = .shared,
         approvals: OfflineApprovalStore = .shared,
-        coordinator: EncryptionCoordinator? = nil
+        coordinator: EncryptionCoordinator? = nil,
+        consentLifetime: Duration = .seconds(30)
     ) {
         self.encryption = encryption
         self.approvals = approvals
         self.coordinator = coordinator
+        self.consentLifetime = consentLifetime
     }
 
     func clearIssue() { issue = nil }
+
+    var savingKey: Bool { cloudSave.pending }
+
+    func cancelCloudSave() { cloudSave.cancel() }
 
     func requireRefresh() {
         lock()
@@ -103,8 +110,10 @@ final class EncryptionAccess {
     /// not prevent continuing to the actual pairing or import step.
     func deferCloudRecovery(for device: UUID) {
         guard !isWorking, state.cloudRecoveryOffer == device, activeIdentity?.deviceID == device else { return }
-        deferredRecoveryDevice = device
-        try? coordinator?.vault.deferCloudRecovery(for: device)
+        if !state.cloudSaveUnconfirmed {
+            deferredRecoveryDevice = device
+            try? coordinator?.vault.deferCloudRecovery(for: device)
+        }
         state.deferCloudRecovery(for: device)
     }
 
@@ -186,20 +195,6 @@ final class EncryptionAccess {
         }
     }
 
-    /// The incoming list contains requests this device can approve. The
-    /// requester watches its own approval only until the challenge expires.
-    func waitForApproval() async {
-        guard case .request(_, let expires, _) = state.phase else { return }
-        let token = generation
-        while token == generation, !Task.isCancelled {
-            guard case .request = state.phase else { return }
-            do { try await Task.sleep(for: .seconds(3)) } catch { return }
-            guard token == generation else { return }
-            await perform(.refresh)
-            if expires <= .now { return }
-        }
-    }
-
     @discardableResult
     func perform(_ action: EncryptionAction, userInitiated: Bool = false) async -> EncryptionAccessIssue? {
         guard let userID else { return .unavailable }
@@ -209,24 +204,31 @@ final class EncryptionAccess {
             return .offline
         }
         let token = generation
-        if isWorking {
-            if action.isRefresh {
-                needsRefresh = true
-                return nil
-            }
-            guard case .enableCloudRecovery(let device) = action, activeIdentity?.deviceID == device,
-                  await cloudSave.wait(behind: activity), generation == token else { return .unavailable }
+        let save = cloudSave
+        if case .enableCloudRecovery(let device) = action {
+            guard activeIdentity?.deviceID == device else { return .unavailable }
+            let granted = await save.begin(behind: activity, lifetime: consentLifetime)
+            guard generation == token else { return .unavailable }
+            guard granted else { return present(.unavailable, for: action) }
+        } else if isWorking {
+            needsRefresh = needsRefresh || action.isRefresh
+            return action.isRefresh ? nil : .unavailable
         }
         activity = EncryptionActivity(action, userInitiated: userInitiated)
         let result = await resolve(action, user: userID, token: token)
+        save.finish(action)
         guard generation == token else { return .unavailable }
+        await finishAction()
+        return result
+    }
+
+    private func finishAction() async {
         // Reserve the turn before another directory event can win it.
         activity = cloudSave.resume() ? .savingKey : nil
         if needsRefresh, activity == nil {
             needsRefresh = false
             await perform(.refresh)
         }
-        return result
     }
 
     private func submit(_ action: EncryptionAction, user: UUID) async throws -> EncryptionResolution {
@@ -406,15 +408,20 @@ extension EncryptionAccess {
         try? approvals.invalidate()
     }
 
+    private func present(_ failure: EncryptionAccessIssue, for action: EncryptionAction) -> EncryptionAccessIssue {
+        if failure == .cloudUnconfirmed { state.cloudSaveUnconfirmed = true }
+        if !action.reportsFailureInline(in: state) { issue = failure }
+        return failure
+    }
+
     private func handle(_ error: any Error, action: EncryptionAction) -> EncryptionAccessIssue? {
-        if error is CancellationError { return nil }
+        if error is CancellationError, !action.isCloudSave { return nil }
         if let result = action.recoverableIssue(error, in: state.phase) {
             if result == .offline || error is URLError {
                 needsConnection = true
                 if state.phase == .checking { state.phase = .unavailable }
             }
-            if !action.reportsFailureInline(in: state) { issue = result }
-            return result
+            return present(result, for: action)
         }
         if action.isRefresh {
             lock()

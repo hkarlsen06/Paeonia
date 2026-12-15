@@ -5,6 +5,7 @@ extension EncryptionAccessIssue {
         switch self {
         case .offline: .commonOfflineMessage
         case .cloudUnavailable: .encryptionRotationRetry
+        case .cloudUnconfirmed: .encryptionRotationUnconfirmed
         default: .commonActionFailedMessage
         }
     }
@@ -35,10 +36,12 @@ extension EncryptionAccessIssue {
                 message: String(localized: .encryptionIssueRevokedMessage),
                 timing: .untilDismissed
             )
-        case .cloudUnavailable:
+        case .cloudUnavailable, .cloudUnconfirmed:
             .error(
                 title: String(localized: .encryptionIssueCloudTitle),
-                message: String(localized: .encryptionIssueCloudMessage),
+                message: String(
+                    localized: self == .cloudUnconfirmed ? .encryptionRotationUnconfirmed : .encryptionIssueCloudMessage
+                ),
                 timing: .untilDismissed
             )
         case .offline:

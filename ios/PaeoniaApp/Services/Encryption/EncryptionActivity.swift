@@ -47,11 +47,30 @@ nonisolated enum EncryptionDeviceChange: Equatable {
 
 extension EncryptionAccess {
     var isWorking: Bool { activity != nil }
+
+    /// The incoming list contains requests this device can approve. The
+    /// requester watches its own approval only until the challenge expires.
+    func waitForApproval() async {
+        guard case .request(_, let expires, _) = state.phase else { return }
+        let token = generation
+        while token == generation, !Task.isCancelled {
+            guard case .request = state.phase else { return }
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            guard token == generation else { return }
+            await perform(.refresh)
+            if expires <= .now { return }
+        }
+    }
 }
 
 extension EncryptionAction {
+    var isCloudSave: Bool {
+        if case .enableCloudRecovery = self { return true }
+        return false
+    }
+
     /// These failures leave the current approval intact. A Keychain error
-    /// must come from saving the key, never from either directory fetch.
+    /// must come from saving the key, never from a directory fetch.
     func recoverableIssue(_ error: any Error, in phase: EncryptionAccessState.Phase) -> EncryptionAccessIssue? {
         if case .enableCloudRecovery = self { return EncryptionCloudSave.failure(error) }
         if error is OtherDeviceSignIns.Incomplete { return .signOutIncomplete }

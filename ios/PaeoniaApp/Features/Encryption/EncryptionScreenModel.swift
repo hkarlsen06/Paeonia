@@ -26,7 +26,7 @@ struct EncryptionScreenModel {
         state = access.state
         lastChecked = access.lastChecked
         needsConnection = access.needsConnection
-        activity = access.activity
+        activity = access.savingKey ? .savingKey : access.activity
         deviceChange = access.deviceChange
         let session = access.generation
         execute = { action in

@@ -21583,6 +21583,24 @@
         }
       }
     },
+    "encryption.rotation.unconfirmed" : {
+      "comment" : "Keychain might have accepted the save, but this device could not read it back. Delivery is unknown.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Other devices may already have your key. Check your Apple Account."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andre enheter kan allerede ha nøkkelen. Sjekk Apple-kontoen din."
+          }
+        }
+      }
+    },
     "encryption.rotation.until" : {
       "comment" : "Choosing recovery after changing a key. Saving on this device cannot confirm delivery to another device.",
       "extractionState" : "manual",

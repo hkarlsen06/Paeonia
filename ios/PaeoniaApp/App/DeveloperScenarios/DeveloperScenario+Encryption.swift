@@ -21,6 +21,9 @@
       encryptionScene("encryption-renew-offline", "Connection lost", "The connection drops before saving the new key") {
         DeveloperEncryptionScreen(fixture: .init(.renewDevices(archive: UUID()), saveFailure: .offline))
       },
+      encryptionScene("encryption-renew-uncertain", "Save unconfirmed", "Keychain could not confirm a write") {
+        DeveloperEncryptionScreen(fixture: .init(.renewDevices(archive: UUID()), saveFailure: .cloudUnconfirmed))
+      },
       encryptionScene("encryption-repair-missing", "Missing key", "An older backup and a lost device") {
         DeveloperEncryptionScreen(fixture: .init(.missingRepairKey(.init(previous: "old", latest: "last"))))
       },

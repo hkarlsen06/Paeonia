@@ -73,6 +73,29 @@ extension EncryptionJourneyUITests {
         }
     }
 
+    func testAnUnconfirmedSaveNeverClaimsTheKeyStayedHere() {
+        for norwegian in [false, true] {
+            let app = launch("renew-uncertain", norwegian: norwegian, compact: true)
+            tap("renew.remove", in: app)
+            tap("remove.confirm", in: app)
+            tap("rotation.save", in: app)
+            tap("cloud.confirm", in: app)
+            visible("rotation.done", in: app)
+            let problem = item("rotation.retry", in: app).label
+            XCTAssertTrue(problem.contains(norwegian ? "kan allerede" : "may already"))
+            XCTAssertFalse(item("rotation.later", in: app).exists)
+            XCTAssertFalse(item("rotation.options", in: app).exists)
+            capture(app, norwegian ? "save-uncertain-nb" : "save-uncertain-en")
+            tap("rotation.done", in: app)
+            checkIntroduction(
+                in: app, reason: "signedOut",
+                words: norwegian ? ["logget ut", "ny kode"] : ["signed out", "new code"]
+            )
+            chooseHowToCheck(in: app, norwegian: norwegian)
+            XCTAssertFalse(item("rotation.review", in: app).exists)
+        }
+    }
+
     func testSaveFailureKeepsLaterAndNeedsNewConsentOnRetry() {
         let app = launch("renew-retry")
         tap("renew.remove", in: app)

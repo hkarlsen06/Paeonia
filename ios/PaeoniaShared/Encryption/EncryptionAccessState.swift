@@ -110,6 +110,7 @@ nonisolated struct EncryptionAccessState: Equatable, Sendable {
     var change: Change?
     var canAskForEarlierHistory = false
     var cloudRecoveryEnabled = false
+    var cloudSaveUnconfirmed = false
     /// The installation that just replaced the key. This choice never
     /// substitutes for checking the partner or opening the archive.
     enum RotationRecovery: Equatable, Sendable { case offer(UUID), later(UUID) }
@@ -123,7 +124,7 @@ nonisolated struct EncryptionAccessState: Equatable, Sendable {
     /// local preference failed. It never applies to the next installation.
     mutating func deferCloudRecovery(for device: UUID?) {
         guard let device, cloudRecoveryOffer == device else { return }
-        rotationRecovery = .later(device)
+        rotationRecovery = cloudSaveUnconfirmed ? nil : .later(device)
     }
 
     var earlierContent: EarlierContent?
@@ -178,6 +179,7 @@ nonisolated enum EncryptionAccessIssue: Equatable, Sendable {
     case expired
     case revoked
     case cloudUnavailable
+    case cloudUnconfirmed
     case signOutIncomplete
     case offline
 }

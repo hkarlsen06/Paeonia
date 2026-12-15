@@ -107,6 +107,7 @@ extension RootView {
             await resumeAfterUnlock(sync.device, user: user)
         }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .background { access.cancelCloudSave() }
             if phase == .active, encryptionUser != nil {
                 Task { await access.perform(.refresh) }
             }

@@ -7,11 +7,21 @@ struct EncryptionCloudSection: View {
 
     private var saved: Bool { model.state.cloudRecoveryEnabled }
 
+    private var status: LocalizedStringResource {
+        if model.state.cloudSaveUnconfirmed { return .encryptionIssueCloudTitle }
+        return saved ? .encryptionSettingsKeyHere : .encryptionSettingsKeyAbsent
+    }
+
+    private var help: LocalizedStringResource {
+        if model.state.cloudSaveUnconfirmed { return .encryptionRotationUnconfirmed }
+        return saved ? .encryptionSettingsCloudFooter : .encryptionSettingsCloudOffFooter
+    }
+
     var body: some View {
         Section {
             EncryptionRowLabel(
                 .encryptionSettingsCloudRow,
-                value: Text(saved ? .encryptionSettingsKeyHere : .encryptionSettingsKeyAbsent)
+                value: Text(status)
             )
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("encryption.settings.cloud")
@@ -24,7 +34,7 @@ struct EncryptionCloudSection: View {
         } header: {
             Text(.encryptionSettingsNewDeviceHeader)
         } footer: {
-            Text(saved ? .encryptionSettingsCloudFooter : .encryptionSettingsCloudOffFooter)
+            Text(help)
         }
     }
 }

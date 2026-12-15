@@ -60,7 +60,9 @@ actor EncryptionCoordinator {
         self.endOtherSignIns = endOtherSignIns
     }
 
-    func resolve(_ action: EncryptionAction = .refresh) async throws -> EncryptionResolution {
+    func resolve(
+        _ action: EncryptionAction = .refresh, cloudDeadline: ContinuousClock.Instant? = nil
+    ) async throws -> EncryptionResolution {
         guard !busy else { throw CancellationError() }
         busy = true
         defer { busy = false }
@@ -71,6 +73,9 @@ actor EncryptionCoordinator {
         case .offer(let phase):
             pending = nil
             return EncryptionResolution(.init(phase: phase))
+        }
+        if case .enableCloudRecovery(let device) = action {
+            return try await enableCloudRecovery(on: device, in: directory, until: cloudDeadline)
         }
         return try await apply(action, to: directory)
     }
@@ -193,34 +198,8 @@ actor EncryptionCoordinator {
             // Missing local verification evidence must never delay revocation.
             try? vault.prepareRotation(in: directory, current: endpoint, next: next.account, installation: keys.id)
             try await replace(account, with: next, keys: keys, reason: .rotate(endpoint.keys))
-        case .enableCloudRecovery(let device):
-            guard device == endpoint.keys.id else { throw ContentProtectionError.staleRevision }
-            try enableCloudRecovery(in: directory, endpoint: endpoint)
         default:
             throw ContentProtectionError.wrongContext
-        }
-    }
-
-    /// Distinguish an interrupted Keychain write or readback from an unavailable directory.
-    struct CloudWriteFailure: Error {
-        let cause: any Error
-    }
-
-    private func enableCloudRecovery(in directory: EncryptionDirectory, endpoint: Endpoint) throws {
-        let pins = try vault.pins()
-        if !directory.epochs.isEmpty, try directory.partner?.current() != nil {
-            _ = try directory.activePair()
-            try vault.rememberPredecessors(in: directory, synchronize: true)
-        }
-        try vault.synchronizeReceipts(pins)
-        for pin in pins {
-            try vault.record(pin, synchronize: true)
-        }
-        try Task.checkCancellation()
-        do {
-            try vault.save(endpoint.secret, for: endpoint.archive.account.archiveID, synchronized: true)
-        } catch {
-            throw CloudWriteFailure(cause: error)
         }
     }
 
@@ -252,5 +231,71 @@ actor EncryptionCoordinator {
             code: code, on: endpoint.keys, session: session, approver: account, contents: contents
         )
         try await remote.approve(approval)
+    }
+}
+
+extension EncryptionCoordinator {
+    struct CloudWriteFailure: Error {
+        let cause: any Error
+        var mayHaveSaved = false
+    }
+
+    /// Resolve access before the local change. A second network request after
+    /// Keychain confirmed the save could leave "Later" on screen indefinitely.
+    private func enableCloudRecovery(
+        on device: UUID, in directory: EncryptionDirectory, until deadline: ContinuousClock.Instant?
+    ) async throws -> EncryptionResolution {
+        let endpoint = try requireInstallation(in: directory, account: directory.account.current())
+        guard device == endpoint.keys.id else { throw ContentProtectionError.staleRevision }
+        let resolved = try await verified(directory, endpoint: endpoint)
+        let archive = endpoint.archive.account.archiveID
+        guard resolved.session?.identity.deviceID == device, resolved.session?.archiveID == archive else {
+            throw ContentProtectionError.staleRevision
+        }
+        if endpoint.cloud { return resolved }
+        let checked = resolved.verifiedDirectory ?? directory
+        try synchronizeHistory(in: checked, until: deadline)
+        try checkConsent(until: deadline)
+        do {
+            try vault.save(endpoint.secret, for: archive, synchronized: true)
+        } catch let failure {
+            // An insert can succeed just before protected data becomes unavailable.
+            let saved: SymmetricKey?
+            do {
+                saved = try vault.secret(for: archive, synchronized: true)
+            } catch {
+                throw CloudWriteFailure(cause: failure, mayHaveSaved: true)
+            }
+            guard saved == endpoint.secret else { throw CloudWriteFailure(cause: failure) }
+        }
+        var state = resolved.state
+        state.cloudRecoveryEnabled = true
+        state.rotationRecovery = nil
+        return EncryptionResolution(state, session: resolved.session, verifiedDirectory: resolved.verifiedDirectory)
+    }
+
+    private func checkConsent(until deadline: ContinuousClock.Instant?) throws {
+        try Task.checkCancellation()
+        if let deadline, ContinuousClock.now >= deadline { throw ContentProtectionError.staleRevision }
+    }
+
+    private func synchronizeHistory(
+        in directory: EncryptionDirectory, until deadline: ContinuousClock.Instant?
+    ) throws {
+        let pins = try vault.pins()
+        let hasHistory = try !directory.epochs.isEmpty && directory.partner?.current() != nil
+        if hasHistory { _ = try directory.activePair() }
+        do {
+            try checkConsent(until: deadline)
+            if hasHistory { try vault.rememberPredecessors(in: directory, synchronize: true) }
+            try checkConsent(until: deadline)
+            try vault.synchronizeReceipts(pins)
+            for pin in pins {
+                try checkConsent(until: deadline)
+                try vault.record(pin, synchronize: true)
+            }
+        } catch ContentProtectionError.locked {
+            throw CloudWriteFailure(cause: ContentProtectionError.locked)
+        }
     }
 }

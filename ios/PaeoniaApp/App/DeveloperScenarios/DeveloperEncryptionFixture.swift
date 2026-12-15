@@ -117,8 +117,10 @@
       guard state.devices.contains(where: { $0.current && $0.id == device }) else { return .unavailable }
       if let saveFailure {
         self.saveFailure = nil
+        state.cloudSaveUnconfirmed = saveFailure == .cloudUnconfirmed
         return saveFailure
       }
+      state.cloudSaveUnconfirmed = false
       state.cloudRecoveryEnabled = true
       state.rotationRecovery = nil
       return nil
