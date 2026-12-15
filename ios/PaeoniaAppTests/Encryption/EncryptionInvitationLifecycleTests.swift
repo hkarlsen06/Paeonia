@@ -246,6 +246,88 @@ struct EncryptionInvitationLifecycleTests {
     }
 }
 
+extension EncryptionInvitationLifecycleTests {
+    @Test(arguments: [true, false])
+    func aLockedJoinerWaitsForUnlockBeforeProposing(reservation: Bool) async throws {
+        let invitation = try await Invitation()
+        let phones = invitation.phones
+        let phone = phones.bob
+        let storage = InvitationStorage(phone.storage)
+        let vault = EncryptionVault(user: phone.user, storage: storage)
+        let client = EncryptionCoordinator(vault: vault, remote: phone)
+        let pair = try await phone.directory().activePair()
+        if reservation {
+            try #require(try invitation.received.credential(invitation.route, pair: pair) != nil)
+            storage.lockInvitationWrites(true)
+        } else {
+            let bearers = try storage.invitationNames().filter(EncryptionInvitationStore.isBearer)
+            try #require(!bearers.isEmpty)
+            storage.block(bearers)
+        }
+
+        let blocked = try await client.resolve()
+        guard case .awaitingConfirmation = blocked.state.phase else { throw RestoreError.unexpected }
+        #expect(blocked.state.automaticCheck == .invitation && !blocked.state.waitingForInviteProposal)
+        #expect(blocked.state.checkedPair == nil && blocked.verifiedDirectory == nil)
+        #expect(blocked.session?.identity.epochID == nil)
+        #expect(try invitation.received.claim(invitation.token.id) == nil)
+        #expect(try EncryptionPin.highest(vault.pins(), for: pair.coupleID) == nil)
+        #expect(await phones.server.attempts.isEmpty)
+
+        storage.block([])
+        storage.lockInvitationWrites(false)
+        _ = try await client.resolve()
+        let peer = try await phones.alice.ready()
+        let confirmed = try await client.resolve()
+        #expect(confirmed.state.checkedPair?.method == .invitation)
+        #expect(confirmed.session?.identity.epochID == peer.identity.epochID)
+        #expect(await phones.server.attempts == [.propose, .accept])
+    }
+
+    nonisolated enum ClaimDamage: CaseIterable, Sendable { case missing, malformed, differentSignature }
+
+    @Test(arguments: ClaimDamage.allCases, [true, false])
+    func aLostReplyNeedsAnIntactClaimForAutomaticTrust(damage: ClaimDamage, inviter: Bool) async throws {
+        let invitation = try await Invitation()
+        let phones = invitation.phones
+        if inviter { _ = try await phones.bob.resolve() }
+        let phone = inviter ? phones.alice : phones.bob
+        let storage = InvitationStorage(phone.storage)
+        let store = EncryptionInvitationStore(storage)
+        let pair = try await phone.directory().activePair()
+        try #require(try store.credential(invitation.route, pair: pair) != nil)
+        let before = try storage.invitationNames()
+        var interrupted = phone
+        interrupted.losesProposalReply = !inviter
+        interrupted.losesAcceptanceReply = inviter
+        await #expect(throws: URLError.self) { try await interrupted.resolve() }
+
+        let epoch = try #require(await phones.server.state.epochs.first)
+        try #require((epoch.acceptedBy != nil) == inviter)
+        var claim = try #require(try store.claim(invitation.token.id))
+        try #require(claim.id == epoch.id)
+        let name = try #require(try storage.invitationNames().subtracting(before).first)
+        switch damage {
+        case .missing:
+            try storage.removePrivateInvitationItem(named: name)
+        case .malformed:
+            try storage.insert(Data([0]), name: name, synchronized: false)
+        case .differentSignature:
+            try storage.removePrivateInvitationItem(named: name)
+            claim.signature = Data([0])
+            try store.reserve(claim, for: invitation.token)
+        }
+
+        let manual = try await phone.resolve()
+        guard case .verify = manual.state.phase else { throw RestoreError.unexpected }
+        #expect(manual.state.automaticCheck == nil && manual.state.checkedPair == nil)
+        #expect(manual.session?.identity.epochID == nil && manual.verifiedDirectory == nil)
+        let vault = EncryptionVault(user: phone.user, storage: storage)
+        #expect(try EncryptionPin.highest(vault.pins(), for: pair.coupleID) == nil)
+        #expect(await phones.server.attempts == (inviter ? [.propose, .accept] : [.propose]))
+    }
+}
+
 private nonisolated final class InvitationStorage: EncryptionStorage, PrivateInvitationRemoving {
     private let base: LifecycleStore
     private let locked = Mutex<Set<String>>([])
