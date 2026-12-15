@@ -3,6 +3,7 @@ import type { WorkId } from "@convex-dev/workpool";
 import { api, internal } from "./_generated/api";
 import { newUuid } from "./lib/ids";
 import { rateLimiter } from "./lib/rateLimits";
+import { uploadAsset } from "./media.testing";
 import schema from "./schema";
 import {
   addDevice,
@@ -149,6 +150,35 @@ const clientOperation = () => ({
 });
 
 describe("request_account_deletion", () => {
+  test("deletion removes the person's uploaded screenshots even if the report was never sent", async () => {
+    const t = newTest();
+    const { first, second } = await createCouple(t);
+    const screenshot = {
+      kind: "problem_report", purpose: "problem_report_screenshot", mediaType: "image", extension: "jpg", mime: "image/jpeg",
+    } as const;
+    // Put the unsent screenshot on a later page, behind old deleted files.
+    const earlier = await uploadAsset(t, first, screenshot);
+    await t.run(async ctx => {
+      const asset = await ctx.db.query("media_assets").withIndex("by_uuid", q => q.eq("id", earlier.assetId)).unique();
+      const { _id, _creationTime, storage_id, ...base } = asset!;
+      for (let i = 0; i < 40; i++) {
+        await ctx.db.insert("media_assets", {
+          ...base, id: newUuid(), reserved_parent_id: newUuid(), storage_path: newUuid(),
+          deleted_at: NOW, storage_delete_status: "deleted", storage_deleted_at: NOW,
+        });
+      }
+    });
+    const unsent = await uploadAsset(t, first, screenshot);
+    const other = await uploadAsset(t, second, screenshot);
+    await first.as.mutation(api.identity.request_account_deletion, {});
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await t.mutation(internal.media.cleanup_media_storage, {});
+    expect(await t.run(ctx => ctx.db.system.get(earlier.storageId as never))).toBeNull();
+    expect(await t.run(ctx => ctx.db.system.get(unsent.storageId as never))).toBeNull();
+    expect(await t.run(ctx => ctx.db.system.get(other.storageId as never))).not.toBeNull();
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("removes the user's data paths, ends the relationship, and records a retryable job", async () => {
     const t = newTest();
     const couple = await appleCoupleWithData(t);

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import { encryptedPair } from "./encryption.testHelpers";
 import { sha256Hex } from "./lib/crypto";
 import { getByUuid } from "./lib/db";
@@ -236,7 +236,7 @@ test("the view-once grant never reaches the sender or a feed and expires on the 
   expect((await t.fetch(path(allowed.signed_url))).status).toBe(404);
 });
 
-test("an explicit screenshot disclosure is a separate owner-only upload, never couple media", async () => {
+async function pendingScreenshot() {
   const { t, alice, bob } = await encryptedPair();
   const reservation = {
     ...op(), p_reserved_parent_kind: "problem_report", p_reserved_parent_id: newUuid(),
@@ -254,6 +254,44 @@ test("an explicit screenshot disclosure is a separate owner-only upload, never c
     p_byte_size: bytes.length, p_sha256_hex: await sha256Hex(bytes), p_mime_type: "image/jpeg",
   };
   const { p_file_extension: _extension, ...request } = finish;
+  return { t, alice, bob, reserved, request };
+}
+
+test("the orphan sweep removes a disclosed screenshot interrupted by an account switch", async () => {
+  const { t, bob, reserved, request } = await pendingScreenshot();
+  await expect(bob.as.mutation(api.media.finalize_media_upload, {
+    ...request, p_support_disclosure: true,
+  })).rejects.toThrow(/42501/);
+  const exists = () => t.run(async ctx => (await ctx.db.system.get(request.p_storage_id as never)) !== null);
+  vi.setSystemTime(new Date("2026-12-13T14:30:00Z"));
+  await t.mutation(internal.media.cleanup_media_storage, {});
+  expect((await t.run(ctx => getByUuid(ctx, "media_assets", reserved.media_asset_id)))?.upload_status).toBe("expired");
+  await t.mutation(internal.media.sweep_orphan_storage, {});
+  expect(await exists()).toBe(true);
+  vi.setSystemTime(new Date("2026-12-13T20:30:00Z"));
+  await t.mutation(internal.media.sweep_orphan_storage, {});
+  expect(await exists()).toBe(false);
+});
+
+test.each([true, false])("a missed sweep still catches only the abandoned screenshot (first scan %s)", async first => {
+  const { t, alice, request } = await pendingScreenshot();
+  if (!first) await t.mutation(internal.media.sweep_orphan_storage, {});
+  // The first copy is linked. Its interrupted neighbor is a second POST with the same bytes.
+  await alice.as.mutation(api.media.finalize_media_upload, { ...request, p_support_disclosure: true });
+  const abandoned = await storeBlob(t, new TextEncoder().encode("selected synthetic screenshot"), "image/jpeg");
+  vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
+  const checkpoint = () => t.run(async ctx => (await ctx.db.query("media_sweep_progress").unique())?.scan_from);
+  const initial = await checkpoint();
+  await t.mutation(internal.media.sweep_orphan_storage, { limit: 1 });
+  expect(await checkpoint()).toEqual(initial);
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  expect(await checkpoint()).toBe(Date.parse("2026-12-16T09:00:00Z"));
+  expect(await t.run(ctx => ctx.db.system.get(abandoned as never))).toBeNull();
+  expect(await t.run(ctx => ctx.db.system.get(request.p_storage_id as never))).not.toBeNull();
+});
+
+test("an explicit screenshot disclosure is a separate owner-only upload, never couple media", async () => {
+  const { alice, bob, reserved, request } = await pendingScreenshot();
   await expect(alice.as.mutation(api.media.finalize_media_upload, request)).rejects.toThrow();
   await alice.as.mutation(api.media.finalize_media_upload, { ...request, p_support_disclosure: true });
   for (const user of [alice, bob]) await expect(link(user, reserved.media_asset_id)).rejects.toThrow();

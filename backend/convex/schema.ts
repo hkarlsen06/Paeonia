@@ -815,6 +815,9 @@ export default defineSchema({
     ts: v.number(),
   }).index("by_name_key_shard", ["name", "key", "shard"]),
 
+  // One global bound for the next scan of unclaimed storage, in milliseconds since 1970.
+  media_sweep_progress: defineTable({ scan_from: v.number() }),
+
   // The last page each paged cron job scheduled, so a start skips while a run is still going
   // (`lib/cronRuns.ts`). One row per job name.
   job_chains: defineTable({

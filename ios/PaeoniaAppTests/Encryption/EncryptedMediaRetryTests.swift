@@ -170,6 +170,26 @@ struct EncryptedMediaRetryTests {
         #expect(stub.requestLabels.count == count)
     }
 
+    @Test func leavingDuringAScreenshotUploadPreventsFinalizingItFromAnotherSession() async throws {
+        let stub = try MediaUploadStub()
+        let uploader = MediaUploader(client: try stub.makeClient())
+        let original = try EncryptedMediaTests.photo()
+        let reserve = SyncClientOperation(clientID: UUID(), clientSequence: 1)
+        let screenshot = MediaUpload(
+            parentKind: "problem_report", parentID: UUID(), purpose: "problem_report_screenshot", mediaType: "image",
+            mimeType: "image/jpeg", fileExtension: "jpg", width: 20, height: 10
+        )
+        stub.beforeUpload = { [alice = stub.alice] in alice.lock() }
+        await #expect(throws: ContentProtectionError.revoked) {
+            try await uploader.uploadDisclosedScreenshot(
+                original, as: screenshot, reserveOperation: reserve,
+                finalizeOperation: SyncClientOperation(clientID: reserve.clientID, clientSequence: 2)
+            )
+        }
+        #expect(stub.uploadedBody == original)
+        #expect(stub.finalizations.isEmpty)
+    }
+
     @Test func onlyExplicitProblemReportScreenshotsUseTheDisclosedUpload() async throws {
         let stub = try MediaUploadStub()
         let uploader = MediaUploader(client: try stub.makeClient())

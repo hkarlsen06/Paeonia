@@ -15,7 +15,7 @@ import { deleteUserDataExports } from "./lib/dataExportFiles";
 import { revokeEntitlementGrant } from "./lib/entitlements";
 import { deleteFirstDayDraft } from "./lib/firstDay";
 import { deleteMemberStatusForUser } from "./lib/memberStatus";
-import { queueOldMediaAssetIfOrphaned } from "./lib/mediaOrphans";
+import { queueOldMediaAssetIfOrphaned, queueOrphanedMediaAssetForDelete } from "./lib/mediaOrphans";
 import { enqueueAnalyticsDeletion, queueAnalyticsDeletion } from "./lib/analyticsDeletions";
 import {
   deleteClerkUser,
@@ -273,6 +273,7 @@ export async function requestAccountDeletion(
   }
   await deleteUserWidgetPhotos(ctx, userId);
   await deleteUserProblemReports(ctx, userId);
+  await queueUnsentScreenshots(ctx, userId, null);
   await deleteMemberStatusForUser(ctx, userId);
 
   // Review and test access must not outlive the account. Purchase ledgers stay as audit records.
@@ -360,6 +361,34 @@ type PushHistoryTable = (typeof PUSH_HISTORY_TABLES)[number];
 // for the next. Without the wait the pages and the push queue fail with "Too many writes per second".
 const DELETION_PAGE_SIZE = 500;
 const DELETION_PAGE_DELAY_MS = 1000;
+
+// The upload can finish before the person submits the report. Such a screenshot
+// has no report link to remove, and the normal grace period would keep it for days.
+async function queueUnsentScreenshots(ctx: MutationCtx, userId: string, cursor: string | null) {
+  const result = await ctx.db
+    .query("media_assets")
+    .withIndex("by_owner_user_id_upload_status_upload_purpose", (q) =>
+      q.eq("owner_user_id", userId).eq("upload_status", "finalized").eq("upload_purpose", "problem_report_screenshot"))
+    .paginate({ cursor, numItems: 40 });
+  for (const asset of result.page) {
+    if (asset.storage_delete_status === "none" || asset.storage_delete_status === "failed") {
+      await queueOrphanedMediaAssetForDelete(ctx, asset.id);
+    }
+  }
+  if (!result.isDone) {
+    await ctx.scheduler.runAfter(DELETION_PAGE_DELAY_MS, internal.accountDeletion.purge_unsent_screenshots, {
+      user_id: userId, cursor: result.continueCursor,
+    });
+  }
+}
+
+export const purge_unsent_screenshots = internalMutation({
+  args: { user_id: v.string(), cursor: v.string() },
+  handler: async (ctx, { user_id, cursor }) => {
+    const deletion = await ctx.db.query("account_deletion_jobs").withIndex("by_user_id", q => q.eq("user_id", user_id)).first();
+    if (deletion) await queueUnsentScreenshots(ctx, user_id, cursor);
+  },
+});
 
 function isPendingActivityEnd(row: Doc<"live_activity_push_outbox">): boolean {
   return row.event === "end" && pushStatus(row) === "pending";

@@ -961,6 +961,10 @@
         "derived": ["key?"],
         "metadata": ["name", "shard:number", "value:number", "ts:number"]
       },
+      "media_sweep_progress": {
+        "export": "excluded",
+        "metadata": ["scan_from:number"]
+      },
       "job_chains": {
         "export": "excluded",
         "metadata": ["name", "job_id:id(_scheduled_functions)"]
