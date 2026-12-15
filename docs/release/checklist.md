@@ -27,7 +27,7 @@ Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scri
 
 - [ ] After approval, run `bun ios/Scripts/revoke-review-codes.mjs`. Version 1.0.0 (build 20261207.2259) went to review on 2026-12-07 with both subscriptions, their group, the streak restore and the retention message. App Review information has "Sign-in required" off: reviewers sign in with their own account and a code from the notes.
 - [ ] Mac (Apple silicon) and Apple Vision Pro availability is off. Calls cannot ring in an iPhone app on a Mac, and a Mac with a VoIP token would take each ring and fail ([calling decisions](../features/calling.md#not-built)).
-- [ ] paeonia.no points to the App Store just before pressing Release. The home page still says "Launching soon", its buttons link to a launch email, and its first FAQ answer says Paeonia launches soon (`hero`, `contact`, `faq.description` and the first of `faq.items` in `marketing/src/lib/i18n/dictionaries/marketing.*.ts`). The listing's marketing URL opens that page, which is why 1.0.0 is on Manual Release: an automatic release would send people to a waitlist. Switch the buttons to `https://apps.apple.com/us/app/paeonia/id6779833892`, rewrite that FAQ answer, deploy the site, then release.
+- [ ] Before pressing Release, update `hero`, `contact` and the first answer in `faq.items` in both `marketing/src/lib/i18n/dictionaries/marketing.*.ts` files. Switch the launch email buttons to `https://apps.apple.com/us/app/paeonia/id6779833892` and deploy the site. Version 1.0.0 uses Manual Release because the App Store listing links to paeonia.no while it still offers launch notifications.
 
 ## TestFlight
 

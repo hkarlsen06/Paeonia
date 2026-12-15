@@ -16,9 +16,8 @@ export const marketingNo = {
     title: tagline,
     titleEmphasis: 'to.',
     subtitle,
-    description:
-      'Spill sammen, svar på dagens spørsmål eller ring hverandre. Samle favorittbildene og minnene deres på ett sted.',
-    primaryCta: 'Si fra når appen kommer',
+    description: 'Ring hverandre mens dere spiller, svar på dagens spørsmål og ta vare på minnene.',
+    primaryCta: 'Si fra ved lansering',
     secondaryCta: 'Se spillene',
     note: 'Lanseres snart på iPhone og iPad',
     screenshots: [
@@ -37,9 +36,8 @@ export const marketingNo = {
       'En forhåndsvisning på 30 sekunder av Paeonia som viser en tegning og nedtelling på hjemskjermen, dagens spørsmål med bildesvar, Ludo, Tegn og gjett og felles minner.',
   },
   games: {
-    title: '11 spill laget for to',
-    description:
-      'Ta tur på tvers av tidssoner, eller spill direkte når dere åpner et spill samtidig. Alle spillene er inkludert.',
+    title: '11 spill for to',
+    description: 'Spill samtidig eller etter tur, uten tidsfrister.',
     screens: [
       {
         src: 'games',
@@ -60,78 +58,74 @@ export const marketingNo = {
     ],
     points: [
       {
-        title: 'Eget merke og små veddemål',
-        description: 'Tegn et merke én gang, så vises det på brikkene dine i alle brettspillene. Legg gjerne inn et lite veddemål før første trekk.',
+        title: 'Egne brikker',
+        description: 'Tegn ett merke til alle brettspillene.',
       },
       {
-        title: 'Ingen nedtelling og ingen tap på tid',
-        description: 'En tur venter så lenge den må. Travle dager og ulike tidssoner koster aldri et parti.',
+        title: 'Små veddemål',
+        description: 'Avtal hva dere spiller om før første trekk.',
       },
       {
-        title: 'Sammen eller mot hverandre',
-        description: 'Samle én felles poengsum eller tell seire i en varig rivalisering. Poengene vokser og nullstilles aldri.',
+        title: 'Poeng og seire',
+        description: 'Samle poeng sammen eller tell seire. Poengene nullstilles aldri.',
       },
     ],
-    listHeading: 'Alle spillene',
+    listHeading: 'Alle spill er inkludert',
     favoriteLabel: 'Favoritt',
     list: [
-      { name: 'Ludo', art: 'ludo', description: 'Kast terningen på et 3D-brett og få de to brikkene dine hjem først.' },
-      { name: 'Tegn og gjett', favorite: true, art: 'draw-and-guess', description: 'Velg et ord, eller skriv ditt eget, og tegn det mens partneren din gjetter.' },
-      { name: 'Fire på rad', art: 'connect-four', description: 'Slipp brikker med merket du har tegnet, og få fire på rad først.' },
-      { name: 'Tenk likt', favorite: true, art: 'mind-meld', description: 'Skriv et ord samtidig, og finn ordet som binder dem sammen til dere treffer likt.' },
-      { name: 'Consensio', art: 'consensio', description: 'Sett merket ditt der du står i et tema. Partneren din gjetter hvor.' },
-      { name: 'Gjett hvor', favorite: true, art: 'guess-my-spot', description: 'Send et bilde fra et sted du har vært. Partneren din setter en nål på kartet.' },
-      { name: 'Prikker og streker', art: 'dots-and-boxes', description: 'Tegn streker for å lukke ruter og avdekke et skjult bilde dere har delt.' },
-      { name: 'Ultimat bondesjakk', art: 'ultimate-tic-tac-toe', description: 'Ni små brett i ett rutenett. Trekket ditt bestemmer hvilket brett partneren spiller i.' },
-      { name: 'Piccante', art: 'piccante', description: 'Dere gjemmer en chili hver i en sjokoladeeske med et veddemål på lur. Ta en bit på tur uten å brenne deg.' },
-      { name: 'Skrivestafett', art: 'story-chain', description: 'Skriv en historie sammen én eller to setninger om gangen, og utfordre partneren til å bruke et ord.' },
-      { name: 'Rare skapninger', art: 'odd-creatures', description: 'Tegn to deler hver på brettet papir, brett ut skapningen og gi den et navn.' },
+      { name: 'Ludo', art: 'ludo', description: 'Få begge brikkene hjem først på 3D-brettet.' },
+      { name: 'Tegn og gjett', favorite: true, art: 'draw-and-guess', description: 'Velg eller skriv et ord du vil tegne.' },
+      { name: 'Fire på rad', art: 'connect-four', description: 'Få fire brikker på rad først.' },
+      { name: 'Tenk likt', favorite: true, art: 'mind-meld', description: 'Knytt ord sammen til dere skriver det samme.' },
+      { name: 'Consensio', art: 'consensio', description: 'Gjett hva partneren din mener.' },
+      { name: 'Gjett hvor', favorite: true, art: 'guess-my-spot', description: 'Marker på kartet hvor bildet ble tatt.' },
+      { name: 'Prikker og streker', art: 'dots-and-boxes', description: 'Lukk ruter for å avsløre et felles bilde.' },
+      { name: 'Ultimat bondesjakk', art: 'ultimate-tic-tac-toe', description: 'Trekket ditt avgjør hvilket av ni brett som står for tur.' },
+      { name: 'Piccante', art: 'piccante', description: 'Velg sjokoladebiter etter tur. Unngå skjult chili.' },
+      { name: 'Skrivestafett', art: 'story-chain', description: 'Skriv på omgang med ord dere gir hverandre.' },
+      { name: 'Rare skapninger', art: 'odd-creatures', description: 'Tegn to deler hver. Brett ut og gi skapningen navn.' },
     ],
   },
   moment: {
-    title: 'For morgener og kvelder i hver deres by',
-    description: 'Legg igjen en tegning før leggetid, ta et trekk på tvers av tidssoner og tell dagene til neste besøk.',
+    title: 'I hver deres tidssone',
+    description: 'Tegn en godnatthilsen som partneren din kan våkne til.',
   },
   live: {
-    title: 'Direkte når dere er her samtidig',
-    description:
-      'Trekk, tegninger og samtaler dukker opp med en gang. Når partneren din ikke er inne, venter alt til appen åpnes.',
+    title: 'Når begge er her',
     screenshot: {
       src: 'home-live',
       alt: 'Oss-fanen mens Elena har Ludo åpent. Et stort Ludo-kort over dagens spørsmål sier at Elena er her nå og at det er din tur, med en Spill-knapp.',
     },
-    events: ['Elena er her nå', 'Elena kastet en sekser', 'Elena gjettet tegningen din', 'Elena ringer'],
+    events: ['Elena er her', 'Elena kastet en sekser', 'Elena gjettet tegningen din', 'Elena ringer'],
     now: 'nå',
     items: [
       {
-        title: 'Se når partneren din er i appen',
-        description:
-          'Mens dere begge har Paeonia åpen, svever bildet av partneren din over skjermen og viser hva som er åpent. Ett trykk ringer, sender en melding eller tar deg rett inn i spillet.',
+        title: 'Se hva partneren gjør',
+        description: 'Trykk på bildet for å ringe, chatte eller bli med i spillet.',
       },
       {
-        title: 'Trekk og streker i sanntid',
-        description: 'Se terningen rulle og en tegning komme fram strek for strek.',
+        title: 'I sanntid',
+        description: 'Se hvert terningkast og hver blyantstrek.',
       },
       {
-        title: 'Ring fra hvor som helst',
-        description: 'Start en lyd- eller videosamtale fra et spill, chatten deres eller Oss-fanen. Spill videre, del skjermen eller ta et bilde til Minner.',
+        title: 'Lyd- og videosamtaler',
+        description: 'Spill videre, del skjermen eller ta bilder til Minner.',
       },
       {
-        title: 'Ta igjen det du gikk glipp av',
-        description: 'En tegning du gikk glipp av, spilles av strek for strek, og det siste trekket til partneren din lyser opp.',
+        title: 'Når du kommer tilbake',
+        description: 'Tegninger spilles av på nytt. Siste trekk lyser.',
       },
     ],
   },
   features: {
     items: [
       {
-        title: 'Ett spørsmål hver dag, og deres egen chat',
-        description:
-          'Hver dag får dere det samme spørsmålet. Svar med tekst, bilde eller talemelding. Svaret til partneren din åpnes når du har sendt ditt.',
+        title: 'Dagens spørsmål',
+        description: 'Svarene vises i en egen chat når begge har svart.',
         points: [
-          'Hvert spørsmål får en egen chat når begge har svart',
-          'Velg et tema når dere vil svare på flere spørsmål sammen',
-          'Deres egen chat, Bare oss, åpnes med et sveip fra høyre kant',
+          'Svar med tekst, bilde eller talemelding',
+          'Velg et tema for flere spørsmål',
+          'Sveip fra høyre for å åpne Bare oss',
         ],
         screens: [
           {
@@ -145,12 +139,11 @@ export const marketingNo = {
         ],
       },
       {
-        title: 'Minner fra begge sider',
-        description:
-          'Ta vare på dagene dere vil huske, med bilder og videoer. Dere skriver hvert deres notat, så hvert minne har begge sider.',
+        title: 'Felles minner',
+        description: 'Lagre bilder og videoer med hvert deres notat.',
         points: [
-          'Stories varer i 24 timer og blir så liggende i Minner',
-          'Alle stedene dere lagrer, på ett kart',
+          'Stories lagres i Minner etter 24 timer',
+          'Lagrede steder på ett kart',
           'En chat for hvert minne',
         ],
         screens: [
@@ -170,97 +163,85 @@ export const marketingNo = {
     heading: 'Også i Paeonia',
     items: [
       {
-        title: 'Besøk og nedtellinger',
-        description: 'Planlegg neste besøk med en felles huskeliste, legg inn nedtellinger og bursdager og se hvor lenge dere har vært sammen.',
+        title: 'Besøk og bursdager',
+        description: 'Del en huskeliste, lag nedtellinger og tell dagene sammen.',
       },
       {
-        title: 'Felles tegning',
-        description: 'Tegn noe lite, så dukker det opp på hjemskjermen til partneren din. Eller tegn sammen i sanntid.',
+        title: 'Tegn sammen',
+        description: 'Tegn samtidig eller send en tegning til partnerens hjemskjerm.',
       },
       {
-        title: 'Brev til senere',
-        description: 'Skriv et brev på ett av åtte kort. Det kan komme med en gang, om morgenen, på en bursdag eller neste gang dere ses.',
+        title: 'Brev',
+        description: 'Send ett av åtte kort nå, om morgenen, på bursdagen eller når dere møtes.',
       },
       {
         title: 'Kartet deres',
-        description: 'Del posisjonen for å se hverandre på et kart og hvor langt det er mellom dere. Trykk for å sende hjerter.',
+        description: 'Del posisjon, se avstanden og send hjerter med et trykk.',
       },
       {
-        title: 'En snill rekke',
-        description: 'Gjør én liten ting hver dag. Går en dag tapt, kan dagen etter fortsatt redde rekken.',
+        title: 'Rekken deres',
+        description: 'Etter tre dager tåler rekken en pause på én dag hvis begge sjekker inn dagen etter.',
       },
       {
-        title: 'Året deres',
-        description: 'På årsdagen samler Paeonia tall og høydepunkter fra året dere har hatt i appen.',
+        title: 'Årsdagen deres',
+        description: 'Se tilbake på årets tall og høydepunkter.',
       },
     ],
   },
   privacy: {
     heading: tagline,
-    description: 'Du kan være koblet til én partner om gangen. Du velger selv om du vil dele posisjonen din eller sende bruksstatistikk.',
     items: [
       {
         title: 'Ingen offentlige profiler',
-        description: 'Ingen følgere, ikke personsøk og ingen foreslåtte kontoer.',
+        description: 'Ingen følgere, personsøk eller kontoforslag.',
       },
       {
-        title: 'Koblet sammen med invitasjon',
-        description: 'Én av dere deler en invitasjonskode på 6 tegn. Den brukes bare til å koble dere sammen.',
+        title: 'Kun med invitasjon',
+        description: 'Koble til én partner om gangen.',
       },
       {
-        title: 'Valgfri bruksstatistikk',
-        description: 'Paeonia har ingen reklame og sporer deg ikke på tvers av apper. Bruksstatistikk er av med mindre du sier ja.',
+        title: 'Ingen reklame',
+        description: 'Ingen sporing på tvers av apper. Posisjonsdeling og bruksstatistikk krever samtykke.',
       },
       {
         title: 'Valgfri applås',
-        description: 'Lås Paeonia på enheten din med Face ID, Touch ID eller tilgangskoden din.',
+        description: 'Bruk Face ID, Touch ID eller koden din.',
       },
     ],
-    link: 'Les personvernerklæringen',
+    link: 'Personvernerklæring',
   },
   faq: {
     heading: 'Spørsmål og svar',
-    description: 'Korte svar om lansering, betaling og hvordan Paeonia fungerer.',
-    contactLink: 'Spør oss om noe annet',
+    contactLink: 'Spør oss',
     items: [
       {
         question: 'Når lanseres Paeonia?',
-        answers: [
-          'Snart. Vi gjør de siste sjekkene på iPhone og iPad.',
-          'Send oss en melding, så gir vi deg beskjed på e-post med en gang Paeonia er på App Store.',
-        ],
+        answers: ['Snart. Send oss en e-post, så sier vi fra.'],
       },
       {
         question: 'Må begge betale?',
         answers: [
-          'Nei. Paeonia har ingen gratisversjon, og ett abonnement dekker dere begge. Partneren som blir med via en invitasjon, betaler ikke.',
-          'Alle spill og funksjoner er med. Det eneste ekstra kjøpet er frivillig: tar rekken deres slutt, kan dere betale én gang for å hente den tilbake.',
+          'Nei. Én av dere må abonnere. Begge får tilgang til alt.',
+          'Det eneste tillegget er et valgfritt engangskjøp for å få tilbake en tapt rekke.',
         ],
       },
       {
         question: 'Må vi være på nett samtidig?',
-        answers: [
-          'Nei. Alle spill, spørsmål og chatter fungerer i hvert deres tempo på tvers av tidssoner.',
-          'Åpner dere et spill eller tegnelerretet samtidig, dukker trekk og streker opp i sanntid.',
-        ],
+        answers: ['Nei. Spill, svar og chat i eget tempo.'],
       },
       {
         question: 'Hvordan kobler vi oss sammen?',
-        answers: [
-          'Én av dere lager det felles rommet og deler en invitasjonskode på 6 tegn eller en lenke. Den andre åpner lenken eller limer inn koden for å bli med.',
-          'Hver konto kan bare være koblet til én partner om gangen.',
-        ],
+        answers: ['Én lager rommet. Den andre åpner invitasjonslenken eller limer inn koden på 6 tegn.'],
       },
       {
         question: 'Finnes Paeonia for Android?',
-        answers: ['Ikke nå. Paeonia er laget for iPhone og iPad.'],
+        answers: ['Foreløpig bare for iPhone og iPad.'],
       },
     ],
   },
   contact: {
-    heading: 'Lanseringen nærmer seg',
-    description: 'Send oss en kort e-post, så sier vi fra den dagen Paeonia er ute. Du kan også spørre om hva som helst.',
-    button: 'Si fra når appen kommer',
+    heading: 'Snart på App Store',
+    button: 'Si fra ved lansering',
     emailSubject: 'Si fra når Paeonia kommer',
     emailBody: 'Hei!\n\nSi gjerne fra når Paeonia kommer ut.',
   },

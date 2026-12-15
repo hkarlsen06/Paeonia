@@ -264,7 +264,6 @@
             <h2 id="live-heading" class="text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]">
               {live.title}
             </h2>
-            <p class="mt-5 max-w-[46ch] text-pretty text-lg leading-relaxed text-text-secondary">{live.description}</p>
 
             <ul class="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2">
               {#each live.items as item, index (item.title)}
@@ -382,7 +381,6 @@
         <div class="reveal">
           <img src={art('wax-seal')} alt="" loading="lazy" decoding="async" class="mb-6 w-20 drop-shadow-[0_12px_20px_rgba(10,2,8,0.5)]" />
           <h2 id="privacy-heading" class="text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">{privacy.heading}</h2>
-          <p class="mt-4 text-base leading-7 text-text-secondary">{privacy.description}</p>
           <a
             href={buildLocalizedPath(data.locale, 'privacy')}
             class="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-text-primary transition-colors hover:text-brand-highlight"
@@ -408,7 +406,6 @@
       >
         <div class="lg:sticky lg:top-12 lg:self-start">
           <h2 id="faq-heading" class="text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">{faq.heading}</h2>
-          <p class="mt-4 text-base leading-7 text-text-secondary">{faq.description}</p>
           <a
             href={`mailto:${data.dictionary.legal.contactEmail}`}
             class="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-text-primary transition-colors hover:text-brand-highlight"
@@ -457,7 +454,6 @@
         {@render sticker('petal-rose', 'bottom-10 left-[14%] w-9 [animation-delay:-1.5s]', 10)}
         <img src={art('peony')} alt="" loading="lazy" decoding="async" class="sticker-float w-28 drop-shadow-[0_16px_24px_rgba(10,2,8,0.45)]" />
         <h2 class="mt-4 text-balance text-3xl font-semibold tracking-[-0.03em] sm:text-4xl">{contact.heading}</h2>
-        <p class="mt-3 max-w-[40ch] text-pretty text-base leading-7 text-white/80">{contact.description}</p>
         {@render mailButton(contact.button, 'mt-8')}
       </div>
     </section>
