@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+"""Compare portable Convex exports offline, before allowing any traffic.
+
+Record the authoritative state after stopping writes. Keep its manifest
+independently of the backup. A match proves consistency with that reference
+only. Verify separately stored blobs and changes since capture independently.
+"""
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import sys
+import zipfile
+import zlib
+
+
+FORMAT = "paeonia-convex-inventory-v1"
+MEMBER = re.compile(r"(?:_components/[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_]+/[a-zA-Z0-9_][a-zA-Z0-9._-]*")
+
+
+def distinct_keys(pairs):
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ValueError
+    return value
+
+
+def decode(data):
+    value = json.loads(data.decode("utf-8"), object_pairs_hook=distinct_keys)
+    if not isinstance(value, dict):
+        raise ValueError
+    return value
+
+
+def digest(value):
+    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    return hashlib.sha256(encoded.encode("utf-8")).digest()
+
+
+def documents(stream, table):
+    # Keep only IDs and fixed-length digests for the current table. Row and
+    # object-key order may change on export. Array order and all fields matter.
+    rows = []
+    seen = set()
+    for line in stream:
+        if not line.strip():
+            continue
+        row = decode(line)
+        key = row.get("name" if table == "_tables" else "_id")
+        if not isinstance(key, str) or not key or key in seen:
+            raise ValueError
+        if table == "_tables" and "id" not in row:
+            raise ValueError
+        seen.add(key)
+        rows.append(digest(row))
+    result = hashlib.sha256()
+    for entry in sorted(rows):
+        result.update(entry)
+    return result.hexdigest()
+
+
+def inventory(source):
+    members = {}
+    paths = set()
+    with zipfile.ZipFile(source) as archive:
+        for entry in archive.infolist():
+            name = entry.filename
+            kind = stat.S_IFMT(entry.external_attr >> 16)
+            if (name != entry.orig_filename or name in paths or kind not in (0, stat.S_IFREG)
+                    or (name != "README.md" and not MEMBER.fullmatch(name))):
+                raise ValueError
+            paths.add(name)
+            with archive.open(entry) as stream:
+                if name.endswith("/documents.jsonl"):
+                    members[name] = documents(stream, name.split("/")[-2])
+                    continue
+                # Read even the format's explanatory files to check their CRC.
+                body = hashlib.sha256()
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    body.update(chunk)
+                if name == "README.md" or name.endswith("/generated_schema.jsonl"):
+                    continue
+                if name.split("/")[-2] != "_storage":
+                    raise ValueError
+                members[name] = body.hexdigest()
+    for name in paths:
+        if name != "README.md" and name.rsplit("/", 1)[0] + "/documents.jsonl" not in members:
+            raise ValueError
+    if "_tables/documents.jsonl" not in members or not any(
+        name.count("/") == 1 and not name.startswith(("_tables/", "_storage/")) for name in members
+    ):
+        raise ValueError
+    return {"format": FORMAT, "sha256": digest(members).hex()}
+
+
+def main(args):
+    if len(args) != 3 or args[0] not in ("record", "check"):
+        print("Usage: check-restore-inventory record|check EXPORT.zip TRUSTED.json", file=sys.stderr)
+        return 2
+    action, source, reference = args[0], Path(args[1]), Path(args[2])
+    try:
+        if source.is_symlink() or not source.is_file() or reference.is_symlink():
+            raise ValueError
+        actual = inventory(source)
+        if action == "record":
+            os.umask(0o077)
+            with reference.open("x", encoding="utf-8") as output:
+                output.write(json.dumps(actual) + "\n")
+            print("Recorded inventory. Keep the reference separately from the backup.")
+            return 0
+        if not reference.is_file() or reference.stat().st_size > 1024:
+            raise ValueError
+        trusted = decode(reference.read_bytes())
+        if (trusted.keys() != actual.keys() or trusted["format"] != FORMAT
+                or not isinstance(trusted["sha256"], str) or not re.fullmatch("[0-9a-f]{64}", trusted["sha256"])):
+            raise ValueError
+        if actual != trusted:
+            print("Inventory differs. Keep the restore isolated.", file=sys.stderr)
+            return 1
+        print("Inventory matches the supplied reference.")
+        return 0
+    except (ValueError, OSError, RuntimeError, OverflowError, EOFError, zipfile.BadZipFile, zlib.error):
+        print("Cannot verify the export or reference. Keep the restore isolated.", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

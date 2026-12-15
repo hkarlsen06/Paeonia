@@ -1,0 +1,215 @@
+# Tekster for den krypterte utgaven
+
+Internt utkast på bokmål. Når tekstene er godkjent, kan de erstatte de tilsvarende delene på nettstedet. Behold datoen for gjeldende vilkår til de nye trer i kraft. Gå først gjennom [det som gjenstår](dpia.md).
+
+## Hjelp
+
+### Kontakt oss
+
+For hjelp med appen kan du sende e-post til support@paeonia.no. For personvernspørsmål og innsyn skriver du til contact@paeonia.no. Fortell hva som skjedde, hvilken enhet du har, og hvilken versjon av iOS eller iPadOS du bruker. Send aldri innloggingskoder, koder fra Kryptering og enheter eller private samtaler.
+
+### Opplysningene dine
+
+Åpne Deg-fanen, trykk Personvern og trygghet og velg Last ned dataene mine for å be om en kopi av det du har lagt inn. Telefonen din lager kopien du kan lese. Det krever ikke abonnement. Trykk Be om retting hvis noe i kontoopplysningene er feil. Vi svarer på e-post, vanligvis innen en måned. For alt annet skriver du til contact@paeonia.no.
+
+### Kryptering og ny enhet
+
+Sjekk at du bruker din egen Apple-konto på den nye enheten, og at iCloud-nøkkelring er slått på. Det kan ta tid før nøkkelen kommer fram.
+
+Har du en enhet der du fortsatt kan åpne historikken? Velg «Flere valg» og «En av enhetene dine» på den nye enheten. På den andre åpner du Kryptering og enheter under Deg eller på siden for invitasjon eller abonnement. Åpne forespørselen, sjekk hva du gir tilgang til, skriv inn den private koden fra den nye enheten og trykk på Godkjenn.
+
+Partneren din kan kanskje hjelpe deg med å få tilbake det dere allerede har delt. Private utkast kan partneren ikke hente fram.
+
+Mister du en enhet, kan du logge ut av Paeonia på den med én gang. Åpne Kryptering og enheter på en enhet du fortsatt har. Trykk på «Mistet en enhet?», velg «Logg ut alle andre enheter» og bekreft. Paeonia lager en ny nøkkel på denne enheten. Lagrede kopier kan bli igjen. Partneren din må sjekke den nye koden din. Paeonia sier fra hvis du også må sjekke partnerens kode.
+
+Følg [Apples råd](https://support.apple.com/no-no/101593). La enheten stå i Hvor er. Har du meldt tap eller tyveri til AppleCare+, må du vente på godkjenning før du fjerner enheten fra Apple-kontoen.
+
+Velg «Senere» til enheten er borte fra [enhetslisten på Apple-kontoen](https://support.apple.com/no-no/102649) og du stoler på alle som er igjen. En enhet som fortsatt er pålogget, kan dukke opp igjen på listen og få nøkkelen via iCloud. Behold appen i mellomtiden. Når du er klar, kan du lagre nøkkelen i iCloud-nøkkelring under Deg og Kryptering og enheter. «Lagret her» sier ikke om nøkkelen har kommet fram til andre enheter.
+
+Paeonia har ingen ekstranøkkel. Send aldri en nøkkel eller godkjenningskode til brukerstøtte.
+
+## Personvern
+
+### Hvem personvernteksten gjelder for
+
+Denne teksten forklarer hvordan Paeonia behandler personopplysninger når du bruker Paeonia-appen for iOS, paeonia.no eller kontakter oss. Paeonia drives av Hjalmar Karlsen, Storgata 61, 0182 Oslo, Norge. Hjalmar Karlsen er behandlingsansvarlig for behandlingen som beskrives i personvernteksten. Han driver Paeonia alene, uten ansatte, så "vi" i denne teksten betyr ham. Du kan kontakte oss på contact@paeonia.no, eller bruke support@paeonia.no hvis du trenger hjelp med appen.
+
+Paeonia er et privat fellesrom for to partnere. Tjenesten har ingen offentlige profiler, personsøk, følgere eller annonsepublikum.
+
+Send den private invitasjonen bare til partneren din. Alle som får hele meldingen, kan bruke den. Telefonene kan sjekke invitasjonen automatisk. Paeonia ser hvem som ble med og hvilke kontoer som ble koblet sammen. Den private delen sendes gjennom appen du deler invitasjonen med. Hvis telefonene ikke kan bekrefte tilkoblingen, kan dere sjekke kodene når dere møtes eller ringer hverandre utenfor Paeonia.
+
+Krypteringen vi beskriver her, gjelder kontoer der oppsettet er fullført. I den krypterte utgaven kan dere sjekke hverandres koder på Deg under Kryptering og enheter. Eldre versjoner uten denne funksjonen, blant annet den ukrypterte versjonen som ble sendt inn til vurdering i desember 2026, sendte privat innhold som serveren kunne lese. Den som driver Paeonia, kan lese tidligere innhold til det blir kryptert eller slettet. Det kan fortsatt finnes lesbare kopier i eldre sikkerhetskopier til de utløper.
+
+### Opplysninger vi samler inn
+
+Konto- og profilopplysninger omfatter konto-ID, hvordan du logger inn, e-postadressen din når du logger inn med den eller når Apple eller Google deler den, navnet ditt når Apple eller Google deler det, valgt visningsnavn, profilbilde, språk, tidssone og kontostatus. Profilbildet ditt fra Google kan brukes hvis du logger inn med Google og ikke har lagt til et Paeonia-bilde.
+
+Forholdsopplysninger omfatter invitasjoner, medlemskap og status for forholdet, startdato hvis du legger den til, blokkeringer, sikkerhetsvarsler og valg som trengs for å styre tilgangen til fellesrommet.
+
+Innhold du velger å legge til, omfatter svar på daglige spørsmål (tekst, bilder, tale og partnervalg), chattemeldinger med svar, bilder, GIF-er, videoer og talemeldinger, minner med bilder, videoer og notater, stories (et bilde eller en video på opptil ett minutt, med en valgfri tekst), korte notater, datoer og nedtellinger, hjerter, tegninger, et bilde du legger på widgeten til partneren din, og dine trekk, tegninger, ord og gjetninger i spill. Paeonia leser bare bildene og videoene du velger, tar eller spiller inn, og lagrer et bilde eller en video i bildebiblioteket ditt bare når du trykker Lagre i Bilder. Når du spiller inn en story-video, bruker Paeonia mikrofonen til lyden. Under «Ende-til-ende-kryptering» ser du hva telefonen din krypterer, og hva Paeonia kan lese.
+
+Samtalehistorikk omfatter hvem som ringte, når og hvor lenge samtalen varte, eller at den ble tapt. Paeonia tar ikke opp lyd eller video fra samtaler. Når en samtale slutter, sender telefonen din også en rapport om samtalen: hvordan den sluttet, hvor raskt den koblet til og hvor lang tid det tok før dere hørte hverandre, om du svarte på en låst telefon, om den gikk direkte eller gjennom en relétjeneste, om telefonen byttet mellom Wi-Fi og mobildata, forsinkelse, lyd og video som gikk tapt, hvor lenge video var på, hvor mange bilder i sekundet videoen og en delt skjerm fikk og hvor hardt telefonen jobbet for å sende dem, hvor varm telefonen ble og hvor lenge, batterinivået ved start og slutt, om telefonen ladet eller var i strømsparingsmodus, mikrofonmodusen du valgte, hvilke kameraeffekter som Portrett kameraet kunne bruke og hvilke som var på, og hvilken versjon av appen du har. Rapporten inneholder ingenting av det du sa eller viste, og ingen posisjon. Paeonia bruker den til å finne og rette feil i samtaler, og sletter den etter 30 dager eller når forholdet avsluttes.
+
+Tjenesteopplysninger omfatter status for abonnement og tilgang, referanser til App Store-transaksjoner (også engangskjøp, for eksempel for å få tilbake en rekke), fremdriften i rekken, varslingsvalg, pushnøkkelen til telefonen din, appversjon, språk og tidssone, om opplastinger og andre endringer har kommet frem, forespørsels-ID-er som hindrer doble handlinger, og sikkerhets- eller driftsopplysninger. Apple behandler betalingsopplysningene dine. Paeonia mottar ikke kortopplysningene dine.
+
+Når du rapporterer et problem fra Deg-fanen, lagrer vi det du skriver, skjermbildene du legger ved, svaret vårt og statusen på rapporten. Vi bruker rapporten bare til å finne og rette feilen og til å svare deg. Appen fjerner opplysninger om sted, tidspunkt og kamera som er lagret sammen med hvert skjermbilde. Vi kan lese meldingen din og se alt på bildet, så legg bare ved det du vil vise oss.
+
+Rapporten inneholder opplysninger om enhetsmodell, appversjon og byggnummer, systemversjon, språk, region, tidssone og tekststørrelse. Vi får vite om mørk modus, VoiceOver, Reduser bevegelse og Strømsparingsmodus er på. Vi ser også varslingsinnstillingene dine, blant annet hvor varsler vises og når du ser forhåndsvisninger. Trykk på Opplysninger som følger med for å se innstillingene før du sender rapporten.
+
+Når du og partneren din har koblet dere sammen, spør Paeonia én gang om du vil dele bruksstatistikk. Appen sender statistikken til PostHog bare hvis du sier ja. Statistikken viser hvilke skjermer du åpner og hvilke funksjoner du bruker. Vi kan for eksempel se at du sendte et svar. Selve svaret og opptak av skjermen er aldri med.
+
+Hvis en forespørsel mislykkes eller Paeonia må legge til side en fil som appen ikke får åpnet, kan statistikken inneholde en feilkode og en oversikt over hvilke deler av appen som var i bruk. Appen sender også opplysninger om installasjon og oppdateringer og om når den åpnes eller går i bakgrunnen. Enhetsmodell, appversjon, systemversjon, språk og tidssone er også med.
+
+Vi knytter statistikken til Paeonia-kontoen din. PostHog lagrer en tilfeldig kode på enheten din for å skille enheter fra hverandre. PostHog mottar IP-adressen din, men lagrer den ikke og bruker den ikke til å finne ut hvor du er. Vi bruker ikke statistikken til annonser og sporer deg ikke på tvers av andre apper eller nettsteder.
+
+Nettsiden paeonia.no setter ingen informasjonskapsler og bruker ikke analyse. Cloudflare, som leverer nettsiden, behandler tekniske forespørselsopplysninger som IP-adressen din for å vise sidene.
+
+Når du deler posisjonen din i den krypterte utgaven, sender enheten bare den nyeste posisjonen og tidspunktet den ble registrert. Enheten krypterer posisjonen før den sendes. Vi lagrer ingen liste over hvor du har vært. Telefonene deres regner ut hvor langt fra hverandre dere er. Har du skrevet et brev som venter til dere møtes neste gang, sier telefonen din fra til Paeonia når de nyeste posisjonene deres er mindre enn 1 km fra hverandre, slik at brevet kan komme fram. Vi får vite at telefonene er i nærheten av hverandre. Vi ser ikke hvor de er, og vet ikke om dere faktisk møttes. Brevet kan også komme frem den første kvelden av et planlagt besøk, selv om dere er fra hverandre. Paeonia bruker ikke krypterte posisjoner til å lagre hvilke dager dere er sammen. Eldre versjoner kan fortsatt registrere dagene så lenge dere begge bruker dem. Vi sletter datoene etter 45 dager.
+
+Mens dere begge deler posisjonen og ingen av dere har satt delingen på pause, spør telefonen til partneren din Apple Weather om været der du er. Den sender posisjonen din avrundet til omtrent en kilometer. Serveren til Paeonia lagrer ikke været.
+
+Paeonia deler batterinivået på iPhonen eller iPaden din, om den lader og når det var, med partneren din, ende-til-ende-kryptert, og tar bare vare på den siste målingen. Bruker du begge, ser partneren din iPhonens. For å stoppe slår du av Del batteriet mitt i Deg-fanen, som sletter den.
+
+### Hvordan vi bruker opplysningene
+
+Vi bruker personopplysninger for å opprette og sikre kontoen, koble deg til partneren du velger, holde det dere deler, oppdatert på enhetene deres, vise abonnementstilgang, sende varsler du tillater, svare på henvendelser og holde tjenesten pålitelig.
+
+Vi bruker også opplysninger for å forebygge svindel og misbruk, håndheve blokkeringer og tilgangsregler, gjennomgå rapporter, beskytte brukere, følge lovpålagte krav, behandle personvernforespørsler og slette eller anonymisere opplysninger når det kreves.
+
+Bruksstatistikken hjelper oss å finne feil og bestemme hva vi skal forbedre. Vi samler den bare inn hvis du samtykker. Du kan trekke samtykket tilbake når som helst i appen. Å si nei eller ombestemme deg senere påvirker ikke abonnementet ditt eller noe annet i Paeonia.
+
+Loven krever at vi oppgir et grunnlag, et behandlingsgrunnlag, for hver bruk. Kontoen din, sammenkoblingen, fellesfunksjonene, samtaler, abonnement og brukerstøtte bygger på avtalen vi har med deg (personvernforordningen artikkel 6 nr. 1 bokstav b). Posisjonsdeling, med været den viser, bruksstatistikk, Flørt og varsler bygger på samtykket ditt (artikkel 6 nr. 1 bokstav a), som du trekker tilbake ved å slå dem av. Det endrer ikke det som har skjedd før. Å svare på personvernforespørslene dine, som en kopi, en retting eller en sletting, bygger på plikten loven gir oss til å svare (artikkel 6 nr. 1 bokstav c). Rapporter om samtaleforbindelsen, vern mot misbruk, rapporter og blokkeringer, og loggene og sikkerheten til nettsiden bygger på vår berettigede interesse i en tjeneste som virker og er trygg (artikkel 6 nr. 1 bokstav f). Kjøpsopplysninger bygger på vår berettigede interesse i å kunne vise hva som ble kjøpt hvis det blir en tvist eller et rettskrav (artikkel 6 nr. 1 bokstav f). Apple selger abonnementet til deg og har sine egne betalingsopplysninger.
+
+Du kan protestere mot bruk som bygger på vår berettigede interesse. Da stopper vi, med mindre vi kan vise tvingende berettigede grunner som veier tyngre enn dine interesser, rettigheter og friheter, eller vi trenger opplysningene for å fastsette, gjøre gjeldende eller forsvare et rettskrav.
+
+Ingen lov krever at du gir oss personopplysninger. For å opprette konto og bruke Paeonia etter avtalen vår må du logge inn med Apple, Google eller e-postadressen din og sette opp profilen din, og fellesfunksjonene trenger det du velger å legge inn. Uten dette kan vi ikke gi deg en konto. Alt som bygger på samtykket ditt, er frivillig, og sier du nei, slås bare den funksjonen av.
+
+Paeonia tar ingen avgjørelser om deg som bare bygger på automatisk behandling, heller ikke profilering, og som har rettsvirkning for deg eller påvirker deg i like stor grad.
+
+### Partneren din og delt innhold
+
+Den aktive partneren din kan se profilopplysningene og forholdsinnholdet som appen gjør til en del av fellesrommet. Enkelte daglige svar forblir skjult til vilkåret for å vise dem er oppfylt. Ikke legg til innhold du ikke vil at partneren skal se når funksjonen viser eller deler det.
+
+Flørt spør om tiltrekning og hva dere liker ved hverandre, så svarene dine der kan si noe om seksuallivet ditt. Paeonia ber om samtykke første gang du åpner Flørt. Du trekker det tilbake ved å slå av Flørt under Personvern og trygghet, og da slettes Flørt-svarene dine. Ellers bestemmer du selv hva du deler. Skriver du om helsen din, livssynet ditt eller kjærlighetslivet ditt, lagrer vi det for å vise det til partneren din og bruker det ikke til noe annet.
+
+Mens dere begge har Paeonia åpen, kan partneren din se at du er der, og om du er i en chat, et spill eller tegningen, eller skriver. Når du går ut, ser partneren hvor lenge siden du sist var i appen, og Paeonia lagrer bare det siste tidspunktet. Du ser det samme om partneren. Slår du av Vis når jeg er her i Deg-fanen, ser ingen av dere den andre. Endrer du den, slettes når hver av dere sist var i appen.
+
+Du kan også vise partneren din at du er opptatt, selv eller med et Fokus-filter i iOS, så partneren vet at det ikke passer å ringe. Om du er opptatt og til når, er ende-til-ende-kryptert, og partneren din ser det. Serveren til Paeonia kan likevel se omtrent når du er opptatt, ut fra når den sender varsler.
+
+Hvis en av dere forlot forholdet og dere to kobler dere sammen igjen innen omtrent 30 dager, kan dere begge velge å få tilbake svar, chatter, minner, tegninger, bilder og talemeldinger dere delte. Det kommer bare tilbake hvis dere begge sier ja. Posisjoner, noterte datoer sammen, batterinivåer, vær, når dere sist var i appen, hjerter, rapporter om samtaleforbindelsen, kallenavn og tilbakeblikk ble slettet da forholdet ble avsluttet, og kommer ikke tilbake.
+
+### Stories, notater og spill
+
+En story er et bilde eller en kort video med en valgfri tekst. Partneren din ser den i Oss-fanen i 24 timer. Etter det blir den liggende under Stories i Minner for dere begge, til den som la den ut, sletter den. Et notat vises over bildet ditt i Oss-fanen i 24 timer og slettes deretter.
+
+Spill lagrer trekk, tegninger, ord, gjetninger og poeng i fellesrommet. Ord, gjetninger, veddemål, tegninger, steder og skjulte valg er ende-til-ende-kryptert. Serveren til Paeonia ser likevel hvem sin tur det er, trekkene, poengene og hvor nær en gjetning var, fordi den holder styr på poengene. Når dere tegner eller spiller sammen live, går det du sender, gjennom en relétjeneste som kjører hos Cloudflare. Det er kryptert, og relétjenesten sender det videre til partneren din uten å lagre det. En ferdig tegning lagres i fellesrommet som annet innhold. Stories og spill følger de samme reglene om skjuling og sletting som annet innhold når et forhold avsluttes.
+
+### Posisjonsdeling
+
+Posisjonsdeling er valgfritt og virker bare når begge partnere slår den på. Mens appen er åpen, oppdaterer Paeonia den nyeste posisjonen omtrent én gang i minuttet og hver gang du flytter deg omtrent 25 meter eller mer, og når du ber om en oppdatering. Partneren ser posisjonen og når den ble registrert, også når den kan være gammel. Du kan sette delingen på pause når som helst, på kartet i Oss-fanen eller i menyen ved siden av bryteren Del posisjonen min i Deg-fanen, og stoppe den med den bryteren.
+
+Du kan også velge å dele mens Paeonia er lukket. Dette er en egen innstilling på hver telefon, den er av som standard, og den krever at posisjonstilgangen er satt til Alltid. Når den er på, vekker iOS Paeonia etter at du har flyttet deg et godt stykke, vanligvis 500 meter eller mer, og Paeonia sender den ene nyeste posisjonen. Den sporer ikke ruten din og lagrer ingen historikk over hvor du har vært. Den stopper hvis du slår av posisjonsdeling eller endrer posisjonstilgangen fra Alltid.
+
+Du kan sette posisjonsdeling på pause i 1 time, 4 timer eller til i morgen tidlig. Mens den er på pause, sender Paeonia ingen ny posisjon, og du ser ikke partneren din på kartet. Den nyeste delte posisjonen din blir liggende, så partneren din ser fortsatt hvor du var og når det var. Når delingen er satt på pause, kan ikke posisjonen deres utløse levering av et brev som venter til dere møtes. Brevet kan fortsatt komme fram den første kvelden av et planlagt besøk. Paeonia varsler ikke partneren din når du setter delingen på pause. Delingen starter igjen av seg selv når pausen er over. Hvis du deler mens Paeonia er lukket, sender Paeonia da posisjonen din én gang, selv om appen er lukket.
+
+Når du slår av posisjonsdeling, slettes den nyeste delte posisjonen din. Når du setter den på pause eller slår den av, stopper også oppslagene av været der du er. Datoer Paeonia noterte før, blir liggende til de er 45 dager gamle. Den nyeste posisjonen og disse datoene fjernes også når forholdet avsluttes eller kontosletting starter.
+
+### Samtaler
+
+Du kan ringe partneren din med lyd eller video i Paeonia. Samtalen går som regel rett fra den ene telefonen til den andre. Den er kryptert underveis, og Paeonia tar ikke opp eller lagrer det dere sier eller viser. Meldingene som setter opp en samtale, er ende-til-ende-kryptert og signert av telefonene deres. Serveren til Paeonia ser likevel hvem som ringer hvem, når og hvor lenge. Når du deler skjermen i en samtale, hører partneren din også lyden fra appene du viser, selv om du har slått av mikrofonen.
+
+For å koble til direkte får hver telefon IP-adressen til den andre, også når du ikke deler posisjonen din. En samtale begynner å koble til mens det ringer, så telefonene du ringer til, får IP-adressen din før partneren din svarer. En telefon som ringer, sender sin egen adresse først når noen svarer på den. En IP-adresse kan vise omtrent hvor en telefon er. Mens du har satt posisjonsdeling på pause, går samtalene dine gjennom en relétjeneste som Cloudflare driver, så partnerens telefon ikke får IP-adressen din. Hvis et nettverk stopper en direkte forbindelse, går samtalen også gjennom denne relétjenesten. Den sender samtalen videre og lagrer den ikke. Meldingene som setter opp en samtale, går gjennom relétjenesten for live-tegning, som heller ikke lagrer dem.
+
+Når en samtale er over, viser en rad i chatten når den var og hvor lenge den varte, eller at den ble tapt. Raden blir liggende i fellesrommet og slettes som annet delt innhold når forholdet avsluttes. Samtalene vises også under Siste i Telefon-appen på iPhonen. En innkommende samtale vises som Paeonia hvis du ikke har koblet til kontaktkortet til partneren din, og en samtale du ringer, kan vise navnet til partneren. Paeonia kan ikke fjerne dem derfra, så de blir liggende etter at du logger ut, forlater forholdet eller sletter kontoen. Du kan slette dem selv i Telefon-appen.
+
+Innkommende samtaler ringer gjennom pushtjenesten til Apple. Ringesignalet inneholder ingenting du har skrevet. Det inneholder koder for samtalen og den som ringer, om det er en videosamtale, og når det slutter å ringe. Det inneholder ikke navnet ditt. Mens du deler posisjonen din og ikke har satt den på pause, kan partneren din se hva klokka er hos deg på samtaleskjermen.
+
+Du kan legge partneren din til i Kontakter på iPhonen, så samtaler viser navnet og bildet. Da ber Paeonia om tilgang til Kontakter. Appen lager enten et kort for partneren din eller legger til en Paeonia-anropsadresse på kortet du allerede har. Kontaktene dine forlater aldri telefonen. Paeonia fjerner det appen la til når du slår dette av, logger ut, forlater forholdet eller sletter kontoen, så lenge appen fortsatt har tilgang til Kontakter. Har du tatt bort den tilgangen, kan du slette kortet eller Paeonia-adressen selv i Kontakter-appen.
+
+### Varsler og widget
+
+Hvis du tillater varsler, bruker vi en enhetsnøkkel og valgene dine til å sende oppdateringer om tjenesten og forholdet. Forhåndsvisninger kan vises utenfor appen avhengig av iPhone-innstillingene dine. Velg innstillingene som passer for deg. Et varsel sier hva slags ting som skjedde, for eksempel at partneren din svarte på dagens spørsmål eller sendte deg en melding. Det nevner ikke partneren din ved navn, og viser aldri hva en melding, et svar eller et brev sier, eller hvilken emoji partneren reagerte med.
+
+Hvis du tillater Direkteaktiviteter, kan et spill som pågår, vises på låseskjermen og i Dynamic Island. Pushtjenesten til Apple får da hvilket spill det er og hvem sin tur det er, aldri navnet til partneren din, et trekk eller noe du har skrevet.
+
+Widgeter kan vise et bilde eller en tegning, batterinivået til partneren din, været der partneren er eller navnet på en nedtelling. Appen lagrer en kryptert forhåndsvisning på enheten. Logger du ut, sletter kontoen eller mister tilgangen til forholdet, fjerner appen forhåndsvisningene så snart den får vite om endringen.
+
+Sjekk hva widgetene viser på hjemskjermen og låseskjermen. Når du slår på applåsen, kan ikke widgetene åpne nye private forhåndsvisninger. Det som allerede vises på skjermen, kan fortsatt være synlig. I Innstillinger velger du hva som skal vises når enheten er låst.
+
+Paeonia legger chattene, datoene og minnene dine til i søket på iPhonen, slik at Spotlight og Siri finner dem. Indeksen blir på telefonen din, tar ikke med Flørt, og tømmes når du logger ut, forlater forholdet eller sletter kontoen. Søket inne i Paeonia leter også gjennom chattene og svarene dine på iPhonen, og det du skriver, blir der.
+
+### Hvem vi deler opplysninger med
+
+Disse selskapene hjelper oss å drive Paeonia. Clerk, Cloudflare, PostHog, Gigahost og one.com arbeider etter våre instrukser og bare for å drive tjenesten. Apple og Google bestemmer selv hvordan de håndterer Logg inn med Apple, Logg inn med Google, betaling i App Store og pushvarsler, etter sine egne personvernregler. Clerk håndterer innlogging og økter, og sender innloggingskoden til e-postadressen din når du logger inn med e-post. Cloudflare lagrer bilder, videoer, talemeldinger, tegninger og andre filer kryptert i EU, kjører relétjenestene for live-tegning og samtaler og leverer nettsiden. OpenFreeMap leverer kartet i Oss-fanen, og Apple Kart leverer det på iPad eller når OpenFreeMap er nede. For å tegne kartet ber telefonen om området som vises, som regel rundt deg og partneren din. For kartet fra OpenFreeMap spør telefonen Cloudflare, og Cloudflare henter området fra OpenFreeMap, som aldri får IP-adressen din. Apple Kart får forespørselen rett fra telefonen din, så Apple får IP-adressen din og omtrent hvor området er. Ingen av dem får vite hvem du er i Paeonia. Når du legger til et sted i et minne, søker etter et sted eller spiller Gjett hvor, slår Apple Kart det opp. Hvis et bilde du velger, inneholder stedet der det ble tatt, spør Paeonia Apple Kart hva stedet heter, for å kunne foreslå det. Apple får stedet eller søketeksten og IP-adressen din, men ikke hvem du er i Paeonia. Mens dere begge deler posisjonen, spør telefonen til partneren din Apple Weather om været der du er, så Apple får posisjonen din, avrundet til omtrent en kilometer, og IP-adressen til partneren din, men ikke hvem noen av dere er i Paeonia. PostHog lagrer bruksstatistikk på sine EU-servere i Frankfurt i Tyskland, og tar verken vare på IP-adressen din eller et sted som er utledet fra den. Databasen og applikasjonsserveren til Paeonia kjører på en virtuell server vi leier av Gigahost. Serveren står i et av Gigahosts egne datasentre i Sandefjord, så disse opplysningene blir i EØS. Den gamle serveren vår hos one.com i Leipzig i Tyskland har en kopi til 24. desember 2026, da vi sletter den. E-post du sender til support@paeonia.no eller contact@paeonia.no, lagres i iCloud Mail, som Apple leverer til oss. En kryptert sikkerhetskopi av databasen og filene lagres hos Cloudflare i EU. Hver leverandør er underlagt egne krav til sikkerhet og personvern.
+
+Vi kan utlevere opplysninger når loven krever det, for å beskytte en person eller tjenesten, eller som del av en omorganisering med egnede sikkerhetstiltak. Hjalmar Karlsen, som driver Paeonia alene, kan få tilgang til minst mulig informasjon for å løse en henvendelse, vurdere rapportert innhold, ivareta sikkerhet, fullføre en personvernforespørsel eller utføre sletting og gjenoppretting. Han kan ikke åpne det som er ende-til-ende-kryptert.
+
+Vi selger ikke personopplysninger. Vi bruker ikke forholdsinnhold til annonsering, og Paeonia har ikke tredjepartsannonser eller sporing på tvers av apper.
+
+### Rapporter, blokkeringer og sikkerhet
+
+Du kan rapportere innhold eller oppførsel i forholdet ditt. Er det allerede avsluttet, kan du sende e-post til support@paeonia.no. Paeonia kan ikke lese det som er kryptert, så en rapport inneholder notatet ditt og det serveren vår vet om det du rapporterer, for eksempel når det ble sendt. Før du sender den, velger du hvilke meldinger, svar, bilder eller andre ting du vil dele med oss. Telefonen din åpner dem og sender oss en kopi vi kan lese, sammen med rapporten. Vi beholder kopien sammen med rapporten, og personen du rapporterer, får ikke se den.
+
+Personen som rapporteres, får ikke se rapporten. Vi går gjennom hver rapport innen tre virkedager. En blokkering stenger kontakten gjennom Paeonia og hindrer ny sammenkobling frem til personen som blokkerte, ber oss om å fjerne den på support@paeonia.no. Vi beholder rapporter og det vi gjorde med dem etter at annet forholdsinnhold er slettet, slik at vi kan hindre gjentatt skade og vise hvordan en rapport ble behandlet. Hvor lenge står under Hvor lenge vi beholder opplysninger.
+
+### Hvor lenge vi beholder opplysninger
+
+Vi beholder aktive konto- og forholdsopplysninger så lenge de trengs for å levere Paeonia. Når et forhold avsluttes, skjules delt innhold med en gang og planlegges vanligvis slettet etter omtrent 30 dager. Nyeste delte posisjoner, batterinivåer og når hver av dere sist var i appen slettes med en gang. Kobler de samme to personene seg sammen igjen før den tid, kan begge velge å få det skjulte innholdet tilbake. Innhold fra et forhold som ble avsluttet fordi en konto ble slettet, kommer aldri tilbake. Lokale private mellomlagre skjules eller tømmes når tilgangen opphører.
+
+Kopier av det du valgte å dele i en rapport, beholdes til vi gjør noe med rapporten, og deretter i 180 dager fra det første vi gjør med den. Rapporter, det vi gjorde med dem, sikkerhetsvarsler og opplysninger om personvernforespørsler beholdes i tre år etter at saken er avsluttet. Kjøpsopplysninger beholdes i tre år etter utløpet av året kjøpet ble gjort, slik at vi kan svare på en tvist eller et rettskrav. En blokkering blir stående til personen som blokkerte, ber oss om å fjerne den, eller til en av de to sletter kontoen sin. En invitasjon som er brukt eller utløpt, slettes omtrent 60 dager etter at den ble laget. Oversikten over hvem som var koblet sammen med hvem, slettes sammen med innholdet i forholdet, med mindre en rapport eller en blokkering som gjelder forholdet, fortsatt beholdes. Tilgang vi har gitt uten kjøp, slettes fra oversiktene våre ett år etter at den tok slutt. Loggen vår over hva vi har gjort med en konto eller en sak, beholdes i tre år. Vi sletter problemrapporten og skjermbildene ett år etter at vi lukker rapporten, eller tidligere hvis du sletter kontoen.
+
+Ventende opplastinger og driftsopplysninger beholdes bare så lenge de trengs for å fullføre, prøve på nytt, sikre eller rydde opp handlingen. Varslings- og forespørselsopplysninger slettes vanligvis etter omtrent 30 dager, og rapporter om samtaleforbindelsen og serverlogger etter 30 dager. Cloudflare oppbevarer forespørselsloggene fra nettsiden en kort tid for å drive nettverket sitt, slik personvernerklæringen til Cloudflare beskriver. Den krypterte kopien som Last ned dataene mine gjør klar, slettes fra serverne våre etter tre dager, eller tidligere hvis du sletter den selv. Slettede opplysninger kan bli liggende i sikkerhetskopiene på serveren i opptil 14 dager før kopiene byttes ut.
+
+E-post du sender oss, slettes 12 måneder etter at samtalen ble avsluttet. Hvis det var en forespørsel om opplysningene dine, beholder vi den like lenge som registreringen av forespørselen.
+
+Hver måned ber vi PostHog slette bruksstatistikken for kontoer som ikke har sendt statistikk på et år. Vi ber om sletting tidligere hvis du slår av Del bruksstatistikk eller sletter kontoen. Dette gjelder også eventuelle krasjrapporter som eldre versjoner av Paeonia har sendt til PostHog.
+
+Oppbevaringstiden kan forlenges når loven krever det eller et rettskrav må bevares.
+
+### Avslutte forhold og slette konto
+
+Når du forlater et forhold, skjules fellesrommet for begge med en gang, og den vanlige sletteperioden for forholdsinnhold starter. Den andre partneren får en engangsmelding om at fellesrommet er avsluttet.
+
+Slik sletter du kontoen i appen: Åpne Deg-fanen, trykk på Profilen din, bla ned til Konto, trykk Slett konto og bekreft. Du kan også slette den fra abonnementsskjermen. Hvis du ikke får åpnet appen, kan du sende e-post til contact@paeonia.no fra adressen som er knyttet til kontoen, så gjør vi det for deg.
+
+Når du sletter kontoen, fjernes eller anonymiseres profilen, et aktivt forhold avsluttes, posisjonsdeling og varsler deaktiveres, aktive økter trekkes tilbake og resten av oppryddingen settes i gang. Delt forholdsinnhold følger den samme perioden med skjuling før sletting. Opplysninger som må beholdes for rapporter, abonnementer, sikkerhet, personvernforespørsler eller rettslige plikter, begrenses og brukes bare til disse formålene. Vi ber også PostHog slette bruksstatistikken som er knyttet til kontoen din. Det tar vanligvis omtrent en uke.
+
+Hvis du logget inn med Apple, ber Paeonia Apple om å koble fra kontoen når det er mulig. Hvis Paeonia fortsatt vises under Logg inn med Apple i Apple-kontoinnstillingene dine, kan du slutte å bruke den der.
+
+Sletting av Paeonia avslutter ikke et App Store-abonnement. Du kan administrere eller avslutte abonnementet i Apple-kontoinnstillingene.
+
+### Ende-til-ende-kryptering
+
+Enheten din krypterer meldinger, svar, bilder, videoer, talemeldinger, tegninger, det du skriver og steder du lagrer i minner og planer, brev, tekster på stories og posisjonen du deler, før noe sendes. Den krypterer også navnet du velger i Paeonia, kallenavnet du gir partneren din, batterinivået, om du er opptatt og private valg i spill. De godkjente enhetene dine har nøklene til det du har lagret. Partnerens godkjente enheter kan åpne det du deler med partneren din. Paeonia har ingen nøkkel som kan åpne de krypterte kopiene.
+
+Tjenesten kan fortsatt se hvilke kontoer og enheter det gjelder, hvem du er koblet sammen med, tidspunkter, bursdager, når forholdet startet, datoer for besøk, minner, nedtellinger og planlagte samtaler, filtyper og størrelser, hvilke spørsmål dere fikk, om dere svarte med for eksempel tekst eller bilde, når brev skal komme fram, lesestatus, rekker, spilltrekk, turer, poeng, hvor langt unna dere gjettet, når varsler dempes og når og hvor lenge dere ringer. Det du velger å sende oss, er også lesbart. Det gjelder rapporter, kopier du velger å legge ved, feilmeldinger, vedlagte skjermbilder, tekniske opplysninger og e-post.
+
+Serveren vår styrer når et kryptert brev skal leveres og når et svar skal vises. Den kan ikke lese det som står der. En feil kan gi partneren din tilgang tidligere enn planlagt.
+
+Hver godkjente installasjon har egne nøkler. Bruker du iCloud-nøkkelringen, kan en ny enhet på Apple-kontoen din få nøkkelen som gir deg tilgangen tilbake. Du kan også godkjenne en ny enhet fra en du stoler på. Partneren din kan hjelpe deg med å få tilbake det dere allerede har delt og fortsatt har tilgang til. Partneren kan ikke gi deg en nøkkel til dine egne utkast. Hvis ingen av disse mulighetene står åpne, kan du miste tilgangen for godt. Vi kan ikke hente frem nøkkelen for deg.
+
+Send den private invitasjonen bare til partneren din, i en meldingstjeneste du stoler på. Andre som får hele meldingen, kan også bruke den. Når partneren din takker ja, kan telefonene sjekke hverandres nøkler ved hjelp av invitasjonen. Hvis det ikke går, ber Paeonia dere skanne eller skrive inn en kode. Dere kan også sjekke kodene når dere vil under Kryptering og enheter. Ingen av sjekkene viser hvem som kan låse opp telefonen eller logge inn på Apple-kontoen din. Partneren din kan lagre kopier eller dele dem videre.
+
+### Sikkerhet og fortrolighet
+
+Paeonia bruker privat lagring, tilgangskontroll, signert tilgang til beskyttede filer og skille mellom vanlig apptilgang og betrodd driftstilgang. Ingen sikkerhetstiltak er perfekte, men vi utformer tjenesten for å begrense tilgangen til den ene personen som driver Paeonia, og systemene som trenger den.
+
+### Behandling i andre land
+
+Vi lagrer innholdet du deler med partneren din, i Norge og EU. Tre av leverandørene våre er amerikanske: Clerk, Cloudflare og PostHog. Clerk, Inc. håndterer innlogging og oppbevarer innloggingsopplysningene dine i USA: e-postadressen din, navnet ditt, hvilken innloggingsmetode du bruker, og øktene dine. Cloudflare lagrer filene dine og sikkerhetskopien vår i EU, og sender samtaler og live-tegninger videre uten å lagre dem. Sier du ja til å dele bruksstatistikk, lagrer PostHog, Inc. den i Tyskland. Alle tre er sertifisert under EU-US Data Privacy Framework, og avtalene våre med dem inneholder EUs standard personvernbestemmelser. Send e-post til contact@paeonia.no for å få en kopi. E-post du sender oss, lagres i iCloud Mail. Apple kan lagre den utenfor EU, og personvernreglene til Apple forklarer hvordan Apple beskytter slike overføringer.
+
+### Valgene og rettighetene dine
+
+Du kan redigere profilopplysninger, slå av posisjonsdeling og varsler, forlate et forhold, blokkere en partner og slette kontoen i appen der disse valgene er tilgjengelige. For å trekke tilbake samtykket åpner du Deg-fanen, velger Personvern og trygghet og slår av Del bruksstatistikk. Denne enheten slutter å sende statistikk med en gang. Opplysninger som er på vei, kan likevel komme fram. Når vi får beskjed om valget ditt, ber vi PostHog slette opplysningene de har. Det tar vanligvis omtrent en uke.
+
+Du kan be om innsyn i eller en kopi av dataene dine, retting, sletting eller begrensning, og du har rett til dataportabilitet. Du kan også protestere mot hvordan vi bruker dataene dine, slik det står under Hvordan vi bruker opplysningene. For å få en kopi selv åpner du Deg-fanen, deretter Personvern og trygghet og så Last ned dataene mine. Det er gratis og krever ikke abonnement. Paeonia lager den i bakgrunnen, vanligvis i løpet av noen minutter, gir deg beskjed når den er klar og har den tilgjengelig i tre dager. Telefonen din åpner det den har nøkler til, og lager filene du kan lese. Kopien viser hva som mangler, og hva du kan prøve. Noe kan fortsatt være utilgjengelig. Kopien inneholder kontoopplysningene dine og det som er tilgjengelig av det du har skrevet, lastet opp eller valgt, som JSON-filer andre tjenester kan lese. Slik oppfyller vi retten til dataportabilitet. Bildene, talemeldingene og tegningene dine er også med når de er tilgjengelige. En README forklarer hver fil og hvordan vi bruker dataene dine. Den inneholder også det du deler med partneren din som ett, som minner, nedtellinger, rekker og resultater i spill, så lenge dere er sammen. Den inneholder ikke det partneren din har skrevet eller lastet opp, posisjonen eller innstillingene deres, eller rapporter om deg, fordi dette er andres personopplysninger. For å be om retting åpner du Personvern og trygghet og trykker på Be om retting. Vi svarer på e-post til adressen som er knyttet til kontoen, vanligvis innen en måned. Bruksstatistikken PostHog har, er ikke med i kopien. Har du sagt ja til å dele den, kan du sende e-post til contact@paeonia.no, så henter vi den for deg. Tror du vi har noe om deg som ikke er med i kopien, kan du skrive til oss, så går vi gjennom det manuelt. Vi kan ikke åpne kryptert innhold for deg, og vi ber aldri om nøkkelen din. Du kan også skrive til contact@paeonia.no om alt annet.
+
+Du kan også klage til den lokale personvernmyndigheten. I Norge er dette Datatilsynet (datatilsynet.no, Postboks 458 Sentrum, 0105 Oslo). Vi kan måtte bekrefte identiteten din før en forespørsel fullføres.
+
+## Vilkår
+
+### Innholdet ditt
+
+Du beholder eierskapet til innhold du lager. Du gir Paeonia en begrenset tillatelse til å lagre, behandle, kopiere, vise og overføre innholdet bare når det trengs for å drifte, sikre, støtte og moderere tjenesten, følge loven og gjennomføre personvernteksten.
+
+Du må ha rett til å laste opp det du legger til. Ikke last opp innhold som krenker en annens personvern, opphavsrett eller andre rettigheter. Personvernteksten forklarer hva Paeonia kan lese, blant annet det du sender til brukerstøtte eller velger å legge ved en rapport. Pass på at du har tilgang til nøkkelen din eller en godkjent enhet. Vi kan ikke låse opp kryptert innhold for deg.

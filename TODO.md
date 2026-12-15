@@ -10,7 +10,6 @@ The hosted backend runs the pinned stable `precompiled-2026-11-21-cf39368` relea
 - [ ] Check APNs delivery through the Node action runtime on test devices: foreground, background and terminated app, badges and notification privacy settings.
 - [ ] Profile and reduce the broad reads in `badges:get_badges` and the repeated badge preparation across push targets (`backend/convex/lib/badges.ts`, `backend/convex/pushQueue.ts`). Keep exact counts, access checks and notification privacy.
 - [ ] Trace the `usage_tracking` message `Failed to find component path despite thresholds being exceeded` to the operation that emits it, and check for an upstream fix.
-- [ ] Re-queue report snapshot copies left `pending_copy` after a restore, which drops their `backgroundWorkpool` jobs, in `accountDeletion:requeue_after_restore` or beside it. `report_snapshot_assets` has no index on `copy_status` yet.
 
 ## Privacy and operations
 

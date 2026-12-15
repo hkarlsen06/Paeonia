@@ -17,6 +17,15 @@ Paeonia is ready to ship when:
 
 Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scripts/xcode-build-agent.sh --json`, `./scripts/xcode-test-agent.sh --json`, `bun run build`, and `npm run typecheck` and `npm test` in `backend/`. Record any skipped one with the reason.
 
+## First encrypted candidate
+
+- [ ] Keep 1.0.0 build 20261207.2259 on manual hold and leave its submission and review codes alone. The encrypted candidate needs its own [review walkthrough and encryption declaration](encrypted-review.md), verified without access to a real couple’s keys. Keep its public version open.
+- [ ] Complete the [encryption checks](../backend/encryption-checks.md) at the signed candidate commit, including device and extension checks, direct and relayed calls, delayed iCloud Keychain sync across devices, recovery without iCloud, loss, removal, new pairing and departure. The historical MVP deferrals below do not establish any of these properties.
+- [ ] Rehearse the [cutover and recovery](../backend/operations.md#bringing-up-encrypted-accounts), verify the retirement day, account for readable historical copies and close the legacy write path before publication.
+- [ ] By the first day without streak rest, correct the English and Bokmål privacy notices even if the new terms come later. Remove the promise that location matches let the streak rest. Older versions can still record days within 1 km for meeting letters. Keep the 45-day retention disclosure.
+- [ ] Describe encryption as a launch plan until people can install the encrypted build. Review the [English](../privacy/encrypted-notices-en.md) and [Bokmål](../privacy/encrypted-notices-nb.md) drafts together. Give any required advance notice. Change the two published versions and the [date recorded at sign-in](../../backend/convex/lib/terms.ts) together when the new terms take effect. Enrollment does not imply acceptance.
+- [ ] Resolve independent review findings. Match the [technical draft](../backend/encryption.md), bilingual policies, terms date, support instructions, screenshots and privacy labels to the tested binary. Record scope, limitations and distribution evidence before making a public claim.
+
 ## Before launch
 
 - [ ] Verify the homepage's encryption summary and FAQ against the first public build. Update the privacy policy and terms in both languages before changing the launch copy to describe encryption as available.
@@ -26,7 +35,7 @@ Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scri
 
 `ios/app-store/README.md` has the upload workflow.
 
-- [ ] After approval, run `bun ios/Scripts/revoke-review-codes.mjs`. Version 1.0.0 (build 20261207.2259) went to review on 2026-12-07 with both subscriptions, their group, the streak restore and the retention message. App Review information has "Sign-in required" off: reviewers sign in with their own account and a code from the notes.
+- [ ] Retire old review codes only once that review has ended and the developer has authorized the transition. The held build went to review on 2026-12-07 with both subscriptions, their group, the streak restore and the retention message. Reviewers sign in with their own account and a code from the notes.
 - [ ] Mac (Apple silicon) and Apple Vision Pro availability is off. Calls cannot ring in an iPhone app on a Mac, and a Mac with a VoIP token would take each ring and fail ([calling decisions](../features/calling.md#not-built)).
 - [ ] Before pressing Release, update `hero`, `contact` and the first answer in `faq.items` in both `marketing/src/lib/i18n/dictionaries/marketing.*.ts` files. Switch the launch email buttons to `https://apps.apple.com/us/app/paeonia/id6779833892` and deploy the site. Version 1.0.0 uses Manual Release because the App Store listing links to paeonia.no while it still offers launch notifications.
 
