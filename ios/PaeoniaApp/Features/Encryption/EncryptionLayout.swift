@@ -46,6 +46,9 @@ extension EnvironmentValues {
     /// Set by `EncryptionStep`. A Settings page keeps every header and disclosure
     /// on the leading edge of its groups.
     @Entry var encryptionCentered = false
+    /// A step pushed inside a tab rests its actions on the tab bar, not on the
+    /// home indicator or a screen frame's margin.
+    @Entry var encryptionStepAboveTabBar = false
 }
 
 /// The situation at a glance: a status tile, a title and at most one short line.
@@ -221,6 +224,7 @@ struct EncryptionStep<Content: View>: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.encryptionStepAboveTabBar) private var aboveTabBar
 
     private var scrollsActions: Bool {
         // On a short screen VoiceOver can move between the two pinned bars
@@ -243,8 +247,10 @@ struct EncryptionStep<Content: View>: View {
             .safeAreaBar(edge: .top, spacing: 0) { pinnedProgress }
             .paeoniaBottomBar(spacing: 0) {
                 if !scrollsActions && (primary != nil || secondary != nil) {
+                    // Match the space above and between the actions.
                     actions
                         .padding(.top, PaeoniaSpacing.space12)
+                        .padding(.bottom, aboveTabBar ? PaeoniaSpacing.space12 : 0)
                         .onboardingBottomBarFade()
                         .launchEntrance(order: 3)
                 }

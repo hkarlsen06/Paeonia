@@ -22,11 +22,9 @@ struct PartnerCheckFlow<Help: View>: View {
     @Environment(\.dismiss) private var dismiss
     @AccessibilityFocusState private var readyToConfirm: Bool
 
-    private var isReading: Bool {
-        if hasProposal || comparison.canRedisplayProposal { return false }
-        if let reading = journey.reading { return reading }
-        return role == .show || (role == .reconnect && !comparison.scope.scansByDefault)
-    }
+    private var isReading: Bool { journey.reads(as: role, hasProposal: hasProposal, comparison: comparison) }
+    /// Only pairing hands the reader a proposal to confirm next.
+    private var waitsForPartner: Bool { isReading && !inSettings }
     private var inSettings: Bool { role == .settings }
     private var isCovered: Bool { scenePhase == .background || AppLockModel.shared.isLocked }
     private var channel: PartnerCheckChannel { comparison.guideChannel(settings: inSettings) }
@@ -193,12 +191,12 @@ struct PartnerCheckFlow<Help: View>: View {
             progress: .init(.compare, .last), symbol: "phone.fill",
             title: isReading ? .encryptionCompareReadTitle : .encryptionCompareListenTitle,
             message: callMessage,
-            primary: isReading ? nil : action(.encryptionCompareMatch, for: comparison.compared),
+            primary: waitsForPartner ? nil : action(.encryptionCompareMatch, for: comparison.compared),
             primaryContext: callMessage, secondary: back
         ) {
             PartnerSafetyCode(code: comparison.safetyCode)
                 .accessibilityFocused($readyToConfirm)
-            if isReading {
+            if waitsForPartner {
                 Text(.encryptionCompareReading)
                     .foregroundStyle(.paeoniaTextSecondary)
                     .fixedSize(horizontal: false, vertical: true)

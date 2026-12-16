@@ -56,6 +56,14 @@ nonisolated struct PartnerCheckJourney {
         }
     }
 
+    /// While pairing, a proposal decides who confirms first. A repeat check in
+    /// Settings changes nothing, so there the partner's choice decides.
+    func reads(as role: PartnerCheckRole, hasProposal: Bool, comparison: PartnerComparison) -> Bool {
+        if role != .settings, hasProposal || comparison.canRedisplayProposal { return false }
+        if let reading { return reading }
+        return role == .show || (role == .reconnect && !comparison.scope.scansByDefault)
+    }
+
     mutating func scanned(_ payload: String, in comparison: PartnerComparison) {
         guard page == .options || page == .readyToScan else { return }
         guard let scan = comparison.scan(payload) else {

@@ -88,6 +88,21 @@ struct EncryptionPartnerJourneyTests {
         #expect(call.page == .options)
     }
 
+    @Test func aRepeatCheckLetsThePartnerReadWhileTheOtherListens() async throws {
+        let phones = try await RestorePair()
+        _ = try await phones.confirm()
+        let settled = try #require(try await phones.alice.resolve().state.checkedPair?.comparison)
+        var listener = PartnerCheckJourney()
+        listener.reset(to: .call)
+        #expect(!listener.reads(as: .settings, hasProposal: false, comparison: settled))
+        var partner = PartnerCheckJourney()
+        partner.follow(PartnerCheckChoice.listen.complement, comparison: settled)
+        #expect(partner.page == .call)
+        #expect(partner.reads(as: .settings, hasProposal: false, comparison: settled))
+        // Reconnecting still lets the accepted proposal decide who confirms.
+        #expect(!partner.reads(as: .reconnect, hasProposal: false, comparison: settled))
+    }
+
     @Test func anInvalidOrLateScanCannotEnableConfirmation() async throws {
         let phones = try await RestorePair()
         let alice = try #require(try await phones.alice.resolve().state.comparison)

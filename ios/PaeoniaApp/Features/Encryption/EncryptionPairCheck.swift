@@ -43,6 +43,7 @@ struct EncryptionPairCheck: View {
         PartnerCheckFlow(comparison: pair.comparison, role: .settings, guide: guide) {
             EncryptionCheckHelp()
         }
+        .environment(\.encryptionStepAboveTabBar, true)
         .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         .padding(.horizontal, PaeoniaSpacing.space16)
         .paeoniaScreenBackground()
