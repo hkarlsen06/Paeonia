@@ -4,6 +4,12 @@ Private rehearsal for a later build. Leave the pending submission, its notes, de
 
 ## One reviewer, one iPhone
 
+Use a [dedicated automated partner](../../scripts/review-partner/README.md) on depressed-louis. Alex signs the ordinary private invitation agreement. The reviewer controls a fresh test inbox, opens the invitation, signs in once and confirms joining. The Mac can be offline. Use the [review packet](app-review-recording.md) to check that a new reviewer can open the first sample in under a minute and test a purchase separately.
+
+The invitation belongs to one reviewer account and one installation. Prepare fresh pairs for a second reviewer, a reinstall without keys or a repeat review. If automated access fails, resolve it before submitting. Never recover another reviewer's history for a new reviewer.
+
+## Internal account-switching exercise
+
 Use two fresh, isolated test identities the reviewer controls. Confirm the sign-in method can switch accounts on that phone, both have working access for the full review and neither depends on a code sent to the developer. No real partner, existing private records, seeded plaintext or bypass of encryption checks. Prove this on the release configuration before providing instructions.
 
 1. Sign in as the first person. Turn on encryption, create an invitation, keep the six-character code briefly and sign out.
@@ -37,7 +43,7 @@ Record the build, OS versions, connectivity, outcome and any assistance each per
 
 The [Keychain rehearsal](../../ios/PaeoniaAppTests/Encryption/RealKeychainJourneyTests.swift) uses real local Keychain APIs and a simulated directory. The [single-installation rehearsal](../../ios/PaeoniaAppTests/Encryption/EncryptedReviewJourneyTests.swift) uses the app gateways and a disposable local Convex deployment. It supplies test logins and a subscription grant. It exercises both identities, mutual verification, profiles, a note, photos, local search, daily answers and chat. With the [private invitation variant](../../ios/PaeoniaAppTests/Encryption/EncryptedReviewJourneyTests+PrivateInvite.swift), two isolated accounts run on the same simulator. It checks the entire invitation from the message text through the signed agreement. It cannot confirm what a messaging app or the OS delivers. Both tests end the disposable relationship by reporting one selected message. Keep this last step out of instructions for a reviewer using live accounts.
 
-Try the steps above from a clean install of the [signed candidate](encryption-record.md). Record whether a reviewer can sign in, switch accounts and access the paid features without help. The local checks bypass those steps and cannot establish that the instructions work in a distribution build.
+Rehearse the reviewer instructions from a clean install of the [signed candidate](encryption-record.md). Record whether a reviewer can sign in and access paid features without help. Check account switching separately. The local checks bypass those steps and cannot establish that the instructions work in a distribution build.
 
 [Apple’s review guidelines](https://developer.apple.com/app-store/review/guidelines/#app-completeness) require working access and any resources needed for review. A fully featured demonstration mode for security or legal reasons requires prior approval. The local encryption illustration and developer scenarios are insufficient. If account switching or reviewer access fails, resolve it before submission.
 

@@ -21,7 +21,9 @@ bun run app-store metadata --apply
 
 `ios/Scripts/appstore-metadata-source.json` is the source.
 
-Ordinary uploads leave review information alone. `bun run app-store review-metadata` manages only promotional text and the review `notes` in `metadata/review-information.json`. Refresh the codes with `bun run review-codes:mint` and copy its notes into that file first.
+Ordinary uploads leave review information alone. The held build uses legacy codes and `metadata/review-information.json`. Leave that file, `review-codes:mint` and `app-store review-metadata` alone during the hold.
+
+For an encrypted candidate, use the [one-phone review and recording](../../docs/release/app-review-recording.md). Keep the inbox details and full private invitation out of the checkout.
 
 ## Screenshots
 

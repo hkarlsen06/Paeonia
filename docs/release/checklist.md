@@ -17,6 +17,8 @@ Paeonia is ready to ship when:
 
 Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scripts/xcode-build-agent.sh --json`, `./scripts/xcode-test-agent.sh --json`, `bun run build`, and `npm run typecheck` and `npm test` in `backend/`. Record any skipped one with the reason.
 
+- [ ] Have someone new to the build [rehearse the review](app-review-recording.md) on one clean iPhone. Verify the first sample opens in under a minute without help, the separate purchase works and the video timestamps match the attached cut.
+
 ## First encrypted candidate
 
 - [ ] Keep 1.0.0 build 20261207.2259 on manual hold and leave its submission and review codes alone. The encrypted candidate needs its own [review walkthrough and encryption declaration](encrypted-review.md), verified without access to a real couple’s keys. Keep its public version open.

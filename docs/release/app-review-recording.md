@@ -1,126 +1,66 @@
-# App Review screen recording
+# App Review recording and rehearsal
 
-A script for the recording sent with the 1.0 submission. Apple often asks new developers for one under guideline 2.1. Their request usually asks for a recording on a physical iPhone that starts at launch and shows the typical flow: sign-up, sign-in, paid content, user content, permission prompts, reporting and account deletion.
+Use this for the next [encrypted candidate](encrypted-review.md). Leave build 20261207.2259, its attachment, notes and review accounts alone. The packet tool works offline and cannot submit anything.
 
-The recording also shows what a reviewer cannot test alone: a call and the drawing widget between two paired phones. The review notes (`ios/app-store/metadata/review-information.json`) say these need two accounts on two devices.
+## Record two phones
 
-Phone A records. Phone B is the partner and stays off camera.
+Install the same signed candidate on two physical phones. Use disposable accounts, separate Apple Accounts and sample content. Keep the accounts reserved for Apple out of the recording and rehearsal. Check that prices load and the buyer has no active sandbox subscription. Have an older test pair ready with a broken streak still eligible for restore.
 
-## Before recording
+Start on the Home Screen. Show both phones when the other person's action matters. If screen recording conflicts with sharing the screen, film the phones with a separate camera. Hide banners and obscure inboxes, invitations, codes, faces, addresses and precise locations. Check the sound and the frames between cuts too.
 
-### The build
+| Chapter | Show in order |
+| --- | --- |
+| launch | Open Paeonia. Choose "I'm inviting", make a drawing, sign in and set up encryption and a profile. Show the widget and notification prompts. |
+| purchase | Hold on the prices, renewal terms and restore option. Subscribe in the sandbox. |
+| pairing | Send a private invitation. On the second phone, open it, sign in, turn on encryption and confirm joining. Show both phones ready with one subscription. |
+| sharing | Reveal today's answers, receive a drawing on the Home Screen, send a chat, play Four in a Row and add a memory. |
+| restore | Switch to the eligible test pair. Open the streak on Us, show the deadline and buy a restore in the sandbox. Return to the original pair. |
+| location | Open the map on Us. Show the separate choices for location while open and while closed. Pause sharing. |
+| call | Start a video call. Show the microphone and camera prompts. Answer on the other phone and open Together. |
+| screen | Choose screen sharing. Show the Home Screen on the receiving phone, then stop sharing and end the call. |
+| safety | Show the build in You, then Encryption & devices. Open Privacy and safety > Report and leave. Show evidence selection and blocking. Stop before confirming. |
+| deletion | Open You > Your profile > Delete account. Complete deletion on the disposable account. |
 
-- Install the exact build you submit, from TestFlight, on both phones. An Xcode build shows a different build number in the You tab.
-- Write down the build number from App Store Connect, to match it against the You tab's footer.
-- Deploy the backend that build expects.
-- The in-app purchases must be set up in App Store Connect, or the paywall loads no prices. Open the paywall once on a spare account to check.
-- Phone A's Apple ID must have no Paeonia subscription still running from earlier TestFlight testing, so the paywall shows a new purchase.
+Export the final cut as `review.mp4`. Check every chapter on that file. Replace the recording if the flow changes.
 
-### Permission prompts
+## Prepare the notes
 
-iOS shows a permission prompt only while the app has never been answered. Turning a permission off in iOS Settings does not bring the prompt back. It sets the answer to Never, and the app then shows its own "Choose in Settings" state instead.
+Keep the video and [verified distribution record](encryption-record.md) in the same private directory outside the checkout. Set `CASE` to that directory. Use Node and `ffprobe` from the repository root.
 
-To bring every prompt back:
+```sh
+umask 077
+node scripts/review-packet.mjs --template > "$CASE/review.json"
+```
 
-1. Delete Paeonia from both phones. This also removes its widgets.
-2. Install it again from TestFlight.
-3. If a prompt still does not show, for example notifications, go to Settings > General > Transfer or Reset iPhone > Reset > Reset Location & Privacy. This resets every app on the phone.
+Fill in the build number, each tested device model and numeric OS version. Confirm the regional and service details against the [notes](../../ios/app-store/encrypted-review-notes.txt). If a claim differs, correct the notes first. Enter chapter start times as `MM:SS` beginning at `00:00`. Keep credentials, private invitations and codes out of the form.
 
-The prompts this recording shows, and what triggers each one:
+```sh
+node scripts/review-packet.mjs --draft "$CASE" > "$CASE/draft.txt"
+```
 
-| Prompt | When it shows |
-|---|---|
-| Notifications | During setup, at question time or on the invite screen |
-| Location While Using | Turning on sharing from the map card on Us |
-| Location Always | Saying yes to sharing while Paeonia is closed, right after |
-| Microphone | Starting the first call |
-| Camera | Starting the first video call |
-| Local network | During a call when both phones are on the same Wi-Fi |
-| Contacts | After the first call ends, through the "Show [partner] on calls" sheet |
-| Siri | After the second call ends, about 2.5 seconds later |
-| Face ID | Turning on App lock (optional) |
+## Rehearse without help
 
-### The phones
+Give someone unfamiliar with this build a clean installation on one iPhone and only what Apple will get. Use two spare inboxes for rehearsal, each with its own [private invitation and partner](../../scripts/review-partner/README.md). Give them the video and the draft starting at "Start on one iPhone". Supply the primary inbox credentials separately and append the inbox details described below to their copy. Reserve fresh accounts and invitations for Apple.
 
-- Use fresh accounts on both phones. Sign in with Apple on A, so the recording shows it, and an email code on B.
-- Put both phones on the same Wi-Fi.
-- Set Auto-Lock to Never on A (Settings > Display & Brightness). Screen recording stops when the phone locks.
-- Turn on a Focus on A that only lets Paeonia through, so other apps' banners stay out of the video.
-- Set A's language to English and charge both phones.
-- Put Screen Recording in Control Center on A. Sound is not needed.
-- The map shows both phones' real locations. Record somewhere you are fine showing to Apple.
-- Do one full dry run, then delete and install again for the real take.
+1. Start timing when they begin opening the first inbox. Stop when they can see the first sample in Paeonia. Include email delivery and setup. Record `secondsToFirstSample` and any point where they needed help.
+2. Confirm one Paeonia sign-in opens paid features without a purchase or manual code comparison. Check the drawing and memory. Ask about the game in Chats > Just us. Reply “Yes please” to the offer of a hint. Check the suggested column and play a turn in Games > Four in a Row. Expect Alex to respond to your move.
+3. Have them switch to the second inbox and follow its invitation. Check that expired monthly test access leads to a sandbox purchase and that both partners then have access.
+4. Have them find each feature in the MP4 using only the timestamps. Confirm each shows the stated action and exposes no private data.
 
-## The recording
+Fix any step that takes help or keeps someone waiting a minute for the first sample. Repeat with fresh accounts. Copy the successful draft's `packetSHA256` into `review.json` and mark only checks that passed. The digest ties the rehearsal to the app, notes and video. The tool checks the supplied record and results. It cannot verify a person's experience or the contents of the video.
 
-Start recording on A's Home Screen.
+Alex uses the regular presence settings and replies for up to 24 hours after pairing. Only the first pair gets automated replies. Verify the avatar appears when both accounts share presence and disappears when the reviewer turns it off. Show calls and screen sharing with two phones in the recording. Alex cannot answer calls.
 
-### 1. Launch and sign up (A)
+## Prepare App Review Information
 
-1. Tap the Paeonia icon.
-2. Welcome: tap "I'm inviting". Pick a start date and make the first drawing.
-3. Sign in with Apple and set up the profile.
-4. Setup steps: add the drawing widget to the Home Screen when asked, then answer the first question. Allow notifications when iOS asks.
+Verify independent access to both mailboxes, a working partner for each invitation and the correct subscription state. Replace unused invitations before they expire. Check this throughout review. The reviewer must be able to retrieve every sign-in code without contacting us.
 
-### 2. Subscribe (A)
+- Use Sign-in required for the main review inbox address and password. Provide access only to an isolated test mailbox.
+- Append the webmail address for the review inbox and the purchase inbox's webmail address, username and password privately in Notes. Record only the number of UTF-8 bytes this will add, including line breaks, in `privateDetailsBytes`.
+- Run the final check. Use the output only on success. It leaves out the private details.
 
-1. The paywall shows. Pause on it so the price, period and terms can be read.
-2. Subscribe. TestFlight purchases cost nothing.
-3. The invite screen shows the code.
+```sh
+node scripts/review-packet.mjs "$CASE" > "$CASE/notes.txt"
+```
 
-### 3. Pair
-
-1. On B, off camera: tap "I was invited", enter the code, sign in and finish setup.
-2. A shows the pairing celebration, then Us.
-
-### 4. The daily question
-
-1. On B, answer today's question.
-2. On A, open the reveal and show both answers.
-
-### 5. The drawing widget
-
-1. On B, draw something and send it.
-2. On A, go to the Home Screen and show the widget with B's drawing.
-3. Tap the widget. It opens the drawing.
-4. Draw on it and send it back. Live drawing shows if B has the drawing open at the same time.
-
-### 6. Location
-
-1. On A, Us: turn on sharing from the map card. Allow While Using when iOS asks.
-2. Say yes to sharing while Paeonia is closed. Choose Always when iOS asks.
-3. On B, off camera: turn on sharing too, so the map and distance show on A.
-
-### 7. Call
-
-1. On A, Us: tap the phone button, then Video call. Allow the microphone and camera.
-2. On B: answer.
-3. On A: show the call controls and open Together, then share the screen for a few seconds. Apple checks why Paeonia keeps sharing the screen outside the app (guideline 2.5.4), and this shows what it is for.
-4. If iOS asks about the local network, allow it.
-5. Hang up. The "Show [partner] on calls" sheet shows. Add the partner and allow Contacts.
-6. Optional: call again and hang up to show the Siri question.
-
-### 8. The rest of the app (A)
-
-Keep each one short.
-
-1. Chats: send a message in Just us.
-2. Games: play a few moves of Four in a Row with B.
-3. Memories: add one memory.
-
-### 9. You (A)
-
-1. Open the You tab and scroll to the bottom. The footer reads "Version 1.0.0 (build)". Hold on it for 2 seconds.
-2. Open Subscription to show the active plan.
-3. Open Privacy and safety and show Report and leave. Either confirm it, which ends the couple, or stop at the last confirmation.
-4. Go to You > Your profile > Delete account and delete the account.
-
-Stop recording.
-
-## After recording
-
-- Trim the end, but keep the Home Screen at the start.
-- Export as MP4 and keep the file small enough to upload. Compress it rather than sending a link.
-- In App Store Connect, attach the video under App Review Information.
-- If Apple asks for the recording after submission, reply to the request with the same file and answers, then press Resubmit.
-- Record again if a screen in the script changes before submission.
+On an authorized submission, add the private details, check the final 4,000-byte limit and attach the exact MP4. If Apple [only asks for information](https://developer.apple.com/help/app-review/after-submitting-for-review/review-status/), reply in App Store Connect without resubmitting.

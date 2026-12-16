@@ -1,0 +1,27 @@
+Start on one iPhone
+1. Install Paeonia. Open the review inbox below with the login in Sign-in Information.
+2. Copy the entire invitation line from the newest invite. Open Paeonia and tap Paste. If you don't see Paste, tap "I was invited" first. The six characters alone won't connect you to Alex.
+3. Choose "Continue with email". Enter the inbox address and emailed code. Turn on encryption, finish setup and confirm joining.
+
+Alex is an automated test partner on our server. Joining unlocks paid features for both of you. Please use fictional details. For up to 24 hours after pairing, Alex plays Four in a Row and uses a local model to choose English replies in Just us. No messages go to an external AI service. If both share presence, the avatar shows when Alex is online. Alex cannot take calls.
+
+Try these
+Add the drawing on Us to your Home Screen with the drawing widget.
+Ask "Whose turn is it?" in Chats > Just us. Reply "Yes please" for a hint based on the board.
+Open "A walk through the dunes" in Memories.
+Drop a disc in Games > Four in a Row. Alex plays back.
+Check the pairing in You > Encryption & devices.
+
+Purchases
+Choose You > Your profile > Sign out. Repeat setup with the purchase inbox and its own invite. That partner’s monthly test access has expired. Try a monthly or yearly auto-renewing subscription in the sandbox. One plan covers both people. There is no free tier. The only other purchase restores a broken streak. See the video for this optional consumable on Us. New pairs have no lost streak.
+
+Attached video
+{{chapters}}
+
+Privacy and safety
+Paeonia is a private space for two people in a relationship. There are no public profiles. Chats and photos use end-to-end encryption. Location is optional. Always access lets Paeonia share only the latest location after a significant move while the app is closed. During a call, choosing screen sharing sends your screen and app audio to your partner even outside Paeonia.
+You > Privacy and safety > Report and leave ends sharing and lets you block your partner. You choose which items to send for review.
+You > Your profile > Delete account removes your account.
+
+Build {{build}}. Tested on {{devices}}.
+Features are the same in all regions. Clerk handles sign-in. StoreKit handles purchases. Cloudflare relays live drawings and some calls. Maps use OpenFreeMap and Apple Maps. PostHog receives usage statistics only with consent.
