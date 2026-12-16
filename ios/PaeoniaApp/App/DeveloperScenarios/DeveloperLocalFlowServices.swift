@@ -2,6 +2,10 @@
   import Foundation
 
   actor DeveloperLocalFlowStore {
+    // A private invitation can be verified before either profile has a name.
+    nonisolated static let partnerName: String? = ProcessInfo.processInfo.arguments
+      .contains("-paeonia-scenario-unnamed-partner") ? nil : "Robin"
+
     private var session: AuthSession?
     private var isEntitled: Bool
     private var isPaired: Bool
@@ -187,7 +191,7 @@
         memberStatus: .active,
         acceptedInvite: acceptedInvite,
         partnerUserID: DeveloperScenarioFixture.partnerUserID,
-        partnerAccountName: "Robin",
+        partnerAccountName: Self.partnerName,
         ownAvatarDecoration: avatarDecoration,
         partnerAvatarDecoration: avatarScenario
           ? DeveloperAvatarFixture.decoration(for: "partner", default: .moon) : nil,
@@ -304,7 +308,7 @@
       PairingInvitePreview(
         inviteID: DeveloperLocalFlowIDs.pairID,
         inviterUserID: DeveloperScenarioFixture.partnerUserID,
-        inviterDisplayName: "Robin",
+        inviterDisplayName: DeveloperLocalFlowStore.partnerName,
         expiresAt: DeveloperScenarioFixture.now.addingTimeInterval(86_400),
         hasSafetyWarning: false
       )

@@ -8,7 +8,7 @@ import SwiftUI
 /// looks broken and the moment is never replayed on an ordinary app open.
 ///
 /// A tap anywhere, or the VoiceOver "Skip animation" action, ends the intro early.
-/// When the partner's name is not known yet, the intro waits for it for a moment.
+/// The reveal uses the latest partner name, even if it arrives during the orbit.
 /// `PairingCelebrationTimeline` runs the script; this view renders its state.
 struct PairingCelebrationView: View {
     private static let coordinateSpace = "pairingCelebration"
@@ -84,10 +84,6 @@ struct PairingCelebrationView: View {
         partnerDisplayName?.trimmedNonEmpty ?? String(localized: .pairingCelebrationPartnerName)
     }
 
-    private var hasPartnerName: Bool {
-        partnerDisplayName?.trimmedNonEmpty != nil
-    }
-
     private var stacksNames: Bool {
         dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
     }
@@ -117,14 +113,8 @@ struct PairingCelebrationView: View {
             timeline.begin(
                 playsIntro: playsIntro,
                 reduceMotion: reduceMotion,
-                partnerNameKnown: hasPartnerName,
                 onIntroComplete: onIntroComplete
             )
-        }
-        .onChange(of: partnerDisplayName?.trimmedNonEmpty) { _, name in
-            if name != nil {
-                timeline.partnerNameDidArrive()
-            }
         }
         .onChange(of: reduceMotion) { _, enabled in
             if enabled { timeline.finishWithoutMotion() }

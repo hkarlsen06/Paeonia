@@ -25,8 +25,6 @@ enum PairingCelebrationTiming {
     static let partnerHold: Double = 1.1
     static let landingSettle: Double = 0.8
     static let profilePhotoRevealGrace: Double = 0.35
-    /// The longest the intro waits for the partner's name before it starts anyway.
-    static let partnerNameWait: Double = 1.5
 }
 
 /// The step durations the timeline sleeps for. The defaults match
@@ -43,7 +41,6 @@ struct PairingCelebrationSchedule {
     var partnerHold = PairingCelebrationTiming.partnerHold
     var landingSettle = PairingCelebrationTiming.landingSettle
     var partnerPhotoGrace = PairingCelebrationTiming.profilePhotoRevealGrace
-    var partnerNameWait = PairingCelebrationTiming.partnerNameWait
     /// Rising intensity with shrinking gaps, so the moment before the burst feels
     /// like pressure building.
     var pulses: [Pulse] = [

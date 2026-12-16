@@ -9,29 +9,31 @@ struct PostPairingCelebrationStateTests {
     private let coupleID = UUID()
 
     @Test(arguments: [true, false])
-    func coveringTheCelebrationBeforeTheRevealKeepsTheIntroForUnlock(partnerNameKnown: Bool) {
+    func coveringTheCelebrationBeforeTheRevealKeepsTheIntroForUnlock(continuingHeart: Bool) {
         let store = TestPairingCelebrationStore()
         var state = RootPairingCelebrationState(store: store)
         let pair = AccessRouteResolution.paired(coupleID: coupleID)
         state.update(for: pair)
         let timeline = PairingCelebrationTimeline(haptics: PairingCelebrationHaptics(
             buildUp: { _ in }, burst: {}, linked: {}, settledWithoutIntro: {}
-        ))
-        timeline.begin(playsIntro: state.playsIntro, reduceMotion: false, partnerNameKnown: partnerNameKnown) {
+        ), continuingHeart: continuingHeart)
+        timeline.begin(playsIntro: state.playsIntro, reduceMotion: false) {
             state.consumeIntro()
         }
-        // A change in the encryption gate can take the view off screen while the name
-        // is loading or in the first frame. Neither is a tap to skip the animation.
+        #expect(timeline.showsParticles)
+        #expect(!timeline.partnerRevealed)
+        // An encryption check can cover the first frame. It isn't a tap to skip.
         timeline.stop()
+        #expect(!timeline.showsParticles)
         state.update(for: pair)
         #expect(state.playsIntro)
         #expect(!store.hasSeenCelebration(forCoupleID: coupleID))
-        timeline.begin(playsIntro: state.playsIntro, reduceMotion: false, partnerNameKnown: false) {
+        timeline.begin(playsIntro: state.playsIntro, reduceMotion: false) {
             state.consumeIntro()
         }
         #expect(timeline.showsHeart)
-        timeline.partnerNameDidArrive()
         #expect(timeline.showsParticles)
+        #expect(state.playsIntro)
         timeline.skip()
         #expect(timeline.isSettled)
         #expect(!state.playsIntro)

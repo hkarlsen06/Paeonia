@@ -5,20 +5,17 @@ import SwiftUI
 /// Runs the scripted pairing celebration and owns every value the view renders
 /// from it.
 ///
-/// The view calls `begin` once. The timeline then plays the intro, waits briefly
-/// for the partner's name first, or settles at once (no intro, or Reduce Motion).
+/// The view calls `begin` once. The particles orbit as the partner's profile
+/// loads. With no intro or Reduce Motion, the celebration settles at once.
 /// A skip settles the intro. Leaving before the reveal keeps it available.
 /// Every run has an id, and each step
 /// checks it after sleeping, so no step, haptic, or completion call can happen
 /// after the timeline has settled.
 @Observable
 final class PairingCelebrationTimeline {
-    /// Whether the celebration is still deciding, waiting for the partner's name,
-    /// playing its intro, or showing the final state directly. Starting
-    /// undecided avoids a one-frame flash of the settled layout before `begin`.
+    /// Starting undecided avoids a one-frame flash of the settled layout before `begin`.
     enum Mode {
         case undecided
-        case waitingForPartner
         case playing
         case settled
     }
@@ -70,13 +67,13 @@ final class PairingCelebrationTimeline {
 
     /// True while a tap or the VoiceOver action can still end the intro.
     var canSkip: Bool {
-        mode == .waitingForPartner || (mode == .playing && phase != .settled)
+        mode == .playing && phase != .settled
     }
 
-    /// The heart is on screen from the wait until the burst.
+    /// A heart carried over from the invitation is already visible before `begin`.
     var showsHeart: Bool {
         if mode == .undecided { return particlePlayback.heartIsVisibleAtStart }
-        return (mode == .waitingForPartner || mode == .playing) && phase <= .exploding
+        return showsParticles
     }
 
     var showsParticles: Bool {
@@ -88,11 +85,10 @@ final class PairingCelebrationTimeline {
     /// Starts the celebration once per uninterrupted appearance.
     ///
     /// Count the intro at the reveal or an intentional skip. An encryption
-    /// check may cover the screen before the partner's name has even arrived.
+    /// check may cover the screen before the partner appears.
     func begin(
         playsIntro: Bool,
         reduceMotion: Bool,
-        partnerNameKnown: Bool,
         onIntroComplete: @escaping () -> Void
     ) {
         guard !hasBegun else { return }
@@ -113,16 +109,6 @@ final class PairingCelebrationTimeline {
             return
         }
 
-        if partnerNameKnown {
-            play()
-        } else {
-            waitForPartnerName()
-        }
-    }
-
-    /// The partner's name is known now. Starts the intro if it was waiting.
-    func partnerNameDidArrive() {
-        guard mode == .waitingForPartner else { return }
         play()
     }
 
@@ -168,21 +154,7 @@ final class PairingCelebrationTimeline {
         complete()
     }
 
-    /// Shows the heart alone while the partner's name loads.
-    private func waitForPartnerName() {
-        mode = .waitingForPartner
-
-        let id = beginRun()
-        introTask = Task { [weak self] in
-            guard let self, await pause(schedule.partnerNameWait, id) else {
-                return
-            }
-            play()
-        }
-    }
-
     private func play() {
-        let heartIsVisible = mode == .waitingForPartner || particlePlayback.heartIsVisibleAtStart
         let id = beginRun()
         // Cancellation discards audio buffers. Queue preparation after it so the
         // intro keeps its prepared audio. Warm the haptics before the visual clock.
@@ -190,7 +162,7 @@ final class PairingCelebrationTimeline {
         haptics.prepare()
         mode = .playing
         particlePlayback = PairingCelebrationParticlePlayback(
-            started: CACurrentMediaTime(), heartIsVisibleAtStart: heartIsVisible
+            started: CACurrentMediaTime(), heartIsVisibleAtStart: particlePlayback.heartIsVisibleAtStart
         )
 
         introTask = Task { [weak self] in

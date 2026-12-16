@@ -128,19 +128,28 @@ struct PairingHandoffTests {
     }
 
     @Test(arguments: [true, false])
-    func theInvitationHeartStaysVisibleAsTheParticlesAppear(partnerNameKnown: Bool) {
+    func theVerifiedOrbitStartsBeforeThePartnerProfileLoads(continuingHeart: Bool) {
         let timeline = PairingCelebrationTimeline(haptics: PairingCelebrationHaptics(
             buildUp: { _ in }, burst: {}, linked: {}, settledWithoutIntro: {}
-        ), continuingHeart: true)
-        #expect(timeline.showsHeart)
+        ), continuingHeart: continuingHeart, isPartnerPhotoLoading: { true })
+        #expect(timeline.showsHeart == continuingHeart)
+        #expect(!timeline.showsParticles)
         #expect(!timeline.canSkip)
-        timeline.begin(playsIntro: true, reduceMotion: false, partnerNameKnown: partnerNameKnown) {}
+        var completions = 0
+        timeline.begin(playsIntro: true, reduceMotion: false) {
+            completions += 1
+        }
+        // The first frame must show particles without a profile callback.
         #expect(timeline.showsHeart)
-        timeline.partnerNameDidArrive()
         #expect(timeline.showsParticles)
+        #expect(timeline.canSkip)
         let playback = timeline.particlePlayback
-        #expect(playback.heartOpacity(at: playback.started) > 0)
+        #expect(playback.heartOpacity(at: playback.started) == (continuingHeart ? 1.0 : 0.0))
+        #expect(playback.opacity(at: playback.started + 1.0 / 60) > 0)
+        #expect(!timeline.partnerRevealed)
+        #expect(completions == 0)
         timeline.skip()
+        #expect(completions == 1)
         #expect(!timeline.showsHeart)
         #expect(timeline.dismissButtonShown)
     }

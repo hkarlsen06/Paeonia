@@ -76,9 +76,20 @@ final class PaeoniaAppUITests: XCTestCase {
 
     @MainActor
     func testPastedPrivateInvitationWaitsForApprovalAfterSignIn() throws {
+        try joinFromPastedInvitation(partnerHasName: true)
+    }
+
+    @MainActor
+    func testPrivateInvitationPlaysTheIntroWithoutAPartnerName() throws {
+        try joinFromPastedInvitation(partnerHasName: false)
+    }
+
+    @MainActor
+    private func joinFromPastedInvitation(partnerHasName: Bool) throws {
         let app = XCUIApplication()
         app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-fresh"
         app.launchArguments = ["-paeonia-scenario-hide-controls", "YES", "-sounds.app.isOn", "NO"]
+        if !partnerHasName { app.launchArguments.append("-paeonia-scenario-unnamed-partner") }
         // A synthetic invitation for the local flow. The app handles the paste
         // and keeps the reference while the person signs in.
         let url = try PairingInviteRecoveryUITests.syntheticURL()
@@ -107,7 +118,9 @@ final class PaeoniaAppUITests: XCTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 12))
         XCTAssertTrue(start.wait(for: \.isEnabled, toEqual: true, timeout: 12))
         XCTAssertFalse(app.buttons["pairingCelebration.intro"].exists)
-        XCTAssertTrue(app.descendants(matching: .any)["pairingCelebration.connection"].exists)
+        let connection = app.descendants(matching: .any)["pairingCelebration.connection"]
+        XCTAssertTrue(connection.exists)
+        XCTAssertTrue(connection.label.contains(partnerHasName ? "Robin" : "Partner"), connection.label)
     }
 
     /// Email sign-in: the address, then the 6-digit code, then profile setup.
