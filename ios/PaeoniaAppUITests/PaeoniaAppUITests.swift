@@ -102,8 +102,12 @@ final class PaeoniaAppUITests: XCTestCase {
         if !UIAccessibility.isReduceMotionEnabled {
             XCTAssertTrue(app.buttons["pairingCelebration.intro"].waitForExistence(timeout: 8))
         }
-        XCTAssertTrue(app.buttons["pairingCelebration.continue"].waitForExistence(timeout: 12))
+        // The button reserves its space while the heart is still moving.
+        let start = app.buttons["pairingCelebration.continue"]
+        XCTAssertTrue(start.waitForExistence(timeout: 12))
+        XCTAssertTrue(start.wait(for: \.isEnabled, toEqual: true, timeout: 12))
         XCTAssertFalse(app.buttons["pairingCelebration.intro"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["pairingCelebration.connection"].exists)
     }
 
     /// Email sign-in: the address, then the 6-digit code, then profile setup.
