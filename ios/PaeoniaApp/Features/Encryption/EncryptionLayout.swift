@@ -52,9 +52,11 @@ extension EnvironmentValues {
 }
 
 /// The situation at a glance: a status tile, a title and at most one short line.
+/// A step can draw its own art in place of the tile.
 struct EncryptionHeader: View {
     var symbol: String?
     var illustration: ImageResource?
+    var art: AnyView?
     var tone: EncryptionTone = .neutral
     let title: LocalizedStringResource
     var message: LocalizedStringResource?
@@ -67,7 +69,10 @@ struct EncryptionHeader: View {
     var body: some View {
         let alignment: HorizontalAlignment = centered ? .center : .leading
         VStack(alignment: alignment, spacing: centered ? PaeoniaSpacing.space20 : PaeoniaSpacing.space16) {
-            if let illustration {
+            if let art {
+                art
+                    .accessibilityHidden(true)
+            } else if let illustration {
                 Image(illustration)
                     .resizable()
                     .scaledToFit()
@@ -209,6 +214,7 @@ struct EncryptionStep<Content: View>: View {
     var progress: EncryptionProgress?
     var symbol: String?
     var illustration: ImageResource?
+    var art: AnyView?
     var tone: EncryptionTone = .neutral
     let title: LocalizedStringResource
     var message: LocalizedStringResource?
@@ -288,7 +294,7 @@ struct EncryptionStep<Content: View>: View {
                     progress
                 }
                 EncryptionHeader(
-                    symbol: symbol, illustration: illustration, tone: tone, title: title, message: message,
+                    symbol: symbol, illustration: illustration, art: art, tone: tone, title: title, message: message,
                     startsAtTitle: usesVoiceOver && progress == nil
                 )
             }

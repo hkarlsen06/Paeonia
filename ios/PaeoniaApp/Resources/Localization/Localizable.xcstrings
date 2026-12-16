@@ -19261,6 +19261,24 @@
         }
       }
     },
+    "encryption.illustration.envelope" : {
+      "comment" : "VoiceOver description of the closed envelope in the local encryption example.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A sealed envelope"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En forseglet konvolutt"
+          }
+        }
+      }
+    },
     "encryption.illustration.failed" : {
       "comment" : "Unexpected error in the example. The person can start over.",
       "extractionState" : "manual",
@@ -19333,24 +19351,6 @@
         }
       }
     },
-    "encryption.illustration.intro" : {
-      "comment" : "The example runs entirely on this device with no messages sent.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "This example uses a sample photo and temporary keys. Nothing leaves your device."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Eksemplet bruker et bilde og midlertidige nøkler. Ingenting sendes."
-          }
-        }
-      }
-    },
     "encryption.illustration.messageSize" : {
       "comment" : "Visible details for an encrypted message. %@ is the formatted size of the signed message.",
       "extractionState" : "manual",
@@ -19388,37 +19388,37 @@
       }
     },
     "encryption.illustration.open" : {
-      "comment" : "Try opening the example message and picture with the matching key.",
+      "comment" : "Try opening the sealed example note and photo with the key that matches.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open on Device 2"
+            "value" : "Open with the right key"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Åpne på Enhet 2"
+            "value" : "Åpne med riktig nøkkel"
           }
         }
       }
     },
     "encryption.illustration.opened" : {
-      "comment" : "Label above the decrypted message and picture.",
+      "comment" : "Status once the matching key has opened the example note and photo.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opened on Device 2"
+            "value" : "Opened with the right key"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Åpnet på Enhet 2"
+            "value" : "Åpnet med riktig nøkkel"
           }
         }
       }
@@ -19436,19 +19436,19 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Denne nøkkelen kan ikke åpne det."
+            "value" : "Denne nøkkelen kan ikke åpne den."
           }
         }
       }
     },
     "encryption.illustration.restart" : {
-      "comment" : "Start the example over with fresh temporary keys.",
+      "comment" : "Put the example note back out of its envelope, with fresh temporary keys for the next seal.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Restart"
+            "value" : "Start over"
           }
         },
         "nb" : {
@@ -19477,38 +19477,20 @@
         }
       }
     },
-    "encryption.illustration.scope" : {
-      "comment" : "Limits of the local example. It cannot verify the live service.",
+    "encryption.illustration.seal" : {
+      "comment" : "Button in the local encryption example. Encrypts the sample note and photo and closes the envelope with a wax seal.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This example runs here. It can’t check Paeonia’s servers."
+            "value" : "Seal it"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Eksemplet kjører her og kan ikke sjekke serverne til Paeonia."
-          }
-        }
-      }
-    },
-    "encryption.illustration.sender" : {
-      "comment" : "Label above the original message and picture.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Device 1"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enhet 1"
+            "value" : "Forsegl den"
           }
         }
       }
@@ -19532,19 +19514,19 @@
       }
     },
     "encryption.illustration.waiting" : {
-      "comment" : "Before either key has been tried in the example.",
+      "comment" : "Status once the example is sealed, before either key has been tried.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Needs the matching key."
+            "value" : "Sealed. Only the right key opens it."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Trenger riktig nøkkel."
+            "value" : "Forseglet. Bare riktig nøkkel åpner den."
           }
         }
       }
@@ -19693,20 +19675,182 @@
         }
       }
     },
-    "encryption.info.protected.detail" : {
-      "comment" : "Encrypted examples across the app.",
+    "encryption.info.protected.answers" : {
+      "comment" : "One item in the grid of what encryption covers, under an icon. Plural noun.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia can’t read encrypted messages, answers, letters, photos, recordings, drawings, memory text, places or shared location."
+            "value" : "Answers"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia kan ikke lese krypterte meldinger, svar, brev, bilder, opptak, tegninger, tekster i minner, steder eller delt posisjon."
+            "value" : "Svar"
+          }
+        }
+      }
+    },
+    "encryption.info.protected.drawings" : {
+      "comment" : "One item in the grid of what encryption covers, under an icon. Plural noun.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drawings"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tegninger"
+          }
+        }
+      }
+    },
+    "encryption.info.protected.lead" : {
+      "comment" : "Under the heading of the encryption guide, above a grid of what encryption covers. Encryption is always on.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia can’t read any of these, because they’re encrypted."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paeonia kan ikke lese noe av dette, siden det er kryptert."
+          }
+        }
+      }
+    },
+    "encryption.info.protected.letters" : {
+      "comment" : "One item in the grid of what encryption covers, under an icon. Plural noun.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Letters"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Brev"
+          }
+        }
+      }
+    },
+    "encryption.info.protected.location" : {
+      "comment" : "One item in the grid of what encryption covers, under an icon. Plural noun.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shared location"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delt posisjon"
+          }
+        }
+      }
+    },
+    "encryption.info.protected.memories" : {
+      "comment" : "One item in the grid of what encryption covers, under an icon. Plural noun.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Memory text"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tekster i minner"
+          }
+        }
+      }
+    },
+    "encryption.info.protected.messages" : {
+      "comment" : "One item in the grid of what encryption covers, under an icon. Plural noun.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Meldinger"
+          }
+        }
+      }
+    },
+    "encryption.info.protected.photos" : {
+      "comment" : "One item in the grid of what encryption covers, under an icon. Plural noun.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photos"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bilder"
+          }
+        }
+      }
+    },
+    "encryption.info.protected.places" : {
+      "comment" : "One item in the grid of what encryption covers, under an icon. Plural noun.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Places"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Steder"
+          }
+        }
+      }
+    },
+    "encryption.info.protected.recordings" : {
+      "comment" : "One item in the grid of what encryption covers, under an icon. Plural noun.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recordings"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opptak"
           }
         }
       }

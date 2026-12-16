@@ -17,7 +17,7 @@ struct EncryptionSetupStep: View {
     private var introduction: some View {
         EncryptionStep(
             progress: .init(.setup, .first),
-            symbol: "lock.fill",
+            art: AnyView(EncryptionSealingArt()),
             title: .encryptionSetupTitle,
             message: .encryptionSetupMessage,
             primary: OnboardingStepAction(
@@ -32,7 +32,7 @@ struct EncryptionSetupStep: View {
     private var key: some View {
         EncryptionStep(
             progress: .init(.setup, .last),
-            symbol: "key.icloud",
+            art: AnyView(EncryptionKeyArt()),
             title: .encryptionSetupKeyTitle,
             primary: OnboardingStepAction(
                 title: .encryptionSetupButton, isLoading: model.activity == .settingUp,

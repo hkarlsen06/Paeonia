@@ -14,6 +14,8 @@ When sharing pauses, explain why before showing a code. Mention a sign-out or a 
 
 The optional recheck under **You → Encryption & devices** stays on this phone. It cannot change trusted keys or approve a device. The illustration opens an app-owned image and a sample message on the same phone with temporary keys. It has no network, account, persistent retry store or camera dependency.
 
+**Encryption & devices** shows its status as a picture: two phones once the codes match, the wax seal before that. **Check codes** sits under it. The illustration replaces the plain draft below. The note is sealed in the daily card's envelope, and its real ciphertext shows on the paper and in what Paeonia would hold. A different key bounces off, and the right one breaks the seal. The title already says it is an example, so the screen doesn't say it again.
+
 [Technical draft](../backend/encryption.md) · [Verification instructions](../backend/encryption-checks.md). Before publication, test live scanning, device-to-device Keychain sync, VoiceOver and understanding with couples. Have an independent specialist review the release revision. Automated code review cannot supply that assurance.
 
 ## Recommendation

@@ -22,8 +22,13 @@ enum PaeoniaMotion {
     /// Home's map camera moves along the same curve. Never use it for a press or for a view
     /// coming in, because its slow start delays the moment the person is watching.
     static func standardCurve(duration: TimeInterval) -> Animation {
-        .timingCurve(0.65, 0, 0.35, 1, duration: duration)
+        .timingCurve(standardTiming, duration: duration)
     }
+
+    /// `standardCurve` for keyframes.
+    static let standardTiming = UnitCurve.bezier(
+        startControlPoint: UnitPoint(x: 0.65, y: 0), endControlPoint: UnitPoint(x: 0.35, y: 1)
+    )
 
     static let buttonPress = easeOut(duration: motionFast)
     /// The finger compresses a control quickly. The release can reverse mid-spring.

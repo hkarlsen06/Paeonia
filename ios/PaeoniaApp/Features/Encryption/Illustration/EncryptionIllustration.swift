@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import UIKit
 
 /// One local message with an attachment. The sender is gone by the time the example appears.
 nonisolated struct EncryptionIllustration: Sendable {
@@ -25,8 +26,12 @@ nonisolated struct EncryptionIllustration: Sendable {
 
     let sample: Sample
     let packet: Packet
-    let noteExcerpt: String
-    let photoExcerpt: String
+    /// The note's whole ciphertext, without its nonce or tag.
+    let noteCipher: Data
+    /// The first encrypted bytes of the photo, after the stream header.
+    let photoCipher: Data
+    var noteExcerpt: String { noteCipher.base64EncodedString() }
+    var photoExcerpt: String { photoCipher.prefix(12).base64EncodedString() }
 
     private let binding: ContentBinding
     private let item: MediaFileIdentity
@@ -56,14 +61,17 @@ nonisolated struct EncryptionIllustration: Sendable {
 
         // Skip the note's nonce and the stream header to show only encrypted content.
         let body = try AES.GCM.SealedBox(combined: ContentCipher(packet.note).payload)
-        noteExcerpt = body.ciphertext.prefix(12).base64EncodedString()
-        photoExcerpt = packet.photo.data.dropFirst(EncryptedMediaStream.headerRange.count)
-            .prefix(12).base64EncodedString()
+        noteCipher = Data(body.ciphertext)
+        let photoBody = packet.photo.data.dropFirst(EncryptedMediaStream.headerRange.count)
+        photoCipher = Data(photoBody.prefix(Self.photoBytesShown))
 
         recipient = receiver.session(with: sender, couple: couple, epoch: epoch, key: key)
         // Keep the identity and signer valid so the other key reaches authentication.
         different = receiver.session(with: sender, couple: couple, epoch: epoch, key: SymmetricKey(size: .bits256))
     }
+
+    /// Enough of the photo's bytes for one square each in a 12 by 12 grid.
+    static let photoBytesShown = 144
 
     func open(_ packet: Packet, using key: Key) throws -> Outcome {
         guard packet.photo.reference.item == item else { throw ContentProtectionError.wrongContext }
@@ -124,5 +132,35 @@ nonisolated struct EncryptionIllustration: Sendable {
             ))
             return encryption
         }
+    }
+}
+
+extension EncryptionIllustration {
+    /// The note and the photo before anything is encrypted.
+    struct Bundled {
+        let sample: Sample
+        let metadata: EncryptedMediaMetadata
+        let image: UIImage
+    }
+
+    @MainActor static func bundledSample(locale: Locale) throws -> Bundled {
+        let flower = UIImage(resource: .gameHubPeony)
+        guard let image = flower.cgImage, let photo = flower.pngData() else {
+            throw ContentProtectionError.malformed
+        }
+        var note = LocalizedStringResource.encryptionIllustrationSampleNote
+        note.locale = locale
+        return Bundled(
+            sample: Sample(note: String(localized: note), photo: photo),
+            metadata: EncryptedMediaMetadata(
+                mimeType: "image/png", fileExtension: "png", width: image.width, height: image.height
+            ),
+            image: flower
+        )
+    }
+
+    @MainActor static func bundled(locale: Locale) throws -> Self {
+        let bundled = try bundledSample(locale: locale)
+        return try Self(sample: bundled.sample, metadata: bundled.metadata)
     }
 }

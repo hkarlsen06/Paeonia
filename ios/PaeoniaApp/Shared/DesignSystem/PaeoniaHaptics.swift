@@ -258,6 +258,11 @@ enum PaeoniaHaptics {
         impact(.light, intensity: 0.7)
     }
 
+    /// A wax seal pressed onto an envelope: one firm tap as it lands.
+    static func sealPressed() {
+        impact(.rigid, intensity: 0.8)
+    }
+
     static func partnerDrawingReceived() {
         impact(.soft)
     }

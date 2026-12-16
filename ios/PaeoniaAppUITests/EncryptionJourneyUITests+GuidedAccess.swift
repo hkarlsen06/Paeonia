@@ -192,6 +192,16 @@ extension EncryptionJourneyUITests {
         visible("rotation.review", in: app)
         let link = item("rotation.review", in: app)
         XCTAssertFalse(link.frame.intersects(item("verify.call", in: app).frame))
+        // On a folded Duo the opened help reaches under the pinned Sign out, which
+        // would take the tap. Scroll the link above it, as a person would.
+        let signOut = item("signOut", in: app)
+        for _ in 0..<4 where link.frame.maxY > signOut.frame.minY {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(
+                forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)),
+                withVelocity: .slow, thenHoldForDuration: 0.1
+            )
+        }
+        XCTAssertLessThanOrEqual(link.frame.maxY, signOut.frame.minY)
         revisitDeferredSave(in: app)
     }
 

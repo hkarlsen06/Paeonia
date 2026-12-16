@@ -75,9 +75,9 @@ struct EncryptionSettingsScreen: View {
     }
 }
 
-/// Status first, then what waits for this person, then the settings grouped by
-/// what they are about: the partner, earlier content, devices, a new device, and
-/// what Paeonia can see.
+/// Status first, with the way to check codes under it, then what waits for this
+/// person, then the settings grouped by what they are about: the partner, earlier
+/// content, devices, a new device, and what Paeonia can see.
 struct EncryptionSettingsView: View {
     let model: EncryptionScreenModel
     var review: EncryptionUnconfirmedReview?
@@ -119,31 +119,20 @@ struct EncryptionSettingsView: View {
 
     @ViewBuilder
     private var partnerSection: some View {
-        let pair = model.state.checkedPair
-        if pair != nil || model.state.canAskForEarlierHistory {
+        if model.state.canAskForEarlierHistory {
             Section {
-                if let pair {
-                    NavigationLink {
-                        EncryptionPairCheck(pair: pair)
-                            .id(pair.comparison.scope)
-                    } label: {
-                        EncryptionRowLabel(.encryptionSettingsCheckAgain, accessory: .chevron)
-                    }
-                    .accessibilityIdentifier("encryption.settings.pairCode")
+                Button {
+                    model.run(.request(.history))
+                } label: {
+                    EncryptionRowLabel(
+                        .encryptionHistoryAsk,
+                        detail: .encryptionHistoryHint,
+                        symbol: "clock.arrow.circlepath",
+                        titleColor: .paeoniaAccentPrimary
+                    )
                 }
-                if model.state.canAskForEarlierHistory {
-                    Button {
-                        model.run(.request(.history))
-                    } label: {
-                        EncryptionRowLabel(
-                            .encryptionHistoryAsk,
-                            detail: .encryptionHistoryHint,
-                            titleColor: .paeoniaAccentPrimary
-                        )
-                    }
-                    .disabled(model.isWorking || model.needsConnection)
-                    .accessibilityIdentifier("encryption.settings.history")
-                }
+                .disabled(model.isWorking || model.needsConnection)
+                .accessibilityIdentifier("encryption.settings.history")
             } header: {
                 Text(.encryptionSettingsPartnerHeader)
             }
@@ -165,6 +154,7 @@ struct EncryptionSettingsView: View {
                         EncryptionRowLabel(
                             .encryptionEarlierRow,
                             detail: .encryptionEarlierRowDetail,
+                            symbol: "tray.and.arrow.down",
                             accessory: .chevron
                         )
                     }
@@ -197,9 +187,10 @@ struct EncryptionSettingsView: View {
                 Text(.encryptionSettingsDeviceAdded($0.formatted(date: .abbreviated, time: .omitted)))
             },
             value: Text(verbatim: String(device.id.uuidString.suffix(6)))
-                .font(PaeoniaTypography.body.monospaced())
                 .speechSpellsOutCharacters(),
-            symbol: device.current ? currentDeviceSymbol : "ipad.and.iphone"
+            valueStyle: .code,
+            symbol: device.current ? currentDeviceSymbol : "ipad.and.iphone",
+            symbolColor: .paeoniaOrnament
         )
         .accessibilityElement(children: .combine)
     }
@@ -208,7 +199,7 @@ struct EncryptionSettingsView: View {
         NavigationLink {
             EncryptionRemoveDevicesView(model: model)
         } label: {
-            EncryptionRowLabel(.encryptionSettingsLostDeviceRow, accessory: .chevron)
+            EncryptionRowLabel(.encryptionSettingsLostDeviceRow, symbol: "iphone.slash", accessory: .chevron)
         }
         .accessibilityIdentifier("encryption.settings.lostDevice")
     }
@@ -228,7 +219,9 @@ struct EncryptionSettingsView: View {
             NavigationLink {
                 EncryptionPrivacyGuide()
             } label: {
-                EncryptionRowLabel(.encryptionInfoTitle, accessory: .chevron)
+                EncryptionFeatureLabel(title: .encryptionInfoTitle) {
+                    MailSealedEnvelope(width: 64)
+                }
             }
             .accessibilityIdentifier("encryption.settings.guide")
         } header: {

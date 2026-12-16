@@ -12,6 +12,12 @@ struct EncryptionCloudSection: View {
         return saved ? .encryptionSettingsKeyHere : .encryptionSettingsKeyAbsent
     }
 
+    /// The status reads in color too: saved, not saved, or saved but not yet confirmed.
+    private var tone: (symbol: String, color: Color) {
+        if model.state.cloudSaveUnconfirmed { return ("exclamationmark.icloud", .paeoniaWarning) }
+        return saved ? ("checkmark.icloud", .paeoniaSuccess) : ("icloud.slash", .paeoniaTextSecondary)
+    }
+
     private var help: LocalizedStringResource {
         if model.state.cloudSaveUnconfirmed { return .encryptionRotationUnconfirmed }
         return saved ? .encryptionSettingsCloudFooter : .encryptionSettingsCloudOffFooter
@@ -21,7 +27,9 @@ struct EncryptionCloudSection: View {
         Section {
             EncryptionRowLabel(
                 .encryptionSettingsCloudRow,
-                value: Text(status)
+                value: Text(status).foregroundStyle(tone.color),
+                symbol: tone.symbol,
+                symbolColor: .paeoniaOrnament
             )
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("encryption.settings.cloud")
@@ -50,7 +58,11 @@ private struct EncryptionSaveKeyButton: View {
             isConfirming = true
         } label: {
             HStack {
-                EncryptionRowLabel(.encryptionSettingsCloudEnableButton, titleColor: .paeoniaAccentPrimary)
+                EncryptionRowLabel(
+                    .encryptionSettingsCloudEnableButton,
+                    symbol: "icloud.and.arrow.up",
+                    titleColor: .paeoniaAccentPrimary
+                )
                 if model.activity == .savingKey {
                     ProgressView()
                         .padding(.trailing, PaeoniaSpacing.space16)

@@ -77,30 +77,38 @@ struct EncryptionRowButtonStyle: ButtonStyle {
     }
 }
 
-/// One settings row: a title with an optional second line, an optional value at the
-/// end and a chevron when it opens a screen. Only device rows carry a glyph, so the
-/// status at the top stays the one symbol that draws the eye.
+/// One settings row: a plain glyph, a title with an optional second line, an optional
+/// value at the end and a chevron when it opens a screen. The glyph takes the accent
+/// on a row that can be tapped, and the ornament on one that only shows something.
 struct EncryptionRowLabel: View {
     enum Accessory {
         case none
         case chevron
     }
 
+    enum ValueStyle {
+        case plain
+        /// A short code to compare, in a capsule of its own.
+        case code
+    }
+
     let title: Text
     var detail: Text?
     var value: Text?
+    var valueStyle = ValueStyle.plain
     var symbol: String?
+    var symbolColor = Color.paeoniaAccentPrimary
     var accessory = Accessory.none
     var titleColor = Color.paeoniaTextPrimary
 
-    @ScaledMetric(relativeTo: .body) private var iconColumn: CGFloat = 24
+    @ScaledMetric(relativeTo: .body) private var iconColumn: CGFloat = 28
 
     var body: some View {
         HStack(spacing: PaeoniaSpacing.space12) {
             if let symbol {
                 Image(systemName: symbol)
                     .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
+                    .foregroundStyle(symbolColor)
                     .frame(width: iconColumn)
                     .accessibilityHidden(true)
             }
@@ -108,9 +116,7 @@ struct EncryptionRowLabel: View {
                 text
             } accessory: {
                 if let value {
-                    value
-                        .font(PaeoniaTypography.body)
-                        .foregroundStyle(.paeoniaTextSecondary)
+                    styled(value)
                 }
             }
             if accessory == .chevron {
@@ -123,6 +129,23 @@ struct EncryptionRowLabel: View {
         .multilineTextAlignment(.leading)
         .encryptionRowPadding()
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private func styled(_ value: Text) -> some View {
+        switch valueStyle {
+        case .plain:
+            value
+                .font(PaeoniaTypography.body)
+                .foregroundStyle(.paeoniaTextSecondary)
+        case .code:
+            value
+                .font(PaeoniaTypography.bodyEmphasis.monospaced())
+                .foregroundStyle(.paeoniaTextPrimary)
+                .padding(.horizontal, PaeoniaSpacing.space12)
+                .padding(.vertical, PaeoniaSpacing.space4)
+                .background(.paeoniaSurfaceSecondary, in: .capsule)
+        }
     }
 
     private var text: some View {
@@ -167,6 +190,7 @@ extension EncryptionRowLabel {
         detail: LocalizedStringResource? = nil,
         value: Text? = nil,
         symbol: String? = nil,
+        symbolColor: Color = .paeoniaAccentPrimary,
         accessory: Accessory = .none,
         titleColor: Color = .paeoniaTextPrimary
     ) {
@@ -175,6 +199,7 @@ extension EncryptionRowLabel {
             detail: detail.map { Text($0) },
             value: value,
             symbol: symbol,
+            symbolColor: symbolColor,
             accessory: accessory,
             titleColor: titleColor
         )

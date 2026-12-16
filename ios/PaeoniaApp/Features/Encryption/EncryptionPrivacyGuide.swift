@@ -1,24 +1,18 @@
 import SwiftUI
 
 /// Also available before anyone creates a key. Nothing here requires account data.
-/// What stays locked comes first. Each limit is one row whose detail opens in place.
+/// What stays sealed comes first, then the example to try, then each limit as one
+/// row whose detail opens in place.
 struct EncryptionPrivacyGuide: View {
     var body: some View {
         EncryptionSettingsGroups {
-            EncryptionHeader(
-                symbol: "eye.slash",
-                title: .encryptionInfoHeadline,
-                message: .encryptionInfoProtectedDetail,
-                titleFont: PaeoniaTypography.illustratedTitle
-            )
+            EncryptionGuideHero()
         } content: {
             Section {
-                NavigationLink {
-                    EncryptionIllustrationView()
-                } label: {
-                    EncryptionRowLabel(.encryptionIllustrationTitle, accessory: .chevron)
-                }
-                .accessibilityIdentifier("encryption.guide.illustration")
+                EncryptionSealedGrid()
+            }
+            Section {
+                EncryptionExampleLink()
             }
             limits
             Section {
@@ -33,29 +27,31 @@ struct EncryptionPrivacyGuide: View {
     private var limits: some View {
         Section {
             EncryptionGuideTopic(
-                id: "service",
-                title: .encryptionInfoServiceTitle,
+                id: "service", symbol: "eye", title: .encryptionInfoServiceTitle,
                 details: [.encryptionInfoServiceDetail, .encryptionInfoServiceMore]
             )
             EncryptionGuideTopic(
-                id: "timing", title: .encryptionInfoTimingTitle, details: [.encryptionInfoTimingDetail]
+                id: "timing", symbol: "clock", title: .encryptionInfoTimingTitle,
+                details: [.encryptionInfoTimingDetail]
             )
             EncryptionGuideTopic(
-                id: "invite", title: .encryptionInviteTopic, details: [.encryptionInviteDetail]
+                id: "invite", symbol: "person.2", title: .encryptionInviteTopic, details: [.encryptionInviteDetail]
             )
             EncryptionGuideTopic(
-                id: "location", title: .encryptionInfoLocationTitle, details: [.encryptionInfoLocationDetail]
+                id: "location", symbol: "location", title: .encryptionInfoLocationTitle,
+                details: [.encryptionInfoLocationDetail]
             )
             EncryptionGuideTopic(
-                id: "support",
-                title: .encryptionInfoSupportTitle,
+                id: "support", symbol: "lifepreserver", title: .encryptionInfoSupportTitle,
                 details: [.encryptionInfoSupportDetail, .encryptionInfoSupportMore]
             )
             EncryptionGuideTopic(
-                id: "copies", title: .encryptionInfoCopiesTitle, details: [.encryptionInfoCopiesDetail]
+                id: "copies", symbol: "doc.on.doc", title: .encryptionInfoCopiesTitle,
+                details: [.encryptionInfoCopiesDetail]
             )
             EncryptionGuideTopic(
-                id: "earlier", title: .encryptionInfoEarlierTitle, details: [.encryptionInfoEarlierDetail]
+                id: "earlier", symbol: "clock.arrow.circlepath", title: .encryptionInfoEarlierTitle,
+                details: [.encryptionInfoEarlierDetail]
             )
         } header: {
             Text(.encryptionInfoLimitsHeader)
@@ -67,11 +63,13 @@ struct EncryptionPrivacyGuide: View {
 /// detail opens in place, so the list reads at a glance.
 private struct EncryptionGuideTopic: View {
     let id: String
+    let symbol: String
     let title: LocalizedStringResource
     let details: [LocalizedStringResource]
 
     @State private var isExpanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var iconColumn: CGFloat = 24
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -90,6 +88,11 @@ private struct EncryptionGuideTopic: View {
             }
         } label: {
             HStack(spacing: PaeoniaSpacing.space12) {
+                Image(systemName: symbol)
+                    .font(PaeoniaTypography.body)
+                    .foregroundStyle(.paeoniaAccentPrimary)
+                    .frame(width: iconColumn)
+                    .accessibilityHidden(true)
                 Text(title)
                     .font(PaeoniaTypography.body)
                     .foregroundStyle(.paeoniaTextPrimary)
@@ -120,7 +123,8 @@ private struct EncryptionGuideTopic: View {
         .font(PaeoniaTypography.body)
         .foregroundStyle(.paeoniaTextSecondary)
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, PaeoniaSpacing.space16)
+        .padding(.leading, PaeoniaSpacing.space16 + iconColumn + PaeoniaSpacing.space12)
+        .padding(.trailing, PaeoniaSpacing.space16)
         .padding(.bottom, PaeoniaSpacing.space16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -152,7 +156,7 @@ struct EncryptionRecoveryLink: View {
             .navigationBarTitleDisplayMode(.inline)
             .accessibilityIdentifier("encryption.recovery.options")
         } label: {
-            EncryptionRowLabel(.encryptionInfoRecoveryTitle, accessory: .chevron)
+            EncryptionRowLabel(.encryptionInfoRecoveryTitle, symbol: "door.left.hand.open", accessory: .chevron)
         }
         .accessibilityIdentifier("encryption.recovery.guide")
     }

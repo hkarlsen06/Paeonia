@@ -82,23 +82,22 @@ struct PartnerCheckFlow<Help: View>: View {
             message: reason?.copy.message ?? .encryptionCompareRecheckDetail,
             secondary: exit
         ) {
-            EncryptionChoiceGroup {
+            PartnerCheckMethods {
                 if role != .show {
-                    scanner
-                    divider
+                    scanner(inPersonShape)
                 }
-                if role != .scan, !isSceneCaptured {
+                if showsOwnCode {
                     Button {
                         journey.show(comparison)
                         guide.choose(.show, on: channel)
                     } label: {
-                        EncryptionRowLabel(.encryptionPairQRShow, symbol: "qrcode", accessory: .chevron)
+                        PartnerCheckMethodLabel(symbol: "qrcode", title: .encryptionPairQRShow, shape: inPersonShape)
                     }
                     .accessibilityIdentifier("encryption.pairQR.show")
-                    divider
                 }
+            } call: {
                 Button(action: compareOnCall) {
-                    EncryptionRowLabel(.encryptionCompareCall, symbol: "phone", accessory: .chevron)
+                    PartnerCheckMethodLabel(symbol: "phone.fill", title: .encryptionCompareCall, shape: .wide)
                 }
                 .accessibilityIdentifier("encryption.verify.call")
             }
@@ -108,9 +107,14 @@ struct PartnerCheckFlow<Help: View>: View {
         .accessibilityIdentifier("encryption.verify.intro." + (reason?.rawValue ?? "repeat"))
     }
 
-    private var divider: some View { Divider().padding(.leading, PaeoniaSpacing.space16) }
+    private var showsOwnCode: Bool { role != .scan && !isSceneCaptured }
 
-    private var scanner: some View {
+    /// Two ways in person stand side by side. One alone lies wide, like the call.
+    private var inPersonShape: PartnerCheckMethodLabel.Shape {
+        role != .show && showsOwnCode ? .tall : .wide
+    }
+
+    private func scanner(_ shape: PartnerCheckMethodLabel.Shape) -> some View {
         EncryptionPartnerScanner(
             comparison: comparison, onScan: didScan, onCompare: compareOnCall,
             onStart: {
@@ -122,7 +126,7 @@ struct PartnerCheckFlow<Help: View>: View {
                 if journey.page == .options { guide.dismiss() }
             }
         ) {
-            EncryptionRowLabel(.encryptionPairQRScan, symbol: "qrcode.viewfinder", accessory: .chevron)
+            PartnerCheckMethodLabel(symbol: "qrcode.viewfinder", title: .encryptionPairQRScan, shape: shape)
         }
     }
 
@@ -132,7 +136,8 @@ struct PartnerCheckFlow<Help: View>: View {
             progress: .init(.compare, .last), symbol: "qrcode.viewfinder",
             title: .encryptionCompareScanReady, message: .encryptionPairQRScanGuide, secondary: back
         ) {
-            EncryptionChoiceGroup { scanner }
+            scanner(.wide)
+                .buttonStyle(.paeoniaPressableCard)
             caution
         }
         .accessibilityElement(children: .contain)
