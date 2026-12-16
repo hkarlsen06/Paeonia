@@ -37,6 +37,10 @@ QUERIES = {"-version", "-help", "--help", "-list", "-showdestinations",
            "-showsdks", "-showBuildSettings", "-showBuildSettingsForIndex"}
 BUILD_ACTIONS = ("build", "clean", "archive", "test", "build-for-testing", "-resolvePackageDependencies")
 ACTIONS = BUILD_ACTIONS + ("test-without-building",)
+# `swift` subcommands that compile and so wait in the build queue. Everything else runs straight through.
+SWIFT_QUEUED = ("build", "test", "run")
+# Flags that make build and test print something without compiling.
+SWIFT_NO_COMPILE = {"-h", "--help", "--show-bin-path"}
 # Options whose value is a free name or path, which may spell an action, as in -derivedDataPath build.
 FREE_VALUES = {"-derivedDataPath", "-resultBundlePath", "-resultStreamPath", "-archivePath", "-exportPath",
                "-exportOptionsPlist", "-project", "-workspace", "-scheme", "-target", "-configuration", "-sdk",
@@ -702,14 +706,18 @@ def xcodebuild(arguments, executable="/usr/bin/xcodebuild", queue_root=None):
                 query_args.extend(("-clonedSourcePackagesDirPath", shared_packages))
         os.execv(command[0], command + query_args)
     arguments = build_arguments(arguments)
+    action = (actions(arguments) or ["build"])[0]
+    return queued(command + arguments, action, resources(arguments), queue_root)
+
+
+def queued(command, action, needed, queue_root=None):
+    """Runs `command` once this requester holds every queue in `needed`."""
     nice = int(os.environ.get("XCODE_AGENT_NICE", "0"))
     if not 0 <= nice <= 19:
         raise ValueError("XCODE_AGENT_NICE must be from 0 to 19")
     hold_limit()
     label = requester()
-    action = (actions(arguments) or ["build"])[0]
     arrived = time.time()
-    needed = resources(arguments)
     while True:
         with contextlib.ExitStack() as stack:
             queues = []
@@ -719,13 +727,31 @@ def xcodebuild(arguments, executable="/usr/bin/xcodebuild", queue_root=None):
                 if not queue.held_by_parent():
                     queues.append(stack.enter_context(queue))
             if all(queue.owned() for queue in queues):
-                return run(command + arguments, queues, nice, arrived)
+                return run(command, queues, nice, arrived)
+
+
+def swift_queued(arguments):
+    """Whether this `swift` invocation compiles, which is only `swift build`, `test` and `run`."""
+    if arguments[:1] and arguments[0] in SWIFT_QUEUED:
+        # After `run`, the flags belong to the program it runs, except as the first one.
+        flags = arguments[1:2] if arguments[0] == "run" else arguments[1:]
+        return not SWIFT_NO_COMPILE & set(flags)
+    return False
+
+
+def swift(arguments, executable="/usr/bin/swift", queue_root=None):
+    # /usr/bin/swift is an xcrun shim that reads xcode-select in process, so it never runs the xcrun wrapper.
+    command = [executable] if isinstance(executable, str) else list(executable)
+    if not swift_queued(arguments):
+        os.execv(command[0], command + list(arguments))
+    return queued(command + list(arguments), arguments[0], ["build"], queue_root)
 
 
 def run(command, queues, nice, arrived):
     os.nice(max(0, nice - os.getpriority(os.PRIO_PROCESS, 0)))
     waited = time.time() - arrived
-    log(f"running Xcode with {command[command.index('-jobs') + 1]} workers"
+    workers = f" with {command[command.index('-jobs') + 1]} workers" if "-jobs" in command else ""
+    log(f"running {'Xcode' if workers else 'swift'}{workers}"
         + (f" after {duration(waited)} queued" if waited >= 1 else ""))
     report("running", str(int(time.time())))
     environment = dict(os.environ)
@@ -821,6 +847,26 @@ def discover():
                             lambda udid: device_json(["device", "info", "lockState", "--device", udid]))
 
 
+def mac_pressure():
+    """The one-minute load average, the core count and swap in bytes (None when unreadable)."""
+    mac = {"load": os.getloadavg()[0], "cores": os.cpu_count(), "swap_used": None, "swap_total": None}
+    try:
+        output = subprocess.run(["/usr/sbin/sysctl", "-n", "vm.swapusage"], capture_output=True, text=True,
+                                timeout=5, check=True).stdout
+        for key, name in (("total", "swap_total"), ("used", "swap_used")):
+            number, unit = re.search(rf"\b{key} = ([0-9.]+)([KMGT])", output).groups()
+            mac[name] = float(number) * 1024 ** "KMGT".index(unit) * 1024
+    except (subprocess.SubprocessError, OSError, AttributeError, ValueError):
+        pass
+    return mac
+
+
+def mac_line(mac):
+    swap = ("swap unknown" if mac["swap_total"] is None else
+            f"swap {mac['swap_used'] / 2**30:.1f}/{mac['swap_total'] / 2**30:.1f} GB")
+    return f"mac: load {mac['load']:.1f}/{mac['cores']} cores, {swap}"
+
+
 def status(queue_root=None, lock_root=None, library=None):
     """Who holds and who waits for everything agents share on this Mac."""
     now = time.time()
@@ -869,10 +915,12 @@ def status(queue_root=None, lock_root=None, library=None):
         controller["current"] = latest == (library / "ios-agent").read_bytes()
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
         pass
-    return {"queues": queues, "simulators": simulators, "simulator_waiters": waiting, "controller": controller}
+    return {"mac": mac_pressure(), "queues": queues, "simulators": simulators, "simulator_waiters": waiting,
+            "controller": controller}
 
 
 def print_status(document):
+    print(mac_line(document["mac"]))
     for name, tickets in document["queues"].items():
         if tickets is None:
             print(f"{name}: cannot read the line, because a suspended ios-agent holds its guard file")
@@ -978,7 +1026,7 @@ def install_user(home=None, launchd=True, checks=None, replace=False):
     binary = home / ".local/bin/ios-agent"
     binary.parent.mkdir(parents=True, exist_ok=True)
     converge(binary, f'#!/bin/sh\nexec /usr/bin/python3 "{source}" "$@"\n'.encode(), executable=True)
-    for name in ("xcodebuild", "xcrun"):
+    for name in ("xcodebuild", "xcrun", "swift"):
         converge(library / name, f'#!/bin/sh\nexec /usr/bin/python3 "{source}" {name} "$@"\n'.encode(), executable=True)
     launch_agent = home / "Library/LaunchAgents/no.hkarlsen.ios-agent.plist"
     launch_agent.parent.mkdir(parents=True, exist_ok=True)
@@ -1000,9 +1048,9 @@ def install_user(home=None, launchd=True, checks=None, replace=False):
 
 def main(arguments=None):
     arguments = list(sys.argv[1:] if arguments is None else arguments)
-    if arguments and arguments[0] in ("xcodebuild", "xcrun"):
+    if arguments and arguments[0] in ("xcodebuild", "xcrun", "swift"):
         command = arguments.pop(0)
-        return xcodebuild(arguments) if command == "xcodebuild" else xcrun(arguments)
+        return {"xcodebuild": xcodebuild, "xcrun": xcrun, "swift": swift}[command](arguments)
     if arguments and arguments[0] == "simulator-lease":
         if len(arguments) not in (2, 3):
             raise ValueError("simulator-lease requires a shared simulator name or ID and optional TTL seconds")

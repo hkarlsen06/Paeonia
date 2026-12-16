@@ -54,4 +54,4 @@ Limits of the report:
 
 ## This Mac
 
-`ios-agent` queues builds and tests across repos. Its source is `scripts/ios-agent`, and the post-merge hook installs a change once it lands on `main`. On a new Mac, run `sudo install -m 755 ~/.local/lib/ios-agent/xcodebuild ~/.local/lib/ios-agent/xcrun /usr/local/bin/` and keep `/usr/local/bin` before `/usr/bin` in `PATH`. Absolute Xcode binaries and builds from the Xcode app bypass the queue.
+`ios-agent` queues builds and tests across repos: `xcodebuild`, and `swift build`, `swift test` and `swift run`. Other `swift` commands, such as `swift package`, run straight through. `ios-agent status` also shows the Mac's load and swap. Its source is `scripts/ios-agent`, and the post-merge hook installs a change once it lands on `main`. On a new Mac, run `sudo install -m 755 ~/.local/lib/ios-agent/xcodebuild ~/.local/lib/ios-agent/xcrun ~/.local/lib/ios-agent/swift /usr/local/bin/` and keep `/usr/local/bin` before `/usr/bin` in `PATH`. Absolute Xcode and toolchain binaries (such as `/usr/bin/swift`) and builds from the Xcode app bypass the queue.

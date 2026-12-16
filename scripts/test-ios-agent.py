@@ -148,6 +148,48 @@ class PolicyTests(unittest.TestCase):
                 agent.xcrun(["simctl", "io", "Shared iPhone", "recordVideo", "capture.mp4"])
             execute.assert_called_once_with("/usr/bin/xcrun", ["/usr/bin/xcrun", "simctl", "io", "Shared iPhone", "recordVideo", "capture.mp4"])
 
+    def test_only_swift_build_test_and_run_are_queued(self):
+        for arguments in (["build"], ["test", "--filter", "Pairing"], ["run"], ["run", "tool", "--help"],
+                          ["build", "-c", "release", "--show-bin-path-not"], ["test", "--list-tests"]):
+            self.assertTrue(agent.swift_queued(arguments), arguments)
+        for arguments in ([], ["--version"], ["-version"], ["package", "resolve"], ["package", "describe"],
+                          ["script.swift"], ["build.swift"], ["repl"], ["-v", "build"], ["help", "build"],
+                          ["build", "--help"], ["build", "-c", "release", "--show-bin-path"], ["test", "-h"],
+                          ["run", "--help"]):
+            self.assertFalse(agent.swift_queued(arguments), arguments)
+
+    def test_swift_passthrough_replaces_supervisor_and_never_names_the_wrappers(self):
+        class Replaced(Exception):
+            pass
+        with mock.patch.object(agent.os, "execv", side_effect=Replaced) as execute, \
+                mock.patch.object(agent, "queued") as queued:
+            with self.assertRaises(Replaced):
+                agent.swift(["package", "resolve"])
+            execute.assert_called_once_with("/usr/bin/swift", ["/usr/bin/swift", "package", "resolve"])
+            queued.assert_not_called()
+
+    def test_swift_build_waits_in_the_build_queue_under_its_subcommand(self):
+        with mock.patch.object(agent, "queued", return_value=0) as queued:
+            agent.swift(["test", "--filter", "Pairing"])
+            queued.assert_called_once_with(["/usr/bin/swift", "test", "--filter", "Pairing"], "test", ["build"], None)
+
+    def test_the_mac_line_reads_load_against_cores_and_swap_in_gigabytes(self):
+        gigabyte = 2**30
+        self.assertEqual(agent.mac_line({"load": 77.71, "cores": 12, "swap_used": 6.3 * gigabyte, "swap_total": 7 * gigabyte}),
+                         "mac: load 77.7/12 cores, swap 6.3/7.0 GB")
+        self.assertEqual(agent.mac_line({"load": 1.04, "cores": 12, "swap_used": None, "swap_total": None}),
+                         "mac: load 1.0/12 cores, swap unknown")
+
+    def test_mac_pressure_parses_the_swap_usage_that_sysctl_reports(self):
+        output = "total = 8192.00M  used = 6530.50M  free = 1661.50M  (encrypted)\n"
+        with mock.patch.object(agent.subprocess, "run", return_value=mock.Mock(stdout=output)), \
+                mock.patch.object(agent.os, "getloadavg", return_value=(3.5, 2.0, 1.0)), \
+                mock.patch.object(agent.os, "cpu_count", return_value=12):
+            self.assertEqual(agent.mac_pressure(), {"load": 3.5, "cores": 12, "swap_used": 6530.5 * 2**20,
+                                                    "swap_total": 8192 * 2**20})
+        with mock.patch.object(agent.subprocess, "run", side_effect=OSError):
+            self.assertIsNone(agent.mac_pressure()["swap_total"])
+
     def test_only_approved_ready_unlocked_physical_phone_is_selected(self):
         inputs = [device(), device("primary"), device(connection={"state": "unavailable"}),
                   device(hardware={"fidelity": "simulated"}), device(state={"developerModeStatus": {}})]
@@ -198,12 +240,13 @@ note("end")
         self.runner.write_text(f"""import os, runpy, sys
 from pathlib import Path
 m = runpy.run_path({str(SOURCE)!r}, run_name="ios_agent_test")
-controller = m["xcodebuild"].__globals__
+entry = m[os.environ.get("TEST_ENTRY", "xcodebuild")]
+controller = entry.__globals__
 if "TEST_STALE" in os.environ:
     controller["STALE"] = float(os.environ["TEST_STALE"])
 if "TEST_LABEL" in os.environ:
     controller["requester"] = lambda: os.environ["TEST_LABEL"]
-raise SystemExit(m["xcodebuild"](sys.argv[1:] or ["build"], {str(self.fake)!r}, Path({str(self.queues)!r})))
+raise SystemExit(entry(sys.argv[1:] or ["build"], {str(self.fake)!r}, Path({str(self.queues)!r})))
 """)
 
     def start(self, *arguments, tag="-", **environment):
@@ -447,6 +490,29 @@ raise SystemExit(m["xcodebuild"](sys.argv[1:] or ["build"], {str(self.fake)!r}, 
                          [{"label": "Paeonia/fix", "wants": ["Shared iPhone", "Shared iPhone 2"], "minutes": 3},
                           {"label": "Paeonia/ipad", "wants": ["Shared iPad"], "minutes": 1}])
         self.assertFalse(document["controller"]["current"])
+
+    def test_swift_build_queues_behind_xcodebuild_and_shows_in_status(self):
+        holder = self.hold("archive")
+        waiter = self.enqueue("build", tag="swift", FAKE_SLEEP="0.05", TEST_ENTRY="swift")
+        document = agent.status(self.queues, self.root / "locks", self.root / "library")
+        self.assertEqual([(ticket["action"], ticket["state"]) for ticket in document["queues"]["build"]],
+                         [("archive", "running"), ("build", "waiting")])
+        self.assertEqual(self.starts(), ["holder"])
+        self.assertEqual(holder.wait(timeout=30), 0)
+        self.assertEqual(waiter.wait(timeout=30), 0)
+        self.assertEqual(self.starts(), ["holder", "swift"])
+
+    def test_swift_that_is_not_a_compile_runs_at_once_beside_a_running_build(self):
+        holder = self.hold("archive")
+        self.assertEqual(self.start("package", "resolve", tag="package", FAKE_SLEEP="0.05", TEST_ENTRY="swift").wait(timeout=5), 0)
+        self.assertIsNone(holder.poll(), "the package command waited for the build")
+        self.assertEqual(self.starts(), ["holder", "package"])
+        self.assertEqual(holder.wait(timeout=30), 0)
+
+    def test_swift_run_by_a_swift_build_does_not_wait_behind_itself(self):
+        child = self.start("build", tag="outer", FAKE_NESTED="1", FAKE_SLEEP="0.05", TEST_ENTRY="swift")
+        self.assertEqual(child.wait(timeout=15), 0)
+        self.assertEqual(self.starts(), ["outer", "inner"])
 
     def test_status_answers_while_a_stuck_process_holds_the_line(self):
         self.assertEqual(self.start(FAKE_SLEEP="0.05").wait(timeout=30), 0)
