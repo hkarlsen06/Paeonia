@@ -105,6 +105,8 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
     case update(PaeoniaForegroundNotice)
     /// A game newly needs this person. Only the full call screen says it, because it covers the game.
     case game(GameKind, GameNeed)
+    /// The partner turned location sharing on.
+    case startedSharingLocation
 
     /// True when the notice tells this person something new. A message must come from a chat they
     /// don't have on screen.
@@ -135,6 +137,7 @@ nonisolated enum PresenceNotice: Equatable, Sendable {
         case .leftApp: .leftApp
         case let .update(update): .update(update)
         case let .game(kind, need): .game(kind, need)
+        case .startedSharingLocation: .startedSharingLocation
         }
     }
 }
@@ -202,6 +205,8 @@ nonisolated enum PresenceCallout: Equatable, Sendable {
     case typing(ThreadChatSubject)
     case update(PaeoniaForegroundNotice)
     case game(GameKind, GameNeed)
+    /// Opens the Us tab, where the map shows the partner.
+    case startedSharingLocation
     /// What the partner opened from Together. It stays on the call until it is dealt with
     /// (`PartnerPresenceModel.callTogether`), and never shows in the avatar.
     case together(CallTogetherNotice)
@@ -214,6 +219,7 @@ nonisolated enum PresenceCallout: Equatable, Sendable {
         case let .typing(chat): .place(.chat(chat))
         case let .update(update): update.deepLink.map(PresenceDestination.link)
         case let .together(notice): .link(notice.link)
+        case .startedSharingLocation: .link(.us)
         }
     }
 }

@@ -237,6 +237,12 @@ struct PresenceCalloutContent: View {
         case let .together(notice):
             PaeoniaDeepLinkIcon(link: notice.link)
                 .frame(width: 28, height: 28)
+        case .startedSharingLocation:
+            Image(systemName: "location.fill")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.paeoniaTextPrimary)
+                .frame(width: 28, height: 28)
+                .accessibilityHidden(true)
         }
     }
 }

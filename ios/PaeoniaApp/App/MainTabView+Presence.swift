@@ -70,6 +70,10 @@ extension MainTabView {
                 }
             }
             .onDisappear { PaeoniaNotificationRouter.shared.stopTakingPartnerNotices(for: presenceModel) }
+            // No push says it, so the avatar says it when the live location state turns it on.
+            .onChange(of: locationViewModel.partnerSharesLocation) { previous, shares in
+                if previous == false, shares == true { presenceModel.receive(.startedSharingLocation) }
+            }
             .onChange(of: presenceModel.openRequest) { _, request in
                 if request != nil { openPresenceRequest() }
             }

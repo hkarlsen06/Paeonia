@@ -7,6 +7,7 @@ extension PresenceCallout {
         switch self {
         case let .message(message): String(localized: AppPlace.chatting(in: message.chat))
         case .leftApp: String(localized: .presenceStatusLeftApp)
+        case .startedSharingLocation: String(localized: .presenceStatusStartedSharingLocation)
         case let .typing(chat): String(localized: Self.typing(in: chat))
         case let .update(update): update.title ?? update.message
         case .game(_, .yourTurn): String(localized: .presenceNoticeGameYourTurn)
@@ -20,7 +21,7 @@ extension PresenceCallout {
     func detail(partnerName: String) -> String? {
         switch self {
         case let .message(message): message.preview
-        case .leftApp, .typing, .together: nil
+        case .leftApp, .typing, .together, .startedSharingLocation: nil
         case let .update(update): update.title == nil ? nil : update.message
         case let .game(kind, .yourTurn):
             String(localized: .presenceNoticeGameWith(String(localized: kind.name), partnerName))
@@ -38,7 +39,7 @@ extension PresenceCallout {
             [update.title, update.message].compactMap(\.self).joined(separator: ". ")
         case .game:
             [title, detail(partnerName: partnerName)].compactMap(\.self).joined(separator: ". ")
-        case .leftApp, .typing, .together:
+        case .leftApp, .typing, .together, .startedSharingLocation:
             title
         }
     }

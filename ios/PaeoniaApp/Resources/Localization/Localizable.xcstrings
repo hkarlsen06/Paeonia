@@ -50501,6 +50501,24 @@
         }
       }
     },
+    "presence.status.startedSharingLocation" : {
+      "comment" : "Shown for a few seconds beside the partner's floating picture when they turn on location sharing. A tap opens the Us tab with the map.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Started sharing location"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Begynte å dele posisjon"
+          }
+        }
+      }
+    },
     "presence.status.startedTopic" : {
       "comment" : "Shown on the call beside the partner's face or above the call buttons when the partner started a live round of a topic during the call. %@ is the topic's name, such as Travel. A tap opens the same question.",
       "extractionState" : "manual",
