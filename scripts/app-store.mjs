@@ -5,15 +5,17 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { assertEditable, checkPNG, config, releaseVersion, resolveVersion, root, store, versionLocalizations, withAsc } from './lib/app-store-connect.mjs';
 
-const help = `Usage: bun run app-store <metadata|review-metadata|screenshots|validate> [options]
+const help = `Usage: bun run app-store <metadata|screenshots|validate> [options]
+       bun run app-store review DIRECTORY [--apply [--submit]]
   --apply               Apply changes. The default is a read-only dry run.
+  --submit              With review --apply only. Submit after verifying the packet in ASC and checking Alex.
   --version VERSION     Defaults to ios/Version.xcconfig.
   --locales en-US,no    Limit the operation to these locales.
   --device TYPE         screenshots only: iphone, ipad, all (default).
   --assets-dir PATH     screenshots only: version screenshot directory.
   --replace             screenshots only: replace each selected device set.
-Generate metadata first with bun run --cwd ios generate-metadata.
-No command submits for review or releases the app.`;
+See docs/release/app-review-recording.md for the private review directory.
+No command releases the app.`;
 
 const devices = {
   iphone: { folder: '3d', prefix: 'iPhone-', count: 6, slot: 'IPHONE_67', sizes: [[1320, 2868]] },
@@ -46,7 +48,7 @@ async function stageMetadata(temporary, version, locales, reviewOnly) {
     const review = JSON.parse(await readFile(path.join(source, 'review-information.json'), 'utf8'));
     if (typeof review.notes !== 'string' || !review.notes.trim() || [...review.notes].length > 4000) throw new Error('Review notes must contain 1 to 4000 characters');
     if (Object.keys(review).some(key => key !== 'notes')) throw new Error('Paeonia manages only notes in review-information.json');
-    if (review.notes.includes('{{REVIEW_CODES}}')) throw new Error('Review notes still contain {{REVIEW_CODES}}. Run bun run review-codes:mint and copy its completed notes into ios/app-store/metadata/review-information.json.');
+    if (review.notes.includes('{{REVIEW_CODES}}')) throw new Error('Review notes still contain {{REVIEW_CODES}}. Use bun run app-store review DIRECTORY for the encrypted candidate.');
     await writeFile(path.join(temporary, 'review-information.json'), JSON.stringify(review));
   }
 }
@@ -80,14 +82,22 @@ async function screenshotJobs(assets, device, locales, temporary) {
 
 async function main() {
   const { values: flags, positionals } = parseArgs({ options: {
-    apply: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, help: { type: 'boolean' },
+    apply: { type: 'boolean' }, 'dry-run': { type: 'boolean' }, help: { type: 'boolean' }, submit: { type: 'boolean' },
     version: { type: 'string' }, locales: { type: 'string' }, device: { type: 'string' },
     'assets-dir': { type: 'string' }, replace: { type: 'boolean' },
   }, allowPositionals: true });
-  if (flags.help || !positionals.length) { console.log(help); return; }
+  if (flags.help || (!positionals.length && !flags.submit)) { console.log(help); return; }
   const [command] = positionals;
-  if (positionals.length !== 1 || !['metadata', 'review-metadata', 'screenshots', 'validate'].includes(command)) throw new Error(help);
   if (flags.apply && flags['dry-run']) throw new Error('Choose --apply or --dry-run');
+  if (flags.submit && (command !== 'review' || !flags.apply)) throw new Error('--submit requires review DIRECTORY --apply');
+  if (command === 'review') {
+    if (positionals.length !== 2 || !positionals[1] || Object.keys(flags).some(key => !['apply', 'dry-run', 'submit'].includes(key))) {
+      throw new Error(help);
+    }
+    const { appReview } = await import('./lib/app-review.mjs');
+    return appReview(positionals[1], { apply: !!flags.apply, submit: !!flags.submit });
+  }
+  if (positionals.length !== 1 || !['metadata', 'review-metadata', 'screenshots', 'validate'].includes(command)) throw new Error(help);
   if (command !== 'screenshots' && (flags.device || flags.replace || flags['assets-dir'])) throw new Error('Device, assets-dir and replace apply only to screenshots');
   if (command === 'validate' && (flags.apply || flags.locales || flags.version)) throw new Error('validate checks all local metadata without applying changes');
   const version = flags.version ?? await releaseVersion();
@@ -105,6 +115,9 @@ async function main() {
       jobs = await screenshotJobs(path.resolve(flags['assets-dir'] ?? path.join(root, 'ios/ASConnectScreenshots', version)), flags.device ?? 'all', locales, temporary);
     } else {
       await stageMetadata(temporary, version, locales, command === 'review-metadata');
+      if (command === 'review-metadata' && flags.apply) {
+        throw new Error('Legacy review information is on hold. Use bun run app-store review DIRECTORY for the encrypted candidate.');
+      }
     }
     await withAsc(async asc => {
       if (!jobs) await asc(['metadata', 'validate', '--dir', temporary]);

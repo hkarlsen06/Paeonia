@@ -1,6 +1,6 @@
 # App Review recording and rehearsal
 
-Use this for the next [encrypted candidate](encrypted-review.md). Leave build 20261207.2259, its attachment, notes and review accounts alone. The packet tool works offline and cannot submit anything.
+Use this for the next [encrypted candidate](encrypted-review.md). Leave build 20261207.2259, its attachment, notes and review accounts alone. Preparing the draft works offline. Upload and submission are separate choices.
 
 ## Record two phones
 
@@ -27,7 +27,7 @@ Export the final cut as `review.mp4`. Check each chapter on that file. Only stre
 
 ## Prepare the notes
 
-Keep the video and [verified distribution record](encryption-record.md) in the same private directory outside the checkout. Set `CASE` to that directory. Use Node and `ffprobe` from the repository root.
+Keep the video and [verified distribution record](encryption-record.md) in the same private directory outside the checkout. Set `CASE` to that directory. Run these commands from the repository root with Node and `ffprobe` installed.
 
 ```sh
 umask 077
@@ -42,7 +42,7 @@ node scripts/review-packet.mjs --draft "$CASE" > "$CASE/draft.txt"
 
 ## Rehearse without help
 
-Give someone new to Paeonia a clean install on one iPhone. Use a spare [review setup](../../scripts/review-partner/README.md). Give them the [notes](../../ios/app-store/encrypted-review-notes.txt) from the draft without its first two lines, the video and the same private details Apple will get. Reserve fresh accounts for Apple.
+Give someone new to Paeonia a clean install on one iPhone. Use a spare [review setup](../../scripts/review-partner/README.md). Give them the [notes](../../ios/app-store/encrypted-review-notes.txt) from the draft without its first two lines, the video and equivalent details for the spare inbox. Reserve fresh accounts for Apple.
 
 1. Time the first sample, starting when they open webmail. Include email delivery. Record `secondsToFirstSample` and any help they needed.
 2. Check that they can join Alex with one sign-in. They should set up encryption without needing a profile photo, purchase or code comparison. Let them find the drawing, memory and chat, ask for a hint and play a turn in Four in a Row. Check that the avatar disappears when they turn off presence.
@@ -57,12 +57,27 @@ Verify both email addresses reach one isolated inbox and sign in to different Pa
 
 [Apple asks for a demo account with an expired subscription](https://developer.apple.com/help/app-review/before-submitting-for-review/complete-review/). Mark `expiredSandboxSubscription` only after checking the reserved buyer's expired sandbox transaction.
 
-- Put the primary email address and webmail password in Sign-in Information.
-- Add the webmail URL and the purchase account's email address privately in Notes. Keep the invitation, sign-in codes and credentials out of the checkout. Record only the extra UTF-8 bytes, including line breaks, in `privateDetailsBytes`.
-- Run the final check. Use the output only on success. It leaves out the private details.
+Keep `access.json` in the private `$CASE` directory outside Git. Create it with mode `0600`. Use these fields, all strings except the optional contact object.
+
+| Field | Value |
+| --- | --- |
+| `inbox`, `password` | The primary email and webmail password for Sign-in Information. |
+| `webmail`, `purchase` | The HTTPS login page and the unpaired buyer's address. The tool appends both to Notes and counts the bytes. Leave `privateDetailsBytes` unset. |
+| `partner`, `reviewer` | The [Alex container's](../../scripts/review-partner/README.md) short `NAME` and the primary reviewer's Paeonia UUID from `profile.user_id`. |
+| `contact` | For a new App Review record, supply `firstName`, `lastName`, `email` and `phone` with country code. Existing contact details are preserved. |
+
+Keep the private invitation in the inbox. Never put an invitation, login code or password in Notes, Git, shell arguments or logs.
+
+## Upload and submit
+
+Complete the [release checklist](checklist.md). Attach the exact valid build to the editable iOS version with manual release. The command uses the version and build from `record.json`. The tool refuses build 20261207.2259 and the [held version](../../ios/app-store/config.json). Change `heldReviewVersion` only when the developer lifts the hold.
 
 ```sh
-node scripts/review-packet.mjs "$CASE" > "$CASE/notes.txt"
+bun run app-store review "$CASE"                   # Read-only plan
+bun run app-store review "$CASE" --apply           # Authorized upload and verification
+bun run app-store review "$CASE" --apply --submit  # Only when authorized to submit
 ```
 
-On an authorized submission, add the private details, check the final 4,000-byte limit and attach the exact MP4. If Apple [only asks for information](https://developer.apple.com/help/app-review/after-submitting-for-review/review-status/), reply in App Store Connect without resubmitting.
+The final command can also upload in one pass. It checks Alex on depressed-louis, updates the notes and sign-in fields, and uploads the recording if missing. It reads the build and credentials back from ASC, verifies [video processing and checksum](https://developer.apple.com/documentation/appstoreconnectapi/uploading-assets-to-app-store-connect), then checks Alex again immediately before submitting.
+
+If a write fails, check submission status and rerun the read-only plan. The command reuses a matching video and never deletes attachments. Resolve a conflicting attachment in ASC before retrying. If Apple [only asks for information](https://developer.apple.com/help/app-review/after-submitting-for-review/review-status/), reply in App Store Connect without resubmitting.

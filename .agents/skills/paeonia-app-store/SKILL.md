@@ -1,11 +1,11 @@
 ---
 name: paeonia-app-store
-description: App Store listing and screenshots. Use before changing the App Store description, subtitle, keywords, promotional text, screenshot captions, website screenshots or other marketing copy, or before uploading to App Store Connect.
+description: App Store listing and screenshots. Use before changing the App Store description, subtitle, keywords, promotional text, screenshot captions, website screenshots or other marketing copy, or before uploading to App Store Connect or submitting for App Review.
 ---
 
 # Paeonia App Store
 
-Read `ios/app-store/README.md` before uploading anything to App Store Connect.
+Read `ios/app-store/README.md` before uploading anything to App Store Connect. For App Review, follow `docs/release/app-review-recording.md` and run `bun run app-store review "$CASE"` before uploading review details or submitting.
 
 - Base the App Store description, subtitle, keywords, promotional text, screenshot captions and other marketing copy on evidence: how competing couples apps' listings read, and App Store search optimization (ASO) case studies with measured results. Research both before you write. A new description or caption set repays splitting that research across parallel agents. A one-word keyword change does not.
 - Screenshots are real captures from the app, never mockups. The test users have profile photos. Where two avatars sit side by side, the first account (Hjalmar, looking right) sits left of the second (Elena, looking left), so they face each other. The app puts the signed-in user first, so capture signed in as Hjalmar.

@@ -1,6 +1,6 @@
 # App Store Connect
 
-Metadata and screenshot commands print a read-only plan by default. Add `--apply` only when an upload is authorized. The helpers never upload a binary, submit for review or release the app.
+Metadata and screenshot commands print a read-only plan by default. Add `--apply` only when an upload is authorized. Only the review command with both `--apply` and `--submit` submits for review. It requires manual release.
 
 ## Setup
 
@@ -21,9 +21,11 @@ bun run app-store metadata --apply
 
 `ios/Scripts/appstore-metadata-source.json` is the source.
 
-Ordinary uploads leave review information alone. The held build uses legacy codes and `metadata/review-information.json`. Leave that file, `review-codes:mint` and `app-store review-metadata` alone during the hold.
+## App Review
 
-For an encrypted candidate, use the [one-phone review and recording](../../docs/release/app-review-recording.md). Keep the inbox details and full private invitation out of the checkout.
+Ordinary metadata uploads leave review information alone. Leave the held build's `metadata/review-information.json` and review codes untouched.
+
+Follow the [one-phone rehearsal and submission instructions](../../docs/release/app-review-recording.md). Run `bun run app-store review "$CASE"` to check the attached build, private review information, recording and Alex. Use the same command with `--apply` to upload and verify. Add `--submit` only for an authorized submission.
 
 ## Screenshots
 
@@ -48,6 +50,6 @@ After [rendering the films](../../video/README.md), copy each full-quality `paeo
 
 ## Direct CLI
 
-`bun run asc <command>` uses the pinned CLI and the same credentials, and permits writes. For read-only diagnostics put the global flag first: `bun run asc --read-only apps list --bundle-id no.paeonia.app`.
+`bun run asc <command>` uses the pinned CLI and the same credentials, and permits writes. The wrapper redirects common submission commands to the review workflow. For read-only diagnostics put the global flag first: `bun run asc --read-only apps list --bundle-id no.paeonia.app`.
 
-Verify changes to the helpers with `node --test scripts/test-app-store.mjs` and `bun run app-store:validate`.
+Verify changes to the helpers with `node --test scripts/test-app-store.mjs scripts/test-app-review.mjs` and `bun run app-store:validate`.

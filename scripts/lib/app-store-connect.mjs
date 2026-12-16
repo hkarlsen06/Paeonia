@@ -24,7 +24,7 @@ export function assertEditable(version) {
   }
 }
 
-export async function withAsc(action, { readOnly = true, authenticate = true } = {}) {
+export async function withAsc(action, { readOnly = true, authenticate = true, sensitive = false } = {}) {
   const binary = process.env.ASC_BIN || 'asc';
   const installed = (await exec(binary, ['version'])).stdout.trim().split(/\s/)[0];
   if (installed !== config.cliVersion) {
@@ -51,12 +51,20 @@ export async function withAsc(action, { readOnly = true, authenticate = true } =
       }
     }
     if (readOnly) env.ASC_READ_ONLY = '1';
-    const asc = async args => {
+    const asc = async (args, body) => {
       try {
-        const { stdout, stderr } = await exec(binary, args, { cwd: root, env, maxBuffer: 32 * 1024 * 1024 });
-        if (stderr) process.stderr.write(stderr);
+        const request = exec(binary, args, { cwd: root, env, maxBuffer: 32 * 1024 * 1024 });
+        if (body !== undefined) {
+          // The CLI may reject the request before reading stdin.
+          request.child.stdin.on('error', () => {});
+          request.child.stdin.end(JSON.stringify(body));
+        }
+        const { stdout, stderr } = await request;
+        if (!sensitive && stderr) process.stderr.write(stderr);
         return stdout.trim() ? JSON.parse(stdout) : null;
       } catch (error) {
+        // App Review responses and error bodies can echo the inbox password.
+        if (sensitive) throw new Error('Private App Store Connect request failed.');
         // asc emits partial upload receipts on failure. Keep them for recovery.
         if (error.stdout) process.stderr.write(error.stdout);
         throw new Error(error.stderr?.trim() || error.message);

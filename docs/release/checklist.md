@@ -18,6 +18,7 @@ Paeonia is ready to ship when:
 Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scripts/xcode-build-agent.sh --json`, `./scripts/xcode-test-agent.sh --json`, `bun run build`, and `npm run typecheck` and `npm test` in `backend/`. Record any skipped one with the reason.
 
 - [ ] Have someone new to the build [rehearse the review](app-review-recording.md) on one clean iPhone. Verify the first sample opens in under a minute without help, the separate purchase works and the video timestamps match the attached cut.
+- [ ] Run the [review plan](app-review-recording.md#upload-and-submit) for the attached build. Confirm the notes, login and recording match in ASC and Alex is ready for this reviewer. Submit through the same command only when authorized.
 
 ## First encrypted candidate
 

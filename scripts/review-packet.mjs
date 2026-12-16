@@ -29,7 +29,7 @@ const form = {
   privateDetailsBytes: null,
 };
 
-class Refused extends Error {}
+export class Refused extends Error {}
 
 function require(condition, reason) {
   if (!condition) throw new Refused(reason);
@@ -61,23 +61,23 @@ function videoIndex(file, times) {
   }));
 }
 
-async function packet(directory, draft) {
+export async function reviewPacket(directory, { draft = false, video = resolve(directory, 'review.mp4'), privateDetailsBytes } = {}) {
   const read = async file => JSON.parse(await readFile(resolve(directory, file), 'utf8'));
   const record = await read('record.json');
   const report = await read('review.json');
-  const build = record.build;
+  const { build, version } = record;
   const app = record.components?.find(item => item.id === 'no.paeonia.app');
   require(record.kind === 'private_distribution_candidate' && record.signing === 'apple_distribution'
     && record.source?.signature === 'git_verify_commit_passed' && record.source.dirty === false
     && record.toolchain?.platform === 'iphoneos' && Array.isArray(record.evidence_sha256) && record.evidence_sha256.length
     && typeof app?.tree_sha256 === 'string' && /^[a-f0-9]{64}$/.test(app.tree_sha256)
+    && typeof version === 'string' && /^\d+(?:\.\d+){1,2}$/.test(version)
     && typeof build === 'string' && /^\d{8}\.\d{4}$/.test(build)
     && build > '20261207.2259' && report.build === build, 'Use the matching distribution record for a later build.');
   require(Array.isArray(report.devices) && report.devices.length, 'List the devices tested.');
   const devices = report.devices.map(device).join(', ');
   require(report.sameFeaturesAcrossRegions === true && report.servicesConfirmed === true,
     'Verify the services and regional availability shown in the video.');
-  const video = resolve(directory, 'review.mp4');
   const template = await readFile(new URL('../ios/app-store/encrypted-review-notes.txt', import.meta.url), 'utf8');
   require(template.includes('{{chapters}}'), 'Include {{chapters}} in the video section of the notes.');
   const index = videoIndex(video, report.chapters);
@@ -85,24 +85,31 @@ async function packet(directory, draft) {
   require(!notes.includes('{{') && Buffer.byteLength(notes) <= 4000, 'Check the template fields and the 4,000-byte limit.');
 
   // Changing a device or an unlisted chapter also invalidates the rehearsal.
-  const evidence = JSON.stringify([app.tree_sha256, build, devices, index, notes]);
+  const evidence = JSON.stringify([app.tree_sha256, version, build, devices, index, notes]);
   const hash = createHash('sha256').update(evidence).update('\0');
-  for await (const chunk of createReadStream(video)) hash.update(chunk);
+  // Apple reports the original attachment's MD5 in sourceFileChecksum.
+  const attachment = createHash('md5');
+  let size = 0;
+  for await (const chunk of createReadStream(video)) {
+    hash.update(chunk);
+    attachment.update(chunk);
+    size += chunk.length;
+  }
   const digest = hash.digest('hex');
-  if (draft) return `REHEARSAL ONLY\npacketSHA256 ${digest}\n\n${notes}`;
+  if (draft) return { notes: `REHEARSAL ONLY\npacketSHA256 ${digest}\n\n${notes}` };
 
   const result = report.rehearsal;
   require(result?.packetSHA256 === digest, 'Rehearse this exact build, video and draft before continuing.');
   for (const name of checks) require(result[name] === true, `Complete the rehearsal check for ${name}.`);
   require(Number.isFinite(result.secondsToFirstSample) && result.secondsToFirstSample > 0 && result.secondsToFirstSample < 60,
     'Rehearse access to the first sample in under a minute.');
-  require(Number.isSafeInteger(report.privateDetailsBytes) && report.privateDetailsBytes > 0
-    && Buffer.byteLength(notes) + report.privateDetailsBytes <= 4000,
+  const extraBytes = privateDetailsBytes ?? report.privateDetailsBytes;
+  require(Number.isSafeInteger(extraBytes) && extraBytes > 0 && Buffer.byteLength(notes) + extraBytes <= 4000,
     'Count the private inbox details and keep the entire note within 4,000 bytes.');
-  return notes;
+  return { notes, version, build, video, size, checksum: attachment.digest('hex') };
 }
 
-try {
+async function main() {
   const args = process.argv.slice(2);
   if (args.length === 1 && args[0] === '--template') {
     console.log(JSON.stringify(form, null, 2));
@@ -111,9 +118,11 @@ try {
     if (draft) args.shift();
     require(args.length === 1 && !args[0].startsWith('-'),
       'Run node scripts/review-packet.mjs --template or node scripts/review-packet.mjs [--draft] DIRECTORY.');
-    process.stdout.write(await packet(args[0], draft));
+    process.stdout.write((await reviewPacket(args[0], { draft })).notes);
   }
-} catch (error) {
+}
+
+if (import.meta.main) main().catch(error => {
   console.error(error instanceof Refused ? error.message : 'Check record.json, review.json, review.mp4 and ffprobe.');
   process.exitCode = 1;
-}
+});
