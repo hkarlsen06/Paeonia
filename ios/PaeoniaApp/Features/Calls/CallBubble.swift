@@ -29,7 +29,7 @@ struct CallBubble: View {
     }
 
     /// How far a pinch may shrink or grow the video.
-    static let videoScales: ClosedRange<CGFloat> = 0.75...2.5
+    nonisolated static let videoScales: ClosedRange<CGFloat> = 0.75...2.5
     private static let avatarSize: CGFloat = 44
     private static let videoCornerRadius = PaeoniaRadius.radius20
 

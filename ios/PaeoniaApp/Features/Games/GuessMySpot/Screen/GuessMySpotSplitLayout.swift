@@ -21,14 +21,18 @@ struct GuessMySpotSplitLayout<Header: View, Photo: View, MapPane: View, Footer: 
                         header
                         pane { photo }.frame(height: 180)
                         pane { map }.frame(height: 300)
+                            .partnerOverlayRegion(.playfield)
                         footer
+                            .partnerOverlayRegion(.avoid)
                         bottom
+                            .partnerOverlayRegion(.avoid)
                     }
                     .contentMargins(for: .container, edges: .horizontal)
                     .padding(.vertical, PaeoniaSpacing.space12)
                     .paeoniaReadableWidth()
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                .partnerOverlayScrollContent(columnWidth: PaeoniaSpacing.readableContentWidth)
             } else {
                 regularContent
             }
@@ -48,17 +52,20 @@ struct GuessMySpotSplitLayout<Header: View, Photo: View, MapPane: View, Footer: 
                         pane { photo }
                             .frame(width: max(0, proxy.size.width - spacing) * photoShare)
                         pane { map }
+                            .partnerOverlayRegion(.playfield)
                     }
                 } else {
                     VStack(spacing: spacing) {
                         pane { photo }
                             .frame(height: max(0, proxy.size.height - spacing) * photoShare)
                         pane { map }
+                            .partnerOverlayRegion(.playfield)
                     }
                 }
             }
             footer
                 .fixedSize(horizontal: false, vertical: true)
+                .partnerOverlayRegion(.avoid)
         }
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space8)

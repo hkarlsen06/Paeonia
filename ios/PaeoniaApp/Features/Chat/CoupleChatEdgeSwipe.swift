@@ -162,3 +162,16 @@ struct CoupleChatEdgeSwipe: UIViewRepresentable {
         }
     }
 }
+
+/// A window over the app's screens, such as the full call screen, whose right edge pulls the couple
+/// chat in as the screens' own does. `stepAside` takes it out of the chat's way when a swipe starts,
+/// and says whether it could. `comeBack` puts it back when the swipe ends without opening the chat.
+struct CoupleChatWindowAbove {
+    let window: UIWindow
+    let stepAside: () -> Bool
+    let comeBack: () -> Void
+}
+
+extension EnvironmentValues {
+    @Entry var coupleChatWindowAbove: CoupleChatWindowAbove?
+}

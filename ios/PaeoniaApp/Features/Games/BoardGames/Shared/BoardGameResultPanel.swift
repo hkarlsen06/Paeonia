@@ -1,13 +1,14 @@
 import SwiftUI
 
 /// The result of a finished game: who won, the button for the next game, and a way
-/// back to the Games tab. The score counts up in the players row above the board.
+/// back to the Games tab. The count is here if a call needs its place in the players row.
 /// The panel rises from the bottom when it appears. With Reduce Motion it shows at once.
 struct BoardGameResultPanel: View {
     let content: BoardGameResultContent
     let partner: BoardGamePlayerInfo
     let onPrimary: () -> Void
 
+    @Environment(\.boardCountInResult) private var countInResult
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var isTitleFocused: Bool
     @State private var hasRisen = false
@@ -27,6 +28,9 @@ struct BoardGameResultPanel: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($isTitleFocused)
                 .accessibilityIdentifier("boardGames.result.title")
+            if countInResult {
+                BoardGameTogetherCount(result: content, partnerName: partner.name)
+            }
             buttons
         }
         .frame(maxWidth: .infinity)

@@ -35,6 +35,7 @@ struct GameFocusedLayout<Content: View, Bottom: View>: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
+            .partnerOverlayScrollContent(columnWidth: contentWidth)
             .scrollDismissesKeyboard(.interactively)
             .modifier(BottomBar(ridesKeyboard: barRidesKeyboard) {
                 if !scrollsBottom, Bottom.self != EmptyView.self {

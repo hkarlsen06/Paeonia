@@ -28,6 +28,7 @@ struct GameLiveReactionButtons: View {
                 .accessibilityIdentifier("\(identifierPrefix).liveReaction.\(reaction.rawValue)")
             }
         }
+        .partnerOverlayRegion(.avoid, isActive: isAvailable)
         .frame(maxWidth: .infinity)
         .opacity(isAvailable ? 1 : 0)
         .disabled(!isAvailable)

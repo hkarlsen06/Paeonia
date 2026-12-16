@@ -36,11 +36,13 @@ struct MindMeldWriteView: View {
                 }
                 earlierWords
                 fieldBlock
+                    .partnerOverlayRegion(.avoid)
             }
             .frame(maxWidth: .infinity)
         } bottom: {
             lockInButton
         }
+        .partnerOverlayRegion(.writing)
         .gameMenuInvite(
             invite: viewModel.invite,
             partnerName: viewModel.partnerName,

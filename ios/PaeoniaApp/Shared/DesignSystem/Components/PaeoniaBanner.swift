@@ -188,6 +188,7 @@ private struct PaeoniaBannerPresentation: View {
             }
         }
         .modifier(PaeoniaBannerSurface())
+        .partnerOverlayRegion(.avoid)
         .offset(y: dragOffset)
         .onDisappear { center.setDismissTimerPaused(false, for: content.id) }
         .onChange(of: isDragging) { _, dragging in

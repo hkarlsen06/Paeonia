@@ -18,9 +18,11 @@ struct ConsensioChooseView: View {
                 heading
                 if !viewModel.isWritingOwn {
                     rows
+                        .partnerOverlayRegion(.avoid)
                         .transition(.opacity)
                 }
                 ownTopic
+                    .partnerOverlayRegion(.avoid)
             }
             .frame(maxWidth: .infinity)
         } bottom: {
@@ -35,6 +37,7 @@ struct ConsensioChooseView: View {
             .disabled(!viewModel.canStart)
             .accessibilityIdentifier("consensio.choose.start")
         }
+        .partnerOverlayRegion(.writing, isActive: viewModel.isWritingOwn)
         .gameMenuInvite(
             invite: viewModel.invite,
             partnerName: viewModel.partnerName,

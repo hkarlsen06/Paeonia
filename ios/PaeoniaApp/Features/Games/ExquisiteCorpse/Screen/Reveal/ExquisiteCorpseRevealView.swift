@@ -74,6 +74,7 @@ struct ExquisiteCorpseRevealView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
             if !isNaming { heightWithoutKeyboard = height }
         }
+        .partnerOverlayRegion(.writing, isActive: isNaming)
         // A tap or a hold anywhere on the reveal, while there is something to skip or speed up.
         .modifier(GameReplayGesture(
             isEnabled: isInteractive,
@@ -164,6 +165,7 @@ struct ExquisiteCorpseRevealView: View {
             .paeoniaReadableWidth()
         }
         .scrollBounceBehavior(.basedOnSize)
+        .partnerOverlayScrollContent(columnWidth: PaeoniaSpacing.readableContentWidth)
         // The figure stays put while it plays. It scrolls once the reveal has settled.
         .scrollDisabled(!timeline.isSettled)
     }
@@ -180,6 +182,7 @@ struct ExquisiteCorpseRevealView: View {
         return HStack(spacing: PaeoniaSpacing.space32) {
             stage(width: width, height: stageHeight, overviewHeight: stageHeight, viewportHeight: screenHeight)
                 .frame(height: height, alignment: .top)
+                .partnerOverlayRegion(.playfield, isActive: timeline.isSettled)
                 .offset(x: timeline.isZoomedOut ? 0 : (column + PaeoniaSpacing.space32) / 2)
                 .animation(reduceMotion ? nil : PaeoniaMotion.celebrationReveal, value: timeline.isZoomedOut)
             // One scroll view, centered while the details fit. Two copies in a ViewThatFits would
@@ -189,6 +192,7 @@ struct ExquisiteCorpseRevealView: View {
                     .frame(minHeight: height)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .partnerOverlayScrollContent()
             .frame(width: column, height: height)
         }
         .contentMargins(for: .container, edges: .horizontal)
@@ -201,6 +205,7 @@ struct ExquisiteCorpseRevealView: View {
             textBlock
                 .modifier(RevealEntrance(isShown: timeline.showsTitle, reduceMotion: reduceMotion))
             buttons
+                .partnerOverlayRegion(.avoid)
         }
         .padding(.vertical, PaeoniaSpacing.space12)
     }
@@ -219,6 +224,7 @@ struct ExquisiteCorpseRevealView: View {
             ExquisiteCorpseRevealCredits(parts: content.parts)
             ReactionSection(target: .exquisiteCorpseFigure(content.figureID), alignment: .center)
         }
+        .partnerOverlayRegion(.avoid, isActive: timeline.showsTitle)
         .frame(maxWidth: .infinity)
         .allowsHitTesting(timeline.showsTitle)
         .accessibilityHidden(!timeline.showsTitle)

@@ -27,11 +27,11 @@ struct StoryEditorIdleControls: View {
                 )
                 .accessibilityIdentifier("story.composer.discardMedia")
                 Spacer()
-                rail
+                rail.partnerOverlayRegion(.avoid)
             }
             Spacer(minLength: 0)
             explanation
-            actions.layoutPriority(1)
+            actions.layoutPriority(1).partnerOverlayRegion(.controls)
         }
         .padding(.horizontal, PaeoniaSpacing.space16)
         .padding(.vertical, PaeoniaSpacing.space8)
@@ -394,6 +394,7 @@ struct StoryDrawingControls: View {
                     WidgetDrawingSizeControlsView(viewModel: editor.pen)
                         .paeoniaGlassEffect(.regular, in: Capsule(style: .continuous))
                 }
+                .partnerOverlayRegion(.controls)
                 .opacity(isDrawing ? 0 : 1)
                 .transition(.opacity)
             }

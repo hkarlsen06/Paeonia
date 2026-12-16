@@ -60,10 +60,12 @@ struct PaeoniaImageViewerOverlay: View {
                 topBar
                     .padding(.horizontal, PaeoniaSpacing.space20)
                     .padding(.top, PaeoniaSpacing.space20)
+                    .partnerOverlayRegion(.avoid)
                     .modifier(ViewerChrome(isShown: showsChrome, dragProgress: dragProgress))
             }
             .overlay(alignment: .bottom) {
                 bottomBar(maxHeight: geometry.size.height / 2)
+                    .partnerOverlayRegion(.controls)
                     .modifier(ViewerChrome(isShown: showsChrome, dragProgress: dragProgress))
             }
         }

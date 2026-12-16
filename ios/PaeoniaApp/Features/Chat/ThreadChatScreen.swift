@@ -98,6 +98,7 @@ struct ThreadChatScreen: View {
             onClose: onClose,
             onOpenHeader: onOpenHeader
         )
+        .environment(\.partnerOverlayTracksSlide, presentation == .slideOver || presentation == .panel)
         .environment(\.threadChatUsesPartialHeight, presentation == .panel || presentation == .sheet)
         .toolbar {
             // "Just us" calls the partner from its top bar.
@@ -133,5 +134,6 @@ struct ThreadChatScreen: View {
 }
 
 extension EnvironmentValues {
+    @Entry var partnerOverlayTracksSlide = false
     @Entry var threadChatUsesPartialHeight = false
 }

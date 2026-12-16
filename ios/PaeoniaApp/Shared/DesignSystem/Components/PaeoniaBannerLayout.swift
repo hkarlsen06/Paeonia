@@ -13,15 +13,16 @@ struct PaeoniaBannerBottomEdgeKey: PreferenceKey {
 
 extension View {
     func paeoniaBannerBottomEdge(at edge: VerticalEdge = .top, isActive: Bool = true) -> some View {
-        background {
-            GeometryReader { proxy in
-                Color.clear.preference(
-                    key: PaeoniaBannerBottomEdgeKey.self,
-                    value: isActive
-                        ? (edge == .top ? proxy.frame(in: .global).minY : proxy.frame(in: .global).maxY)
-                        : nil
-                )
+        partnerOverlayRegion(.controls, isActive: edge == .top && isActive)
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: PaeoniaBannerBottomEdgeKey.self,
+                        value: isActive
+                            ? (edge == .top ? proxy.frame(in: .global).minY : proxy.frame(in: .global).maxY)
+                            : nil
+                    )
+                }
             }
-        }
     }
 }

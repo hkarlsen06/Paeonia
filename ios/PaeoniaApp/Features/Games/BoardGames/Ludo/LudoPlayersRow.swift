@@ -16,6 +16,7 @@ struct LudoPlayersRow: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.boardCountInResult) private var countInResult
     @Environment(\.showsBoardOwnerSymbols) private var showsOwnerSymbols
     @ScaledMetric(relativeTo: .caption) private var ownerSymbolSide: CGFloat = 10
 
@@ -41,6 +42,7 @@ struct LudoPlayersRow: View {
     private var sideBySide: some View {
         HStack(alignment: .top, spacing: PaeoniaSpacing.space8) {
             column(for: me, isMe: true)
+                .boardGameFrame(.me)
             Spacer(minLength: 0)
             if let together {
                 together
@@ -49,6 +51,7 @@ struct LudoPlayersRow: View {
                 Spacer(minLength: 0)
             }
             column(for: partner, isMe: false)
+                .boardGameFrame(.partner)
         }
         .frame(maxWidth: .infinity)
     }
@@ -63,7 +66,7 @@ struct LudoPlayersRow: View {
     }
 
     private var together: BoardGameTogetherCount? {
-        guard let result, result.playStyle == .together else { return nil }
+        guard !countInResult, let result, result.playStyle == .together else { return nil }
         return BoardGameTogetherCount(result: result, partnerName: partnerName)
     }
 
@@ -83,7 +86,7 @@ struct LudoPlayersRow: View {
         .backdrop(color: player.style.color, isActive: isActive(isMe: isMe))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenName(isMe: isMe))
-        .accessibilityValue(spokenTurn(isMe: isMe))
+        .modifier(BoardPartnerControl(isPartner: !isMe, playerValue: spokenTurn(isMe: isMe)))
         .frame(minWidth: Self.minimumColumnWidth)
     }
 
@@ -102,7 +105,7 @@ struct LudoPlayersRow: View {
         .backdrop(color: player.style.color, isActive: isActive(isMe: isMe))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spokenName(isMe: isMe))
-        .accessibilityValue(spokenTurn(isMe: isMe))
+        .modifier(BoardPartnerControl(isPartner: !isMe, playerValue: spokenTurn(isMe: isMe)))
     }
 
     // MARK: Pieces
@@ -111,7 +114,8 @@ struct LudoPlayersRow: View {
         BoardGamePlayerAvatar(
             player: player,
             isActive: isActive(isMe: isMe),
-            size: Self.avatarSize
+            size: Self.avatarSize,
+            isPartner: !isMe
         )
         .gamePartnerAway(isAway(isMe: isMe))
     }
@@ -157,10 +161,10 @@ struct LudoPlayersRow: View {
     /// "Your turn", "[Name]'s turn", "You won" or "[Name] won" for the active
     /// player, so VoiceOver hears what the colored card shows, then the wins once
     /// the game ends.
-    private func spokenTurn(isMe: Bool) -> Text {
+    private func spokenTurn(isMe: Bool) -> String {
         let turnLine = isActive(isMe: isMe) ? turn.spoken(partnerName: partnerName).map { String(localized: $0) } : nil
         let wins = result?.winCount(isMe: isMe).map { String(localized: .boardGamesScoreWins($0.after)) }
-        return Text(verbatim: [turnLine, wins].compactMap { $0 }.joined(separator: ", "))
+        return [turnLine, wins].compactMap { $0 }.joined(separator: ", ")
     }
 }
 

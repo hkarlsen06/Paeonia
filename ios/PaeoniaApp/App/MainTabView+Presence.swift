@@ -21,9 +21,6 @@ extension MainTabView {
                 partnerOpened: presenceModel.partnerOpenedCoupleChat, partnerPeeks: coupleChatPartnerPeekIsWelcome,
                 lessons: justUsLessons
             )
-            .callOverlay(
-                participants: dailyChallengeParticipants, presence: presenceModel, coupleID: identity.coupleID,
-                deepLink: $pendingCallDeepLink)
             .modifier(CallPhotoKeeping(userID: identity.currentUserID, memories: memoriesViewModel))
             .modifier(CallTogetherSharing(
                 openTopic: openTopicKey, openMemory: memoriesPath.last?.memoryID, topics: topicsViewModel,
@@ -38,7 +35,7 @@ extension MainTabView {
     /// Runs the presence model while the app is in front or a call runs, keeps it told what is on
     /// screen, and opens what the avatar asks for. The model is in the environment for Settings.
     func runningPresence(on content: some View) -> some View {
-        followingYourTurns(on: presentingPartnerStatus(on: content))
+        showingPartner(on: content)
             .environment(presenceModel)
             // The partner's battery and weather on the Us tab, and "Share my battery" in Settings.
             .environment(models.partnerStatus)
@@ -83,6 +80,14 @@ extension MainTabView {
                 else { return }
                 presenceModel.gameNeedsYou(news.kind, news.need)
             }
+    }
+
+    private func showingPartner(on content: some View) -> some View {
+        followingYourTurns(on: presentingPartnerStatus(on: content))
+            // Sheets and full-screen flows need the same placement and call actions as the tabs.
+            .callOverlay(
+                participants: dailyChallengeParticipants, presence: presenceModel, coupleID: identity.coupleID,
+                deepLink: $pendingCallDeepLink)
     }
 
     /// The full reading, opened from the info button on the floating avatar's status panel.

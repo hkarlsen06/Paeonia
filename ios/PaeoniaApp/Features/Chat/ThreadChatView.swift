@@ -39,6 +39,7 @@ struct ThreadChatView: View {
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.partnerOverlayTracksSlide) private var tracksSlide
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.threadChatContext) private var chatContext
     @Environment(\.dailyRevealMorph) private var revealMorph
@@ -87,19 +88,19 @@ struct ThreadChatView: View {
     }
 
     var body: some View {
-        Group {
-            if viewModel.isChatAvailable {
-                chat
-            } else {
-                waitingPage
-            }
+        let tracksControls = isVisible && !tracksSlide
+        return Group {
+            if viewModel.isChatAvailable { chat } else { waitingPage }
         }
+        .partnerOverlayRegion(.writing, isActive: tracksControls)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { viewportFrame = $0 }
         // Only while on screen, because a chat left open on another tab must not lift the banner,
         // the call bubble or the partner's avatar on this one.
         .preference(
             key: PaeoniaBannerBottomEdgeKey.self,
-            value: isVisible && viewModel.isChatAvailable && composerHeight > 0
+            // The composer can report before the viewport on the first frame.
+            // Its height alone would put the bottom boundary above the screen.
+            value: isVisible && viewModel.isChatAvailable && composerHeight > 0 && viewportFrame.height > composerHeight
                 ? viewportFrame.maxY - composerHeight : nil
         )
         .onChange(of: messageViewport, initial: true) { readViewport.frame = messageViewport }
@@ -281,6 +282,7 @@ extension ThreadChatView {
                 // The composer slides in from the right by itself (`StoryComposerView`).
                 ? { mode in withoutCoverSlide { cameraMode = mode } } : nil
         )
+        .partnerOverlayRegion(.controls, isActive: isVisible && !tracksSlide)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerHeight = $0 }
     }
 

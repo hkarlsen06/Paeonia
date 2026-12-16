@@ -39,14 +39,16 @@ struct TopicRoundPicker: View {
     }
 
     private var visibleBubble: CGRect {
-        guard let call, call.shownLayer == .bubble, !call.bubble.isTucked else { return .zero }
+        guard let call, call.shownLayer == .bubble, !call.bubble.showsTab else { return .zero }
         return call.bubbleFrame
     }
 
     private func picker(in bounds: CGRect) -> some View {
         let bubble = visibleBubble
-        let below = bubble.midY > bounds.midY && bubble.intersects(bounds)
-        let room = below ? min(bounds.height * 0.35, bounds.maxY - bubble.minY + PaeoniaSpacing.space12) : 0
+        let below = bubble.midY > bounds.midY
+        let edge: Edge.Set = below ? .bottom : .top
+        let depth = below ? bounds.maxY - bubble.minY : bubble.maxY - bounds.minY
+        let room = bubble.intersects(bounds) ? min(bounds.height * 0.4, depth + PaeoniaSpacing.space12) : 0
         return ScrollView {
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                 Text(.topicsRoundPickerMessage)
@@ -57,11 +59,11 @@ struct TopicRoundPicker: View {
             }
             .contentMargins(for: .container, edges: .horizontal)
             .padding(.vertical, PaeoniaSpacing.space16)
-            .padding(.bottom, dynamicTypeSize.isAccessibilitySize ? 0 : room)
+            .padding(edge, dynamicTypeSize.isAccessibilitySize ? 0 : room)
             .paeoniaReadableWidth()
         }
         // At large sizes keep the single column completely clear of the floating call.
-        .padding(.bottom, dynamicTypeSize.isAccessibilitySize ? room : 0)
+        .padding(edge, dynamicTypeSize.isAccessibilitySize ? room : 0)
     }
 
     @ViewBuilder

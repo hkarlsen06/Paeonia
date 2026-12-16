@@ -58,6 +58,7 @@ struct GameDrawingTools: View {
                 DrawingCompositionButton(action: onBuildWithShapes)
             }
         }
+        .partnerOverlayRegion(.avoid)
         .disabled(board.isFinishing)
     }
 }

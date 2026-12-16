@@ -20,6 +20,7 @@ struct GuessMySpotPickView: View {
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
             header
+                .partnerOverlayRegion(.avoid, isActive: !viewModel.showsCheck)
             if viewModel.draftReadFailed {
                 VStack(spacing: PaeoniaSpacing.space8) {
                     Text(.guessMySpotDraftRestoreFailed)

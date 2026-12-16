@@ -47,17 +47,24 @@ struct BoardGameResultCount: View {
     }
 }
 
-/// The couple's finished games between the two players, when they play together.
+/// The couple's finished games between the players, or in the result panel during a call.
 struct BoardGameTogetherCount: View {
     let result: BoardGameResultContent
     let partnerName: String
 
+    @Environment(\.boardCountInResult) private var countInResult
+
     var body: some View {
-        VStack(spacing: PaeoniaSpacing.space2) {
+        let layout = countInResult
+            ? AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
+            : AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space2))
+        return layout {
             Image(systemName: "heart.fill")
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaOrnament)
             BoardGameResultCount(count: result.gamesCount)
+                // Leave room for "+1" at the number's trailing edge.
+                .padding(.trailing, countInResult ? PaeoniaSpacing.space16 : 0)
             Text(result.gamesFinished == 1 ? .boardGamesResultGameTogether : .boardGamesResultGamesTogether)
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaTextSecondary)

@@ -53,32 +53,26 @@ final class CallOverlayModel {
         case presence
     }
 
-    /// Where the window takes touches. Everywhere else they reach the app underneath.
-    enum TouchArea: Equatable {
-        case none
-        case everywhere
-        case frames([CGRect])
-
-        static func frame(_ frame: CGRect) -> Self {
-            .frames([frame])
-        }
-
-        func contains(_ point: CGPoint) -> Bool {
-            switch self {
-            case .none: false
-            case .everywhere: true
-            case let .frames(frames): frames.contains { $0.contains(point) }
-            }
-        }
-    }
-
     let center: CallCenter
     let presence: PartnerPresenceModel
     var participants: DailyChallengeParticipants
     /// The top of the screen's bottom controls (`PaeoniaBannerBottomEdgeKey`), in global coordinates.
     var controlsTop: CGFloat?
+    let surroundings = PartnerOverlayScene()
+    var avatarNeedsTab = false
+    var avatarSpot: CallBubbleSpot?
+    var isDocked = false
+    var portraitDrag: CGSize?
+    var avatarLayerFrame = CGRect.zero
+    var isOnPlayerPortrait: Bool {
+        guard isDocked, shownLayer == .presence else { return false }
+        if case .tucked = presence.mode { return false }
+        return true
+    }
     /// The top of the game chat panel while it is open (`CallBubbleBottomEdgeKey`).
-    var panelTop: CGFloat?
+    var panelTop: CGFloat? {
+        didSet { if panelTop == nil { endVisit(.gameChat) } }
+    }
     /// Where the bubble sits, how much bigger or smaller than `CallBubble.videoSize(for:)` the person
     /// pinched its video, and whether they pushed it into the side of the screen at `spot.edge`, where
     /// it waits as a tab. It comes back out each time the call shrinks to the bubble again.
@@ -97,7 +91,7 @@ final class CallOverlayModel {
     private var showsPartnerScreen: Bool {
         switch shownLayer {
         case .screen: true
-        case .bubble: screenWindow.map { !$0.isTucked } ?? false
+        case .bubble: screenWindow.map { !$0.showsTab } ?? false
         case .hidden, .ring, .rejoin, .presence: false
         }
     }
@@ -189,6 +183,7 @@ final class CallOverlayModel {
         followUp = CallFollowUpModel(center: center)
         lastSession = center.session
         presentation = .after(nil, center.session, current: .full)
+        surroundings.endVisit = { [weak self] in self?.endVisit($0) }
     }
 
     /// Follows each change to the call from now on, in the same change, starting with a call that
@@ -364,7 +359,7 @@ final class CallOverlayModel {
     private var currentRingAnchor: RingAnchor {
         guard presence.isShown, !keyboardIsUp else { return .top }
         if case .tucked = presence.mode { return .top }
-        return .avatar(spot)
+        return avatarNeedsTab ? .top : .avatar(avatarSpot ?? spot)
     }
 
     /// The partner's avatar comes back once the call has gone, so an ended call's screen or ring pill
@@ -372,6 +367,27 @@ final class CallOverlayModel {
     func endsIntoPresence(_ session: CallSession) -> Bool {
         guard case .ended = session.phase else { return false }
         return presence.isShown
+    }
+}
+
+extension CallOverlayModel {
+    /// Where the window takes touches. Everywhere else they reach the app underneath.
+    enum TouchArea: Equatable {
+        case none
+        case everywhere
+        case frames([CGRect])
+
+        static func frame(_ frame: CGRect) -> Self {
+            .frames([frame])
+        }
+
+        func contains(_ point: CGPoint) -> Bool {
+            switch self {
+            case .none: false
+            case .everywhere: true
+            case let .frames(frames): frames.contains { $0.contains(point) }
+            }
+        }
     }
 
     /// The part the window draws takes the touches. While the avatar's toolbar is open the window
@@ -386,7 +402,7 @@ final class CallOverlayModel {
         case .rejoin: .frame(rejoinFrame)
         case .presence:
             switch presence.mode {
-            case .avatar: .frame(avatarFrame)
+            case .avatar: .frame(avatarNeedsTab ? tabFrame : activeAvatarFrame)
             case .expanded: .everywhere
             case .tucked: .frame(tabFrame)
             }
@@ -395,8 +411,8 @@ final class CallOverlayModel {
 
     /// The bubble or its tab, its pill and notices, and the screen's window or its tab.
     private var smallCallFrames: [CGRect] {
-        var frames = [bubble.isTucked ? tabFrame : bubbleFrame]
-        if let session = center.session ?? lastSession, !bubble.isTucked {
+        var frames = [bubble.showsTab ? tabFrame : bubbleFrame]
+        if let session = center.session ?? lastSession, !bubble.showsTab {
             // An ended call's bubble has no pill (`CallBubbleLayer.placePill`).
             let hasPill = if case .ended = session.phase { false } else { presence.callPill != nil }
             if hasPill || CallNotices.showsAny(
@@ -404,14 +420,8 @@ final class CallOverlayModel {
                 frames.append(bubbleNoticesFrame)
             }
         }
-        if let screenWindow { frames.append(screenWindow.isTucked ? screenTabFrame : screenFrame) }
+        if let screenWindow { frames.append(screenWindow.showsTab ? screenTabFrame : screenFrame) }
         return frames
-    }
-
-    func placement(in proxy: GeometryProxy) -> CallBubblePlacement {
-        CallBubblePlacement(
-            size: proxy.size, globalMinY: proxy.frame(in: .global).minY, controlsTop: controlsTop, panelTop: panelTop,
-            keyboardIsUp: keyboardIsUp)
     }
 }
 

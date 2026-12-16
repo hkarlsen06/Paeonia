@@ -39,7 +39,7 @@ struct CallBubbleLayer: View {
             ZStack {
                 bubble(in: placement)
                 if showsScreen, let screen = Binding(Bindable(model).screenWindow) {
-                    screenWindow(screen, in: placement)
+                    screenWindow(screen, in: placement, origin: proxy.frame(in: .global).origin)
                 }
             }
             .onChange(of: showsScreen, initial: true) { _, shows in
@@ -68,6 +68,7 @@ struct CallBubbleLayer: View {
         return CallFloatingWindow(
             placement: placement, float: Bindable(model).bubble,
             zoomBase: CallBubble.showsVideo(session) ? CallBubble.videoSize(for: session) : nil,
+            hasPlacePill: placePill != nil, openFull: { model.openFull(showing: .partner) },
             tabLabel: session.isSharingScreen
                 ? Text(.callsTabSharingAccessibilityLabel(partnerName))
                 : Text(.presenceTabAccessibilityLabel(partnerName)),
@@ -78,19 +79,19 @@ struct CallBubbleLayer: View {
         ) { scale, resize, tuck in
             CallBubble(
                 center: model.center, session: session, participants: model.participants,
-                videoScale: scale, isTucked: model.bubble.isTucked,
+                videoScale: scale, isTucked: model.bubble.showsTab,
                 resizeVideo: resize, tuck: tuck, open: { model.openFull(showing: .partner) })
-        } notices: { below in
-            VStack(alignment: model.spot.isLeading ? .leading : .trailing, spacing: PaeoniaSpacing.space8) {
-                if below, let placePill { pill(placePill, below: below) }
+        } notices: { below, spot in
+            VStack(alignment: spot.isLeading ? .leading : .trailing, spacing: PaeoniaSpacing.space8) {
+                if below, let placePill { pill(placePill, below: below, spot: spot) }
                 CallNotices(
                     session: session, engine: model.center.engine, partnerName: partnerName, callout: callout,
                     together: together, openCallout: model.openCallout, openTogether: model.openTogether,
                     dismissTogether: model.presence.clearCallTogether,
                     turnOffFront: model.center.engine.toggleFrontCamera,
-                    alignment: model.spot.isLeading ? .leading : .trailing)
+                    alignment: spot.isLeading ? .leading : .trailing)
                     .environment(\.callNoticeMaxWidth, placement.area.width)
-                if !below, let placePill { pill(placePill, below: below) }
+                if !below, let placePill { pill(placePill, below: below, spot: spot) }
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { model.bubbleNoticesFrame = $0 }
         }
@@ -100,27 +101,36 @@ struct CallBubbleLayer: View {
     /// so the two read as one thing rather than a video with a pill near it. The voice bubble's
     /// buttons reach its edge, so there the pill hangs off it, its tap target over the edge, and its
     /// round end sits inside the bubble's round end, sharing its middle.
-    private func pill(_ content: PresencePlacePill.Content, below: Bool) -> some View {
+    private func pill(_ content: PresencePlacePill.Content, below: Bool, spot: CallBubbleSpot) -> some View {
         let showsVideo = CallBubble.showsVideo(session)
         let inset = showsVideo ? 0 : CallBubble.cornerRadius(for: session) - PresencePlacePill.height / 2
         // `CallFloatingWindow` hangs the notices `space8` off the edge.
         let onEdge = showsVideo ? PaeoniaSpacing.space8 + PaeoniaSpacing.space2 : 0
         return CallPlacePill(content: content, model: model)
             .padding(below ? .top : .bottom, -(PresencePlacePill.tapMargin + onEdge))
-            .padding(model.spot.isLeading ? .leading : .trailing, inset)
+            .padding(spot.isLeading ? .leading : .trailing, inset)
     }
 
-    private func screenWindow(_ screen: Binding<CallFloat>, in placement: CallBubblePlacement) -> some View {
+    private func screenWindow(
+        _ screen: Binding<CallFloat>, in placement: CallBubblePlacement, origin: CGPoint
+    ) -> some View {
         let partnerName = model.participants.partnerName
+        var frame = model.bubble.showsTab ? model.tabFrame : model.bubbleFrame
+        let hasNotices = placePill != nil || CallNotices.showsAny(session, callout: callout, together: together)
+        if !model.bubble.showsTab, hasNotices, !model.bubbleNoticesFrame.isEmpty {
+            frame = frame.union(model.bubbleNoticesFrame)
+        }
         return CallFloatingWindow(
             placement: placement, float: screen, zoomBase: CallScreenWindow.size(for: session),
+            otherWindow: frame.offsetBy(dx: -origin.x, dy: -origin.y), isShare: true,
+            openFull: { model.openFull(showing: .partnerScreen) },
             tabLabel: Text(.callsScreenTab(partnerName)), tabIdentifier: "calls.screenWindow.tab",
             frameChanged: { model.screenFrame = $0 }, tabFrameChanged: { model.screenTabFrame = $0 }
         ) { scale, resize, tuck in
             CallScreenWindow(
                 engine: model.center.engine, session: session, partnerName: partnerName, scale: scale,
                 resize: resize, tuck: tuck, open: { model.openFull(showing: .partnerScreen) })
-        } notices: { _ in
+        } notices: { _, _ in
             EmptyView()
         }
     }

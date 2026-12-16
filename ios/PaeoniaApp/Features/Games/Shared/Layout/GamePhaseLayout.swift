@@ -123,6 +123,7 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
         }
         .scrollPosition($scrollPosition)
         .scrollBounceBehavior(.basedOnSize)
+        .partnerOverlayScrollContent(columnWidth: PaeoniaSpacing.readableContentWidth)
         .onScrollPhaseChange { _, phase in
             guard scrollTrigger > 0, phase == .interacting else { return }
             userIsReading = true
@@ -154,9 +155,10 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
 
     private func narrowContent(side: CGFloat) -> some View {
         VStack(spacing: PaeoniaSpacing.space12) {
-            header
+            header.partnerOverlayRegion(.avoid)
             square(side)
-            footer
+                .partnerOverlayRegion(.playfield)
+            footer.partnerOverlayRegion(.avoid)
             if dynamicTypeSize.isAccessibilitySize { pinnedBottomContent }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
@@ -182,6 +184,7 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
         return HStack(alignment: .center, spacing: PaeoniaSpacing.space32) {
             square(side)
                 .frame(width: side, height: squareHeight)
+                .partnerOverlayRegion(.playfield)
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(spacing: PaeoniaSpacing.space12) {
@@ -195,11 +198,14 @@ struct GamePhaseLayout<Header: View, Square: View, Footer: View, Bottom: View>: 
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wideContentHeight = $0 }
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                .partnerOverlayScrollContent()
                 if !scrollsBottom {
                     measuredWideBottom
+                        .partnerOverlayRegion(.avoid)
                 }
             }
             .frame(width: GameMetrics.sideColumnWidth(in: proxy), height: columnHeight)
+            .partnerOverlayRegion(.tools)
             .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: columnHeight)
         }
         .contentMargins(for: .container, edges: .horizontal)

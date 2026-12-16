@@ -52,6 +52,7 @@ struct StoryChainStoryView: View {
             composerBar
                 .paeoniaBannerBottomEdge(isActive: viewModel.bottomPhase == .writing)
         }
+        .partnerOverlayRegion(.writing, isActive: viewModel.bottomPhase == .writing || viewModel.bottomPhase == .naming)
         .animation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment, value: viewModel.bottomPhase)
         .paeoniaBottomBar(spacing: 0) {
             if !scrollsControls {

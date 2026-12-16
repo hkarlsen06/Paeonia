@@ -17,13 +17,6 @@ extension View {
         modifier(CallOverlayMount(
             participants: participants, presence: presence, coupleID: coupleID, deepLink: deepLink))
     }
-
-    /// Where the bubble must stay above, in global coordinates, such as the top of the game chat
-    /// panel. The bubble also stays above the bottom controls that `paeoniaBannerBottomEdge` reports,
-    /// such as a chat's composer.
-    func callBubbleBottomEdge(_ edge: CGFloat?) -> some View {
-        preference(key: CallBubbleBottomEdgeKey.self, value: edge)
-    }
 }
 
 extension EnvironmentValues {
@@ -40,15 +33,6 @@ extension EnvironmentValues {
     @Entry var callOverlayDeveloperMarker: AnyView?
 }
 #endif
-
-struct CallBubbleBottomEdgeKey: PreferenceKey {
-    static let defaultValue: CGFloat? = nil
-
-    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {
-        guard let next = nextValue() else { return }
-        value = value.map { min($0, next) } ?? next
-    }
-}
 
 private struct CallOverlayMount: ViewModifier {
     let participants: DailyChallengeParticipants
@@ -112,13 +96,12 @@ private struct CallOverlayHost: ViewModifier {
         showingThePartnerInPictureInPicture(takingStartRequests(followingTheCall(content)))
             .environment(\.callScreenCoversApp, model.coversApp)
             .environment(\.callBubbleSource, model)
+            .followingPartnerCovers(model)
             .environment(\.coupleChatWindowAbove, model.chatWindowAbove(window.uiWindow))
             .environment(starter)
             .callNightCheck(starter)
             .callBusyCheck(starter)
             .talkPrompts(starter, partnerName: participants.partnerName)
-            .onPreferenceChange(PaeoniaBannerBottomEdgeKey.self) { model.controlsTop = $0 }
-            .onPreferenceChange(CallBubbleBottomEdgeKey.self) { model.panelTop = $0 }
             .onChange(of: participants) { _, participants in model.participants = participants }
             .onChange(of: account, initial: true) { _, account in model.account = account }
             .onChange(of: followUpPreview, initial: true) { _, preview in model.followUp.preview = preview }

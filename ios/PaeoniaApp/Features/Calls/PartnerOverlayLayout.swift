@@ -1,0 +1,258 @@
+import SwiftUI
+
+/// A screen can lend the partner a spot without changing the person's choice.
+nonisolated struct PartnerOverlayLayout: Equatable {
+    enum Visit: Hashable {
+        case screen(ObjectIdentifier)
+        case gameChat, justUs
+    }
+
+    var visit: Visit?
+    var portrait: CGRect?
+    var video: CGRect?
+    var videoInSideColumn = false
+    var column: CGRect?
+    var tools: CGRect?
+    var openSpace: CGRect?
+    var boardHeader: CGRect?
+    var occupied: [CGRect] = []
+    var prefersTop = false
+    var compact = false
+    var controlsTop: CGFloat?
+    var slide: CGFloat = 0
+    var followsFinger = false
+
+    @MainActor
+    init(scene: PartnerOverlayScene, frame: CGRect, controlsTop: CGFloat?, panelTop: CGFloat?) {
+        func local(_ rect: CGRect) -> CGRect {
+            rect.offsetBy(dx: -frame.minX, dy: -frame.minY)
+        }
+        if let cover = scene.cover {
+            compact = true
+            prefersTop = true
+            let rect = local(cover.frame)
+            // Stay outside a popover or a partial sheet. On a full sheet keep below its own bar.
+            if cover.alert || rect.width < frame.width * 0.9 || rect.minY > frame.height * 0.25 {
+                if !rect.isEmpty {
+                    occupied.append(rect)
+                    if !cover.alert { column = rect }
+                }
+            } else {
+                occupied.append(CGRect(x: 0, y: 0, width: frame.width,
+                                       height: max(0, rect.minY) + PaeoniaSpacing.buttonHeight))
+            }
+        } else {
+            self.controlsTop = controlsTop.map { $0 - frame.minY }
+            slide = scene.slide.progress
+            followsFinger = scene.slide.interactive
+            if let panelTop {
+                self.controlsTop = min(self.controlsTop ?? frame.height, panelTop - frame.minY)
+                visit = .gameChat
+                prefersTop = true
+                return
+            }
+        }
+        // Keep a screen's identity stable as its other controls appear and disappear.
+        var columnVisit: Visit?
+        for (id, mark) in scene.marks where mark.owner == scene.cover?.id && frame.intersects(mark.frame) {
+            include(mark.region, id: id, rect: local(mark.frame))
+            if mark.region == .column { columnVisit = .screen(id) }
+        }
+        visit = scene.cover.map { .screen($0.id) } ?? columnVisit ?? visit
+    }
+
+    private mutating func include(_ region: PartnerOverlayRegion, id: ObjectIdentifier, rect: CGRect) {
+        switch region {
+        case .controls: controlsTop = min(controlsTop ?? rect.minY, rect.minY)
+        case .openSpace: openSpace = rect
+        case .column, .writing:
+            column = column?.union(rect) ?? rect
+            visit = .screen(id)
+            prefersTop = prefersTop || region == .writing
+        case .boardHeader, .boardSideHeader:
+            videoInSideColumn = region == .boardSideHeader
+            boardHeader = rect
+            visit = .screen(id)
+            occupied.append(rect)
+        case .playfield, .avoid, .tools:
+            visit = visit ?? .screen(id)
+            if region == .tools { tools = rect }
+            occupied.append(rect)
+        case .boardVideo: video = rect
+        case .playerPortrait: portrait = rect
+        }
+    }
+
+    var currentVisit: Visit? { slide == 1 ? .justUs : visit }
+}
+
+nonisolated struct PartnerPosition: Equatable {
+    var center: CGPoint
+    var edge: HorizontalEdge
+    var scale: CGFloat = 1
+    var docked = false
+    var needsTab = false
+
+    var spot: CallBubbleSpot { CallBubbleSpot(edge: edge, height: .center(center.y), x: center.x) }
+
+    init(_ center: CGPoint, edge: HorizontalEdge, scale: CGFloat = 1, docked: Bool = false, needsTab: Bool = false) {
+        self.center = center
+        self.edge = edge
+        self.scale = scale
+        self.docked = docked
+        self.needsTab = needsTab
+    }
+}
+
+nonisolated extension CallBubblePlacement {
+    enum Item: Equatable {
+        case avatar
+        case voice
+        case video
+        case share
+
+        var resizes: Bool { self == .video || self == .share }
+    }
+
+    /// A swipe borrows both layouts. No landing or resize is written back when it reverses.
+    func position(
+        _ item: Item, float: CallFloat, base: CGSize, avoiding other: CGRect? = nil, pillHeight: CGFloat = 0
+    ) -> PartnerPosition {
+        if item != .avatar, float.isTucked {
+            let chosen = layout.currentVisit.flatMap { float.adjustments[$0]?.spot } ?? float.spot
+            return PartnerPosition(center(of: chosen, bubble: PresenceTab.size), edge: chosen.edge)
+        }
+        let progress = layout.slide
+        if progress == 0 {
+            return resolve(item, float: float, base: base, other: other, chat: false, pillHeight: pillHeight)
+        }
+        let end = resolve(item, float: float, base: base, other: other, chat: true, pillHeight: pillHeight)
+        guard progress < 1 else { return end }
+        let start = resolve(item, float: float, base: base, other: other, chat: false, pillHeight: pillHeight)
+        func between(_ from: CGFloat, _ to: CGFloat) -> CGFloat { from + (to - from) * progress }
+        return PartnerPosition(
+            CGPoint(x: between(start.center.x, end.center.x), y: between(start.center.y, end.center.y)),
+            edge: end.spot.edge, scale: between(start.scale, end.scale))
+    }
+
+    private func resolve(
+        _ item: Item, float: CallFloat, base: CGSize, other: CGRect?, chat: Bool, pillHeight: CGFloat = 0
+    ) -> PartnerPosition {
+        let manual = (chat ? .justUs : layout.visit).flatMap { float.adjustments[$0] }
+        let home = manual?.spot ?? float.spot
+        let requested = manual?.scale ?? float.scale
+        if manual?.spot == nil, !chat,
+           let dock = dock(item, base: base, scale: requested, pillHeight: pillHeight) { return dock }
+        if manual?.spot == nil, item == .video, let picture = videoSpace(
+            for: base, edge: home.edge, scale: requested, chat: chat, pillHeight: pillHeight
+        ) { return picture }
+        let high = (chat || layout.prefersTop) && manual?.spot == nil
+        let target = high ? CallBubbleSpot(edge: home.edge, height: .top) : home
+        var avoid = chat ? [] : layout.occupied
+        if let other, !other.isEmpty { avoid.append(other) }
+        let obstacles = avoid.map { $0.insetBy(dx: -PaeoniaSpacing.space8, dy: -PaeoniaSpacing.space8) }
+        let minScale: CGFloat = item.resizes ? CallBubble.videoScales.lowerBound : 1
+        var scale = min(max(requested ?? 1, minScale), item.resizes ? CallBubble.videoScales.upperBound : 1)
+        if item.resizes {
+            let share: CGFloat = high || layout.compact ? 0.4 : 1
+            scale = min(scale, max(minScale, min(area.width * 0.8 / max(1, base.width),
+                                                  area.height * share / max(1, base.height))))
+        }
+        let attempt = { (value: CGFloat) -> PartnerPosition? in
+            let size = CGSize(width: base.width * value, height: base.height * value)
+            return clearSpot(target, size: size, avoiding: obstacles).map {
+                PartnerPosition($0, edge: $0.x < area.midX ? .leading : .trailing, scale: value)
+            }
+        }
+        if let fit = attempt(scale) { return fit }
+        if scale > minScale, var fit = attempt(minScale) {
+            // The largest picture that clears the fixed controls, to within a point.
+            while (scale - fit.scale) * max(base.width, base.height) > 1 {
+                let next = (fit.scale + scale) / 2
+                if let larger = attempt(next) { fit = larger } else { scale = next }
+            }
+            return fit
+        }
+        // A person can still pull the tab out when there isn't a clean spot.
+        let size = CGSize(width: base.width * minScale, height: base.height * minScale)
+        let fallback = center(of: target, bubble: size)
+        let tooLarge = size.width > area.width || size.height > area.height
+        return PartnerPosition(fallback, edge: home.edge, scale: minScale, needsTab: tooLarge || manual?.spot == nil)
+    }
+
+    private func dock(_ item: Item, base: CGSize, scale: CGFloat?, pillHeight: CGFloat) -> PartnerPosition? {
+        if item == .avatar, let photo = layout.portrait {
+            let point = CGPoint(x: photo.midX, y: photo.midY)
+            guard area.contains(point) else { return nil }
+            return PartnerPosition(point, edge: point.x < area.midX ? .leading : .trailing, docked: true)
+        }
+        if item == .video, layout.videoInSideColumn, let header = layout.boardHeader {
+            return boardColumnVideo(for: base, header: header, scale: scale, pillHeight: pillHeight)
+        }
+        guard item == .video || item == .voice, let slot = layout.video?.intersection(area),
+              !slot.isEmpty, base.width > 0, base.height > 0 else { return nil }
+        let minimumHeight = item == .video ? min(base.height * CallBubble.videoScales.lowerBound, 80) : base.height
+        let reserve = max(0, min(pillHeight, slot.height - minimumHeight))
+        let preferred = item == .video ? (scale ?? CallBubble.videoScales.upperBound) : 1
+        let fit = min(preferred, slot.width / base.width, (slot.height - reserve) / base.height)
+        // A fixed player row can hold a slightly smaller face than a free-floating video.
+        if item == .video {
+            guard base.width * fit >= PaeoniaSpacing.compactButtonHeight,
+                  base.height * fit >= minimumHeight else { return nil }
+        } else if fit < 1 { return nil }
+        let center = CGPoint(x: slot.midX, y: slot.midY - reserve / 2)
+        return PartnerPosition(center, edge: .trailing, scale: fit, docked: true)
+    }
+
+    /// Keep a tucked tab clear of the playfield whenever its own side has a gap.
+    func tabHeight(at y: CGFloat, edge: HorizontalEdge) -> CGFloat {
+        guard layout.slide == 0 else { return y }
+        let half = PresenceTab.size.height / 2
+        let width = PresenceTab.size.width
+        let x = edge == .leading ? width : size.width - width
+        let blocks = layout.occupied.filter { $0.minX <= x && $0.maxX >= x }
+            .map { $0.insetBy(dx: 0, dy: -(half + PaeoniaSpacing.space4)) }
+        let choices = [y, area.minY + half, area.maxY - half] + blocks.flatMap { [$0.minY, $0.maxY] }
+        return choices.filter { candidate in
+            candidate >= area.minY + half && candidate <= area.maxY - half
+                && !blocks.contains { candidate > $0.minY && candidate < $0.maxY }
+        }.min { abs($0 - y) < abs($1 - y) } ?? y
+    }
+
+    /// Only the edges of the usable area and of the fixed obstacles can be nearer
+    /// than the other clear positions. Prefer the shortest move from the chosen spot.
+    private func clearSpot(_ target: CallBubbleSpot, size: CGSize, avoiding obstacles: [CGRect]) -> CGPoint? {
+        guard size.width <= area.width, size.height <= area.height else { return nil }
+        let start = center(of: target, bubble: size)
+        let room = area.insetBy(dx: size.width / 2, dy: size.height / 2)
+        let blocked = obstacles.map { $0.insetBy(dx: -size.width / 2, dy: -size.height / 2) }
+        func clear(_ point: CGPoint) -> Bool {
+            !blocked.contains { point.x > $0.minX && point.x < $0.maxX && point.y > $0.minY && point.y < $0.maxY }
+        }
+        if clear(start) { return start }
+        let xs = [start.x, room.minX, room.maxX] + blocked.flatMap { [$0.minX, $0.maxX] }
+        let ys = [start.y, room.minY, room.maxY] + blocked.flatMap { [$0.minY, $0.maxY] }
+        var best: CGPoint?
+        var distance = CGFloat.infinity
+        for x in xs where x >= room.minX && x <= room.maxX {
+            for y in ys where y >= room.minY && y <= room.maxY {
+                let point = CGPoint(x: x, y: y)
+                let cost = hypot(x - start.x, y - start.y)
+                if cost < distance, clear(point) {
+                    best = point
+                    distance = cost
+                }
+            }
+        }
+        return best
+    }
+}
+
+extension View {
+    /// The overlay lives in a different window, so the chat's transaction doesn't reach it.
+    func movingPartner(in layout: PartnerOverlayLayout, held: Bool, reduceMotion: Bool) -> some View {
+        let follows = layout.followsFinger || held || reduceMotion
+        return animation(follows ? nil : PaeoniaMotion.panelSlide, value: layout.slide)
+            .animation(follows ? nil : PaeoniaMotion.callOverlay, value: layout)
+    }
+}

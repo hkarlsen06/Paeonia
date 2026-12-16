@@ -47,6 +47,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
     /// The result panel, the offline line, or the invite under a board that bleeds.
     @ViewBuilder var bottom: Bottom
 
+    @Environment(\.callBubbleSource) private var overlay
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The height of the right column's rows in the wide layout.
@@ -64,12 +65,18 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
             } else if dynamicTypeSize.isAccessibilitySize {
                 scrolling
             } else if boardBleeds {
-                bleeding
+                bleeding.boardPartnerLayout()
             } else {
-                fixed
+                fixed.boardPartnerLayout()
             }
         }
+        .environment(\.boardCountInResult, countInResult)
         .paeoniaScreenBackground(.paeoniaBackgroundSecondary)
+    }
+
+    private var countInResult: Bool {
+        !dynamicTypeSize.isAccessibilitySize && content.result?.playStyle == .together
+            && overlay?.shownLayer == .bubble
     }
 
     // MARK: Rows
@@ -139,12 +146,12 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
 
     private var fixed: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
-            header
-                .paeoniaReadableWidth()
+            header.partnerOverlayRegion(.boardHeader).paeoniaReadableWidth()
             // Takes the height that is left and centers the board and the status row in it.
             VStack(spacing: PaeoniaSpacing.space12) {
-                boardSlot
+                boardSlot.boardGameFrame(.board).partnerOverlayRegion(.playfield)
                 statusRow
+                    .partnerOverlayRegion(.avoid)
                     .paeoniaReadableWidth()
                     // A result comes with the turn, and the row glides with the board.
                     .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: content.turn)
@@ -201,6 +208,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
+        .partnerOverlayRegion(.playfield)
         .paeoniaBottomBar {
             if content.result == nil { bottomBar }
         }
@@ -267,16 +275,15 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
         return HStack(alignment: .center, spacing: PaeoniaSpacing.space32) {
             board
                 .frame(width: side, height: side)
+                .partnerOverlayRegion(.playfield)
             VStack(spacing: 0) {
                 ScrollView {
                     VStack(spacing: PaeoniaSpacing.space12) {
-                        header
-                        colorRow
-                        stakeRow
-                        statusRow
-                        if scrollsBottom {
-                            wideBottom
-                        }
+                        header.partnerOverlayRegion(.boardSideHeader).boardPartnerLayout()
+                        colorRow.partnerOverlayRegion(.avoid)
+                        stakeRow.partnerOverlayRegion(.avoid)
+                        statusRow.partnerOverlayRegion(.avoid)
+                        if scrollsBottom { wideBottom }
                     }
                     .padding(.vertical, PaeoniaSpacing.space8)
                     .animation(PaeoniaMotion.stateChange, value: content.stake)
@@ -284,10 +291,9 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wideRowsHeight = $0 }
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                .partnerOverlayScrollContent()
                 .scrollDismissesKeyboard(.interactively)
-                if !scrollsBottom {
-                    wideBottom
-                }
+                if !scrollsBottom { wideBottom }
             }
             .frame(width: GameMetrics.sideColumnWidth(in: proxy), height: columnHeight)
         }
@@ -298,6 +304,7 @@ struct BoardGameScreenLayout<Board: View, Bottom: View>: View {
 
     private var wideBottom: some View {
         bottomStack
+            .partnerOverlayRegion(.avoid)
             .padding(.vertical, PaeoniaSpacing.space12)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wideBottomHeight = $0 }
     }
@@ -309,8 +316,7 @@ extension BoardGameScreenLayout {
     /// rises with the keyboard while the starter writes it.
     private var bleeding: some View {
         VStack(spacing: 0) {
-            header
-                .paeoniaReadableWidth()
+            header.partnerOverlayRegion(.boardHeader).paeoniaReadableWidth()
             Spacer(minLength: 0)
         }
         .contentMargins(for: .container, edges: .horizontal)
@@ -319,6 +325,7 @@ extension BoardGameScreenLayout {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: PaeoniaSpacing.space12) {
                 statusRow
+                    .partnerOverlayRegion(.avoid)
                     .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: content.turn)
                 VStack(spacing: PaeoniaSpacing.space4) {
                     colorRow
@@ -346,6 +353,7 @@ extension BoardGameScreenLayout {
     private var bleedFit: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
             header
+                .transformPreference(BoardGameFrames.self) { $0 = [:] }
                 .paeoniaReadableWidth()
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -384,6 +392,10 @@ extension BoardGameScreenLayout {
                     .environment(\.boardFitHeight, slot.height / height)
                     .frame(width: screen.width, height: height)
                     .position(x: screen.width / 2, y: slot.midY)
+                Color.clear.frame(width: screen.width, height: slot.height)
+                    .boardGameFrame(.board).partnerOverlayRegion(.playfield)
+                    .position(x: screen.width / 2, y: slot.midY)
+                    .allowsHitTesting(false)
             }
         }
         .ignoresSafeArea()

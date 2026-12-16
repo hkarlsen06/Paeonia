@@ -27,6 +27,7 @@ extension DailyChallengeAnswerFlow {
             // Close and Skip can both be missing, as while the first day's question loads.
             // The row keeps its height, so the question doesn't move when Skip arrives.
             .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
+            .partnerOverlayRegion(.avoid)
 
             ZStack {
                 if let question = shownQuestion {

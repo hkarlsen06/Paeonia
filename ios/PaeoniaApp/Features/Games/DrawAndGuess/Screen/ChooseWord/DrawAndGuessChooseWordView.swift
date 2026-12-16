@@ -45,6 +45,7 @@ struct DrawAndGuessChooseWordView: View {
                     offline
                 } else {
                     rows
+                        .partnerOverlayRegion(.avoid)
                         .disabled(isStarting)
                 }
             }
@@ -60,6 +61,7 @@ struct DrawAndGuessChooseWordView: View {
             .disabled(!isStartEnabled || isStarting)
             .accessibilityIdentifier("draw.choose.start")
         }
+        .partnerOverlayRegion(.writing, isActive: isWritingOwn)
         .onChange(of: viewModel.choices) { _, new in
             if !new.isEmpty { shownChoices = new }
         }

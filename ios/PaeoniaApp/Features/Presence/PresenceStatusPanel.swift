@@ -41,6 +41,12 @@ struct PresenceStatusPanel: View {
         VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
             if downward { Divider() }
             heading(summary, now: now)
+            if presence.isAway {
+                Text(verbatim: presence.headline)
+                    .font(PaeoniaTypography.caption.weight(.medium))
+                    .foregroundStyle(.paeoniaTextSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if summary.isBusy {
                 Label {
                     Text(verbatim: PartnerStatusText.busy(until: summary.busyUntil))
@@ -159,12 +165,9 @@ struct PresenceAvailability: ViewModifier {
         TimelineView(.everyMinute) { context in
             let busy = status?.reading?.partnerTalkStatus
             let isBusy = busy?.isBusy(at: context.date) == true
-            let values = [
-                isBusy ? PartnerStatusText.busy(until: busy?.busyUntil) : nil,
-                unreadChats > 0 ? String(localized: .presenceAvatarUnreadChats(unreadChats)) : nil,
-            ].compactMap(\.self)
+            let value = Self.spokenValue(busy: isBusy ? busy : nil, unreadChats: unreadChats)
             content
-                .accessibilityValue(Text(verbatim: values.formatted(.list(type: .and))))
+                .accessibilityValue(Text(verbatim: value))
                 .overlay(alignment: .bottomTrailing) { indicator(isBusy: isBusy) }
                 .overlay(alignment: .topTrailing) {
                     // Message carries the count while the buttons show.
@@ -175,6 +178,13 @@ struct PresenceAvailability: ViewModifier {
                     }
                 }
         }
+    }
+
+    static func spokenValue(busy: TalkStatus?, unreadChats: Int) -> String {
+        [
+            busy.map { PartnerStatusText.busy(until: $0.busyUntil) },
+            unreadChats > 0 ? String(localized: .presenceAvatarUnreadChats(unreadChats)) : nil,
+        ].compactMap(\.self).formatted(.list(type: .and))
     }
 
     private func indicator(isBusy: Bool) -> some View {

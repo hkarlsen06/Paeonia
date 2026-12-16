@@ -34,19 +34,6 @@ extension View {
     }
 }
 
-/// A window over the app's screens, such as the full call screen, whose right edge pulls the couple
-/// chat in as the screens' own does. `stepAside` takes it out of the chat's way when a swipe starts,
-/// and says whether it could. `comeBack` puts it back when the swipe ends without opening the chat.
-struct CoupleChatWindowAbove {
-    let window: UIWindow
-    let stepAside: () -> Bool
-    let comeBack: () -> Void
-}
-
-extension EnvironmentValues {
-    @Entry var coupleChatWindowAbove: CoupleChatWindowAbove?
-}
-
 /// Where the couple chat is between the right edge and covering the screen.
 private enum CoupleChatSlidePosition: Equatable {
     case hidden
@@ -76,6 +63,7 @@ private struct CoupleChatSlideOver: ViewModifier {
     let partnerPeeks: Bool
     let lessons: Int
 
+    @Environment(\.callBubbleSource) private var callOverlay
     @Environment(\.threadChatContext) private var chatContext
     @Environment(\.coupleChatWindowAbove) private var windowAbove
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -140,6 +128,13 @@ private struct CoupleChatSlideOver: ViewModifier {
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 .background { edgeSwipes }
                 .overlay { if isMounted { slideOver } }
+                .onChange(of: position) { _, _ in
+                    let progress = width > 0 && !showsPeek ? max(0, min(1, 1 - offset / width)) : 0
+                    callOverlay?.surroundings.slide = .init(
+                        progress: reduceMotion ? (isOpen ? 1 : 0) : progress,
+                        // A tap also mounts the chat at the right edge before sliding it in.
+                        interactive: draggingEdge == .left || (draggingEdge == .right && !isPresented))
+                }
         )
     }
 
@@ -309,11 +304,6 @@ private struct CoupleChatSlideOver: ViewModifier {
         }
     }
 
-    /// The chat is built at the edge first, and slides in once it is on screen.
-    private static func waitUntilMounted() async {
-        try? await Task.sleep(for: .milliseconds(50))
-    }
-
     /// Says whether the chat opened.
     @discardableResult
     private func end(projectedDistance: CGFloat) -> Bool {
@@ -357,6 +347,7 @@ private struct CoupleChatSlideOver: ViewModifier {
         } completion: {
             guard position == .hidden else { return }
             isMounted = false
+            callOverlay?.endVisit(.justUs)
             if wasShown { AccessibilityNotification.ScreenChanged().post() }
             done()
         }
@@ -364,6 +355,11 @@ private struct CoupleChatSlideOver: ViewModifier {
 }
 
 extension CoupleChatSlideOver {
+    /// The chat is built at the edge first, and slides in once it is on screen.
+    private static func waitUntilMounted() async {
+        try? await Task.sleep(for: .milliseconds(50))
+    }
+
     private func watchingPeeks(_ view: some View) -> some View {
         view
             .task(id: peeks && isEnabled && chatContext.isAvailable && !reduceMotion) {

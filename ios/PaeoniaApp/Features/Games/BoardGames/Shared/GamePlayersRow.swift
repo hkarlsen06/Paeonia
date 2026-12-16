@@ -14,6 +14,7 @@ struct GamePlayersRow: View {
     var showsMarks = false
     var result: BoardGameResultContent?
 
+    @Environment(\.boardCountInResult) private var countInResult
     @Environment(\.showsBoardOwnerSymbols) private var showsOwnerSymbols
     @ScaledMetric(relativeTo: .caption) private var ownerSymbolSide: CGFloat = 10
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -27,12 +28,14 @@ struct GamePlayersRow: View {
                 ViewThatFits(in: .horizontal) {
                     HStack {
                         portrait(me, isMe: true)
+                            .boardGameFrame(.me)
                         Spacer(minLength: PaeoniaSpacing.space24)
                         if let together {
                             together
                             Spacer(minLength: PaeoniaSpacing.space24)
                         }
                         portrait(partner, isMe: false)
+                            .boardGameFrame(.partner)
                     }
                     stacked
                 }
@@ -54,7 +57,7 @@ struct GamePlayersRow: View {
     }
 
     private var together: BoardGameTogetherCount? {
-        guard let result, result.playStyle == .together else { return nil }
+        guard !countInResult, let result, result.playStyle == .together else { return nil }
         return BoardGameTogetherCount(result: result, partnerName: partnerName)
     }
 
@@ -64,7 +67,7 @@ struct GamePlayersRow: View {
         return VStack(spacing: PaeoniaSpacing.space8) {
             Group {
                 if showsMarks {
-                    BoardGamePlayerAvatar(player: player, isActive: active, size: 48)
+                    BoardGamePlayerAvatar(player: player, isActive: active, size: 48, isPartner: !isMe)
                 } else {
                     BoardGameAvatar(player: player, size: 48)
                         .scaleEffect(active ? 1.1 : 1)
@@ -91,7 +94,7 @@ struct GamePlayersRow: View {
         .padding(PaeoniaSpacing.space8)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Self.spokenName(isMe: isMe, partnerName: partnerName, partnerIsHere: partnerIsHere))
-        .accessibilityValue(spokenValue(isMe: isMe, active: active))
+        .modifier(BoardPartnerControl(isPartner: !isMe, playerValue: spokenValue(isMe: isMe, active: active)))
     }
 
     static func spokenName(isMe: Bool, partnerName: String, partnerIsHere: Bool?) -> Text {
@@ -101,9 +104,9 @@ struct GamePlayersRow: View {
     }
 
     /// "You won, 5 wins": the turn or the winner, and the wins once the game ends.
-    private func spokenValue(isMe: Bool, active: Bool) -> Text {
+    private func spokenValue(isMe: Bool, active: Bool) -> String {
         let turnLine = active ? turn.spoken(partnerName: partnerName).map { String(localized: $0) } : nil
         let wins = result?.winCount(isMe: isMe).map { String(localized: .boardGamesScoreWins($0.after)) }
-        return Text(verbatim: [turnLine, wins].compactMap { $0 }.joined(separator: ", "))
+        return [turnLine, wins].compactMap { $0 }.joined(separator: ", ")
     }
 }

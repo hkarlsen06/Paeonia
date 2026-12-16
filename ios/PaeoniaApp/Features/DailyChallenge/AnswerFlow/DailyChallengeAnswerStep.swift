@@ -54,11 +54,13 @@ struct DailyChallengeAnswerStep: View {
                         VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
                             questionHeader(size: questionSize)
                             composer
+                                .partnerOverlayRegion(.avoid)
                                 .id(Self.composerID)
                         }
                     }
                     .scrollDismissesKeyboard(.interactively)
                     .scrollBounceBehavior(.basedOnSize)
+                    .partnerOverlayScrollContent()
                     // The keyboard would cover Send under the field, so the answer scrolls
                     // the composer's bottom edge above it when it opens.
                     .onChange(of: isKeyboardPresented) { _, presented in
@@ -73,6 +75,7 @@ struct DailyChallengeAnswerStep: View {
         .contentMargins(for: .container, edges: .horizontal)
         .padding(.top, PaeoniaSpacing.space16)
         .padding(.bottom, PaeoniaSpacing.space12)
+        .partnerOverlayRegion(.writing)
         .onAppear { isKeyboardPresented = isFocused.wrappedValue }
         .onDisappear { viewModel.flushDraftPersistence() }
         .onChange(of: scenePhase) { _, phase in
@@ -103,6 +106,7 @@ struct DailyChallengeAnswerStep: View {
 
             composer
                 .fixedSize(horizontal: false, vertical: true)
+                .partnerOverlayRegion(.avoid)
                 .paeoniaBannerBottomEdge()
         }
     }
@@ -114,7 +118,9 @@ struct DailyChallengeAnswerStep: View {
             questionHeader(size: isKeyboardPresented ? compactQuestionSize : questionSize)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .partnerOverlayScrollContent()
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .partnerOverlayRegion(.openSpace)
         .dismissesKeyboardOnTap { isFocused.wrappedValue = false }
     }
 
@@ -135,6 +141,7 @@ struct DailyChallengeAnswerStep: View {
                 .dailyRevealMorphPart(.question, fontSize: size)
                 .accessibilityIdentifier("daily.answer.question")
         }
+        .partnerOverlayRegion(.avoid)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 

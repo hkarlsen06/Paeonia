@@ -104,7 +104,7 @@
 
     static let presenceAway = DeveloperScenario(
       "presence-away", "Presence · Robin is away",
-      "Robin is out of the app, so the picture is gray, and the toolbar says when Robin left", .presence
+      "Robin is out of the app, so the picture is gray, and the card says when Robin left", .presence
     ) { _ in
       DeveloperPresenceFlow(partner: .away(since: .now.addingTimeInterval(-24 * 60)), mode: .expanded(pending: nil))
     }

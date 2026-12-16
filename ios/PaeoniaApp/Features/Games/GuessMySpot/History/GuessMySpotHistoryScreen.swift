@@ -125,6 +125,7 @@ struct GuessMySpotHistoryScreen: View {
                     me: viewModel.me,
                     partner: viewModel.partner
                 )
+                .partnerOverlayRegion(.avoid)
             }
         }
         .onChange(of: viewModel.rounds.map(\.id), initial: true) { _, _ in frameAllRounds() }

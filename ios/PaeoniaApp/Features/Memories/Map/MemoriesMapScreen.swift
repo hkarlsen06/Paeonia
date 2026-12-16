@@ -84,10 +84,12 @@ struct MemoriesMapScreen: View {
             }
             .overlay(alignment: .top) {
                 VStack(spacing: 0) { totals(content) }
+                    .partnerOverlayRegion(.avoid)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { totalsHeight = $0 }
             }
             .overlay(alignment: .bottom) {
                 bottomControls(content, maxPanelHeight: proxy.size.height * 0.5)
+                    .partnerOverlayRegion(.controls)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomControlsHeight = $0 }
             }
         }

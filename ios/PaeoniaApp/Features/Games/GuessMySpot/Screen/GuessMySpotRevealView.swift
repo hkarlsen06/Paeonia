@@ -103,6 +103,7 @@ struct GuessMySpotRevealView: View {
                 distanceHeight: $distanceHeight,
                 onSelect: select
             )
+            .partnerOverlayRegion(.avoid)
         }
         .overlay(alignment: .bottom) { controls }
         .overlay {
@@ -259,6 +260,7 @@ extension GuessMySpotRevealView {
         .padding(.vertical, PaeoniaSpacing.space8)
         .padding(.bottom, PaeoniaMapAttribution.height)
         .frame(maxWidth: Self.cardColumn)
+        .partnerOverlayRegion(.avoid)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: {
             controlsFrame = $0
             preloadIfReady()

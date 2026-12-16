@@ -138,6 +138,7 @@ final class PresenceJourneyUITests: XCTestCase {
         let field = app.descendants(matching: .any)["chat.composer.field"].firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertFalse(app.buttons["chat.slideOver.back"].exists, app.debugDescription)
+        XCTAssertFalse(avatar.frame.intersects(field.frame))
         attach(app, named: "The game's chat over the board")
 
         XCTAssertTrue(avatar.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
@@ -148,6 +149,11 @@ final class PresenceJourneyUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["chat.slideOver.back"].waitForExistence(timeout: 10), app.debugDescription)
         XCTAssertTrue(app.navigationBars["Just us"].exists, app.debugDescription)
+        XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
+        XCTAssertFalse(avatar.frame.intersects(field.frame))
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertFalse(avatar.frame.intersects(field.frame))
         attach(app, named: "Just us slid over the game")
     }
 

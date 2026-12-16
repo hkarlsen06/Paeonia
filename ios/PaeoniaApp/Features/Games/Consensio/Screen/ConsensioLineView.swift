@@ -37,7 +37,8 @@ struct ConsensioLineView: View {
                 Spacer(minLength: PaeoniaSpacing.space8)
                 heading
                 scale
-                .padding(.vertical, PaeoniaSpacing.space16)
+                    .partnerOverlayRegion(.playfield)
+                    .padding(.vertical, PaeoniaSpacing.space16)
                 if role == .place {
                     Text(.consensioPlaceHint(viewModel.partnerName))
                         .font(PaeoniaTypography.caption)

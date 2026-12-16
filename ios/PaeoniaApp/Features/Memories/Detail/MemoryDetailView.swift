@@ -126,10 +126,12 @@ struct MemoryDetailView: View {
                                 margins: proxy.contentMargins(for: .container, edges: .horizontal)
                             )
                         )
+                        .partnerOverlayRegion(.avoid)
                     }
                     details(for: record)
                 }
             }
+            .partnerOverlayScrollContent()
             .scrollEdgeEffectHidden(hasMedia, for: .top)
         }
         // The photos start at the top of the screen, under the status bar and the bar's buttons.

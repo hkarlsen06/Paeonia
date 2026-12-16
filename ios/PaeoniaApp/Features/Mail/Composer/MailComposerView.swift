@@ -60,6 +60,7 @@ struct MailComposerView: View {
             }
         }
         .paeoniaScreenBackground()
+        .partnerOverlayRegion(.writing, isActive: isNoteFocused)
         .keyboardDoneBar(isFocused: isNoteFocused)
         .navigationTitle(Text(isChange ? .mailChangeTitle : .mailComposerTitle))
         .navigationBarTitleDisplayMode(.inline)

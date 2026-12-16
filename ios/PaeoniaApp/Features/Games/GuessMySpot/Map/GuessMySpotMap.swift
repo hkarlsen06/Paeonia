@@ -125,6 +125,7 @@ struct GuessMySpotMap: View {
         .overlay(alignment: .topTrailing) {
             if showsSatelliteButton {
                 satelliteButton
+                    .partnerOverlayRegion(.avoid)
                     .transition(.opacity)
             }
         }

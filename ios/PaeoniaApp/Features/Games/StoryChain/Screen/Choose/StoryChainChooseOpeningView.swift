@@ -31,10 +31,12 @@ struct StoryChainChooseOpeningView: View {
                     offline
                 } else {
                     openings
+                        .partnerOverlayRegion(.avoid)
                 }
                 StoryChainOwnLineRow(isSelected: selection == .own) {
                     select(.own)
                 }
+                .partnerOverlayRegion(.avoid)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .disabled(isStarting)

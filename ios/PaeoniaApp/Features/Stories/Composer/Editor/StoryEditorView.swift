@@ -71,6 +71,7 @@ struct StoryEditorView: View {
     var body: some View {
         ZStack {
             stage
+                .partnerOverlayRegion(.playfield, isActive: editor.mode == .cropping || editor.mode == .drawing)
                 .ignoresSafeArea()
             // Behind words being typed. Always here, so it fades both ways.
             Color.black

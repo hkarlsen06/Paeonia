@@ -1,20 +1,26 @@
 import SwiftUI
 
-/// An avatar with their mark in a small badge at the bottom trailing edge. On
+/// An avatar with their mark in a small badge. On
 /// the player's turn a ring in their color circles it.
 struct BoardGamePlayerAvatar: View {
     let player: BoardGamePlayerInfo
     let isActive: Bool
     var size: CGFloat = 44
+    var isPartner = false
+
+    @Environment(\.callBubbleSource) private var overlay
 
     private static let badgeSize: CGFloat = 20
     private static let turnRingOutset: CGFloat = 4
 
     var body: some View {
-        BoardGameAvatar(player: player, size: size)
+        // The floating avatar puts its presence indicator at the bottom trailing edge.
+        let leading = isPartner && overlay?.isOnPlayerPortrait == true
+        return BoardGameAvatar(player: player, size: size)
+            .anchorPreference(key: BoardGameFrames.self, value: .bounds) { isPartner ? [.portrait: $0] : [:] }
             .overlay { turnRing }
-            .overlay(alignment: .bottomTrailing) {
-                badge.offset(x: 4, y: 4)
+            .overlay(alignment: leading ? .bottomLeading : .bottomTrailing) {
+                badge.offset(x: leading ? -4 : 4, y: 4)
             }
     }
 

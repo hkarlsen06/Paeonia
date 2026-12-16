@@ -88,6 +88,7 @@ struct WidgetDrawingView: View {
             if dynamicTypeSize.isAccessibilitySize {
                 ScrollView { canvasContent }
                     .scrollBounceBehavior(.basedOnSize)
+                    .partnerOverlayScrollContent()
             } else if let sideColumnWidth {
                 sideBySideContent(columnWidth: sideColumnWidth)
             } else {
@@ -264,6 +265,7 @@ struct WidgetDrawingView: View {
                     .strokeBorder(.paeoniaBorder, lineWidth: PaeoniaRadius.strokeDefault)
             }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onCanvasFrameChange?($0) }
+            .partnerOverlayRegion(.playfield)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             // The side is known before the saved drawing loads, so a drawing
             // from a phone with another screen size is scaled on the first try.
@@ -289,6 +291,7 @@ private extension WidgetDrawingView {
     var canvasContent: some View {
         VStack(spacing: PaeoniaSpacing.space12) {
             WidgetDrawingCanvasHeader(viewModel: viewModel, partnerName: partnerName)
+                .partnerOverlayRegion(.avoid)
 
             if dynamicTypeSize.isAccessibilitySize { compositionButton }
 
@@ -301,9 +304,11 @@ private extension WidgetDrawingView {
                 }
 
                 toolControls
+                    .partnerOverlayRegion(.avoid)
 
-                if !dynamicTypeSize.isAccessibilitySize { compositionButton }
+                if !dynamicTypeSize.isAccessibilitySize { compositionButton.partnerOverlayRegion(.avoid) }
                 controlsBelowTools
+                    .partnerOverlayRegion(.avoid)
             }
             .risingIn(isRisenIn, order: 1)
         }
@@ -319,6 +324,7 @@ private extension WidgetDrawingView {
                     .scrollBounceBehavior(.basedOnSize)
             }
             .frame(width: columnWidth)
+            .partnerOverlayRegion(.tools)
         }
     }
 

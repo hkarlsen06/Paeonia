@@ -369,6 +369,7 @@ extension StoryViewer {
                 onShare: { shareable = StoryShare.shareable(for: story, people: people) },
                 onClose: { close() }
             )
+            .partnerOverlayRegion(.avoid)
             if showsControls { navigationControls }
             PaeoniaFittingScroll(maxHeight: metadataHeight) {
                 VStack(spacing: PaeoniaSpacing.space8) {

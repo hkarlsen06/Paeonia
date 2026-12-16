@@ -60,6 +60,7 @@ extension View {
                 }
                 .contentMargins(for: .container, edges: .horizontal)
                 .padding(.vertical, PaeoniaSpacing.space4)
+                .partnerOverlayRegion(.controls)
                 .background(surface)
                 .transition(.opacity)
             }

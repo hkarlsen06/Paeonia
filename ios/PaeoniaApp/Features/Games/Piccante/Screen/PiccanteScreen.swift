@@ -24,6 +24,7 @@ struct PiccanteScreen: View {
                 content(minimumHeight: centers ? proxy.size.height : 0)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .partnerOverlayScrollContent(columnWidth: PaeoniaSpacing.readableContentWidth)
             .scrollDismissesKeyboard(.interactively)
             .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
                 visibleHeight = height
@@ -115,6 +116,7 @@ extension PiccanteScreen {
             VStack(spacing: PaeoniaSpacing.space16) {
                 status
                 chooseSize
+                    .partnerOverlayRegion(.avoid)
             }
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxHeight: .infinity)
@@ -125,10 +127,12 @@ extension PiccanteScreen {
                 status
                 box(game)
                     .frame(maxWidth: 480, maxHeight: resultBoxSide)
+                    .partnerOverlayRegion(.playfield)
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.column)).minY } action: { top in
                         boxTop = top
                     }
                 controls(game)
+                    .partnerOverlayRegion(.avoid)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                         withAnimation(reduceMotion ? nil : PaeoniaMotion.meaningfulMoment) { controlsHeight = height }
                     }

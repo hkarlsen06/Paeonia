@@ -4,8 +4,29 @@ import SwiftUI
 /// tucked away as a tab at the edge.
 nonisolated struct CallFloat: Equatable {
     var spot: CallBubbleSpot
-    var scale: CGFloat = 1
+    /// Until the first pinch, video fills the space offered by the layout.
+    var scale: CGFloat?
     var isTucked = false
+    var isDisplaced = false
+    var showsTab: Bool { isTucked || isDisplaced }
+
+    struct Adjustment: Equatable {
+        var spot: CallBubbleSpot?
+        var scale: CGFloat?
+    }
+
+    // A chat or sheet can sit over another screen with its own manual adjustment.
+    var adjustments: [PartnerOverlayLayout.Visit: Adjustment] = [:]
+
+    mutating func choose(_ newSpot: CallBubbleSpot?, scale newScale: CGFloat? = nil, in layout: PartnerOverlayLayout) {
+        if let visit = layout.currentVisit {
+            if let newSpot { adjustments[visit, default: Adjustment()].spot = newSpot }
+            if let newScale { adjustments[visit, default: Adjustment()].scale = newScale }
+        } else {
+            if let newSpot { spot = newSpot }
+            if let newScale { scale = newScale }
+        }
+    }
 }
 
 /// One window of the small call, at its spot (`CallBubblePlacement`): the bubble, or the partner's
@@ -20,6 +41,10 @@ struct CallFloatingWindow<Content: View, Notices: View>: View {
     @Binding var float: CallFloat
     /// The window's size before a pinch, or nil for one that does not zoom, such as the voice bubble.
     let zoomBase: CGSize?
+    var otherWindow: CGRect?
+    var hasPlacePill = false
+    var isShare = false
+    let openFull: () -> Void
     let tabLabel: Text
     let tabIdentifier: String
     var hasWaitingNotice = false
@@ -32,12 +57,14 @@ struct CallFloatingWindow<Content: View, Notices: View>: View {
         _ scale: CGFloat, _ resize: @escaping (AccessibilityAdjustmentDirection) -> Void, _ tuck: @escaping () -> Void
     ) -> Content
     /// What hangs off the window, given whether it hangs below it.
-    @ViewBuilder var notices: (_ below: Bool) -> Notices
+    @ViewBuilder var notices: (_ below: Bool, _ spot: CallBubbleSpot) -> Notices
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var dragOffset = CGSize.zero
     @State private var size = CGSize.zero
-    /// How much the pinch in progress grows the window, on top of `float.scale`.
+    @State private var noticeSize = CGSize.zero
+    /// A geometry change while the person holds the video must not move it away from their fingers.
+    @State private var held: PartnerPosition?
     @State private var pinch: CGFloat = 1
     /// How far the tab has been dragged up or down along its edge.
     @State private var tabDragHeight: CGFloat = 0
@@ -46,23 +73,34 @@ struct CallFloatingWindow<Content: View, Notices: View>: View {
         reduceMotion ? nil : PaeoniaMotion.callOverlay
     }
 
-    var body: some View {
-        ZStack {
-            if float.isTucked {
-                tab
-            } else {
-                window
-            }
-        }
+    private var position: PartnerPosition { held ?? resolve(float) }
+
+    private func resolve(_ candidate: CallFloat) -> PartnerPosition {
+        let item: CallBubblePlacement.Item = isShare ? .share : (zoomBase == nil ? .voice : .video)
+        let reserved = hasPlacePill ? PresencePlacePill.height + PresencePlacePill.tapMargin : 0
+        return placement.position(
+            item, float: candidate, base: zoomBase ?? size, avoiding: otherWindow, pillHeight: reserved)
     }
 
-    private var window: some View {
+    var body: some View {
+        let result = position
+        return ZStack {
+            if float.isTucked || result.needsTab {
+                tab(at: result)
+            } else {
+                window(at: result)
+            }
+        }
+        .onChange(of: result.needsTab, initial: true) { _, needsTab in float.isDisplaced = needsTab }
+        .movingPartner(in: placement.layout, held: held != nil, reduceMotion: reduceMotion)
+    }
+
+    private func window(at result: PartnerPosition) -> some View {
         let scales = Self.scales(for: zoomBase, in: placement)
-        let center = placement.center(of: float.spot, bubble: size)
-        let below = placement.growsDownward(fromY: center.y, rowHeight: size.height)
+        let below = placement.growsDownward(fromY: result.center.y, rowHeight: size.height)
         return content(
-            clamp(float.scale * pinch, to: scales),
-            { resize($0, within: scales) },
+            pinch == 1 ? result.scale : clamp(result.scale * pinch, to: scales),
+            { resize($0, at: result, within: scales) },
             { withAnimation(motion) { float.isTucked = true } }
         )
         .fixedSize()
@@ -70,36 +108,57 @@ struct CallFloatingWindow<Content: View, Notices: View>: View {
         // The window passes every touch outside this frame to the app underneath.
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frameChanged($0) }
         .overlay(alignment: Alignment(
-            horizontal: float.spot.isLeading ? .leading : .trailing, vertical: below ? .bottom : .top
+            horizontal: result.spot.isLeading ? .leading : .trailing, vertical: below ? .bottom : .top
         )) {
-            notices(below)
+            notices(below, result.spot)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { noticeSize = $0 }
                 // No height of its own, so it hangs off the window's bottom or top edge.
                 .frame(height: 0, alignment: below ? .top : .bottom)
-                .offset(y: below ? PaeoniaSpacing.space8 : -PaeoniaSpacing.space8)
+                .offset(noticeOffset(at: result, below: below))
         }
         .gesture(CallBubbleGesture(zooms: zoomBase != nil) { translation, scale in
+            if held == nil { held = result }
             dragOffset = translation
             pinch = scale
         } ended: { translation, scale, velocity in
-            drop(translation: translation, scale: scale, velocity: velocity, within: scales)
+            drop(from: held ?? result, translation: translation, scale: scale, velocity: velocity, within: scales)
         } cancelled: {
             withAnimation(motion) {
                 dragOffset = .zero
                 pinch = 1
+                held = nil
             }
         })
-        .position(center)
+        .position(result.center)
         .offset(dragOffset)
-        .transition(.move(edge: float.spot.isLeading ? .leading : .trailing).combined(with: .opacity))
+        .transition(.move(edge: result.spot.isLeading ? .leading : .trailing).combined(with: .opacity))
+    }
+
+    /// Notices can be wider than the bubble. Keep them inside the window even when the picture
+    /// is centered between players or the person has dragged it along the top edge.
+    private func noticeOffset(at result: PartnerPosition, below: Bool) -> CGSize {
+        let area = placement.area
+        let x = result.center.x
+        let start = result.spot.isLeading ? x - size.width / 2 : x + size.width / 2 - noticeSize.width
+        let ideal = result.docked ? x - noticeSize.width / 2 : start
+        let left = max(area.minX, min(ideal, area.maxX - noticeSize.width))
+        let edge = result.center.y + (below ? 1 : -1) * size.height / 2
+        let top = below ? edge : edge - noticeSize.height
+        let target = top + (below ? PaeoniaSpacing.space8 : -PaeoniaSpacing.space8)
+        // Just us keeps the board mounted beneath it, but the board no longer bounds the pill.
+        let onBoard = result.docked && placement.layout.slide == 0
+        let bottom = onBoard ? min(area.maxY, placement.layout.video?.maxY ?? area.maxY) : area.maxY
+        return CGSize(width: left - start, height: max(area.minY, min(target, bottom - noticeSize.height)) - top)
     }
 
     /// The tab sits at the window's height on the side it was pushed into.
-    private var tab: some View {
-        let edge = float.spot.edge
+    private func tab(at result: PartnerPosition) -> some View {
+        let tabOnLeft = (otherWindow?.midX ?? 0) > placement.area.midX
+        let edge = isShare && result.needsTab ? (tabOnLeft ? HorizontalEdge.leading : .trailing) : result.edge
         let width = PresenceTab.size.width
-        let y = placement.center(of: float.spot, bubble: size).y
+        let y = placement.tabHeight(at: result.center.y, edge: edge)
         let shownY = placement.center(
-            of: CallBubbleSpot(edge: edge, height: .center(y + tabDragHeight)), bubble: size).y
+            of: CallBubbleSpot(edge: edge, height: .center(y + tabDragHeight)), bubble: PresenceTab.size).y
         return PresenceTab(
             edge: edge, label: tabLabel, identifier: tabIdentifier, hasWaitingNotice: hasWaitingNotice, mark: tabMark)
             .onTapGesture { untuck() }
@@ -112,7 +171,18 @@ struct CallFloatingWindow<Content: View, Notices: View>: View {
     }
 
     private func untuck() {
-        withAnimation(motion) { float.isTucked = false }
+        withAnimation(motion) {
+            var revealed = float
+            revealed.isTucked = false
+            if position.needsTab { revealed.choose(position.spot, in: placement.layout) }
+            // Even a manual drop must clear the keyboard and the composer. Keep
+            // the previous preference if only the full call is usable right now.
+            if resolve(revealed).needsTab {
+                openFull()
+            } else {
+                float = revealed
+            }
+        }
     }
 
     /// A window may grow until it fills most of the screen's width or all of the free area's height.
@@ -123,15 +193,17 @@ struct CallFloatingWindow<Content: View, Notices: View>: View {
         return range.lowerBound...max(range.lowerBound, min(range.upperBound, fits))
     }
 
-    private func resize(_ direction: AccessibilityAdjustmentDirection, within scales: ClosedRange<CGFloat>) {
+    private func resize(
+        _ direction: AccessibilityAdjustmentDirection, at result: PartnerPosition, within scales: ClosedRange<CGFloat>
+    ) {
         let step: CGFloat = 0.25
         let scale = switch direction {
-        case .increment: float.scale + step
-        case .decrement: float.scale - step
-        @unknown default: float.scale
+        case .increment: result.scale + step
+        case .decrement: result.scale - step
+        @unknown default: result.scale
         }
         withAnimation(motion) {
-            float.scale = clamp(scale, to: scales)
+            float.choose(nil, scale: clamp(scale, to: scales), in: placement.layout)
         }
     }
 
@@ -141,19 +213,25 @@ struct CallFloatingWindow<Content: View, Notices: View>: View {
 
     /// The window settles against the edge it was thrown toward, at the size the fingers left it. A
     /// push over the left or right edge, or a hard fling at it, tucks it away.
-    private func drop(translation: CGSize, scale: CGFloat, velocity: CGSize, within scales: ClosedRange<CGFloat>) {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            float.scale = clamp(float.scale * scale, to: scales)
-            pinch = 1
-        }
+    private func drop(
+        from start: PartnerPosition, translation: CGSize, scale: CGFloat, velocity: CGSize,
+        within scales: ClosedRange<CGFloat>
+    ) {
         let landing = placement.landing(
-            from: float.spot, translation: translation, velocity: velocity, bubble: size)
+            from: start.spot, translation: translation, velocity: velocity, bubble: size)
+        let chosen = scale == 1 ? nil : clamp(start.scale * scale, to: scales)
         withAnimation(motion) {
-            float.spot = landing.spot
-            if case .tucked = landing { float.isTucked = true }
+            let resizeOnly = chosen != nil && hypot(translation.width, translation.height) < PaeoniaSpacing.space12
+            // Dragging a large automatic picture out of its column should not shrink it.
+            // Never copy a temporary fit over the person's own pinch.
+            let visit = placement.layout.currentVisit
+            let preferred = visit.flatMap { float.adjustments[$0]?.scale } ?? float.scale
+            let carry = start.docked && start.scale > 1 && preferred == nil ? start.scale : nil
+            float.choose(resizeOnly ? nil : landing.spot, scale: chosen ?? carry, in: placement.layout)
+            if !resizeOnly, case .tucked = landing { float.isTucked = true }
             dragOffset = .zero
+            pinch = 1
+            held = nil
         }
     }
 
@@ -166,8 +244,8 @@ struct CallFloatingWindow<Content: View, Notices: View>: View {
                 let inward = edge == .leading ? value.translation.width : -value.translation.width
                 let dropped = placement.settledHeight(y + value.translation.height, bubble: size)
                 withAnimation(motion) {
-                    float.spot = CallBubbleSpot(edge: edge, height: dropped)
-                    if inward > PresenceTab.size.width * 1.5 { float.isTucked = false }
+                    float.choose(CallBubbleSpot(edge: edge, height: dropped), in: placement.layout)
+                    float.isTucked = inward <= PresenceTab.size.width * 1.5
                     tabDragHeight = 0
                 }
             }

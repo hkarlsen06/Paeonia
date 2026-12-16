@@ -5,9 +5,6 @@ import SwiftUI
 /// screen. They share one spot, so the bubble shows where the avatar was.
 nonisolated struct CallBubbleSpot: Equatable, Sendable {
     enum Height: Equatable, Sendable {
-        /// Just above the screen's bottom controls, such as the tab bar or a chat's composer. Where it
-        /// starts, before the person moves it.
-        case aboveControls
         /// Dropped as high or as low as it goes, it keeps to that end, so a keyboard or a panel that
         /// goes away later doesn't leave it in the middle of the screen.
         case top
@@ -19,20 +16,16 @@ nonisolated struct CallBubbleSpot: Equatable, Sendable {
     /// The side it sits against, or is nearest along the top or the bottom, and where it tucks away.
     var edge: HorizontalEdge
     var height: Height
-    /// Where across the screen it sits along the top (`.top`) or the bottom (`.aboveControls` or
-    /// `.bottom`). Nil keeps it against `edge`.
+    /// Horizontal center of a dock, or where dropped along the top or bottom. Nil keeps it against the edge.
     var x: CGFloat?
 
     /// Bottom right, above the tab bar.
-    static let initial = CallBubbleSpot(edge: .trailing, height: .aboveControls)
+    static let initial = CallBubbleSpot(edge: .trailing, height: .bottom)
 
     var isLeading: Bool { edge == .leading }
 }
 
-/// Where the call bubble and the partner's avatar may sit. The person may drop them anywhere from
-/// under the navigation bar to the bottom of the screen, over the tab bar and a screen's bottom
-/// controls too. The keyboard and the game chat panel push them up while they are open, and they
-/// start above the bottom controls.
+/// The keyboard, chat panel and bottom controls are hard bounds, including after a drag.
 nonisolated struct CallBubblePlacement {
     /// Room for a navigation bar under the status bar.
     private static let navigationBarClearance: CGFloat = 52
@@ -45,22 +38,16 @@ nonisolated struct CallBubblePlacement {
     let size: CGSize
     /// Where a bubble's frame may go, in the layer's coordinates.
     let area: CGRect
-    /// The lowest a bubble's frame goes at `.aboveControls`.
-    private let controlsMaxY: CGFloat
+    let layout: PartnerOverlayLayout
 
-    /// `globalMinY` is the top of the layer in global coordinates, and `controlsTop` and `panelTop`
-    /// are global too. The bottom controls keep the bubble above them only while the keyboard is up,
-    /// because then they ride on it.
-    init(size: CGSize, globalMinY: CGFloat, controlsTop: CGFloat?, panelTop: CGFloat?, keyboardIsUp: Bool) {
+    init(size: CGSize, layout: PartnerOverlayLayout) {
         self.size = size
+        self.layout = layout
         let margin = Self.margin
         let top = Self.navigationBarClearance
-        let controlsBottom = controlsTop.map { min(size.height, $0 - globalMinY) } ?? size.height
-        var bottom = keyboardIsUp ? controlsBottom : size.height
-        if let panelTop { bottom = min(bottom, panelTop - globalMinY) }
+        let bottom = min(size.height, layout.controlsTop ?? size.height)
         area = CGRect(
             x: margin, y: top, width: max(0, size.width - 2 * margin), height: max(0, bottom - margin - top))
-        controlsMaxY = min(area.maxY, controlsBottom - margin)
     }
 
     /// The center of a bubble of `bubble` size at `spot`, kept inside the free area. With no room
@@ -72,7 +59,6 @@ nonisolated struct CallBubblePlacement {
         let highest = area.minY + bubble.height / 2
         let lowest = max(area.minY, area.maxY - bubble.height) + bubble.height / 2
         let y: CGFloat = switch spot.height {
-        case .aboveControls: max(area.minY, controlsMaxY - bubble.height) + bubble.height / 2
         case .top: highest
         case .bottom: lowest
         case let .center(y): min(max(y, highest), lowest)
@@ -141,18 +127,15 @@ nonisolated struct CallBubblePlacement {
 
     /// The top or the bottom, if a bubble whose center heads for `point` is nearer to it than to the
     /// side `edge`. Each distance is how far the bubble would move to sit against that edge. The bottom
-    /// is just above the bottom controls, such as the tab bar, or below them for a bubble that heads
-    /// over them, so it covers them only when the person puts it there.
+    /// is just above the bottom controls, such as the tab bar.
     private func nearerEnd(than edge: HorizontalEdge, to point: CGPoint, bubble: CGSize) -> CallBubbleSpot.Height? {
         let against = { center(of: CallBubbleSpot(edge: edge, height: $0), bubble: bubble) }
-        // Over the controls once its middle is below their top.
-        let bottom: CallBubbleSpot.Height = point.y > controlsMaxY + Self.margin ? .bottom : .aboveControls
         // Each is below zero for a throw that heads past that edge.
         let toTop = point.y - against(.top).y
-        let toBottom = against(bottom).y - point.y
+        let toBottom = against(.bottom).y - point.y
         let toSide = edge == .leading ? point.x - against(.top).x : against(.top).x - point.x
         guard min(toTop, toBottom) < toSide else { return nil }
-        return toTop < toBottom ? .top : bottom
+        return toTop < toBottom ? .top : .bottom
     }
 
     /// Where a second window of `size` first shows beside the bubble, which is at `bubble` in the layer
@@ -192,10 +175,20 @@ extension View {
     func placed(at spot: CallBubbleSpot, rowHeight: CGFloat, in placement: CallBubblePlacement) -> some View {
         let row = placement.center(of: spot, bubble: CGSize(width: rowHeight, height: rowHeight))
         let downward = placement.growsDownward(fromY: row.y, rowHeight: rowHeight)
-        let rowEnd = CGPoint(
-            x: spot.isLeading ? row.x - rowHeight / 2 : row.x + rowHeight / 2,
-            y: downward ? row.y - rowHeight / 2 : row.y + rowHeight / 2)
-        return RowEndLayout(edge: spot.edge, rowEnd: rowEnd, downward: downward, area: placement.area) { self }
+        // Size the card around a stationary face. Moving its center during the collapse
+        // gives the glass and the photo different paths when the card changes sides.
+        let anchor = CGPoint(x: placement.size.width / 2, y: placement.size.height / 2)
+        let dx = row.x - anchor.x
+        let dy = row.y - anchor.y
+        let end = CGPoint(
+            x: anchor.x + (spot.isLeading ? -rowHeight : rowHeight) / 2,
+            y: anchor.y + (downward ? -rowHeight : rowHeight) / 2)
+        return RowEndLayout(
+            edge: spot.edge, rowEnd: end, downward: downward,
+            area: placement.area.offsetBy(dx: -dx, dy: -dy)
+        ) { self }
+        .geometryGroup()
+        .offset(x: dx, y: dy)
     }
 }
 

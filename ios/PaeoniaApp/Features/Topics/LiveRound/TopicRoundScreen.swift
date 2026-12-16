@@ -10,6 +10,7 @@ struct TopicRoundScreen: View {
     let onPickAnotherTopic: () -> Void
 
     @FocusState private var isComposerFocused: Bool
+    @State private var roundScrolls = false
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(PartnerPresenceModel.self) private var presence: PartnerPresenceModel?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -18,6 +19,7 @@ struct TopicRoundScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             TopicRoundHeader(model: model, onClose: close)
+                .partnerOverlayRegion(.avoid)
             content
         }
         .paeoniaReadableWidth()
@@ -73,17 +75,28 @@ struct TopicRoundScreen: View {
     private func questionContent(_ question: DailyChallengeQuestion) -> some View {
         VStack(spacing: 0) {
             GeometryReader { proxy in
+                let height = proxy.size.height
                 ScrollView {
                     stack(question)
                         .contentMargins(for: .container, edges: .horizontal)
                         .padding(.vertical, PaeoniaSpacing.space16)
-                        .frame(minHeight: proxy.size.height, alignment: .top)
+                        .frame(minHeight: height, alignment: .top)
+                        // The stack already fills the available height. Counting the scroll
+                        // view's bottom inset again when Lock in disappears hides the call.
+                        .onGeometryChange(for: Bool.self) { $0.size.height > height + 1 } action: {
+                            roundScrolls = $0
+                        }
+                        .environment(\.partnerOverlayContentScrolls, roundScrolls)
                         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: model.phase)
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .partnerOverlayRegion(.avoid, isActive: roundScrolls)
                 .scrollDismissesKeyboard(.interactively)
             }
             bottomBar
+                .partnerOverlayRegion(.controls)
         }
+        .partnerOverlayRegion(.writing)
     }
 
     /// The players and the reveal's headline, then the question and the options at the bottom.
@@ -92,6 +105,7 @@ struct TopicRoundScreen: View {
             players(question)
                 // The cards keep their own height instead of filling the room above the question.
                 .fixedSize(horizontal: false, vertical: true)
+                .partnerOverlayRegion(.avoid)
             if let headline = model.revealHeadline {
                 Text(verbatim: headline)
                     .font(PaeoniaTypography.title)
@@ -101,18 +115,22 @@ struct TopicRoundScreen: View {
                     .frame(maxWidth: .infinity)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .partnerOverlayRegion(.avoid)
                     .transition(reduceMotion ? .opacity : .paeoniaPop)
             }
-            Spacer(minLength: PaeoniaSpacing.space24)
+            Spacer(minLength: PaeoniaSpacing.space24).frame(maxWidth: .infinity)
+                .partnerOverlayRegion(.openSpace)
             Text(verbatim: question.prompt)
                 .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
+                .partnerOverlayRegion(.avoid)
             if model.phase == .answering, let composer = model.composer {
                 TopicRoundComposerView(
                     model: model, composer: composer, question: question, isFocused: $isComposerFocused
                 )
+                .partnerOverlayRegion(.avoid)
                 .transition(.opacity)
             }
         }

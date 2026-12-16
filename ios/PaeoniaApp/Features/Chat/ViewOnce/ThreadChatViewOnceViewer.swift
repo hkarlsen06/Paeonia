@@ -136,7 +136,7 @@ struct ThreadChatViewOnceViewer: View {
                 }
             }
             Spacer()
-            if isShowing { saveButton }
+            if isShowing { saveButton.partnerOverlayRegion(.avoid) }
         }
         .padding([.top, .horizontal], PaeoniaSpacing.space16)
     }

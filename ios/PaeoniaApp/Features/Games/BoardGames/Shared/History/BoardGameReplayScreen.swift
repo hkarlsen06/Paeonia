@@ -105,22 +105,13 @@ struct BoardGameReplayScreen<Board: BoardGameRules>: View {
 
     private var replay: some View {
         VStack(spacing: PaeoniaSpacing.space16) {
-            if players.kind == .ludo {
-                LudoPlayersRow(
-                    me: playerInfo(players.meInfo, as: model.me),
-                    partner: playerInfo(players.partnerInfo, as: model.me.other),
-                    turn: turn, partnerName: players.partnerName, partnerIsHere: nil
-                )
-            } else {
-                GamePlayersRow(
-                    me: playerInfo(players.meInfo, as: model.me),
-                    partner: playerInfo(players.partnerInfo, as: model.me.other),
-                    turn: turn, partnerName: players.partnerName, partnerIsHere: nil, showsMarks: true
-                )
-            }
+            replayPlayers
+                .partnerOverlayRegion(.boardHeader)
             Spacer(minLength: 0)
             boardView(replayBoard)
                 .frame(maxWidth: BoardGameMetrics.maxBoard)
+                .boardGameFrame(.board)
+                .partnerOverlayRegion(.playfield)
             Spacer(minLength: 0)
             if let stake = model.game.stake {
                 Text(.boardGamesStakePlayingFor(stake))
@@ -131,6 +122,23 @@ struct BoardGameReplayScreen<Board: BoardGameRules>: View {
                     .padding(.vertical, PaeoniaSpacing.space4)
                     .background(.paeoniaSurfaceSecondary, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius16))
             }
+        }
+        .boardPartnerLayout()
+    }
+
+    @ViewBuilder private var replayPlayers: some View {
+        if players.kind == .ludo {
+            LudoPlayersRow(
+                me: playerInfo(players.meInfo, as: model.me),
+                partner: playerInfo(players.partnerInfo, as: model.me.other),
+                turn: turn, partnerName: players.partnerName, partnerIsHere: nil
+            )
+        } else {
+            GamePlayersRow(
+                me: playerInfo(players.meInfo, as: model.me),
+                partner: playerInfo(players.partnerInfo, as: model.me.other),
+                turn: turn, partnerName: players.partnerName, partnerIsHere: nil, showsMarks: true
+            )
         }
     }
 

@@ -43,9 +43,9 @@ struct StoryViewfinder: View {
         Color.clear
             .overlay { cameraStatus }
             .overlay(alignment: .topLeading) { closeButton }
-            .overlay(alignment: .topTrailing) { rail }
+            .overlay(alignment: .topTrailing) { rail.partnerOverlayRegion(.avoid) }
             .overlay(alignment: .bottom) {
-                if isLive { shutterArea }
+                if isLive { shutterArea.partnerOverlayRegion(.controls) }
             }
             .background { stage.gesture(closeSwipe).ignoresSafeArea() }
             .onChange(of: model.failedRecording != nil) { _, failed in

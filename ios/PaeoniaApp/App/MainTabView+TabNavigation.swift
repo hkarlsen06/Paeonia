@@ -7,6 +7,7 @@ extension MainTabView {
             ForEach(tabs) { tab in
                 Tab(value: tab) {
                     tabRoot(for: tab)
+                        .environment(\.partnerOverlayTabIsActive, tab == selection.wrappedValue)
                         .scrollEdgeEffectStyle(.soft, for: .bottom)
                         .paeoniaBannerBottomEdge(at: .bottom, isActive: tab == selection.wrappedValue)
                         .modifier(TabBarPlacementReporter { tabBarPlacement = $0 })

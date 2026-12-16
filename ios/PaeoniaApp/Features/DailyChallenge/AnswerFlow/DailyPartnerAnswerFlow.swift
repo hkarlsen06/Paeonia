@@ -110,6 +110,7 @@ struct DailyPartnerAnswerFlow: View {
                 onSkip: { onSkip?() },
                 sentNote: showsSentNote ? .topicsFlowSentNote(viewModel.participants.partnerName) : nil
             )
+            .partnerOverlayRegion(.avoid)
 
             DailyChallengeAnswerStep(
                 question: heldQuestion ?? liveQuestion,

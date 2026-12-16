@@ -255,6 +255,8 @@ struct PresenceActions: View {
     let call: () -> Void
     let message: (ThreadChatSubject) -> Void
 
+    @Environment(PartnerStatusModel.self) private var partnerStatus: PartnerStatusModel?
+
     var body: some View {
         HStack(spacing: 0) {
             if faceEdge == .leading { placeCaption }
@@ -284,9 +286,11 @@ struct PresenceActions: View {
             VStack(alignment: alignment, spacing: 0) {
                 Text(verbatim: partnerName)
                     .font(PaeoniaTypography.bodyEmphasis)
-                Text(verbatim: caption)
-                    .font(PaeoniaTypography.caption)
-                    .foregroundStyle(.paeoniaTextSecondary)
+                if !status.isAway || partnerStatus == nil {
+                    Text(verbatim: caption)
+                        .font(PaeoniaTypography.caption)
+                        .foregroundStyle(.paeoniaTextSecondary)
+                }
             }
             Text(verbatim: partnerName)
                 .font(PaeoniaTypography.bodyEmphasis)
