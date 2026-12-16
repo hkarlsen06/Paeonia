@@ -4,6 +4,7 @@ import { creation, makeVault } from "./encryptionTrust.testing";
 import { sha256Hex } from "./lib/crypto";
 import { getByUuid } from "./lib/db";
 import { newUuid } from "./lib/ids";
+import { TERMS_VERSION } from "./lib/terms";
 import { op, setMediaEnv, storeBlob } from "./media.testing";
 import { createCouple, newTest, type TestConvex, type TestUser } from "./test.setup";
 
@@ -65,7 +66,7 @@ test.each(cutovers)("1.0 outbox, feed and downloads across %s", async (boundary)
     couple_id: coupleId, partner_user_id: first.userId, partner_account_name: profile.p_display_name,
   });
   const terms = () => t.run(async (ctx) => (await getByUuid(ctx, "users", first.userId))!.accepted_terms_version);
-  expect(await terms()).toBe("2026-11-23");
+  expect(await terms()).toBe(TERMS_VERSION);
   const note = { ...op(), p_text: "Meet by the water" };
   const setNote = () => first.as.mutation(api.stories.set_note, note);
   const sent = await setNote();
@@ -104,7 +105,7 @@ test.each(cutovers)("1.0 outbox, feed and downloads across %s", async (boundary)
   }
   expect((await launch()).access.relationship_state?.partner_account_name).toBeNull();
   expect((await first.as.mutation(api.identity.launch, {})).profile?.display_name).toBeNull();
-  expect(await terms()).toBe("2026-11-23");
+  expect(await terms()).toBe(TERMS_VERSION);
   await expect(first.as.mutation(api.identity.update_own_profile, profile)).rejects.toThrow(/42501/);
   await expect(setNote()).rejects.toThrow(/42501/);
   await expect(story.post()).rejects.toThrow(/42501/);
