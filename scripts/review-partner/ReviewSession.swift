@@ -30,17 +30,75 @@ extension Partner {
         return plan
     }
 
-    private func acceptedInvitation(once: Bool) async throws -> PrivatePairingInvitation? {
+    // Run the same invitation checks as sharing, without permission to issue,
+    // replace or discard anything when the vault is incomplete.
+    private nonisolated struct ExistingCredentials: EncryptionStorage {
+        let storage: any EncryptionStorage
+
+        func read(_ name: String, synchronized: Bool) throws -> Data? {
+            try storage.read(name, synchronized: synchronized)
+        }
+
+        func names(synchronized: Bool) throws -> [String] {
+            try storage.names(synchronized: synchronized)
+        }
+
+        func insert(_ value: Data, name: String, synchronized: Bool) throws {
+            throw Refusal.invitation
+        }
+    }
+
+    // An exclusive lock from "serve ready" asks for fresh evidence on the next poll.
+    // Don't repeat the extra queries while nobody is checking.
+    private func readiness(_ link: PrivatePairingInvitation, reviewer: UUID, checked: Date) async throws {
+        guard !purchase, launch.profile.completed != nil else { return }
+        let file = try FileHandle(forReadingFrom: root.appending(path: "reviewer"))
+        defer { try? file.close() }
+        guard lockf(file.fileDescriptor, F_TEST, 0) == -1, errno == EACCES || errno == EAGAIN else { return }
+
+        let access: [Launch.Access] = try await client.query("access:get_access_snapshot")
+        guard access.count == 1, access[0].relationship == nil, access[0].grant.entitled,
+              access[0].grant.source == "review_grant", access[0].grant.status == "active",
+              let end = access[0].grant.end, end > .now else { return }
+        let directory = try await coordinator.fetch()
+        guard directory.coupleID == nil, let owner = try directory.account.current(),
+              link.matches(accountHash: owner.transcript.transcriptHash) else { return }
+        _ = try await coordinator.requireInstallation(in: directory, account: owner)
+        let store = EncryptionInvitationStore(ExistingCredentials(storage: vault.storage))
+        let saved = try store.share(
+            id: link.id, code: link.code, expiresAt: link.expiresAt, accountHash: owner.transcript.transcriptHash
+        )
+        guard try saved.url == link.url else { return }
+
+        struct Receipt: Encodable {
+            let checked, expires: TimeInterval
+            let target: String
+        }
+        let target = try "\(vault.user.encryptionID)\n\(reviewer.encryptionID)\n\(link.url.absoluteString)"
+        let receipt = Receipt(
+            checked: checked.timeIntervalSince1970,
+            expires: min(end, link.expiresAt).timeIntervalSince1970,
+            target: target.transcriptHash
+        )
+        let folder = client.deploymentURL.scheme == "http" ? root : URL(filePath: "/tmp")
+        try JSONEncoder().encode(receipt).write(to: folder.appending(path: "review-ready"), options: .atomic)
+    }
+
+    private func acceptedInvitation(for reviewer: UUID, once: Bool) async throws -> PrivatePairingInvitation? {
         let text = try String(contentsOf: root.appending(path: "invitation"), encoding: .utf8)
         guard let url = URL(string: text) else { throw Refusal.invitation }
         let link = try PrivatePairingInvitation(url: url)
         let gateway = LivePairingGateway(client: client)
         let refresh = ContinuousClock.now + .seconds(260)
         repeat {
+            let checked = Date.now
             let result = try await gateway.validateInvite(inviteID: link.id, inviteCode: link.code)
             guard result.inviteID == link.id else { throw Refusal.invitation }
             if result.status == .accepted { return link }
             guard result.status == .pending else { throw Refusal.invitation }
+            if let expiry = result.expiresAt, expiry > .now, abs(expiry.timeIntervalSince(link.expiresAt)) <= 1 {
+                try? await readiness(link, reviewer: reviewer, checked: checked)
+            }
             if once { return nil }
             try await Task.sleep(for: .seconds(6))
         } while ContinuousClock.now < refresh
@@ -48,7 +106,8 @@ extension Partner {
     }
 
     func respond(to reviewer: UUID) async throws -> Int32 {
-        guard let link = try await acceptedInvitation(once: client.deploymentURL.scheme == "http") else { return 75 }
+        guard let link = try await acceptedInvitation(for: reviewer, once: client.deploymentURL.scheme == "http")
+        else { return 75 }
         // The app can accept after this process signed in.
         let current: Launch = try await client.mutation("identity:launch")
         guard let pair = current.access.relationship, pair.partner == reviewer, pair.status == "active"

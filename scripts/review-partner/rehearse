@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Exercise the two endpoints against one disposable local Convex. Never print the handoff."""
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -68,11 +69,30 @@ def exercise(db, tokens, purchase):
             "p_granted_by": "scripts/review-partner/rehearse",
             "p_expires_at": helpers["iso"](end)}))
     run("invite")
-    run("respond", 75)
+
+    def poll(exit_code, *, ready):
+        receipt = first / "review-ready"
+        with (first / "reviewer").open("r+b") as probe:
+            fcntl.lockf(probe, fcntl.LOCK_EX)
+            run("respond", exit_code)
+        check(receipt.exists() == ready, "invitation readiness")
+        receipt.unlink(missing_ok=True)
+
+    if not purchase:
+        bearer, = (first / "vault" / "partner").glob("private-invite1.*")
+        backup = first / "missing-credential"
+        bearer.rename(backup)
+        poll(75, ready=False)
+        backup.rename(bearer)
+    poll(75, ready=not purchase)
     invitation = (first / "invitation").read_bytes()
     if purchase:
         time.sleep(max(0, (end - datetime.now(timezone.utc)).total_seconds() + 0.2))
         run("test-return")
+        # Even in review mode, the still-pending invitation has lost its grant.
+        (first / "purchase").unlink()
+        poll(75, ready=False)
+        (first / "purchase").touch()
         print("Returning buyer has expired access without an invitation or a partner", flush=True)
     else:
         run("test-enroll")
@@ -83,7 +103,7 @@ def exercise(db, tokens, purchase):
     (first / "reviewer").write_text(str(uuid.uuid4()))
     run("respond", 1)
     (first / "reviewer").write_text(reviewer)
-    run("respond")
+    poll(0, ready=False)
     run("respond")
     print("Private invitation accepted, wrong reviewer refused, interrupted setup resumed", flush=True)
     if purchase:

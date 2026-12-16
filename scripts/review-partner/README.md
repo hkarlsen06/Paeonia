@@ -47,6 +47,8 @@ Use one isolated inbox for two distinct sign-in addresses. Verify that Clerk tre
 4. Run `review_partner run --rm paeonia-review-partner prepare`. After `owner-ready`, issue a `review` grant for at least 31 days to the Paeonia UUID in `owner`. Run `entitlementGrants:create_entitlement_grant` from the trusted machine.
 5. Run `review_partner create paeonia-review-partner serve`, then `sudo -n systemctl enable --now "paeonia-review@$NAME.service"`. Wait for `invitation-ready` in the journal. Send one message titled "Invite from Alex" to the primary address. Its entire body should be the full private link in `invitation`, with no signature, tracking or wrapping. Keep it out of the notes. It expires after 30 days or one use.
 
+The [review command](../../docs/release/app-review-recording.md#upload-and-submit) pipes the expected reviewer’s Paeonia UUID on one line into `sudo -n docker exec -i "paeonia-review-$NAME" /app/serve ready` on the host. Allow 20 seconds for a new poll. Only a zero exit with `invitation-ready` confirms Alex still has the keys, an active review grant and a pending invitation for that reviewer. The check changes no pairing or account data.
+
 ## Purchase account
 
 Use the second address on a separate test phone with a dedicated Apple sandbox tester. Complete setup with fictional details, buy monthly in the sandbox, stop renewal and let the subscription expire. Sign out. Verify the sandbox transaction and check that `user_entitlement` has source `storekit`, status `expired` and no access.

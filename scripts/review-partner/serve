@@ -2,6 +2,7 @@
 """One synthetic partner per private state volume. See README.md."""
 import base64
 import fcntl
+import hashlib
 import http.client
 import json
 import os
@@ -14,6 +15,7 @@ import sys
 import tempfile
 import time
 from urllib.parse import urlencode
+from uuid import UUID
 
 CLERK = "clerk.paeonia.no"
 SESSION = Path("session")
@@ -24,6 +26,7 @@ REVIEWER = Path("reviewer")
 PURCHASE = Path("purchase")
 SEEDED = Path("seeded")
 DONE = Path("done")
+RECEIPT = Path("/tmp/review-ready")
 
 
 class Stop(Exception):
@@ -211,21 +214,95 @@ def supervise(mode):
             return
 
 
+def pending_target(expected):
+    require(str(UUID(expected)) == expected and private_file(REVIEWER).lower() == expected, "wrong-reviewer")
+    require(not any(path.exists() for path in (TICKET, PURCHASE, SEEDED, DONE)), "not-waiting")
+    private_file(SESSION)
+    owner = private_file(OWNER).lower()
+    invitation = private_file(INVITATION)
+    return hashlib.sha256(f"{owner}\n{expected}\n{invitation}".encode()).hexdigest()
+
+
+def ready(state, expected):
+    expected = expected.lower()
+    target = pending_target(expected)
+    previous = private_file(RECEIPT) if RECEIPT.exists() else None
+
+    # Signal the running responder without writing the state volume. A response
+    # from a poll that started before this check can never qualify.
+    # Linux lockf(F_TEST) only reports an exclusive lock. No bytes are written.
+    with REVIEWER.open("r+b") as probe:
+        fcntl.lockf(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        started = time.time()
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            try:
+                fcntl.flock(state, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                pass
+            else:
+                raise Stop("partner-stopped")
+            if RECEIPT.exists() and (current := private_file(RECEIPT)) != previous:
+                receipt = json.loads(current)
+                if started <= receipt["checked"] <= time.time():
+                    require(receipt["target"] == target == pending_target(expected) and time.time() < receipt["expires"],
+                            "not-waiting")
+                    print("invitation-ready")
+                    return
+            time.sleep(0.2)
+    raise Stop("no-live-invitation")
+
+
 def main():
     os.umask(0o077)
     if sys.argv[1:] == ["--test"]:
         test()
         return
-    require(len(sys.argv) == 2 and sys.argv[1] in ("prepare", "renew", "serve"), "usage: serve prepare|renew|serve|--test")
+    require(len(sys.argv) == 2 and sys.argv[1] in ("prepare", "renew", "serve", "ready"),
+            "usage: serve prepare|renew|serve|ready|--test")
     state = os.open("/state", os.O_DIRECTORY | os.O_NOFOLLOW)
     info = os.fstat(state)
     require(info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) == 0o700, "unsafe-state-directory")
+    os.fchdir(state)
+    if sys.argv[1] == "ready":
+        ready(state, sys.stdin.read(38).removesuffix("\n"))
+        return
     try:
         fcntl.flock(state, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         raise Stop("already-running")
-    os.fchdir(state)
     supervise(sys.argv[1])
+
+
+def test_readiness():
+    from unittest import TestCase
+    from unittest.mock import patch
+    from uuid import uuid4
+    case = TestCase()
+    reviewer = str(uuid4())
+    save(REVIEWER, reviewer)
+    save(INVITATION, "invitation")
+    target = pending_target(reviewer)
+    with patch(__name__ + ".RECEIPT", Path("receipt")), OWNER.open() as holder, OWNER.open() as state:
+        fcntl.flock(holder, fcntl.LOCK_EX)
+
+        def respond(expires, digest=target):
+            save(RECEIPT, json.dumps(dict(checked=time.time(), expires=expires, target=digest)))
+
+        future = time.time() + 100
+        with patch("time.sleep", lambda _: respond(future)):
+            ready(state, reviewer)
+        with case.assertRaisesRegex(Stop, "wrong-reviewer"):
+            ready(state, str(uuid4()))
+        with patch("time.monotonic", side_effect=[0, 0, 21]), case.assertRaisesRegex(Stop, "no-live-invitation"):
+            ready(state, reviewer)
+        for expires, digest in ((0, target), (future, "another-invitation")):
+            with patch("time.sleep", lambda _: respond(expires, digest)), case.assertRaisesRegex(Stop, "not-waiting"):
+                ready(state, reviewer)
+        fcntl.flock(holder, fcntl.LOCK_UN)
+        with case.assertRaisesRegex(Stop, "partner-stopped"):
+            ready(state, reviewer)
+    INVITATION.unlink()
 
 
 def test():
@@ -286,6 +363,7 @@ def test():
                     raise Stop("accepted-wrong-subject")
                 user["id"] = claims["sub"]
                 supervise("renew")
+                test_readiness()
                 for stage in ("respond", "play"):
                     try:
                         supervise("serve")
