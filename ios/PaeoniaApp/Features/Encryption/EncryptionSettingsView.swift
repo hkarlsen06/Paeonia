@@ -254,33 +254,27 @@ struct EncryptionRemoveDevicesView: View {
     let model: EncryptionScreenModel
 
     @State private var isConfirming = false
+    @State private var showsSteps = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        EncryptionSettingsGroups {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space24) {
-                if !model.needsConnection {
-                    EncryptionProgress(.devices, .first)
-                }
-                EncryptionHeader(
-                    symbol: "iphone.slash",
-                    tone: .attention,
-                    title: .encryptionRemoveHeading,
-                    titleFont: PaeoniaTypography.illustratedTitle
-                )
+        EncryptionStep(
+            progress: model.needsConnection ? nil : .init(.devices, .first),
+            symbol: "iphone.slash",
+            tone: .attention,
+            title: .encryptionRemoveHeading,
+            message: model.needsConnection ? .encryptionSettingsMissingCheck : nil,
+            scrollTarget: stepsTarget
+        ) {
+            if !model.needsConnection {
+                consequences
+                removal
             }
-        } content: {
-            if model.needsConnection {
-                Section {
-                    Text(.encryptionSettingsMissingCheck)
-                        .foregroundStyle(.paeoniaTextSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .encryptionRowPadding()
-                }
-            } else {
-                removeSection
-            }
-            appleAccountSection
+            appleAccountHelp
         }
+        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+        .padding(.horizontal, PaeoniaSpacing.space16)
+        .paeoniaScreenBackground()
         .navigationTitle(Text(.encryptionRemoveTitle))
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: model.needsConnection) { _, offline in
@@ -292,17 +286,18 @@ struct EncryptionRemoveDevicesView: View {
         }
     }
 
-    private var removeSection: some View {
-        Section {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-                EncryptionFact(symbol: "checkmark.circle", text: .encryptionRenewFactKeeps)
-                EncryptionFact(symbol: "rectangle.portrait.and.arrow.right", text: .encryptionRenewFactAccess)
-                EncryptionFact(symbol: "icloud.slash", text: .encryptionRenewFactLocalKey)
-            }
-            .encryptionRowPadding()
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("encryption.remove.facts")
+    private var consequences: some View {
+        EncryptionFacts {
+            EncryptionFact(symbol: "checkmark.circle", text: .encryptionRenewFactKeeps)
+            EncryptionFact(symbol: "rectangle.portrait.and.arrow.right", text: .encryptionRenewFactAccess)
+            EncryptionFact(symbol: "icloud.slash", text: .encryptionRenewFactLocalKey)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("encryption.remove.facts")
+    }
 
+    private var removal: some View {
+        EncryptionChoiceGroup {
             Button(role: .destructive) {
                 isConfirming = true
             } label: {
@@ -320,15 +315,20 @@ struct EncryptionRemoveDevicesView: View {
         }
     }
 
-    private var appleAccountSection: some View {
-        Section {
-            EncryptionDisclosure(
-                title: .encryptionRemoveStepsTitle, identifier: "encryption.remove.appleAccount.help"
-            ) {
-                EncryptionMissingDeviceHelp(showsLater: false)
-                    .accessibilityIdentifier("encryption.remove.appleAccount.steps")
-            }
-            .encryptionRowPadding()
+    // The longest text sizes can take several screens. Keep the beginning
+    // of the steps in reach instead of jumping to their last line.
+    private var stepsTarget: String? {
+        showsSteps && !typeSize.isAccessibilitySize ? "appleAccountSteps" : nil
+    }
+
+    private var appleAccountHelp: some View {
+        EncryptionDisclosure(
+            title: .encryptionRemoveStepsTitle, identifier: "encryption.remove.appleAccount.help",
+            expansion: $showsSteps
+        ) {
+            EncryptionMissingDeviceHelp(showsLater: false)
+                .accessibilityIdentifier("encryption.remove.appleAccount.steps")
+                .id("appleAccountSteps")
         }
     }
 }

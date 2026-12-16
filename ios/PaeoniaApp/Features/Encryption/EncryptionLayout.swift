@@ -213,10 +213,13 @@ struct EncryptionStep<Content: View>: View {
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var scrollsActions: Bool {
-        inlineActions || dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
+        // On a short screen VoiceOver can move between the two pinned bars
+        // without visiting the code. Keep the whole step in reading order.
+        inlineActions || usesVoiceOver || dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
     }
 
     private var pinsProgress: Bool { progress != nil && !scrollsActions }
@@ -233,7 +236,7 @@ struct EncryptionStep<Content: View>: View {
             .scrollDismissesKeyboard(.interactively)
             .safeAreaBar(edge: .top, spacing: 0) { pinnedProgress }
             .paeoniaBottomBar(spacing: 0) {
-                if !scrollsActions {
+                if !scrollsActions && (primary != nil || secondary != nil) {
                     actions
                         .padding(.top, PaeoniaSpacing.space12)
                         .onboardingBottomBarFade()

@@ -23,6 +23,31 @@ final class PairingInvitationQRUITests: XCTestCase {
         assertWaitingForConsent(app)
     }
 
+    func testPrivateInvitationAndScannerStayReachableAtAX5() throws {
+        try SimulatorTextSizeSettings(testCase: self).require(.largestAccessibility)
+        for language in ["en", "nb"] {
+            let app = launch(simulateScan: true, language: language)
+            let qr = app.images["pairing.invite.qr.image"]
+            XCTAssertTrue(qr.waitForExistence(timeout: 10))
+            let code = app.descendants(matching: .any)["pairing.invite.code"]
+            XCTAssertTrue(code.exists)
+            XCTAssertLessThanOrEqual(qr.frame.maxY, code.frame.minY)
+            XCTAssertGreaterThan(qr.frame.height, code.frame.height)
+            XCTAssertTrue(app.frame.contains(qr.frame))
+            capture(app, "Invitation at AX5 " + language)
+
+            let scan = app.buttons["pairing.invite.scanQR"]
+            for _ in 0..<6 where !scan.isHittable {
+                app.swipeUp()
+            }
+            XCTAssertTrue(scan.isHittable)
+            XCTAssertFalse(scan.frame.intersects(app.buttons["pairing.enterCode"].frame))
+            capture(app, "Scanner at AX5 " + language)
+            scan.tap()
+            assertWaitingForConsent(app)
+        }
+    }
+
     func testCameraUnavailableOpensTheUsualCodeEntryOnRequest() {
         let app = launch(simulateScan: false)
         let scan = app.buttons["pairing.invite.scanQR"]
@@ -81,11 +106,17 @@ final class PairingInvitationQRUITests: XCTestCase {
         XCTAssertFalse(app.tabBars.firstMatch.exists)
     }
 
-    private func launch(_ scenario: String = "local-flow-pairing", simulateScan: Bool) -> XCUIApplication {
+    private func launch(
+        _ scenario: String = "local-flow-pairing", simulateScan: Bool, language: String? = nil
+    ) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment["PAEONIA_SCENARIO"] = scenario
         app.launchArguments = ["-paeonia-scenario-hide-controls", "YES", "-sounds.app.isOn", "NO"]
+        if let language {
+            app.launchArguments += ["-AppleLanguages", "(\(language))"]
+            app.launchArguments += ["-AppleLocale", language == "nb" ? "nb_NO" : "en_US"]
+        }
         if simulateScan { app.launchArguments.append("-paeonia-scenario-invite-qr") }
         app.launch()
         return app

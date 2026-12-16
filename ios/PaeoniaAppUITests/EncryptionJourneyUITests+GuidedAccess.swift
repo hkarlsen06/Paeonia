@@ -11,6 +11,12 @@ extension EncryptionJourneyUITests {
             tap("settings.cloud.enable", in: app)
             tap("cloud.confirm", in: app)
             XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
+            // The temporary banner can cover the permanent Keychain status.
+            let close = app.buttons["app.banner.dismiss"]
+            if close.waitForExistence(timeout: 2) {
+                close.tap()
+                XCTAssertTrue(close.waitForNonExistence(timeout: 3))
+            }
             let status = item("settings.cloud", in: app)
             revealFully(status, in: app)
             let expected = norwegian ? "Kunne ikke bekrefte lagringen" : "Couldn’t confirm the save"
