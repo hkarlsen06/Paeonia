@@ -351,7 +351,7 @@ extension EncryptionJourneyUITests {
         capture(app, "intro-en")
         tap("setup.privacy", in: app)
         visible("guide.illustration", in: app)
-        for topic in ["service", "timing", "location", "support", "copies", "earlier"] {
+        for topic in ["service", "timing", "location", "support", "copies"] {
             let row = "guide.topic." + topic
             let snapshot = topic == "service" ? "guide-service-en" : nil
             checkDisclosure(row, detail: row + ".detail", in: app, snapshot: snapshot)

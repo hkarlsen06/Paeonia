@@ -19585,42 +19585,6 @@
         }
       }
     },
-    "encryption.info.earlier.detail" : {
-      "comment" : "Historical data could be plaintext before migration.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Older versions sent some things without end-to-end encryption. Moving them to the encrypted version can’t erase earlier copies or backups."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tidligere versjoner sendte noe av innholdet uten ende-til-ende-kryptering. Å flytte det til den krypterte versjonen kan ikke slette eldre kopier eller sikkerhetskopier."
-          }
-        }
-      }
-    },
-    "encryption.info.earlier.title" : {
-      "comment" : "Limits for older app versions and backups.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Earlier versions"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tidligere versjoner"
-          }
-        }
-      }
-    },
     "encryption.info.headline" : {
       "comment" : "Heading of what Paeonia can and can't see.",
       "extractionState" : "manual",

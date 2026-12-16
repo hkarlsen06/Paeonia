@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Also available before anyone creates a key. Nothing here requires account data.
-/// What stays sealed comes first, then the example to try, then each limit as one
+/// What stays sealed comes first, then the example, then each limit as one
 /// row whose detail opens in place.
 struct EncryptionPrivacyGuide: View {
     var body: some View {
@@ -48,10 +48,6 @@ struct EncryptionPrivacyGuide: View {
             EncryptionGuideTopic(
                 id: "copies", symbol: "doc.on.doc", title: .encryptionInfoCopiesTitle,
                 details: [.encryptionInfoCopiesDetail]
-            )
-            EncryptionGuideTopic(
-                id: "earlier", symbol: "clock.arrow.circlepath", title: .encryptionInfoEarlierTitle,
-                details: [.encryptionInfoEarlierDetail]
             )
         } header: {
             Text(.encryptionInfoLimitsHeader)

@@ -525,7 +525,7 @@ for (const path of DEVELOPER_SCENARIOS) {
 }
 
 for (const [key, entry] of Object.entries(appStrings.strings)) {
-  const encryptionNotice = ["encryption.setup.message", "encryption.info.earlier.detail"];
+  const encryptionNotice = ["encryption.setup.message"];
   if (!encryptionNotice.includes(key) && Object.values(entry.localizations ?? {}).some(({ stringUnit }) =>
     /\b(?:end[- ]to[- ]end|ende-til-ende|E2EE)/i.test(stringUnit?.value ?? ""))) {
     fail(`${APP_STRINGS_FILE} makes a new encryption claim in ${key}. Review that screen against docs/backend/encryption-checks.md and add its key to encryptionNotice.`);
