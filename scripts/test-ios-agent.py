@@ -171,7 +171,15 @@ class PolicyTests(unittest.TestCase):
     def test_swift_build_waits_in_the_build_queue_under_its_subcommand(self):
         with mock.patch.object(agent, "queued", return_value=0) as queued:
             agent.swift(["test", "--filter", "Pairing"])
-            queued.assert_called_once_with(["/usr/bin/swift", "test", "--filter", "Pairing"], "test", ["build"], None)
+            queued.assert_called_once_with(["/usr/bin/swift", "test", "--jobs", "6", "--filter", "Pairing"], "test", ["build"], None)
+
+    def test_swift_build_jobs_are_capped_like_xcodebuild(self):
+        with mock.patch.object(agent, "queued", return_value=0) as queued, \
+                mock.patch.dict(agent.os.environ, {"XCODE_AGENT_JOBS": "4"}):
+            agent.swift(["build", "-j", "12", "-c", "release", "--jobs=8"])
+            agent.swift(["run", "tool", "-j", "2"])
+        self.assertEqual(queued.call_args_list[0].args[0], ["/usr/bin/swift", "build", "--jobs", "4", "-c", "release"])
+        self.assertEqual(queued.call_args_list[1].args[0], ["/usr/bin/swift", "run", "--jobs", "4", "tool", "-j", "2"])
 
     def test_the_mac_line_reads_load_against_cores_and_swap_in_gigabytes(self):
         gigabyte = 2**30

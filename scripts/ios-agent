@@ -281,10 +281,15 @@ def shared_source_packages(arguments):
     return str(Path.home() / "Library/Developer/Xcode/DerivedData/SharedSourcePackages" / digest)
 
 
-def build_arguments(arguments):
+def agent_jobs():
     jobs = os.environ.get("XCODE_AGENT_JOBS", "6")
     if not re.fullmatch(r"[1-9][0-9]*", jobs):
         raise ValueError("XCODE_AGENT_JOBS must be a positive integer")
+    return jobs
+
+
+def build_arguments(arguments):
+    jobs = agent_jobs()
     result = []
     index = 0
     while index < len(arguments):
@@ -744,14 +749,23 @@ def swift(arguments, executable="/usr/bin/swift", queue_root=None):
     command = [executable] if isinstance(executable, str) else list(executable)
     if not swift_queued(arguments):
         os.execv(command[0], command + list(arguments))
-    return queued(command + list(arguments), arguments[0], ["build"], queue_root)
+    # SwiftPM compiles with one job per core unless told otherwise; cap it like xcodebuild's -jobs.
+    # A -j given after `run` may belong to the program, so only build and test drop the caller's.
+    rest = list(arguments[1:])
+    if arguments[0] != "run":
+        rest = [arg for index, arg in enumerate(rest)
+                if not (arg in ("-j", "--jobs") or arg.startswith("--jobs=")
+                        or (index and rest[index - 1] in ("-j", "--jobs")))]
+    arguments = [arguments[0], "--jobs", agent_jobs()] + rest
+    return queued(command + arguments, arguments[0], ["build"], queue_root)
 
 
 def run(command, queues, nice, arrived):
     os.nice(max(0, nice - os.getpriority(os.PRIO_PROCESS, 0)))
     waited = time.time() - arrived
-    workers = f" with {command[command.index('-jobs') + 1]} workers" if "-jobs" in command else ""
-    log(f"running {'Xcode' if workers else 'swift'}{workers}"
+    flag = "-jobs" if "-jobs" in command else "--jobs" if "--jobs" in command else None
+    workers = f" with {command[command.index(flag) + 1]} workers" if flag else ""
+    log(f"running {'Xcode' if flag == '-jobs' else 'swift'}{workers}"
         + (f" after {duration(waited)} queued" if waited >= 1 else ""))
     report("running", str(int(time.time())))
     environment = dict(os.environ)
