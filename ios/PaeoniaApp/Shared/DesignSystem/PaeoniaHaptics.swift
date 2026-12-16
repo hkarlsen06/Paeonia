@@ -34,18 +34,21 @@ enum PaeoniaHaptics {
         impact(.light, intensity: 0.6)
     }
 
-    /// Follow the accepted code's wave with a soft tap on alternate cells.
-    /// Without a moving wave the confirmation stands on its own.
-    static func pairingCodeAccepted(cells: Int, every step: TimeInterval, reduceMotion: Bool) async {
-        if !reduceMotion {
-            for cell in 0 ..< cells {
-                guard !Task.isCancelled else { return }
-                if cell.isMultiple(of: 2) {
-                    impact(.soft, intensity: 0.35 + 0.3 * CGFloat(cell) / CGFloat(cells))
-                }
-                try? await Task.sleep(for: .seconds(step))
+    /// Follow the lit cells' wave with a soft tap on alternate cells.
+    static func pairingCodeWave(cells: Int, every step: TimeInterval) async {
+        for cell in 0 ..< cells {
+            guard !Task.isCancelled else { return }
+            if cell.isMultiple(of: 2) {
+                impact(.soft, intensity: 0.35 + 0.3 * CGFloat(cell) / CGFloat(cells))
             }
+            try? await Task.sleep(for: .seconds(step))
         }
+    }
+
+    /// Pass no cells when the wave already played. Without a moving wave the
+    /// confirmation stands on its own.
+    static func pairingCodeAccepted(cells: Int, every step: TimeInterval, reduceMotion: Bool) async {
+        if !reduceMotion { await pairingCodeWave(cells: cells, every: step) }
         if !Task.isCancelled { notify(.success) }
     }
 

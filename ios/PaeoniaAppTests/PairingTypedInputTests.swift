@@ -21,7 +21,7 @@ struct PairingTypedInputTests {
         for length in 1..<privateCode.count {
             let accepted = input.edit(String(privateCode.prefix(length)))
             #expect(accepted)
-            #expect(input.automaticInvite == nil)
+            #expect(input.completeInvite == nil)
             if length == lookup.count {
                 #expect(input.invite == PendingJoinInvite(code: lookup))
             } else {
@@ -30,7 +30,7 @@ struct PairingTypedInputTests {
         }
         #expect(inbox.saved.isEmpty)
         _ = input.edit(privateCode)
-        let captured = try #require(input.automaticInvite)
+        let captured = try #require(input.completeInvite)
         let reference = try #require(captured.reference)
         #expect(inbox.saved[reference] == privateCode)
 
@@ -45,14 +45,14 @@ struct PairingTypedInputTests {
         #expect(joined == PendingJoinInvite(code: lookup, reference: reference))
         let reopened = inbox.field(saved: joined)
         #expect(reopened.code == privateCode)
-        #expect(reopened.automaticInvite == nil)
+        #expect(reopened.completeInvite == nil)
     }
 
     @Test func anInterruptedPasteCannotReplaceOrSubmitTheEarlierInvite() throws {
         let inbox = Inbox()
         var input = inbox.field()
         _ = input.paste(["o2b-cde 3w7-a9f"])
-        let first = try #require(input.automaticInvite)
+        let first = try #require(input.completeInvite)
         let reference = try #require(first.reference)
         #expect(inbox.saved[reference] == privateCode)
         for items in [
@@ -62,16 +62,16 @@ struct PairingTypedInputTests {
             let accepted = input.paste(items)
             #expect(!accepted)
             #expect(input.error != nil)
-            #expect(input.automaticInvite == nil)
+            #expect(input.completeInvite == nil)
             #expect(input.invite == first)
             #expect(inbox.saved[reference] == privateCode)
         }
         _ = input.paste(["02B CDE"])
         #expect(input.invite == PendingJoinInvite(code: lookup))
-        #expect(input.automaticInvite == nil)
+        #expect(input.completeInvite == nil)
         #expect(inbox.saved.isEmpty)
         _ = input.paste(["https://paeonia.no/join/02BCDE", "https://apps.apple.com/"])
-        #expect(input.automaticInvite == PendingJoinInvite(code: lookup))
+        #expect(input.completeInvite == PendingJoinInvite(code: lookup))
     }
 
     @Test func aFailedCaptureCannotSubmitTheLookupAndMayBeRetried() throws {
@@ -82,11 +82,11 @@ struct PairingTypedInputTests {
         let accepted = input.edit(privateCode)
         #expect(!accepted)
         #expect(input.error != nil)
-        #expect(input.automaticInvite == nil)
+        #expect(input.completeInvite == nil)
         #expect(input.submittableInvite == nil)
         inbox.locked = false
         _ = input.paste([privateCode])
-        let retry = try #require(input.automaticInvite)
+        let retry = try #require(input.completeInvite)
         _ = input.edit(privateCode)
         #expect(input.invite == retry)
         #expect(inbox.saved.count == 1)
@@ -106,7 +106,7 @@ struct PairingTypedInputTests {
         #expect(input.invite?.reference == nil)
         _ = input.edit(privateCode)
         _ = input.edit(lookup + "QWP335")
-        #expect(input.automaticInvite == nil)
+        #expect(input.completeInvite == nil)
         let replacement = try #require(input.submittableInvite)
         #expect(replacement.reference != reference)
         #expect(replacement.code == lookup)

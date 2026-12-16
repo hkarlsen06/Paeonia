@@ -105,8 +105,7 @@ final class AccessibilityReleaseChecksUITests: XCTestCase {
         capture(app, "After refusing the microphone")
     }
 
-    /// A six-character paste can still grow into a private invitation. Only a complete
-    /// link moves on without Continue. VoiceOver gets the public code in both cases.
+    /// A pasted code or link waits for Continue. VoiceOver gets the public code either way.
     @MainActor
     func testInviteCodePasteFillsTheFieldForVoiceOver() throws {
         continueAfterFailure = false
@@ -131,12 +130,9 @@ final class AccessibilityReleaseChecksUITests: XCTestCase {
             let expectation = XCTNSPredicateExpectation(predicate: filled, object: field)
             XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed, format.rawValue)
             let submit = app.buttons["pairing.codeEntry.submit"]
-            XCTAssertTrue(submit.exists)
-            if format != .link {
-                XCTAssertTrue(submit.isEnabled)
-                XCTAssertTrue(paste.isEnabled)
-                submit.tap()
-            }
+            XCTAssertTrue(submit.isEnabled)
+            XCTAssertTrue(paste.isEnabled)
+            submit.tap()
             // Once accepted, neither action can submit a second time.
             XCTAssertFalse(submit.isEnabled)
             XCTAssertFalse(paste.isEnabled)

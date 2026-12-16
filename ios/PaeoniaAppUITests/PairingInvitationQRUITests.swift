@@ -106,6 +106,12 @@ final class PairingInvitationQRUITests: XCTestCase {
             XCTAssertFalse(submit.isEnabled)
             capture(app, "Second group " + textSize + " " + language)
             app.typeText("A9F")
+            // A full code lights up but waits for Continue, so a typo can be fixed.
+            XCTAssertFalse(app.buttons["pairing.join.accept"].waitForExistence(timeout: 2))
+            XCTAssertTrue(field.exists)
+            XCTAssertTrue(submit.isEnabled)
+            capture(app, "Full code " + textSize + " " + language)
+            submit.tap()
 
             assertWaitingForConsent(app)
             XCTAssertFalse(field.exists)

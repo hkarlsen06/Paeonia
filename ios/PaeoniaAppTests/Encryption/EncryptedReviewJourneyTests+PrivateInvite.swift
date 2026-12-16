@@ -139,8 +139,8 @@ extension EncryptedReviewJourneyTests {
         }, discard: { invite in
             if let reference = invite.reference { try? saved.discard(reference) }
         })
-        guard editor.edit(issued.locator), editor.automaticInvite == nil,
-              editor.edit(issued.display), let pending = editor.automaticInvite,
+        guard editor.edit(issued.locator), editor.completeInvite == nil,
+              editor.edit(issued.display), let pending = editor.completeInvite,
               pending.code == slot.locator, pending.reference != nil else { throw Failure.stage("typed entry") }
         return CapturedInvite(pending: pending, slot: slot.id)
     }

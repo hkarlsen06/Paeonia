@@ -102,6 +102,7 @@ final class PaeoniaAppUITests: XCTestCase {
         let paste = app.buttons["pairing.codeEntry.paste"]
         XCTAssertTrue(paste.waitForExistence(timeout: 5))
         paste.tap()
+        app.buttons["pairing.codeEntry.submit"].tap()
         XCTAssertTrue(app.buttons["welcome.signIn.changeCode"].waitForExistence(timeout: 5))
         app.buttons["auth.signIn.apple"].tap()
         setUpTheProfileWithAPhoto(app)

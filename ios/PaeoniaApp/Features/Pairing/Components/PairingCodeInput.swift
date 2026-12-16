@@ -51,8 +51,9 @@ struct PairingCodeInput {
 
     var submittableInvite: PendingJoinInvite? { error == nil ? invite : nil }
 
-    /// The first row can also be an older code. Only Continue may submit it on its own.
-    var automaticInvite: PendingJoinInvite? {
+    /// A whole private code or a pasted link. The first row alone can also be an
+    /// older code, so it never counts as complete.
+    var completeInvite: PendingJoinInvite? {
         guard saved == nil, case .captured = draft else { return nil }
         return submittableInvite
     }
@@ -150,6 +151,8 @@ struct PairingCodeEditor: View {
     @FocusState.Binding var fieldFocused: Bool
     let changingSaved: Bool
     let state: PairingCodeEntryState
+    /// Lights the typed characters before Continue confirms them.
+    let isComplete: Bool
     let refusals: Int
     let showShortHint: Bool
     let submit: () -> Void
@@ -203,7 +206,8 @@ struct PairingCodeEditor: View {
         PairingCodeCellLayout(length: PairingInviteCode.privateLength) { index in
             PairingCodeCell(
                 code: code, index: index, isFocused: fieldFocused && !state.locksCode,
-                state: state.locksCode && index >= code.count ? .editing : state
+                state: state.locksCode && index >= code.count ? .editing : state,
+                isComplete: isComplete && index < code.count
             )
             .id(PairingCodeCellLayoutID.character(index))
         }

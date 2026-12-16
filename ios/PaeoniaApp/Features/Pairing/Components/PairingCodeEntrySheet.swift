@@ -1,10 +1,11 @@
 import SwiftUI
 
 /// A sheet for typing, pasting or scanning a partner's invite. The welcome, paywall, invite
-/// and join screens use it. Each character pops into its cell with a light tick. A full
-/// private code submits itself. Older codes wait for the person to tap Continue. A code
-/// the sheet takes lights the cells up left to right with rising taps and a success
-/// haptic, and the sheet holds that for a moment before it closes.
+/// and join screens use it. Each character pops into its cell with a light tick. Only
+/// Continue submits, so a typo never spends the one try a private code has. A full
+/// private code or a pasted link lights the cells up left to right with rising taps
+/// as soon as it is in. An older code lights them once the sheet takes it. A taken
+/// code gets a success haptic, and the sheet holds that for a moment before it closes.
 struct PairingCodeEntrySheet: View {
     let title: LocalizedStringResource
     var message: LocalizedStringResource?
@@ -30,6 +31,8 @@ struct PairingCodeEntrySheet: View {
     private var code: String { entry.code }
 
     private var invalidEntry: Bool { entry.error != nil }
+
+    private var isComplete: Bool { entry.completeInvite != nil && state != .refused }
 
     var body: some View {
         // The content sits in the middle of the space above the keyboard.
@@ -66,6 +69,14 @@ struct PairingCodeEntrySheet: View {
             entry = PairingCodeInput(saved: savedInvite, recovering: recovering)
             fieldFocused = true
         }
+        .task(id: isComplete) {
+            guard isComplete, state == .editing else { return }
+            if reduceMotion {
+                PaeoniaHaptics.codeCharacterEntered()
+            } else {
+                await PaeoniaHaptics.pairingCodeWave(cells: code.count, every: PairingCodeCell.waveStep)
+            }
+        }
         .task(id: state) {
             guard state == .accepted else { return }
             // Signed-out entry only stores the code. Reserve the success feedback
@@ -75,7 +86,7 @@ struct PairingCodeEntrySheet: View {
                 return
             }
             async let feedback: Void = PaeoniaHaptics.pairingCodeAccepted(
-                cells: code.count, every: PairingCodeCell.waveStep, reduceMotion: reduceMotion
+                cells: isComplete ? 0 : code.count, every: PairingCodeCell.waveStep, reduceMotion: reduceMotion
             )
             try? await Task.sleep(for: Self.acceptedHold)
             guard !Task.isCancelled else { return }
@@ -104,8 +115,8 @@ struct PairingCodeEntrySheet: View {
         let covered = codeScene != .active
         return PairingCodeEditor(
             code: Binding(get: { code }, set: { text in changeCode { $0.edit(text) } }), fieldFocused: $fieldFocused,
-            changingSaved: savedInvite != nil, state: state, refusals: refusals,
-            showShortHint: state == .editing && entry.submittableInvite != nil && entry.automaticInvite == nil,
+            changingSaved: savedInvite != nil, state: state, isComplete: isComplete, refusals: refusals,
+            showShortHint: state == .editing && entry.submittableInvite != nil && entry.completeInvite == nil,
             submit: submit
         )
         .privacySensitive()
@@ -184,11 +195,8 @@ struct PairingCodeEntrySheet: View {
             state = .editing
             bannerCenter.dismiss(for: .pairingCode)
         }
-        if code.count < PairingInviteCode.privateLength, code.count > previous.count {
+        if entry.completeInvite == nil, code.count > previous.count {
             PaeoniaHaptics.codeCharacterEntered()
-        }
-        if let invite = entry.automaticInvite, invite != submittedInvite {
-            submit()
         }
     }
 
@@ -235,14 +243,15 @@ struct PairingCodeEntrySheet: View {
 /// One character of a typed code. The cell where the next character goes is outlined
 /// while the field has focus, and a character that lands pops its cell. The email
 /// sign-in sheet uses it for its code too. The pairing code sheet also passes its
-/// `state`: a taken code fills the cells with the accent color in a wave from the
-/// first, and a refused one edges them in red. Reduce Motion keeps the colors and
-/// drops the pops and the wave.
+/// `state`: a complete or taken code fills the cells with the accent color in a wave
+/// from the first, and a refused one edges them in red. Reduce Motion keeps the
+/// colors and drops the pops and the wave.
 struct PairingCodeCell: View {
     let code: String
     let index: Int
     let isFocused: Bool
     var state = PairingCodeEntryState.editing
+    var isComplete = false
 
     /// How long after the cell before it each cell lights up when a code is taken.
     static let waveStep: TimeInterval = 0.05
@@ -257,7 +266,7 @@ struct PairingCodeCell: View {
     }
 
     private var isLit: Bool {
-        state == .accepted
+        state == .accepted || (isComplete && state != .refused)
     }
 
     var body: some View {
@@ -286,7 +295,7 @@ struct PairingCodeCell: View {
             .animation(
                 isLit && !reduceMotion
                     ? PaeoniaMotion.stateChange.delay(waveDelay) : PaeoniaMotion.stateChange,
-                value: state
+                value: Look(state: state, isLit: isLit)
             )
             .keyframeAnimator(initialValue: 1.0, trigger: pops) { [reduceMotion] cell, scale in
                 cell.scaleEffect(reduceMotion ? 1 : scale)
@@ -308,9 +317,15 @@ struct PairingCodeCell: View {
             .onChange(of: isFilled) { _, filled in
                 if filled, !reduceMotion { pops += 1 }
             }
-            .onChange(of: isLit) { _, accepted in
-                if accepted, !reduceMotion { waves += 1 }
+            .onChange(of: isLit) { _, lit in
+                if lit, !reduceMotion { waves += 1 }
             }
+    }
+
+    /// A full code lights up while the state stays the same.
+    private struct Look: Equatable {
+        let state: PairingCodeEntryState
+        let isLit: Bool
     }
 
     private func borderColor(isCurrent: Bool) -> Color {
