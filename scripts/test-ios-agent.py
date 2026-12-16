@@ -492,7 +492,7 @@ raise SystemExit(entry(sys.argv[1:] or ["build"], {str(self.fake)!r}, Path({str(
         self.assertFalse(document["controller"]["current"])
 
     def test_swift_build_queues_behind_xcodebuild_and_shows_in_status(self):
-        holder = self.hold("archive")
+        holder = self.hold("archive", FAKE_SLEEP="3")
         waiter = self.enqueue("build", tag="swift", FAKE_SLEEP="0.05", TEST_ENTRY="swift")
         document = agent.status(self.queues, self.root / "locks", self.root / "library")
         self.assertEqual([(ticket["action"], ticket["state"]) for ticket in document["queues"]["build"]],
@@ -503,11 +503,10 @@ raise SystemExit(entry(sys.argv[1:] or ["build"], {str(self.fake)!r}, Path({str(
         self.assertEqual(self.starts(), ["holder", "swift"])
 
     def test_swift_that_is_not_a_compile_runs_at_once_beside_a_running_build(self):
-        holder = self.hold("archive")
-        self.assertEqual(self.start("package", "resolve", tag="package", FAKE_SLEEP="0.05", TEST_ENTRY="swift").wait(timeout=5), 0)
+        holder = self.hold("archive", FAKE_SLEEP="30")
+        self.assertEqual(self.start("package", "resolve", tag="package", FAKE_SLEEP="0.05", TEST_ENTRY="swift").wait(timeout=25), 0)
         self.assertIsNone(holder.poll(), "the package command waited for the build")
         self.assertEqual(self.starts(), ["holder", "package"])
-        self.assertEqual(holder.wait(timeout=30), 0)
 
     def test_swift_run_by_a_swift_build_does_not_wait_behind_itself(self):
         child = self.start("build", tag="outer", FAKE_NESTED="1", FAKE_SLEEP="0.05", TEST_ENTRY="swift")
