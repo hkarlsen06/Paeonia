@@ -234,15 +234,10 @@ struct PairingInviteContent: View {
         }
     }
 
-    /// Re-checks access when the app comes back, in case the partner joined while it was
-    /// away, and swaps in a new code if the old one ran out.
+    /// The partner may have joined or another device may have replaced the code.
     private func refreshOnForeground() {
         onRefreshAccess()
-        Task {
-            if !(await viewModel.replaceInviteIfExpired()) {
-                onRefreshAccess()
-            }
-        }
+        Task { await viewModel.refreshPresentedInvite() }
     }
 
     private func copyInviteCode(_ code: String) {

@@ -2237,7 +2237,7 @@
       "kind": "mutation",
       "metadata": [
         "p_client_operation_id", "p_client_id", "p_client_sequence:number", "p_local_created_at",
-        "p_expires_at?:null|string"
+        "p_expires_at?:null|string", "p_reuse_pending?:boolean"
       ]
     },
     "pairing.preview_pairing_invite": {"kind": "mutation", "secret": ["p_invite_code"]},

@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import { provision } from "./encryptionTrust.testing";
 import { sha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import { setMediaEnv, uploadAsset } from "./media.testing";
 import { hashPairingInviteCode } from "./pairing";
-import { createCouple, createSignedInUser, grantLifetime, newTest, relationshipStateOf, revokeInvite, transactionClock, type TestConvex, type TestUser } from "./test.setup";
+import {
+  createCouple, createSignedInUser, drainRateLimit, grantLifetime, newTest, relationshipStateOf,
+  revokeInvite, transactionClock, type TestConvex, type TestUser,
+} from "./test.setup";
 
 const NOW = "2026-10-10T12:00:00.000Z";
 
@@ -145,6 +149,98 @@ describe("create_pairing_invite", () => {
     expect(created.map((invite) => statusOf(invite.invite_id))).toEqual(["revoked", "revoked", "pending"]);
     expect(statusOf(othersInvite.invite_id)).toBe("pending");
     expect(new Set([othersInvite, ...created].map((invite) => invite.invite_code)).size).toBe(4);
+  });
+
+  test("two devices opening the invite screen share one code and its original expiry", async () => {
+    const t = newTest({ enforceLimits: true });
+    const owner = await provision(t);
+    const guest = await provision(t);
+    await grantLifetime(t, owner.userId);
+    const load = (days: number) => owner.as.mutation(api.pairing.create_pairing_invite, {
+      ...operation(), p_reuse_pending: true, p_expires_at: inDays(days),
+    });
+    const [phone, tablet] = await Promise.all([load(7), load(9)]);
+    expect(tablet).toEqual(phone);
+    const rows = await t.run((ctx) => ctx.db.query("pairing_invites").collect());
+    expect(rows).toHaveLength(1);
+    expect(phone).toMatchObject({ expires_at: rows[0].expires_at });
+    expect(await load(30)).toEqual(phone);
+    const preview = await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: phone.invite_code });
+    expect(preview).toMatchObject([{ invite_id: phone.invite_id, expires_at: rows[0].expires_at }]);
+    expect(await guest.as.mutation(api.pairing.accept_pairing_invite, {
+      ...operation(), p_invite_code: phone.invite_code, p_private_invite_id: phone.invite_id,
+    })).toEqual({ couple_id: expect.any(String), refusal: null });
+    for (const person of [owner, guest]) {
+      expect((await person.as.query(api.encryption.directory_state, {})).private_invite).toEqual({
+        id: phone.invite_id, inviter_id: owner.userId, joiner_id: guest.userId, expires_at: rows[0].expires_at,
+      });
+    }
+    await expectFail(load(7), "23505", "already has an active couple");
+  });
+
+  test("a device can load a legacy invite, replay its own receipt, and pick up an explicit replacement", async () => {
+    const t = newTest();
+    const owner = await inviter(t);
+    const legacy = operation();
+    const first = await owner.as.mutation(api.pairing.create_pairing_invite, legacy);
+    expect(first).toEqual({ invite_id: expect.any(String), invite_code: expect.any(String) });
+    const args = { ...operation(), p_reuse_pending: true };
+    const load = () => owner.as.mutation(api.pairing.create_pairing_invite, args);
+    const original = await load();
+    expect(original).toEqual({ ...first, expires_at: (await transactionClock(t))(inDays(30)) });
+    const next = await owner.as.mutation(api.pairing.rotate_pairing_invite, {
+      ...operation(), p_current_invite_id: first.invite_id, p_expires_at: inDays(4),
+    });
+    expect(next.invite_id).not.toBe(first.invite_id);
+    expect(await load()).toEqual(original);
+    expect(await owner.as.mutation(api.pairing.create_pairing_invite, legacy)).toEqual(first);
+    for (const change of [{ ...legacy, p_reuse_pending: true }, { ...args, p_reuse_pending: false }]) {
+      await expectFail(owner.as.mutation(api.pairing.create_pairing_invite, change), "23505", "replay hash mismatch");
+    }
+    const current = await owner.as.mutation(api.pairing.create_pairing_invite, { ...operation(), p_reuse_pending: true });
+    expect(current).toEqual({ ...next, expires_at: inDays(4) });
+    const receipts = await t.run((ctx) => ctx.db.query("client_operations").collect());
+    const stored = (id: string) => receipts.find((row) => row.client_operation_id === id)?.stored_response;
+    expect(stored(legacy.p_client_operation_id)).toEqual({ invite_id: first.invite_id });
+    expect(stored(args.p_client_operation_id)).toEqual({ invite_id: first.invite_id, expires_at: original.expires_at });
+    await drainRateLimit(t, "pairingInviteCreate", owner.userId);
+    await expectFail(owner.as.mutation(api.pairing.create_pairing_invite, {
+      ...operation(), p_reuse_pending: true,
+    }), "53300", "pairingInviteCreate");
+  });
+
+  test("an expired invite is never reused even before the hourly cleanup", async () => {
+    const t = newTest();
+    const owner = await inviter(t);
+    const old = await createInvite(owner, inDays(1));
+    vi.setSystemTime(new Date(inDays(2)));
+    const current = await owner.as.mutation(api.pairing.create_pairing_invite, {
+      ...operation(), p_reuse_pending: true, p_expires_at: inDays(9),
+    });
+    expect(current.invite_id).not.toBe(old.invite_id);
+    expect(current).toMatchObject({ expires_at: inDays(9) });
+  });
+
+  test("loading an invite on a second device preserves a pending restore and keeps it private", async () => {
+    const t = newTest();
+    const { first, second, coupleId } = await createCouple(t);
+    await first.as.mutation(api.relationship.leave_relationship, operation());
+    const invite = await createInvite(first);
+    expect(await second.as.mutation(api.pairing.accept_pairing_invite, {
+      ...operation(), p_invite_code: invite.invite_code, p_restore: true,
+    })).toEqual({ couple_id: null, refusal: null });
+    const loaded = await first.as.mutation(api.pairing.create_pairing_invite, { ...operation(), p_reuse_pending: true });
+    expect(loaded).toEqual({ ...invite, expires_at: inDays(7) });
+    const other = await inviter(t, "Other");
+    const own = await other.as.mutation(api.pairing.create_pairing_invite, { ...operation(), p_reuse_pending: true });
+    expect(own.invite_id).not.toBe(invite.invite_id);
+    const code = { p_invite_code: loaded.invite_code };
+    expect(await other.as.mutation(api.pairing.preview_pairing_invite, code)).toEqual([]);
+    expect(await other.as.mutation(api.pairing.accept_pairing_invite, { ...operation(), ...code }))
+      .toMatchObject({ couple_id: null, refusal: "pairing invite is not available" });
+    expect(await first.as.mutation(api.pairing.answer_relationship_restore, {
+      ...operation(), p_invite_id: invite.invite_id, p_requester_user_id: second.userId, p_restore: true,
+    })).toEqual({ couple_id: coupleId, restored: true });
   });
 });
 

@@ -141,14 +141,10 @@ final class PairingInviteViewModel {
         }
     }
 
-    /// Swaps in a fresh code when the shown one passed its 30 days while the app was away.
-    /// Returns false only when a swap was needed and failed.
-    func replaceInviteIfExpired() async -> Bool {
-        guard let invite, invite.expiresAt <= now() else {
-            return true
-        }
-
-        return await revokeAndCreateNewInvite()
+    /// Only an explicit request for a new code may invalidate a link shared on another device.
+    func refreshPresentedInvite() async {
+        guard let invite, !isBusy else { return }
+        await validateCachedInvite(invite)
     }
 
     func clearError() {
@@ -188,25 +184,29 @@ final class PairingInviteViewModel {
 
         do {
             let validation = try await pairingService.validateInvite(cachedInvite)
+            isLoading = false
+            self.cachedInvite = nil
+            // The partner joined while the inviter was away. Keep the existing
+            // question or drawing open until access takes over the route.
+            if validation.status == .accepted, invite?.id == cachedInvite.id { return }
             if validation.status == .pending, validation.inviteID == cachedInvite.id,
                let expiresAt = validation.expiresAt {
                 let validatedInvite = PairingInvite(
                     id: cachedInvite.id, code: cachedInvite.code, joinURL: cachedInvite.joinURL, expiresAt: expiresAt
                 )
                 invite = validatedInvite
-                self.cachedInvite = nil
                 inviteStore.saveInvite(validatedInvite, for: userID)
-                isLoading = false
                 return
             }
 
-            self.cachedInvite = nil
             if validation.status == .expired || validation.status == .revoked {
                 PrivatePairingInvites.retire(inviteID: cachedInvite.id, ownerID: userID)
             }
             inviteStore.clearInvite(for: userID)
-            isLoading = false
+            // Keep the question presenter mounted with sharing disabled while
+            // fetching the replacement. Don't offer a known invalid code on failure.
             await createInvite()
+            if error != nil { invite = nil }
         } catch is CancellationError {
             isLoading = false
         } catch {
@@ -216,6 +216,7 @@ final class PairingInviteViewModel {
                 invite = cachedInvite
                 self.cachedInvite = nil
             } else {
+                invite = nil
                 self.error = .createFailed
                 errorFailure = PaeoniaFailure(error)
             }

@@ -4,10 +4,13 @@ import Foundation
 nonisolated struct CreatedPairingInvite: Decodable, Equatable {
     let id: UUID
     let code: String
+    /// A second device can pick up an invite with less than 30 days remaining.
+    var expiresAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case id = "invite_id"
         case code = "invite_code"
+        case expiresAt = "expires_at"
     }
 }
 
@@ -156,6 +159,7 @@ nonisolated private struct CreatePairingInviteRequest: Encodable {
     let clientSequence: Int64
     let localCreatedAt: Date
     let expiresAt: Date
+    let reusePending = true
 
     init(operation: PairingClientOperation, expiresAt: Date) {
         self.clientOperationID = operation.id
@@ -171,6 +175,7 @@ nonisolated private struct CreatePairingInviteRequest: Encodable {
         case clientSequence = "p_client_sequence"
         case localCreatedAt = "p_local_created_at"
         case expiresAt = "p_expires_at"
+        case reusePending = "p_reuse_pending"
     }
 }
 

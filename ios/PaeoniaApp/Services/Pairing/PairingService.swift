@@ -56,7 +56,7 @@ actor RemotePairingService: PairingServicing, RelationshipRestoreAnswering {
         expiresAt: Date
     ) async throws -> PairingInvite {
         let created = try await gateway.createInvite(operation: operation, expiresAt: expiresAt)
-        return try Self.invite(created, expiresAt: expiresAt)
+        return try Self.invite(created, expiresAt: created.expiresAt ?? expiresAt)
     }
 
     func validateInvite(_ invite: PairingInvite) async throws -> PairingInviteValidation {

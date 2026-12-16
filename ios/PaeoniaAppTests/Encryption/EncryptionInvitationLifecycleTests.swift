@@ -247,6 +247,35 @@ struct EncryptionInvitationLifecycleTests {
 }
 
 extension EncryptionInvitationLifecycleTests {
+    @Test func onlyTheInstallationWhoseLinkWasOpenedCanConfirmTheInviteAutomatically() async throws {
+        let invitation = try await Invitation()
+        let phones = invitation.phones
+        let other = try await enrollAnotherInstallation(of: phones.alice)
+        let pair = try await other.directory().activePair()
+        let store = EncryptionInvitationStore(other.storage)
+        let token = try store.share(
+            id: invitation.token.id, code: invitation.token.code, expiresAt: invitation.token.expiresAt,
+            accountHash: pair.own.transcript.transcriptHash
+        )
+        try #require(try await other.resolve().state.waitingForInviteProposal)
+        _ = try await phones.bob.resolve()
+        let proposal = try #require(await phones.server.state.epochs.first)
+        #expect(try proposal.signedWith(invitation.token))
+        #expect(try !proposal.signedWith(token))
+
+        let manual = try await other.resolve()
+        guard case .verify = manual.state.phase else { throw RestoreError.unexpected }
+        #expect(manual.state.automaticCheck == nil && manual.session?.identity.epochID == nil)
+        #expect(try store.claim(token.id) == nil)
+        #expect(await phones.server.attempts == [.propose])
+
+        let issuer = try await phones.alice.resolve()
+        #expect(issuer.state.checkedPair?.method == .invitation)
+        #expect(issuer.session?.identity.epochID == proposal.id)
+        #expect(try await phones.bob.ready().identity.epochID == proposal.id)
+        #expect(await phones.server.attempts == [.propose, .accept])
+    }
+
     @Test(arguments: [true, false])
     func aLockedJoinerWaitsForUnlockBeforeProposing(reservation: Bool) async throws {
         let invitation = try await Invitation()

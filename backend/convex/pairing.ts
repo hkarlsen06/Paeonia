@@ -131,16 +131,25 @@ async function unusedInviteId(ctx: MutationCtx): Promise<{ id: string; codeHash:
   return uniqueViolation("pairing_invite_secrets_code_hash_unique");
 }
 
-async function insertInvite(ctx: MutationCtx, userId: string, expiresAt: string): Promise<string> {
-  const { id, codeHash } = await unusedInviteId(ctx);
+type InviteReceipt = { invite_id: string; expires_at?: string };
+
+async function issueInvite(
+  ctx: MutationCtx, userId: string, expiresAt: string, reusePending = false,
+): Promise<InviteReceipt> {
   const now = nowIso();
-  // One pending invite per inviter, so the new code replaces any earlier one.
   const pending = await ctx.db
     .query("pairing_invites")
     .withIndex("by_created_by_user_id_status_expires_at", (q) =>
       q.eq("created_by_user_id", userId).eq("status", "pending"),
     )
     .collect();
+  // Opening another device must leave the shared link and any restore request intact.
+  // The private link binds the original expiry, even if this device asked for a later date.
+  if (reusePending) {
+    const current = pending.find((invite) => invite.expires_at > now);
+    if (current) return { invite_id: current.id, expires_at: current.expires_at };
+  }
+  const { id, codeHash } = await unusedInviteId(ctx);
   for (const invite of pending) {
     await ctx.db.patch(invite._id, withUpdatedAt({ status: "revoked" as const, revoked_at: now }));
   }
@@ -153,11 +162,11 @@ async function insertInvite(ctx: MutationCtx, userId: string, expiresAt: string)
     updated_at: now,
   });
   await ctx.db.insert("pairing_invite_secrets", { invite_id: id, code_hash: codeHash, created_at: now });
-  return id;
+  return reusePending ? { invite_id: id, expires_at: expiresAt } : { invite_id: id };
 }
 
-async function createdInvite(inviteId: string): Promise<{ invite_id: string; invite_code: string }> {
-  return { invite_id: inviteId, invite_code: await pairingInviteCodeFor(inviteId) };
+async function createdInvite(receipt: InviteReceipt) {
+  return { ...receipt, invite_code: await pairingInviteCodeFor(receipt.invite_id) };
 }
 
 const expiresAtArg = v.optional(v.union(v.null(), v.string()));
@@ -167,7 +176,7 @@ function expiresAtOrDefault(value: string | null | undefined): string {
 }
 
 export const create_pairing_invite = mutation({
-  args: { ...clientOperationArgs, p_expires_at: expiresAtArg },
+  args: { ...clientOperationArgs, p_expires_at: expiresAtArg, p_reuse_pending: v.optional(v.boolean()) },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const expiresAt = expiresAtOrDefault(args.p_expires_at);
@@ -175,7 +184,11 @@ export const create_pairing_invite = mutation({
       kind: "create_pairing_invite",
       scope: "pairing_invites",
       // A missing expiry defaults to now + 30 days, which differs per call. Hash a marker so a retry matches.
-      request: { kind: "create_pairing_invite", expires_at: args.p_expires_at ?? "default" },
+      request: {
+        kind: "create_pairing_invite",
+        expires_at: args.p_expires_at ?? "default",
+        ...(args.p_reuse_pending === undefined ? {} : { reuse_pending: args.p_reuse_pending }),
+      },
     });
     const outcome = await runClientOperation(ctx, userId, input, async () => {
       await consumeRateLimit(ctx, "pairingInviteCreate", userId);
@@ -186,9 +199,9 @@ export const create_pairing_invite = mutation({
       if (await hasActiveCouple(ctx, userId)) {
         fail("23505", "user already has an active couple");
       }
-      return { invite_id: await insertInvite(ctx, userId, expiresAt) };
+      return await issueInvite(ctx, userId, expiresAt, args.p_reuse_pending);
     });
-    return await createdInvite(outcome.invite_id);
+    return await createdInvite(outcome);
   },
 });
 
@@ -227,9 +240,9 @@ export const rotate_pairing_invite = mutation({
       if (await hasActiveCouple(ctx, userId)) {
         fail("23505", "user already has an active couple");
       }
-      return { invite_id: await insertInvite(ctx, userId, expiresAt) };
+      return await issueInvite(ctx, userId, expiresAt);
     });
-    return await createdInvite(outcome.invite_id);
+    return await createdInvite(outcome);
   },
 });
 
