@@ -81,7 +81,7 @@ final class LocationMapViewModel {
     private(set) var mapState: CoupleMapState = .loading
     /// Whether the partner has sharing on, paused or not. Nil until this couple's state is read, so
     /// the first read never looks like the partner turning it on.
-    private(set) var partnerSharesLocation: Bool?
+    var partnerSharesLocation: Bool? { loadedVisibility?.partnerSharingEnabled }
     var isPresentationReady: Bool { readiness != .loading }
     private(set) var sharingEnabled = false
     private(set) var locationRemoval: RemovalStatus?
@@ -241,7 +241,6 @@ final class LocationMapViewModel {
         partnerLocationDueTask?.cancel()
         loadedVisibility = nil
         loadedOwnLocation = nil
-        partnerSharesLocation = nil
         readiness = .loading
         endSharingStart()
         lastLookupFailed = false
@@ -260,7 +259,6 @@ final class LocationMapViewModel {
             trackPause(until: visibility?.pausedUntil(at: Date()))
         }
         hasResolvedSharingPreference = visibility != nil
-        partnerSharesLocation = visibility?.partnerSharingEnabled
         if visibility != nil, loadedVisibility == nil, readiness == .loaded {
             expectPartnerLocation(until: Date().addingTimeInterval(Self.partnerLocationGrace))
         }

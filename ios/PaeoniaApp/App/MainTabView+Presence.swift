@@ -70,10 +70,6 @@ extension MainTabView {
                 }
             }
             .onDisappear { PaeoniaNotificationRouter.shared.stopTakingPartnerNotices(for: presenceModel) }
-            // No push says it, so the avatar says it when the live location state turns it on.
-            .onChange(of: locationViewModel.partnerSharesLocation) { previous, shares in
-                if previous == false, shares == true { presenceModel.receive(.startedSharingLocation) }
-            }
             .onChange(of: presenceModel.openRequest) { _, request in
                 if request != nil { openPresenceRequest() }
             }
@@ -87,7 +83,7 @@ extension MainTabView {
     }
 
     private func showingPartner(on content: some View) -> some View {
-        followingYourTurns(on: presentingPartnerStatus(on: content))
+        followingYourTurns(on: announcingPartnerSharing(on: presentingPartnerStatus(on: content)))
             // Sheets and full-screen flows need the same placement and call actions as the tabs.
             .callOverlay(
                 participants: dailyChallengeParticipants, presence: presenceModel, coupleID: identity.coupleID,
@@ -100,6 +96,14 @@ extension MainTabView {
             PartnerStatusSheet(
                 status: models.partnerStatus, partnerName: dailyChallengeParticipants.partnerName,
                 locationCapturedAt: locationMapState.partnerCapturedAt)
+        }
+    }
+
+    /// No push says the partner turned location sharing on, so the avatar says it when the live
+    /// location state turns it on.
+    private func announcingPartnerSharing(on content: some View) -> some View {
+        content.onChange(of: locationViewModel.partnerSharesLocation) { previous, shares in
+            if previous == false, shares == true { presenceModel.receive(.startedSharingLocation) }
         }
     }
 
