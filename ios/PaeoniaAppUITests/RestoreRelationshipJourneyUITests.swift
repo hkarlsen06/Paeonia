@@ -31,11 +31,12 @@ final class RestoreRelationshipJourneyUITests: XCTestCase {
         }
         let pickUp = app.buttons["pairingCelebration.continue"]
         XCTAssertTrue(pickUp.waitForExistence(timeout: 10))
-        XCTAssertEqual(pickUp.label, "Continue")
         XCTAssertFalse(bringBack.exists)
-        // The button turns on once the intro has played.
-        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: pickUp)
-        XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 20), .completed)
+        // The button reserves its place before its title appears.
+        XCTAssertTrue(pickUp.wait(for: \.isEnabled, toEqual: true, timeout: 20))
+        XCTAssertFalse(app.buttons["pairingCelebration.intro"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["pairingCelebration.connection"].exists)
+        XCTAssertEqual(pickUp.label, "Continue")
         pickUp.tap()
 
         // No first day after it, only the tabs.
@@ -64,9 +65,10 @@ final class RestoreRelationshipJourneyUITests: XCTestCase {
         }
         let getStarted = app.buttons["pairingCelebration.continue"]
         XCTAssertTrue(getStarted.waitForExistence(timeout: 10))
-        XCTAssertNotEqual(getStarted.label, "Pick up where you left off")
-        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: getStarted)
-        XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 20), .completed)
+        XCTAssertTrue(getStarted.wait(for: \.isEnabled, toEqual: true, timeout: 20))
+        XCTAssertFalse(app.buttons["pairingCelebration.intro"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["pairingCelebration.connection"].exists)
+        XCTAssertEqual(getStarted.label, "Continue")
         getStarted.tap()
 
         // The local flow's first day has nothing to show the inviter, so it ends on the tabs.
