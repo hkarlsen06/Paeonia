@@ -68,6 +68,8 @@ enum PaeoniaMotion {
     /// Once the flap passes vertical, the paper can slide in front of it.
     static let envelopeFlap = Animation.spring(duration: motionMorph, bounce: 0.12)
     static let flapClearance: TimeInterval = 0.22
+    /// The flap closing over a letter. Slower than it opens, so the turn reads.
+    static let envelopeClose = Animation.spring(duration: 0.75, bounce: 0.1)
     /// A screen, step or game phase giving way to the next. Longer than `stateChange`
     /// because the whole screen changes.
     static let meaningfulMoment = easeOut(duration: motionSlow)

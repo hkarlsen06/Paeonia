@@ -7,7 +7,7 @@ import SwiftUI
 /// Stack them as inside, flap, letter, pocket, with the flap in front of the letter
 /// until it has folded past upright. Show `uncut` over the pieces while the envelope is
 /// closed, so no seam shows where they meet.
-struct PaeoniaEnvelopeLayer: View {
+struct PaeoniaEnvelopeLayer: View, Animatable {
     enum Part {
         /// The whole art, for the closed envelope.
         case uncut
@@ -23,6 +23,24 @@ struct PaeoniaEnvelopeLayer: View {
 
     let part: Part
     let width: CGFloat
+    /// How far the flap has turned, from 0 shut to 1 folded back. It animates, so the
+    /// flap shows the face that is toward you at each moment of the turn.
+    private var fold: Double
+
+    var animatableData: Double {
+        get { fold }
+        set { fold = newValue }
+    }
+
+    init(part: Part, width: CGFloat) {
+        self.part = part
+        self.width = width
+        if case .flap(isOpen: true) = part {
+            fold = 1
+        } else {
+            fold = 0
+        }
+    }
 
     private var height: CGFloat { width / Self.aspect }
 
@@ -36,8 +54,8 @@ struct PaeoniaEnvelopeLayer: View {
             art(clippedTo: EnvelopePocketShape())
                 // The pocket's rim casts a little shade on the letter and the lining.
                 .shadow(color: .paeoniaShadow.paeoniaShade(.soft), radius: width * 0.012, y: -width * 0.006)
-        case let .flap(isOpen):
-            flap(isOpen: isOpen)
+        case .flap:
+            flap
         }
     }
 
@@ -64,25 +82,34 @@ struct PaeoniaEnvelopeLayer: View {
                 .clipShape(EnvelopeOpeningShape())
             }
             .frame(width: width, height: height)
+            .clipShape(outline)
             .accessibilityHidden(true)
     }
 
-    private func flap(isOpen: Bool) -> some View {
-        art(clippedTo: EnvelopeFlapShape())
-            // The back of the flap, which shows as it folds past upright. Opaque, so the
-            // front's art doesn't show through.
+    /// The art's rounded corners. The lining and the flap's back and shade are cut to
+    /// them, so no square corner shows behind the art's round ones as the flap turns.
+    private var outline: some Shape {
+        RoundedRectangle(cornerRadius: width * EnvelopeRim.cornerRadius, style: .continuous)
+            .inset(by: width * EnvelopeRim.artInset)
+    }
+
+    /// One sheet turning on its fold: the front until it stands on edge, then the lined
+    /// back. Light comes from the front, so it darkens as it turns away.
+    private var flap: some View {
+        let angle = fold * 178
+        return art(clippedTo: EnvelopeFlapShape())
+            // Opaque, so the front's art doesn't show through.
+            .overlay { flapBack.opacity(angle > 90 ? 1 : 0) }
             .overlay {
-                flapBack
-                    .opacity(isOpen ? 1 : 0)
+                EnvelopeFlapShape()
+                    .fill(.black.opacity(0.15 * pow(sin(angle * .pi / 180), 2)))
             }
-            .rotation3DEffect(
-                .degrees(isOpen ? 178 : 0),
-                axis: (x: 1, y: 0, z: 0),
-                anchor: .top,
-                perspective: 0.5
-            )
+            .clipShape(outline)
+            // Little perspective: more widens the flap past the envelope's sides as it
+            // comes toward you, and its corners poke out.
+            .rotation3DEffect(.degrees(angle), axis: (x: 1, y: 0, z: 0), anchor: .top, perspective: 0.2)
             // Overlaps the body a hair when open, so no gap shows at the fold.
-            .offset(y: isOpen ? height * 0.01 : 0)
+            .offset(y: height * 0.01 * fold)
     }
 
     /// Paper lined with pink, leaving a border of paper along the edges, like a lined
@@ -111,43 +138,64 @@ struct PaeoniaEnvelopeLayer: View {
     }
 }
 
-/// The envelope with `letter` in its pocket, for art that only opens: closed, then the
-/// flap folds back, then the letter shows above the pocket once the flap is behind it.
-/// Position the letter with an offset from the envelope's center.
+/// The envelope with `letter` in its pocket. The flap folds back, and the letter shows
+/// above the pocket once the flap is behind it. Position the letter with an offset from
+/// the envelope's center.
 struct PaeoniaEnvelope<Letter: View>: View {
     let width: CGFloat
     /// The flap is folding back, or folded back.
     let isOpen: Bool
     /// The flap is past upright, so it sits behind the letter and the letter shows.
     let isFlapBehind: Bool
+    /// The letter is down in the pocket, so it stays in sight while the flap closes over
+    /// it. A letter that waits above the pocket for the flap to open hides until then.
+    var isLetterInPocket = false
     @ViewBuilder let letter: Letter
 
     var body: some View {
+        let fold = isOpen ? 1.0 : 0
         ZStack {
             PaeoniaEnvelopeLayer(part: .inside, width: width)
-                .opacity(isOpen ? 1 : 0)
+                .modifier(EnvelopeFoldVisibility(fold: fold, whileOpen: true))
                 .zIndex(0)
             PaeoniaEnvelopeLayer(part: .flap(isOpen: isOpen), width: width)
                 .zIndex(isFlapBehind ? 1 : 4)
             letter
-                .opacity(isFlapBehind ? 1 : 0)
+                .opacity(isFlapBehind || isLetterInPocket ? 1 : 0)
                 .zIndex(2)
             PaeoniaEnvelopeLayer(part: .pocket, width: width)
                 .zIndex(3)
-            // It goes at once when the flap starts to move. Only that change skips the
-            // animation, so the layer still moves with the others when the envelope does.
             PaeoniaEnvelopeLayer(part: .uncut, width: width)
-                .opacity(isOpen ? 0 : 1)
-                .transaction(value: isOpen) { $0.animation = nil }
+                .modifier(EnvelopeFoldVisibility(fold: fold, whileOpen: false))
                 .zIndex(5)
         }
         .frame(width: width, height: width / PaeoniaEnvelopeLayer.aspect)
     }
 }
 
+/// Shows a layer while the flap is off the envelope, or only while it is shut. It follows
+/// the flap's turn frame by frame, so the lining is there until the flap lands and the
+/// uncut art takes over only then, with no fade between them.
+private struct EnvelopeFoldVisibility: ViewModifier, Animatable {
+    var fold: Double
+    let whileOpen: Bool
+
+    var animatableData: Double {
+        get { fold }
+        set { fold = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        content.opacity((fold > 0.001) == whileOpen ? 1 : 0)
+    }
+}
+
 /// Where the flap's rim runs in the art, as fractions of its height: from near the
 /// top corners down to the rounded tip in the middle. Measured on the asset's pixels.
 nonisolated private enum EnvelopeRim {
+    /// The art's corner radius and its clear border, as fractions of its width.
+    static let cornerRadius: CGFloat = 45 / 900
+    static let artInset: CGFloat = 2 / 900
     static let cornerY: CGFloat = 0.09
     /// Where the rim's straight edges would meet. The tip's curve passes 0.635 down.
     static let tipY: CGFloat = 0.665
