@@ -13,9 +13,7 @@ struct EncryptionSealingArt: View {
 
     var body: some View {
         let pose = reduceMotion ? Self.sealed : pose
-        return EncryptionEnvelopeScene(
-            pose: pose, paperAspect: 0.5, maxEnvelopeWidth: 230, holdsOpenHeight: true
-        ) { size in
+        return EncryptionEnvelopeScene(pose: pose, paperAspect: 0.5, maxEnvelopeWidth: 230) { size in
             HStack(spacing: size.width * 0.1) {
                 ForEach(Self.shared, id: \.self) { symbol in
                     Image(systemName: symbol)

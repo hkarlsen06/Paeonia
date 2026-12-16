@@ -19244,19 +19244,19 @@
       }
     },
     "encryption.illustration.differentKey" : {
-      "comment" : "Try opening both parts of the same example with a different key.",
+      "comment" : "Button in the local encryption example. Paeonia tries to open the sealed letter with a key that isn't the couple's.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Try a different key"
+            "value" : "Open as Paeonia"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prøv en annen nøkkel"
+            "value" : "Åpne som Paeonia"
           }
         }
       }
@@ -19351,6 +19351,24 @@
         }
       }
     },
+    "encryption.illustration.letter" : {
+      "comment" : "First line of a short story in the local encryption example, under an open envelope with a sample letter.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Imagine you’re sending this letter to your partner."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tenk deg at du sender dette brevet til partneren din."
+          }
+        }
+      }
+    },
     "encryption.illustration.messageSize" : {
       "comment" : "Visible details for an encrypted message. %@ is the formatted size of the signed message.",
       "extractionState" : "manual",
@@ -19370,73 +19388,73 @@
       }
     },
     "encryption.illustration.metadata" : {
-      "comment" : "Explains the details beside the encrypted message and image.",
+      "comment" : "Under the encrypted message and image in the local example: what Paeonia can still see about them.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Encrypted. Type and size stay visible."
+            "value" : "Encrypted. Type, size and time sent stay visible."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kryptert. Type og størrelse er synlige."
+            "value" : "Kryptert. Type, størrelse og sendetidspunkt er synlige."
           }
         }
       }
     },
     "encryption.illustration.open" : {
-      "comment" : "Try opening the sealed example note and photo with the key that matches.",
+      "comment" : "Button in the local encryption example. Opens the sealed letter with the partner's key.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Open with the right key"
+            "value" : "Open as your partner"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Åpne med riktig nøkkel"
+            "value" : "Åpne som partneren din"
           }
         }
       }
     },
     "encryption.illustration.opened" : {
-      "comment" : "Status once the matching key has opened the example note and photo.",
+      "comment" : "Last story line, once the partner's key has opened the example letter.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Opened with the right key"
+            "value" : "Your partner’s key opens it, and the letter is just as you wrote it."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Åpnet med riktig nøkkel"
+            "value" : "Partnerens nøkkel åpner det, og brevet er akkurat som du skrev det."
           }
         }
       }
     },
     "encryption.illustration.rejected" : {
-      "comment" : "Result when a different key fails to open both the message and the picture.",
+      "comment" : "Story line after Paeonia's attempt to open the example letter fails.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This key can’t open it."
+            "value" : "Paeonia doesn’t have that key, so it can’t read your letter."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Denne nøkkelen kan ikke åpne den."
+            "value" : "Paeonia har ikke den nøkkelen og kan ikke lese brevet."
           }
         }
       }
@@ -19478,19 +19496,19 @@
       }
     },
     "encryption.illustration.seal" : {
-      "comment" : "Button in the local encryption example. Encrypts the sample note and photo and closes the envelope with a wax seal.",
+      "comment" : "Button in the local encryption example. Encrypts the sample letter and closes the envelope with a wax seal.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Seal it"
+            "value" : "Seal the letter"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Forsegl den"
+            "value" : "Forsegl brevet"
           }
         }
       }
@@ -19514,19 +19532,19 @@
       }
     },
     "encryption.illustration.waiting" : {
-      "comment" : "Status once the example is sealed, before either key has been tried.",
+      "comment" : "Story line once the example letter is sealed, before anyone tries to open it.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sealed. Only the right key opens it."
+            "value" : "The seal scrambles your letter into code. Only the two of you have the key to unscramble it."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Forseglet. Bare riktig nøkkel åpner den."
+            "value" : "Seglet gjør brevet om til kode. Bare dere to har nøkkelen som gjør det lesbart igjen."
           }
         }
       }

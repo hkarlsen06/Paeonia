@@ -34,9 +34,10 @@ struct EncryptionLetterScene: View {
     /// Empty until the example is sealed.
     let noteCipher: String
     let photoCipher: Data
+    var maxHeight: CGFloat = .infinity
 
     var body: some View {
-        EncryptionEnvelopeScene(pose: pose) { size in
+        EncryptionEnvelopeScene(pose: pose, maxHeight: maxHeight) { size in
             paper(side: size.width)
         }
         .accessibilityElement(children: .ignore)
@@ -74,26 +75,31 @@ struct EncryptionEnvelopeScene<Paper: View>: View {
     /// The paper's height as a share of its width.
     var paperAspect: CGFloat = 1
     var maxEnvelopeWidth: CGFloat = 300
-    /// Keeps the open envelope's height once sealed, so text below it stays still.
-    var holdsOpenHeight = false
+    /// The envelope shrinks so the whole scene fits.
+    var maxHeight: CGFloat = .infinity
     /// What is on the paper, given the paper's size.
     @ViewBuilder let paper: (CGSize) -> Paper
 
     @State private var width: CGFloat = 320
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private var envelopeWidth: CGFloat { min(width * 0.72, maxEnvelopeWidth) }
+    private var envelopeWidth: CGFloat {
+        min(width * 0.72, maxEnvelopeWidth, (maxHeight - PaeoniaSpacing.space24) / heightPerWidth)
+    }
     private var envelopeHeight: CGFloat { envelopeWidth / PaeoniaEnvelopeLayer.aspect }
     private var paperSize: CGSize {
         CGSize(width: envelopeWidth * 0.8, height: envelopeWidth * 0.8 * paperAspect)
     }
     /// Room for the open envelope, whose flap and paper reach above its frame. The flap
-    /// folds back 0.63 of the envelope's height. The scene shrinks to the envelope as the
-    /// flap closes, so the closed envelope leaves no gap above it.
-    private var sceneHeight: CGFloat {
-        guard pose.flapOpen || holdsOpenHeight else { return envelopeHeight + PaeoniaSpacing.space32 }
-        let reach = max(envelopeHeight * 0.4 + paperSize.height, envelopeHeight * 1.63)
-        return reach + PaeoniaSpacing.space24
+    /// folds back 0.63 of the envelope's height. The closed envelope keeps this room, so
+    /// what sits below the scene stays still while the story plays.
+    private var sceneHeight: CGFloat { envelopeWidth * heightPerWidth + PaeoniaSpacing.space24 }
+
+    /// The open envelope's reach for each point of its width: the paper standing out of
+    /// it, or the folded-back flap, whichever is taller.
+    private var heightPerWidth: CGFloat {
+        let aspect = PaeoniaEnvelopeLayer.aspect
+        return max(0.4 / aspect + 0.8 * paperAspect, 1.63 / aspect)
     }
 
     var body: some View {

@@ -4,7 +4,11 @@ import SwiftUI
 /// hold them. Each square is one real encrypted byte, and the text is the start of
 /// the real ciphertext. Only the kind and the size read.
 struct EncryptionIllustrationWire: View {
-    let example: EncryptionIllustration
+    /// Nil draws a stand-in at least as tall as a real example, to keep the box's room.
+    let example: EncryptionIllustration?
+
+    /// Fills both lines of an excerpt, like the longest ciphertext would.
+    private static let standIn = String(repeating: "A", count: 120)
 
     @ScaledMetric(relativeTo: .body) private var tileSide: CGFloat = 52
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -22,14 +26,14 @@ struct EncryptionIllustrationWire: View {
 
             VStack(spacing: 0) {
                 item(
-                    .encryptionIllustrationImageSize(size(example.packet.photo.reference.byteSize)),
-                    bytes: example.photoCipher, excerpt: example.photoExcerpt
+                    .encryptionIllustrationImageSize(size(example?.packet.photo.reference.byteSize ?? 999_000)),
+                    bytes: example?.photoCipher ?? Data(), excerpt: example?.photoExcerpt ?? Self.standIn
                 )
                 Divider()
                     .padding(.leading, PaeoniaSpacing.space16)
                 item(
-                    .encryptionIllustrationMessageSize(size(example.packet.note.utf8.count)),
-                    bytes: example.noteCipher, excerpt: example.noteExcerpt
+                    .encryptionIllustrationMessageSize(size(example?.packet.note.utf8.count ?? 999_000)),
+                    bytes: example?.noteCipher ?? Data(), excerpt: example?.noteExcerpt ?? Self.standIn
                 )
             }
             .background(.paeoniaSurfacePrimary, in: .rect(cornerRadius: PaeoniaRadius.radius20, style: .continuous))

@@ -101,7 +101,7 @@
       encryptionScene("encryption-guide", "Privacy guide", "What is private and how recovery works") {
         NavigationStack { EncryptionPrivacyGuide() }
       },
-      encryptionScene("encryption-illustration", "Try encryption", "Seal the sample, then try both keys") {
+      encryptionScene("encryption-illustration", "Try encryption", "Seal it, Paeonia fails, the partner opens it") {
         NavigationStack { EncryptionIllustrationView() }
       },
       encryptionScene("encryption-recovery", "Recover history", "Ask another device or recover shared history") {

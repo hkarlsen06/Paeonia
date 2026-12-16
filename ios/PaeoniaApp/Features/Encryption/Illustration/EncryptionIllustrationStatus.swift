@@ -1,61 +1,43 @@
 import SwiftUI
 
-/// One line under the envelope that says where the story is.
+/// One line under the envelope that tells the story so far. It keeps the height of
+/// its longest line, so nothing around it moves as the story goes on.
 struct EncryptionIllustrationStatus: View {
-    enum Status: String {
-        case waiting, rejected, opened, failed
+    enum Status: String, CaseIterable {
+        case letter, waiting, rejected, opened, failed
     }
 
-    let status: Status?
+    let status: Status
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        ZStack {
-            if let status {
-                Label {
-                    Text(text(status))
-                } icon: {
-                    Image(systemName: symbol(status))
-                        .foregroundStyle(tint(status))
-                }
-                .font(PaeoniaTypography.bodyEmphasis)
-                .foregroundStyle(.paeoniaTextPrimary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityElement(children: .combine)
+        ZStack(alignment: .top) {
+            ForEach(Status.allCases, id: \.self) { line in
+                Text(text(line))
+                    .hidden()
+                    .accessibilityHidden(true)
+            }
+            Text(text(status))
+                .foregroundStyle(status == .failed ? Color.paeoniaWarning : .paeoniaTextPrimary)
                 .accessibilityIdentifier("encryption.illustration." + status.rawValue)
                 .id(status)
                 .transition(.paeoniaPhase(reduceMotion: reduceMotion))
-            }
         }
+        .font(PaeoniaTypography.body)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity)
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: status)
     }
 
     private func text(_ status: Status) -> LocalizedStringResource {
         switch status {
+        case .letter: .encryptionIllustrationLetter
         case .waiting: .encryptionIllustrationWaiting
         case .rejected: .encryptionIllustrationRejected
         case .opened: .encryptionIllustrationOpened
         case .failed: .encryptionIllustrationFailed
-        }
-    }
-
-    private func symbol(_ status: Status) -> String {
-        switch status {
-        case .waiting: "lock.fill"
-        case .rejected: "key.slash"
-        case .opened: "checkmark.circle.fill"
-        case .failed: "exclamationmark.circle"
-        }
-    }
-
-    private func tint(_ status: Status) -> Color {
-        switch status {
-        case .opened: .paeoniaSuccess
-        case .failed: .paeoniaWarning
-        default: .paeoniaOrnament
         }
     }
 }

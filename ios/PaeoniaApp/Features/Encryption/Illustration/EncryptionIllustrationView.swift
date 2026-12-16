@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// A short story with real keys: seal the note, try a different key, then the right
-/// one. Sealing really encrypts the bundled note and photo with temporary keys, and
-/// each key really tries to open them. Leaving or backgrounding drops the keys.
+/// A short story with real keys: you seal a letter to your partner, Paeonia tries to
+/// open it, then your partner does. Sealing really encrypts the bundled note and photo
+/// with temporary keys, and each key really tries to open them. Paeonia's attempt uses
+/// a key that isn't the couple's. Leaving or backgrounding drops the keys.
 struct EncryptionIllustrationView: View {
     fileprivate enum Stage: Equatable {
         case note
@@ -24,33 +25,51 @@ struct EncryptionIllustrationView: View {
     @State private var pose = EncryptionLetterPose()
     /// The steps that are playing. Buttons wait for them, and leaving cancels them.
     @State private var story: Task<Void, Never>?
+    /// The scroll's height between the bars, and the story line's height. Together
+    /// they leave the envelope its room, so the page fits without scrolling.
+    @State private var visibleHeight: CGFloat = 0
+    @State private var lineHeight: CGFloat = 0
 
     /// As on the other encryption steps: at large text, in landscape or with
-    /// VoiceOver, the buttons scroll with the story instead of covering it.
+    /// VoiceOver, everything scrolls with the story instead of resting on it.
     private var scrollsActions: Bool {
         usesVoiceOver || dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
     }
 
-    /// What Paeonia would see appears under the closed envelope. Where the screen is
-    /// short, it scrolls up into view above the pinned buttons. While the envelope is
-    /// open, the letter at the top stays in view instead.
-    private var revealsBelow: Bool { !scrollsActions && !pose.flapOpen }
+    private var showsWire: Bool { example != nil && stage != .note && stage != .failed }
+
+    /// The envelope shrinks to what the line and the bar leave. Below 200 points it
+    /// would be too small to read, so the page scrolls instead.
+    private var sceneRoom: CGFloat {
+        guard !scrollsActions, visibleHeight > 0 else { return .infinity }
+        let rest = lineHeight + PaeoniaSpacing.space16 + PaeoniaSpacing.space20 * 2
+        return max(visibleHeight - rest, 200)
+    }
 
     var body: some View {
         ScrollView {
             content
         }
         .contentMargins(for: .container, edges: .horizontal)
-        .defaultScrollAnchor(revealsBelow ? .bottom : .top, for: .sizeChanges)
         .scrollBounceBehavior(.basedOnSize)
         .paeoniaBottomBar {
             if !scrollsActions {
-                controls
-                    .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-                    .padding(.horizontal, PaeoniaSpacing.space16)
-                    .padding(.vertical, PaeoniaSpacing.space12)
-                    .onboardingBottomBarFade()
-                    .launchEntrance(order: 1)
+                VStack(spacing: PaeoniaSpacing.space16) {
+                    // What Paeonia would see rests above the button. Its room is kept
+                    // from the start, so the letter and its line never move.
+                    ZStack(alignment: .bottom) {
+                        EncryptionIllustrationWire(example: nil)
+                            .hidden()
+                            .accessibilityHidden(true)
+                        wire
+                    }
+                    controls
+                }
+                .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+                .padding(.horizontal, PaeoniaSpacing.space16)
+                .padding(.vertical, PaeoniaSpacing.space12)
+                .onboardingBottomBarFade()
+                .launchEntrance(order: 1)
             }
         }
         .screenEntranceGroup()
@@ -71,31 +90,41 @@ struct EncryptionIllustrationView: View {
                     EncryptionLetterScene(
                         pose: pose, note: sample.sample.note, photo: sample.image,
                         noteCipher: example?.noteExcerpt ?? "",
-                        photoCipher: example?.photoCipher ?? Data()
+                        photoCipher: example?.photoCipher ?? Data(), maxHeight: sceneRoom
                     )
                 }
                 EncryptionIllustrationStatus(status: status)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { lineHeight = $0 }
             }
             .launchEntrance(order: 0)
 
             if scrollsActions {
                 controls
                     .launchEntrance(order: 1)
-            }
-
-            if let example, stage != .note, stage != .failed {
-                EncryptionIllustrationWire(example: example)
-                    .transition(.paeoniaPhase(reduceMotion: reduceMotion))
+                wire
             }
         }
         .padding(.vertical, PaeoniaSpacing.space20)
         .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+        .background {
+            // The scroll's visible height, between the navigation bar and the button's bar.
+            Color.clear
+                .containerRelativeFrame(.vertical)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
+        }
     }
 
-    /// None before sealing, where the button already says what to do.
-    private var status: EncryptionIllustrationStatus.Status? {
+    @ViewBuilder
+    private var wire: some View {
+        if let example, showsWire {
+            EncryptionIllustrationWire(example: example)
+                .transition(.paeoniaPhase(reduceMotion: reduceMotion))
+        }
+    }
+
+    private var status: EncryptionIllustrationStatus.Status {
         switch stage {
-        case .note: nil
+        case .note: .letter
         case .sealed: .waiting
         case .rejected: .rejected
         case .opened: .opened
@@ -103,44 +132,40 @@ struct EncryptionIllustrationView: View {
         }
     }
 
-    @ViewBuilder
-    private var controls: some View {
-        VStack(spacing: PaeoniaSpacing.space12) {
-            switch stage {
-            case .note:
-                button(.encryptionIllustrationSeal, symbol: "lock.fill", id: "seal", action: seal)
-            case .sealed, .rejected:
-                button(.encryptionIllustrationOpen, symbol: "key.horizontal.fill", id: "open") { tryKey(.matching) }
-                button(.encryptionIllustrationDifferentKey, id: "differentKey", primary: false) {
-                    tryKey(.different)
-                }
-            case .opened:
-                button(.encryptionIllustrationRestart, symbol: "arrow.counterclockwise", id: "restart", action: reset)
-            case .failed:
-                button(.commonTryAgain, id: "retry", action: reset)
-            }
-        }
-        .disabled(story != nil)
+    private struct Next {
+        let title: LocalizedStringResource
+        var symbol: String?
+        let id: String
+        let action: () -> Void
     }
 
-    @ViewBuilder
-    private func button(
-        _ title: LocalizedStringResource, symbol: String? = nil, id: String, primary: Bool = true,
-        action: @escaping () -> Void
-    ) -> some View {
-        let button = Button(action: action) {
-            if let symbol {
-                Label { Text(title) } icon: { Image(systemName: symbol) }
+    /// One step at a time, so the story reads in order: Paeonia first, then the partner.
+    private var next: Next {
+        switch stage {
+        case .note: Next(title: .encryptionIllustrationSeal, symbol: "lock.fill", id: "seal", action: seal)
+        case .sealed:
+            Next(title: .encryptionIllustrationDifferentKey, symbol: "eye", id: "differentKey") { tryKey(.different) }
+        case .rejected:
+            Next(title: .encryptionIllustrationOpen, symbol: "key.horizontal.fill", id: "open") { tryKey(.matching) }
+        case .opened:
+            Next(title: .encryptionIllustrationRestart, symbol: "arrow.counterclockwise", id: "restart", action: reset)
+        case .failed: Next(title: .commonTryAgain, id: "retry", action: reset)
+        }
+    }
+
+    /// One button that changes with the story, so VoiceOver stays on it between steps.
+    private var controls: some View {
+        let next = next
+        return Button(action: next.action) {
+            if let symbol = next.symbol {
+                Label { Text(next.title) } icon: { Image(systemName: symbol) }
             } else {
-                Text(title)
+                Text(next.title)
             }
         }
-        .accessibilityIdentifier("encryption.illustration." + id)
-        if primary {
-            button.buttonStyle(PaeoniaPrimaryButtonStyle())
-        } else {
-            button.buttonStyle(PaeoniaSecondaryButtonStyle())
-        }
+        .buttonStyle(PaeoniaPrimaryButtonStyle())
+        .accessibilityIdentifier("encryption.illustration." + next.id)
+        .disabled(story != nil)
     }
 }
 
@@ -210,11 +235,11 @@ private extension EncryptionIllustrationView {
     /// Drops both keys and puts the note back out, unsealed.
     func reset() {
         stopStory()
-        stage = sample == nil ? .failed : .note
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) { pose.unseal() }
         if sample == nil { load() }
+        stage = sample == nil ? .failed : .note
     }
 
     func fail() {
