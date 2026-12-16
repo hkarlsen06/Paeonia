@@ -7,30 +7,48 @@ extension Partner {
         switch stage {
         case "test-register":
             try await prepare()
-        case "test-join", "test-return":
-            try await join(returning: stage == "test-return")
+        case "test-enroll":
+            try await enrollReviewer()
+        case "test-return":
+            try await returnToPaywall()
+        case "test-join":
+            try await join()
         case "test-send", "test-read", "test-hint":
             try await chat(stage)
         case "test-expired":
-            guard try await resolve().checkedPair?.method == .invitation else { throw Refusal.pair }
-            do {
-                _ = try await ReviewChat.latest(client)
-                throw Refusal.grant
-            } catch PaeoniaConvexError.server(code: "42501", message: _) {}
+            try await checkPairedPaywall()
         default: throw Refusal.configuration
         }
         return 0
     }
 
-    private func join(returning: Bool) async throws {
-        if returning {
-            // Only the disposable buyer has enrolled on a different phone. It has no shared history.
-            guard launch.access.relationship == nil, launch.profile.completed != nil,
-                  !launch.access.grant.entitled, try await resolve(.startOver).phase == .ready
-            else { throw Refusal.account }
-        } else {
-            try await prepare()
-        }
+    private func enrollReviewer() async throws {
+        guard launch.profile.completed != nil, try await resolve().phase == .setup,
+              try await resolve(.create).phase == .ready else { throw Refusal.account }
+    }
+
+    private func checkPairedPaywall() async throws {
+        guard try await resolve().checkedPair?.method == .invitation else { throw Refusal.pair }
+        do {
+            _ = try await ReviewChat.latest(client)
+            throw Refusal.grant
+        } catch PaeoniaConvexError.server(code: "42501", message: _) {}
+    }
+
+    private func returnToPaywall() async throws {
+        // The disposable buyer's first phone has the old key. The buyer has never paired.
+        guard launch.access.relationship == nil, launch.profile.completed != nil,
+              !launch.access.grant.entitled, launch.access.grant.status == "expired",
+              try await resolve(.startOver).phase == .ready else { throw Refusal.account }
+        let current: Launch = try await client.mutation("identity:launch")
+        guard current.profile.user == vault.user, current.profile.completed != nil,
+              current.access.relationship == nil, !current.access.grant.entitled,
+              current.access.grant.status == "expired",
+              try client.encryption.requireOnlineIdentity().coupleID == nil else { throw Refusal.grant }
+    }
+
+    private func join() async throws {
+        guard try await resolve().phase == .ready else { throw Refusal.account }
         let text = try String(contentsOf: root.appending(path: "inbox"), encoding: .utf8)
         guard let url = URL(string: text) else { throw Refusal.invitation }
         let link = try PrivatePairingInvitation(url: url)

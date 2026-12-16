@@ -4,7 +4,7 @@ Private rehearsal for a later build. Leave the pending submission, its notes, de
 
 ## One reviewer, one iPhone
 
-Use a [dedicated automated partner](../../scripts/review-partner/README.md) on depressed-louis. Alex signs the ordinary private invitation agreement. The reviewer controls a fresh test inbox, opens the invitation, signs in once and confirms joining. The Mac can be offline. Use the [review packet](app-review-recording.md) to check that a new reviewer can open the first sample in under a minute and test a purchase separately.
+Use a [dedicated automated partner](../../scripts/review-partner/README.md) on depressed-louis. Alex signs the ordinary private invitation agreement. The reviewer controls a fresh test inbox, opens the invitation, signs in once and confirms joining. The Mac can be offline. The [review rehearsal](app-review-recording.md) times access to the first sample. For purchases, the reviewer signs in with an unpaired buyer address that receives codes in the same inbox.
 
 The invitation belongs to one reviewer account and one installation. Prepare fresh pairs for a second reviewer, a reinstall without keys or a repeat review. If automated access fails, resolve it before submitting. Never recover another reviewer's history for a new reviewer.
 

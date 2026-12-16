@@ -46,6 +46,12 @@ def exercise(db, tokens, purchase):
         run("test-register")
         second.rename(db.root / "original-device")
         second.mkdir(mode=0o700)
+    else:
+        profile = db.call(tokens[1], "mutation", "identity:complete_profile_onboarding",
+                          {"p_time_zone_id": "Europe/Oslo"})
+        check(profile["user_id"] == reviewer and profile["onboarding_completed_at"]
+              and profile["time_zone_id"] and profile["time_zone_updated_at"]
+              and not profile.get("profile_photo_asset_id"), "review profile is incomplete")
     run("prepare")
     check((first / "owner").read_text() == partner, "owner changed")
     (first / "reviewer").write_text(reviewer)
@@ -56,17 +62,24 @@ def exercise(db, tokens, purchase):
         monthly, = (product for product in products if product["billing_period"] == "monthly" and product["is_active"])
         grant["p_product_id"] = monthly["id"]
     end = datetime.now(timezone.utc) + (timedelta(seconds=12) if purchase else timedelta(days=32))
-    db.cli("run", "entitlementGrants:create_entitlement_grant", json.dumps({**grant,
-        "p_user_id": partner, "p_grant_kind": "review", "p_reason": "disposable app review",
-        "p_granted_by": "scripts/review-partner/rehearse",
-        "p_expires_at": helpers["iso"](end)}))
+    for person in (people if purchase else [partner]):
+        db.cli("run", "entitlementGrants:create_entitlement_grant", json.dumps({**grant,
+            "p_user_id": person, "p_grant_kind": "review", "p_reason": "disposable app review",
+            "p_granted_by": "scripts/review-partner/rehearse",
+            "p_expires_at": helpers["iso"](end)}))
     run("invite")
     run("respond", 75)
     invitation = (first / "invitation").read_bytes()
-    (second / "inbox").write_bytes(invitation)
     if purchase:
         time.sleep(max(0, (end - datetime.now(timezone.utc)).total_seconds() + 0.2))
-    run("test-return" if purchase else "test-join")
+        run("test-return")
+        print("Returning buyer has expired access without an invitation or a partner", flush=True)
+    else:
+        run("test-enroll")
+        print("Blank review profile ready, encryption created on the reviewer device", flush=True)
+    # The buyer joins only for a separate regression check of the paired paywall.
+    (second / "inbox").write_bytes(invitation)
+    run("test-join")
     (first / "reviewer").write_text(str(uuid.uuid4()))
     run("respond", 1)
     (first / "reviewer").write_text(reviewer)

@@ -21,7 +21,9 @@ Start on the Home Screen. Show both phones when the other person's action matter
 | safety | Show the build in You, then Encryption & devices. Open Privacy and safety > Report and leave. Show evidence selection and blocking. Stop before confirming. |
 | deletion | Open You > Your profile > Delete account. Complete deletion on the disposable account. |
 
-Export the final cut as `review.mp4`. Check every chapter on that file. Replace the recording if the flow changes.
+End the video with the build, tested devices and OS versions. Confirm that features are the same across regions. List the core services and what they do on screen. Check Clerk for sign-in, StoreKit for purchases, Cloudflare for the drawing and call relays, OpenFreeMap and Apple Maps for maps, and PostHog for opt-in analytics. Explain that only the review partner uses a local model to select replies.
+
+Export the final cut as `review.mp4`. Check each chapter on that file. Only streak restore, the call and screen sharing appear in the notes. Replace the recording if the flow changes.
 
 ## Prepare the notes
 
@@ -32,7 +34,7 @@ umask 077
 node scripts/review-packet.mjs --template > "$CASE/review.json"
 ```
 
-Fill in the build number, each tested device model and numeric OS version. Confirm the regional and service details against the [notes](../../ios/app-store/encrypted-review-notes.txt). If a claim differs, correct the notes first. Enter chapter start times as `MM:SS` beginning at `00:00`. Keep credentials, private invitations and codes out of the form.
+Fill in the build number, each tested device model and numeric OS version. Check the regions, services and devices shown at the end of the video against the build. Enter chapter start times as `MM:SS` beginning at `00:00`. Keep credentials, private invitations and codes out of the form.
 
 ```sh
 node scripts/review-packet.mjs --draft "$CASE" > "$CASE/draft.txt"
@@ -40,23 +42,23 @@ node scripts/review-packet.mjs --draft "$CASE" > "$CASE/draft.txt"
 
 ## Rehearse without help
 
-Give someone unfamiliar with this build a clean installation on one iPhone and only what Apple will get. Use two spare inboxes for rehearsal, each with its own [private invitation and partner](../../scripts/review-partner/README.md). Give them the video and the draft starting at "Start on one iPhone". Supply the primary inbox credentials separately and append the inbox details described below to their copy. Reserve fresh accounts and invitations for Apple.
+Give someone new to Paeonia a clean install on one iPhone. Use a spare [review setup](../../scripts/review-partner/README.md). Give them the [notes](../../ios/app-store/encrypted-review-notes.txt) from the draft without its first two lines, the video and the same private details Apple will get. Reserve fresh accounts for Apple.
 
-1. Start timing when they begin opening the first inbox. Stop when they can see the first sample in Paeonia. Include email delivery and setup. Record `secondsToFirstSample` and any point where they needed help.
-2. Confirm one Paeonia sign-in opens paid features without a purchase or manual code comparison. Check the drawing and memory. Ask about the game in Chats > Just us. Reply “Yes please” to the offer of a hint. Check the suggested column and play a turn in Games > Four in a Row. Expect Alex to respond to your move.
-3. Have them switch to the second inbox and follow its invitation. Use a dedicated buyer whose monthly sandbox subscription has expired. Check that the buyer can start over with a new key, join and subscribe without help and that both partners then have access.
-4. Have them find each feature in the MP4 using only the timestamps. Confirm each shows the stated action and exposes no private data.
+1. Time the first sample, starting when they open webmail. Include email delivery. Record `secondsToFirstSample` and any help they needed.
+2. Check that they can join Alex with one sign-in. They should set up encryption without needing a profile photo, purchase or code comparison. Let them find the drawing, memory and chat, ask for a hint and play a turn in Four in a Row. Check that the avatar disappears when they turn off presence.
+3. Have them sign out and use Sign in with the unpaired buyer. Confirm the code arrives in the same inbox. They should reach the paywall and subscribe in the sandbox without another invitation. Only the disposable buyer can use Start over.
+4. Check the timestamps against the video. Confirm that the recording covers calls, screen sharing and streak restore, which Alex cannot demonstrate.
 
-Fix any step that takes help or keeps someone waiting a minute for the first sample. Repeat with fresh accounts. Copy the successful draft's `packetSHA256` into `review.json` and mark only checks that passed. The digest ties the rehearsal to the app, notes and video. The tool checks the supplied record and results. It cannot verify a person's experience or the contents of the video.
-
-Alex uses the regular presence settings and replies for up to 24 hours after pairing. Only the first pair gets automated replies. Verify the avatar appears when both accounts share presence and disappears when the reviewer turns it off. Show calls and screen sharing with two phones in the recording. Alex cannot answer calls.
+If the first sample takes a minute or someone needs coaching, fix the step that stopped them. Repeat with fresh accounts. Copy the successful draft's `packetSHA256` into `review.json` and mark only checks that passed. The tool checks the record and reported results. It cannot verify the footage or a person's experience.
 
 ## Prepare App Review Information
 
-Verify independent access to both mailboxes and a working partner for each invitation. [Apple asks for a demo account with an expired subscription](https://developer.apple.com/help/app-review/before-submitting-for-review/complete-review/). Mark `expiredSandboxSubscription` only after checking the reserved buyer’s expired sandbox transaction. An expired partner grant alone cannot satisfy this check. Replace unused invitations before they expire. Check this throughout review. The reviewer must be able to retrieve every sign-in code without contacting us.
+Verify both email addresses reach one isolated inbox and sign in to different Paeonia accounts. Put only Alex's invitation in the inbox before the review. Replace unused invitations before they expire. Check the partner and inbox throughout review.
 
-- Use Sign-in required for the main review inbox address and password. Provide access only to an isolated test mailbox.
-- Append the webmail address for the review inbox and the purchase inbox's webmail address, username and password privately in Notes. Record only the number of UTF-8 bytes this will add, including line breaks, in `privateDetailsBytes`.
+[Apple asks for a demo account with an expired subscription](https://developer.apple.com/help/app-review/before-submitting-for-review/complete-review/). Mark `expiredSandboxSubscription` only after checking the reserved buyer's expired sandbox transaction.
+
+- Put the primary email address and webmail password in Sign-in Information.
+- Add the webmail URL and the purchase account's email address privately in Notes. Keep the invitation, sign-in codes and credentials out of the checkout. Record only the extra UTF-8 bytes, including line breaks, in `privateDetailsBytes`.
 - Run the final check. Use the output only on success. It leaves out the private details.
 
 ```sh

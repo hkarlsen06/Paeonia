@@ -12,14 +12,15 @@ const chapters = {
   sharing: 'Question, widget, chat, game and memory',
   restore: 'Streak restore',
   location: 'Location permissions',
-  call: 'Video call and Together',
-  screen: 'Screen sharing outside Paeonia',
+  call: 'Video call',
+  screen: 'Screen sharing',
   safety: 'Reporting and blocking',
   deletion: 'Account deletion',
 };
 
 const checks = ['independentCleanInstall', 'oneLoginWithoutHelp', 'paidFeaturesAndSamples',
-  'expiredAccountPurchase', 'checkedVideoAndTimestamps', 'freshReviewerAccess', 'expiredSandboxSubscription'];
+  'expiredAccountPurchase', 'checkedVideoAndTimestamps', 'freshReviewerAccess', 'expiredSandboxSubscription',
+  'bothCodesInOneInbox', 'buyerReachedPaywallWithoutInvite'];
 
 const form = {
   build: '', devices: [{ model: '', os: '' }], sameFeaturesAcrossRegions: false, servicesConfirmed: false,
@@ -48,7 +49,7 @@ function videoIndex(file, times) {
   const duration = Number(JSON.parse(probe).streams[0]?.duration);
   require(Number.isFinite(duration) && duration > 0, 'Check the video track in review.mp4.');
   let previous = -1;
-  return Object.entries(chapters).map(([name, title]) => {
+  return Object.fromEntries(Object.entries(chapters).map(([name, title]) => {
     const time = times?.[name];
     require(typeof time === 'string' && /^\d\d:[0-5]\d$/.test(time), `Enter MM:SS for ${name}.`);
     const [minutes, seconds] = time.split(':').map(Number);
@@ -56,8 +57,8 @@ function videoIndex(file, times) {
     require((previous === -1 ? start === 0 : previous < start) && start < duration,
       `Check the start time for ${name}. Start at 00:00 and keep chapters in order and inside the video.`);
     previous = start;
-    return `${time}  ${title}`;
-  }).join('\n');
+    return [name, `${time}  ${title}`];
+  }));
 }
 
 async function packet(directory, draft) {
@@ -75,14 +76,17 @@ async function packet(directory, draft) {
   require(Array.isArray(report.devices) && report.devices.length, 'List the devices tested.');
   const devices = report.devices.map(device).join(', ');
   require(report.sameFeaturesAcrossRegions === true && report.servicesConfirmed === true,
-    'Verify the services and regional availability in the notes.');
+    'Verify the services and regional availability shown in the video.');
   const video = resolve(directory, 'review.mp4');
   const template = await readFile(new URL('../ios/app-store/encrypted-review-notes.txt', import.meta.url), 'utf8');
-  const notes = template.replace('{{build}}', build).replace('{{devices}}', devices)
-    .replace('{{chapters}}', videoIndex(video, report.chapters));
+  require(template.includes('{{chapters}}'), 'Include {{chapters}} in the video section of the notes.');
+  const index = videoIndex(video, report.chapters);
+  const notes = template.replace('{{chapters}}', [index.restore, index.call, index.screen].join('\n'));
   require(!notes.includes('{{') && Buffer.byteLength(notes) <= 4000, 'Check the template fields and the 4,000-byte limit.');
 
-  const hash = createHash('sha256').update(app.tree_sha256).update(notes).update('\0');
+  // Changing a device or an unlisted chapter also invalidates the rehearsal.
+  const evidence = JSON.stringify([app.tree_sha256, build, devices, index, notes]);
+  const hash = createHash('sha256').update(evidence).update('\0');
   for await (const chunk of createReadStream(video)) hash.update(chunk);
   const digest = hash.digest('hex');
   if (draft) return `REHEARSAL ONLY\npacketSHA256 ${digest}\n\n${notes}`;

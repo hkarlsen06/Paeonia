@@ -132,7 +132,7 @@ struct ReviewChat {
         case .drawing:
             return "I drew a little plane. Open the drawing in Us or add the drawing widget to your Home Screen."
         case .purchase:
-            return "Our test pair already has access. Use the purchase inbox in the review notes to try subscribing."
+            return "We already have access. To try subscribing, sign in with the purchase account in the review notes."
         case .presence:
             return "I’m here. In You, turn “Show when I’m here” off and back on to see how the avatar changes."
         default:
