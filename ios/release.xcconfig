@@ -2,7 +2,6 @@
 // Includes shared version settings
 
 #include "Version.xcconfig"
-#include "SiriAI.xcconfig"
 
 // Convex deployment. `https:/$()/` keeps xcconfig from reading `//` as a comment.
 PAEONIA_CONVEX_URL = https:/$()/api.paeonia.no

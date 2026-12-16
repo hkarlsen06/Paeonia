@@ -84,7 +84,6 @@ struct SetChatMessageReadStatusIntent {
     }
 }
 
-#if SIRI_AI
 @available(iOS 27.3, *)
 @AppIntent(.tool)
 struct SendChatMessageReactionIntent: AppIntent {
@@ -127,4 +126,3 @@ struct SendChatMessageReactionIntent: AppIntent {
         return .result(value: updated)
     }
 }
-#endif

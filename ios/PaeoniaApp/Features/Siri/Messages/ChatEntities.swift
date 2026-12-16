@@ -6,10 +6,8 @@ import LinkPresentation
 
 @AppEntity(schema: .messages.messagePerson)
 struct ChatPersonEntity: IndexedEntity, OwnershipProvidingEntity {
-    #if SIRI_AI
     @available(iOS 27.3, *)
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
-    #endif
     static let defaultQuery = ChatPersonQuery()
     let id: UUID
     let name: String
@@ -28,10 +26,8 @@ struct ChatPersonEntity: IndexedEntity, OwnershipProvidingEntity {
 
 @AppEntity(schema: .messages.conversation)
 struct ChatConversationEntity: IndexedEntity, OwnershipProvidingEntity {
-    #if SIRI_AI
     @available(iOS 27.3, *)
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
-    #endif
     static let defaultQuery = ChatConversationQuery()
     let id: UUID
     let subject: ThreadChatSubject
@@ -92,10 +88,8 @@ enum ChatMessageType: String {
 
 @AppEntity(schema: .messages.message)
 struct ChatMessageEntity: IndexedEntity, OwnershipProvidingEntity {
-    #if SIRI_AI
     @available(iOS 27.3, *)
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
-    #endif
     static let defaultQuery = ChatMessageQuery()
     let id: UUID
     var messageType: ChatMessageType
@@ -149,10 +143,8 @@ struct ChatMessageEntity: IndexedEntity, OwnershipProvidingEntity {
 
 @AppEntity(schema: .messages.customAttachment)
 struct ChatCustomAttachment {
-    #if SIRI_AI
     @available(iOS 27.3, *)
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
-    #endif
     let id: String
     var sourceName: AttributedString?
     var description: AttributedString?

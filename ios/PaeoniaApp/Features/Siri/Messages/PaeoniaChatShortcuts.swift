@@ -3,7 +3,6 @@ import Foundation
 
 // App Shortcuts titles use literal localization keys for metadata extraction.
 // swiftlint:disable no_raw_localization_keys
-#if SIRI_AI
 @available(iOS 27.3, *)
 struct PaeoniaChatShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
@@ -50,6 +49,5 @@ struct PaeoniaChatShortcuts: AppShortcutsProvider {
             systemImageName: "video")
     }
 }
-#endif
 
 // swiftlint:enable no_raw_localization_keys
