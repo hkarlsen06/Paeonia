@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""One synthetic partner per private state volume. See README.md."""
+import base64
+import fcntl
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import ssl
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import urlencode
+
+CLERK = "clerk.paeonia.no"
+SESSION = Path("session")
+TICKET = Path("ticket")
+OWNER = Path("owner")
+INVITATION = Path("invitation")
+REVIEWER = Path("reviewer")
+PURCHASE = Path("purchase")
+SEEDED = Path("seeded")
+DONE = Path("done")
+
+
+class Stop(Exception):
+    """Only fixed labels may reach the log."""
+
+
+class Retry(Exception):
+    pass
+
+
+def require(ok, label):
+    if not ok:
+        raise Stop(label)
+
+
+def private_file(path):
+    info = path.lstat()
+    require(info.st_uid == os.geteuid() and info.st_nlink == 1 and stat.S_ISREG(info.st_mode)
+            and info.st_mode & 0o077 == 0 and 0 < info.st_size <= 32768, "unsafe-state-file")
+    return path.read_text().strip()
+
+
+def save(path, value):
+    with tempfile.NamedTemporaryFile(mode="w", dir=".", delete=False) as out:
+        out.write(value)
+        out.flush()
+        os.fsync(out.fileno())
+    os.replace(out.name, path)
+
+
+def request(endpoint, authorization=None, form=None):
+    # A fixed TLS origin, no proxy environment or redirect handler.
+    connection = http.client.HTTPSConnection(CLERK, timeout=15)
+    headers = {"User-Agent": "paeonia-review-partner"}
+    if authorization:
+        headers["Authorization"] = authorization
+    if form is not None:
+        headers["Content-Type"] = "application/x-www-form-urlencoded"
+    try:
+        connection.request("GET" if form is None else "POST", "/v1/client" + endpoint + "?_is_native=1",
+                           None if form is None else urlencode(form), headers)
+        response = connection.getresponse()
+        if response.status in (408, 429) or response.status >= 500:
+            raise Retry()
+        require(response.status == 200, "clerk-request-refused")
+        credential = response.getheader("Authorization", authorization)
+        require(credential and credential.isascii() and credential.isprintable(), "invalid-client-token")
+        return json.loads(response.read(1024 * 1024)), credential
+    except ssl.SSLError:
+        raise Stop("clerk-tls-error")
+    except (OSError, http.client.HTTPException):
+        raise Retry()
+    finally:
+        connection.close()
+
+
+def identity(client, session_id):
+    require(re.fullmatch(r"sess_[a-zA-Z0-9]+", session_id) and len(client["sessions"]) == 1,
+            "unexpected-session")
+    session = client["sessions"][0]
+    require(session["id"] == session_id and session["status"] == "active" and not session.get("actor")
+            and type(session["expire_at"]) is int and type(session["abandon_at"]) is int,
+            "inactive-session")
+    expires = min(session["expire_at"], session["abandon_at"]) / 1000
+    require(expires > time.time() + 390, "renew-session")
+    user = session["user"]
+    require(re.fullmatch(r"user_[a-zA-Z0-9]+", user["id"])
+            and user["public_metadata"].get("paeonia_review_partner") is True
+            and isinstance(user["email_addresses"], list) and len(user["email_addresses"]) == 1
+            and user["external_accounts"] == []
+            and not any(user.get(k) for k in ("saml_accounts", "enterprise_accounts", "web3_wallets", "phone_numbers")),
+            "wrong-partner-account")
+    return user["id"], expires
+
+
+def sign_in(previous=None):
+    ticket = private_file(TICKET)
+    require(ticket and not ticket.startswith("sk_"), "invalid-ticket")
+    body, auth = request("/sign_ins", form={"strategy": "ticket", "ticket": ticket})
+    require(body["response"]["status"] == "complete", "incomplete-sign-in")
+    sid = body["response"]["created_session_id"]
+    client, auth = request("", auth)
+    subject, _ = identity(client["response"], sid)
+    require(previous is None or previous["sub"] == subject, "partner-changed")
+    save(SESSION, json.dumps({"auth": auth, "sid": sid, "sub": subject}))
+    TICKET.unlink()
+
+
+def refresh():
+    session = json.loads(private_file(SESSION))
+    sid = session["sid"]
+    client, auth = request("", session["auth"])
+    subject, expires = identity(client["response"], sid)
+    require(subject == session["sub"], "partner-changed")
+    if auth != session["auth"]:
+        session["auth"] = auth
+        save(SESSION, json.dumps(session))
+    body, auth = request("/sessions/" + sid + "/tokens/convex", auth, {})
+    # Only inspect a JWT returned directly by Clerk over TLS. Convex verifies its signature.
+    jwt = body["jwt"]
+    header, payload, signature = jwt.split(".")
+    claims = json.loads(base64.urlsafe_b64decode(payload + "==="))
+    require(header and signature and claims["iss"] == "https://" + CLERK and claims["sub"] == subject
+            and claims["aud"] == "convex" and claims.get("nbf", 0) <= time.time()
+            and type(claims["exp"]) is int and claims["exp"] > time.time() + 390, "invalid-convex-token")
+    if auth != session["auth"]:
+        save(SESSION, json.dumps({**session, "auth": auth}))
+    return jwt, min(expires, claims["exp"])
+
+
+def run(stage, token):
+    result = subprocess.run(["/app/Partner"], input=json.dumps({"stage": stage, "token": token}).encode(),
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=360,
+                            env={"HOME": "/state", "PATH": "/usr/bin:/bin"})
+    if result.returncode == 69:
+        raise Retry()
+    if result.returncode == 75 and stage in ("respond", "play"):
+        return False
+    require(result.returncode == 0, stage + "-failed")
+    return True
+
+
+def supervise(mode):
+    if DONE.exists():
+        require(mode == "serve", "already-finished")
+        SESSION.unlink(missing_ok=True)
+        return
+    if mode == "renew":
+        sign_in(json.loads(private_file(SESSION)))
+        print("session-renewed", flush=True)
+        return
+    if mode == "prepare":
+        require(not (INVITATION.exists() or SEEDED.exists()), "already-invited")
+        if not SESSION.exists():
+            require(set(Path(".").iterdir()) - {REVIEWER, PURCHASE} == {TICKET}, "need-fresh-state-and-ticket")
+            sign_in()
+        if OWNER.exists():
+            private_file(OWNER)
+        stage = "prepare"
+    else:
+        private_file(OWNER)
+        private_file(REVIEWER)
+        if SEEDED.exists():
+            require(private_file(SEEDED) == "1", "invalid-seed-marker")
+            INVITATION.unlink(missing_ok=True)
+            stage = "play"
+        elif INVITATION.exists():
+            private_file(INVITATION)
+            stage = "respond"
+        else:
+            stage = "invite"
+    require(not TICKET.exists(), "unused-ticket")
+    expires = 0
+    delay = 5
+    while True:
+        try:
+            if expires <= time.time() + 390:
+                token, expires = refresh()
+            finished = run(stage, token)
+            delay = 5
+        except Retry:
+            print(stage + "-retrying", flush=True)
+            time.sleep(delay)
+            delay = min(60, delay * 2)
+            continue
+        if not finished:
+            time.sleep(5 if stage == "play" else 7)
+        elif stage == "prepare":
+            private_file(OWNER)
+            print("owner-ready", flush=True)
+            return
+        elif stage == "invite":
+            private_file(INVITATION)
+            print("invitation-ready", flush=True)
+            stage = "respond"
+        elif stage == "respond":
+            save(SEEDED, "1")
+            INVITATION.unlink(missing_ok=True)
+            print("partner-ready", flush=True)
+            stage = "play"
+        else:
+            save(DONE, "1")
+            SESSION.unlink()
+            print("partner-ended", flush=True)
+            return
+
+
+def main():
+    os.umask(0o077)
+    if sys.argv[1:] == ["--test"]:
+        test()
+        return
+    require(len(sys.argv) == 2 and sys.argv[1] in ("prepare", "renew", "serve"), "usage: serve prepare|renew|serve|--test")
+    state = os.open("/state", os.O_DIRECTORY | os.O_NOFOLLOW)
+    info = os.fstat(state)
+    require(info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) == 0o700, "unsafe-state-directory")
+    try:
+        fcntl.flock(state, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise Stop("already-running")
+    os.fchdir(state)
+    supervise(sys.argv[1])
+
+
+def test():
+    from unittest.mock import patch
+    future = int((time.time() + 3600) * 1000)
+    user = dict(id="user_test", email_addresses=[{}], external_accounts=[], public_metadata={"paeonia_review_partner": True})
+    session = dict(id="sess_test", status="active", expire_at=future, abandon_at=future, user=user)
+    for changed in [dict(status="revoked"), dict(expire_at=1), dict(user=dict(user, public_metadata={})),
+                    dict(user=dict(user, external_accounts=[{}])), dict(user=dict(user, email_addresses=[{}, {}]))]:
+        try:
+            identity({"sessions": [{**session, **changed}]}, "sess_test")
+        except Stop:
+            continue
+        raise Stop("invalid-identity-accepted")
+    with patch("http.client.HTTPSConnection") as connection:
+        connection.return_value.getresponse.return_value.status = 302
+        try:
+            request("")
+        except Stop:
+            pass
+        else:
+            raise Stop("redirect-accepted")
+    with tempfile.TemporaryDirectory() as root, patch("subprocess.run") as partner, patch("time.sleep"):
+        here = Path.cwd()
+        os.chdir(root)
+        calls = []
+        def step(*args, input, **kwargs):
+            stage = json.loads(input)["stage"]
+            calls.append(stage)
+            if stage == "prepare":
+                save(OWNER, "owner")
+            elif stage == "invite":
+                save(INVITATION, "invitation")
+            return subprocess.CompletedProcess(args, next(results))
+        partner.side_effect = step
+        results = iter([0, 0, 75, 1, 0, 69, 75, 1, 0])
+        claims = dict(iss="https://" + CLERK, sub=user["id"], aud="convex", exp=future // 1000)
+        token = "x." + base64.urlsafe_b64encode(json.dumps(claims).encode()).decode() + ".x"
+        def offline(endpoint, *args, **kwargs):
+            if endpoint == "/sign_ins":
+                return {"response": {"created_session_id": session["id"], "status": "complete"}}, "auth"
+            if not endpoint:
+                return {"response": {"sessions": [session]}}, "auth"
+            return {"jwt": token}, "renewed"
+        try:
+            with patch(__name__ + ".request", offline):
+                save(TICKET, "ticket")
+                save(REVIEWER, "reviewer")
+                supervise("prepare")
+                require(not TICKET.exists() and json.loads(private_file(SESSION))["auth"] == "renewed", "session-test")
+                save(TICKET, "new-ticket")
+                user["id"] = "user_other"
+                try:
+                    supervise("renew")
+                except Stop as error:
+                    require(str(error) == "partner-changed", "renew-test")
+                else:
+                    raise Stop("accepted-wrong-subject")
+                user["id"] = claims["sub"]
+                supervise("renew")
+                for stage in ("respond", "play"):
+                    try:
+                        supervise("serve")
+                    except Stop as error:
+                        require(str(error) == stage + "-failed", "unexpected-failure")
+                    else:
+                        raise Stop("ignored-hard-failure")
+                supervise("serve")
+                supervise("serve")
+                require(calls == ["prepare", "invite", "respond", "respond", "respond", "play", "play", "play", "play"]
+                        and DONE.exists() and not SESSION.exists() and not INVITATION.exists(), "restart-test")
+        finally:
+            os.chdir(here)
+    print("offline-checks-passed")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Stop as error:
+        sys.exit(str(error))
+    except Retry:
+        sys.exit("clerk-unavailable")
+    except Exception:
+        sys.exit("invalid-state-or-response")

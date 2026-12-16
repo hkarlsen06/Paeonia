@@ -1,0 +1,16 @@
+[Unit]
+Description=Paeonia App Review partner %i
+Requires=docker.service
+After=docker.service
+PartOf=docker.service
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+ExecStart=/usr/bin/docker start --attach paeonia-review-%i
+ExecStop=/usr/bin/docker stop --time 15 paeonia-review-%i
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

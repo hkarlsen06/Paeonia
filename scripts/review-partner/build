@@ -1,0 +1,59 @@
+#!/bin/bash
+# Assemble a private build context. Copy only the client and the two sample files.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+work="$PWD/.build/review-partner"
+sources="$work/Sources/Partner"
+mkdir -p "$sources" "$work/assets/photos"
+scripts/review-partner/model "$work/model"
+cp "$work"/model/{model.safetensors,tokenizer.json,LICENSE} "$work/assets/"
+find "$sources" -maxdepth 1 -name '*.swift' -delete
+cat > "$work/Package.swift" <<'SWIFT'
+// swift-tools-version: 6.2
+import PackageDescription
+
+#if os(Linux)
+let packages: [Package.Dependency] = [
+    .package(url: "https://github.com/apple/swift-crypto.git", exact: "4.5.2")
+]
+let libraries: [Target.Dependency] = [.product(name: "Crypto", package: "swift-crypto")]
+#else
+let packages: [Package.Dependency] = []
+let libraries: [Target.Dependency] = []
+#endif
+
+let package = Package(
+    name: "Partner", platforms: [.macOS(.v15)], dependencies: packages, targets: [
+        .executableTarget(
+            name: "Partner", dependencies: libraries, swiftSettings: [.defaultIsolation(MainActor.self)]
+        )
+    ]
+)
+SWIFT
+cp scripts/assets/app-store/photos/beach-dunes.jpg "$work/assets/photos/"
+cp scripts/assets/app-store/widget-drawing-plane-en.pkdrawing "$work/assets/"
+for file in scripts/review-partner/*.swift scripts/encryption-proof/{Adapters,LocalStorage}.swift \
+    ios/PaeoniaApp/Features/Games/BoardGames/{Shared/BoardGameRules,ConnectFour/ConnectFourBoard}.swift \
+    $(scripts/encryption-proof/client-sources); do
+    case "${file##*/}" in
+        DataExport*|Legacy*|EncryptionKeychain.swift) continue ;;
+    esac
+    if [[ "${1:-}" == --linux ]]; then
+        case "${file##*/}" in
+            EncryptedMediaMetadata.swift|EncryptedMediaPlayback.swift) continue ;;
+        esac
+        sed -e 's/^import CryptoKit$/import Crypto/' -e 's/^import CoreGraphics$/import Foundation/' \
+            -e 's/^import Foundation$/import CoreFoundation; import FoundationNetworking; import Foundation/' "$file" > "$sources/${file##*/}"
+    else
+        cp "$file" "$sources/"
+    fi
+done
+if [[ "${1:-}" == --linux ]]; then
+    cp scripts/review-partner/{serve,Dockerfile,Package.resolved,image} "$work/"
+    (cd "$work" && COPYFILE_DISABLE=1 tar --no-xattrs -cf - Package.swift Package.resolved Sources/Partner/*.swift \
+        assets/{model.safetensors,tokenizer.json,LICENSE,photos/beach-dunes.jpg,widget-drawing-plane-en.pkdrawing} \
+        serve Dockerfile image)
+else
+    rm -f "$work/Package.resolved"
+    (cd "$work" && swift build --jobs 4 && cp .build/debug/Partner .)
+fi

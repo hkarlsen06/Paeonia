@@ -1,0 +1,20 @@
+#!/bin/bash
+# Pinned data only. The worker never downloads a model or sends text to an inference service.
+set -euo pipefail
+mkdir -p "$1"
+cd "$1"
+model=https://huggingface.co/minishlab/potion-base-8M/resolve/bf8b056651a2c21b8d2565580b8569da283cab23
+fetch() {
+    local name=$1 sha=$2 url=$3
+    if [[ ! -f $name ]]; then
+        curl --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 2 \
+            --max-time 90 "$url" -o "$name.part"
+        printf '%s  %s\n' "$sha" "$name.part" | shasum -a 256 -c - >&2
+        mv "$name.part" "$name"
+    fi
+    printf '%s  %s\n' "$sha" "$name" | shasum -a 256 -c - >&2
+}
+fetch model.safetensors f65d0f325faadc1e121c319e2faa41170d3fa07d8c89abd48ca5358d9a223de2 "$model/model.safetensors"
+fetch tokenizer.json e67e803f624fb4d67dea1c730d06e1067e1b14d830e2c2202569e3ef0f70bb50 "$model/tokenizer.json"
+fetch LICENSE b0214f148eceae739f916209e78cfe15712c4b810c8bc9d44b6c2d1d1616aab6 \
+    https://raw.githubusercontent.com/MinishLab/model2vec/main/LICENSE

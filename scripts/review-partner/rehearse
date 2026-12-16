@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Exercise the two endpoints against one disposable local Convex. Never print the handoff."""
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import subprocess
+import sys
+import time
+import urllib.request
+import uuid
+from datetime import datetime, timedelta, timezone
+
+ROOT = Path(__file__).resolve().parents[2]
+SUPPORT = runpy.run_path(str(ROOT / "scripts/encryption-proof/upgrade/sandbox.py"))
+helpers = SUPPORT["helpers"]
+check = SUPPORT["check"]
+binary = ROOT / ".build/review-partner/Partner"
+
+
+def exercise(db, tokens, purchase):
+    people = []
+    for token in tokens:
+        response = db.call(token, "mutation", "identity:launch", {"p_private_client": True})
+        people.append(response["profile"]["user_id"])
+    partner, reviewer = people
+    first, second = db.root / "automated", db.root / "reviewer"
+    first.mkdir(mode=0o700)
+    second.mkdir(mode=0o700)
+
+    def run(stage, expected=0):
+        check(db.local(), "lost disposable instance")
+        test = stage.startswith("test-")
+        args = {"stage": stage, "token": tokens[int(test)], "localPort": db.port}
+        result = subprocess.run([binary], input=json.dumps(args), text=True, capture_output=True,
+                                cwd=second if test else first, timeout=70)
+        if result.returncode != expected:
+            for line in result.stdout.splitlines():
+                if re.fullmatch(r"[a-zA-Z0-9 :,()_.-]{1,90}", line):
+                    print(line)
+            raise SUPPORT["Failure"](f"{stage} exited {result.returncode}, expected {expected}")
+
+    if purchase:
+        (first / "purchase").touch()
+    run("prepare")
+    check((first / "owner").read_text() == partner, "owner changed")
+    (first / "reviewer").write_text(reviewer)
+    run("invite", 1)
+    grant = {}
+    if purchase:
+        products = json.loads((ROOT / "backend/seed/subscription_products.json").read_text())
+        monthly, = (product for product in products if product["billing_period"] == "monthly" and product["is_active"])
+        grant["p_product_id"] = monthly["id"]
+    end = datetime.now(timezone.utc) + (timedelta(seconds=12) if purchase else timedelta(days=32))
+    db.cli("run", "entitlementGrants:create_entitlement_grant", json.dumps({**grant,
+        "p_user_id": partner, "p_grant_kind": "review", "p_reason": "disposable app review",
+        "p_granted_by": "scripts/review-partner/rehearse",
+        "p_expires_at": helpers["iso"](end)}))
+    run("invite")
+    run("respond", 75)
+    invitation = (first / "invitation").read_bytes()
+    (second / "inbox").write_bytes(invitation)
+    if purchase:
+        time.sleep(max(0, (end - datetime.now(timezone.utc)).total_seconds() + 0.2))
+    run("test-join")
+    (first / "reviewer").write_text(str(uuid.uuid4()))
+    run("respond", 1)
+    (first / "reviewer").write_text(reviewer)
+    run("respond")
+    run("respond")
+    print("Private invitation accepted, wrong reviewer refused, interrupted setup resumed", flush=True)
+    if purchase:
+        run("test-expired")
+        run("play")
+        print("Expired monthly demo access, purchase required and no automated activity")
+        return
+    run("test-send")
+    presence = db.call(tokens[1], "query", "appPresence:get_partner_presence", {})
+    check(presence["partner"] and "connect_four" in presence["partner"]["games"], "partner presence")
+
+    def board(moves):
+        board, = db.call(tokens[1], "query", "boardGames:get_board_games", {})["games"]
+        check(board["kind"] == "connect_four" and board["first_user_id"] == partner
+              and board["turn_user_id"] == reviewer and board["moves"] == moves, "board turn")
+        return board
+
+    db.call(tokens[1], "mutation", "appPresence:set_shows_presence", {"p_shows": False})
+    hidden = db.call(tokens[1], "query", "appPresence:get_partner_presence", {})
+    check(hidden["partner"] is None, "presence stayed visible after opt-out")
+    db.call(tokens[1], "mutation", "appPresence:set_shows_presence", {"p_shows": True})
+    game = board([3])
+    db.call(tokens[1], "mutation", "boardGames:make_move", {
+        **helpers["operation"](1), "p_game_id": game["id"], "p_expected_version": game["version"], "p_move": 2})
+    run("play", 75)
+    run("play", 75)
+    board([3, 2, 3])
+    run("test-read")
+    run("play", 75)
+    run("test-hint")
+    pair = db.call(tokens[1], "query", "boardGames:get_board_games", {})["couple_id"]
+    read = db.call(tokens[1], "query", "chatPresence:get_chat_presence", {
+        "p_couple_id": pair, "p_subject_kind": "couple"})
+    check(read["partner_last_read_message_id"] and not read["partner_typing"], "chat presence after reply")
+    db.snapshot("sample", [invitation.split(b"#pi1.")[1], b"A walk through the dunes",
+                          b"Can we play a game?", b"Yes please", b"Try column 4", b"your automated test partner",
+                          (ROOT / "scripts/assets/app-store/photos/beach-dunes.jpg").read_bytes(),
+                          (ROOT / "scripts/assets/app-store/widget-drawing-plane-en.pkdrawing").read_bytes()])
+    db.call(tokens[1], "mutation", "relationship:leave_relationship", helpers["operation"](2))
+    run("play")
+    print("Verified photo, drawing, chat, hint, read receipt, presence opt-out, game turn, encrypted export and stop on departure")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    os.chdir(ROOT)
+    urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler({}), SUPPORT["NeverRedirect"]()))
+    if sys.argv[1:] not in ([], ["--purchase"]) or not binary.is_file():
+        sys.exit("Run scripts/review-partner/build first, then scripts/review-partner/rehearse")
+    try:
+        issuer = helpers["hosted_env_get"]("CLERK_DEV_JWT_ISSUER_DOMAIN")
+        check(re.fullmatch(r"https://[a-z0-9-]+\.clerk\.accounts\.dev", issuer), "development issuer required")
+        with SUPPORT["isolated"]["temporary_backend"](issuer, daily=("text",)) as db:
+            creds = SUPPORT["ExistingFixtures"](helpers["hosted_env_get"]("CLERK_DEV_SECRET_KEY"), issuer)
+            exercise(db, creds.tickets(), bool(sys.argv[1:]))
+    except SUPPORT["Failure"] as error:
+        sys.exit(str(error))
+    except (Exception, SystemExit) as error:
+        sys.exit("Rehearsal failed at " + str(error.__traceback__.tb_lineno) + " (" + type(error).__name__ + ")")
