@@ -749,15 +749,27 @@ def swift(arguments, executable="/usr/bin/swift", queue_root=None):
     command = [executable] if isinstance(executable, str) else list(executable)
     if not swift_queued(arguments):
         os.execv(command[0], command + list(arguments))
-    # SwiftPM compiles with one job per core unless told otherwise; cap it like xcodebuild's -jobs.
-    # A -j given after `run` may belong to the program, so only build and test drop the caller's.
-    rest = list(arguments[1:])
-    if arguments[0] != "run":
-        rest = [arg for index, arg in enumerate(rest)
-                if not (arg in ("-j", "--jobs") or arg.startswith("--jobs=")
-                        or (index and rest[index - 1] in ("-j", "--jobs")))]
-    arguments = [arguments[0], "--jobs", agent_jobs()] + rest
-    return queued(command + arguments, arguments[0], ["build"], queue_root)
+    return queued(command + swift_jobs(arguments), arguments[0], ["build"], queue_root)
+
+
+def swift_jobs(arguments):
+    """Cap SwiftPM, which compiles with one job per core, at XCODE_AGENT_JOBS; a caller's lower count stays."""
+    jobs = int(agent_jobs())
+    rest, index = [], 1
+    while index < len(arguments):
+        arg = arguments[index]
+        value = arg[len("--jobs="):] if arg.startswith("--jobs=") else \
+            arguments[index + 1] if arg in ("-j", "--jobs") and index + 1 < len(arguments) else None
+        # After `run`, flags may belong to the program, so a run with its own -j keeps all its arguments.
+        if value is not None and arguments[0] == "run":
+            return list(arguments)
+        if value is not None and value.isdigit():
+            jobs = max(1, min(jobs, int(value)))
+            index += 1 if arg.startswith("--jobs=") else 2
+            continue
+        rest.append(arg)
+        index += 1
+    return [arguments[0], "--jobs", str(jobs)] + rest
 
 
 def run(command, queues, nice, arrived):
@@ -789,6 +801,8 @@ def xcrun(arguments):
         index += 2 if option in ("--sdk", "-sdk", "--toolchain", "-toolchain") else 1
     if index < len(arguments) and arguments[index] == "xcodebuild":
         return xcodebuild(arguments[index + 1:], ["/usr/bin/xcrun"] + arguments[:index + 1])
+    if index < len(arguments) and arguments[index] == "swift":
+        return swift(arguments[index + 1:], ["/usr/bin/xcrun"] + arguments[:index + 1])
     if index < len(arguments) and arguments[index] == "simctl":
         index += 1
         while index < len(arguments) and arguments[index].startswith("-"):

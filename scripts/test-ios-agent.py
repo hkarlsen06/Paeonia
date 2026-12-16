@@ -173,13 +173,23 @@ class PolicyTests(unittest.TestCase):
             agent.swift(["test", "--filter", "Pairing"])
             queued.assert_called_once_with(["/usr/bin/swift", "test", "--jobs", "6", "--filter", "Pairing"], "test", ["build"], None)
 
-    def test_swift_build_jobs_are_capped_like_xcodebuild(self):
-        with mock.patch.object(agent, "queued", return_value=0) as queued, \
-                mock.patch.dict(agent.os.environ, {"XCODE_AGENT_JOBS": "4"}):
-            agent.swift(["build", "-j", "12", "-c", "release", "--jobs=8"])
-            agent.swift(["run", "tool", "-j", "2"])
-        self.assertEqual(queued.call_args_list[0].args[0], ["/usr/bin/swift", "build", "--jobs", "4", "-c", "release"])
-        self.assertEqual(queued.call_args_list[1].args[0], ["/usr/bin/swift", "run", "--jobs", "4", "tool", "-j", "2"])
+    def test_swift_jobs_are_capped_but_a_lower_count_stays(self):
+        with mock.patch.dict(agent.os.environ, {"XCODE_AGENT_JOBS": "4"}):
+            self.assertEqual(agent.swift_jobs(["build", "-j", "12", "-c", "release"]), ["build", "--jobs", "4", "-c", "release"])
+            self.assertEqual(agent.swift_jobs(["test", "--jobs=2", "--filter", "X"]), ["test", "--jobs", "2", "--filter", "X"])
+            self.assertEqual(agent.swift_jobs(["run", "tool"]), ["run", "--jobs", "4", "tool"])
+            self.assertEqual(agent.swift_jobs(["run", "tool", "-j", "2"]), ["run", "tool", "-j", "2"])
+
+    def test_xcrun_swift_build_waits_in_the_queue_and_other_xcrun_swift_runs_at_once(self):
+        class Replaced(Exception):
+            pass
+        with mock.patch.object(agent, "queued", return_value=0) as queued:
+            agent.xcrun(["--sdk", "macosx", "swift", "build"])
+            queued.assert_called_once_with(["/usr/bin/xcrun", "--sdk", "macosx", "swift", "build", "--jobs", "6"], "build", ["build"], None)
+        with mock.patch.object(agent.os, "execv", side_effect=Replaced) as execute:
+            with self.assertRaises(Replaced):
+                agent.xcrun(["swift", "--version"])
+            execute.assert_called_once_with("/usr/bin/xcrun", ["/usr/bin/xcrun", "swift", "--version"])
 
     def test_the_mac_line_reads_load_against_cores_and_swap_in_gigabytes(self):
         gigabyte = 2**30
