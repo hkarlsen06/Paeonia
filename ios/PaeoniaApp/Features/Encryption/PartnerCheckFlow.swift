@@ -154,8 +154,7 @@ struct PartnerCheckFlow<Help: View>: View {
     private func compareOnCall() {
         scanning = false
         guard !isCovered else { return }
-        journey.reset(to: .call)
-        guide.choose(isReading ? .read : .listen, on: channel)
+        guide.choose(journey.call(as: role, hasProposal: hasProposal, comparison: comparison), on: channel)
     }
 
     private func didScan(_ payload: String) {

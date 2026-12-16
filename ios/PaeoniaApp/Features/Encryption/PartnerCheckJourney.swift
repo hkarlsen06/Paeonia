@@ -56,6 +56,14 @@ nonisolated struct PartnerCheckJourney {
         }
     }
 
+    /// Opens the call page and returns the choice that guides the partner's phone.
+    mutating func call(
+        as role: PartnerCheckRole, hasProposal: Bool, comparison: PartnerComparison
+    ) -> PartnerCheckChoice {
+        reset(to: .call)
+        return reads(as: role, hasProposal: hasProposal, comparison: comparison) ? .read : .listen
+    }
+
     /// While pairing, a proposal decides who confirms first. A repeat check in
     /// Settings changes nothing, so there the partner's choice decides.
     func reads(as role: PartnerCheckRole, hasProposal: Bool, comparison: PartnerComparison) -> Bool {
