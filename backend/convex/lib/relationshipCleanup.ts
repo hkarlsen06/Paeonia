@@ -134,6 +134,7 @@ const tombstoned =
  */
 const COUPLE_TABLES = (): CoupleRows[] => [
   ...coupleGameRows(),
+  (ctx, coupleId) => ctx.db.query("partner_check_choices").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
   (ctx, coupleId) => ctx.db.query("encryption_history_pages").withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)),
   (ctx, coupleId) => ctx.db.query("encryption_epochs").withIndex("by_couple_current", (q) => q.eq("couple_id", coupleId)),
   (ctx, coupleId) => ctx.db.query("couple_hearts").withIndex("by_couple_id_sender_user_id", (q) => q.eq("couple_id", coupleId)),

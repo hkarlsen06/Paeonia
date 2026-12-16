@@ -935,6 +935,7 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   encryption_accounts: excluded("Encrypted account backups and trust anchors unlock the export on approved devices."),
   encryption_devices: excluded("Installation certificates verify authorship on the device. They contain no content."),
   encryption_requests: excluded("Short-lived device approval challenges and wrapped recovery material."),
+  partner_check_choices: excluded("Encrypted screen selection for an in-progress partner check. Expires in two minutes."),
   encryption_epochs: excluded("Wrapped relationship keys are for the trusted device, never the readable download."),
   encryption_history_pages: excluded("Only an approved device can open the grant for previously released items."),
   legacy_media_uploads: excluded("Short-lived verification tickets for the device importing an older file."),
@@ -947,8 +948,9 @@ export const TABLE_EXPORTS: { [T in TableNames]: TableExport } = {
   pair_safety_warning_flags: excluded(
     "Internal safety flags on a pair of accounts. They can show who reported, whose rights Art. 15(4) protects.",
   ),
+  typed_invite_locators: excluded("Temporary invitation lookup hashes and issuing device identifiers."),
   pairing_invite_secrets: excluded(
-    "Invite lookup hashes and routing data. An accepted invite can reference both account key records.",
+    "Invitation routing, account key identifiers and temporary key exchange packets.",
   ),
   report_snapshot_assets: excluded(
     "Copies of reported files, kept up to 180 days for review. They hold other people's content, protected by Art. 15(4).",

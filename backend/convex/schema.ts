@@ -340,6 +340,16 @@ export default defineSchema({
     .index("by_pair_id_source_report_id", ["pair_id", "source_report_id"])
     .index("by_source_report_id", ["source_report_id"]),
 
+  // One public lookup per issuing device. Keep the hash reserved with its
+  // parent invite after the device slot expires, so it cannot be reassigned.
+  typed_invite_locators: defineTable({
+    invite_id: uuid,
+    code_hash: v.string(),
+    slot: v.optional(v.object({ id: uuid, device_id: uuid })),
+  })
+    .index("by_invite_id", ["invite_id"])
+    .index("by_code_hash", ["code_hash"]),
+
   // FK: invite_id -> pairing_invites cascade. code_hash is unique.
   pairing_invite_secrets: defineTable({
     invite_id: uuid,
@@ -348,6 +358,15 @@ export default defineSchema({
       couple_id: uuid,
       inviter_archive_id: uuid,
       joiner_archive_id: uuid,
+      typed: v.optional(v.object({
+        id: uuid,
+        inviter_device_id: uuid,
+        joiner_device_id: optUuid,
+        offer: v.optional(v.string()),
+        reply: v.optional(v.string()),
+        confirmation: v.optional(v.string()),
+        failed: v.optional(v.boolean()),
+      })),
     })),
     created_at: ts,
   })

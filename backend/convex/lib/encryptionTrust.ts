@@ -176,6 +176,10 @@ async function hasLegacyPersonalData(ctx: ReaderCtx, userId: string) {
 
 export async function retireEpoch(ctx: WriterCtx, coupleId: string, at: string) {
   await retirePrivateInvite(ctx, coupleId);
+  // Even before the first proposal, a phone may have chosen how to compare keys.
+  const choices = await ctx.db.query("partner_check_choices")
+    .withIndex("by_couple_id", (q) => q.eq("couple_id", coupleId)).collect();
+  for (const row of choices) await ctx.db.delete(row._id);
   const epoch = await currentEncryptionEpoch(ctx, coupleId);
   if (epoch) await ctx.db.patch(epoch._id, { ended_at: at });
   const pending = await ctx.db.query("encryption_requests")

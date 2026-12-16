@@ -2,13 +2,12 @@ import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
 import { getOrCreateRelationshipPair, hasRelationshipBlock } from "./access";
 import { assertNoPendingAccountDeletion } from "./accountDeletion";
-import { sha256Hex } from "./crypto";
 import { getByUuid, type ReaderCtx, type WriterCtx } from "./db";
 import { fail, uniqueViolation } from "./errors";
 import { encryptionRequired, refuseEncryption } from "./encryption";
 import type { FirstDayGift } from "./firstDay";
 import { newUuid } from "./ids";
-import { INVITE_CODE_PATTERN } from "./inviteCodes";
+import { hashPairingInviteCode, hashReviewAccessCode, INVITE_CODE_PATTERN, locatorByHash } from "./inviteCodes";
 import { releaseStoredMediaBytes } from "./mediaStorage";
 import { cleanupCoupleContent, purgeCoupleContent } from "./relationshipCleanup";
 import { deleteCoupleRecords } from "./relationshipRecords";
@@ -25,10 +24,7 @@ const DEMO_PARTNER_TIME_ZONE = "Europe/Oslo";
 /** What the join screen shows waits for a reviewer: the drawing and the answer `reviewDemo.ts` seeds. */
 export const REVIEW_DEMO_FIRST_DAY_GIFTS: FirstDayGift[] = ["drawing", "answer"];
 
-/** Port of `internal.hash_review_access_code`. The SQL returned bytea; this is its lowercase hex. */
-export function hashReviewAccessCode(code: string): Promise<string> {
-  return sha256Hex(code);
-}
+export { hashReviewAccessCode } from "./inviteCodes";
 
 /** Port of `internal.find_active_review_access_code`. Null when the code is unknown, revoked, or expired. */
 export async function findActiveReviewAccessCode(
@@ -332,7 +328,10 @@ export async function issueReviewAccessCode(
     .query("review_access_codes")
     .withIndex("by_code_hash", (q) => q.eq("code_hash", codeHash))
     .first();
-  if (duplicate) {
+  // An environment with no typed invitations can still mint a review code
+  // without a pairing pepper. A reserved locator cannot become a demo invite.
+  if (duplicate || (await ctx.db.query("typed_invite_locators").first() &&
+      await locatorByHash(ctx, await hashPairingInviteCode(args.code)))) {
     return uniqueViolation("review_access_codes_code_hash_unique");
   }
   const id = newUuid();

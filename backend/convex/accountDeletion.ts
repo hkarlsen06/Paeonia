@@ -30,7 +30,7 @@ import { pushStatus } from "./lib/pushStatus";
 import { clearedForAccountDeletion, findProfile, updateProfile } from "./lib/profiles";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
 import { discardLegacyMediaTicket } from "./lib/legacyMediaTickets";
-import { deleteUserRelationshipRecords } from "./lib/relationshipRecords";
+import { deleteUserInvitations, deleteUserRelationshipRecords, retireTypedSlots } from "./lib/relationshipRecords";
 import { tombstoneReportTargets } from "./lib/reports";
 import { nowIso } from "./lib/time";
 import { deleteUserWidgetPhotos } from "./lib/widgetPhotos";
@@ -210,6 +210,7 @@ export async function requestAccountDeletion(
     )
     .collect();
   for (const invite of invites) {
+    await retireTypedSlots(ctx, invite.id);
     await ctx.db.patch(invite._id, withUpdatedAt({ status: "revoked" as const, revoked_at: invite.revoked_at ?? now }));
   }
   await deleteFirstDayDraft(ctx, userId);
@@ -566,6 +567,11 @@ const DELETED_USER_ROWS: UserRows[] = [
   (ctx, id, limit) => ctx.db.query("encryption_devices").withIndex("by_user_id", (q) => q.eq("user_id", id)).take(limit),
   (ctx, id, limit) => ctx.db.query("encryption_accounts").withIndex("by_user_current", (q) => q.eq("user_id", id)).take(limit),
 ];
+
+export const purge_deleted_user_invites = internalMutation({
+  args: { user_id: v.string() },
+  handler: (ctx, args) => deleteUserInvitations(ctx, args.user_id),
+});
 
 /**
  * Deletes up to a page of a deleted account's rows, from `step` of `DELETED_USER_ROWS` on, and runs

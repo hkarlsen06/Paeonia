@@ -6,59 +6,28 @@ import { findCurrentCouple, findRelationshipPairId, getOrCreateRelationshipPair,
 import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
 import { runClientOperation } from "./lib/clientOperations";
-import { hmacSha256Hex } from "./lib/crypto";
 import { getByUuid, type ReaderCtx, withUpdatedAt } from "./lib/db";
-import { fail, uniqueViolation } from "./lib/errors";
+import { fail } from "./lib/errors";
 import { newUuid, optionalDateArg, optionalTimestampArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
 import { type FirstDayGift, findFirstDayGifts, materializeFirstDayDrafts } from "./lib/firstDay";
 import { enqueueNotificationForUser } from "./lib/notifications";
-import { INVITE_CODE_ALPHABET, INVITE_CODE_PATTERN } from "./lib/inviteCodes";
+import { hashPairingInviteCode, locatorByHash, pairingInviteCodeFor, unusedInviteId } from "./lib/inviteCodes";
 import { findActiveReviewAccessCode, redeemReviewAccess, REVIEW_DEMO_FIRST_DAY_GIFTS } from "./lib/reviewAccess";
 import { userHasDirectEntitlement } from "./lib/entitlements";
 import { createRelationshipSyncEvent } from "./lib/syncEvents";
 import { consumeRateLimit, rateLimiter } from "./lib/rateLimits";
 import { scheduleDailyReminders } from "./lib/reminderTimes";
 import { addDaysToInstant, nowIso } from "./lib/time";
-import { encryptionRequired } from "./lib/encryption";
+import { encryptionAccount, encryptionRequired } from "./lib/encryption";
 import { accountNameOf } from "./lib/partnerNames";
 import { namesProtected } from "./lib/profileNames";
 import { signMediaUrl } from "./lib/mediaLinks";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
-import { findRestorableCouple, reopenCouple, standingRestoreRequest } from "./lib/relationshipRestore";
-import { recordPrivateInvite } from "./lib/privateInvites";
+import { findRestorableCouple, isActiveAccount, reopenCouple, standingRestoreRequest } from "./lib/relationshipRestore";
+import { canUseLocator, inviteSecret, recordPrivateInvite } from "./lib/privateInvites";
+import { retireTypedSlots } from "./lib/relationshipRecords";
 
-/**
- * Port of `internal.hash_pairing_invite_code`: HMAC-SHA256 of the six-character
- * code with the `INVITE_CODE_PEPPER` environment variable, as lowercase hex.
- */
-export async function hashPairingInviteCode(code: string | null | undefined): Promise<string> {
-  if (code === null || code === undefined || !INVITE_CODE_PATTERN.test(code)) {
-    return fail("23514", "invalid invite code");
-  }
-  return await hmacSha256Hex(inviteCodePepper(), code);
-}
-
-function inviteCodePepper(): string {
-  const pepper = process.env.INVITE_CODE_PEPPER;
-  if (!pepper) {
-    return fail("22023", "invite code pepper is not configured");
-  }
-  return pepper;
-}
-
-/**
- * The code for an invite: 30 bits of an HMAC of the invite id with the pepper, five bits per
- * character. The server picks the code so that nobody can learn which codes exist by asking for
- * one, and a replay rebuilds the same code from the stored invite id, so no table holds the code.
- */
-async function pairingInviteCodeFor(inviteId: string): Promise<string> {
-  const bits = parseInt((await hmacSha256Hex(inviteCodePepper(), `pairing-invite-code:${inviteId}`)).slice(0, 8), 16);
-  let code = "";
-  for (let index = 0; index < 6; index += 1) {
-    code += INVITE_CODE_ALPHABET[(bits >>> (5 * index)) & 31];
-  }
-  return code;
-}
+export { hashPairingInviteCode } from "./lib/inviteCodes";
 
 /**
  * Port of `internal.assert_pairing_invite_attempt_allowed`. The SQL counted
@@ -90,7 +59,20 @@ function codeFailureKey(userId: string, codeHashPrefix: string): string {
   return `${userId}:${codeHashPrefix}`;
 }
 
-async function findInviteByCodeHash(ctx: ReaderCtx, codeHash: string): Promise<Doc<"pairing_invites"> | null> {
+async function findInviteByCodeHash(ctx: ReaderCtx, codeHash: string, locator: Doc<"typed_invite_locators"> | null) {
+  if (locator) {
+    const invite = await getByUuid(ctx, "pairing_invites", locator.invite_id);
+    if (!invite || invite.revoked_at) return null;
+    // Only the chosen locator may recover the original receipt on a
+    // new operation. No typed route is recorded when restoring a couple.
+    if (invite.status === "accepted") {
+      if (invite.restore_requested_by_user_id) return invite;
+      const selected = (await inviteSecret(ctx, invite.id))?.private_pair?.typed;
+      return selected && await hashPairingInviteCode(await pairingInviteCodeFor(selected.id)) === codeHash ? invite : null;
+    }
+    if (!locator.slot || !(await canUseLocator(ctx, invite, locator.slot))) return null;
+    return invite;
+  }
   const secret = await ctx.db
     .query("pairing_invite_secrets")
     .withIndex("by_code_hash", (q) => q.eq("code_hash", codeHash))
@@ -117,20 +99,6 @@ function checkExpiry(expiresAt: string): void {
   }
 }
 
-/** A new invite id whose code no stored invite has, ended invites included. */
-async function unusedInviteId(ctx: MutationCtx): Promise<{ id: string; codeHash: string }> {
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const id = newUuid();
-    const codeHash = await hashPairingInviteCode(await pairingInviteCodeFor(id));
-    const taken = await ctx.db
-      .query("pairing_invite_secrets")
-      .withIndex("by_code_hash", (q) => q.eq("code_hash", codeHash))
-      .first();
-    if (!taken) return { id, codeHash };
-  }
-  return uniqueViolation("pairing_invite_secrets_code_hash_unique");
-}
-
 type InviteReceipt = { invite_id: string; expires_at?: string };
 
 async function issueInvite(
@@ -151,6 +119,7 @@ async function issueInvite(
   }
   const { id, codeHash } = await unusedInviteId(ctx);
   for (const invite of pending) {
+    await retireTypedSlots(ctx, invite.id);
     await ctx.db.patch(invite._id, withUpdatedAt({ status: "revoked" as const, revoked_at: now }));
   }
   await ctx.db.insert("pairing_invites", {
@@ -302,7 +271,8 @@ export const preview_pairing_invite = mutation({
     await assertPairingInviteAttemptAllowed(ctx, userId, prefix);
 
     // App Review demo codes bypass invites. They are looked up after the limiter, so they cannot be guessed past it.
-    const reviewCode = await findActiveReviewAccessCode(ctx, args.p_invite_code);
+    const locator = await locatorByHash(ctx, codeHash);
+    const reviewCode = locator ? null : await findActiveReviewAccessCode(ctx, args.p_invite_code);
     if (reviewCode) {
       const partner = reviewCode.seeded_partner_user_id
         ? await ctx.db
@@ -325,7 +295,7 @@ export const preview_pairing_invite = mutation({
       ];
     }
 
-    const invite = await findInviteByCodeHash(ctx, codeHash);
+    const invite = await findInviteByCodeHash(ctx, codeHash, locator);
     if (!invite || invite.status !== "pending" || invite.expires_at <= now) {
       await recordAttempt(ctx, userId, prefix, false);
       return [];
@@ -348,6 +318,7 @@ export const preview_pairing_invite = mutation({
     return [
       {
         invite_id: invite.id,
+        ...(locator?.slot ? { typed_id: locator.slot.id } : {}),
         inviter_user_id: invite.created_by_user_id,
         inviter_display_name: await previewName(ctx, userId, inviter),
         inviter_photo_url: await profilePhotoUrl(ctx, inviter),
@@ -438,6 +409,7 @@ async function markInviteAccepted(
   joinerUserId: string,
   coupleId: string,
 ): Promise<void> {
+  await retireTypedSlots(ctx, invite.id);
   await ctx.db.patch(
     invite._id,
     withUpdatedAt({
@@ -510,12 +482,13 @@ export const accept_pairing_invite = mutation({
       };
       // An App Review demo code is looked up only here, after every check that can throw. A throw
       // between the lookup and the counted refusal would tell a guesser the code is wrong for free.
-      const reviewCode = await findActiveReviewAccessCode(ctx, args.p_invite_code);
+      const locator = await locatorByHash(ctx, codeHash);
+      const reviewCode = locator ? null : await findActiveReviewAccessCode(ctx, args.p_invite_code);
       if (reviewCode) {
         if (privateInviteId) return await refuse("pairing invite is not available");
         return { couple_id: await redeemReviewAccess(ctx, reviewCode.id, userId), refusal: null };
       }
-      const invite = await findInviteByCodeHash(ctx, codeHash);
+      const invite = await findInviteByCodeHash(ctx, codeHash, locator);
       if (!invite || (privateInviteId && privateInviteId !== invite.id)) {
         return await refuse("pairing invite is not available");
       }
@@ -534,6 +507,12 @@ export const accept_pairing_invite = mutation({
         return await refuse("pairing invite is not available");
       }
 
+      // A partial typed code must never join as a public invitation. Former
+      // couples instead go through their ordinary restore and manual check.
+      if (locator && !knownPairId && (!privateInviteId || restore || invite.restore_requested_by_user_id ||
+          !(await isActiveAccount(ctx, userId)) || !(await encryptionAccount(ctx, userId)))) {
+        return await refuse("pairing invite is not available");
+      }
       const pairId = knownPairId ?? (await getOrCreateRelationshipPair(ctx, invite.created_by_user_id, userId));
       if (restore && (await findRestorableCouple(ctx, pairId, nowIso()))) {
         await askToRestore(ctx, invite, userId);
@@ -543,7 +522,7 @@ export const accept_pairing_invite = mutation({
 
       const coupleId = await pairAsNewCouple(ctx, invite, pairId, userId, startedOn);
       if (privateInviteId && !knownPairId && !restore && !invite.restore_requested_by_user_id) {
-        await recordPrivateInvite(ctx, invite, userId, coupleId);
+        await recordPrivateInvite(ctx, invite, userId, coupleId, locator?.slot);
       }
       await enqueueNotificationForUser(ctx, {
         recipient_user_id: invite.created_by_user_id,

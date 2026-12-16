@@ -88,12 +88,24 @@
         "export": "child:couples.pair_id=id",
         "metadata": ["id", "user_low_id", "user_high_id", "created_at"]
       },
+      "partner_check_choices": {
+        "export": "excluded",
+        "wrapped": ["sealed"],
+        "metadata": ["couple_id", "scope", "id", "device_id", "archive_id", "partner_archive_id", "expires_at"]
+      },
+      "typed_invite_locators": {
+        "export": "excluded",
+        "secret": ["code_hash"],
+        "metadata": ["invite_id", "slot?.id", "slot?.device_id"]
+      },
       "pairing_invite_secrets": {
         "export": "excluded",
         "secret": ["code_hash"],
+        "derived": ["private_pair?.typed?.offer?", "private_pair?.typed?.reply?", "private_pair?.typed?.confirmation?"],
         "metadata": [
           "invite_id", "created_at", "private_pair?.couple_id", "private_pair?.inviter_archive_id",
-          "private_pair?.joiner_archive_id"
+          "private_pair?.joiner_archive_id", "private_pair?.typed?.id", "private_pair?.typed?.inviter_device_id",
+          "private_pair?.typed?.joiner_device_id?", "private_pair?.typed?.failed?:boolean"
         ]
       }
     },
@@ -2249,6 +2261,18 @@
       ]
     },
     "pairing.validate_my_pairing_invite": {"kind": "query", "secret": ["p_invite_code:null|string"], "metadata": ["p_invite_id:null|string"]},
+    "partnerChecks.choose": {
+      "kind": "mutation",
+      "wrapped": ["sealed"],
+      "proof": ["signature"],
+      "metadata": ["couple_id", "scope", "id", "device_id"]
+    },
+    "partnerChecks.clear": {
+      "kind": "mutation",
+      "proof": ["signature"],
+      "metadata": ["couple_id", "scope", "id", "device_id"]
+    },
+    "partnerChecks.state": {"kind": "query", "metadata": ["couple_id", "scope"]},
     "partnerNickname.set_partner_nickname": {"kind": "mutation", "personal": ["p_nickname:null|string"], "metadata": ["p_nickname_revision?"]},
     "piccante.bite_piccante_chocolate": {
       "kind": "mutation", "proof": ["p_reader?"],
@@ -2618,6 +2642,16 @@
       ]
     },
     "widgetPhotos.get_widget_photos": {"kind": "query", "proof": ["p_reader?"]},
+    "typedInvites.exchange": {
+      "kind": "mutation",
+      "proof": ["signature", "packet"],
+      "metadata": ["device_id", "invite_id", "id", "couple_id", "step:literal(confirmation,fail,offer,reply)"]
+    },
+    "typedInvites.register": {
+      "kind": "mutation",
+      "proof": ["signature"],
+      "metadata": ["device_id", "invite_id"]
+    },
     "widgetProjection.status": {"kind": "query", "proof": ["p_proof"]},
     "widgetPhotos.remove_widget_photo": {
       "kind": "mutation",

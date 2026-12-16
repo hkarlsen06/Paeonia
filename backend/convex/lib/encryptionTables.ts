@@ -70,6 +70,17 @@ export const encryptionTables = {
     .index("by_user_id", ["user_id"])
     .index("by_archive_id", ["archive_id"]),
 
+  partner_check_choices: defineTable({
+    couple_id: v.string(),
+    scope: v.string(),
+    id: v.string(),
+    device_id: v.string(),
+    archive_id: v.string(),
+    partner_archive_id: v.string(),
+    sealed: v.string(),
+    expires_at: v.string(),
+  }).index("by_couple_id", ["couple_id"]),
+
   encryption_requests: defineTable({
     id: v.string(),
     user_id: v.string(),
