@@ -37,9 +37,9 @@ struct EncryptionSettingsGroups<Header: View, Content: View>: View {
             }
             .multilineTextAlignment(.leading)
             .padding(.vertical, PaeoniaSpacing.space24)
+            .contentMargins(for: .container, edges: .horizontal)
             .paeoniaReadableWidth()
         }
-        .contentMargins(for: .container, edges: .horizontal)
         .scrollDismissesKeyboard(.interactively)
         // A sheet opened from a centered step still reads like Settings.
         .environment(\.encryptionCentered, false)

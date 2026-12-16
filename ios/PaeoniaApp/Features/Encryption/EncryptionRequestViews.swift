@@ -32,7 +32,11 @@ struct EncryptionRequestCards: View {
 
     var body: some View {
         if !model.state.requests.isEmpty {
-            EncryptionFacts(title: .encryptionRequestsHeader) {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+                Text(.encryptionRequestsHeader)
+                    .paeoniaEyebrowStyle()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
                 EncryptionChoiceGroup {
                     ForEach(model.state.requests) { request in
                         if request.id != model.state.requests.first?.id {
@@ -48,6 +52,8 @@ struct EncryptionRequestCards: View {
                     }
                 }
             }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .encryptionApprovalSheet(for: $opened, model: model)
         }
     }

@@ -103,7 +103,8 @@ struct EncryptionHeader: View {
     }
 }
 
-/// One consequence or condition in one line, instead of a paragraph.
+/// One consequence or condition in one line, instead of a paragraph. The symbol sits in
+/// the middle of however many lines the text takes.
 struct EncryptionFact: View {
     let symbol: String
     let text: LocalizedStringResource
@@ -111,7 +112,7 @@ struct EncryptionFact: View {
     @ScaledMetric(relativeTo: .body) private var column: CGFloat = 24
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space12) {
+        HStack(spacing: PaeoniaSpacing.space12) {
             Image(systemName: symbol)
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextSecondary)
@@ -127,23 +128,70 @@ struct EncryptionFact: View {
     }
 }
 
-/// A short labelled group of facts, such as what happens after an action.
+/// A short group of `EncryptionFact`s, such as what happens after an action. Under a
+/// centered title, the group is centered too, as narrow as its lines allow.
 struct EncryptionFacts<Content: View>: View {
-    var title: LocalizedStringResource?
     @ViewBuilder let content: Content
 
+    @Environment(\.encryptionCentered) private var centered
+
     var body: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
-            if let title {
-                Text(title)
-                    .paeoniaEyebrowStyle()
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
+        let layout = centered ? AnyLayout(EncryptionCenteredColumn()) : AnyLayout(EncryptionLeadingColumn())
+        layout {
+            VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+                content
             }
-            content
+            .multilineTextAlignment(.leading)
         }
-        .multilineTextAlignment(.leading)
-        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Its content at the whole width, on the leading edge.
+private struct EncryptionLeadingColumn: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+        return CGSize(width: proposal.width ?? size.width, height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(
+            at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: nil)
+        )
+    }
+}
+
+/// Its content in the middle, at the least width that wraps it into no more lines than
+/// the whole width does, so the column has even room on both sides.
+private struct EncryptionCenteredColumn: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let size = subviews.first?.sizeThatFits(ProposedViewSize(width: proposal.width, height: nil)) ?? .zero
+        return CGSize(width: proposal.width ?? size.width, height: size.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let content = subviews.first else { return }
+        content.place(
+            at: CGPoint(x: bounds.midX, y: bounds.minY), anchor: .top,
+            proposal: ProposedViewSize(width: narrowest(content, within: bounds.width), height: nil)
+        )
+    }
+
+    /// Taller means a line more, so it searches for the least width at the full height.
+    private func narrowest(_ content: LayoutSubview, within width: CGFloat) -> CGFloat {
+        guard width.isFinite else { return width }
+        let height = { (width: CGFloat) in content.sizeThatFits(ProposedViewSize(width: width, height: nil)).height }
+        let full = height(width)
+        var low: CGFloat = 0
+        var high = width
+        while high - low > 1 {
+            let middle = (low + high) / 2
+            if height(middle) <= full {
+                high = middle
+            } else {
+                low = middle
+            }
+        }
+        return min(high.rounded(.up), width)
     }
 }
 
