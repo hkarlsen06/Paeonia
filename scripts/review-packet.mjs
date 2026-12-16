@@ -19,7 +19,7 @@ const chapters = {
 };
 
 const checks = ['independentCleanInstall', 'oneLoginWithoutHelp', 'paidFeaturesAndSamples',
-  'expiredAccountPurchase', 'checkedVideoAndTimestamps', 'freshReviewerAccess'];
+  'expiredAccountPurchase', 'checkedVideoAndTimestamps', 'freshReviewerAccess', 'expiredSandboxSubscription'];
 
 const form = {
   build: '', devices: [{ model: '', os: '' }], sameFeaturesAcrossRegions: false, servicesConfirmed: false,

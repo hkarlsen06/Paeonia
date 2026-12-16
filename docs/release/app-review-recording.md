@@ -44,7 +44,7 @@ Give someone unfamiliar with this build a clean installation on one iPhone and o
 
 1. Start timing when they begin opening the first inbox. Stop when they can see the first sample in Paeonia. Include email delivery and setup. Record `secondsToFirstSample` and any point where they needed help.
 2. Confirm one Paeonia sign-in opens paid features without a purchase or manual code comparison. Check the drawing and memory. Ask about the game in Chats > Just us. Reply “Yes please” to the offer of a hint. Check the suggested column and play a turn in Games > Four in a Row. Expect Alex to respond to your move.
-3. Have them switch to the second inbox and follow its invitation. Check that expired monthly test access leads to a sandbox purchase and that both partners then have access.
+3. Have them switch to the second inbox and follow its invitation. Use a dedicated buyer whose monthly sandbox subscription has expired. Check that the buyer can start over with a new key, join and subscribe without help and that both partners then have access.
 4. Have them find each feature in the MP4 using only the timestamps. Confirm each shows the stated action and exposes no private data.
 
 Fix any step that takes help or keeps someone waiting a minute for the first sample. Repeat with fresh accounts. Copy the successful draft's `packetSHA256` into `review.json` and mark only checks that passed. The digest ties the rehearsal to the app, notes and video. The tool checks the supplied record and results. It cannot verify a person's experience or the contents of the video.
@@ -53,7 +53,7 @@ Alex uses the regular presence settings and replies for up to 24 hours after pai
 
 ## Prepare App Review Information
 
-Verify independent access to both mailboxes, a working partner for each invitation and the correct subscription state. Replace unused invitations before they expire. Check this throughout review. The reviewer must be able to retrieve every sign-in code without contacting us.
+Verify independent access to both mailboxes and a working partner for each invitation. [Apple asks for a demo account with an expired subscription](https://developer.apple.com/help/app-review/before-submitting-for-review/complete-review/). Mark `expiredSandboxSubscription` only after checking the reserved buyer’s expired sandbox transaction. An expired partner grant alone cannot satisfy this check. Replace unused invitations before they expire. Check this throughout review. The reviewer must be able to retrieve every sign-in code without contacting us.
 
 - Use Sign-in required for the main review inbox address and password. Provide access only to an isolated test mailbox.
 - Append the webmail address for the review inbox and the purchase inbox's webmail address, username and password privately in Notes. Record only the number of UTF-8 bytes this will add, including line breaks, in `privateDetailsBytes`.

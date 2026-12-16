@@ -43,6 +43,9 @@ def exercise(db, tokens, purchase):
 
     if purchase:
         (first / "purchase").touch()
+        run("test-register")
+        second.rename(db.root / "original-device")
+        second.mkdir(mode=0o700)
     run("prepare")
     check((first / "owner").read_text() == partner, "owner changed")
     (first / "reviewer").write_text(reviewer)
@@ -63,7 +66,7 @@ def exercise(db, tokens, purchase):
     (second / "inbox").write_bytes(invitation)
     if purchase:
         time.sleep(max(0, (end - datetime.now(timezone.utc)).total_seconds() + 0.2))
-    run("test-join")
+    run("test-return" if purchase else "test-join")
     (first / "reviewer").write_text(str(uuid.uuid4()))
     run("respond", 1)
     (first / "reviewer").write_text(reviewer)

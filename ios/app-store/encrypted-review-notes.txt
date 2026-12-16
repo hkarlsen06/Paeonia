@@ -1,7 +1,7 @@
 Start on one iPhone
 1. Install Paeonia. Open the review inbox below with the login in Sign-in Information.
 2. Copy the entire invitation line from the newest invite. Open Paeonia and tap Paste. If you don't see Paste, tap "I was invited" first. The six characters alone won't connect you to Alex.
-3. Choose "Continue with email". Enter the inbox address and emailed code. Turn on encryption, finish setup and confirm joining.
+3. Choose "Continue with email". Enter the inbox address. Get the one-time code from that same inbox. Turn on encryption, finish setup and confirm joining.
 
 Alex is an automated test partner on our server. Joining unlocks paid features for both of you. Please use fictional details. For up to 24 hours after pairing, Alex plays Four in a Row and uses a local model to choose English replies in Just us. No messages go to an external AI service. If both share presence, the avatar shows when Alex is online. Alex cannot take calls.
 
@@ -13,7 +13,7 @@ Drop a disc in Games > Four in a Row. Alex plays back.
 Check the pairing in You > Encryption & devices.
 
 Purchases
-Choose You > Your profile > Sign out. Repeat setup with the purchase inbox and its own invite. That partner’s monthly test access has expired. Try a monthly or yearly auto-renewing subscription in the sandbox. One plan covers both people. There is no free tier. The only other purchase restores a broken streak. See the video for this optional consumable on Us. New pairs have no lost streak.
+Choose You > Your profile > Sign out. Repeat steps 1–3 with the purchase inbox and its own invite. This account’s sandbox subscription expired. If asked for the old key, choose More options > Start over and confirm. Do this only on the unpaired purchase account. It contains only test data. Confirm joining, then try a monthly or yearly auto-renewing subscription in the sandbox. One plan covers both people. There is no free tier. The only other purchase restores a broken streak. See the video for this optional consumable on Us. New pairs have no lost streak.
 
 Attached video
 {{chapters}}

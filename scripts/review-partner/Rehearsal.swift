@@ -5,8 +5,10 @@ extension Partner {
     /// The other end of the rehearsal lives only on the local, disposable deployment.
     func exercise(_ stage: String) async throws -> Int32 {
         switch stage {
-        case "test-join":
-            try await join()
+        case "test-register":
+            try await prepare()
+        case "test-join", "test-return":
+            try await join(returning: stage == "test-return")
         case "test-send", "test-read", "test-hint":
             try await chat(stage)
         case "test-expired":
@@ -20,8 +22,15 @@ extension Partner {
         return 0
     }
 
-    private func join() async throws {
-        try await prepare()
+    private func join(returning: Bool) async throws {
+        if returning {
+            // Only the disposable buyer has enrolled on a different phone. It has no shared history.
+            guard launch.access.relationship == nil, launch.profile.completed != nil,
+                  !launch.access.grant.entitled, try await resolve(.startOver).phase == .ready
+            else { throw Refusal.account }
+        } else {
+            try await prepare()
+        }
         let text = try String(contentsOf: root.appending(path: "inbox"), encoding: .utf8)
         guard let url = URL(string: text) else { throw Refusal.invitation }
         let link = try PrivatePairingInvitation(url: url)
