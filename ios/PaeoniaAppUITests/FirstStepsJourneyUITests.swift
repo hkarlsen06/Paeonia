@@ -16,12 +16,9 @@ final class FirstStepsJourneyUITests: XCTestCase {
         leaveDraftInEarlierScenario(app)
         app.launch()
 
-        // With five tabs the system tab bar drops the tabs' accessibility identifiers, so
-        // the tabs are found by place: us, questions, games, memories, settings.
-        let tabBar = app.tabBars.firstMatch
-        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
-        let usTab = tabBar.buttons.element(boundBy: 0)
-        let memoriesTab = tabBar.buttons.element(boundBy: 3)
+        let usTab = app.mainTabButton(.us)
+        let memoriesTab = app.mainTabButton(.memories)
+        XCTAssertTrue(usTab.waitForExistence(timeout: 10))
 
         let memoryRow = app.buttons["home.firstSteps.memory"]
         XCTAssertTrue(memoryRow.waitForExistence(timeout: 10))
@@ -51,9 +48,9 @@ final class FirstStepsJourneyUITests: XCTestCase {
         app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-paired"
         app.launch()
         // The checklist starts loading after the paired shell finishes appearing.
-        let tabs = app.tabBars.firstMatch
-        XCTAssertTrue(tabs.waitForExistence(timeout: 10))
-        XCTAssertTrue(tabs.buttons.element(boundBy: 0).isSelected)
+        let usTab = app.mainTabButton(.us)
+        XCTAssertTrue(usTab.waitForExistence(timeout: 10))
+        XCTAssertTrue(usTab.isSelected)
         let row = app.buttons["home.firstSteps.countdown"]
         XCTAssertTrue(row.waitForExistence(timeout: 10))
         scrollUntilHittable(row, in: app)
@@ -85,9 +82,15 @@ final class FirstStepsJourneyUITests: XCTestCase {
     @MainActor
     private func scrollUntilHittable(_ element: XCUIElement, in app: XCUIApplication) {
         // Returning from another tab preserves Home's scroll position. The header may be above us.
-        for _ in 0..<12 where !element.isHittable {
-            if element.frame.midY < app.windows.firstMatch.frame.midY { app.swipeDown() }
-            else { app.swipeUp() }
+        let window = app.windows.firstMatch.frame
+        let cards = app.scrollViews.containing(.button, identifier: element.identifier).firstMatch
+        for _ in 0..<12 {
+            // iPad can't calculate a hit point for a row entirely below the window.
+            let frame = element.frame
+            if window.contains(CGPoint(x: frame.midX, y: frame.midY)), element.isHittable { return }
+            // In landscape the map occupies the middle of the window.
+            if frame.midY < window.midY { cards.swipeDown() }
+            else { cards.swipeUp() }
         }
         XCTAssertTrue(element.isHittable)
     }

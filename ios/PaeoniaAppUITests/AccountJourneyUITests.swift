@@ -16,7 +16,7 @@ final class AccountJourneyUITests: XCTestCase {
         confirm(app, row: "settings.account.logout", button: "settings.account.logout.confirm")
 
         XCTAssertTrue(app.buttons["welcome.start"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.tabBars.firstMatch.exists)
+        assertNoMainTabs(in: app)
         let returning = app.buttons["welcome.returning"]
         XCTAssertTrue(returning.isHittable)
         returning.tap()
@@ -33,7 +33,7 @@ final class AccountJourneyUITests: XCTestCase {
         confirm(app, row: "settings.account.leave", button: "settings.account.leave.confirm")
 
         XCTAssertTrue(app.buttons["pairing.share"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.tabBars.firstMatch.exists)
+        assertNoMainTabs(in: app)
     }
 
     /// The account is gone, so the phone starts over at the welcome screen.
@@ -47,6 +47,13 @@ final class AccountJourneyUITests: XCTestCase {
     }
 
     @MainActor
+    private func assertNoMainTabs(in app: XCUIApplication) {
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
+        let mainTab = NSPredicate(format: "identifier BEGINSWITH %@", "mainTab.")
+        XCTAssertFalse(app.buttons.matching(mainTab).firstMatch.exists)
+    }
+
+    @MainActor
     private func openProfileInPairedApp() -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-paired"
@@ -54,12 +61,8 @@ final class AccountJourneyUITests: XCTestCase {
         app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
 
-        // With five tabs the system tab bar drops the tabs' accessibility identifiers, so
-        // the You tab is found by its place: the last of us, questions, games, memories, settings.
-        let tabBar = app.tabBars.firstMatch
-        XCTAssertTrue(tabBar.waitForExistence(timeout: 10))
-        let settingsTab = tabBar.buttons.element(boundBy: 4)
-        XCTAssertTrue(settingsTab.waitForExistence(timeout: 5))
+        let settingsTab = app.mainTabButton(.settings)
+        XCTAssertTrue(settingsTab.waitForExistence(timeout: 10))
         settingsTab.tap()
 
         let profileRow = app.buttons["settings.profile"]

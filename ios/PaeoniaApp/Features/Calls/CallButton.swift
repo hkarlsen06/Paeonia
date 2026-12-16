@@ -11,6 +11,8 @@ struct CallButton: View {
     @Environment(CallStarter.self) private var starter: CallStarter?
     @Environment(PartnerStatusModel.self) private var status: PartnerStatusModel?
     @Environment(\.threadChatContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var menuTime = Date.now
 
     private var isInCall: Bool { starter?.center.isInCall == true }
     private var canRejoin: Bool { starter?.center.callToRejoin != nil }
@@ -26,21 +28,34 @@ struct CallButton: View {
                         phone
                     }
                 } else {
-                    // A menu's items are built when the button renders, not when it opens, so the
-                    // night header's time would be as old as the last render without the timeline.
-                    TimelineView(.everyMinute) { timeline in
-                        Menu {
-                            menuItems(starter, now: timeline.date)
-                        } label: {
-                            phone
-                        }
+                    Menu {
+                        menuItems(starter, now: menuTime)
+                    } label: {
+                        phone
                     }
+                    .task(id: scenePhase) { await keepMenuCurrent() }
                 }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text(
                 isInCall ? .callsOpenCall : canRejoin ? .callsRejoinCall : .callsCallPartner(partnerName)))
             .accessibilityIdentifier("calls.start")
+        }
+    }
+
+    /// iPad can lay out a toolbar menu inside a TimelineView indefinitely. The menu
+    /// builds its items before it opens, so refresh the partner's time at each minute.
+    private func keepMenuCurrent() async {
+        guard scenePhase == .active else { return }
+        while !Task.isCancelled {
+            let now = Date.now
+            menuTime = now
+            guard let minute = Calendar.current.dateInterval(of: .minute, for: now) else { return }
+            do {
+                try await Task.sleep(for: .seconds(minute.end.timeIntervalSince(now)))
+            } catch {
+                return
+            }
         }
     }
 
