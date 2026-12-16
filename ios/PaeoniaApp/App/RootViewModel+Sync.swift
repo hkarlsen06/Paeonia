@@ -81,7 +81,7 @@ extension RootViewModel {
         }
     }
 
-    private var canRunOrdinarySync: Bool {
+    var canRunOrdinarySync: Bool {
         guard let session = currentSession else { return false }
         guard authService is ClerkAuthService else { return true }
         guard let user = UUID(uuidString: session.id) else { return false }

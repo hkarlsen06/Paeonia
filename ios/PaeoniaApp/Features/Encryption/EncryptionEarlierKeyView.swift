@@ -6,12 +6,13 @@ struct EncryptionEarlierKeyView: View {
     let offer: EncryptionAccessState.EarlierKey
     let model: EncryptionScreenModel
     @State private var selection: EncryptionAccessState.EarlierKey?
+    @Environment(\.encryptionCentered) private var centered
 
     private var replacing: Bool { offer.method == .replace }
     private var label: LocalizedStringResource { replacing ? .encryptionOlderReplace : .encryptionOlderCombine }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+        VStack(alignment: centered ? .center : .leading, spacing: PaeoniaSpacing.space8) {
             Text(replacing ? .encryptionOlderReplaceDetail : .encryptionOlderCombineDetail)
                 .font(PaeoniaTypography.body)
                 .fixedSize(horizontal: false, vertical: true)

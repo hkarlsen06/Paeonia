@@ -20,7 +20,7 @@ If you have a device that still opens your history, choose “More options” an
 
 Your current partner may be able to help you recover what you’ve already shared. They can’t recover private drafts.
 
-If you lose a device, you can sign out of Paeonia on it right away. On a device you still have, open Encryption & devices and tap “Lost a device?” Choose “Sign out all other devices” and confirm. Paeonia makes a new key on this device. Other devices may still hold saved copies. Your partner will need to check your new code. Paeonia will tell you if you also need to check theirs.
+If you lose a device, you can sign out of Paeonia on it right away. On a device you still have, open Encryption & devices and tap “Lost a device?” Choose “Sign out all other devices” and confirm. Paeonia makes a new key on this device. Other devices may still hold saved copies. Your partner will need to check your new key. Paeonia will tell you if you also need to confirm.
 
 Follow [Apple’s instructions](https://support.apple.com/en-us/101593). Keep the device in Find My. If you’ve filed an AppleCare+ theft or loss claim, wait for approval before removing it from your Apple Account.
 
@@ -36,9 +36,9 @@ This policy explains how Paeonia handles personal data when you use the Paeonia 
 
 Paeonia is a private shared space for two partners. It has no public profiles, people search, followers, or advertising audience.
 
-Send your private invite only to your partner. Anyone with the full message could use it. Your phones can check the invite automatically. Paeonia sees who joined and which accounts were connected. The private part travels through the app you use to share it. If the phones can’t confirm the connection, compare codes with your partner in person or on a separate call.
+Show the invitation QR code only to your partner. You can also send the private link in a message. Anyone with a copy of the QR code or link could use it. Your devices can check the invitation automatically. Paeonia sees who joined and which accounts were connected. If you send the link, it passes through the messaging app you chose. If the phones can’t confirm the connection, check together in person or call your partner on a number you know outside Paeonia.
 
-The encryption described here applies to accounts that have completed setup. In the encrypted edition, you can check each other’s codes in You under Encryption & devices. Earlier builds without this feature, including the December 2026 unencrypted review build, sent private content in a form the server could read. Existing content stays readable to the operator until it’s encrypted or deleted. Earlier backups may keep readable copies until they expire.
+The encryption described here applies to accounts that have completed setup. In the encrypted edition, you can check the connection again in You under Encryption & devices. Earlier builds without this feature, including the December 2026 unencrypted review build, sent private content in a form the server could read. Existing content stays readable to the operator until it’s encrypted or deleted. Earlier backups may keep readable copies until they expire.
 
 ### Data we collect
 
@@ -188,7 +188,11 @@ Our server controls when to deliver an encrypted letter or reveal an answer. It 
 
 Each approved installation has its own keys. If you use iCloud Keychain, a new device on your Apple Account can receive your recovery key. You can also approve a new device from one you trust. An approved partner can help you recover eligible history that you already shared. They can’t give you a key to private drafts. If none of these paths is available, you may permanently lose access. We cannot recover your key for you.
 
-Send the private invitation only to your partner, in a message you trust. Anyone with the full message may be able to join. Once your partner accepts, your phones can use the invitation to check each other’s keys. If a phone can’t complete that check, Paeonia will ask you to scan or enter a code. You can also compare codes whenever you want in Encryption & devices. Neither check tells you who can unlock a phone or sign in to your Apple Account. Your partner can save or share copies.
+Let your partner scan the invitation in Paeonia or send the private link in a message you trust. Anyone with a copy could join. Once your partner accepts, your devices can use the invitation to check each other’s keys. Typing the six characters alone requires a separate check.
+
+If the phones need help and you're together, the person who sent the invite scans the QR code directly on their partner's phone and confirms. The person showing the code waits to see "Codes match" on their partner's screen before confirming too. Never send a screenshot. Someone with a copy could use the QR code from elsewhere until it expires.
+
+You can also call your partner on a number you know outside Paeonia. Read the shared code aloud and compare all 16 groups. Stop if anything differs. If every group matches, the person who sent the invite confirms first, then the other person confirms. Neither check tells you who can unlock a phone or sign in to your Apple Account. Your partner can save or share copies.
 
 ### Security and confidentiality
 

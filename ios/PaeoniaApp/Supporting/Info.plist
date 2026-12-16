@@ -42,7 +42,7 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Paeonia uses the camera for photos, videos and video calls, and to scan your partner’s code when you check your keys.</string>
+	<string>Use the camera to scan your partner’s invitation or check your connection, take photos and videos, and make video calls.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>Paeonia saves your partner as a contact, or adds a Paeonia address to the contact you already have, so calls from them show their photo and name.</string>
 	<key>NSFaceIDUsageDescription</key>

@@ -169,21 +169,54 @@ extension EncryptionJourneyUITests {
         tap("rotation.later", in: app)
         inspectReconnection(in: app, norwegian: norwegian, name: name)
         XCTAssertTrue(item("rotation.review", in: app).exists)
+        if atAX5 {
+            try inspectComparison(in: app, norwegian: norwegian, name: name)
+        }
     }
 
     private func inspectReconnection(in app: XCUIApplication, norwegian: Bool, name: String) {
         let words = norwegian ? ["logget ut", "ny kode"] : ["signed out", "new code"]
-        checkIntroduction(in: app, reason: "signedOut", words: words)
-        capture(app, name + "-intro")
-        chooseHowToCheck(in: app, norwegian: norwegian)
+        checkIntroduction(in: app, reason: "signedOut", words: words, norwegian: norwegian)
         XCTAssertTrue(item("progress", in: app).isHittable)
+        capture(app, name + "-intro")
+        revealFully(item("verify.call", in: app), in: app)
         capture(app, name + "-choices")
         XCTAssertFalse(item("rotation.review", in: app).exists)
         tap("verify.later", in: app)
         visible("rotation.review", in: app)
         let link = item("rotation.review", in: app)
-        XCTAssertFalse(link.frame.intersects(item("verify.next", in: app).frame))
+        XCTAssertFalse(link.frame.intersects(item("verify.call", in: app).frame))
         revisitDeferredSave(in: app)
+    }
+
+    private func inspectComparison(in app: XCUIApplication, norwegian: Bool, name: String) throws {
+        let scan = item("pairQR.scan", in: app)
+        let call = item("verify.call", in: app)
+        revealFully(scan, in: app)
+        XCTAssertFalse(scan.frame.intersects(call.frame))
+        XCTAssertNotEqual(call.label, scan.label)
+        revealFully(call, in: app)
+        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .trait, .hitRegion])
+        call.tap()
+        checkComparisonCode(in: app, norwegian: norwegian)
+        let code = item("code.shown", in: app)
+        let progress = item("progress", in: app)
+        XCTAssertLessThanOrEqual(code.frame.width, progress.frame.width + 1)
+        capture(app, name + "-compare")
+        let check = item("verify.check", in: app)
+        let mismatch = item("verify.different", in: app)
+        for action in [check, mismatch] {
+            revealFully(action, in: app)
+            XCTAssertFalse(action.label.isEmpty)
+            XCTAssertFalse(action.frame.intersects(code.frame))
+        }
+        XCTAssertNotEqual(check.label, mismatch.label)
+        XCTAssertFalse(check.frame.intersects(mismatch.frame))
+        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .trait, .hitRegion])
+        capture(app, name + "-compare-actions")
+        mismatch.tap()
+        visible("recheck.mismatch", in: app)
+        XCTAssertFalse(item("settings.status", in: app).exists)
     }
 
     // This installation recognizes the partner it already checked. Only
@@ -194,7 +227,7 @@ extension EncryptionJourneyUITests {
         let words = norwegian ? ["logget ut", "partneren din må sjekke", "nye koden"] :
             ["signed out", "your partner needs to check", "new code"]
         for word in words { XCTAssertTrue(copy.contains(word), word) }
-        for id in ["progress", "verify.continue", "verify.next", "code.shown", "code.field", "pairQR.scan"] {
+        for id in ["progress", "verify.call", "verify.check", "code.shown", "code.field", "pairQR.scan"] {
             XCTAssertFalse(item(id, in: app).exists, id)
         }
         capture(app, name + "-waiting")

@@ -13,7 +13,7 @@ nonisolated enum EncryptionActivity: Equatable {
         case .rotate, .renewDevices: self = .removing
         case .enableCloudRecovery: self = .savingKey
         case .approve: self = .approving
-        case .verify: self = .verifying
+        case .verify, .confirmPartner: self = .verifying
         case .startOver, .replaceDuringRepair: self = .startingOver
         case .request, .cancelRequest, .decline, .recoverEarlier: self = .updatingRequest
         }
@@ -76,7 +76,7 @@ extension EncryptionAction {
         if error is OtherDeviceSignIns.Incomplete { return .signOutIncomplete }
         if case ContentProtectionError.unverified = error {
             switch self {
-            case .approve, .verify: return .wrongCode
+            case .approve, .verify, .confirmPartner: return .wrongCode
             default: break
             }
         }

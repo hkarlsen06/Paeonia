@@ -56,7 +56,6 @@ extension RootView {
                 recovering: true
             )
         }
-        .modifier(AppLockRootModifier(isActive: allowsSystemIntegrations, bannerCenter: bannerCenter))
         .sheet(isPresented: $viewModel.isShowingDataExport) {
             DataExportScreen()
         }

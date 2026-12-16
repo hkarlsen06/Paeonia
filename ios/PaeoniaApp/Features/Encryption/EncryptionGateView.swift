@@ -101,18 +101,22 @@ struct EncryptionGateContent: View {
             EncryptionRequestStep(model: model, code: code, expires: expires, scope: scope, signOut: signOutAction)
         case .waitingForPartner:
             EncryptionWaitingStep(model: model, signOut: signOutAction)
-        case let .verify(code):
-            EncryptionVerifyStep(model: model, code: code, signOut: signOutAction)
-                .id(model.state.verificationScope)
-        case let .awaitingConfirmation(code):
-            EncryptionAwaitingStep(model: model, code: code, signOut: signOutAction)
+        case .verify:
+            if let comparison = model.state.comparison {
+                EncryptionVerifyStep(model: model, comparison: comparison, signOut: signOutAction)
+                    .id(comparison.scope)
+            } else {
+                unavailable
+            }
+        case .awaitingConfirmation:
+            EncryptionAwaitingStep(model: model, signOut: signOutAction)
                 .id(model.state.verificationScope)
         case .unavailable:
             unavailable
         }
     }
 
-    /// A new phase is a new step, so its entrance runs again and its typed code starts empty.
+    /// A phase change discards unfinished comparisons and approval codes.
     private var phaseID: String {
         switch model.state.phase {
         case .checking, .ready: "checking"
@@ -176,6 +180,7 @@ struct EncryptionGateContent: View {
 private func previewGate(_ phase: EncryptionAccessState.Phase, requests: Bool = false) -> some View {
     var state = EncryptionAccessState()
     state.phase = phase
+    state.comparison = DeveloperEncryptionFixture.pair.comparison
     if requests {
         state.requests = [.init(id: UUID(), scope: .personal, expires: .now.addingTimeInterval(600))]
     }

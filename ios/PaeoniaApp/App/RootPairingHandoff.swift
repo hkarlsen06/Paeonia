@@ -1,19 +1,20 @@
 import Foundation
 
-/// The access feed and the signed invitation can arrive in either order.
-/// Only a phone that was showing an invitation can carry its heart across the check.
-enum RootPairingHandoff: Equatable {
-    enum Wait { case access, partner }
+/// The access feed and the device directory can arrive in either order.
+/// Only a committed pairing can celebrate. It gives no access to the couple's content.
+enum RootPairingHandoff: Hashable {
+    enum Wait: Hashable { case access, partner }
 
     case idle
     case invitation(UUID)
     case connecting(UUID, Wait)
     case waiting(UUID, Wait)
+    case celebrating(UUID, couple: UUID)
 
     private var session: UUID? {
         switch self {
         case .idle: nil
-        case .invitation(let id), .connecting(let id, _), .waiting(let id, _): id
+        case .invitation(let id), .connecting(let id, _), .waiting(let id, _), .celebrating(let id, _): id
         }
     }
 
@@ -26,6 +27,11 @@ enum RootPairingHandoff: Equatable {
 
     var showsOptions: Bool {
         if case .waiting = self { return true }
+        return false
+    }
+
+    var showsCelebration: Bool {
+        if case .celebrating = self { return true }
         return false
     }
 
@@ -52,35 +58,73 @@ enum RootPairingHandoff: Equatable {
     }
 
     func updated(
-        user: UUID?, access: EncryptionAccess, atInvitation: Bool, expectedCouple: UUID?
+        user: UUID?, access: EncryptionAccess, atInvitation: Bool, expectedCouple: UUID?, previewingPair: Bool = false
     ) -> Self {
         guard let user, let device = access.activeIdentity, device.userID == user,
               access.userID == user, access.offlineMembership == nil,
               access.state.cloudRecoveryOffer == nil, !access.offersImport else { return .idle }
         let session = access.generation
+        // A saved launch preview has not committed a route. Do not flash the
+        // check or announce a pairing while the launch answer is in flight.
+        if previewingPair, access.state.firstPairingCheck != nil {
+            return .connecting(session, .access)
+        }
+        // A signature arriving during the orbit must not replace the running timeline.
+        if let expectedCouple, self == .celebrating(session, couple: expectedCouple),
+           access.canOpen(user: user, couple: expectedCouple) { return self }
         if atInvitation, device.coupleID == nil, access.canOpen(user: user, couple: nil),
            self != .connecting(session, .access), self != .waiting(session, .access) {
             return .invitation(session)
         }
-        guard atInvitation || expectedCouple != nil, self.session == session,
+        let needsHelp = access.needsConnection || access.issue != nil || !access.state.requests.isEmpty
+        if let expectedCouple, let presentation = beforeFirstCheck(
+            access.state, session: session, couple: expectedCouple, needsHelp: needsHelp
+        ) {
+            return presentation
+        }
+        guard atInvitation || expectedCouple != nil, self.session == session, !showsCelebration,
               let wait = reason(access, user: user, expectedCouple: expectedCouple) else { return .idle }
-        if self == .waiting(session, wait) || access.needsConnection || access.issue != nil ||
-            !access.state.requests.isEmpty {
+        if self == .waiting(session, wait) || needsHelp {
             return .waiting(session, wait)
         }
         return .connecting(session, wait)
     }
 
+    /// Give a private invitation its usual moment to finish with both profiles.
+    /// A manual check or a longer wait comes after the profile-free celebration.
+    func beforeFirstCheck(
+        _ state: EncryptionAccessState, session: UUID, couple: UUID, needsHelp: Bool
+    ) -> Self? {
+        guard state.firstPairingCheck == couple else { return nil }
+        if state.automaticCheck == .invitation, self.session == session, !showsCelebration,
+           self != .waiting(session, .partner), !needsHelp {
+            return .connecting(session, .partner)
+        }
+        return .celebrating(session, couple: couple)
+    }
+
     private func reason(_ access: EncryptionAccess, user: UUID, expectedCouple: UUID?) -> Wait? {
         switch access.state.phase {
-        case .awaitingConfirmation:
-            return access.state.automaticCheck == .invitation ? .partner : nil
+        case .verify, .awaitingConfirmation:
+            return access.state.firstPairingCheck == nil ? nil : .access
         case .ready:
             guard access.canOpen(user: user, couple: nil) else { return nil }
             guard let expectedCouple else { return .access }
             return access.canOpen(user: user, couple: expectedCouple) ? nil : .access
         default:
             return nil
+        }
+    }
+}
+
+extension EncryptionAccessState {
+    /// Recovery, key changes and later generations keep their own screens.
+    var firstPairingCheck: UUID? {
+        guard let scope = verificationScope, scope.isFirstConnection, change == nil else { return nil }
+        switch phase {
+        case .verify: return scope.couple
+        case .awaitingConfirmation where automaticCheck == .invitation: return scope.couple
+        default: return nil
         }
     }
 }

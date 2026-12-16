@@ -37,6 +37,7 @@ nonisolated struct RelationshipEpoch: Codable, Sendable {
         let creator: Data
         let recipient: Data
         var inviteProof: Data?
+        var scanProof: Data?
 
         func challenge(_ epoch: RelationshipEpoch) -> String {
             [
@@ -56,15 +57,36 @@ nonisolated struct RelationshipEpoch: Codable, Sendable {
 
     var transcript: String { context + "." + envelope.base64EncodedString() }
 
+    /// The same live proposal on the two screens, including its acceptance state.
+    var comparisonID: String {
+        [transcript, signature.base64EncodedString(), acceptedBy?.encryptionID ?? "-",
+         acceptance?.base64EncodedString() ?? "-"].joined(separator: ".").transcriptHash
+    }
+
+    func scanResponse(in directory: EncryptionDirectory) throws -> PartnerScanResponse? {
+        guard acceptedBy == nil, let partner = directory.partner else { return nil }
+        let wraps = try JSONDecoder().decode(Envelopes.self, from: envelope)
+        guard let proof = wraps.scanProof, wraps.inviteProof == nil else { return nil }
+        try verify(creator: partner, recipient: directory.account, historical: false)
+        return .init(proof: proof, challenge: wraps.challenge(self).transcriptHash)
+    }
+
+    func wasScanned(by installation: UUID) -> Bool {
+        guard senderDeviceID == installation,
+              let wraps = try? JSONDecoder().decode(Envelopes.self, from: envelope) else { return false }
+        return wraps.scanProof != nil && wraps.inviteProof == nil
+    }
+
     private func acceptanceMessage(_ id: UUID) -> String {
         ["accept1", transcript.transcriptHash, id.encryptionID].joined(separator: ".")
     }
 
     static func propose(
-        _ pair: VerifiedPair, code: String, archive: PersonalArchive, installation: InstallationKeys
+        _ pair: VerifiedPair, code: String, scan: PartnerScan? = nil,
+        archive: PersonalArchive, installation: InstallationKeys
     ) throws -> Self {
         try pair.confirm(code)
-        return try makeProposal(pair, invite: nil, archive: archive, installation: installation)
+        return try makeProposal(pair, invite: nil, scan: scan, archive: archive, installation: installation)
     }
 
     static func propose(
@@ -77,7 +99,7 @@ nonisolated struct RelationshipEpoch: Codable, Sendable {
     }
 
     private static func makeProposal(
-        _ pair: VerifiedPair, invite: PrivatePairingInvitation?,
+        _ pair: VerifiedPair, invite: PrivatePairingInvitation?, scan: PartnerScan? = nil,
         archive: PersonalArchive, installation: InstallationKeys
     ) throws -> Self {
         guard pair.active == nil, pair.own.transcript == archive.account.transcript else {
@@ -100,6 +122,7 @@ nonisolated struct RelationshipEpoch: Codable, Sendable {
             )
         )
         if let invite { material.inviteProof = invite.proof(for: material.challenge(epoch)) }
+        if let scan { material.scanProof = scan.proof(for: material.challenge(epoch).transcriptHash) }
         epoch.envelope = try JSONEncoder().encode(material)
         epoch.signature = try epoch.transcript.signed(by: installation.signing)
         return epoch
@@ -115,7 +138,7 @@ nonisolated struct RelationshipEpoch: Codable, Sendable {
 
     func signedWith(_ invitation: PrivatePairingInvitation) throws -> Bool {
         let wraps = try JSONDecoder().decode(Envelopes.self, from: envelope)
-        guard let tag = wraps.inviteProof else { return false }
+        guard let tag = wraps.inviteProof, wraps.scanProof == nil else { return false }
         return invitation.authenticates(tag, proposal: wraps.challenge(self))
     }
 

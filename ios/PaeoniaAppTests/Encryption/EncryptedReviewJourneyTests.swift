@@ -81,18 +81,19 @@ struct EncryptedReviewJourneyTests {
             inviteCode: invite.code, operation: second.next(), startedOn: nil, restore: false
         ) else { throw Failure.stage("join") }
         await second.access.perform(.refresh)
-        let secondCode = try second.code()
+        let secondCode = try second.comparison().safetyCode
         try second.leave()
         try await first.signIn()
-        let firstCode = try first.code()
-        guard firstCode != secondCode else { throw Failure.stage("different directions") }
-        await first.access.perform(.verify(code: secondCode))
+        let firstView = try first.comparison()
+        guard firstView.safetyCode == secondCode else { throw Failure.stage("different codes") }
+        await first.access.perform(.confirmPartner(firstView.compared))
         guard case .awaitingConfirmation = first.access.state.phase,
               !first.access.canOpen(user: first.user, couple: couple) else { throw Failure.stage("first check") }
         try first.leave()
         try await second.signIn()
-        guard try second.code() == secondCode else { throw Failure.stage("comparison changed") }
-        await second.access.perform(.verify(code: firstCode))
+        let current = try second.comparison()
+        guard current.safetyCode == secondCode else { throw Failure.stage("comparison changed") }
+        await second.access.perform(.confirmPartner(current.compared))
         try await second.requirePair(couple)
         return couple
     }
@@ -176,10 +177,10 @@ struct EncryptedReviewJourneyTests {
                   updated.onboardingCompletedAt != nil else { throw Failure.stage("profile") }
         }
 
-        func code() throws -> String {
-            guard case .verify(let code) = access.state.phase,
+        func comparison() throws -> PartnerComparison {
+            guard case .verify = access.state.phase, let comparison = access.state.comparison,
                   !access.canOpen(user: user, couple: nil) else { throw Failure.stage("compare") }
-            return code
+            return comparison
         }
 
         func resume(couple: UUID) async throws {

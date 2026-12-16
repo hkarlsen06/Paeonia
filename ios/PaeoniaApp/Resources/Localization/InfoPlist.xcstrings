@@ -26,18 +26,18 @@
       }
     },
     "NSCameraUsageDescription" : {
-      "comment" : "Privacy - Camera Usage Description",
+      "comment" : "System camera permission. Includes both scanning a private invitation and verifying an existing connection.",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia uses the camera for photos, videos and video calls, and to scan your partner’s code when you check your keys."
+            "value" : "Use the camera to scan your partner’s invitation or check your connection, take photos and videos, and make video calls."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paeonia bruker kameraet til bilder, videoer og videosamtaler, og til å skanne partnerens kode når dere sjekker nøklene deres."
+            "value" : "Bruk kameraet til å skanne partnerens invitasjon, sjekke tilkoblingen, ta bilder og video og ha videosamtaler."
           }
         }
       }

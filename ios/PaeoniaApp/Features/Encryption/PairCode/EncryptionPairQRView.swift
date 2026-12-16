@@ -9,99 +9,95 @@ extension EnvironmentValues {
     #endif
 }
 
-/// One QR action as a compact chip beside the code it belongs to: show this
-/// phone's code, or scan the partner's into the field. Each chip owns its sheet.
-struct EncryptionPairQRView: View {
-    enum Action {
-        case show
-        case scan((String) -> Void)
-    }
-
-    let code: String
-    let action: Action
+struct EncryptionPartnerScanner<Label: View>: View {
+    let comparison: PartnerComparison
+    let onScan: (String) -> Void
+    let onCompare: () -> Void
+    @ViewBuilder let label: Label
 
     @State private var session: PairQRSession?
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.encryptionCameraEnabled) private var cameraEnabled
     #if DEBUG
     @Environment(\.encryptionSampleScan) private var sampleScan
     #endif
 
     var body: some View {
-        if let own = EncryptionPairQR(code: code) {
-            button(own)
-                .sheet(item: $session) { session in
-                    EncryptionPairQRSheet(session: session)
-                        .presentationBackground(.paeoniaBackgroundPrimary)
-                }
-                .onChange(of: code) { session?.close() }
-        }
-    }
-
-    @ViewBuilder
-    private func button(_ own: EncryptionPairQR) -> some View {
-        switch action {
-        case .show:
-            Button {
-                session = PairQRSession(own: own, camera: EncryptionPairCamera(enabled: false), onScan: nil)
-            } label: {
-                chip(.encryptionPairQRShow, symbol: "qrcode")
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("encryption.pairQR.show")
-        case let .scan(onScan):
-            Button {
-                #if DEBUG
-                if !cameraEnabled, let sampleScan {
-                    onScan(EncryptionCode.normalized(sampleScan))
-                    return
-                }
-                #endif
-                session = PairQRSession(own: own, camera: EncryptionPairCamera(enabled: cameraEnabled), onScan: onScan)
-            } label: {
-                chip(.encryptionPairQRScan, symbol: "qrcode.viewfinder")
-            }
-            .buttonStyle(.plain)
+        Button(action: scan) { label }
             .accessibilityIdentifier("encryption.pairQR.scan")
-        }
+            .task(id: session?.id) {
+                guard let session else { return }
+                session.sceneChanged(to: cameraScene)
+                await session.requestCamera()
+            }
+            .onChange(of: cameraScene) { _, phase in session?.sceneChanged(to: phase) }
+            .onChange(of: comparison) { session?.close() }
+            .onChange(of: session?.isClosed) { _, closed in
+                if closed == true { session = nil }
+            }
+            .sheet(item: session?.shouldPresent == true ? $session : .constant(nil)) { session in
+                EncryptionPairQRSheet(session: session, onCompare: onCompare)
+                    .presentationBackground(.paeoniaBackgroundPrimary)
+            }
     }
 
-    private func chip(_ title: LocalizedStringResource, symbol: String) -> some View {
-        Label {
-            Text(title)
-                .foregroundStyle(.paeoniaTextPrimary)
-        } icon: {
-            Image(systemName: symbol)
-        }
-        .labelStyle(.titleAndIcon)
-        .font(PaeoniaTypography.caption.weight(.semibold))
-        .foregroundStyle(.paeoniaAccentPrimary)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, PaeoniaSpacing.space12)
-        .padding(.vertical, PaeoniaSpacing.space8)
-        .background(Color.paeoniaAccentWell, in: .capsule)
-        .paeoniaTapTarget()
+    private var cameraScene: ScenePhase {
+        AppLockModel.shared.isLocked ? .background : scenePhase
+    }
+
+    private func scan() {
+        guard session == nil else { return }
+        let camera = EncryptionPairCamera(enabled: cameraEnabled)
+        #if DEBUG
+        camera.samplePayload = sampleScan
+        #endif
+        session = PairQRSession(comparison: comparison, camera: camera, onScan: onScan)
     }
 }
 
 private struct EncryptionPairQRSheet: View {
     let session: PairQRSession
+    let onCompare: () -> Void
 
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @AccessibilityFocusState private var readsProblem: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    private var scrollsProgress: Bool { dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact }
+
+    @ViewBuilder private var pinnedProgress: some View {
+        if !scrollsProgress {
+            EncryptionProgress(.compare, .last)
+                .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
+                .contentMargins(for: .container, edges: .horizontal)
+                .padding(.top, PaeoniaSpacing.space16)
+                .accessibilitySortPriority(1)
+        }
+    }
 
     var body: some View {
         NavigationStack {
             PaeoniaScreenScroll {
                 VStack(spacing: PaeoniaSpacing.sectionSpacing) {
-                    content
+                    if scrollsProgress {
+                        EncryptionProgress(.compare, .last)
+                            .multilineTextAlignment(.leading)
+                    }
+                    scanner
+                    Button { session.close(manual: true) } label: {
+                        Text(.encryptionCompareCall)
+                    }
+                    .buttonStyle(PaeoniaSecondaryButtonStyle())
+                    .accessibilityIdentifier("encryption.pairQR.manual")
                 }
                 .multilineTextAlignment(.center)
                 .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
                 .contentMargins(for: .container, edges: .horizontal)
             }
+            .safeAreaBar(edge: .top, spacing: 0) { pinnedProgress }
             .paeoniaScreenBackground()
-            .navigationTitle(Text(title))
+            .navigationTitle(Text(.encryptionPairQRScan))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -111,49 +107,11 @@ private struct EncryptionPairQRSheet: View {
             }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in session.sceneChanged(to: phase) }
-        .onChange(of: session.isClosed, initial: true) { _, closed in
-            if closed { dismiss() }
-        }
         .onDisappear {
-            if case .scanned = session.phase, scenePhase == .active {
-                AccessibilityNotification.Announcement(String(localized: .encryptionPairQRScanned)).post()
-            }
             session.close()
-        }
-    }
-
-    private var title: LocalizedStringResource {
-        session.showsOwnCode ? .encryptionPairQRYourCode : .encryptionPairQRScan
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        switch session.phase {
-        case .waiting where session.showsOwnCode:
-            if session.isPreparing { loading }
-        case let .showing(image):
-            if let image, scenePhase == .active {
-                Image(image, scale: 1, label: Text(.encryptionPairQRYourCode))
-                    .interpolation(.none)
-                    .resizable()
-                    .scaledToFit()
-                    .clipShape(.rect(cornerRadius: PaeoniaRadius.radius20))
-                    .accessibilityIgnoresInvertColors()
-                    .privacySensitive()
-                    .accessibilityIdentifier("encryption.pairQR.image")
-                guidance(.encryptionPairQRShowGuide)
-            } else if image == nil {
-                guidance(.encryptionPairQRDisplayFailed)
+            if case .manual = session.phase, scenePhase == .active, !AppLockModel.shared.isLocked {
+                onCompare()
             }
-        case .scanned, .closed:
-            EmptyView()
-        default:
-            scanner
-            Button { session.close() } label: {
-                Text(.encryptionPairQRManual)
-            }
-            .buttonStyle(PaeoniaSecondaryButtonStyle())
-            .accessibilityIdentifier("encryption.pairQR.manual")
         }
     }
 
@@ -164,7 +122,7 @@ private struct EncryptionPairQRSheet: View {
                 .accessibilityFocused($readsProblem)
                 .onAppear { readsProblem = true }
                 .accessibilityIdentifier("encryption.pairQR.problem")
-            if problem != .denied {
+            if session.canRetry {
                 Button(action: session.retry) {
                     Text(.commonTryAgain)
                 }
@@ -172,7 +130,9 @@ private struct EncryptionPairQRSheet: View {
                 .accessibilityIdentifier("encryption.pairQR.retry")
             }
         } else if session.isPreparing {
-            loading
+            ProgressView()
+                .accessibilityLabel(Text(.commonLoading))
+                .task { session.start() }
         } else if let controller = session.camera.controller, scenePhase == .active {
             EncryptionPairCameraPreview(controller: controller)
                 .aspectRatio(1, contentMode: .fit)
@@ -183,12 +143,6 @@ private struct EncryptionPairQRSheet: View {
                 .privacySensitive()
             guidance(.encryptionPairQRScanGuide)
         }
-    }
-
-    private var loading: some View {
-        ProgressView()
-            .accessibilityLabel(Text(.commonLoading))
-            .task { await session.prepare() }
     }
 
     private func guidance(_ text: LocalizedStringResource) -> some View {
@@ -202,9 +156,9 @@ private struct EncryptionPairQRSheet: View {
 private extension EncryptionPairQRSession.Problem {
     var message: LocalizedStringResource {
         switch self {
-        case .denied: .encryptionPairQRDenied
-        case .unavailable: .encryptionPairQRUnavailable
-        case .invalid: .encryptionPairQRInvalid
+        case .denied: .encryptionCompareCameraDenied
+        case .unavailable: .encryptionCompareCameraUnavailable
+        case .invalid: .encryptionCompareQrInvalid
         case .ownCode: .encryptionPairQROwnCode
         }
     }

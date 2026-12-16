@@ -144,8 +144,7 @@ extension EncryptionJourneyUITests {
         tap("remove.confirm", in: app)
         checkStep(2, in: app, norwegian: true)
         tap("rotation.later", in: app)
-        checkIntroduction(in: app, reason: "signedOut", words: ["logget ut", "ny kode"])
-        chooseHowToCheck(in: app, norwegian: true)
+        checkIntroduction(in: app, reason: "signedOut", words: ["logget ut", "ny kode"], norwegian: true)
         XCTAssertFalse(item("settings.status", in: app).exists)
     }
 
@@ -182,6 +181,7 @@ extension EncryptionJourneyUITests {
         XCTAssertTrue(copy.contains("new code"))
         tap("awaiting.show", in: app)
         visible("code.shown", in: app)
+        visible("pairQR.image", in: app)
         XCTAssertFalse(item("code.field", in: app).exists)
         tap("awaiting.show", in: app)
         tap("awaiting.refresh", in: app)
@@ -192,7 +192,7 @@ extension EncryptionJourneyUITests {
     private func checkWaitingForPartner(in app: XCUIApplication) {
         visible("awaiting.show", in: app)
         checkRefreshContext("awaiting.refresh", includes: "new code", in: app)
-        for id in ["progress", "verify.next", "settings.status", "verify.check", "code.shown", "code.field"] {
+        for id in ["progress", "verify.call", "settings.status", "verify.check", "code.shown", "code.field"] {
             XCTAssertFalse(item(id, in: app).exists, id)
         }
     }
@@ -257,7 +257,6 @@ extension EncryptionJourneyUITests {
         tap("startOver.review", in: app)
         tap("startOver.confirm", in: app)
         checkIntroduction(in: app, reason: "startedOver", words: ["started over", "new code"])
-        chooseHowToCheck(in: app)
         XCTAssertFalse(item("settings.status", in: app).exists)
     }
 
@@ -287,8 +286,7 @@ extension EncryptionJourneyUITests {
         tap("remove.confirm", in: app)
         checkStep(2, in: app, norwegian: true)
         tap("rotation.later", in: app)
-        checkIntroduction(in: app, reason: "signedOut", words: ["logget ut", "ny kode"])
-        chooseHowToCheck(in: app, norwegian: true)
+        checkIntroduction(in: app, reason: "signedOut", words: ["logget ut", "ny kode"], norwegian: true)
         XCTAssertFalse(item("settings.status", in: app).exists)
     }
 }

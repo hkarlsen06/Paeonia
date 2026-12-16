@@ -14,7 +14,7 @@ struct RootViewModelFlowTests {
     }
 
     private func makeViewModel(
-        auth: FlowAuthService,
+        auth: any AuthServicing,
         access: any AccessRouteServicing,
         store: InMemoryAccessSyncSnapshotRepository = InMemoryAccessSyncSnapshotRepository(),
         syncService: TestPaeoniaSyncService = TestPaeoniaSyncService(),
@@ -70,8 +70,49 @@ struct RootViewModelFlowTests {
         #expect(viewModel.notice == .signInFailed(.other))
         #expect(viewModel.state == .unauthenticated)
     }
+}
 
-    // MARK: - First day after pairing
+// MARK: - First day after pairing
+
+extension RootViewModelFlowTests {
+    @Test(arguments: [true, false])
+    func continuingBeforeVerificationSurvivesRelaunchWithoutPublishingProgress(joined: Bool) async {
+        let couple = UUID()
+        let resolution = AccessRouteResolution.pairedForFlowTest(
+            ownerUserID: userID, coupleID: couple, acceptedInvite: joined
+        )
+        let access = ScriptedAccessRouteService([resolution])
+        let store = TestPairingCelebrationStore()
+        let auth = ClerkAuthService(gateway: FakeAuthGateway(
+            remoteSession: .test(provider: .apple),
+            profile: .test(userID: userID.uuidString, onboardingCompletedAt: .now)
+        ))
+        let pending = makeViewModel(auth: auth, access: access, celebrationStore: store)
+        pending.applyAccessResolution(resolution, for: completeSession)
+        pending.consumePairingCelebration()
+        await pending.refreshAfterPairingChange()
+        #expect(pending.isPairingCelebrationPresented)
+        #expect(!pending.pendingPairingCelebration)
+        pending.dismissPairingCelebration()
+
+        let restarted = makeViewModel(auth: auth, access: access, celebrationStore: store)
+        restarted.applyAccessResolution(resolution, for: completeSession)
+        await restarted.refreshAfterPairingChange()
+        #expect(!restarted.isPairingCelebrationPresented)
+        #expect(!restarted.hasStartedSync)
+        #expect(await access.firstDayFinishedCoupleIDs.isEmpty)
+
+        // Once the root can open the couple, resume the appropriate first day.
+        let opened = makeViewModel(
+            auth: FlowAuthService(restoredSession: completeSession), access: access, celebrationStore: store
+        )
+        await opened.start()
+        #expect(!opened.isPairingCelebrationPresented)
+        #expect(opened.isFirstDayPresented == joined)
+        if !joined {
+            #expect(await waitUntil { await access.firstDayFinishedCoupleIDs == [couple] })
+        }
+    }
 
     /// Signing out clears this phone's record of the first day, so signing back in
     /// starts with an empty celebration store. The server's record decides.

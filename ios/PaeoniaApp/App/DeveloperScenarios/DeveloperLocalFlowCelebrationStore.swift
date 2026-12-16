@@ -1,15 +1,27 @@
 #if DEBUG
   import Foundation
 
+  extension RootView {
+    var localPartnerCheck: DeveloperEncryptionFixture? {
+      guard !allowsSystemIntegrations, viewModel.authService is DeveloperLocalFlowAuthService,
+        DeveloperLocalFlowCelebrationStore.needsPartnerCheck, viewModel.state == .paired,
+        viewModel.currentActiveCoupleID == DeveloperScenarioFixture.coupleID
+      else { return nil }
+      return viewModel.route.accessResolution?.acceptedInvite == true
+        ? .verifying(DeveloperEncryptionFixture.partner) : .verifying()
+    }
+  }
+
   @MainActor
   final class DeveloperLocalFlowCelebrationStore: PairingCelebrationStoring {
+    static let needsPartnerCheck = ProcessInfo.processInfo.arguments.contains("-paeonia-scenario-pending-check")
     private var seenCoupleIDs = Set<UUID>()
 
     /// With `firstSteps`, the couple starts in the tabs, past the celebration and the first
     /// day, with that saved "Things to try together" card. The local flow has no games or
     /// topics to read, so the card shows only when `firstSteps` has those rows ticked.
     init(firstSteps: HomeFirstStepsProgress? = nil) {
-      guard let firstSteps else { return }
+      guard let firstSteps, !Self.needsPartnerCheck else { return }
       seenCoupleIDs.insert(DeveloperScenarioFixture.coupleID)
       progressByCoupleID[DeveloperScenarioFixture.coupleID] = PostPairingProgress(isFinished: true)
       firstStepsByCoupleID[DeveloperScenarioFixture.coupleID] = firstSteps

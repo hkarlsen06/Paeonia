@@ -1,42 +1,6 @@
 import SwiftUI
 
-/// The check receives only the code. A link's local reference follows it on acceptance.
-struct PairingCodeSubmission {
-    /// Asks whether the code works before the sheet takes it. On `false` the cells shake
-    /// and the sheet stays open with the keyboard up, so the user can fix the code. The
-    /// check says why through the banner. Nil takes every code.
-    var check: ((String) async -> Bool)?
-    /// Keeps the code. The sheet calls it once it has closed. A caller that moves to
-    /// another screen here takes the sheet with it, so any earlier would cut off the lit
-    /// cells or the sheet sliding away.
-    let accept: (PendingJoinInvite) -> Void
-
-    func submitLink(_ invite: PendingJoinInvite) async {
-        if await check?(invite.code) ?? true {
-            accept(invite)
-        } else {
-            invite.discard()
-        }
-    }
-}
-
-/// Where the code in `PairingCodeEntrySheet` stands. Its cells draw each state.
-enum PairingCodeEntryState: Equatable {
-    case editing
-    /// The submission's check is running.
-    case checking
-    /// The sheet took the code. The cells light up one after another before it closes.
-    case accepted
-    /// The check turned the code down. The cells stay marked until the next edit.
-    case refused
-
-    /// The code can't change while it is checked or after the sheet took it.
-    var locksCode: Bool {
-        self == .checking || self == .accepted
-    }
-}
-
-/// A sheet for typing or pasting a partner's invite code. The welcome, paywall, invite
+/// A sheet for typing, pasting or scanning a partner's invite. The welcome, paywall, invite
 /// and join screens use it. Each character pops into its cell with a light tick. A full
 /// code submits itself, and the caller's `submission` decides what happens to it. A code
 /// the sheet takes lights the cells up left to right with rising taps and a success
@@ -79,7 +43,7 @@ struct PairingCodeEntrySheet: View {
                             savedCodeField
                         }
 
-                        pasteButton
+                        inviteActions
 
                         submitButton
                     }
@@ -211,13 +175,33 @@ struct PairingCodeEntrySheet: View {
         .focusesCodeFieldOnTap(isFocused: fieldFocused) { fieldFocused = $0 }
     }
 
-    private var pasteButton: some View {
+    private var inviteActions: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: PaeoniaSpacing.space12) { pasteAndScan }
+            VStack(spacing: PaeoniaSpacing.space8) { pasteAndScan }
+        }
+        .disabled(state.locksCode)
+    }
+
+    @ViewBuilder private var pasteAndScan: some View {
         PasteButton(payloadType: String.self) { strings in
             codeChanged(strings.joined(separator: " "))
         }
         .paeoniaPasteStyle()
-        .disabled(state.locksCode)
         .accessibilityIdentifier("pairing.codeEntry.paste")
+
+        PairingInvitationScanButton(
+            submission: PairingCodeSubmission(check: submission.check, accept: scanned),
+            onEnterCode: { fieldFocused = true }
+        )
+        .accessibilityIdentifier("pairing.codeEntry.scanQR")
+    }
+
+    private func scanned(_ invite: PendingJoinInvite) {
+        entry.discardEdits()
+        entry = PairingCodeInput(saved: invite)
+        submittedInvite = invite
+        accept()
     }
 
     private var submitButton: some View {

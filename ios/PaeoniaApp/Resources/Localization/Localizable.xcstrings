@@ -18146,19 +18146,19 @@
       }
     },
     "encryption.awaiting.message" : {
-      "comment" : "Partner check in Paeonia, awaiting message",
+      "comment" : "Waiting on an existing proposal. No automatic claim about an in-person scan.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your partner still needs to check your code before you can share."
+            "value" : "Your partner needs to confirm before you can share."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Partneren din må også sjekke koden din før dere kan dele."
+            "value" : "Partneren din må bekrefte før dere kan dele."
           }
         }
       }
@@ -18321,6 +18321,492 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld av 32 tegn"
+          }
+        }
+      }
+    },
+    "encryption.compare.call" : {
+      "comment" : "Action to compare the shared code aloud outside Paeonia.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compare on a call"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sammenlign på telefon"
+          }
+        }
+      }
+    },
+    "encryption.compare.cameraDenied" : {
+      "comment" : "Camera access was denied.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow camera access in Settings or compare on a call."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gi kameratilgang i Innstillinger eller sammenlign på telefon."
+          }
+        }
+      }
+    },
+    "encryption.compare.cameraUnavailable" : {
+      "comment" : "Camera not available when comparing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The camera is unavailable. Try again or compare on a call."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kameraet er utilgjengelig. Prøv igjen eller sammenlign på telefon."
+          }
+        }
+      }
+    },
+    "encryption.compare.code" : {
+      "comment" : "VoiceOver label for the same code displayed to both people.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your shared code"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koden dere deler"
+          }
+        }
+      }
+    },
+    "encryption.compare.confirm" : {
+      "comment" : "Action after a successful in-person scan.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm connection"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekreft tilkoblingen"
+          }
+        }
+      }
+    },
+    "encryption.compare.different" : {
+      "comment" : "Stop without granting access if any group differs.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The codes are different"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kodene er ulike"
+          }
+        }
+      }
+    },
+    "encryption.compare.expired" : {
+      "comment" : "A previous short-lived QR can no longer be used.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show a new QR code"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis en ny QR-kode"
+          }
+        }
+      }
+    },
+    "encryption.compare.finishMessage" : {
+      "comment" : "Last decision when the other person already confirmed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm only if you checked every group together."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekreft bare hvis dere har sjekket alle gruppene sammen."
+          }
+        }
+      }
+    },
+    "encryption.compare.listenMessage" : {
+      "comment" : "Tell the person to compare on a trusted channel.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call your partner on a number you know. Follow along as they read."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring partneren din på et nummer du kjenner. Følg med mens partneren din leser opp koden."
+          }
+        }
+      }
+    },
+    "encryption.compare.listenTitle" : {
+      "comment" : "Confirmation question about the code the partner reads.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Does every group match?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stemmer alle gruppene?"
+          }
+        }
+      }
+    },
+    "encryption.compare.match" : {
+      "comment" : "Person confirms checking the entire displayed code aloud.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Every group matches"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alle gruppene stemmer"
+          }
+        }
+      }
+    },
+    "encryption.compare.qrInvalid" : {
+      "comment" : "Invalid, expired, unrelated or damaged comparison code.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This QR code didn’t work. Ask your partner to show a new one in Paeonia."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "QR-koden virket ikke. Be partneren din vise en ny i Paeonia."
+          }
+        }
+      }
+    },
+    "encryption.compare.reading" : {
+      "comment" : "The reader waits for the person checking the digits.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your partner confirms first. Then it’s your turn."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partneren din bekrefter først. Så er det din tur."
+          }
+        }
+      }
+    },
+    "encryption.compare.readMessage" : {
+      "comment" : "Instructions for the first speaker.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Call your partner on a number you know. Read one group at a time."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ring partneren din på et nummer du kjenner. Les én gruppe om gangen."
+          }
+        }
+      }
+    },
+    "encryption.compare.readTitle" : {
+      "comment" : "The partner listening on a call checks each group.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read the code aloud"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les opp koden"
+          }
+        }
+      }
+    },
+    "encryption.compare.recheck" : {
+      "comment" : "Heading for the optional check in Settings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Do your codes match?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stemmer kodene?"
+          }
+        }
+      }
+    },
+    "encryption.compare.recheckDetail" : {
+      "comment" : "An optional check in Settings, after sharing is enabled.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan in person or compare your codes on a call."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skann når dere er sammen, eller sammenlign kodene på telefon."
+          }
+        }
+      }
+    },
+    "encryption.compare.scanned" : {
+      "comment" : "Ask the person to confirm that they scanned the real device directly.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirm if you scanned your partner’s screen in person."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bekreft hvis du skannet koden direkte fra partnerens skjerm."
+          }
+        }
+      }
+    },
+    "encryption.compare.showAgain" : {
+      "comment" : "A previous confirmation was interrupted. Each phone may need to check again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Let your partner scan this in person. Then go back and scan theirs."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La partneren din skanne denne mens dere er sammen. Gå så tilbake og skann partnerens kode."
+          }
+        }
+      }
+    },
+    "encryption.compare.showMessage" : {
+      "comment" : "Private QR display needs to stay open for a reply.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep this open while they scan. Don’t send a screenshot."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hold skjermen åpen mens partneren din skanner. Ikke send skjermbilde."
+          }
+        }
+      }
+    },
+    "encryption.compare.showSettings" : {
+      "comment" : "Repeat check from Settings. The result is visible only on the scanning phone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When your partner sees a match, tap Done. Only let them scan in person."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trykk på Ferdig når kodene stemmer hos partneren din. Skann bare når dere er sammen."
+          }
+        }
+      }
+    },
+    "encryption.compare.showTitle" : {
+      "comment" : "Title for presenting a private QR code face to face.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show your partner"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis koden til partneren din"
+          }
+        }
+      }
+    },
+    "encryption.compare.stopped" : {
+      "comment" : "No approval was sent when the codes differed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sharing is still paused. Check that you’re talking to your partner before trying again."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Delingen er fortsatt satt på pause. Sjekk at du snakker med partneren din før du prøver igjen."
+          }
+        }
+      }
+    },
+    "encryption.compare.waitMessage" : {
+      "comment" : "The scanner has confirmed and the other partner needs to see the result.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show your partner this screen. They’ll confirm on their device."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vis denne skjermen til partneren din. Så bekrefter de på sin enhet."
+          }
+        }
+      }
+    },
+    "encryption.compare.witnessButton" : {
+      "comment" : "Confirm direct observation of a successful scan.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Yes, I see it"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ja, jeg ser det"
+          }
+        }
+      }
+    },
+    "encryption.compare.witnessMessage" : {
+      "comment" : "Ask the person to check the success on the actual partner device in either language.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look for “Codes match” or “Kodene stemmer” on your partner’s screen."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se etter «Kodene stemmer» eller «Codes match» på skjermen til partneren din."
+          }
+        }
+      }
+    },
+    "encryption.compare.witnessTitle" : {
+      "comment" : "Question asked on the device that displayed the QR.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Did the scan work?"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gikk skanningen bra?"
           }
         }
       }
@@ -19945,74 +20431,20 @@
         }
       }
     },
-    "encryption.pairQR.denied" : {
-      "comment" : "Shown when the person has denied camera access for the QR scanner.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Allow camera access in Settings or enter the code."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gi kameratilgang i Innstillinger eller skriv inn koden."
-          }
-        }
-      }
-    },
     "encryption.pairQR.displayFailed" : {
-      "comment" : "Shown when this person's QR code could not be drawn. They can still read their code aloud.",
+      "comment" : "Advice when drawing a QR fails.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Couldn’t show QR code. Read your code aloud instead."
+            "value" : "Couldn’t show a QR code. Compare on a call instead."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kunne ikke vise QR-koden. Les koden høyt i stedet."
-          }
-        }
-      }
-    },
-    "encryption.pairQR.invalid" : {
-      "comment" : "Shown for an unrelated, unreadable or ambiguous QR code. Never include scanned text.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Couldn’t read that code. Scan the QR code in Paeonia."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kunne ikke lese koden. Skann QR-koden i Paeonia."
-          }
-        }
-      }
-    },
-    "encryption.pairQR.manual" : {
-      "comment" : "Button that closes the scanner and returns to the partner code field.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Type code"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skriv kode"
+            "value" : "Kunne ikke vise QR-koden. Sammenlign på telefon i stedet."
           }
         }
       }
@@ -20036,109 +20468,55 @@
       }
     },
     "encryption.pairQR.scan" : {
-      "comment" : "Button and title for scanning the partner's pair code in person.",
+      "comment" : "The inviter scans a partner’s verification QR in person.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Scan QR code"
+            "value" : "Scan their QR code"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skann QR-kode"
+            "value" : "Skann partnerens QR-kode"
           }
         }
       }
     },
     "encryption.pairQR.scanGuide" : {
-      "comment" : "Instruction under the camera. Scanning fills the field. The person still has to check the code.",
+      "comment" : "When both partners are together, scan directly from the other screen.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Point at your partner’s QR code."
+            "value" : "Point at the QR code on your partner’s screen."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pek på partnerens QR-kode."
-          }
-        }
-      }
-    },
-    "encryption.pairQR.scanned" : {
-      "comment" : "VoiceOver announcement when a scan fills the field. It never speaks the code or claims it was verified.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Code scanned. Tap Check code."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kode skannet. Trykk Sjekk kode."
+            "value" : "Pek kameraet mot QR-koden på skjermen til partneren din."
           }
         }
       }
     },
     "encryption.pairQR.show" : {
-      "comment" : "Button to show this person's pair code as a QR code for their partner to scan.",
+      "comment" : "The other partner needs to scan this screen.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Show QR code"
+            "value" : "Show my QR code"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vis QR-kode"
-          }
-        }
-      }
-    },
-    "encryption.pairQR.showGuide" : {
-      "comment" : "Instruction below this person's QR code during an in-person check.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Let your partner scan this in Paeonia."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La partneren skanne denne i Paeonia."
-          }
-        }
-      }
-    },
-    "encryption.pairQR.unavailable" : {
-      "comment" : "Shown when the scanner cannot start or stops unexpectedly.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Camera unavailable. Try again or type the code."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kameraet er utilgjengelig. Prøv igjen eller skriv koden."
+            "value" : "Vis min QR-kode"
           }
         }
       }
@@ -20180,19 +20558,19 @@
       }
     },
     "encryption.progress.compare" : {
-      "comment" : "Name of the current two-step encryption task, shown alongside the current step and announced by VoiceOver.",
+      "comment" : "Progress label for the two people confirming their connection.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check codes"
+            "value" : "Check together"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sjekk kodene"
+            "value" : "Sjekk sammen"
           }
         }
       }
@@ -21998,25 +22376,25 @@
       }
     },
     "encryption.settings.match" : {
-      "comment" : "Line under a matching code. The partner must still check this person's code.",
+      "comment" : "The optional repeat comparison is local.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask your partner to check yours too."
+            "value" : "You’ve checked the connection on this device."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Be partneren sjekke din også."
+            "value" : "Du har sjekket tilkoblingen på denne enheten."
           }
         }
       }
     },
     "encryption.settings.matchTitle" : {
-      "comment" : "Title of the result when the typed partner code matches.",
+      "comment" : "Direct check succeeded. The same heading stays on the scanner's device during the other person's check.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -22034,19 +22412,19 @@
       }
     },
     "encryption.settings.mismatch" : {
-      "comment" : "Line under a code that doesn't match.",
+      "comment" : "Advice after a failed voluntary comparison.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Check you entered your partner’s code. Still no match? Stop sharing and get help."
+            "value" : "Stop sharing and contact your partner on a number you know."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sjekk at du brukte partnerens kode. Stemmer den fortsatt ikke? Stopp delingen og få hjelp."
+            "value" : "Stopp delingen og ring partneren din på et nummer du kjenner."
           }
         }
       }
@@ -22879,60 +23257,6 @@
         }
       }
     },
-    "encryption.verify.button" : {
-      "comment" : "Primary button that checks the typed partner code.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check code"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sjekk kode"
-          }
-        }
-      }
-    },
-    "encryption.verify.checkTheirs" : {
-      "comment" : "Partner check in Paeonia, verify checkTheirs",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Check my partner’s code"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sjekk partnerens kode"
-          }
-        }
-      }
-    },
-    "encryption.verify.enter" : {
-      "comment" : "Compare the codes on two devices. Entering a code still needs explicit confirmation.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Enter partner’s code"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skriv partnerens kode"
-          }
-        }
-      }
-    },
     "encryption.verify.hideMine" : {
       "comment" : "Partner check in Paeonia, verify hideMine",
       "extractionState" : "manual",
@@ -22952,19 +23276,19 @@
       }
     },
     "encryption.verify.intro.both.message" : {
-      "comment" : "Partner check in Paeonia, verify intro both message",
+      "comment" : "Both accounts have new codes.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Talk about what changed. Then check each other’s codes to share again."
+            "value" : "Talk about what changed before you confirm."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Snakk om hva som har skjedd. Sjekk så hverandres koder før dere deler igjen."
+            "value" : "Snakk om hva som har endret seg før dere bekrefter."
           }
         }
       }
@@ -22988,19 +23312,19 @@
       }
     },
     "encryption.verify.intro.connection.message" : {
-      "comment" : "Partner check in Paeonia, verify intro connection message",
+      "comment" : "Explains a recheck on the same accounts.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This device can’t confirm your last check. Check each other’s codes again before you share."
+            "value" : "This device can’t confirm your last check. Check together before you share again."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Denne enheten kan ikke bekrefte forrige sjekk. Sjekk hverandres koder på nytt før dere deler."
+            "value" : "Denne enheten finner ikke den forrige bekreftelsen. Sjekk på nytt før dere deler igjen."
           }
         }
       }
@@ -23024,19 +23348,19 @@
       }
     },
     "encryption.verify.intro.own.message" : {
-      "comment" : "Partner check in Paeonia, verify intro own message",
+      "comment" : "Warn gently when this device cannot explain its change.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Before you share again, check each other’s codes. If you weren’t expecting this, check your account first."
+            "value" : "If this was unexpected, check your account."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sjekk hverandres koder før dere deler igjen. Kom dette uventet, bør du sjekke kontoen din først."
+            "value" : "Uventet? Sjekk kontoen din først."
           }
         }
       }
@@ -23060,55 +23384,55 @@
       }
     },
     "encryption.verify.intro.paired.message" : {
-      "comment" : "Partner check in Paeonia, verify intro paired message",
+      "comment" : "A shared account link is separate from checking who will receive messages.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your accounts are linked, but the invite couldn’t confirm the connection. Check codes to make sure you’ve got the right person."
+            "value" : "Your invite connected you. Check that you’re sharing with the right person."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kontoene er koblet sammen, men invitasjonen var ikke nok. Sjekk kodene, så du vet at du deler med riktig person."
+            "value" : "Invitasjonen koblet dere sammen. Sjekk at du deler med riktig person."
           }
         }
       }
     },
     "encryption.verify.intro.paired.title" : {
-      "comment" : "Partner check in Paeonia, verify intro paired title",
+      "comment" : "Last step after the pairing celebration when the devices need help.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Before you share"
+            "value" : "One last check"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Før dere deler"
+            "value" : "Én siste sjekk"
           }
         }
       }
     },
     "encryption.verify.intro.partner.message" : {
-      "comment" : "Partner check in Paeonia, verify intro partner message",
+      "comment" : "A code changed. Do not assume what the partner did.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask your partner what changed. Then check their new code."
+            "value" : "Ask what changed before you continue."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Spør partneren din hva som har endret seg. Sjekk deretter den nye koden."
+            "value" : "Spør hva som har endret seg før du fortsetter."
           }
         }
       }
@@ -23132,19 +23456,19 @@
       }
     },
     "encryption.verify.intro.signedOut.message" : {
-      "comment" : "Partner check in Paeonia, verify intro signedOut message",
+      "comment" : "A new check is needed after changing the key or starting over.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You have a new code now. Check each other’s codes to share again."
+            "value" : "Check your new code together."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du har fått en ny kode. Sjekk hverandres koder før dere deler igjen."
+            "value" : "Dere må sjekke en ny kode."
           }
         }
       }
@@ -23186,109 +23510,37 @@
       }
     },
     "encryption.verify.later" : {
-      "comment" : "Partner check in Paeonia, verify later",
+      "comment" : "Opens help about returning to a paused connection check.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Can’t check now?"
+            "value" : "Not now?"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Passer det ikke nå?"
+            "value" : "Passer det ikke?"
           }
         }
       }
     },
     "encryption.verify.later.detail" : {
-      "comment" : "Partner check in Paeonia, verify later detail",
+      "comment" : "Explains that it is safe to leave the check until later.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Come back when you can talk. You can share again once you’ve both checked."
+            "value" : "Come back when you can talk. Sharing waits until you’ve both confirmed."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Kom tilbake når dere kan snakke sammen. Dere kan dele igjen når begge har sjekket kodene."
-          }
-        }
-      }
-    },
-    "encryption.verify.message" : {
-      "comment" : "How two people compare their account keys, on the verification step and in settings.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scan in person or type the code you hear by phone."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skann når dere møtes, eller skriv koden du får opplest på telefon."
-          }
-        }
-      }
-    },
-    "encryption.verify.next" : {
-      "comment" : "Partner check in Paeonia, verify next",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Continue"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Fortsett"
-          }
-        }
-      }
-    },
-    "encryption.verify.ownCode.message" : {
-      "comment" : "Someone entered the number shown on their own screen.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scan or type your partner’s code."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Skann eller skriv inn koden til partneren din."
-          }
-        }
-      }
-    },
-    "encryption.verify.ownCode.title" : {
-      "comment" : "Banner title when the person typed their own code instead of the partner's.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "That's your own code"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Det er din egen kode"
+            "value" : "Kom tilbake når det passer å snakke. Dere kan dele når begge har bekreftet."
           }
         }
       }
@@ -23311,26 +23563,8 @@
         }
       }
     },
-    "encryption.verify.share" : {
-      "comment" : "Partner check in Paeonia, verify share",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Take turns in person or on a call outside Paeonia."
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Bytt på når dere møtes eller ringer hverandre utenfor Paeonia."
-          }
-        }
-      }
-    },
     "encryption.verify.showMine" : {
-      "comment" : "Compare the codes on two devices. Entering a code still needs explicit confirmation.",
+      "comment" : "Offer an alternate check while the partner finishes.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -23342,61 +23576,43 @@
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vis min kode"
-          }
-        }
-      }
-    },
-    "encryption.verify.title" : {
-      "comment" : "Partner check in Paeonia, verify title",
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Who goes first?"
-          }
-        },
-        "nb" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Hvem begynner?"
+            "value" : "Vis koden min"
           }
         }
       }
     },
     "encryption.verify.why" : {
-      "comment" : "Explains what checking the other phone’s code establishes.",
+      "comment" : "Scope of a repeated comparison.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A match confirms your partner’s key. Others could still unlock their device."
+            "value" : "A match helps you check who you’re sharing with. Anyone who can unlock either device could still see what you share."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Du sjekker partnerens nøkkel. Andre kan fortsatt ha tilgang til enheten."
+            "value" : "Da vet dere hvem dere deler med. Andre som kan låse opp en av enhetene, kan fortsatt se det dere deler."
           }
         }
       }
     },
     "encryption.verify.whyChanged" : {
-      "comment" : "Partner check in Paeonia, verify whyChanged",
+      "comment" : "Shows reasons a code can change.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "What can change a code?"
+            "value" : "Why a new code?"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Hvorfor endres koden?"
+            "value" : "Hvorfor ny kode?"
           }
         }
       }
@@ -45930,7 +46146,7 @@
       }
     },
     "pairing.invite.join.button" : {
-      "comment" : "Quiet button on the invite screen that opens code entry for someone whose partner already has a code",
+      "comment" : "Opens entry or scanning from partner setup.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
@@ -46015,6 +46231,186 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lage en ny kode?"
+          }
+        }
+      }
+    },
+    "pairing.invite.qr.denied" : {
+      "comment" : "Invitation scanner camera permission denied.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Allow camera access in Settings to scan an invitation."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gi Paeonia tilgang til kameraet i Innstillinger for å skanne en invitasjon."
+          }
+        }
+      }
+    },
+    "pairing.invite.qr.enter" : {
+      "comment" : "Manual alternative when scanning a private invitation is inconvenient.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter code instead"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv inn koden i stedet"
+          }
+        }
+      }
+    },
+    "pairing.invite.qr.failed" : {
+      "comment" : "Unable to display invite QR. Sharing the link still works.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn’t show the QR code. Share the invitation instead."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kunne ikke vise QR-koden. Del invitasjonen i stedet."
+          }
+        }
+      }
+    },
+    "pairing.invite.qr.guide" : {
+      "comment" : "Invite screen. Only share this private QR with the intended partner.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only your partner should scan this code in Paeonia."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La bare partneren din skanne koden i Paeonia."
+          }
+        }
+      }
+    },
+    "pairing.invite.qr.invalid" : {
+      "comment" : "Unreadable, expired or unrelated QR. The person can try again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This code didn’t work. Ask your partner to show a new invitation."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Koden virket ikke. Be partneren din vise en ny invitasjon."
+          }
+        }
+      }
+    },
+    "pairing.invite.qr.scan" : {
+      "comment" : "Invitation screen. Opens the camera to scan the other person’s invitation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scan QR code"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skann QR-kode"
+          }
+        }
+      }
+    },
+    "pairing.invite.qr.scanGuide" : {
+      "comment" : "Short camera instruction for the initial invitation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Point the camera at your partner’s invitation in Paeonia."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rett kameraet mot invitasjonen på partnerens skjerm i Paeonia."
+          }
+        }
+      }
+    },
+    "pairing.invite.qr.title" : {
+      "comment" : "Sheet heading above the private invitation QR code.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your invitation"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Invitasjonen din"
+          }
+        }
+      }
+    },
+    "pairing.invite.qr.type" : {
+      "comment" : "On the invitation screen, type the other person’s code instead of scanning it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter code"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv inn kode"
+          }
+        }
+      }
+    },
+    "pairing.invite.qr.unavailable" : {
+      "comment" : "Invitation scanner camera is unavailable or unsupported.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The camera isn’t available right now."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kameraet er ikke tilgjengelig akkurat nå."
           }
         }
       }

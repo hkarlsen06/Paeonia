@@ -220,17 +220,41 @@ struct Proof {
     }
 
     static func pair(_ alice: Phone, _ bob: Phone) async throws {
-        let left = try await alice.update()
-        let right = try await bob.update()
-        if case .verify(let first) = left, case .verify(let second) = right {
+        let left = try await alice.resolve().state
+        let right = try await bob.resolve().state
+        if case .verify(let first) = left.phase, case .verify(let second) = right.phase {
             try require(first != second, "directional verification")
-            try await alice.update(.verify(code: second))
-            try await bob.update(.verify(code: first))
+            guard let scanner = left.comparison, let display = right.comparison,
+                  scanner.safetyCode == display.safetyCode else { throw Failure(check: "shared comparison") }
+            if !left.needsOnlyTheirCode && !right.needsOnlyTheirCode {
+                try await checkQR(alice, bob, scanner: scanner, display: display)
+            } else {
+                try await alice.update(.confirmPartner(scanner.compared))
+                try await bob.update(.confirmPartner(display.compared))
+            }
         }
-        if case .awaitingConfirmation(let first) = left, case .verify = right {
-            try await bob.update(.verify(code: first))
+        if case .awaitingConfirmation = left.phase, case .verify = right.phase {
+            guard let scanner = right.comparison, let display = left.comparison,
+                  let scan = scanner.scan(display.makeQR()) else { throw Failure(check: "pending comparison") }
+            try await bob.update(.confirmPartner(scan))
         }
         try await requireAgreement(alice, bob)
+    }
+
+    private static func checkQR(
+        _ alice: Phone, _ bob: Phone, scanner: PartnerComparison, display: PartnerComparison
+    ) async throws {
+        let shown = display.makeQR()
+        guard display.scan(shown) == nil, let scan = scanner.scan(shown) else { throw Failure(check: "scan") }
+        let waiting = try await alice.resolve(.confirmPartner(scan))
+        let receiver = try await bob.resolve()
+        guard waiting.state.scannedHere, case .awaitingConfirmation = waiting.state.phase,
+              case .verify = receiver.state.phase, waiting.session?.identity.epochID == nil,
+              receiver.session?.identity.epochID == nil, let current = receiver.state.comparison,
+              current.reply(to: display.makeQR()) == nil, let reply = current.reply(to: shown)
+        else { throw Failure(check: "one scan still needs a witness") }
+        try await bob.update(.confirmPartner(reply))
+        print("Both devices confirmed one in-person QR and the signed reply. Neither could share early")
     }
 
     static func requireAgreement(_ alice: Phone, _ bob: Phone) async throws {

@@ -8,6 +8,7 @@
     static let partner = checkedPair(own: robin, peer: alex)
 
     private let comparison: EncryptionAccessState.CheckedPair?
+    var acceptedInvite: Bool { comparison == Self.partner }
     private var saveFailure: EncryptionAccessIssue?
     let offline: Bool
     private(set) var state: EncryptionAccessState
@@ -35,6 +36,15 @@
         canAskForEarlierHistory: missingHistory,
         cloudRecoveryEnabled: comparison != nil
       )
+      updateComparison()
+    }
+
+    private mutating func updateComparison() {
+      switch state.phase {
+      case .verify, .awaitingConfirmation: state.comparison = comparison?.comparison
+      default: state.comparison = nil
+      }
+      state.verificationScope = state.comparison?.scope
     }
 
     static func connecting(_ sender: Bool) -> Self {
@@ -92,6 +102,7 @@
     }
 
     mutating func perform(_ action: EncryptionAction) -> EncryptionAccessIssue? {
+      defer { updateComparison() }
       switch action {
       case .refresh, .create, .cancelRequest:
         return advanceGate()
@@ -103,14 +114,21 @@
         return approve(id, code: code)
       case .decline(let id):
         state.requests.removeAll { $0.id == id }
-      case .verify(let code):
-        return verify(code)
+      case .verify, .confirmPartner:
+        return confirmPartner(action)
       case .rotate, .renewDevices, .recoverEarlier, .startOver, .replaceDuringRepair:
         return replaceKey(action)
       case .enableCloudRecovery(let device):
         return saveKey(on: device)
       }
       return nil
+    }
+
+    private mutating func confirmPartner(_ action: EncryptionAction) -> EncryptionAccessIssue? {
+      if case .verify(let code) = action { return verify(code) }
+      guard case .confirmPartner(let confirmation) = action, let comparison else { return .wrongCode }
+      state.scannedHere = confirmation.expiration != nil
+      return verify(comparison == Self.pair ? Self.partner.display : Self.pair.display)
     }
 
     private mutating func saveKey(on device: UUID) -> EncryptionAccessIssue? {

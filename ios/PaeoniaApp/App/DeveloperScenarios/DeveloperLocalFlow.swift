@@ -12,6 +12,7 @@
     private let partnerMovesAfter: Duration?
     private let partnerAnswersAfter: Duration?
     private let presence: PartnerPresenceModel?
+    private let invitationSample: String?
 
     /// `gameConversation` is a game scenario. The Games tab then shows its state, and game
     /// chats work. `coupleCalls` puts call rows, a call card or asks to talk in "Just us".
@@ -33,6 +34,7 @@
          partnerWritesAfter: Duration? = nil, partnerMovesAfter: Duration? = nil,
          partnerAnswersAfter: Duration? = nil, topics: TopicsViewModel? = nil) {
       self.partnerWritesAfter = partnerWritesAfter
+      invitationSample = PairingInvitationSample.scan(for: seed)
       self.partnerMovesAfter = partnerMovesAfter
       self.partnerAnswersAfter = partnerAnswersAfter
       self.presence = presence
@@ -64,6 +66,8 @@
         allowsSystemIntegrations: false
       )
       .onOpenURL { links.openLocalTestInvite($0) }
+      .environment(\.encryptionCameraEnabled, false)
+      .environment(\.invitationSampleScan, invitationSample)
       .environment(\.profilePhotoImageProvider, DeveloperAvatarPhotoProvider())
       .environment(\.attachmentImageProvider, DeveloperAttachmentPhotos())
       .environment(\.mediaAlternativeEditingService, environment.mediaAlternativeEditingService)
@@ -143,10 +147,7 @@
   }
 
   nonisolated enum DeveloperLocalFlowSeed: String, Sendable {
-    case fresh
-    case onboarding
-    case paywall
-    case pairing
+    case fresh, onboarding, paywall, pairing
     /// Unpaired, and a former partner used the invite and asked to bring back what they had.
     case restoreRequested
     case paired

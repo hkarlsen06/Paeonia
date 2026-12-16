@@ -9,18 +9,27 @@ final class EncryptionPairCamera: EncryptionPairQRCamera, DataScannerViewControl
     private var read: ((EncryptionPairQR.Symbol?) -> Void)?
     private var unavailable: (() -> Void)?
     private let enabled: Bool
+    #if DEBUG
+    var samplePayload: String?
+    #endif
 
     init(enabled: Bool) {
         self.enabled = enabled
     }
 
     var isSupported: Bool {
-        enabled && DataScannerViewController.isSupported
+        #if DEBUG
+        if !enabled, samplePayload != nil { return true }
+        #endif
+        return enabled && DataScannerViewController.isSupported
             && AVCaptureDevice.authorizationStatus(for: .video) != .restricted
             && AVCaptureDevice.default(for: .video) != nil
     }
 
     func authorize() async -> Bool {
+        #if DEBUG
+        if !enabled, samplePayload != nil { return true }
+        #endif
         guard enabled else { return false }
         return switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized: true
@@ -30,6 +39,12 @@ final class EncryptionPairCamera: EncryptionPairQRCamera, DataScannerViewControl
     }
 
     func start(read: @escaping (EncryptionPairQR.Symbol?) -> Void, unavailable: @escaping () -> Void) throws {
+        #if DEBUG
+        if !enabled, let samplePayload {
+            read((EncryptionPairQR(payload: samplePayload) ?? EncryptionPairQR(invitation: samplePayload))?.sample)
+            return
+        }
+        #endif
         guard enabled, AVCaptureDevice.authorizationStatus(for: .video) == .authorized,
               DataScannerViewController.isAvailable else {
             unavailable()

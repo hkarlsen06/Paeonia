@@ -20,7 +20,7 @@ Har du en enhet der du fortsatt kan åpne historikken? Velg «Flere valg» og «
 
 Partneren din kan kanskje hjelpe deg med å få tilbake det dere allerede har delt. Private utkast kan partneren ikke hente fram.
 
-Mister du en enhet, kan du logge ut av Paeonia på den med én gang. Åpne Kryptering og enheter på en enhet du fortsatt har. Trykk på «Mistet en enhet?», velg «Logg ut alle andre enheter» og bekreft. Paeonia lager en ny nøkkel på denne enheten. Lagrede kopier kan bli igjen. Partneren din må sjekke den nye koden din. Paeonia sier fra hvis du også må sjekke partnerens kode.
+Mister du en enhet, kan du logge ut av Paeonia på den med én gang. Åpne Kryptering og enheter på en enhet du fortsatt har. Trykk på «Mistet en enhet?», velg «Logg ut alle andre enheter» og bekreft. Paeonia lager en ny nøkkel på denne enheten. Lagrede kopier kan bli igjen. Partneren din må sjekke den nye nøkkelen din. Paeonia sier fra hvis du også må bekrefte.
 
 Følg [Apples råd](https://support.apple.com/no-no/101593). La enheten stå i Hvor er. Har du meldt tap eller tyveri til AppleCare+, må du vente på godkjenning før du fjerner enheten fra Apple-kontoen.
 
@@ -36,9 +36,9 @@ Denne teksten forklarer hvordan Paeonia behandler personopplysninger når du bru
 
 Paeonia er et privat fellesrom for to partnere. Tjenesten har ingen offentlige profiler, personsøk, følgere eller annonsepublikum.
 
-Send den private invitasjonen bare til partneren din. Alle som får hele meldingen, kan bruke den. Telefonene kan sjekke invitasjonen automatisk. Paeonia ser hvem som ble med og hvilke kontoer som ble koblet sammen. Den private delen sendes gjennom appen du deler invitasjonen med. Hvis telefonene ikke kan bekrefte tilkoblingen, kan dere sjekke kodene når dere møtes eller ringer hverandre utenfor Paeonia.
+Vis QR-koden for invitasjonen bare til partneren din. Du kan også sende den private lenken i en melding. Alle som får en kopi av koden eller lenken, kan bruke den. Enhetene kan sjekke invitasjonen automatisk. Paeonia ser hvem som ble med og hvilke kontoer som ble koblet sammen. Hvis du sender lenken, går den gjennom meldingsappen du valgte. Hvis telefonene ikke kan bekrefte tilkoblingen, kan dere sjekke den når dere møtes, eller ringe hverandre på et kjent nummer utenfor Paeonia.
 
-Krypteringen vi beskriver her, gjelder kontoer der oppsettet er fullført. I den krypterte utgaven kan dere sjekke hverandres koder på Deg under Kryptering og enheter. Eldre versjoner uten denne funksjonen, blant annet den ukrypterte versjonen som ble sendt inn til vurdering i desember 2026, sendte privat innhold som serveren kunne lese. Den som driver Paeonia, kan lese tidligere innhold til det blir kryptert eller slettet. Det kan fortsatt finnes lesbare kopier i eldre sikkerhetskopier til de utløper.
+Krypteringen vi beskriver her, gjelder kontoer der oppsettet er fullført. I den krypterte utgaven kan dere sjekke tilkoblingen på nytt under Kryptering og enheter i Deg-fanen. Eldre versjoner uten denne funksjonen, blant annet den ukrypterte versjonen som ble sendt inn til vurdering i desember 2026, sendte privat innhold som serveren kunne lese. Den som driver Paeonia, kan lese tidligere innhold til det blir kryptert eller slettet. Det kan fortsatt finnes lesbare kopier i eldre sikkerhetskopier til de utløper.
 
 ### Opplysninger vi samler inn
 
@@ -188,7 +188,11 @@ Serveren vår styrer når et kryptert brev skal leveres og når et svar skal vis
 
 Hver godkjente installasjon har egne nøkler. Bruker du iCloud-nøkkelringen, kan en ny enhet på Apple-kontoen din få nøkkelen som gir deg tilgangen tilbake. Du kan også godkjenne en ny enhet fra en du stoler på. Partneren din kan hjelpe deg med å få tilbake det dere allerede har delt og fortsatt har tilgang til. Partneren kan ikke gi deg en nøkkel til dine egne utkast. Hvis ingen av disse mulighetene står åpne, kan du miste tilgangen for godt. Vi kan ikke hente frem nøkkelen for deg.
 
-Send den private invitasjonen bare til partneren din, i en meldingstjeneste du stoler på. Andre som får hele meldingen, kan også bruke den. Når partneren din takker ja, kan telefonene sjekke hverandres nøkler ved hjelp av invitasjonen. Hvis det ikke går, ber Paeonia dere skanne eller skrive inn en kode. Dere kan også sjekke kodene når dere vil under Kryptering og enheter. Ingen av sjekkene viser hvem som kan låse opp telefonen eller logge inn på Apple-kontoen din. Partneren din kan lagre kopier eller dele dem videre.
+La partneren din skanne invitasjonen i Paeonia, eller send den private lenken i en meldingstjeneste du stoler på. Andre som får en kopi, kan også bruke den. Når partneren din takker ja, kan enhetene sjekke hverandres nøkler ved hjelp av invitasjonen. Skriver dere inn bare de seks tegnene, må dere sjekke tilkoblingen sammen.
+
+Hvis telefonene trenger hjelp og dere er sammen, kan den som sendte invitasjonen, skanne QR-koden direkte på partnerens telefon og bekrefte. Den som viser koden, venter med å bekrefte til det står «Kodene stemmer» på partnerens skjerm. Ikke send skjermbilde. Den som får bildet, kan bruke QR-koden uten å være der så lenge koden er gyldig.
+
+Dere kan også ringe hverandre på et kjent nummer utenfor Paeonia. Les koden høyt og sammenlign alle 16 gruppene. Stopp hvis noe er ulikt. Den som sendte invitasjonen, bekrefter først. Så bekrefter den andre. Ingen av sjekkene viser hvem som kan låse opp telefonen eller logge inn på Apple-kontoen din. Partneren din kan lagre kopier eller dele dem videre.
 
 ### Sikkerhet og fortrolighet
 

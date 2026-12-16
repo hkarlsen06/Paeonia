@@ -41,6 +41,8 @@ struct EncryptionSettingsGroups<Header: View, Content: View>: View {
         }
         .contentMargins(for: .container, edges: .horizontal)
         .scrollDismissesKeyboard(.interactively)
+        // A sheet opened from a centered step still reads like Settings.
+        .environment(\.encryptionCentered, false)
         .tint(.paeoniaAccentPrimary)
         .paeoniaScreenBackground()
     }

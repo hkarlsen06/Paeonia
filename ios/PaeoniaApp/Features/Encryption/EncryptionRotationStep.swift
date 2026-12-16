@@ -157,7 +157,9 @@ struct EncryptionMissingDeviceHelp: View {
         }
         .font(PaeoniaTypography.body)
         .foregroundStyle(.paeoniaTextSecondary)
+        .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
     }
 }
@@ -178,7 +180,7 @@ struct EncryptionDeferredKeyButton: View {
                 } icon: {
                     Image(systemName: "key.icloud")
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity)
                 .paeoniaTapTarget()
             }
             .buttonStyle(.plain)

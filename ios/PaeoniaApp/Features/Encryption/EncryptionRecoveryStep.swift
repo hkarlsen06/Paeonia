@@ -127,7 +127,7 @@ struct EncryptionRecoveryStep: View {
     }
 
     private var startOverOption: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
+        VStack(spacing: PaeoniaSpacing.space2) {
             Text(.encryptionStartOverHint)
                 .font(PaeoniaTypography.caption)
                 .foregroundStyle(.paeoniaTextSecondary)

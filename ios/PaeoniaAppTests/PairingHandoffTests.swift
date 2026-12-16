@@ -32,7 +32,9 @@ struct PairingHandoffTests {
         guard case .awaitingConfirmation = access.state.phase else { throw RestoreError.unexpected }
         #expect(step.showsHeart)
         #expect(!access.canOpen(user: phone.user, couple: couple))
-        #expect(!next(.idle, access, expecting: accessFirst ? couple : nil).showsHeart)
+        let cold = next(.idle, access, expecting: accessFirst ? couple : nil)
+        #expect(!cold.showsHeart)
+        #expect(cold.showsCelebration == accessFirst)
 
         _ = try await (inviter ? pair.bob : pair.alice).resolve()
         await access.perform(.refresh)
@@ -98,7 +100,7 @@ struct PairingHandoffTests {
         #expect(next(step, access, expecting: signedCouple) == .idle)
     }
 
-    @Test func losingTheNetworkShowsHelpAndSigningOutEndsTheHandoff() async throws {
+    @Test func losingTheNetworkDefersHelpUntilContinueAndSigningOutEndsTheHandoff() async throws {
         defer { try? FileManager.default.removeItem(at: files) }
         let phone = try await EncryptionAutomaticInviteTests.Invitation().phones.alice
         let access = await openInvitation(on: phone)
@@ -107,24 +109,83 @@ struct PairingHandoffTests {
         await access.perform(.refresh)
         access.directoryFailed(URLError(.notConnectedToInternet))
         step = next(step, access, expecting: couple)
-        #expect(step.showsOptions)
+        #expect(step.showsCelebration)
+        #expect(!access.canOpen(user: phone.user, couple: couple))
         await access.perform(.refresh)
-        #expect(next(step, access, expecting: couple).showsOptions)
+        #expect(next(step, access, expecting: couple) == step)
+        #expect(afterContinue(step, access) == .idle)
+        #expect(access.state.automaticCheck == .invitation)
         access.close()
         #expect(next(step, access, expecting: couple) == .idle)
     }
 
-    @Test func aManualCheckInterruptsTheHandoffImmediately() async throws {
+    @Test(arguments: [true, false], [true, false])
+    func aTypedInviteCelebratesOnlyTheConfirmedRouteBeforeChecking(inviter: Bool, accessFirst: Bool) async throws {
         defer { try? FileManager.default.removeItem(at: files) }
-        let phone = try await EncryptionAutomaticInviteTests.Invitation(savedByRecipient: false).phones.bob
+        let pair = try await RestorePair()
+        let phone = inviter ? pair.alice : pair.bob
         let access = await openInvitation(on: phone)
         let couple = try #require(await phone.server.state.couple)
         var step = next(.idle, access)
-        step = next(step, access, expecting: couple)
-        #expect(step.showsHeart)
+        if !inviter { step.acceptedInvite() }
+        if accessFirst {
+            step = next(step, access, expecting: couple)
+            #expect(step.showsHeart)
+            #expect(!step.showsCelebration)
+        }
         await access.perform(.refresh)
         guard case .verify = access.state.phase else { throw RestoreError.unexpected }
-        #expect(next(step, access, expecting: couple) == .idle)
+        let preview = RootPairingHandoff.idle.updated(
+            user: phone.user, access: access, atInvitation: false, expectedCouple: nil, previewingPair: true
+        )
+        #expect(preview.showsHeart && !preview.showsCelebration)
+        if !accessFirst {
+            step = next(step, access)
+            #expect(step.showsHeart)
+            #expect(!step.showsCelebration)
+        }
+        #expect(!next(step, access, expecting: UUID()).showsCelebration)
+        step = next(step, access, expecting: couple)
+        #expect(step.showsCelebration)
+        #expect(next(.idle, access, expecting: couple) == step)
+        #expect(!access.canOpen(user: phone.user, couple: couple))
+        #expect(step.updated(user: UUID(), access: access, atInvitation: false, expectedCouple: couple) == .idle)
+        // The other phone can propose while the heart is still moving.
+        let other = inviter ? pair.bob : pair.alice
+        let keys = try await other.directory().activePair()
+        _ = try await other.resolve(.verify(code: keys.code(from: phone.user)))
+        await access.perform(.refresh)
+        #expect(next(step, access, expecting: couple) == step)
+        #expect(afterContinue(step, access) == .idle)
+        #expect(!access.canOpen(user: phone.user, couple: couple))
+        guard case .verify = access.state.phase else { throw RestoreError.unexpected }
+    }
+
+    @Test(arguments: [true, false])
+    func aLateSignatureLeavesTheCelebrationInPlaceUntilContinue(inviter: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: files) }
+        let pair = try await EncryptionAutomaticInviteTests.Invitation().phones
+        let phone = inviter ? pair.alice : pair.bob
+        let access = await openInvitation(on: phone)
+        let couple = try #require(await pair.server.state.couple)
+        let invite = next(.idle, access)
+        await access.perform(.refresh)
+        let wait = next(invite, access, expecting: couple)
+        guard case let .connecting(session, reason) = wait else { throw RestoreError.unexpected }
+        let celebration = next(.waiting(session, reason), access, expecting: couple)
+        #expect(celebration.showsCelebration)
+        #expect(!access.canOpen(user: phone.user, couple: couple))
+        _ = try await (inviter ? pair.bob : pair.alice).resolve()
+        await access.perform(.refresh)
+        #expect(access.canOpen(user: phone.user, couple: couple))
+        #expect(next(celebration, access, expecting: couple) == celebration)
+        #expect(afterContinue(celebration, access) == .idle)
+    }
+}
+
+extension PairingHandoffTests {
+    private func afterContinue(_ step: RootPairingHandoff, _ access: EncryptionAccess) -> RootPairingHandoff {
+        step.updated(user: access.userID, access: access, atInvitation: false, expectedCouple: nil)
     }
 
     @Test(arguments: [true, false])

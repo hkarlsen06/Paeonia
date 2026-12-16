@@ -18,9 +18,23 @@ struct PairingInviteContent: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.isSceneCaptured) private var isSceneCaptured
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    #if DEBUG
+    @Environment(\.invitationSampleScan) private var sampleScan
+    #endif
     @State private var isConfirmingNewCode = false
     @State private var isEnteringCode = false
+    @State private var prepared: (key: [UUID?], share: PairingInviteShare)?
+
+    private var shareKey: [UUID?] { [viewModel.invite?.id, EncryptionAccess.shared.activeIdentity?.deviceID] }
+
+    private var share: PairingInviteShare {
+        guard let prepared, prepared.key == shareKey else { return .preparing }
+        return prepared.share
+    }
+
+    private var visibleURL: URL? { isSceneCaptured ? nil : share.privateURL }
 
     var body: some View {
         content
@@ -33,6 +47,7 @@ struct PairingInviteContent: View {
             .onChange(of: viewModel.invite?.id) {
                 bannerCenter.dismiss(for: .pairingInvite)
             }
+            .onChange(of: shareKey, initial: true) { prepareShare() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     refreshOnForeground()
@@ -66,9 +81,7 @@ struct PairingInviteContent: View {
     private var content: some View {
         ZStack {
             if !viewModel.isPresentationReady {
-                // A quiet spinner. It fades out on top while the invite content
-                // (and its code tiles' own entrance) starts underneath. A fade
-                // only, so Reduce Motion needs no branch.
+                // The spinner fades away as the invitation appears underneath.
                 PaeoniaLoadingState {
                     ProgressView().tint(.paeoniaAccentPrimary)
                 }
@@ -145,24 +158,27 @@ struct PairingInviteContent: View {
     private func actionCluster(_ invite: PairingInvite) -> some View {
         PairingInviteActionCluster(
             invite: invite,
-            ownerID: viewModel.userID,
+            share: share,
             shareMessage: firstDay?.shareMessage ?? .pairingInviteShareMessage,
-            didCopyCode: viewModel.didCopyCode,
             isBusy: viewModel.isBusy,
-            onCopy: { copyInviteCode(invite.code) },
-            onNewCode: { isConfirmingNewCode = true },
+            submission: joinCodeSubmission,
+            onRetry: prepareShare,
             onEnterCode: { isEnteringCode = true }
         )
-        // Rebuild the shared message if the person signs out their other
-        // devices without leaving the invitation screen.
-        .id([invite.id, EncryptionAccess.shared.activeIdentity?.deviceID])
     }
 
     private func inviteDetails(_ invite: PairingInvite) -> some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space24) {
+        VStack(spacing: PaeoniaSpacing.space16) {
             header
 
-            PairingInviteCodeBlock(invite: invite)
+            PairingInviteCodeBlock(
+                invite: invite,
+                privateURL: visibleURL,
+                didCopyCode: viewModel.didCopyCode,
+                onCopy: { copyInviteCode(invite.code) },
+                onNewCode: { isConfirmingNewCode = true }
+            )
+            .disabled(viewModel.isBusy)
 
             PairingInviteWaitingLine(notifiesOnJoin: firstDay?.notificationsAllowed == true)
 
@@ -170,22 +186,23 @@ struct PairingInviteContent: View {
                 InviterQuestionsRow(model: firstDay)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+        VStack(spacing: PaeoniaSpacing.space8) {
             Text(.pairingInviteTitle)
                 .font(PaeoniaTypography.collectionHeroTitle)
                 .foregroundStyle(.paeoniaTextPrimary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
 
-            Text(.pairingInviteMessage)
+            Text(visibleURL == nil ? .pairingInviteMessage : .pairingInviteQrGuide)
                 .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .multilineTextAlignment(.center)
     }
 
     private var errorContent: some View {
@@ -212,6 +229,27 @@ struct PairingInviteContent: View {
     }
 
     // MARK: - Actions
+
+    /// Changing either the invite or the account keys invalidates both ways of sharing.
+    private func prepareShare() {
+        guard let invite = viewModel.invite, let ownerID = viewModel.userID else {
+            prepared = nil
+            return
+        }
+        do {
+            #if DEBUG
+            if sampleScan != nil {
+                prepared = (shareKey, .ready(try PairingInvitationSample.outgoing(invite)))
+                return
+            }
+            #endif
+            prepared = (shareKey, .ready(try PrivatePairingInvites.shareURL(for: invite, ownerID: ownerID)))
+            bannerCenter.dismiss(for: .pairingShare)
+        } catch {
+            prepared = (shareKey, .failed)
+            bannerCenter.show(.error(message: String(localized: .commonActionFailedMessage)), for: .pairingShare)
+        }
+    }
 
     private func showBanner(for error: PairingInviteFlowError?) {
         guard let error, error != .createFailed else {

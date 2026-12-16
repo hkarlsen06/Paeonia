@@ -30,6 +30,17 @@ nonisolated struct PendingJoinInvite: Equatable, Sendable {
         return Self(code: code, reference: reference)
     }
 
+    /// Only the exact private link shown by the other phone can arrive through a scan.
+    @MainActor
+    static func scanned(
+        _ text: String, capture: @MainActor (URL) throws -> UUID? = PrivatePairingInvites.capture
+    ) -> Self? {
+        guard let url = URL(string: text, encodingInvalidCharacters: false),
+              url.absoluteString.utf8.elementsEqual(text.utf8), url.fragment() != nil,
+              let invite = capturing(url, capture: capture), invite.reference != nil else { return nil }
+        return invite
+    }
+
     /// Nil means ordinary text. A broken or unavailable invite needs an explanation.
     @MainActor
     static func pasted(in text: String) throws -> Self? {

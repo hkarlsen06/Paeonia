@@ -224,16 +224,22 @@ def prepare(convex, clerk, *, device=False, export=False, manual=True):
 
 def main():
     os.chdir(ROOT)
-    if set(sys.argv[1:]) - {"--rotate", "--export", "--device", "--r2", "--partner"}:
-        raise SystemExit("Supported flags are --rotate --export --device --r2 --partner")
+    scan = sys.argv[1:] == ["--scan"]
+    if not scan and set(sys.argv[1:]) - {"--rotate", "--export", "--device", "--r2", "--partner"}:
+        raise SystemExit("Use --scan alone, or combine --rotate --export --device --r2 --partner")
     print("scripts/encryption-proof/run", *sys.argv[1:], flush=True)
     verify("Start")
     hosted = helpers["hosted_env_get"]
     issuer = hosted("CLERK_DEV_JWT_ISSUER_DOMAIN")
     clerk = helpers["Clerk"](hosted("CLERK_DEV_SECRET_KEY"), issuer)
     with temporary_backend(issuer) as convex:
-        config = prepare(convex, clerk, device="--device" in sys.argv, export="--export" in sys.argv, manual=False)
-        exercise(config, convex)
+        if scan:
+            # A typed invitation opens the comparison on both fresh devices.
+            config = prepare(convex, clerk, manual=True)
+            run_swift(config, "authorize-live")
+        else:
+            config = prepare(convex, clerk, device="--device" in sys.argv, export="--export" in sys.argv, manual=False)
+            exercise(config, convex)
     verify("End")
 
 

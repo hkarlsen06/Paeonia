@@ -38,45 +38,33 @@ enum EncryptionCheckReason: String {
     var needsExplanation: Bool { self == .own || self == .partner || self == .both }
 }
 
-/// First explain the pause. Either partner can show a code first, and
-/// switching back to show it doesn't discard a partially entered code.
+extension EnvironmentValues {
+    /// Presentation only. Both phones still check the keys and the signed proposal.
+    @Entry var encryptionAcceptedInvite: Bool?
+}
+
+/// The same two decisions are available after a typed invite and after a key change.
+/// Only the phone that still needs to check scans an already confirmed partner.
 struct EncryptionVerifyStep: View {
     let model: EncryptionScreenModel
-    let code: String
+    let comparison: PartnerComparison
     let signOut: OnboardingStepAction
 
-    private enum Page { case introduction, choose, check }
-    @State private var page = Page.introduction
-    @State private var showsMine = false
-    @State private var typed = ""
-    @State private var confirmationID = UUID()
-    @Environment(PaeoniaBannerCenter.self) private var bannerCenter: PaeoniaBannerCenter?
-
+    @Environment(\.encryptionAcceptedInvite) private var joined
     private var reason: EncryptionCheckReason { .init(model) }
 
-    var body: some View {
-        Group {
-            switch page {
-            case .introduction: introduction
-            case .choose: choices
-            case .check: partnerCode
-            }
-        }
-        .id(page)
+    private var role: PartnerCheckRole {
+        .suggested(for: model.state, comparison: comparison, joined: joined)
     }
 
-    private var introduction: some View {
-        let copy = reason.copy
-        return EncryptionStep(
-            progress: model.state.needsOnlyTheirCode ? .init(.compare, .first) : nil,
-            symbol: "person.2.fill",
-            title: copy.title,
-            message: copy.message,
-            primary: OnboardingStepAction(title: .encryptionVerifyNext, identifier: "encryption.verify.continue") {
-                page = model.state.needsOnlyTheirCode ? .check : .choose
-            },
-            secondary: signOut
-        ) {
+    var body: some View {
+        PartnerCheckFlow(
+            comparison: comparison, role: role, reason: reason, exit: signOut,
+            isVerifying: model.activity == .verifying, isBusy: model.isWorking,
+            hasProposal: model.state.needsOnlyTheirCode
+        ) { confirmation in
+            await model.perform(.confirmPartner(confirmation))
+        } help: {
             if reason.needsExplanation {
                 EncryptionDisclosure(title: .encryptionVerifyWhyChanged, identifier: "encryption.verify.whyChanged") {
                     Text(.encryptionVerifyWhyChangedDetail)
@@ -84,31 +72,6 @@ struct EncryptionVerifyStep: View {
                         .foregroundStyle(.paeoniaTextSecondary)
                         .accessibilityIdentifier("encryption.verify.whyChanged.detail")
                 }
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("encryption.verify.intro.\(reason.rawValue)")
-    }
-
-    private var choices: some View {
-        EncryptionStep(
-            progress: .init(.compare, .first),
-            symbol: "person.2.fill",
-            title: .encryptionVerifyTitle,
-            message: .encryptionVerifyShare,
-            secondary: OnboardingStepAction(title: .commonBack, identifier: "encryption.verify.reason") {
-                showsMine = false
-                page = .introduction
-            },
-            inlineActions: true
-        ) {
-            EncryptionChoiceGroup {
-                EncryptionShowCode(code: code, identifier: "encryption.verify.show", expanded: $showsMine)
-                Divider().padding(.leading, PaeoniaSpacing.space16)
-                Button { page = .check } label: {
-                    EncryptionRowLabel(.encryptionVerifyCheckTheirs, symbol: "qrcode.viewfinder", accessory: .chevron)
-                }
-                .accessibilityIdentifier("encryption.verify.next")
             }
             EncryptionDisclosure(title: .encryptionVerifyLater, identifier: "encryption.verify.later") {
                 Text(.encryptionVerifyLaterDetail)
@@ -121,88 +84,6 @@ struct EncryptionVerifyStep: View {
                 EncryptionEarlierKeyView(offer: offer, model: model)
             }
             EncryptionRequestCards(model: model)
-        }
-    }
-
-    private var partnerCode: some View {
-        EncryptionStep(
-            progress: .init(.compare, .last),
-            symbol: "person.2.fill",
-            title: .encryptionVerifyEnter,
-            message: .encryptionVerifyMessage,
-            secondary: OnboardingStepAction(
-                title: .commonBack, isEnabled: !model.isWorking, identifier: "encryption.verify.back"
-            ) { page = model.state.needsOnlyTheirCode ? .introduction : .choose },
-            inlineActions: true,
-            scrollTarget: confirmationID
-        ) {
-            if reason.needsExplanation {
-                Text(.encryptionSettingsConfirmChange)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .foregroundStyle(.paeoniaTextPrimary)
-                    .accessibilityIdentifier("encryption.change")
-            }
-            EncryptionCodeSteps(
-                code: code,
-                typed: $typed,
-                isChecking: model.activity == .verifying,
-                isBusy: model.isWorking,
-                showsOwnCode: false,
-                checkIdentifier: "encryption.verify.check",
-                confirmationID: confirmationID,
-                onScan: { scanned in
-                    typed = scanned
-                    confirmationID = UUID()
-                },
-                check: check
-            ) {
-                EmptyView()
-            }
-        }
-    }
-
-    private func check() {
-        guard !model.isWorking, EncryptionCode.isComplete(typed) else {
-            return
-        }
-        // Typing the code this phone shows would compare a key with itself.
-        if EncryptionCode.isSame(typed, as: code) {
-            bannerCenter?.show(
-                .error(
-                    title: String(localized: .encryptionVerifyOwnCodeTitle),
-                    message: String(localized: .encryptionVerifyOwnCodeMessage)
-                ),
-                for: .encryptionCode
-            )
-            return
-        }
-        model.run(.verify(code: EncryptionCode.normalized(typed)))
-    }
-}
-
-/// No code is shown automatically, including when a pending check resumes.
-struct EncryptionShowCode: View {
-    let code: String
-    let identifier: String
-    @Binding var expanded: Bool
-
-    var body: some View {
-        Button { expanded.toggle() } label: {
-            HStack(spacing: 0) {
-                EncryptionRowLabel(
-                    expanded ? .encryptionVerifyHideMine : .encryptionVerifyShowMine, symbol: "qrcode"
-                )
-                Image(systemName: expanded ? "chevron.up" : "chevron.down")
-                    .font(PaeoniaTypography.caption.weight(.semibold))
-                    .foregroundStyle(.paeoniaTextTertiary)
-                    .padding(.trailing, PaeoniaSpacing.space16)
-                    .accessibilityHidden(true)
-            }
-        }
-        .accessibilityValue(Text(expanded ? .gamesConversationResultExpanded : .gamesConversationResultCollapsed))
-        .accessibilityIdentifier(identifier)
-        if expanded {
-            EncryptionOwnCode(code: code)
         }
     }
 }

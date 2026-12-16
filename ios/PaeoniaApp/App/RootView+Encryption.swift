@@ -29,7 +29,10 @@ extension RootView {
     }
 
     var mayPresentProtectedContent: Bool {
-        encryptionUser == nil || unlockedIdentity != nil
+        #if DEBUG
+        if localPartnerCheck != nil { return false }
+        #endif
+        return encryptionUser == nil || unlockedIdentity != nil
     }
 
     private var unlockedIdentity: EncryptionIdentity? {
@@ -40,13 +43,39 @@ extension RootView {
         return access.activeIdentity
     }
 
+    private var celebratingCouple: UUID? {
+        guard viewModel.state == .paired, viewModel.isPairingCelebrationPresented,
+              !viewModel.isReunionCelebration else { return nil }
+        return viewModel.currentActiveCoupleID
+    }
+
+    private var previewingPair: Bool {
+        guard viewModel.route.isResolvingAccess, viewModel.state == .paired,
+              !viewModel.isPairingCelebrationPresented, let couple = viewModel.currentActiveCoupleID,
+              viewModel.route.accessResolution?.hasFinishedFirstDay == false else { return false }
+        return !viewModel.pairingCelebrationStore.hasSeenCelebration(forCoupleID: couple)
+    }
+
     private var nextHandoff: RootPairingHandoff {
-        guard !isLaunchExperienceActive, !inviterTaskIsOpen, !viewModel.isReunionCelebration else { return .idle }
+        guard !viewModel.isReunionCelebration, !inviterTaskIsOpen || !mayPresentProtectedContent else { return .idle }
+        #if DEBUG
+        if let fixture = localPartnerCheck, let couple = celebratingCouple {
+            return pairingHandoff.beforeFirstCheck(
+                fixture.state, session: DeveloperScenarioFixture.currentUserID, couple: couple, needsHelp: false
+            ) ?? .idle
+        }
+        #endif
         return pairingHandoff.updated(
             user: encryptionUser, access: .shared,
-            atInvitation: framedScreen == .pairing || framedScreen == .join,
-            expectedCouple: viewModel.pendingPairingCelebration ? viewModel.currentActiveCoupleID : nil
+            atInvitation: viewModel.state != .paired && (framedScreen == .pairing || framedScreen == .join),
+            expectedCouple: celebratingCouple, previewingPair: previewingPair
         )
+    }
+
+    private func acceptedInvite(for state: EncryptionAccessState) -> Bool? {
+        guard let couple = viewModel.currentActiveCoupleID,
+              couple == state.verificationScope?.couple else { return nil }
+        return viewModel.route.accessResolution?.snapshot.relationshipState?.acceptedInvite
     }
 
     var protectedContent: some View {
@@ -56,13 +85,22 @@ extension RootView {
         return Group {
             protectedScreen(access, offline: offline, handoff: handoff)
         }
+        .modifier(AppLockRootModifier(isActive: allowsSystemIntegrations, bannerCenter: bannerCenter))
         .onChange(of: handoff, initial: true) { _, value in
             pairingHandoff = value
         }
+        .task(id: access.state.firstPairingCheck) {
+            // The directory can shut down feature feeds before the access feed
+            // delivers the pairing. Fetch just the account route in that case.
+            guard let couple = access.state.firstPairingCheck, let user = encryptionUser,
+                  access.userID == user, viewModel.currentActiveCoupleID != couple,
+                  let session = viewModel.currentSession, handoff.showsHeart, !previewingPair else { return }
+            await viewModel.resolveAccessRoute(for: session)
+        }
         .task(id: handoff) {
             guard case let .connecting(session, reason) = handoff else { return }
-            // Both signatures usually arrive together. If one phone isn't open,
-            // show the existing invitation help and manual check instead.
+            // Both signatures usually arrive together. A longer wait can
+            // continue behind the celebration once access confirms the pairing.
             do { try await Task.sleep(for: .seconds(1)) } catch { return }
             guard !Task.isCancelled, pairingHandoff == handoff else { return }
             pairingHandoff = .waiting(session, reason)
@@ -115,7 +153,12 @@ extension RootView {
             }
         }
         .onChange(of: mayPresentProtectedContent && viewModel.inFlightAccessPrivacyPurge == nil) { _, allowed in
-            if !allowed { bannerCenter.clearPartnerBanners() }
+            if allowed {
+                permissionPrimerCoordinator.resumeFirstSteps(for: viewModel.currentActiveCoupleID)
+            } else {
+                inviterTaskIsOpen = false
+                bannerCenter.clearPartnerBanners()
+            }
         }
         // A successful check can be the first evidence of recovery on an unchanged network path.
         .onChange(of: access.lastChecked) { _, checked in
@@ -140,11 +183,14 @@ extension RootView {
         _ access: EncryptionAccess, offline: Bool, handoff: RootPairingHandoff
     ) -> some View {
         let allowed = mayPresentProtectedContent || offline
-        if !allowed && !handoff.showsHeart {
-            EncryptionGateView(access: access) { await viewModel.signOut() }
+        if !allowed && !handoff.showsHeart && !handoff.showsCelebration {
+            encryptionGate(access)
         } else {
             ZStack {
-                if handoff.showsHeart {
+                if handoff.showsCelebration {
+                    celebrationBeforeCheck(handoff)
+                        .id(handoff)
+                } else if handoff.showsHeart {
                     PairingConnectionHeart(showsRetry: handoff.showsOptions, signOut: {
                         // The directory can resolve while the alert is open.
                         guard handoff == nextHandoff, handoff.showsOptions else { return }
@@ -161,12 +207,48 @@ extension RootView {
             }
             // Only the signed-in person's still-open invitation may fade out.
             // A lock or a change of account removes protected content at once.
-            .animation(handoffAnimation(handoff), value: handoff.showsHeart)
+            .animation(handoffAnimation(handoff), value: handoff.showsHeart || handoff.showsCelebration)
             .pairingHeartTravel(pairingHeart)
             .onChange(of: keepPairingHeart(handoff)) { _, keep in
                 if !keep { pairingHeart.cancel() }
             }
         }
+    }
+
+    @ViewBuilder
+    private func encryptionGate(_ access: EncryptionAccess) -> some View {
+        let gate = EncryptionGateView(access: access) { await viewModel.signOut() }
+            .environment(\.encryptionAcceptedInvite, acceptedInvite(for: access.state))
+        #if DEBUG
+        if let fixture = localPartnerCheck {
+            DeveloperEncryptionScreen(fixture: fixture)
+                .environment(\.encryptionCameraEnabled, false)
+        } else {
+            gate
+        }
+        #else
+        gate
+        #endif
+    }
+
+    // Keep the paired scaffold, including its first-day prefetch, behind the
+    // gate. Without names or asset IDs the celebration uses its local labels.
+    private func celebrationBeforeCheck(_ handoff: RootPairingHandoff) -> some View {
+        PairingCelebrationView(
+            currentDisplayName: nil,
+            playsIntro: viewModel.pendingPairingCelebration,
+            continuingHeart: pairingHeart.trip != nil || pairingHandoff.showsHeart,
+            onIntroComplete: {
+                guard handoff == nextHandoff else { return }
+                viewModel.consumePairingCelebration()
+            },
+            onDismiss: {
+                guard handoff == nextHandoff else { return }
+                dismissPairingCelebration()
+            }
+        )
+        .pairingCelebrationColumn()
+        .background(.paeoniaBackgroundPrimary)
     }
 
     private func keepPairingHeart(_ handoff: RootPairingHandoff) -> Bool {

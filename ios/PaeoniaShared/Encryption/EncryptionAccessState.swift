@@ -51,16 +51,20 @@ nonisolated struct EncryptionAccessState: Equatable, Sendable {
     var automaticCheck: AutomaticCheck?
     var waitingForInviteProposal = false
     var needsOnlyTheirCode = false
+    var comparison: PartnerComparison?
+    var scannedHere = false
     var earlierKey: EarlierKey?
     /// A repeat check can compare codes on this phone. It cannot accept a
     /// changed key, edit the trust record or approve an installation.
     struct CheckedPair: Equatable, Sendable {
         let display: String
         let method: AutomaticCheck?
+        let comparison: PartnerComparison
         private let expected: String
 
         init(_ pair: VerifiedPair, method: AutomaticCheck? = nil) throws {
             self.method = method
+            comparison = try PartnerComparison(pair)
             display = try pair.code(from: pair.own.userID)
             expected = try pair.code(from: pair.peer.userID)
         }
@@ -73,14 +77,28 @@ nonisolated struct EncryptionAccessState: Equatable, Sendable {
     /// The displayed code identifies just this account. A partner change must
     /// also dismiss any open scanner and discard the previous comparison.
     struct VerificationScope: Hashable, Sendable {
-        private let couple: UUID
+        let couple: UUID
         private let own: String
         private let partner: String
+        private let generation: Int
+        private let predecessor: String
 
         init(_ pair: VerifiedPair) {
             couple = pair.coupleID
             own = pair.own.transcript.transcriptHash
             partner = pair.peer.transcript.transcriptHash
+            generation = pair.active?.generation ?? pair.next
+            predecessor = pair.active?.predecessor ?? pair.predecessor
+        }
+
+        var scansByDefault: Bool { own < partner }
+        var isFirstConnection: Bool { generation == 1 }
+
+        func scanContext(showingHere: Bool, proposal: String?) -> String {
+            [
+                couple.encryptionID, String(generation), predecessor,
+                showingHere ? own : partner, showingHere ? partner : own, proposal ?? "-"
+            ].joined(separator: ".")
         }
     }
 
@@ -167,6 +185,7 @@ nonisolated enum EncryptionAction: Sendable {
     case approve(request: UUID, code: String)
     case decline(request: UUID)
     case verify(code: String)
+    case confirmPartner(PartnerConfirmation)
     case rotate
     case enableCloudRecovery(device: UUID)
     case recoverEarlier(EncryptionAccessState.EarlierKey)

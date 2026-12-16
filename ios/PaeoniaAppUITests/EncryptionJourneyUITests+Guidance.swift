@@ -8,12 +8,11 @@ extension EncryptionJourneyUITests {
         visible("rotation.later", in: app)
         checkStep(2, in: app, norwegian: true)
         checkSaveContext(in: app, norwegian: true)
-        XCTAssertFalse(item("verify.next", in: app).exists)
+        XCTAssertFalse(item("verify.call", in: app).exists)
         capture(app, "local-choice-nb")
         tap("rotation.save", in: app)
         tap("cloud.confirm", in: app)
-        checkIntroduction(in: app, reason: "signedOut", words: ["logget ut", "ny kode"])
-        chooseHowToCheck(in: app, norwegian: true)
+        checkIntroduction(in: app, reason: "signedOut", words: ["logget ut", "ny kode"], norwegian: true)
         XCTAssertFalse(item("settings.status", in: app).exists)
     }
 
@@ -43,7 +42,7 @@ extension EncryptionJourneyUITests {
         tap("settings.cloud.enable", in: app)
         tap("cloud.confirm", in: app)
         XCTAssertTrue(item("settings.cloud.enable", in: app).waitForNonExistence(timeout: 5))
-        XCTAssertFalse(item("verify.next", in: app).exists)
+        XCTAssertFalse(item("verify.call", in: app).exists)
     }
 
     func testAnInterruptedSaveExplainsTheConnectionAndRequiresFreshConsent() {
@@ -65,9 +64,8 @@ extension EncryptionJourneyUITests {
             tap("rotation.later", in: app)
             checkIntroduction(
                 in: app, reason: "signedOut",
-                words: norwegian ? ["logget ut", "ny kode"] : ["signed out", "new code"]
+                words: norwegian ? ["logget ut", "ny kode"] : ["signed out", "new code"], norwegian: norwegian
             )
-            chooseHowToCheck(in: app, norwegian: norwegian)
             tap("verify.later", in: app)
             visible("rotation.review", in: app)
         }
@@ -89,9 +87,8 @@ extension EncryptionJourneyUITests {
             tap("rotation.done", in: app)
             checkIntroduction(
                 in: app, reason: "signedOut",
-                words: norwegian ? ["logget ut", "ny kode"] : ["signed out", "new code"]
+                words: norwegian ? ["logget ut", "ny kode"] : ["signed out", "new code"], norwegian: norwegian
             )
-            chooseHowToCheck(in: app, norwegian: norwegian)
             XCTAssertFalse(item("rotation.review", in: app).exists)
         }
     }
@@ -112,7 +109,7 @@ extension EncryptionJourneyUITests {
         XCTAssertTrue(failure.label.contains("iCloud Keychain"))
         XCTAssertTrue(failure.wait(for: \.isHittable, toEqual: true, timeout: 3))
         XCTAssertLessThanOrEqual(failure.frame.maxY, retry.frame.minY)
-        XCTAssertFalse(item("verify.next", in: app).exists)
+        XCTAssertFalse(item("verify.call", in: app).exists)
         capture(app, "local-retry-en")
         checkHelpAfterSaveFailure(in: app, name: "retry-help-en")
         tap("rotation.save", in: app)
@@ -121,7 +118,6 @@ extension EncryptionJourneyUITests {
         tap("rotation.save", in: app)
         tap("cloud.confirm", in: app)
         checkIntroduction(in: app, reason: "signedOut", words: ["signed out", "new code"])
-        chooseHowToCheck(in: app)
         XCTAssertFalse(item("rotation.review", in: app).exists)
         XCTAssertFalse(item("settings.status", in: app).exists)
         capture(app, "local-saved-en")
@@ -137,19 +133,16 @@ extension EncryptionJourneyUITests {
         checkSaveContext(in: app, norwegian: true, retry: true)
         checkHelpAfterSaveFailure(in: app, name: "retry-help-nb")
         tap("rotation.later", in: app)
-        checkIntroduction(in: app, reason: "signedOut", words: ["logget ut", "ny kode"])
-        chooseHowToCheck(in: app, norwegian: true)
+        checkIntroduction(in: app, reason: "signedOut", words: ["logget ut", "ny kode"], norwegian: true)
         XCTAssertFalse(item("rotation.review", in: app).exists)
         tap("verify.later", in: app)
         visible("rotation.review", in: app)
         capture(app, "deferred-save-nb")
         let review = item("rotation.review", in: app)
-        let next = item("verify.next", in: app)
         XCTAssertTrue(review.waitForExistence(timeout: 3))
-        XCTAssertFalse(
-            review.frame.intersects(next.frame),
-            "Recovery must be separate from Enter code. Recovery \(review.frame), Enter code \(next.frame)."
-        )
+        for id in ["verify.call", "pairQR.scan"] {
+            XCTAssertFalse(review.frame.intersects(item(id, in: app).frame), "Recovery overlaps \(id)")
+        }
         tap("rotation.review", in: app)
         visible("rotation.save", in: app)
         checkSaveContext(in: app, norwegian: true, resumed: true)
@@ -159,7 +152,7 @@ extension EncryptionJourneyUITests {
         tap("rotation.save", in: app)
         tap("cloud.confirm", in: app)
         XCTAssertTrue(item("rotation.review", in: app).waitForNonExistence(timeout: 5))
-        visible("verify.next", in: app)
+        visible("verify.call", in: app)
         XCTAssertFalse(item("settings.status", in: app).exists)
     }
 

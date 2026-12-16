@@ -46,8 +46,16 @@ final class RootPairingPermissionPrimerCoordinator {
 
     private(set) var presentedPrimer: Primer?
     private(set) var presentedIdentity: LocationIdentity?
+    private enum Spotlight {
+        case afterCheck(UUID)
+        case shown(Date)
+    }
+    private var spotlight: Spotlight?
     /// When Us last should point at the things to try (`HomeFirstStepsCard`).
-    private(set) var firstStepsSpotlight: Date?
+    var firstStepsSpotlight: Date? {
+        guard case let .shown(date) = spotlight else { return nil }
+        return date
+    }
 
     init(
         pushPrimerStore: any PushPermissionPrimerPersisting,
@@ -249,8 +257,14 @@ final class RootPairingPermissionPrimerCoordinator {
     }
 
     /// Onboarding hands over to Us, which points at the things to try.
-    func spotlightFirstSteps() {
-        firstStepsSpotlight = .now
+    func spotlightFirstSteps(afterCheckFor couple: UUID? = nil) {
+        spotlight = couple.map(Spotlight.afterCheck) ?? .shown(.now)
+    }
+
+    /// The card's brief highlight starts when Us can actually open.
+    func resumeFirstSteps(for couple: UUID?) {
+        guard case let .afterCheck(expected) = spotlight else { return }
+        spotlight = expected == couple ? .shown(.now) : nil
     }
 
     func markPushDeclined(at date: Date = .now) {

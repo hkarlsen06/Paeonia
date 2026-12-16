@@ -125,7 +125,7 @@ struct EncryptionSettingsView: View {
                 if let pair {
                     NavigationLink {
                         EncryptionPairCheck(pair: pair)
-                            .id(pair.display)
+                            .id(pair.comparison.scope)
                     } label: {
                         EncryptionRowLabel(.encryptionSettingsCheckAgain, accessory: .chevron)
                     }

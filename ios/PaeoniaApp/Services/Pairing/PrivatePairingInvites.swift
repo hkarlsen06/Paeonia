@@ -37,6 +37,9 @@ enum PrivatePairingInvites {
     }
 
     static func discard(_ reference: UUID) {
+        #if DEBUG
+        guard reference != PairingInvitationSample.reference else { return }
+        #endif
         try? store().discard(reference)
     }
 
@@ -70,3 +73,29 @@ enum PrivatePairingInvites {
         return EncryptionInvitationStore(EncryptionKeychain(invitationInbox: deployment, installation: installation))
     }
 }
+
+#if DEBUG
+/// The local pairing scenario supplies both sides of a scan without opening the Keychain.
+enum PairingInvitationSample {
+    static let reference = UUID()
+
+    static func scan(for seed: DeveloperLocalFlowSeed) -> String? {
+        guard [.pairing, .fresh, .paywall].contains(seed),
+              ProcessInfo.processInfo.arguments.contains("-paeonia-scenario-invite-qr") else { return nil }
+        return partnerURL
+    }
+
+    static let partnerURL = try? PrivatePairingInvitation.issue(
+        id: DeveloperLocalFlowIDs.pairID, code: "02BCDE", expiresAt: .now.addingTimeInterval(86_400),
+        accountHash: DeveloperScenarioFixture.partnerUserID.encryptionID.transcriptHash
+    ).url.absoluteString
+
+    static func outgoing(_ invite: PairingInvite) throws -> URL {
+        try PrivatePairingInvitation.issue(
+            id: invite.id, code: PairingInviteCode.normalized(invite.code),
+            expiresAt: .now.addingTimeInterval(invite.expiresAt.timeIntervalSince(DeveloperScenarioFixture.now)),
+            accountHash: DeveloperScenarioFixture.currentUserID.encryptionID.transcriptHash
+        ).url
+    }
+}
+#endif

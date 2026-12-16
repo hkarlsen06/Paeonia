@@ -1,56 +1,45 @@
 import SwiftUI
 
-/// The buttons pinned to the bottom of the invite screen. Share is the main action.
-/// Copy, new code, and "have a code" are quiet text buttons that still get full-size
-/// tap targets.
-struct PairingInviteActionCluster: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
-    @State private var share = Share.preparing
+/// The QR and the share sheet both read the same private invitation.
+enum PairingInviteShare {
+    case preparing
+    case ready(URL?)
+    case failed
 
-    let invite: PairingInvite
-    let ownerID: String?
-    /// The line the share sheet sends with the link (`InviterFirstDayModel.shareMessage`).
-    let shareMessage: LocalizedStringResource
-    let didCopyCode: Bool
-    let isBusy: Bool
-    let onCopy: () -> Void
-    let onNewCode: () -> Void
-    let onEnterCode: () -> Void
-
-    private var quietRowLayout: AnyLayout {
-        dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space8))
-            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space8))
+    var privateURL: URL? {
+        guard case let .ready(url) = self else { return nil }
+        return url
     }
+}
+
+struct PairingInviteActionCluster: View {
+    let invite: PairingInvite
+    let share: PairingInviteShare
+    let shareMessage: LocalizedStringResource
+    let isBusy: Bool
+    let submission: PairingCodeSubmission
+    let onRetry: () -> Void
+    let onEnterCode: () -> Void
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
             shareButton
 
-            quietRowLayout {
-                quietButton(
-                    title: didCopyCode ? .pairingInviteCopiedButton : .pairingInviteCopyButton,
-                    systemImage: didCopyCode ? "checkmark.circle.fill" : "doc.on.doc.fill",
-                    action: onCopy
-                )
-
-                quietButton(
-                    title: .pairingInviteNewCodeButton,
-                    systemImage: "arrow.clockwise",
-                    action: onNewCode
-                )
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: PaeoniaSpacing.space8) { joinOptions }
+                VStack(spacing: PaeoniaSpacing.space8) { joinOptions }
             }
-
-            enterCodeButton
         }
-        .animation(PaeoniaMotion.stateChange, value: didCopyCode)
+        .disabled(isBusy)
     }
 
-    private enum Share {
-        case preparing
-        case ready(URL?)
-        case failed
+    @ViewBuilder private var joinOptions: some View {
+        PairingInvitationScanButton(submission: submission, onEnterCode: onEnterCode)
+            .accessibilityIdentifier("pairing.invite.scanQR")
+
+        Button(.pairingInviteQrType, systemImage: "keyboard", action: onEnterCode)
+            .buttonStyle(PaeoniaQuietButtonStyle())
+            .accessibilityIdentifier("pairing.enterCode")
     }
 
     private var shareButton: some View {
@@ -67,17 +56,13 @@ struct PairingInviteActionCluster: View {
                     item: invite.joinURL, subject: Text(.pairingInviteShareSubject), message: Text(shareMessage)
                 ) { shareLabel }
             case .preparing:
-                Button(action: prepareShare) { shareLabel }.disabled(true)
+                Button(action: onRetry) { shareLabel }.disabled(true)
             case .failed:
-                Button(action: prepareShare) { Text(.pairingInviteRetryButton) }
+                Button(action: onRetry) { Text(.pairingInviteRetryButton) }
             }
         }
         .buttonStyle(PaeoniaPrimaryButtonStyle())
-        .disabled(isBusy)
         .accessibilityIdentifier("pairing.share")
-        .onAppear {
-            if case .preparing = share { prepareShare() }
-        }
     }
 
     private var shareLabel: some View {
@@ -85,17 +70,6 @@ struct PairingInviteActionCluster: View {
             Text(.pairingInviteShareButton)
         } icon: {
             Image(systemName: "square.and.arrow.up").accessibilityHidden(true)
-        }
-    }
-
-    private func prepareShare() {
-        guard let ownerID else { return }
-        do {
-            share = .ready(try PrivatePairingInvites.shareURL(for: invite, ownerID: ownerID))
-            bannerCenter.dismiss(for: .pairingShare)
-        } catch {
-            share = .failed
-            bannerCenter.show(.error(message: String(localized: .commonActionFailedMessage)), for: .pairingShare)
         }
     }
 
@@ -107,35 +81,5 @@ struct PairingInviteActionCluster: View {
             String(localized: .pairingInviteSharePrivateInstructions),
             "https://apps.apple.com/app/id6779833892"
         ].joined(separator: "\n")
-    }
-
-    private func quietButton(
-        title: LocalizedStringResource,
-        systemImage: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Label {
-                Text(title)
-                    .contentTransition(.opacity)
-            } icon: {
-                Image(systemName: systemImage)
-                    .contentTransition(.symbolEffect(.replace))
-                    .accessibilityHidden(true)
-            }
-            .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(PaeoniaQuietButtonStyle())
-        .disabled(isBusy)
-    }
-
-    private var enterCodeButton: some View {
-        Button(action: onEnterCode) {
-            Text(.pairingInviteJoinButton)
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(PaeoniaQuietButtonStyle())
-        .disabled(isBusy)
-        .accessibilityIdentifier("pairing.enterCode")
     }
 }

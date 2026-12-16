@@ -69,12 +69,14 @@ extension EncryptionCoordinator {
             return EncryptionResolution(waiting, session: session, verifiedDirectory: directory)
         }
         waiting.phase = .awaitingConfirmation(code: try pair.code(from: vault.user))
+        waiting.scannedHere = pair.active?.wasScanned(by: endpoint.keys.id) == true
         waiting.automaticCheck = vault.checkLabel(for: high)
         if waiting.automaticCheck == .invitation, directory.privateInvite == nil {
             waiting.automaticCheck = nil
         }
         waiting.change = .init(since: prior, in: pair)
-        waiting.verificationScope = .init(pair)
+        waiting.comparison = try .init(pair, directory: directory)
+        waiting.verificationScope = waiting.comparison?.scope
         return try EncryptionResolution(waiting, session: personalSession(directory, endpoint))
     }
 
@@ -120,7 +122,8 @@ extension EncryptionCoordinator {
             waiting.phase = .verify(code: code)
             waiting.needsOnlyTheirCode = pair.active?.creatorID == pair.peer.userID || pair.active?.acceptedBy != nil
         }
-        waiting.verificationScope = .init(pair)
+        waiting.comparison = try .init(pair, directory: directory)
+        waiting.verificationScope = waiting.comparison?.scope
         return try EncryptionResolution(waiting, session: personalSession(directory, endpoint))
     }
 
@@ -182,14 +185,16 @@ extension EncryptionCoordinator {
         return session
     }
 
-    func verify(_ code: String, directory: EncryptionDirectory, endpoint: Endpoint) async throws {
+    func verify(
+        _ code: String, scan: PartnerScan? = nil, directory: EncryptionDirectory, endpoint: Endpoint
+    ) async throws {
         let pair = try directory.activePair()
         try pair.confirm(code)
-        try await confirm(.entered(code), directory: directory, endpoint: endpoint)
+        try await confirm(.entered(code, scan), directory: directory, endpoint: endpoint)
     }
 
     private enum Confirmation {
-        case entered(String)
+        case entered(String, PartnerScan?)
         case automatic(AutomaticPartnerCheck)
 
         var method: EncryptionAccessState.AutomaticCheck? {
@@ -210,9 +215,9 @@ extension EncryptionCoordinator {
             confirmed = try await confirmExisting(epoch, authorization, directory: directory, endpoint: endpoint)
         } else {
             switch authorization {
-            case let .entered(code):
+            case let .entered(code, scan):
                 confirmed = try RelationshipEpoch.propose(
-                    pair, code: code, archive: archive, installation: endpoint.keys
+                    pair, code: code, scan: scan, archive: archive, installation: endpoint.keys
                 )
             case let .automatic(check):
                 confirmed = try check.reserved ?? RelationshipEpoch.propose(
@@ -254,7 +259,7 @@ extension EncryptionCoordinator {
         }
         let signature: Data
         switch authorization {
-        case let .entered(code):
+        case let .entered(code, _):
             signature = try epoch.confirming(directory, code: code, archive: archive, installation: endpoint.keys)
         case let .automatic(check):
             signature = try epoch.confirming(

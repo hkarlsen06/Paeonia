@@ -23,6 +23,7 @@ struct EncryptionCodeDisplay<Accessory: View>: View {
                 .accessibilityIdentifier("encryption.code.shown")
         }
         .padding(PaeoniaSpacing.space20)
+        .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.paeoniaSurfacePrimary, in: .rect(cornerRadius: PaeoniaRadius.radius20, style: .continuous))
     }
@@ -90,6 +91,7 @@ struct EncryptionCodeField<Accessory: View>: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .multilineTextAlignment(.leading)
     }
 
     private var entry: some View {
@@ -155,61 +157,6 @@ struct EncryptionCodeField<Accessory: View>: View {
 extension EncryptionCodeField where Accessory == EmptyView {
     init(label: LocalizedStringResource, code: Binding<String>) {
         self.init(label: label, code: code) { EmptyView() }
-    }
-}
-
-struct EncryptionOwnCode: View {
-    let code: String
-
-    var body: some View {
-        EncryptionCodeDisplay(label: .encryptionVerifyYourCode, code: code) {
-            EncryptionPairQRView(code: code, action: .show)
-        }
-    }
-}
-
-/// Settings shows both codes together. The first check shows each on its own step.
-/// A scan only fills the field. The person still has to tap Check code.
-struct EncryptionCodeSteps<Feedback: View>: View {
-    let code: String
-    @Binding var typed: String
-    var isChecking = false
-    var isBusy = false
-    var showsOwnCode = true
-    let checkIdentifier: String
-    let confirmationID: AnyHashable
-    let onScan: (String) -> Void
-    let check: () -> Void
-    @ViewBuilder let feedback: Feedback
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space24) {
-            if showsOwnCode {
-                EncryptionOwnCode(code: code)
-            }
-
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-                EncryptionCodeField(label: .encryptionVerifyPartnerCodeField, code: $typed) {
-                    EncryptionPairQRView(code: code, action: .scan(onScan))
-                }
-                Button(action: check) {
-                    Text(.encryptionVerifyButton)
-                }
-                .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: isChecking))
-                .disabled(isBusy || isChecking || !EncryptionCode.isComplete(typed))
-                .accessibilityIdentifier(checkIdentifier)
-                .id(confirmationID)
-                feedback
-            }
-
-            EncryptionDisclosure(title: .encryptionVerifyWhyTitle, identifier: "encryption.verify.whyToggle") {
-                Text(.encryptionVerifyWhy)
-                    .font(PaeoniaTypography.body)
-                    .foregroundStyle(.paeoniaTextSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("encryption.verify.why")
-            }
-        }
     }
 }
 

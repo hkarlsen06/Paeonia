@@ -42,7 +42,7 @@
       encryptionScene("encryption-waiting", "Waiting", "One device request while the partner sets up") {
         DeveloperEncryptionScreen(fixture: .init(.waitingForPartner, requests: [.personal]))
       },
-      encryptionScene("encryption-verify", "Compare codes", "Use the code shown in encryption-partner") {
+      encryptionScene("encryption-verify", "Compare codes", "Scan or check the shared code with encryption-partner") {
         DeveloperEncryptionScreen(fixture: .verifying())
       },
       encryptionScene("encryption-partner", "Partner’s phone", "The other direction of the same comparison") {
@@ -51,13 +51,21 @@
       encryptionScene("encryption-changed-key", "Changed key", "Verify the partner’s replacement key") {
         DeveloperEncryptionScreen(fixture: .verifying(change: .partner))
       },
-      encryptionScene("encryption-scan", "Scanned code", "Fill in the partner’s code without using the camera") {
+      encryptionScene("encryption-scan", "Scanned code", "Compare with a partner without using the camera") {
         DeveloperEncryptionScreen(fixture: .verifying(change: .partner))
-          .environment(\.encryptionSampleScan, DeveloperEncryptionFixture.partner.display)
+          .environment(\.encryptionSampleScan, DeveloperEncryptionFixture.partner.comparison.makeQR())
+      },
+      encryptionScene("encryption-own-scan", "Same phone", "Refuse the code on this device") {
+        DeveloperEncryptionScreen(fixture: .verifying())
+          .environment(\.encryptionSampleScan, DeveloperEncryptionFixture.pair.comparison.makeQR())
+      },
+      encryptionScene("encryption-bad-scan", "Expired code", "Refuse an expired QR code") {
+        DeveloperEncryptionScreen(fixture: .verifying())
+          .environment(\.encryptionSampleScan, DeveloperEncryptionFixture.partner.comparison.makeQR(now: .distantPast))
       },
       encryptionScene("encryption-rescan", "Scanned again", "Check from settings after a simulated scan") {
         NavigationStack { EncryptionPairCheck(pair: DeveloperEncryptionFixture.pair) }
-          .environment(\.encryptionSampleScan, DeveloperEncryptionFixture.partner.display)
+          .environment(\.encryptionSampleScan, DeveloperEncryptionFixture.partner.comparison.makeQR())
       },
       encryptionScene("encryption-awaiting", "Awaiting confirmation", "The partner still needs this phone’s code") {
         DeveloperEncryptionScreen(fixture: .init(.awaitingConfirmation(code: DeveloperEncryptionFixture.pair.display)))
@@ -142,7 +150,7 @@
     }
   }
 
-  private struct DeveloperEncryptionScreen: View {
+  struct DeveloperEncryptionScreen: View {
     @State var fixture: DeveloperEncryptionFixture
     @State var review: EncryptionUnconfirmedReview?
     @State private var banners = PaeoniaBannerCenter()
@@ -173,6 +181,7 @@
           }
         } else {
           EncryptionGateContent(model: model, signOut: {})
+            .environment(\.encryptionAcceptedInvite, fixture.acceptedInvite)
         }
       }
       .paeoniaBanner(banners)

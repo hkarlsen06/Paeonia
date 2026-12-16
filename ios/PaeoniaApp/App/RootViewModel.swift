@@ -274,8 +274,8 @@ final class RootViewModel {
             return
         }
 
-        // The personal session can still be open here. Wait for the access
-        // snapshot so the gate checks the new couple before showing the intro.
+        // A join response alone cannot start the celebration. Wait for access
+        // to confirm the new couple even if the device check arrives first.
         await resolveAccessRoute(for: session)
         await startSyncIfNeeded()
     }
@@ -380,7 +380,7 @@ extension RootViewModel {
     /// out or another phone never plays it again. A failed call is sent again
     /// with the next access check.
     private func recordFinishedFirstDayIfNeeded() {
-        guard let resolution = route.accessResolution,
+        guard canRunOrdinarySync, let resolution = route.accessResolution,
               celebration.needsFirstDayRecorded(for: resolution),
               let coupleID = resolution.activeCoupleID,
               let accessRouteService

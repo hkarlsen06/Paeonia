@@ -117,7 +117,9 @@ extension RootView {
             viewModel.dismissPairingCelebration()
         }
         if endsOnboarding {
-            permissionPrimerCoordinator.spotlightFirstSteps()
+            permissionPrimerCoordinator.spotlightFirstSteps(
+                afterCheckFor: mayPresentProtectedContent ? nil : viewModel.currentActiveCoupleID
+            )
         }
     }
 
@@ -171,10 +173,11 @@ extension RootView {
         dismissResolvedBanners(in: state)
         if state != .paired {
             permissionPrimerCoordinator.dismiss()
+            permissionPrimerCoordinator.resumeFirstSteps(for: nil)
             isUsageQuestionPresented = false
         }
         switch state {
-        case .paired where inviterTaskIsOpen:
+        case .paired where inviterTaskIsOpen && mayPresentProtectedContent:
             showPartnerJoinedDuringTask()
         case .paired, .unpaired, .invitePending:
             break

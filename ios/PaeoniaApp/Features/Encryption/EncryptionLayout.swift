@@ -16,38 +16,62 @@ enum EncryptionTone {
     }
 }
 
+/// A full-screen step shows the status as a round badge, the way other
+/// explanation screens do. A Settings header keeps the small tile beside its text.
 struct EncryptionStatusTile: View {
     let symbol: String
     let tone: EncryptionTone
+    var prominent = false
 
     @ScaledMetric(relativeTo: .title) private var tileSize: CGFloat = 44
     @ScaledMetric(relativeTo: .title) private var glyphSize: CGFloat = 20
+    @ScaledMetric(relativeTo: .largeTitle) private var badgeSize: CGFloat = 76
+    @ScaledMetric(relativeTo: .largeTitle) private var badgeGlyphSize: CGFloat = 34
 
     var body: some View {
+        let side = prominent ? min(badgeSize, 104) : min(tileSize, 64)
+        let shape = prominent
+            ? AnyShape(.circle)
+            : AnyShape(.rect(cornerRadius: PaeoniaRadius.radius12, style: .continuous))
         Image(systemName: symbol)
-            .font(.system(size: min(glyphSize, 30), weight: .semibold))
+            .font(.system(size: prominent ? min(badgeGlyphSize, 46) : min(glyphSize, 30), weight: .semibold))
             .foregroundStyle(tone.color)
-            .frame(width: min(tileSize, 64), height: min(tileSize, 64))
-            .background(
-                tone.color.paeoniaShade(.subtle),
-                in: .rect(cornerRadius: PaeoniaRadius.radius12, style: .continuous)
-            )
+            .frame(width: side, height: side)
+            .background(tone.color.paeoniaShade(.subtle), in: shape)
             .accessibilityHidden(true)
     }
 }
 
+extension EnvironmentValues {
+    /// Set by `EncryptionStep`. A Settings page keeps every header and disclosure
+    /// on the leading edge of its groups.
+    @Entry var encryptionCentered = false
+}
+
 /// The situation at a glance: a status tile, a title and at most one short line.
 struct EncryptionHeader: View {
-    let symbol: String
+    var symbol: String?
+    var illustration: ImageResource?
     var tone: EncryptionTone = .neutral
     let title: LocalizedStringResource
     var message: LocalizedStringResource?
     var titleFont = PaeoniaTypography.collectionHeroTitle
 
+    @Environment(\.encryptionCentered) private var centered
+
     var body: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space16) {
-            EncryptionStatusTile(symbol: symbol, tone: tone)
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space8) {
+        let alignment: HorizontalAlignment = centered ? .center : .leading
+        VStack(alignment: alignment, spacing: centered ? PaeoniaSpacing.space20 : PaeoniaSpacing.space16) {
+            if let illustration {
+                Image(illustration)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 156)
+                    .accessibilityHidden(true)
+            } else if let symbol {
+                EncryptionStatusTile(symbol: symbol, tone: tone, prominent: centered)
+            }
+            VStack(alignment: alignment, spacing: PaeoniaSpacing.space8) {
                 Text(title)
                     .font(titleFont)
                     .foregroundStyle(.paeoniaTextPrimary)
@@ -59,9 +83,9 @@ struct EncryptionHeader: View {
                 }
             }
         }
-        .multilineTextAlignment(.leading)
+        .multilineTextAlignment(centered ? .center : .leading)
         .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
     }
 }
 
@@ -85,6 +109,7 @@ struct EncryptionFact: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .multilineTextAlignment(.leading)
     }
 }
 
@@ -103,6 +128,7 @@ struct EncryptionFacts<Content: View>: View {
             }
             content
         }
+        .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -116,31 +142,19 @@ struct EncryptionDisclosure<Content: View>: View {
 
     @State private var locallyExpanded = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.encryptionCentered) private var centered
 
     private var state: Binding<Bool> { expansion ?? $locallyExpanded }
     private var isExpanded: Bool { state.wrappedValue }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space12) {
+        VStack(alignment: centered ? .center : .leading, spacing: PaeoniaSpacing.space12) {
             Button {
                 withAnimation(reduceMotion ? nil : PaeoniaMotion.stateChange) {
                     state.wrappedValue.toggle()
                 }
             } label: {
-                HStack(spacing: PaeoniaSpacing.space8) {
-                    Text(title)
-                        .font(PaeoniaTypography.bodyEmphasis)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Image(systemName: "chevron.down")
-                        .font(PaeoniaTypography.caption.weight(.semibold))
-                        .rotationEffect(.degrees(isExpanded ? 180 : 0))
-                        .accessibilityHidden(true)
-                    Spacer(minLength: 0)
-                }
-                .foregroundStyle(.paeoniaAccentPrimary)
-                .multilineTextAlignment(.leading)
-                .frame(minHeight: PaeoniaSpacing.compactButtonHeight)
-                .contentShape(Rectangle())
+                label
             }
             .buttonStyle(.plain)
             .accessibilityValue(
@@ -155,14 +169,37 @@ struct EncryptionDisclosure<Content: View>: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+
+    private var label: some View {
+        HStack(spacing: PaeoniaSpacing.space8) {
+            Text(title)
+                .font(PaeoniaTypography.bodyEmphasis)
+                .fixedSize(horizontal: false, vertical: true)
+            Image(systemName: "chevron.down")
+                .font(PaeoniaTypography.caption.weight(.semibold))
+                .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                .accessibilityHidden(true)
+        }
+        .foregroundStyle(.paeoniaAccentPrimary)
+        .multilineTextAlignment(centered ? .center : .leading)
+        .frame(
+            maxWidth: .infinity, minHeight: PaeoniaSpacing.compactButtonHeight,
+            alignment: centered ? .center : .leading
+        )
+        .contentShape(Rectangle())
+    }
 }
 
-/// A full-screen encryption step. Everything shares one leading edge. The step
-/// reads from the top, and the primary action waits under the thumb, unless large
-/// text or a field in the content needs the actions to scroll with it.
+/// A full-screen encryption step. The step's progress stays above the scroll,
+/// and the status, title, message and choices sit as one group a little above the
+/// middle of the space between it and the actions. Lines and links center on that
+/// group; facts, codes and choice rows still read from their own leading edge.
+/// Large text, a landscape phone or a field in the content scroll everything,
+/// progress and actions included, from the top.
 struct EncryptionStep<Content: View>: View {
     var progress: EncryptionProgress?
-    let symbol: String
+    var symbol: String?
+    var illustration: ImageResource?
     var tone: EncryptionTone = .neutral
     let title: LocalizedStringResource
     var message: LocalizedStringResource?
@@ -182,14 +219,19 @@ struct EncryptionStep<Content: View>: View {
         inlineActions || dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
     }
 
+    private var pinsProgress: Bool { progress != nil && !scrollsActions }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 page
             }
+            // Short content sits where the eye lands first. Taller content scrolls from the top.
+            .defaultScrollAnchor(.paeoniaOpticalCenter, for: .alignment)
             .scrollIndicators(scrollsActions ? .automatic : .hidden)
             .scrollBounceBehavior(.basedOnSize)
             .scrollDismissesKeyboard(.interactively)
+            .safeAreaBar(edge: .top, spacing: 0) { pinnedProgress }
             .paeoniaBottomBar(spacing: 0) {
                 if !scrollsActions {
                     actions
@@ -212,26 +254,44 @@ struct EncryptionStep<Content: View>: View {
         }
     }
 
+    // The bar sits above the scroll in layout, so ask VoiceOver to read the step first.
+    @ViewBuilder
+    private var pinnedProgress: some View {
+        if pinsProgress {
+            progress
+                .padding(.top, PaeoniaSpacing.space16)
+                .padding(.bottom, PaeoniaSpacing.space8)
+                .accessibilitySortPriority(1)
+                .launchEntrance(order: 1)
+        }
+    }
+
     private var page: some View {
-        VStack(alignment: .leading, spacing: PaeoniaSpacing.space32) {
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space24) {
-                progress
-                EncryptionHeader(symbol: symbol, tone: tone, title: title, message: message)
+        VStack(spacing: PaeoniaSpacing.space32) {
+            VStack(spacing: PaeoniaSpacing.space24) {
+                if !pinsProgress {
+                    progress
+                }
+                EncryptionHeader(
+                    symbol: symbol, illustration: illustration, tone: tone, title: title, message: message
+                )
             }
             .launchEntrance(order: 1)
-            VStack(alignment: .leading, spacing: PaeoniaSpacing.space24) {
+            VStack(spacing: PaeoniaSpacing.space24) {
                 content
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
             .launchEntrance(order: 2)
             if scrollsActions {
                 actions
                     .launchEntrance(order: 3)
             }
         }
-        .padding(.top, progress == nil ? PaeoniaSpacing.space32 : PaeoniaSpacing.space16)
+        .environment(\.encryptionCentered, true)
+        .padding(.top, progress != nil && !pinsProgress ? PaeoniaSpacing.space16 : PaeoniaSpacing.space24)
         .padding(.bottom, PaeoniaSpacing.space24)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
     }
 
     // After navigation or an alert, VoiceOver can restore focus directly to the action.

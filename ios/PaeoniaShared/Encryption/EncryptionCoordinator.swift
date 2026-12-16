@@ -191,6 +191,9 @@ actor EncryptionCoordinator {
             try await approve(id, code: code, directory: directory, endpoint: endpoint)
         case .verify(let code):
             try await verify(code, directory: directory, endpoint: endpoint)
+        case .confirmPartner(let confirmation):
+            let checked = try confirmation.checked(in: directory)
+            try await verify(checked.code, scan: checked.scan, directory: directory, endpoint: endpoint)
         case .rotate:
             try vault.keepWitness(directory.account.device(endpoint.keys.id), synchronize: false)
             let next = try endpoint.archive.rotated(retaining: directory.coupleID)

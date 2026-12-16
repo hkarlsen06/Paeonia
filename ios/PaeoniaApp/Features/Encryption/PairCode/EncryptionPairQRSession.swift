@@ -9,16 +9,16 @@ protocol EncryptionPairQRCamera: AnyObject {
     func stop()
 }
 
-/// One presentation. Only a tap on Scan supplies a callback and can ask for camera access.
+/// One tap on Scan owns the permission request and the resulting sheet.
 @MainActor
 @Observable
 final class EncryptionPairQRSession<Camera: EncryptionPairQRCamera>: Identifiable {
     enum Phase {
-        case showing(CGImage?)
-        case waiting, requesting, authorized
+        case requesting, permission(granted: Bool)
+        case waiting
         case scanning(UUID)
         case problem(Problem)
-        case scanned, closed
+        case scanned, manual, closed
     }
 
     enum Problem {
@@ -26,32 +26,45 @@ final class EncryptionPairQRSession<Camera: EncryptionPairQRCamera>: Identifiabl
     }
 
     let camera: Camera
-    private(set) var phase = Phase.waiting
-    private let own: EncryptionPairQR
-    private let onScan: ((String) -> Void)?
+    private(set) var phase = Phase.requesting
+    private let decode: (EncryptionPairQR.Symbol) -> EncryptionPairQR.Scan
+    private let onScan: (String) -> Void
     private var scene: ScenePhase = .inactive
 
-    init(own: EncryptionPairQR, camera: Camera, onScan: ((String) -> Void)?) {
-        self.own = own
+    init(comparison: PartnerComparison, camera: Camera, onScan: @escaping (String) -> Void) {
+        self.decode = { EncryptionPairQR.read($0, comparison: comparison) }
         self.camera = camera
         self.onScan = onScan
     }
 
-    var showsOwnCode: Bool { onScan == nil }
+    init(camera: Camera, onInvitation: @escaping (String) -> Void) {
+        self.decode = EncryptionPairQR.readInvitation
+        self.camera = camera
+        self.onScan = onInvitation
+    }
 
     var isClosed: Bool {
         switch phase {
-        case .closed, .scanned: true
+        case .closed, .scanned, .manual: true
         default: false
         }
     }
 
-    var isPreparing: Bool {
+    var shouldPresent: Bool {
         switch phase {
-        case .waiting: scene == .active
-        case .requesting: true
-        default: false
+        case .requesting, .permission: false
+        default: !isClosed
         }
+    }
+
+    var isPreparing: Bool {
+        guard case .waiting = phase else { return false }
+        return scene == .active
+    }
+
+    var canRetry: Bool {
+        guard case let .problem(problem) = phase else { return false }
+        return problem != .denied && camera.isSupported
     }
 
     func sceneChanged(to scene: ScenePhase) {
@@ -60,56 +73,52 @@ final class EncryptionPairQRSession<Camera: EncryptionPairQRCamera>: Identifiabl
             close()
         } else if scene == .inactive {
             if case .scanning = phase { close() }
-        } else if scene == .active, case .authorized = phase {
-            start()
+        } else {
+            presentIfActive()
         }
     }
 
-    func prepare() async {
-        guard case .waiting = phase, scene == .active, !Task.isCancelled else { return }
-        if showsOwnCode {
-            let image = await own.render()
-            guard case .waiting = phase, !Task.isCancelled else { return }
-            phase = .showing(image)
+    // Ask from the button. The permission prompt can deactivate the scene in
+    // the middle of a sheet's presentation, or outlive the sheet's loading view.
+    func requestCamera() async {
+        guard case .requesting = phase else { return }
+        guard scene == .active, !Task.isCancelled else {
+            close()
             return
         }
-        await requestCamera()
-    }
-
-    private func requestCamera() async {
         guard camera.isSupported else {
             phase = .problem(.unavailable)
             return
         }
-        phase = .requesting
         let allowed = await camera.authorize()
         guard case .requesting = phase else { return }
         guard !Task.isCancelled else {
             close()
             return
         }
-        guard allowed else {
-            phase = .problem(.denied)
-            return
-        }
-        // A system permission prompt can leave the scene inactive until after the reply.
-        phase = .authorized
-        if scene == .active { start() }
+        phase = .permission(granted: allowed)
+        presentIfActive()
+    }
+
+    private func presentIfActive() {
+        guard scene == .active, case let .permission(allowed) = phase else { return }
+        phase = allowed ? .waiting : .problem(.denied)
     }
 
     func retry() {
-        guard case .problem = phase else { return }
+        guard canRetry else { return }
         phase = .waiting
     }
 
-    func close() {
+    func close(manual: Bool = false) {
         guard !isClosed else { return }
         let previous = phase
-        phase = .closed
+        phase = manual ? .manual : .closed
         if case .scanning = previous { camera.stop() }
     }
 
-    private func start() {
+    func start() {
+        guard isPreparing, !Task.isCancelled else { return }
         let attempt = UUID()
         phase = .scanning(attempt)
         do {
@@ -131,11 +140,15 @@ final class EncryptionPairQRSession<Camera: EncryptionPairQRCamera>: Identifiabl
     }
 
     private func read(_ observation: EncryptionPairQR.Symbol?) {
-        switch observation.map(own.read) ?? .invalid {
-        case let .code(digits):
+        guard let observation else {
+            fail(.invalid)
+            return
+        }
+        switch decode(observation) {
+        case let .code(value):
             phase = .scanned
             camera.stop()
-            onScan?(digits)
+            onScan(value)
         case .invalid: fail(.invalid)
         case .ownCode: fail(.ownCode)
         }
@@ -144,12 +157,5 @@ final class EncryptionPairQRSession<Camera: EncryptionPairQRCamera>: Identifiabl
     private func fail(_ problem: Problem) {
         phase = .problem(problem)
         camera.stop()
-    }
-}
-
-private extension EncryptionPairQR {
-    @concurrent
-    func render() async -> CGImage? {
-        image()
     }
 }

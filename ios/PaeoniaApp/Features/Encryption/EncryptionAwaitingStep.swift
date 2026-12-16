@@ -2,10 +2,9 @@ import SwiftUI
 
 /// Automatic invitation checks don't display a code. A private invitation
 /// recipient has already authenticated the sender, so only the sender can
-/// switch to entering a code if the other device can't finish automatically.
+/// switch to a direct check if the other device can't finish automatically.
 struct EncryptionAwaitingStep: View {
     let model: EncryptionScreenModel
-    let code: String
     let signOut: OnboardingStepAction
 
     @State private var showsMine = false
@@ -14,7 +13,8 @@ struct EncryptionAwaitingStep: View {
     private var automatic: Bool { model.state.automaticCheck == .invitation }
 
     private var copy: (title: LocalizedStringResource, message: LocalizedStringResource) {
-        switch model.state.automaticCheck {
+        if model.state.scannedHere { return (.encryptionSettingsMatchTitle, .encryptionCompareWaitMessage) }
+        return switch model.state.automaticCheck {
         case .invitation: (.encryptionInviteWaitTitle, .encryptionInviteWaitMessage)
         case .continuity: (.encryptionContinuityTitle, .encryptionContinuityMessage)
         case nil: (.encryptionAwaitingTitle, .encryptionAwaitingMessage)
@@ -30,16 +30,16 @@ struct EncryptionAwaitingStep: View {
             .buttonStyle(.plain)
             .foregroundStyle(.paeoniaAccentPrimary)
             .accessibilityIdentifier("encryption.invite.manual")
-        } else {
+        } else if let comparison = model.state.comparison {
             EncryptionChoiceGroup {
-                EncryptionShowCode(code: code, identifier: "encryption.awaiting.show", expanded: $showsMine)
+                PartnerReferenceCode(comparison: comparison, expanded: $showsMine)
             }
         }
     }
 
     var body: some View {
         EncryptionStep(
-            symbol: automatic ? "person.2.fill" : "checkmark.circle.fill",
+            symbol: automatic ? "person.2.fill" : "checkmark",
             tone: automatic ? .neutral : .checked,
             title: copy.title,
             message: copy.message,
@@ -71,12 +71,14 @@ struct EncryptionAwaitingStep: View {
         .accessibilityIdentifier(automatic ? "encryption.invite.waiting" : "encryption.awaiting")
         .sheet(isPresented: $comparesInstead) {
             PaeoniaScreenFrame {
-                EncryptionVerifyStep(
-                    model: model, code: code,
-                    signOut: OnboardingStepAction(title: .commonCancel, identifier: "encryption.invite.cancel") {
-                        comparesInstead = false
-                    }
-                )
+                if let comparison = model.state.comparison {
+                    EncryptionVerifyStep(
+                        model: model, comparison: comparison,
+                        signOut: OnboardingStepAction(title: .commonCancel, identifier: "encryption.invite.cancel") {
+                            comparesInstead = false
+                        }
+                    )
+                }
             }
         }
         .onChange(of: model.state.waitingForInviteProposal) { _, waiting in
