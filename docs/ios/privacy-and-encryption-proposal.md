@@ -108,7 +108,7 @@ This is an engineering check against the working candidate. Read the tests along
 
 At launch, prepare a one-page plain-language answer and a separate versioned technical note. Describe who can read each class, which messages stay local, delivery timing, the three recovery paths, key changes, retention and failure modes. Document the protected fields and exclusions, wire format, signatures, key derivation, media stream, replay handling and test vectors. Include the current limitation from [the chat architecture assessment](../backend/chat-encryption.md). A later device-only chat model would need different explanations. Never suggest it ships today.
 
-For a reviewer, freeze a candidate revision with a threat model, code and dependency list, environment and data-flow diagram, reproducible commands, synthetic accounts, test vectors, migrated data cases, outstanding device matrix and a responsible disclosure contact. Ask an independent mobile cryptography reviewer to examine key substitution, malicious service behavior, partner coercion, lost devices, local artifacts, notifications, recovery and rollback. Retest findings against the final revision. [OWASP’s mobile testing guide](https://mas.owasp.org/MASTG/) is a useful test checklist. Automated and model reviews are not an independent external audit. Publish scope, date, findings and remediation only after review and consent.
+No outside review is funded. Test key substitution, malicious service behavior, partner coercion, lost devices, local artifacts, notifications, recovery and rollback internally, with [OWASP’s mobile testing guide](https://mas.owasp.org/MASTG/) as the checklist. Automated and model reviews are not an independent external audit, so public copy must never claim one. Should a reviewer become available, freeze a candidate revision with a threat model, code and dependency list, environment and data-flow diagram, reproducible commands, synthetic accounts, test vectors, migrated data cases, outstanding device matrix and a responsible disclosure contact.
 
 For a skeptical user, **You → version and build** plus an eventual release record is more useful than a hash pasted into Settings. Associate each candidate with its signed source revision, toolchain, dependency resolutions, build recipe, test results and hashes of retained pre-distribution artifacts. Have a separate builder compare the same inputs. [Apple’s code-signing process](https://support.apple.com/guide/security/app-code-signing-process-sec7c917bf14/web) authenticates signed code. It cannot prove correspondence to published source. App Store packaging and device variants need their own comparison. Use [reproducible](https://reproducible-builds.org/docs/definition/) only for artifacts independently reproduced byte for byte. No such result, binary transparency or independent audit has been established here.
 
@@ -116,14 +116,14 @@ For recovery help, link [Apple’s Keychain settings](https://support.apple.com/
 
 ## Original priority and effort
 
-Estimates are additional engineer-days on the current candidate, including English and Norwegian copy, accessibility and functional tests. They exclude the underlying encryption work, external review, recruiting and elapsed time for Apple or hardware.
+Estimates are additional engineer-days on the current candidate, including English and Norwegian copy, accessibility and functional tests. They exclude the underlying encryption work, recruiting and elapsed time for Apple or hardware.
 
 | When | Scope | Effort |
 | --- | --- | --- |
 | Before launch | Tighten the existing setup, pairing and recovery copy. Explain the cost before approval or starting over. | 1–2 days |
 | Before launch | Group real device, recovery, partner and key-change states under You. Include waiting, unavailable, earlier items and a route out. | 2–4 days |
 | Before launch | Short visibility breakdown and disclosure review on the relevant screens. Match product, privacy and support descriptions. | 1–2 days |
-| Before public claims | Reviewer packet, public technical draft, signed release record, device evidence and a rehearsal with support. | 3–5 days plus external review |
+| Before public claims | Public technical draft, signed release record, device evidence and a rehearsal with support. | 3–5 days |
 | Later if needed | In-person QR check with an accessible alternative and cross-purpose rejection tests. | 3–5 days |
 | Later if needed | Local message/photo illustration with isolation tests. A static worked example costs less than a day. | 3–5 days |
 | Later research | Independent rebuild comparison on one clean machine, then decide whether a public verification tool is tenable. | 2–4 days for feasibility only |
@@ -135,4 +135,4 @@ Estimates are additional engineer-days on the current candidate, including Engli
 - Should the full line appear in introductory material? Test it beside the shorter “Built for two” outside the setup flow.
 - Can a couple find both the device list and **Report** quickly on You? Test both tasks without telling them which row to choose.
 - How often do couples need help checking the connection? Test a scan in person and reading the shared code aloud on a call to a known number.
-- What source, build evidence and independent assessment can be made public? I favor a scoped technical note, release records and a reviewed findings summary before offering a stronger verification claim.
+- What source and build evidence can be made public? I favor a scoped technical note and release records before offering a stronger verification claim.

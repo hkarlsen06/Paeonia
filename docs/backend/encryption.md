@@ -1,6 +1,6 @@
 # How Paeonia protects a couple’s content
 
-Technical draft for the encrypted candidate. The earlier review build lacks these protections. Publication needs results for the actual distribution build, an independent review and the scope of any exceptions. See the [verification plan](encryption-checks.md) and [operations guide](operations.md).
+Technical draft for the encrypted candidate. The earlier review build lacks these protections. Publication needs results for the actual distribution build and the scope of any exceptions. No outside party has reviewed this design or its code. See the [verification plan](encryption-checks.md) and [operations guide](operations.md).
 
 ## Who can open a message?
 
@@ -41,7 +41,7 @@ The [devices](../../ios/PaeoniaShared/Encryption/TypedInvitationExchange.swift) 
 
 Each side [reserves one attempt](../../ios/PaeoniaShared/Encryption/TypedInvitationStore.swift) in device-only storage before sending. One active guess against one uniformly generated group has a one in 1,073,741,824 chance of success. Reusing a code after losing local state, entering it on several installations or giving someone else the full invitation changes that risk. Retries replay the same signed packet. A changed peer packet cannot restart the exchange. Signing out removes the secrets. The attempt record applies across accounts on this installation. If verification fails, compare directly. Reporting a mismatch keeps this device on the manual path for this key change, even after a restart.
 
-The [pinned CPace implementation](../../scripts/pairing-crypto/README.md) uses draft 06. Independent review of this revision, the Apple bridge, entropy handling, password limits and the complete protocol remains a release requirement.
+The [pinned CPace implementation](../../scripts/pairing-crypto/README.md) uses draft 06. Cure53 audited the upstream 1Password library in 2022, at an earlier revision than the pinned one. Paeonia’s bridge, entropy hook, password limits and protocol have had only internal tests and automated or model reviews, with no outside review.
 
 ## A replacement phone
 
@@ -74,4 +74,4 @@ The service can withhold, replay or delete data. Persisted trust records detect 
 
 Record the exact source tree, locked dependencies, build settings, toolchain, signed app and extension metadata, test results and known exceptions. Follow the [private verification procedure](../release/encryption-record.md) and run the [release record check](../../scripts/encryption-proof/release-record) against that archive. A draft run only exercises the tool. A signature or a matching local hash does not establish that an App Store download was compiled from published source. For that stronger claim an independent builder would need the public inputs, a reproducible recipe and a documented comparison that accounts for Apple’s distribution processing. See [reproducible builds](https://reproducible-builds.org/docs/definition/).
 
-An independent assessment should identify the reviewed revision, threat model, key and storage boundaries, release gates, platforms tested, findings, repairs and retests. Give reviewers the [coverage inventory](../../scripts/encryption-coverage.json), runnable synthetic fixtures, a clean build and access to a disposable environment. Publish a scoped findings summary only after review and approval. Internal tests and automated reviews do not constitute an outside audit.
+The encryption has had internal tests and automated or model reviews only. These are not an outside audit, so public copy must never say the code was audited or independently reviewed. Should an outside review happen, give reviewers the [coverage inventory](../../scripts/encryption-coverage.json), runnable synthetic fixtures, a clean build and access to a disposable environment, and publish a scoped findings summary only after review and approval.

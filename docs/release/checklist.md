@@ -27,7 +27,7 @@ Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scri
 - [ ] Rehearse the [cutover and recovery](../backend/operations.md#bringing-up-encrypted-accounts), verify the retirement day, account for readable historical copies and close the legacy write path before publication.
 - [ ] By the first day without streak rest, correct the English and Bokmål privacy notices even if the new terms come later. Remove the promise that location matches let the streak rest. Older versions can still record days within 1 km for meeting letters. Keep the 45-day retention disclosure.
 - [ ] Describe encryption as a launch plan until people can install the encrypted build. Review the [English](../privacy/encrypted-notices-en.md) and [Bokmål](../privacy/encrypted-notices-nb.md) drafts together. Give any required advance notice. Change the two published versions and the [date recorded at sign-in](../../backend/convex/lib/terms.ts) together when the new terms take effect. Enrollment does not imply acceptance.
-- [ ] Resolve independent review findings. Match the [technical draft](../backend/encryption.md), bilingual policies, terms date, support instructions, screenshots and privacy labels to the tested binary. Record scope, limitations and distribution evidence before making a public claim.
+- [ ] Match the [technical draft](../backend/encryption.md), bilingual policies, terms date, support instructions, screenshots and privacy labels to the tested binary. Record scope, limitations and distribution evidence before making a public claim. The code has had no outside review, so never say it was audited or independently reviewed.
 
 ## Before launch
 
