@@ -1,0 +1,231 @@
+#!/usr/bin/env python3
+"""Checks pairing on api.paeonia.no with new synthetic accounts, then deletes them.
+
+Start it, then run only EncryptedReviewJourneyTests/twoInstallationsPairOnTheHostedService
+on a simulator. Two enrolled installations pair through a typed invitation
+(typedInvites:register and :exchange) and relay one repeat-check choice through
+partnerChecks. Then two unenrolled accounts pair with the legacy invite code.
+
+Every account is a new production Clerk user marked paeonia_hosted_check, and each
+inviter gets a one-hour test grant. Every account is deleted through
+identity:delete_account afterwards, even after a failure. This writes to the hosted
+deployment, so run it only with the developer's go-ahead. Never use it for a review
+or tester account. Tokens and the admin key stay in memory and are never printed.
+"""
+import json
+import os
+import runpy
+import secrets
+import signal
+import socket
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+HELPERS = runpy.run_path(str(ROOT / "scripts/test-couple"))
+HOSTED = HELPERS["HOSTED_URL"]
+CHANNEL = ROOT / ".build/e2ee/app-hosted"
+MARK = "paeonia_hosted_check"
+
+
+class Failed(Exception):
+    pass
+
+
+def require(condition, stage):
+    if not condition:
+        raise Failed(stage)
+
+
+class Clerk(HELPERS["Clerk"]):
+    """The production instance that api.paeonia.no trusts. Creates new users only."""
+
+    def __init__(self, secret, frontend_api):
+        require(secret.startswith("sk_live_") and frontend_api.startswith("https://"), "production Clerk")
+        self.secret = secret
+        self.frontend_api = frontend_api
+
+    def create(self, label, made):
+        external = "paeonia-hosted-check-" + secrets.token_hex(8)
+        user = self.api("POST", "/users", {
+            "external_id": external, "first_name": label, "last_name": "Check",
+            "email_address": [external + "@paeonia.no"], "skip_password_requirement": True,
+            "public_metadata": {MARK: True}})
+        account = {"clerk": user["id"]}
+        made.append(account)
+        require(user["external_id"] == external and not user["external_accounts"], "new Clerk user")
+        return account
+
+    def remove(self, user_id):
+        """Deletes a sign-in this script made, when the app has no account to delete with it."""
+        try:
+            if self.api("GET", "/users/" + user_id)["public_metadata"].get(MARK) is True:
+                self.api("DELETE", "/users/" + user_id)
+        except (Exception, SystemExit):  # A failed Clerk request exits through SystemExit.
+            pass
+
+    def gone(self, user_id):
+        try:
+            self.api("GET", "/users/" + user_id)
+        except SystemExit as error:
+            return "failed with 404" in str(error)
+        except Exception:
+            pass
+        return False
+
+
+class Hosted:
+    def __init__(self):
+        self.admin = os.environ.get("CONVEX_SELF_HOSTED_ADMIN_KEY") or subprocess.check_output(
+            ["ssh", "down-south", "cat", "/srv/paeonia/convex/admin-key"], text=True).strip()
+
+    def env_get(self, name):
+        return self.cli("env", "get", name).strip()
+
+    def cli(self, *args):
+        env = {**os.environ, "CONVEX_DEPLOYMENT": "", "CONVEX_SELF_HOSTED_URL": HOSTED,
+               "CONVEX_SELF_HOSTED_ADMIN_KEY": self.admin, "PATH": f"{HELPERS['NODE_PATH']}:{os.environ['PATH']}"}
+        return subprocess.check_output(["npx", "convex", *args], cwd=ROOT / "backend", env=env, text=True,
+                                       stderr=subprocess.DEVNULL)
+
+    def call(self, token, kind, path, args):
+        body = json.dumps({"path": path, "args": args, "format": "json"}).encode()
+        request = urllib.request.Request(f"{HOSTED}/api/{kind}", data=body, method="POST", headers={
+            **HELPERS["USER_AGENT"], "Content-Type": "application/json", "Authorization": f"Bearer {token}"})
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                result = json.load(response)
+        except (OSError, ValueError):
+            raise Failed(path) from None
+        require(result.get("status") == "success", path)
+        return result["value"]
+
+    def grant(self, user_id, reason):
+        self.cli("run", "entitlementGrants:create_entitlement_grant", json.dumps({
+            "p_user_id": user_id, "p_grant_kind": "test", "p_reason": reason,
+            "p_granted_by": "scripts/encryption-proof/hosted-pairing",
+            "p_expires_at": HELPERS["iso"](datetime.now(timezone.utc) + timedelta(hours=1))}))
+
+
+class Accounts:
+    """Every account made here, so each one is deleted whatever happens."""
+
+    def __init__(self, clerk, hosted):
+        self.clerk, self.hosted, self.made = clerk, hosted, []
+
+    def new(self, label, private):
+        account = self.clerk.create(label, self.made)
+        account["token"] = self.clerk.convex_token(account["clerk"])
+        launch = self.hosted.call(account["token"], "mutation", "identity:launch",
+                                  {"p_private_client": True} if private else {})
+        account["id"] = launch["profile"]["user_id"]
+        return account
+
+    def delete_all(self):
+        """Returns how many sign-ins are gone, and how many app accounts outlived theirs."""
+        deleted, orphaned = 0, 0
+        for account in self.made:
+            try:
+                # A fresh token, because a long check can outlive the first one.
+                token = self.clerk.convex_token(account["clerk"])
+                self.hosted.call(token, "action", "identity:delete_account", {"appleAuthorizationCode": None})
+            except BaseException:
+                # The account never launched, or the app could not delete it.
+                orphaned += "id" in account
+                self.clerk.remove(account["clerk"])
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            deleted = sum(self.clerk.gone(account["clerk"]) for account in self.made)
+            if deleted == len(self.made):
+                break
+            time.sleep(5)
+        return deleted, orphaned
+
+
+def legacy_pair(accounts):
+    inviter = accounts.new("Legacy inviter", private=False)
+    joiner = accounts.new("Legacy joiner", private=False)
+    accounts.hosted.grant(inviter["id"], "hosted legacy pairing check")
+    for person in (inviter, joiner):
+        accounts.hosted.call(person["token"], "mutation", "identity:complete_profile_onboarding",
+                             {"p_time_zone_id": "Europe/Oslo"})
+    invite = accounts.hosted.call(inviter["token"], "mutation", "pairing:create_pairing_invite",
+                                  HELPERS["operation"](3))
+    accounts.hosted.call(joiner["token"], "mutation", "pairing:accept_pairing_invite",
+                         {"p_invite_code": invite["invite_code"], **HELPERS["operation"](4)})
+    for person in (inviter, joiner):
+        [access] = accounts.hosted.call(person["token"], "query", "access:get_access_snapshot", {})
+        require(access["relationship_state"] is not None, "legacy pair")
+
+
+def hosted_handoff(prepare):
+    """Hands the simulator test its two logins once it is listening, as app-live does."""
+    CHANNEL.mkdir(mode=0o700)  # Also excludes a concurrent helper.
+    response, acknowledgement = CHANNEL / "input", CHANNEL / "result"
+    try:
+        os.mkfifo(acknowledgement, 0o600)
+        with acknowledgement.open("r+b", buffering=0) as result:
+            os.mkfifo(response, 0o600)
+            signal.alarm(600)
+            print("Ready for EncryptedReviewJourneyTests/twoInstallationsPairOnTheHostedService", flush=True)
+            with response.open("wb") as pipe:
+                signal.alarm(240)
+                pipe.write(prepare())
+            require(result.read(1) == b"+", "simulator journey")
+    finally:
+        signal.alarm(0)
+        response.unlink(missing_ok=True)
+        acknowledgement.unlink(missing_ok=True)
+        CHANNEL.rmdir()
+
+
+def stop(*_):
+    raise TimeoutError()
+
+
+def main():
+    os.umask(0o077)
+    # Bounds every Clerk and Convex request, so cleanup cannot hang.
+    socket.setdefaulttimeout(60)
+    signal.signal(signal.SIGALRM, stop)
+    signal.signal(signal.SIGTERM, stop)
+    hosted = Hosted()
+    require(hosted.env_get("PAEONIA_LEGACY_UNENROLLED") == "1", "legacy flag")
+    clerk = Clerk(hosted.env_get("CLERK_SECRET_KEY"), hosted.env_get("CLERK_JWT_ISSUER_DOMAIN"))
+    accounts = Accounts(clerk, hosted)
+    passed = []
+    try:
+        def prepare():
+            config = {"host": HOSTED, "marker": secrets.token_hex(12), "automaticInvite": "typed"}
+            for name in ("first", "second"):
+                account = accounts.new(name.title() + " encrypted", private=True)
+                config[name] = {"id": account["id"], "token": account["token"], "local": {}, "cloud": {}}
+            hosted.grant(config["first"]["id"], "hosted typed pairing check")
+            return json.dumps(config, separators=(",", ":")).encode() + b"\n"
+
+        hosted_handoff(prepare)
+        passed.append("two enrolled installations paired with a typed invitation and relayed a repeat-check choice")
+        legacy_pair(accounts)
+        passed.append("two unenrolled accounts paired with the legacy invite code")
+    except (Failed, TimeoutError) as error:
+        print(f"Stopped at: {error or 'timeout'}")
+    except SystemExit as error:
+        # A Clerk request failed. Its message starts with the endpoint and status.
+        print(f"Stopped at: {str(error)[:160]}")
+    finally:
+        deleted, orphaned = accounts.delete_all()
+        print(f"Deleted {deleted} of {len(accounts.made)} synthetic accounts, Clerk users included")
+        if orphaned:
+            print(f"{orphaned} app accounts lost their sign-in. Run accountDeletion:reconcile_deleted_clerk_users.")
+    for line in passed:
+        print("Passed:", line)
+    sys.exit(0 if len(passed) == 2 and deleted == len(accounts.made) and not orphaned else 1)
+
+
+if __name__ == "__main__":
+    main()

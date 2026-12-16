@@ -44,6 +44,7 @@ struct SimulatorProof: Decodable {
         case live = "app-live"
         case review = "app-review"
         case upgrade = "app-upgrade"
+        case hosted = "app-hosted"
 
         var directory: URL? {
             guard let source = ProcessInfo.processInfo.environment["PAEONIA_IOS_SOURCE_ROOT"],
@@ -67,7 +68,8 @@ struct SimulatorProof: Decodable {
             Darwin.close(result)
         }
         do {
-            let config = try await SimulatorProof.receive(directory.appending(path: "input"))
+            let input = directory.appending(path: "input")
+            let config = try await SimulatorProof.receive(input, hosted: journey == .hosted)
             try config.validateInvitation(for: journey)
             try await check(config)
             status = 43
@@ -88,7 +90,8 @@ struct SimulatorProof: Decodable {
     }
 
     private func validateInvitation(for journey: Journey) throws {
-        guard automaticInvite == nil || journey == .review else { throw Failure.handoff }
+        if journey == .hosted, automaticInvite != .typed || typedHandoff != nil { throw Failure.handoff }
+        guard automaticInvite == nil || journey == .review || journey == .hosted else { throw Failure.handoff }
         if typedHandoff == true, journey != .review || automaticInvite != nil { throw Failure.handoff }
     }
 
@@ -103,7 +106,10 @@ struct SimulatorProof: Decodable {
         return descriptor
     }
 
-    private static func receive(_ url: URL) async throws -> Self {
+    /// Only the hosted journey reaches the service that the App Store build uses.
+    private static let hostedService = "https://api.paeonia.no"
+
+    private static func receive(_ url: URL, hosted: Bool) async throws -> Self {
         let descriptor = try open(url, mode: O_RDONLY)
         defer { Darwin.close(descriptor) }
         let deadline = ContinuousClock.now + .seconds(45)
@@ -120,8 +126,9 @@ struct SimulatorProof: Decodable {
             }
         }
         let value = try JSONDecoder().decode(Self.self, from: input)
-        guard let port = value.host.port, (1...65_535).contains(port),
-              value.host.absoluteString == "http://127.0.0.1:\(port)", value.first.id != value.second.id else {
+        let port = value.host.port ?? 0
+        guard hosted || (1...65_535).contains(port), value.first.id != value.second.id,
+              value.host.absoluteString == (hosted ? hostedService : "http://127.0.0.1:\(port)") else {
             throw Failure.handoff
         }
         return value

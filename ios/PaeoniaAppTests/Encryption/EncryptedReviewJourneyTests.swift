@@ -16,6 +16,18 @@ struct EncryptedReviewJourneyTests {
         try await SimulatorProof.run(.review, rehearse)
     }
 
+    /// Run alone with scripts/encryption-proof/hosted-pairing. Two new installations
+    /// pair through a typed invitation on the hosted service and relay one repeat-check choice.
+    @Test(.enabled(if: SimulatorProof.Journey.hosted.directory != nil))
+    func twoInstallationsPairOnTheHostedService() async throws {
+        try await SimulatorProof.run(.hosted) { pair in
+            guard let marker = pair.marker, marker.count == 24 else { throw Failure.handoff }
+            let files = URL.temporaryDirectory.appending(path: UUID().encryptionID)
+            defer { try? FileManager.default.removeItem(at: files) }
+            try await rehearsePrivate(pair, invitation: .typed, marker: marker, files: files, exchanging: false)
+        }
+    }
+
     private func rehearse(_ pair: SimulatorProof) async throws {
         guard let marker = pair.marker, marker.count == 24 else { throw Failure.handoff }
         let files = URL.temporaryDirectory.appending(path: UUID().encryptionID)

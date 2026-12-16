@@ -11,7 +11,8 @@ extension EncryptedReviewJourneyTests {
     }
 
     func rehearsePrivate(
-        _ pair: SimulatorProof, invitation: SimulatorProof.AutomaticInvite, marker: String, files: URL
+        _ pair: SimulatorProof, invitation: SimulatorProof.AutomaticInvite, marker: String, files: URL,
+        exchanging: Bool = true
     ) async throws {
         let first = try isolatedTester(pair.first, name: "First " + marker, host: pair.host, files: files)
         defer {
@@ -40,6 +41,8 @@ extension EncryptedReviewJourneyTests {
         try await second.create()
         try await approve(captured, on: second, inbox: inbox, inviter: first.user, inviteID: invite.id)
         let couple = try await authenticate(first, second, inviteID: invite.id, slot: captured.slot)
+        // The hosted service gets profiles and keys, never shared content.
+        guard exchanging else { return try await checkRepeatGuide(first, second) }
         try first.leave()
         guard second.access.canOpen(user: second.user, couple: couple) else { throw Failure.lock }
         try await exchange(first, second, in: couple, marker: marker, files: files)

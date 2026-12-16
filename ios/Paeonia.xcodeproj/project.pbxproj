@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 90;
+	objectVersion = 100;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -1281,7 +1281,6 @@
 				2A2D0D302FE9000000A7BE1A /* Debug configuration for PBXNativeTarget "PaeoniaClerk" */,
 				2A2D0D312FE9000000A7BE1A /* Release configuration for PBXNativeTarget "PaeoniaClerk" */,
 			);
-			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
@@ -1314,13 +1313,13 @@
 		2A2D08022FE4000000A7BE1A /* XCRemoteSwiftPackageReference "posthog-ios" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/PostHog/posthog-ios";
-			traits = (
-				CrashReporting,
-			);
 			requirement = {
 				kind = upToNextMajorVersion;
 				minimumVersion = 4.2.9;
 			};
+			traits = (
+				CrashReporting,
+			);
 		};
 		2A2D09022FE5000000A7BE1A /* XCRemoteSwiftPackageReference "maplibre-gl-native-distribution" */ = {
 			isa = XCRemoteSwiftPackageReference;
