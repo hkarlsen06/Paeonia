@@ -1,40 +1,21 @@
 name: iOS
 
+# Off until GitHub's xcode-27 image has Xcode 27.3, which the app needs
+# (actions/runner-images#15237). Then bring back the pull_request and push
+# triggers.
 on:
-  pull_request:
-    paths:
-      - "ios/**"
-      - "scripts/xcode-*-agent.sh"
-      - "scripts/lock"
-      - "scripts/lib/**"
-      - ".swiftlint.yml"
-      - ".swiftlint-baseline.json"
-      - ".github/workflows/ios.yml"
-  push:
-    branches:
-      - main
-    paths:
-      - "ios/**"
-      - "scripts/xcode-*-agent.sh"
-      - "scripts/lock"
-      - "scripts/lib/**"
-      - ".swiftlint.yml"
-      - ".swiftlint-baseline.json"
-      - ".github/workflows/ios.yml"
+  workflow_dispatch:
 
 jobs:
   ios:
-    # The runner's default Xcode builds what ships today. Below SDK 27.3 that
-    # leaves out the custom Siri tools (ios/SiriAI.xcconfig).
     runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Select the runner's default Xcode
+      - name: Select Xcode
         run: |
-          DEVELOPER_DIR="$(xcode-select -p)"
           source scripts/lib/paeonia-xcode.sh
           echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           xcodebuild -version
