@@ -7,7 +7,8 @@ import SwiftUI
 ///
 /// The view calls `begin` once. The timeline then plays the intro, waits briefly
 /// for the partner's name first, or settles at once (no intro, or Reduce Motion).
-/// `skip` and `stop` end the intro early. Every run has an id, and each step
+/// A skip settles the intro. Leaving before the reveal keeps it available.
+/// Every run has an id, and each step
 /// checks it after sleeping, so no step, haptic, or completion call can happen
 /// after the timeline has settled.
 @Observable
@@ -81,10 +82,10 @@ final class PairingCelebrationTimeline {
 
     // MARK: - Entry points
 
-    /// Starts the celebration. Later calls do nothing.
+    /// Starts the celebration once per uninterrupted appearance.
     ///
-    /// `onIntroComplete` fires exactly once: when the intro starts to play, when
-    /// the final state is shown without an intro, or when the intro is ended early.
+    /// Count the intro at the reveal or an intentional skip. An encryption
+    /// check may cover the screen before the partner's name has even arrived.
     func begin(
         playsIntro: Bool,
         reduceMotion: Bool,
@@ -127,10 +128,23 @@ final class PairingCelebrationTimeline {
         finishEarly(animated: true)
     }
 
-    /// Ends the intro when the view goes away, so nothing keeps running.
-    func stop() {
-        sound.stop()
+    func finishWithoutMotion() {
         finishEarly(animated: false)
+    }
+
+    /// A gate can remove the view and then restore it with either the same
+    /// timeline or a new one. Neither case should skip an unseen reveal.
+    func stop() {
+        guard !hasCompleted else {
+            sound.stop()
+            finishWithoutMotion()
+            return
+        }
+        cancelWork()
+        onIntroComplete = nil
+        hasBegun = false
+        phase = .heartAppearing
+        mode = .undecided
     }
 
     // MARK: - Sequence
@@ -165,9 +179,6 @@ final class PairingCelebrationTimeline {
     }
 
     private func play() {
-        // Claim the intro up front so a SwiftUI view re-creation cannot replay it.
-        // The animation below runs from this timeline's own state, not the prop.
-        complete()
         let heartIsVisible = mode == .waitingForPartner
         let id = beginRun()
         // Cancellation discards audio buffers. Queue preparation after it so the
@@ -216,6 +227,7 @@ final class PairingCelebrationTimeline {
             await self?.buildHapticPressure(id)
         }
         let reachedClimax = await pause(max(0, absorption.impact - CACurrentMediaTime()), id)
+        guard isCurrent(id) else { return false }
         hapticsTask?.cancel()
         hapticsTask = nil
         return reachedClimax
@@ -223,6 +235,7 @@ final class PairingCelebrationTimeline {
 
     /// 4. The core bursts outward and reveals the partner's avatar at the center.
     private func revealPartner() {
+        complete()
         phase = .exploding
         haptics.burst()
 

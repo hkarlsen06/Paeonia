@@ -15,7 +15,7 @@ final class RestoreRelationshipJourneyUITests: XCTestCase {
     func testBringingItBackCelebratesTheReunionThenOpensThePairedAppWithoutTheFirstDay() throws {
         let app = XCUIApplication()
         app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-restore-request"
-        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-sounds.app.isOn", "NO"]
         app.launch()
 
         let bringBack = app.buttons["pairing.restore.request.bringBack"]
@@ -26,6 +26,9 @@ final class RestoreRelationshipJourneyUITests: XCTestCase {
         bringBack.tap()
 
         // The couple came back: the celebration plays once more, as a reunion.
+        if !UIAccessibility.isReduceMotionEnabled {
+            XCTAssertTrue(app.buttons["pairingCelebration.intro"].waitForExistence(timeout: 8))
+        }
         let pickUp = app.buttons["pairingCelebration.continue"]
         XCTAssertTrue(pickUp.waitForExistence(timeout: 10))
         XCTAssertEqual(pickUp.label, "Continue")
@@ -44,7 +47,7 @@ final class RestoreRelationshipJourneyUITests: XCTestCase {
     func testStartingFreshCelebratesTheNewCoupleAsAFirstPairing() throws {
         let app = XCUIApplication()
         app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-restore-request"
-        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+        app.launchArguments += ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-sounds.app.isOn", "NO"]
         app.launch()
 
         let startFresh = app.buttons["pairing.restore.request.startFresh"]
@@ -56,6 +59,9 @@ final class RestoreRelationshipJourneyUITests: XCTestCase {
         confirmStartFresh.tap()
 
         // A new couple: the first pairing celebration, not the reunion.
+        if !UIAccessibility.isReduceMotionEnabled {
+            XCTAssertTrue(app.buttons["pairingCelebration.intro"].waitForExistence(timeout: 8))
+        }
         let getStarted = app.buttons["pairingCelebration.continue"]
         XCTAssertTrue(getStarted.waitForExistence(timeout: 10))
         XCTAssertNotEqual(getStarted.label, "Pick up where you left off")

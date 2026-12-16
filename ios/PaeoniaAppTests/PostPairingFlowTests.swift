@@ -8,12 +8,43 @@ import UIKit
 struct PostPairingCelebrationStateTests {
     private let coupleID = UUID()
 
+    @Test(arguments: [true, false])
+    func coveringTheCelebrationBeforeTheRevealKeepsTheIntroForUnlock(partnerNameKnown: Bool) {
+        let store = TestPairingCelebrationStore()
+        var state = RootPairingCelebrationState(store: store)
+        let pair = AccessRouteResolution.paired(coupleID: coupleID)
+        state.update(for: pair)
+        let timeline = PairingCelebrationTimeline(haptics: PairingCelebrationHaptics(
+            buildUp: { _ in }, burst: {}, linked: {}, settledWithoutIntro: {}
+        ))
+        timeline.begin(playsIntro: state.playsIntro, reduceMotion: false, partnerNameKnown: partnerNameKnown) {
+            state.consumeIntro()
+        }
+        // A change in the encryption gate can take the view off screen while the name
+        // is loading or in the first frame. Neither is a tap to skip the animation.
+        timeline.stop()
+        state.update(for: pair)
+        #expect(state.playsIntro)
+        #expect(!store.hasSeenCelebration(forCoupleID: coupleID))
+        timeline.begin(playsIntro: state.playsIntro, reduceMotion: false, partnerNameKnown: false) {
+            state.consumeIntro()
+        }
+        #expect(timeline.showsHeart)
+        timeline.partnerNameDidArrive()
+        #expect(timeline.showsParticles)
+        timeline.skip()
+        #expect(timeline.isSettled)
+        #expect(!state.playsIntro)
+        #expect(state.isPresented)
+    }
+
     @Test func acceptedInviteStartsFirstDay() throws {
         let store = TestPairingCelebrationStore()
         var state = RootPairingCelebrationState(store: store)
 
-        state.presentAcceptedInvite()
-        state.dismiss(currentResolution: .paired(coupleID: coupleID))
+        let joined = AccessRouteResolution.paired(coupleID: coupleID, acceptedInvite: true)
+        state.update(for: joined)
+        state.dismiss(currentResolution: joined)
 
         #expect(!state.isPresented)
         #expect(state.isFirstDayPresented)
@@ -38,16 +69,18 @@ struct PostPairingCelebrationStateTests {
         #expect(state.needsFirstDayRecorded(for: .paired(coupleID: coupleID)))
     }
 
-    @Test func dismissedBeforeTheCoupleIsKnownStartsProgressWhenItArrives() {
+    @Test func aDismissalBeforeTheCoupleIsKnownCannotConsumeItsIntro() {
         let store = TestPairingCelebrationStore()
         var state = RootPairingCelebrationState(store: store)
 
-        state.presentAcceptedInvite()
         state.dismiss(currentResolution: nil)
-        #expect(state.isFirstDayPresented)
+        #expect(!state.isFirstDayPresented)
 
-        state.update(for: .paired(coupleID: coupleID))
-
+        let joined = AccessRouteResolution.paired(coupleID: coupleID, acceptedInvite: true)
+        state.update(for: joined)
+        #expect(state.playsIntro)
+        #expect(!store.hasSeenCelebration(forCoupleID: coupleID))
+        state.dismiss(currentResolution: joined)
         #expect(state.isFirstDayPresented)
         #expect(store.hasSeenCelebration(forCoupleID: coupleID))
         #expect(store.postPairingProgress(forCoupleID: coupleID) != nil)
@@ -417,7 +450,9 @@ struct PostPairingFlowModelTests {
 // MARK: - Fakes
 
 private extension AccessRouteResolution {
-    static func paired(coupleID: UUID, firstDayFinishedAt: Date? = nil) -> AccessRouteResolution {
+    static func paired(
+        coupleID: UUID, acceptedInvite: Bool = false, firstDayFinishedAt: Date? = nil
+    ) -> AccessRouteResolution {
         AccessRouteResolution(
             route: .paired,
             snapshot: AccessRouteSnapshot(
@@ -427,7 +462,7 @@ private extension AccessRouteResolution {
                     coupleID: coupleID,
                     relationshipStatus: .active,
                     memberStatus: .active,
-                    acceptedInvite: false,
+                    acceptedInvite: acceptedInvite,
                     partnerUserID: UUID(),
                     partnerAccountName: "Robin",
                     partnerProfilePhotoAssetID: nil,

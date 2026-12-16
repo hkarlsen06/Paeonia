@@ -262,7 +262,9 @@ final class RootViewModel {
             return
         }
 
-        guard await privacyLifecycle.retryPending() else {
+        let purgeFinished = await privacyLifecycle.retryPending()
+        guard let currentSession, AuthUserIdentity.matches(currentSession.id, session.id) else { return }
+        guard purgeFinished else {
             // A permanent owner-scoped purge from an earlier relationship must
             // finish before the new couple can write local content that the
             // delayed retry would otherwise remove.
@@ -272,7 +274,8 @@ final class RootViewModel {
             return
         }
 
-        showAcceptedInviteCelebration(for: session)
+        // The personal session can still be open here. Wait for the access
+        // snapshot so the gate checks the new couple before showing the intro.
         await resolveAccessRoute(for: session)
         await startSyncIfNeeded()
     }
@@ -315,28 +318,6 @@ final class RootViewModel {
         presentPendingWidgetDrawingIfNeeded(for: resolution.route)
         recordFinishedFirstDayIfNeeded()
         recordSeenReunionIfNeeded()
-    }
-
-    private func showAcceptedInviteCelebration(for session: AuthSession) {
-        celebration.presentAcceptedInvite()
-        route = .access(
-            session,
-            Self.acceptedInviteOptimisticResolution(previous: route.accessResolution)
-        )
-    }
-
-    private static func acceptedInviteOptimisticResolution(
-        previous: AccessRouteResolution?
-    ) -> AccessRouteResolution {
-        AccessRouteResolution(
-            route: .paired,
-            snapshot: AccessRouteSnapshot(
-                userEntitlement: previous?.snapshot.userEntitlement,
-                coupleEntitlement: previous?.snapshot.coupleEntitlement,
-                relationshipState: previous?.snapshot.relationshipState,
-                hasPendingInvite: false
-            )
-        )
     }
 
     /// Clears everything that belongs to the paired surface: the celebration,

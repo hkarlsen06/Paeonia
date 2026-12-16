@@ -78,7 +78,7 @@ final class PaeoniaAppUITests: XCTestCase {
     func testPastedPrivateInvitationWaitsForApprovalAfterSignIn() throws {
         let app = XCUIApplication()
         app.launchEnvironment["PAEONIA_SCENARIO"] = "local-flow-fresh"
-        app.launchArguments = ["-paeonia-scenario-hide-controls", "YES"]
+        app.launchArguments = ["-paeonia-scenario-hide-controls", "YES", "-sounds.app.isOn", "NO"]
         // A synthetic invitation for the local flow. The app handles the paste
         // and keeps the reference while the person signs in.
         let url = try PairingInviteRecoveryUITests.syntheticURL()
@@ -99,7 +99,11 @@ final class PaeoniaAppUITests: XCTestCase {
         XCTAssertFalse(app.buttons["paywall.primaryAction"].exists)
         XCTAssertFalse(app.buttons["pairingCelebration.continue"].exists)
         accept.tap()
+        if !UIAccessibility.isReduceMotionEnabled {
+            XCTAssertTrue(app.buttons["pairingCelebration.intro"].waitForExistence(timeout: 8))
+        }
         XCTAssertTrue(app.buttons["pairingCelebration.continue"].waitForExistence(timeout: 12))
+        XCTAssertFalse(app.buttons["pairingCelebration.intro"].exists)
     }
 
     /// Email sign-in: the address, then the 6-digit code, then profile setup.

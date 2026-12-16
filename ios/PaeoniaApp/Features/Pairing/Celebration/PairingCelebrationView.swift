@@ -16,6 +16,8 @@ struct PairingCelebrationView: View {
     private static let landingTime: TimeInterval = 0.45
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.launchContentRevealed) private var launchContentRevealed
     @Environment(\.petalShower) private var petalShower
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -86,6 +88,10 @@ struct PairingCelebrationView: View {
         dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
     }
 
+    private var canShowIntro: Bool {
+        scenePhase == .active && launchContentRevealed && !AppLockModel.shared.isCovering
+    }
+
     var body: some View {
         // The gesture that skips the intro ends above Continue. Give the button
         // its final space from the first frame, including while it fades in.
@@ -106,7 +112,11 @@ struct PairingCelebrationView: View {
             dismissButton
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear {
+        .onChange(of: canShowIntro, initial: true) { _, visible in
+            guard visible else {
+                stopCelebration()
+                return
+            }
             timeline.begin(
                 playsIntro: playsIntro,
                 reduceMotion: reduceMotion,
@@ -120,7 +130,7 @@ struct PairingCelebrationView: View {
             }
         }
         .onChange(of: reduceMotion) { _, enabled in
-            if enabled { timeline.stop() }
+            if enabled { timeline.finishWithoutMotion() }
         }
         .onChange(of: timeline.phase) { _, phase in
             // The petals fire as the partner's avatar reaches its place. A skipped intro
@@ -140,10 +150,12 @@ struct PairingCelebrationView: View {
         .task(id: partnerProfilePhotoAssetID) {
             await partnerPhoto.load(assetID: partnerProfilePhotoAssetID, provider: profilePhotoProvider)
         }
-        .onDisappear {
-            petalShower.cancel(seed: "pairing")
-            timeline.stop()
-        }
+        .onDisappear(perform: stopCelebration)
+    }
+
+    private func stopCelebration() {
+        petalShower.cancel(seed: "pairing")
+        timeline.stop()
     }
 
     private var connectedText: String {
@@ -180,6 +192,7 @@ struct PairingCelebrationView: View {
         .gesture(TapGesture().onEnded { skipIntro() }, isEnabled: timeline.canSkip)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(connectedText))
+        .accessibilityIdentifier(timeline.showsParticles ? "pairingCelebration.intro" : "pairingCelebration.connection")
         .accessibilityAddTraits(timeline.canSkip ? .isButton : [])
         .accessibilityActions {
             if timeline.canSkip {

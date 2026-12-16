@@ -182,7 +182,7 @@ struct PaeoniaAppTests {
     }
 
     @MainActor
-    @Test func acceptedInviteDismissedBeforeSnapshotMarksSeenWhenCoupleIDArrives() async throws {
+    @Test func acceptedInviteWaitsForTheCoupleBeforePlayingAndOnlyPlaysOnce() async throws {
         let coupleID = try #require(UUID(uuidString: "B14D1155-6F4E-4631-8429-12C023D028CB"))
         let pairingCelebrationStore = TestPairingCelebrationStore()
         let accessRouteService = BlockingAccessRouteService(
@@ -204,16 +204,26 @@ struct PaeoniaAppTests {
         }
 
         await accessRouteService.waitForBlockedResolveToStart()
-        viewModel.dismissPairingCelebration()
-        #expect(viewModel.isPairingCelebrationPresented == false)
-        #expect(pairingCelebrationStore.hasSeenCelebration(forCoupleID: coupleID) == false)
+        #expect(!viewModel.isPairingCelebrationPresented)
+        #expect(!viewModel.pendingPairingCelebration)
+        #expect(!pairingCelebrationStore.hasSeenCelebration(forCoupleID: coupleID))
 
         await accessRouteService.releaseBlockedResolve()
         await refreshTask.value
 
         #expect(viewModel.state == .paired)
-        #expect(viewModel.isPairingCelebrationPresented == false)
-        #expect(pairingCelebrationStore.hasSeenCelebration(forCoupleID: coupleID) == true)
+        #expect(viewModel.currentActiveCoupleID == coupleID)
+        #expect(viewModel.isPairingCelebrationPresented)
+        #expect(viewModel.pendingPairingCelebration)
+        viewModel.consumePairingCelebration()
+        // A late join response after live access already revealed the couple.
+        await viewModel.refreshAfterInviteAccepted()
+        #expect(viewModel.isPairingCelebrationPresented)
+        #expect(!viewModel.pendingPairingCelebration)
+        viewModel.dismissPairingCelebration()
+        #expect(pairingCelebrationStore.hasSeenCelebration(forCoupleID: coupleID))
+        await viewModel.refreshAfterPairingChange()
+        #expect(!viewModel.isPairingCelebrationPresented)
     }
 
     @MainActor
