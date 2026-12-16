@@ -16,6 +16,7 @@ struct PairingCouplePhotos: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(PairingHeartTravel.self) private var travel: PairingHeartTravel?
 
     /// Photos don't need to grow with the text, so at the largest text sizes they
     /// shrink to leave the words more room.
@@ -34,6 +35,11 @@ struct PairingCouplePhotos: View {
         }
         .overlay(alignment: .bottom) {
             heart
+                .opacity(travel?.trip == nil ? 1 : 0)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                    travel?.source = frame
+                }
+                .onScrollVisibilityChange(threshold: 0.8) { travel?.isVisible = $0 }
                 .offset(y: heartSize * 0.3)
         }
         .padding(.bottom, heartSize * 0.3)
@@ -58,12 +64,7 @@ struct PairingCouplePhotos: View {
 
     @ViewBuilder
     private var heart: some View {
-        let image = Image(.homeHeart)
-            .resizable()
-            .accessibilityHidden(true)
-            .scaledToFit()
-            .frame(width: heartSize, height: heartSize)
-            .shadow(color: PaeoniaPalette.petalLight.paeoniaShade(.medium), radius: 10, y: 4)
+        let image = PairingPhotoHeart(size: heartSize)
         if isWaiting, !reduceMotion, scenePhase == .active {
             image.phaseAnimator([1, 1.12]) { content, scale in
                 content.scaleEffect(scale)
@@ -73,5 +74,18 @@ struct PairingCouplePhotos: View {
         } else {
             image
         }
+    }
+}
+
+struct PairingPhotoHeart: View {
+    let size: CGFloat
+
+    var body: some View {
+        Image(.homeHeart)
+            .resizable()
+            .accessibilityHidden(true)
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .shadow(color: PaeoniaPalette.petalLight.paeoniaShade(.medium), radius: 10, y: 4)
     }
 }

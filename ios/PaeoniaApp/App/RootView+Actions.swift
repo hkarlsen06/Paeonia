@@ -87,9 +87,13 @@ extension RootView {
     }
 
     func inviteAccepted() {
+        guard let owner = viewModel.currentSession?.id, owner == pairingJoinViewModel.checkedUserID else { return }
+        pairingHandoff.acceptedInvite()
         Task {
+            guard viewModel.currentSession?.id == owner else { return }
+            // Let stateChanged clear the code. A stale refresh can still
+            // report the pre-join route while the live update is on its way.
             await viewModel.refreshAfterInviteAccepted()
-            pendingJoinInvite = nil
         }
     }
 

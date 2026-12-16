@@ -21,6 +21,7 @@ struct PairingCelebrationView: View {
     @Environment(\.petalShower) private var petalShower
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(PairingHeartTravel.self) private var travel: PairingHeartTravel?
 
     @State private var timeline: PairingCelebrationTimeline
     @State private var currentPhoto = PairingProfilePhoto()
@@ -46,6 +47,7 @@ struct PairingCelebrationView: View {
         partnerDisplayName: String? = nil,
         partnerProfilePhotoAssetID: UUID? = nil,
         playsIntro: Bool,
+        continuingHeart: Bool = false,
         isReunion: Bool = false,
         dismissTitle: LocalizedStringResource = .pairingCelebrationGetStartedButton,
         profilePhotoProvider: (any ProfilePhotoImageProviding)? = nil,
@@ -68,7 +70,9 @@ struct PairingCelebrationView: View {
         let partnerPhoto = PairingProfilePhoto()
         _partnerPhoto = State(initialValue: partnerPhoto)
         _timeline = State(
-            initialValue: PairingCelebrationTimeline(isPartnerPhotoLoading: { partnerPhoto.isLoading })
+            initialValue: PairingCelebrationTimeline(
+                continuingHeart: continuingHeart, isPartnerPhotoLoading: { partnerPhoto.isLoading }
+            )
         )
     }
 
@@ -93,25 +97,18 @@ struct PairingCelebrationView: View {
     }
 
     var body: some View {
-        // The gesture that skips the intro ends above Continue. Give the button
-        // its final space from the first frame, including while it fades in.
-        VStack(spacing: PaeoniaSpacing.space16) {
-            GeometryReader { proxy in
-                let heartCenter = CGPoint(
-                    x: proxy.size.width / 2,
-                    y: proxy.size.height * PairingCelebrationTiming.centerYRatio
-                )
-                let slotTarget = partnerSlot == .zero
-                    ? heartCenter
-                    : CGPoint(x: partnerSlot.midX, y: partnerSlot.midY)
+        PairingCelebrationStage(
+            title: dismissTitle, showsAction: timeline.dismissButtonShown,
+            identifier: "pairingCelebration.continue", action: dismiss
+        ) { field in
+            let heartCenter = field.center
+            let slotTarget = partnerSlot == .zero
+                ? heartCenter
+                : CGPoint(x: partnerSlot.midX, y: partnerSlot.midY)
 
-                stage(heartCenter: heartCenter, slotTarget: slotTarget)
-                    .coordinateSpace(.named(Self.coordinateSpace))
-            }
-
-            dismissButton
+            stage(heartCenter: heartCenter, slotTarget: slotTarget)
+                .coordinateSpace(.named(Self.coordinateSpace))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: canShowIntro, initial: true) { _, visible in
             guard visible else {
                 stopCelebration()
@@ -210,7 +207,8 @@ struct PairingCelebrationView: View {
         if timeline.showsHeart {
             PairingCelebrationParticleField(
                 playback: timeline.particlePlayback,
-                showsParticles: timeline.showsParticles
+                showsParticles: timeline.showsParticles,
+                drawsHeart: travel?.trip == nil
             )
             .accessibilityHidden(true)
         }
@@ -247,27 +245,9 @@ struct PairingCelebrationView: View {
         }
     }
 
-    private var dismissButton: some View {
-        let isVisible = timeline.dismissButtonShown
-
-        return Button(action: dismiss) {
-            Text(dismissTitle)
-                .contentTransition(.opacity)
-        }
-        .buttonStyle(PaeoniaPrimaryButtonStyle())
-        .accessibilityIdentifier("pairingCelebration.continue")
-        // The gift can finish loading after the button is up.
-        .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: String(localized: dismissTitle))
-        .opacity(isVisible ? 1 : 0)
-        .allowsHitTesting(isVisible)
-        .disabled(!isVisible)
-        .accessibilityHidden(true, isEnabled: !isVisible)
-        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-        .layoutPriority(1)
-    }
-
     private func skipIntro() {
         guard timeline.canSkip else { return }
+        travel?.cancel()
         petalShower.cancel(seed: "pairing")
         timeline.skip()
     }
@@ -285,9 +265,7 @@ struct PairingCelebrationView: View {
         partnerDisplayName: "Oda Larsen",
         playsIntro: true
     )
-    .contentMargins(for: .container, edges: .horizontal)
-    .padding(.top, PaeoniaSpacing.screenTopSpacing)
-    .padding(.bottom, PaeoniaSpacing.space16)
+    .pairingCelebrationColumn()
     .background(.paeoniaBackgroundPrimary)
     .preferredColorScheme(.dark)
 }
@@ -298,9 +276,7 @@ struct PairingCelebrationView: View {
         partnerDisplayName: "Oda Larsen",
         playsIntro: false
     )
-    .contentMargins(for: .container, edges: .horizontal)
-    .padding(.top, PaeoniaSpacing.screenTopSpacing)
-    .padding(.bottom, PaeoniaSpacing.space16)
+    .pairingCelebrationColumn()
     .background(.paeoniaBackgroundPrimary)
     .preferredColorScheme(.dark)
 }

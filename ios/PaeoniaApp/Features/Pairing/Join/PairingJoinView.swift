@@ -29,6 +29,8 @@ struct PairingJoinView: View {
     var hasWaitingDrawing: () -> Bool = { false }
 
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @Environment(PairingHeartTravel.self) private var travel: PairingHeartTravel?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The preview on screen. It only ever moves to a newer preview, so the content
     /// stays put while the app moves on after a join.
     @State private var shownPreview: PairingInvitePreview?
@@ -37,8 +39,7 @@ struct PairingJoinView: View {
     @State private var isConfirmingSignOut = false
     @State private var isConfirmingStartFresh = false
     @State private var drawingConsent: PairingJoinViewModel.DrawingConsent?
-    /// The join went through. The button keeps its spinner until the next screen
-    /// arrives.
+    /// Keep the confirmed choice while the root resolves the new couple.
     @State private var didJoin = false
     /// Which of the two restore buttons shows the spinner.
     @State private var restoreChosen = false
@@ -141,7 +142,7 @@ struct PairingJoinView: View {
                 isWaitingForPartner: showsWaiting
             )
         } else {
-            PairingJoinInviterContent(preview: shownPreview, session: session)
+            PairingJoinInviterContent(preview: shownPreview, session: session, isJoining: isJoining)
         }
     }
 
@@ -189,7 +190,8 @@ struct PairingJoinView: View {
                 restoreButtons
             } else {
                 joinButton(joinTitle, restore: false, id: "pairing.join.accept")
-                    .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: viewModel.isAccepting || didJoin))
+                    .buttonStyle(PaeoniaPrimaryButtonStyle(isComplete: isJoining))
+                    .accessibilityValue(Text(.encryptionInviteWaitTitle), isEnabled: isJoining)
                     .disabled(!canJoin)
 
                 Button {
@@ -210,7 +212,7 @@ struct PairingJoinView: View {
 
             moreOptionsMenu
         }
-        .disabled(viewModel.isAccepting || didJoin)
+        .disabled(isJoining)
     }
 
     private var joinNotes: some View {
@@ -218,7 +220,9 @@ struct PairingJoinView: View {
             if replacesPaywall, !showsWaiting, invite?.refusal == nil {
                 Text(.pairingJoinCovered)
             }
-            if !showsWaiting, let preview = viewModel.preview(for: code) {
+            // Clearing the checked code must not shrink the footer while the
+            // invitation and its photos are still fading out.
+            if !showsWaiting, let preview = shownPreview {
                 Text(
                     preview.inviterDisplayName?.trimmedNonEmpty.map { .pairingJoinSavedWork($0) }
                         ?? .pairingJoinSavedWorkFallback
@@ -264,6 +268,10 @@ struct PairingJoinView: View {
 
     private var canJoin: Bool {
         viewModel.preview(for: code) != nil && !viewModel.isChecking
+    }
+
+    private var isJoining: Bool {
+        viewModel.isAccepting || didJoin
     }
 }
 
@@ -312,9 +320,14 @@ extension PairingJoinView {
         }
 
         restoreChosen = restore
+        let tripID = isRestoreOffer ? nil : travel?.lift(reduceMotion: reduceMotion)
         PaeoniaHaptics.partnerJoinSent()
         Task {
-            if await viewModel.acceptCheckedInvite(invite, ownerID: ownerID, preview: shownPreview, restore: restore) {
+            let accepted = await viewModel.acceptCheckedInvite(
+                invite, ownerID: ownerID, preview: shownPreview, restore: restore
+            )
+            if !accepted || viewModel.isWaitingForPartner { travel?.finish(tripID) }
+            if accepted {
                 bannerCenter.dismiss(for: .pairingCode)
                 guard !viewModel.isWaitingForPartner else {
                     return

@@ -1,0 +1,204 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import PaeoniaApp
+
+@MainActor
+struct PairingHandoffTests {
+    private let files = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+
+    @Test(arguments: [true, false], [true, false])
+    func bothPhonesKeepTheHeartUntilAccessAndKeysAgree(inviter: Bool, accessFirst: Bool) async throws {
+        defer { try? FileManager.default.removeItem(at: files) }
+        let pair = try await EncryptionAutomaticInviteTests.Invitation().phones
+        let phone = inviter ? pair.alice : pair.bob
+        let access = await openInvitation(on: phone)
+        let couple = try #require(await pair.server.state.couple)
+        let invitation = next(.idle, access)
+        var step = invitation
+        if !inviter {
+            step.acceptedInvite()
+            step = next(step, access)
+            #expect(step.showsHeart)
+            #expect(!access.canOpen(user: phone.user, couple: couple))
+        }
+        if accessFirst {
+            step = next(step, access, expecting: couple)
+            #expect(step.showsHeart)
+        }
+        await access.perform(.refresh)
+        step = next(step, access, expecting: accessFirst ? couple : nil)
+        guard case .awaitingConfirmation = access.state.phase else { throw RestoreError.unexpected }
+        #expect(step.showsHeart)
+        #expect(!access.canOpen(user: phone.user, couple: couple))
+        #expect(!next(.idle, access, expecting: accessFirst ? couple : nil).showsHeart)
+
+        _ = try await (inviter ? pair.bob : pair.alice).resolve()
+        await access.perform(.refresh)
+        try #require(access.canOpen(user: phone.user, couple: couple))
+        #expect(access.state.checkedPair?.method == .invitation)
+        if !accessFirst {
+            step = next(step, access)
+            #expect(step.showsHeart)
+            // SwiftUI can also coalesce the two directory changes into one frame.
+            #expect(next(invitation, access).showsHeart)
+        }
+        #expect(next(step, access, expecting: couple) == .idle)
+    }
+
+    @Test func aCompletedRetryReturnsToTheInvitationAfterThePartnerLeft() async throws {
+        defer { try? FileManager.default.removeItem(at: files) }
+        let phone = try await EncryptionAutomaticInviteTests.Invitation().phones.bob
+        let access = await openInvitation(on: phone)
+        let owner = AuthSession.test(id: phone.user.uuidString, profileStatus: .complete)
+        let route = RootRoute.access(owner, .unpairedForFlowTest)
+        var step = next(.idle, access)
+        step.acceptedInvite()
+        access.directoryFailed(URLError(.notConnectedToInternet))
+        step = next(step, access)
+        try #require(step.showsOptions && step.showsHeart)
+        let previous = access.lastChecked
+        let stale = step.finishIfUnpaired(after: previous, access: access, route: route)
+        #expect(!stale)
+
+        var separated = await phone.server.state
+        separated.couple = nil
+        separated.privateInvite = nil
+        await phone.server.rewind(separated)
+        await access.perform(.refresh, userInitiated: true)
+        let refreshing = RootRoute.resolvingAccess(owner, previous: .unpairedForFlowTest, holding: .unpaired)
+        let pending = step.finishIfUnpaired(after: previous, access: access, route: refreshing)
+        #expect(!pending)
+        let finished = step.finishIfUnpaired(after: previous, access: access, route: route)
+        #expect(finished)
+        #expect(!next(step, access).showsHeart)
+    }
+
+    @Test func aCheckedPairForAnotherCoupleKeepsRetryAvailable() async throws {
+        defer { try? FileManager.default.removeItem(at: files) }
+        let pair = try await EncryptionAutomaticInviteTests.Invitation().phones
+        let access = await openInvitation(on: pair.alice)
+        let invitation = next(.idle, access)
+        _ = try await pair.bob.resolve()
+        await access.perform(.refresh)
+        let signedCouple = try #require(access.activeIdentity?.coupleID)
+        let staleCouple = UUID()
+        var step = next(invitation, access, expecting: staleCouple)
+        #expect(step.showsHeart)
+        access.directoryFailed(URLError(.notConnectedToInternet))
+        step = next(step, access, expecting: staleCouple)
+        let previous = access.lastChecked
+        await access.perform(.refresh, userInitiated: true)
+        let owner = AuthSession.test(id: pair.alice.user.uuidString, profileStatus: .complete)
+        let route = RootRoute.access(owner, .unpairedForFlowTest)
+        let finished = step.finishIfUnpaired(after: previous, access: access, route: route)
+        #expect(!finished)
+        #expect(next(step, access, expecting: staleCouple).showsOptions)
+        #expect(next(step, access, expecting: signedCouple) == .idle)
+    }
+
+    @Test func losingTheNetworkShowsHelpAndSigningOutEndsTheHandoff() async throws {
+        defer { try? FileManager.default.removeItem(at: files) }
+        let phone = try await EncryptionAutomaticInviteTests.Invitation().phones.alice
+        let access = await openInvitation(on: phone)
+        let couple = try #require(await phone.server.state.couple)
+        var step = next(.idle, access)
+        await access.perform(.refresh)
+        access.directoryFailed(URLError(.notConnectedToInternet))
+        step = next(step, access, expecting: couple)
+        #expect(step.showsOptions)
+        await access.perform(.refresh)
+        #expect(next(step, access, expecting: couple).showsOptions)
+        access.close()
+        #expect(next(step, access, expecting: couple) == .idle)
+    }
+
+    @Test func aManualCheckInterruptsTheHandoffImmediately() async throws {
+        defer { try? FileManager.default.removeItem(at: files) }
+        let phone = try await EncryptionAutomaticInviteTests.Invitation(savedByRecipient: false).phones.bob
+        let access = await openInvitation(on: phone)
+        let couple = try #require(await phone.server.state.couple)
+        var step = next(.idle, access)
+        step = next(step, access, expecting: couple)
+        #expect(step.showsHeart)
+        await access.perform(.refresh)
+        guard case .verify = access.state.phase else { throw RestoreError.unexpected }
+        #expect(next(step, access, expecting: couple) == .idle)
+    }
+
+    @Test(arguments: [true, false])
+    func theInvitationHeartStaysVisibleAsTheParticlesAppear(partnerNameKnown: Bool) {
+        let timeline = PairingCelebrationTimeline(haptics: PairingCelebrationHaptics(
+            buildUp: { _ in }, burst: {}, linked: {}, settledWithoutIntro: {}
+        ), continuingHeart: true)
+        #expect(timeline.showsHeart)
+        #expect(!timeline.canSkip)
+        timeline.begin(playsIntro: true, reduceMotion: false, partnerNameKnown: partnerNameKnown) {}
+        #expect(timeline.showsHeart)
+        timeline.partnerNameDidArrive()
+        #expect(timeline.showsParticles)
+        let playback = timeline.particlePlayback
+        #expect(playback.heartOpacity(at: playback.started) > 0)
+        timeline.skip()
+        #expect(!timeline.showsHeart)
+        #expect(timeline.dismissButtonShown)
+    }
+
+    @Test func onlyTheVisibleHeartTravelsAndAnOldCompletionCannotEndANewTrip() throws {
+        let travel = PairingHeartTravel()
+        travel.source = CGRect(x: 180, y: 270, width: 46, height: 46)
+        #expect(travel.lift(reduceMotion: false) == nil)
+        travel.isVisible = true
+        #expect(travel.lift(reduceMotion: true) == nil)
+        let first = try #require(travel.lift(reduceMotion: false))
+        #expect(travel.lift(reduceMotion: false) == nil)
+        travel.cancel()
+        let retry = try #require(travel.lift(reduceMotion: false))
+        travel.finish(first)
+        #expect(travel.trip?.id == retry)
+
+        // A rotation or scroll during the request moves the original heart.
+        travel.source = CGRect(x: 390, y: 108, width: 38, height: 38)
+        let view = CGRect(x: 48, y: 24, width: 722, height: 340)
+        #expect(travel.trip?.start(in: view) == CGPoint(x: 361, y: 103))
+        travel.finish(retry)
+        #expect(travel.trip == nil)
+    }
+
+    @Test(arguments: [true, false])
+    func theMovingHeartMeetsTheFirstParticleFrame(landscape: Bool) {
+        let field = landscape ? CGRect(x: 191, y: 16, width: 460, height: 178)
+                              : CGRect(x: 18, y: 52, width: 354, height: 682)
+        let landing = PairingHeartTravel.Landing(field: field)
+        let projection = PairingCelebrationParticleProjection(size: field.size)
+        let playback = PairingCelebrationParticlePlayback(started: 0, heartIsVisibleAtStart: true)
+        let radius = playback.radius(at: 0, closingRadius: projection.closingRadius) * projection.radius
+        #expect(landing.center.x == projection.center.x + field.minX)
+        #expect(landing.center.y == projection.center.y + field.minY)
+        #expect(abs(landing.scale - projection.heartScale(at: radius)) < 0.001)
+        #expect((landing.scale < 1) == landscape)
+    }
+
+    private func next(
+        _ step: RootPairingHandoff, _ access: EncryptionAccess, expecting couple: UUID? = nil
+    ) -> RootPairingHandoff {
+        step.updated(user: access.userID, access: access, atInvitation: couple == nil, expectedCouple: couple)
+    }
+
+    private func openInvitation(on phone: RestorePhone) async -> EncryptionAccess {
+        let linked = await phone.server.state
+        var single = linked
+        single.couple = nil
+        single.privateInvite = nil
+        await phone.server.rewind(single)
+        let access = EncryptionAccess(
+            encryption: .inMemory(), approvals: OfflineApprovalStore(in: files),
+            coordinator: EncryptionCoordinator(
+                vault: EncryptionVault(user: phone.user, storage: phone.storage), remote: phone
+            )
+        )
+        await access.open(user: phone.user) { nil }
+        await phone.server.rewind(linked)
+        return access
+    }
+}

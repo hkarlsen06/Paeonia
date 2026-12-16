@@ -55,11 +55,13 @@ final class PairingCelebrationTimeline {
     init(
         schedule: PairingCelebrationSchedule? = nil,
         haptics: PairingCelebrationHaptics? = nil,
+        continuingHeart: Bool = false,
         isPartnerPhotoLoading: @escaping @MainActor () -> Bool = { false }
     ) {
         self.schedule = schedule ?? .standard
         self.haptics = haptics ?? .live
         self.isPartnerPhotoLoading = isPartnerPhotoLoading
+        particlePlayback.heartIsVisibleAtStart = continuingHeart
     }
 
     var isSettled: Bool {
@@ -73,7 +75,8 @@ final class PairingCelebrationTimeline {
 
     /// The heart is on screen from the wait until the burst.
     var showsHeart: Bool {
-        (mode == .waitingForPartner || mode == .playing) && phase <= .exploding
+        if mode == .undecided { return particlePlayback.heartIsVisibleAtStart }
+        return (mode == .waitingForPartner || mode == .playing) && phase <= .exploding
     }
 
     var showsParticles: Bool {
@@ -179,7 +182,7 @@ final class PairingCelebrationTimeline {
     }
 
     private func play() {
-        let heartIsVisible = mode == .waitingForPartner
+        let heartIsVisible = mode == .waitingForPartner || particlePlayback.heartIsVisibleAtStart
         let id = beginRun()
         // Cancellation discards audio buffers. Queue preparation after it so the
         // intro keeps its prepared audio. Warm the haptics before the visual clock.

@@ -40,30 +40,32 @@ extension RootView {
         return access.activeIdentity
     }
 
+    private var nextHandoff: RootPairingHandoff {
+        guard !isLaunchExperienceActive, !inviterTaskIsOpen, !viewModel.isReunionCelebration else { return .idle }
+        return pairingHandoff.updated(
+            user: encryptionUser, access: .shared,
+            atInvitation: framedScreen == .pairing || framedScreen == .join,
+            expectedCouple: viewModel.pendingPairingCelebration ? viewModel.currentActiveCoupleID : nil
+        )
+    }
+
     var protectedContent: some View {
         let access = EncryptionAccess.shared
         let offline = access.canReadOffline(viewModel.offlineMembership)
+        let handoff = nextHandoff
         return Group {
-            if !mayPresentProtectedContent, !offline {
-                EncryptionGateView(access: access) { await viewModel.signOut() }
-            } else {
-                routedRootContent
-                    .safeAreaInset(edge: .top, spacing: 0) {
-                        if offline {
-                            Label {
-                                Text(.encryptionOfflineHistory)
-                            } icon: {
-                                Image(systemName: "wifi.slash")
-                            }
-                            .font(.footnote)
-                            .padding(.horizontal)
-                            .padding(.vertical, PaeoniaSpacing.space8)
-                            .frame(maxWidth: .infinity)
-                            .background(.bar)
-                            .accessibilityIdentifier("encryption.offline.history")
-                        }
-                    }
-            }
+            protectedScreen(access, offline: offline, handoff: handoff)
+        }
+        .onChange(of: handoff, initial: true) { _, value in
+            pairingHandoff = value
+        }
+        .task(id: handoff) {
+            guard case let .connecting(session, reason) = handoff else { return }
+            // Both signatures usually arrive together. If one phone isn't open,
+            // show the existing invitation help and manual check instead.
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard !Task.isCancelled, pairingHandoff == handoff else { return }
+            pairingHandoff = .waiting(session, reason)
         }
         .task(id: encryptionUser) {
             guard let user = encryptionUser else { return }
@@ -131,6 +133,80 @@ extension RootView {
                 Task { await access.perform(.refresh) }
             }
         }
+    }
+
+    @ViewBuilder
+    private func protectedScreen(
+        _ access: EncryptionAccess, offline: Bool, handoff: RootPairingHandoff
+    ) -> some View {
+        let allowed = mayPresentProtectedContent || offline
+        if !allowed && !handoff.showsHeart {
+            EncryptionGateView(access: access) { await viewModel.signOut() }
+        } else {
+            ZStack {
+                if handoff.showsHeart {
+                    PairingConnectionHeart(showsRetry: handoff.showsOptions, signOut: {
+                        // The directory can resolve while the alert is open.
+                        guard handoff == nextHandoff, handoff.showsOptions else { return }
+                        signOut()
+                    }) { await retryPairing() }
+                    .disabled(access.isWorking || viewModel.isWorking)
+                    .encryptionIssueBanner(access)
+                } else if allowed {
+                    routedRootContent
+                        .safeAreaInset(edge: .top, spacing: 0) {
+                            if offline { offlineNotice }
+                        }
+                }
+            }
+            // Only the signed-in person's still-open invitation may fade out.
+            // A lock or a change of account removes protected content at once.
+            .animation(handoffAnimation(handoff), value: handoff.showsHeart)
+            .pairingHeartTravel(pairingHeart)
+            .onChange(of: keepPairingHeart(handoff)) { _, keep in
+                if !keep { pairingHeart.cancel() }
+            }
+        }
+    }
+
+    private func keepPairingHeart(_ handoff: RootPairingHandoff) -> Bool {
+        guard !reduceMotion, scenePhase == .active, !AppLockModel.shared.isCovering else { return false }
+        return handoff.showsHeart || framedScreen == .join || viewModel.pendingPairingCelebration
+    }
+
+    private func handoffAnimation(_ handoff: RootPairingHandoff) -> Animation? {
+        guard handoff.showsHeart || (reduceMotion && pairingHandoff.showsHeart),
+              let user = encryptionUser, scenePhase == .active, !AppLockModel.shared.isCovering,
+              EncryptionAccess.shared.canOpen(user: user, couple: nil) else { return nil }
+        return reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.stateChange
+    }
+
+    private func retryPairing() async {
+        let access = EncryptionAccess.shared
+        guard let user = encryptionUser, !access.isWorking else { return }
+        let generation = access.generation
+        let previous = access.lastChecked
+        let issue = await access.perform(.refresh, userInitiated: true)
+        guard encryptionUser == user, access.generation == generation, !Task.isCancelled else { return }
+        await viewModel.refreshAfterPairingChange()
+        guard issue == nil, access.generation == generation, !Task.isCancelled,
+              pairingHandoff.finishIfUnpaired(after: previous, access: access, route: viewModel.route) else { return }
+        // The accepted code may have been consumed. Fetch a new preview.
+        pairingJoinViewModel.clearCheckedCode()
+    }
+
+    private var offlineNotice: some View {
+        Label {
+            Text(.encryptionOfflineHistory)
+        } icon: {
+            Image(systemName: "wifi.slash")
+        }
+        .font(.footnote)
+        .padding(.horizontal)
+        .padding(.vertical, PaeoniaSpacing.space8)
+        .frame(maxWidth: .infinity)
+        .background(.bar)
+        .accessibilityIdentifier("encryption.offline.history")
     }
 
     /// The bootstrap profile omits sealed names until keys are available.

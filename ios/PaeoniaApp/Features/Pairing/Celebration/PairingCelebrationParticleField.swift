@@ -1,9 +1,18 @@
 import QuartzCore
 import SwiftUI
 
+extension PairingCelebrationParticleProjection {
+    var initialHeartScale: CGFloat { heartScale(at: radius) }
+
+    func heartScale(at radius: CGFloat) -> CGFloat {
+        min(1, radius / (PairingCelebrationTiming.heartSize * 1.05))
+    }
+}
+
 struct PairingCelebrationParticleField: View {
     let playback: PairingCelebrationParticlePlayback
     let showsParticles: Bool
+    let drawsHeart: Bool
     private struct Shading {
         let color: Color
         let opacity: Double
@@ -38,11 +47,11 @@ struct PairingCelebrationParticleField: View {
         let shape = playback.gatherShape(at: time)
         let particles = showsParticles ? particles(projection: projection, time: time) : []
         drawParticles(particles, in: &context, foreground: false, shape: shape)
-        if let heart = context.resolveSymbol(id: 0) {
+        if drawsHeart, let heart = context.resolveSymbol(id: 0) {
             var heartContext = context
             heartContext.opacity = showsParticles ? playback.heartOpacity(at: time) : 1
             let radius = playback.radius(at: time, closingRadius: projection.closingRadius) * projection.radius
-            let scale = showsParticles ? min(1, radius / (PairingCelebrationTiming.heartSize * 1.05)) : 1
+            let scale = showsParticles ? projection.heartScale(at: radius) : projection.initialHeartScale
             heartContext.translateBy(x: projection.center.x, y: projection.center.y)
             heartContext.scaleBy(x: scale, y: scale)
             heartContext.draw(heart, at: .zero)

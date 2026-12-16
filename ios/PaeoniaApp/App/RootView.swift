@@ -24,6 +24,8 @@ struct RootView: View {
     /// invite screen and the join screen, so a code typed on either of the first
     /// two is checked once.
     @State var pairingJoinViewModel: PairingJoinViewModel
+    @State var pairingHandoff = RootPairingHandoff.idle
+    @State var pairingHeart = PairingHeartTravel()
     /// The first day sequence after the pairing celebration. It starts loading
     /// while the celebration plays.
     @State var postPairingFlow: PostPairingFlowModel

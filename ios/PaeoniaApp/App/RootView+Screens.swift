@@ -378,6 +378,7 @@ extension RootView {
             partnerDisplayName: viewModel.currentPartnerDisplayName,
             partnerProfilePhotoAssetID: viewModel.currentPartnerProfilePhotoAssetID,
             playsIntro: viewModel.pendingPairingCelebration,
+            continuingHeart: pairingHeart.trip != nil || (pairingHandoff != .idle && !viewModel.isReunionCelebration),
             isReunion: viewModel.isReunionCelebration,
             // The prefetched gift turns the last button into the way to it. A reunion
             // goes back to Home.
@@ -394,12 +395,7 @@ extension RootView {
             }
         )
         .analyticsScreen("pairing_celebration")
-        .contentMargins(for: .container, edges: .horizontal)
-        .padding(.top, PaeoniaSpacing.screenTopSpacing)
-        .padding(.bottom, PaeoniaSpacing.space16)
-        // Same column as the onboarding and pairing screens just before it.
-        .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .pairingCelebrationColumn()
     }
 
     var pairedScreenAnimation: Animation? {

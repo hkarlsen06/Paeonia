@@ -9,6 +9,7 @@ struct PairingJoinInviterContent: View {
     let preview: PairingInvitePreview?
     /// This person, whose photo leans in next to the inviter's.
     let session: AuthSession?
+    let isJoining: Bool
 
     private var isReady: Bool {
         preview != nil
@@ -25,7 +26,8 @@ struct PairingJoinInviterContent: View {
                 ownPhotoAssetID: session?.profilePhotoAssetID,
                 partnerName: inviterName ?? "",
                 partnerPhotoAssetID: nil,
-                partnerPhotoProvider: InviterPhotoProvider(url: preview?.inviterPhotoURL)
+                partnerPhotoProvider: InviterPhotoProvider(url: preview?.inviterPhotoURL),
+                isWaiting: isJoining
             )
             // The inviter's photo loads once per invite, so a new code starts a new load.
             .id(preview?.inviteID)
