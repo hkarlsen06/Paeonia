@@ -40,7 +40,7 @@ final class RestoreRelationshipJourneyUITests: XCTestCase {
         pickUp.tap()
 
         // No first day after it, only the tabs.
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.mainTabButton(.us).waitForExistence(timeout: 15))
         XCTAssertFalse(pickUp.exists)
     }
 
@@ -72,7 +72,7 @@ final class RestoreRelationshipJourneyUITests: XCTestCase {
         getStarted.tap()
 
         // The local flow's first day has nothing to show the inviter, so it ends on the tabs.
-        XCTAssertTrue(app.tabBars.firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.mainTabButton(.us).waitForExistence(timeout: 15))
         XCTAssertFalse(getStarted.exists)
     }
 }
