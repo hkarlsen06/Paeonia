@@ -1,0 +1,28 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -82,11 +82,19 @@
+         ad: &T,
+     ) -> Result<Self, RandomError> {
+-        let ci = channel_identifier.mixed();
+-
+-        let g = calculate_generator(prs, &ci, session_id);
+-
+         let mut r = [0u8; 64];
+         getrandom(&mut r).map_err(RandomError)?;
+-        let private_y = Scalar::from_bytes_mod_order_wide(&r);
+-
++        Self::new_with_random(session_id, prs, channel_identifier, ad, &r)
++    }
++
++    pub fn new_with_random<T: NetworkEncoder>(
++        session_id: &SessionID,
++        prs: &[u8],
++        channel_identifier: &ChannelIdentifier,
++        ad: &T,
++        r: &[u8; 64],
++    ) -> Result<Self, RandomError> {
++        let ci = channel_identifier.mixed();
++        let g = calculate_generator(prs, &ci, session_id);
++        let private_y = Scalar::from_bytes_mod_order_wide(r);
++
+         let big_y = g * private_y;

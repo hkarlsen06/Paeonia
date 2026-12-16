@@ -18,7 +18,8 @@ for file in scripts/encryption-proof/*.swift $(scripts/encryption-proof/client-s
     ln -s "$PWD/$file" "$source/"
 done
 before=$(python3 scripts/encryption-proof/fingerprint.py)
-(cd "$target" && swift build --jobs 4)
+crypto="$PWD/ios/PairingCrypto"
+(cd "$target" && swift build --jobs 4 -Xswiftc "-I$crypto/include" -Xlinker "-L$crypto/macosx")
 after=$(python3 scripts/encryption-proof/fingerprint.py)
 [[ "$before" == "$after" ]] || { echo "Proof source changed while building" >&2; exit 1; }
 binary=$(shasum -a 256 "$target/.build/debug/Proof" | cut -d' ' -f1)

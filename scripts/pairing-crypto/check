@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+apple="$here/../../ios/PairingCrypto"
+artifacts=${1:-"$apple"}
+work=$(mktemp -d "${TMPDIR:-/tmp}/paeonia-cpace-test.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+
+for platform in macosx iphoneos iphonesimulator; do
+    case $platform in
+        macosx) arch=arm64-apple-macosx15.0 ;;
+        iphoneos) arch=arm64-apple-ios17.0 ;;
+        iphonesimulator) arch=arm64-apple-ios17.0-simulator ;;
+    esac
+    sdk=$(xcrun --sdk "$platform" --show-sdk-path)
+    SDKROOT="$sdk" xcrun --sdk "$platform" clang -Wall -Wextra -Werror -isysroot "$sdk" -target "$arch" -I "$apple/include" \
+        "$here/test.c" -L "$artifacts/$platform" -lPaeoniaCPace -o "$work/test-$platform"
+    SDKROOT="$sdk" xcrun --sdk "$platform" swiftc -target "$arch" -sdk "$sdk" -I "$apple/include" \
+        -L "$artifacts/$platform" "$here/Smoke.swift" -o "$work/swift-$platform"
+done
+"$work/test-macosx"
+"$work/swift-macosx"
+echo "Swift autolink and mutual confirmation passed"

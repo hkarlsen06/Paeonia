@@ -1,0 +1,92 @@
+#!/bin/bash
+# Rebuild from the pinned source outside the Xcode and release pipelines.
+set -euo pipefail
+umask 022
+export LC_ALL=C
+here=$(cd "$(dirname "$0")" && pwd)
+apple="$here/../../ios/PairingCrypto"
+mode=${1:---check}
+[[ $# -le 1 && ($mode == --check || $mode == --write) ]] || {
+    echo 'usage: scripts/pairing-crypto/build [--check|--write]' >&2
+    exit 2
+}
+
+pin=7e2e42c7d359969f4356292c2bd2cf3ff6eeeecc
+digest=edeeaba48b0055def8e947e933c65f0ba8c12cd11af9f15855eef7d763c453a8
+compiler=48a229ceaefd4985c50990b14116b6d856af0985
+[[ $(rustc -vV | awk '/^commit-hash: / {print $2}') == "$compiler" ]] || {
+    echo 'Use the arm64 Apple Rust 1.98.1 toolchain recorded in README.md.' >&2
+    exit 1
+}
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/paeonia-cpace.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+export CARGO_TARGET_DIR="$work/target"
+export MACOSX_DEPLOYMENT_TARGET=15.0 IPHONEOS_DEPLOYMENT_TARGET=17.0
+unset CARGO_ENCODED_RUSTFLAGS RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER SDKROOT
+export RUSTFLAGS="--remap-path-prefix=$work=/build"
+if [[ -n ${CPACE_SOURCE_ARCHIVE:-} ]]; then
+    cp "$CPACE_SOURCE_ARCHIVE" "$work/cpace.tgz"
+else
+    curl --proto '=https' -fsSL "https://codeload.github.com/1Password/cpace/tar.gz/$pin" -o "$work/cpace.tgz"
+fi
+cd "$work"
+echo "$digest  cpace.tgz" | shasum -a 256 --check
+tar -xzf cpace.tgz
+mv "cpace-$pin" upstream
+cp -R upstream cpace
+cp "$here"/{Cargo.toml,Cargo.lock,bridge.rs} .
+
+# Keep CPace's own entropy source for its tests. The only source change adds
+# a replayable constructor. Build subtle in no_std mode to avoid shipping std.
+(
+    cd cpace
+    patch -p1 < "$here/entropy.patch"
+    sed -i '' 's/^subtle = "2.4"$/subtle = { version = "2.4", default-features = false, features = ["i128"] }/' Cargo.toml
+    cargo test --quiet --locked
+)
+
+archive=libPaeoniaCPace.a
+for platform in macosx iphoneos iphonesimulator; do
+    case $platform in
+        macosx) target=aarch64-apple-darwin ;;
+        iphoneos) target=aarch64-apple-ios ;;
+        iphonesimulator) target=aarch64-apple-ios-sim ;;
+    esac
+    cargo rustc --quiet --locked --release --target "$target" -- --emit=obj
+    mkdir "$platform"
+    # Fat LTO puts all reachable code in one object. Rust's full staticlib also
+    # contains unrelated compiler builtins. Don't ship those into a Swift app.
+    strip -S -x -o "$platform/CPace.o" "$CARGO_TARGET_DIR"/"$target"/release/deps/paeonia_cpace-*.o
+    [[ $(nm -gjU "$platform/CPace.o") == _paeonia_cpace_v1 ]]
+    [[ $(nm -guj "$platform/CPace.o" | sort) == $(printf '%s\n' _abort _free _memcpy _posix_memalign) ]]
+    libtool -static -D -o "$platform/$archive" "$platform/CPace.o"
+    shasum -a 256 "$platform/$archive"
+done
+
+# Both role directions must interoperate with unmodified upstream, even if
+# our own Swift and C tests use two copies of the same implementation.
+mkdir upstream/examples
+cp "$here/interop.rs" upstream/examples/
+(
+    cd upstream
+    RUSTFLAGS="$RUSTFLAGS -L native=$work/macosx" cargo run --quiet --locked --example interop
+)
+
+cargo metadata --format-version 1 --locked --filter-platform aarch64-apple-darwin |
+    python3 "$here/notices.py" > Notices.txt
+"$here/check" "$work"
+
+for item in Notices.txt macosx/"$archive" iphoneos/"$archive" iphonesimulator/"$archive"; do
+    destination="$apple/$item"
+    if [[ "$item" == Notices.txt ]]; then
+        destination="$apple/../PaeoniaApp/Resources/Licences/PairingLicences.txt"
+    fi
+    if [[ $mode == --write ]]; then
+        mkdir -p "$(dirname "$destination")"
+        install -m 644 "$item" "$destination"
+    else
+        cmp "$item" "$destination"
+    fi
+done
+echo "Apple CPace artifacts $mode OK"

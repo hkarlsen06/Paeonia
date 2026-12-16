@@ -15,7 +15,7 @@ nonisolated struct PackageLicence: Identifiable, Equatable, Sendable {
 
     /// The bundled packages and carried code, by name.
     static func bundled(in bundle: Bundle = .main) -> [PackageLicence] {
-        ["PackageLicences", "IncludedCodeLicences"]
+        ["PackageLicences", "IncludedCodeLicences", "PairingLicences"]
             .compactMap { bundle.url(forResource: $0, withExtension: "txt") }
             .compactMap { try? String(contentsOf: $0, encoding: .utf8) }
             .flatMap(parse)

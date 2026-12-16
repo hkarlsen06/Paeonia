@@ -13,6 +13,8 @@ def source_digest():
     # app. A newly added glob match also invalidates an existing build.
     paths = set((ROOT / "backend/convex").rglob("*.ts"))
     paths.update((ROOT / "ios/PaeoniaShared/Encryption").glob("*.swift"))
+    paths.update(p for p in (ROOT / "ios/PairingCrypto").rglob("*") if p.is_file())
+    paths.update(p for p in (ROOT / "scripts/pairing-crypto").iterdir() if p.is_file())
     paths.update((ROOT / "ios/PaeoniaApp/Features/PrivacySafety/DataExport").glob("DataExportRows*.swift"))
     paths.update(WORK.glob("Sources/Proof/*.swift"))
     paths.update(p for p in HERE.iterdir() if p.is_file())

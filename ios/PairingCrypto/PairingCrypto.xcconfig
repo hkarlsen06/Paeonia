@@ -1,0 +1,3 @@
+// The Clang module autolinks the matching arm64 library where imported.
+SWIFT_INCLUDE_PATHS = $(inherited) "$(SRCROOT)/PairingCrypto/include"
+LIBRARY_SEARCH_PATHS = $(inherited) "$(SRCROOT)/PairingCrypto/$(PLATFORM_NAME)"

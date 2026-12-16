@@ -1,0 +1,5 @@
+module PaeoniaCPace {
+    header "PaeoniaCPace.h"
+    link "PaeoniaCPace"
+    export *
+}

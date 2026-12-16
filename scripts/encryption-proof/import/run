@@ -31,5 +31,5 @@ done
     echo 'import Foundation'
     awk '/^nonisolated struct RemoteProfile:/,/^}/' ios/PaeoniaApp/Services/Auth/AuthGateway.swift
 } > "$source/RemoteProfile.swift"
-swift build --package-path "$target" --jobs 3
+swift build --package-path "$target" --jobs 3 -Xswiftc "-I$PWD/ios/PairingCrypto/include" -Xlinker "-L$PWD/ios/PairingCrypto/macosx"
 (cd backend && ./node_modules/.bin/vitest run --config ../scripts/encryption-proof/import/vitest.config.mts)
