@@ -178,11 +178,20 @@ extension EncryptionJourneyUITests {
         XCTAssertFalse(item("illustration.opened", in: app).exists)
         tap("illustration.open", in: app)
         visible("illustration.opened", in: app)
+        visible("illustration.done", in: app)
         capture(app, "opened-en")
         tap("illustration.restart", in: app)
         visible("illustration.seal", in: app)
         XCTAssertFalse(item("illustration.opened", in: app).exists)
         XCTAssertFalse(item("illustration.wire", in: app).exists)
+        tap("illustration.seal", in: app)
+        visible("illustration.differentKey", in: app)
+        tap("illustration.differentKey", in: app)
+        visible("illustration.open", in: app)
+        tap("illustration.open", in: app)
+        visible("illustration.done", in: app)
+        tap("illustration.done", in: app)
+        visible("guide.illustration", in: app)
     }
 
     func testCodeComparisonStillWorksWithoutACamera() {

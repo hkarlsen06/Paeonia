@@ -39,8 +39,8 @@ struct EncryptionSealingArt: View {
         withAnimation(PaeoniaMotion.envelopeFlap) { pose.letterInside = true }
         guard await pause(0.3) else { return }
         pose.flapBehind = false
-        withAnimation(PaeoniaMotion.envelopeFlap) { pose.flapOpen = false }
-        guard await pause(0.3) else { return }
+        withAnimation(PaeoniaMotion.envelopeClose) { pose.flapOpen = false }
+        guard await pause(0.55) else { return }
         withAnimation(.spring(duration: 0.4, bounce: 0.35)) { pose.sealOn = true }
     }
 }

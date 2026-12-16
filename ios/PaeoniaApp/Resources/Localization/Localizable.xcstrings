@@ -19261,6 +19261,24 @@
         }
       }
     },
+    "encryption.illustration.done" : {
+      "comment" : "Last button of the encryption example. Goes back to the privacy guide.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Got it"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skjønner"
+          }
+        }
+      }
+    },
     "encryption.illustration.envelope" : {
       "comment" : "VoiceOver description of the closed envelope in the local encryption example.",
       "extractionState" : "manual",
@@ -19514,19 +19532,19 @@
       }
     },
     "encryption.illustration.title" : {
-      "comment" : "Navigation title of a local encryption example with two simulated devices.",
+      "comment" : "Title of the encryption example, and the guide row that opens it.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Try an example"
+            "value" : "See an example"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Prøv et eksempel"
+            "value" : "Se et eksempel"
           }
         }
       }

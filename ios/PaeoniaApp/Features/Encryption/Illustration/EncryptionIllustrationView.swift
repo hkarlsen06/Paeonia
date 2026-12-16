@@ -5,7 +5,12 @@ import SwiftUI
 /// with temporary keys, and each key really tries to open them. Paeonia's attempt uses
 /// a key that isn't the couple's. Leaving or backgrounding drops the keys.
 struct EncryptionIllustrationView: View {
-    fileprivate enum Stage: Equatable {
+    private enum ControlFocus: Hashable {
+        case next
+        case reserved
+    }
+
+    fileprivate enum Stage: Equatable, CaseIterable {
         case note
         case sealed
         case rejected
@@ -14,6 +19,7 @@ struct EncryptionIllustrationView: View {
     }
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
@@ -29,6 +35,8 @@ struct EncryptionIllustrationView: View {
     /// they leave the envelope its room, so the page fits without scrolling.
     @State private var visibleHeight: CGFloat = 0
     @State private var lineHeight: CGFloat = 0
+    /// Only the live button takes focus. The copies that keep the bar's room never do.
+    @AccessibilityFocusState private var focus: ControlFocus?
 
     /// As on the other encryption steps: at large text, in landscape or with
     /// VoiceOver, everything scrolls with the story instead of resting on it.
@@ -37,6 +45,9 @@ struct EncryptionIllustrationView: View {
     }
 
     private var showsWire: Bool { example != nil && stage != .note && stage != .failed }
+
+    /// Side by side, "Start over" would wrap from this size on a small phone.
+    private var stacksButtons: Bool { scrollsActions || dynamicTypeSize >= .xLarge }
 
     /// The envelope shrinks to what the line and the bar leave. Below 200 points it
     /// would be too small to read, so the page scrolls instead.
@@ -50,7 +61,6 @@ struct EncryptionIllustrationView: View {
         ScrollView {
             content
         }
-        .contentMargins(for: .container, edges: .horizontal)
         .scrollBounceBehavior(.basedOnSize)
         .paeoniaBottomBar {
             if !scrollsActions {
@@ -63,7 +73,15 @@ struct EncryptionIllustrationView: View {
                             .accessibilityHidden(true)
                         wire
                     }
-                    controls
+                    // The buttons keep the room of their tallest step, two at the end.
+                    ZStack(alignment: .bottom) {
+                        ForEach(Stage.allCases, id: \.self) { stage in
+                            controls(for: stage, isLive: false)
+                        }
+                        .hidden()
+                        .accessibilityHidden(true)
+                        controls(for: stage)
+                    }
                 }
                 .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
                 .padding(.horizontal, PaeoniaSpacing.space16)
@@ -99,12 +117,13 @@ struct EncryptionIllustrationView: View {
             .launchEntrance(order: 0)
 
             if scrollsActions {
-                controls
+                controls(for: stage)
                     .launchEntrance(order: 1)
                 wire
             }
         }
         .padding(.vertical, PaeoniaSpacing.space20)
+        .contentMargins(for: .container, edges: .horizontal)
         .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
         .background {
             // The scroll's visible height, between the navigation bar and the button's bar.
@@ -140,32 +159,54 @@ struct EncryptionIllustrationView: View {
     }
 
     /// One step at a time, so the story reads in order: Paeonia first, then the partner.
-    private var next: Next {
+    private func next(for stage: Stage) -> Next {
         switch stage {
         case .note: Next(title: .encryptionIllustrationSeal, symbol: "lock.fill", id: "seal", action: seal)
         case .sealed:
             Next(title: .encryptionIllustrationDifferentKey, symbol: "eye", id: "differentKey") { tryKey(.different) }
         case .rejected:
             Next(title: .encryptionIllustrationOpen, symbol: "key.horizontal.fill", id: "open") { tryKey(.matching) }
-        case .opened:
-            Next(title: .encryptionIllustrationRestart, symbol: "arrow.counterclockwise", id: "restart", action: reset)
+        case .opened: Next(title: .encryptionIllustrationDone, id: "done") { dismiss() }
         case .failed: Next(title: .commonTryAgain, id: "retry", action: reset)
         }
     }
 
     /// One button that changes with the story, so VoiceOver stays on it between steps.
-    private var controls: some View {
-        let next = next
-        return Button(action: next.action) {
-            if let symbol = next.symbol {
-                Label { Text(next.title) } icon: { Image(systemName: symbol) }
-            } else {
-                Text(next.title)
+    /// At the end, starting over joins it: beside it, or below it where they stack.
+    private func controls(for stage: Stage, isLive: Bool = true) -> some View {
+        let next = next(for: stage)
+        let opened = stage == .opened
+        let layout = stacksButtons
+            ? AnyLayout(VStackLayout(spacing: PaeoniaSpacing.space12))
+            : AnyLayout(HStackLayout(spacing: PaeoniaSpacing.space12))
+        return layout {
+            if opened && !stacksButtons { restart }
+            Button(action: next.action) {
+                if let symbol = next.symbol {
+                    Label { Text(next.title) } icon: { Image(systemName: symbol) }
+                } else {
+                    Text(next.title)
+                }
             }
+            .buttonStyle(PaeoniaPrimaryButtonStyle())
+            .accessibilityIdentifier(isLive ? "encryption.illustration." + next.id : "")
+            .accessibilityFocused($focus, equals: isLive ? .next : .reserved)
+            if opened && stacksButtons { restart }
         }
-        .buttonStyle(PaeoniaPrimaryButtonStyle())
-        .accessibilityIdentifier("encryption.illustration." + next.id)
         .disabled(story != nil)
+    }
+
+    private var restart: some View {
+        Button {
+            reset()
+            // Starting over removes this button, so VoiceOver moves on to the next step.
+            focus = .next
+        } label: {
+            Label { Text(.encryptionIllustrationRestart) } icon: { Image(systemName: "arrow.counterclockwise") }
+        }
+        .buttonStyle(PaeoniaSecondaryButtonStyle())
+        .accessibilityIdentifier("encryption.illustration.restart")
+        .transition(.paeoniaPhase(reduceMotion: reduceMotion))
     }
 }
 
@@ -190,11 +231,12 @@ private extension EncryptionIllustrationView {
             return
         }
         run {
-            await step(.linear(duration: 0.7), after: 0) { $0.scramble = 1 }
-            await step(PaeoniaMotion.envelopeFlap, after: 0.55) { $0.letterInside = true }
+            // The scrambled letter holds still for a moment, so it can be read as code.
+            await step(.linear(duration: 0.9), after: 0) { $0.scramble = 1 }
+            await step(PaeoniaMotion.envelopeFlap, after: 0.9 + 1.4) { $0.letterInside = true }
             await step(nil, after: 0.3) { $0.flapBehind = false }
-            await step(PaeoniaMotion.envelopeFlap, after: 0) { $0.flapOpen = false }
-            await step(.spring(duration: 0.4, bounce: 0.35), after: 0.3) { $0.sealOn = true }
+            await step(PaeoniaMotion.envelopeClose, after: 0) { $0.flapOpen = false }
+            await step(.spring(duration: 0.4, bounce: 0.35), after: 0.55) { $0.sealOn = true }
             feel(PaeoniaHaptics.sealPressed)
             move(to: .sealed, announcing: .encryptionIllustrationWaiting)
         }
@@ -213,14 +255,16 @@ private extension EncryptionIllustrationView {
         pose.lastKeyMatched = outcome != .rejected
         guard case .opened = outcome else {
             run {
-                await sleep(0.3)
+                // When the key reaches the seal.
+                await sleep(0.4)
                 feel(PaeoniaHaptics.gameWrongGuess)
                 move(to: .rejected, announcing: .encryptionIllustrationRejected)
             }
             return
         }
         run {
-            await step(PaeoniaMotion.stateChange, after: reduceMotion ? 0 : 0.5) { $0.sealBroken = true }
+            // Once the key has turned in the seal.
+            await step(PaeoniaMotion.stateChange, after: 0.9) { $0.sealBroken = true }
             feel(PaeoniaHaptics.cardOpened)
             await step(PaeoniaMotion.envelopeFlap, after: 0.15) { $0.flapOpen = true }
             await step(nil, after: PaeoniaMotion.flapClearance) { $0.flapBehind = true }

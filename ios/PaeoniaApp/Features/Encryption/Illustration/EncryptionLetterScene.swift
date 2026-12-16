@@ -110,7 +110,10 @@ struct EncryptionEnvelopeScene<Paper: View>: View {
     }
 
     private var envelope: some View {
-        PaeoniaEnvelope(width: envelopeWidth, isOpen: pose.flapOpen, isFlapBehind: pose.flapBehind) {
+        PaeoniaEnvelope(
+            width: envelopeWidth, isOpen: pose.flapOpen, isFlapBehind: pose.flapBehind,
+            isLetterInPocket: pose.letterInside
+        ) {
             // Inside, the paper shrinks into the pocket, its foot hidden above the
             // envelope's bottom edge.
             sheet
@@ -171,8 +174,9 @@ struct EncryptionEnvelopeScene<Paper: View>: View {
     }
 }
 
-/// A key flies to the seal each time one is tried. The right one turns in it. A
-/// different one bounces off, and the envelope shakes.
+/// A key flies to the seal each time one is tried, its blade first. The right one slides
+/// into the seal's middle and turns there. A different one stops at the seal and bounces
+/// off, and the envelope shakes.
 private struct EncryptionKeyAttempt: ViewModifier {
     let attempts: Int
     let matched: Bool
@@ -180,10 +184,11 @@ private struct EncryptionKeyAttempt: ViewModifier {
     let sealPoint: CGPoint
     let enabled: Bool
 
+    /// Where the blade's tip is, from the seal's middle.
     private struct Flight {
         var x: CGFloat = 0
         var y: CGFloat = 0
-        /// Tilt on the screen, as the key swings toward the seal or away.
+        /// Tilt on the screen about the tip, as the key swings toward the seal or away.
         var tilt = 0.0
         /// Turn about the key's own length, as in a lock.
         var turn = 0.0
@@ -206,36 +211,52 @@ private struct EncryptionKeyAttempt: ViewModifier {
         }
     }
 
+    private nonisolated var keyLength: CGFloat { envelopeWidth * 0.24 }
+
+    /// The symbol's blade points left, so it is mirrored to lead with the blade. What
+    /// passes the seal's middle is inside the lock, so it is cut off there.
     private nonisolated func key(_ flight: Flight) -> some View {
         Image(systemName: "key.horizontal.fill")
-            .font(.system(size: envelopeWidth * 0.13, weight: .semibold))
+            .resizable()
+            .scaledToFit()
+            .fontWeight(.semibold)
+            .frame(width: keyLength)
+            .scaleEffect(x: -1)
             .foregroundStyle(matched ? PaeoniaPalette.gold : PaeoniaPalette.lavender)
             .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 4, y: 2)
             .rotation3DEffect(.degrees(flight.turn), axis: (x: 1, y: 0, z: 0))
-            .rotationEffect(.degrees(flight.tilt))
+            .rotationEffect(.degrees(flight.tilt), anchor: .trailing)
             .opacity(flight.opacity)
-            .position(x: sealPoint.x + flight.x, y: sealPoint.y + flight.y)
+            .position(x: sealPoint.x + flight.x - keyLength / 2, y: sealPoint.y + flight.y)
+            .mask(alignment: .topLeading) {
+                Rectangle()
+                    .frame(width: sealPoint.x + envelopeWidth, height: envelopeWidth * 3)
+                    .offset(x: -envelopeWidth, y: -envelopeWidth)
+            }
             .accessibilityHidden(true)
     }
 
     private var start: (x: CGFloat, y: CGFloat) { (-envelopeWidth * 0.55, envelopeWidth * 0.2) }
-    private var contact: CGFloat { -envelopeWidth * 0.17 }
+    /// The tip just touching the seal's middle.
+    private var contact: CGFloat { -envelopeWidth * 0.01 }
+    /// How far the right key goes into the seal.
+    private var inserted: CGFloat { envelopeWidth * 0.07 }
 
-    /// Both keys fly in the same way. The right one turns and fades into the seal.
-    /// A different one bounces back while the envelope shakes.
+    /// Both keys fly in the same way. The right one slides in, turns and fades into the
+    /// seal. A different one bounces back while the envelope shakes.
     @KeyframesBuilder<Flight> private var flight: some Keyframes<Flight> {
         KeyframeTrack(\.x) {
             LinearKeyframe(start.x, duration: 0.01)
-            CubicKeyframe(contact, duration: 0.32)
+            CubicKeyframe(contact, duration: 0.4)
             if matched {
-                LinearKeyframe(contact, duration: 0.01)
+                CubicKeyframe(inserted, duration: 0.18)
             } else {
                 SpringKeyframe(contact - envelopeWidth * 0.16, duration: 0.4, spring: .bouncy)
             }
         }
         KeyframeTrack(\.y) {
             LinearKeyframe(start.y, duration: 0.01)
-            CubicKeyframe(0, duration: 0.32)
+            CubicKeyframe(0, duration: 0.4)
             if matched {
                 LinearKeyframe(0, duration: 0.01)
             } else {
@@ -244,7 +265,7 @@ private struct EncryptionKeyAttempt: ViewModifier {
         }
         KeyframeTrack(\.tilt) {
             LinearKeyframe(-30, duration: 0.01)
-            CubicKeyframe(0, duration: 0.32)
+            CubicKeyframe(0, duration: 0.4)
             if matched {
                 LinearKeyframe(0, duration: 0.01)
             } else {
@@ -252,20 +273,20 @@ private struct EncryptionKeyAttempt: ViewModifier {
             }
         }
         KeyframeTrack(\.turn) {
-            LinearKeyframe(0, duration: 0.36)
+            LinearKeyframe(0, duration: 0.6)
             if matched {
-                CubicKeyframe(80, duration: 0.22)
+                CubicKeyframe(80, duration: 0.25)
             } else {
                 LinearKeyframe(0, duration: 0.01)
             }
         }
         KeyframeTrack(\.opacity) {
             LinearKeyframe(1, duration: 0.12)
-            LinearKeyframe(1, duration: matched ? 0.45 : 0.5)
+            LinearKeyframe(1, duration: matched ? 0.73 : 0.58)
             LinearKeyframe(0, duration: matched ? 0.15 : 0.2)
         }
         KeyframeTrack(\.shake) {
-            LinearKeyframe(0, duration: 0.3)
+            LinearKeyframe(0, duration: 0.38)
             if matched {
                 LinearKeyframe(0, duration: 0.01)
             } else {
