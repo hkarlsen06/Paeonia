@@ -93,7 +93,7 @@ const fixedCollapseIDs = new Set([
   "badge", "date-reminder", "subscription-trial", "subscription-ending", "subscription-payment", "subscription-running",
 ]);
 const collapsePrefixes = new Set([
-  "battery-wake", "call", "call_plan", "daily", "data-export", "letter", "location-resume", "memory", "pairing-invite",
+  "battery-wake", "call", "call_plan", "daily", "data-export", "letter", "location-resume", "location-sharing", "memory", "pairing-invite",
   "partner_joined", "question-time", "reaction_added", "relationship-restore", "story", "streak", "talk", "thread",
   "topics", "widget",
 ]);

@@ -200,6 +200,7 @@ const NOTIFICATION_CATEGORY: Record<
   story_posted: "partner",
   letter_arrived: "partner",
   letter_opened: "partner",
+  location_sharing_started: "partner",
   reaction_added: "partner",
   partner_joined: "partner",
   relationship_restore: "partner",

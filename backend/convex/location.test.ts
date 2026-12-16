@@ -264,6 +264,44 @@ describe("update_latest_partner_location", () => {
 });
 
 describe("update_location_sharing_preference", () => {
+  test("turning sharing on tells the partner, and staying on or pausing does not", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    const device = await addDevice(t, couple.second.userId);
+    const startPushes = () =>
+      t.run(async (ctx) =>
+        (await ctx.db.query("notification_outbox").collect()).filter((row) => row.kind === "location_sharing_started"),
+      );
+
+    await enableSharing(couple.first, couple.coupleId, 1);
+    const pushes = await startPushes();
+    expect(pushes).toHaveLength(1);
+    expect(pushes[0]).toMatchObject({
+      recipient_user_id: couple.second.userId,
+      target_device_id: device.id,
+      apns_push_type: "alert",
+      payload: {
+        type: "location_sharing_started",
+        couple_id: couple.coupleId,
+        actor_user_id: couple.first.userId,
+        route: "us",
+        deeplink: "paeonia://us",
+      },
+    });
+
+    await enableSharing(couple.first, couple.coupleId, 2);
+    await couple.first.as.mutation(api.location.update_location_sharing_preference, {
+      p_couple_id: couple.coupleId,
+      p_is_enabled: true,
+      p_consent_version: "test-v1",
+      p_source: "settings_toggle",
+      p_paused_until: "2026-06-28T13:30:00.000Z",
+      ...operation(3),
+    });
+    expect(await startPushes()).toHaveLength(1);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  });
+
   test("enabling stores the consent version and disabling removes the stored location", async () => {
     const { t, couple } = await setup();
     await seedLocation(t, couple, "2026-06-28T12:00:00.000Z");

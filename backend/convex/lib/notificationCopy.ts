@@ -335,6 +335,8 @@ export function notificationAlertBody(
       return nb ? "Åpne det i Oss-fanen." : "Open it in the Us tab.";
     case "letter_opened":
       return nb ? "Se det blant brevene du har sendt." : "See it in the letters you sent.";
+    case "location_sharing_started":
+      return nb ? "Se kartet i Oss-fanen." : "See the map in the Us tab.";
     case "missed_call":
       return nb ? "Åpne chatten for å ringe tilbake." : "Open your chat to call back.";
     case "talk_asked":
@@ -552,6 +554,8 @@ export async function notificationAlertTitle(
       return nb ? `${name} sendte deg et brev` : `${name} sent you a letter`;
     case "letter_opened":
       return nb ? `${name} åpnet brevet ditt` : `${name} opened your letter`;
+    case "location_sharing_started":
+      return nb ? `${name} begynte å dele posisjonen sin` : `${name} started sharing their location`;
     case "widget_photo_updated":
       return nb ? `${name} la et bilde på widgeten din` : `${name} put a photo on your widget`;
     case "widget_updated":

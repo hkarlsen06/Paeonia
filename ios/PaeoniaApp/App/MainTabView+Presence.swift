@@ -99,8 +99,8 @@ extension MainTabView {
         }
     }
 
-    /// No push says the partner turned location sharing on, so the avatar says it when the live
-    /// location state turns it on.
+    /// The avatar says the partner turned location sharing on as the live location state shows it.
+    /// The open app drops the push that says the same (`PaeoniaAppDelegate.typesShownOnEveryScreen`).
     private func announcingPartnerSharing(on content: some View) -> some View {
         content.onChange(of: locationViewModel.partnerSharesLocation) { previous, shares in
             if previous == false, shares == true { presenceModel.receive(.startedSharingLocation) }

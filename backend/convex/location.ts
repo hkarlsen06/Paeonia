@@ -24,6 +24,7 @@ import {
   enqueueLockScreenRefreshForPartner,
   enqueueLockScreenRefreshForUser,
   enqueueNotificationForUser,
+  enqueuePartnerNotification,
   LOCK_SCREEN_LOCATION_DELAY_SECONDS,
   LOCK_SCREEN_REFRESH_DELAY_SECONDS,
 } from "./lib/notifications";
@@ -456,6 +457,23 @@ export const update_location_sharing_preference = mutation({
             couple_id: coupleId,
             actor_user_id: userId,
             delay_seconds: LOCK_SCREEN_REFRESH_DELAY_SECONDS,
+          });
+        }
+        // Turning sharing on tells the partner. A pause ending is not a start.
+        if (!(existing?.is_enabled ?? false) && row.is_enabled) {
+          await enqueuePartnerNotification(ctx, {
+            couple_id: coupleId,
+            actor_user_id: userId,
+            kind: "location_sharing_started",
+            payload: {
+              type: "location_sharing_started",
+              couple_id: coupleId,
+              actor_user_id: userId,
+              route: "us",
+              deeplink: "paeonia://us",
+            },
+            dedupe_key: `location_sharing_started:${coupleId}:${userId}`,
+            apns_collapse_id: `location-sharing:${userId}`,
           });
         }
         if (isSharingUnpaused(existing) !== isSharingUnpaused(row)) {
