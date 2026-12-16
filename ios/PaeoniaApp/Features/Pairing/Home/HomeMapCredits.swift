@@ -109,9 +109,8 @@ private struct HomeMapCreditLine: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // Reserve the credit's measured height in the scroll view. A floating line
-            // could cover the question, especially when the names wrap at larger sizes.
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            // Let the scroll edge soften card titles behind the credit, even when it wraps.
+            .safeAreaBar(edge: .bottom, spacing: 0) {
                 ZStack {
                     if isShowing {
                         line.transition(.opacity)
@@ -139,13 +138,13 @@ private struct HomeMapCreditLine: ViewModifier {
         Text(.homeMapCreditsLine)
             .font(PaeoniaTypography.caption)
             .foregroundStyle(.paeoniaTextSecondary)
+            .shadow(color: .paeoniaShadow.paeoniaShade(.medium), radius: 3, y: 1)
             // Wraps at large text sizes rather than cutting off a name.
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, PaeoniaSpacing.space16)
             .padding(.vertical, PaeoniaSpacing.space8)
-            .background(.paeoniaBackgroundPrimary)
     }
 
     private func markSeen() {
