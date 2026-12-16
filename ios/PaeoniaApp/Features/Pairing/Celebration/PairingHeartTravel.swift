@@ -4,6 +4,15 @@ import SwiftUI
 /// disappear before the celebration has a layout, so keep its window frame.
 @Observable
 final class PairingHeartTravel {
+    // Leave the avatars at rest, then spend most of the trip slowing down.
+    // The invitation dissolves before the heart reaches the old headline.
+    static let duration: TimeInterval = 0.76
+    static let glide = UnitCurve.bezier(
+        startControlPoint: UnitPoint(x: 0.25, y: 0),
+        endControlPoint: UnitPoint(x: 0.38, y: 1)
+    )
+    static let dissolve = Animation.easeInOut(duration: PaeoniaMotion.motionMorph)
+
     struct Trip: Identifiable {
         let id = UUID()
         var origin: CGRect
@@ -58,6 +67,11 @@ struct PairingHeartTarget: PreferenceKey {
 extension View {
     func pairingHeartTravel(_ travel: PairingHeartTravel) -> some View {
         environment(travel)
+            .background {
+                // Both screens are translucent during the dissolve. Keep the
+                // plum underneath them so the whole window never dips to black.
+                if travel.trip != nil { Color.paeoniaBackgroundPrimary.ignoresSafeArea() }
+            }
             .overlayPreferenceValue(PairingHeartTarget.self) { target in
                 if let trip = travel.trip {
                     TravelingHeart(trip: trip, target: target) { travel.finish(trip.id) }
@@ -89,8 +103,7 @@ private struct TravelingHeart: View {
                         landing = destination
                         return
                     }
-                    // Land within the celebration's opening beat, before the particles close in.
-                    let move = PaeoniaMotion.standardCurve(duration: PaeoniaMotion.motionMorph)
+                    let move = Animation.timingCurve(PairingHeartTravel.glide, duration: PairingHeartTravel.duration)
                     withAnimation(move, completionCriteria: .removed) {
                         landing = destination
                     } completion: {
@@ -111,6 +124,10 @@ private struct TravelingHeart: View {
             PairingCelebrationHeartCore()
                 .scaleEffect(scale ?? startScale)
                 .opacity(scale == nil ? 0 : 1)
+                // Add the complementary opacities inside the heart alone,
+                // keeping the fill solid halfway through the crossfade.
+                .blendMode(.plusLighter)
         }
+        .compositingGroup()
     }
 }

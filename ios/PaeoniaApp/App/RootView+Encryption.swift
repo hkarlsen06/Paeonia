@@ -178,6 +178,7 @@ extension RootView {
         guard handoff.showsHeart || (reduceMotion && pairingHandoff.showsHeart),
               let user = encryptionUser, scenePhase == .active, !AppLockModel.shared.isCovering,
               EncryptionAccess.shared.canOpen(user: user, couple: nil) else { return nil }
+        if !reduceMotion, pairingHeart.trip != nil { return PairingHeartTravel.dissolve }
         return reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.stateChange
     }
 

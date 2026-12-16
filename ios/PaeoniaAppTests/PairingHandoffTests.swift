@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
 @testable import PaeoniaApp
 
@@ -177,6 +178,21 @@ struct PairingHandoffTests {
         #expect(landing.center.y == projection.center.y + field.minY)
         #expect(abs(landing.scale - projection.heartScale(at: radius)) < 0.001)
         #expect((landing.scale < 1) == landscape)
+    }
+
+    @Test func theHeartLiftsGentlyAndSlowsIntoTheCelebration() {
+        // Sample at 30 fps so a missed display frame can't hide a fast middle.
+        let duration = PairingHeartTravel.duration
+        let curve = PairingHeartTravel.glide
+        let frames = (0...Int(ceil(duration * 30))).map { frame in
+            curve.value(at: min(1, Double(frame) / 30 / duration))
+        }
+        let steps = zip(frames, frames.dropFirst()).map { $1 - $0 }
+        #expect(frames[1] < 0.025)
+        #expect(steps.allSatisfy { (0...0.09).contains($0) })
+        #expect(curve.value(at: 0.5) > 0.65)
+        #expect(curve.value(at: 0.8) < 0.99)
+        #expect(steps.suffix(8).allSatisfy { $0 < 0.05 })
     }
 
     private func next(

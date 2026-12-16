@@ -85,6 +85,10 @@ extension RootView {
 
     private var routeAnimation: Animation? {
         guard !isLaunchExperienceActive else { return nil }
+        if !reduceMotion, pairingHeart.trip != nil, viewModel.isPairingCelebrationPresented,
+           scenePhase == .active, !AppLockModel.shared.isCovering {
+            return PairingHeartTravel.dissolve
+        }
         return reduceMotion ? PaeoniaMotion.buttonPress : PaeoniaMotion.stateChange
     }
 
