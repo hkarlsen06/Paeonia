@@ -202,14 +202,16 @@ private extension SignInMethodsViewModel.Notice {
                 title: problem == .offline
                     ? String(localized: .commonOfflineTitle)
                     : String(localized: .settingsSignInMethodsLinkFailedTitle(method.brandName)),
-                message: message(for: problem, method: method)
+                message: message(for: problem, method: method),
+                timing: problem == .offline ? .untilOnline : .standard
             )
         case let .unlinkFailed(problem, method):
             .error(
                 title: problem == .offline
                     ? String(localized: .commonOfflineTitle)
                     : String(localized: .settingsSignInMethodsUnlinkFailedTitle(method.brandName)),
-                message: message(for: problem, method: method)
+                message: message(for: problem, method: method),
+                timing: problem == .offline ? .untilOnline : .standard
             )
         }
     }

@@ -87,7 +87,7 @@ extension MainTabView {
             bannerCenter.show(.info(
                 message: String(localized: .dailyChallengeAnsweredWaitingToast(partnerName)),
                 systemImage: "checkmark.circle"
-            ))
+            ), for: .waitingForAnswer)
         }
         let answeredTogether = closesFirstDay && !awaitsPartner
             && dailyChallengeViewModel.homeCardState.hasPartnerAnsweredToday
@@ -506,14 +506,7 @@ extension MainTabView {
             selection.wrappedValue = .questions
             dailyChatQuestion = question
         }
-        if question == nil {
-            bannerCenter.show(
-                .error(
-                    title: String(localized: .dailyChatErrorUnavailableTitle),
-                    message: String(localized: .dailyChatErrorUnavailableMessage)
-                )
-            )
-        }
+        updateDailyChatBanner(for: question)
     }
 
     func startOpeningDailyChat(questionID: UUID) {

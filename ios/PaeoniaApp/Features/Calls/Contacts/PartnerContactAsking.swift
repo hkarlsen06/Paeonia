@@ -149,9 +149,12 @@ struct PartnerContactAsking: ViewModifier {
         switch result {
         case .linked:
             let name = partner?.name ?? ""
-            bannerCenter.show(.info(message: String(localized: .callsContactAdded(name)), systemImage: "checkmark"))
+            bannerCenter.show(
+                .info(message: String(localized: .callsContactAdded(name)), systemImage: "checkmark"),
+                for: .partnerContent
+            )
         case .noAccess:
-            bannerCenter.show(.error(message: String(localized: .callsContactNoAccess)))
+            bannerCenter.show(.error(message: String(localized: .callsContactNoAccess)), for: .partnerContactAccess)
         case .protectedCard:
             cardIsProtected = true
         case .failed:
@@ -168,6 +171,7 @@ struct PartnerContactFollowing: ViewModifier {
     let partner: PartnerContact.Partner?
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     private var contact = PartnerContact.shared
 
     init(partner: PartnerContact.Partner?) {
@@ -178,6 +182,7 @@ struct PartnerContactFollowing: ViewModifier {
         content
         .task(id: scenePhase == .active ? partner : nil) {
             guard let partner, scenePhase == .active else { return }
+            if PartnerContactCard.accessIsGranted { bannerCenter.dismiss(for: .partnerContactAccess) }
             await contact.sync(partner)
         }
         // The sheet cannot be swiped away, so only the system closes it unanswered, and the

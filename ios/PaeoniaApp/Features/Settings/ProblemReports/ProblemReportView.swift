@@ -173,7 +173,8 @@ struct ProblemReportView: View {
         case let .sendFailed(failure):
             .error(
                 title: String(localized: .problemReportSendFailedTitle),
-                message: String(localized: failure == .offline ? .commonOfflineMessage : .commonActionFailedMessage)
+                message: String(localized: failure == .offline ? .commonOfflineMessage : .commonActionFailedMessage),
+                timing: failure == .offline ? .offlineThen(String(localized: .commonActionFailedMessage)) : .standard
             )
         case .screenshotUnreadable:
             .error(message: String(localized: .problemReportScreenshotUnreadable))

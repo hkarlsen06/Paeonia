@@ -212,7 +212,7 @@ struct SettingsView: View {
             guard let event else {
                 return
             }
-            bannerCenter.show(event.banner)
+            bannerCenter.show(event.banner, for: .partnerContent)
             nicknameEditor.consumeEvent()
         }
     }
@@ -399,7 +399,7 @@ extension SettingsView {
                     title: String(localized: .settingsProfileSavedTitle),
                     message: String(localized: .settingsProfileSavedMessage(partnerName)),
                     systemImage: "person.crop.circle.fill"
-                )
+                ), for: .partnerContent
             )
         case .saveFailed:
             bannerCenter.show(
@@ -420,15 +420,16 @@ extension SettingsView {
 
     private func showBanner(for notice: SettingsViewModel.Notice) {
         switch notice {
-        case .saveFailed:
+        case let .saveFailed(setting):
             bannerCenter.show(
                 .error(
                     title: String(localized: .settingsNotificationsSaveErrorTitle),
                     message: String(localized: .settingsNotificationsSaveErrorMessage)
-                )
+                ),
+                for: .notificationSetting(setting)
             )
         case .leaveFailed:
-            bannerCenter.show(.error(message: String(localized: .pairingUnpairFailed)))
+            bannerCenter.show(.error(message: String(localized: .pairingUnpairFailed)), for: .leaveRelationship)
         case .purchasesRestored:
             bannerCenter.show(
                 .info(
@@ -444,12 +445,11 @@ extension SettingsView {
                 )
             )
         case let .restorePurchasesFailed(failure):
-            bannerCenter.show(
-                .error(
-                    title: String(localized: .settingsPurchasesFailedTitle),
-                    message: String(localized: failure.restorePurchasesMessage)
-                )
-            )
+            bannerCenter.show(.error(
+                title: String(localized: .settingsPurchasesFailedTitle),
+                message: String(localized: failure.restorePurchasesMessage),
+                timing: .forFailure(failure)
+            ))
         case .purchaseLinkedToAnotherAccount:
             bannerCenter.show(
                 .error(

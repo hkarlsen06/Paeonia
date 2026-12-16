@@ -173,6 +173,7 @@ struct BoardMarkEditorView: View {
             Button {
                 Task {
                     if await model.save() {
+                        bannerCenter.dismiss(for: .boardMark)
                         dismiss()
                     }
                 }
@@ -187,6 +188,7 @@ struct BoardMarkEditorView: View {
                 Button {
                     Task {
                         if await model.useInitial() {
+                            bannerCenter.dismiss(for: .boardMark)
                             dismiss()
                         }
                     }
@@ -214,7 +216,7 @@ struct BoardMarkEditorView: View {
             let message: LocalizedStringResource = reason == .offline
                 ? .boardGamesMarkSaveError
                 : .boardGamesMarkSaveFailed
-            bannerCenter.show(.error(message: String(localized: message)))
+            bannerCenter.show(.error(message: String(localized: message), timing: .forFailure(reason)), for: .boardMark)
             model.clearFailure()
         case .tooBig:
             AccessibilityNotification.Announcement(String(localized: .boardGamesMarkTooBig)).post()

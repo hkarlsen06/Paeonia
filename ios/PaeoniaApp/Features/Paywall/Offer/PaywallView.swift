@@ -394,7 +394,7 @@ private extension PaywallView {
         Task {
             await viewModel.loadProducts()
             if viewModel.currentProduct != nil {
-                bannerCenter.dismiss()
+                bannerCenter.dismiss(for: .paywallProducts)
             }
         }
     }
@@ -423,6 +423,8 @@ private extension PaywallView {
     }
 
     func startOpening(then next: () -> Void) {
+        bannerCenter.dismiss(for: .paywallPurchase)
+        bannerCenter.dismiss(for: .paywallProducts)
         PaeoniaHaptics.confirmed()
         isOpening = true
         next()
@@ -430,9 +432,8 @@ private extension PaywallView {
 
     func unpair() {
         Task {
-            let didLeave = await viewModel.leaveRelationship()
-            if didLeave {
-                bannerCenter.dismiss()
+            if await viewModel.leaveRelationship() {
+                bannerCenter.dismiss(for: .leaveRelationship)
                 onUnpaired()
             }
         }
@@ -443,7 +444,7 @@ private extension PaywallView {
             return
         }
 
-        bannerCenter.show(error.bannerContent)
+        bannerCenter.show(error.bannerContent, for: error.bannerSource)
         viewModel.clearError()
     }
 }

@@ -24,8 +24,13 @@ struct BatterySettingsRow: View {
 
     private func save(_ shares: Bool, _ status: PartnerStatusModel) {
         Task {
-            guard await !status.setSharesBattery(shares) else { return }
-            bannerCenter.show(.error(message: String(localized: .commonActionFailedMessage)))
+            if await status.setSharesBattery(shares) {
+                bannerCenter.dismiss(for: .batterySharing)
+            } else {
+                bannerCenter.show(
+                    .error(message: String(localized: .commonActionFailedMessage)), for: .batterySharing
+                )
+            }
         }
     }
 }

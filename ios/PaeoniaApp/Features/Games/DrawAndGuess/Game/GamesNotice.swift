@@ -37,7 +37,13 @@ nonisolated enum GamesNotice: Equatable, Sendable {
 
     @MainActor
     var banner: PaeoniaBannerContent {
-        .error(title: title.map { String(localized: $0) }, message: String(localized: message))
+        let timing: PaeoniaBannerTiming = switch self {
+        case let .couldNotSaveSettings(failure), let .couldNotStartGame(failure), let .couldNotSendInvite(failure),
+             let .couldNotHideGame(failure), let .piccanteSniffFailed(failure):
+            .forFailure(failure)
+        default: .standard
+        }
+        return .error(title: title.map { String(localized: $0) }, message: String(localized: message), timing: timing)
     }
 
     /// The banner's bold line. A notice whose message says it all has none.

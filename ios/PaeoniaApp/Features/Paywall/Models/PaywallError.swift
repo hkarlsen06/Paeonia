@@ -20,17 +20,27 @@ enum PaywallError: Equatable {
     var bannerContent: PaeoniaBannerContent {
         isInformational
             ? .info(title: title, message: message)
-            : .error(title: title, message: message, timing: staysUntilDismissed ? .untilDismissed : .standard)
+            : .error(title: title, message: message, timing: timing)
+    }
+
+    var bannerSource: PaeoniaBannerSource {
+        switch self {
+        case .productsUnavailable: .paywallProducts
+        case .unpairFailed: .leaveRelationship
+        default: .paywallPurchase
+        }
     }
 
     /// The payment went through but did not open Paeonia, or the fix is with
     /// support. The person needs the steps after the banner would have gone.
-    private var staysUntilDismissed: Bool {
+    private var timing: PaeoniaBannerTiming {
         switch self {
+        case .purchaseNotFinished(.offline):
+            .offlineThen(String(localized: .paywallErrorPurchaseNotFinishedRetryMessage))
         case .purchaseNotFinished, .purchaseLinkedToAnotherAccount:
-            true
+            .untilDismissed
         default:
-            false
+            .standard
         }
     }
 

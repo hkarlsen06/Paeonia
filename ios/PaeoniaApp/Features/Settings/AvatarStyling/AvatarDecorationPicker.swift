@@ -163,14 +163,17 @@ struct AvatarDecorationPicker: View {
     private func save() async {
         do {
             try await model.save(selection)
+            banners.dismiss(for: .avatarDecoration)
             PaeoniaHaptics.profilePhotoSet()
             dismiss()
         } catch {
+            let failure = PaeoniaFailure(error)
             banners.show(.error(
                 title: String(localized: .avatarDecorationSaveFailed),
-                message: String(localized: PaeoniaFailure(error) == .offline
-                    ? .avatarDecorationSaveOffline : .avatarDecorationSaveOther)
-            ))
+                message: String(localized: failure == .offline
+                    ? .avatarDecorationSaveOffline : .avatarDecorationSaveOther),
+                timing: .forFailure(failure)
+            ), for: .avatarDecoration)
         }
     }
 }

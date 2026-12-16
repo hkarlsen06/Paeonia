@@ -25,6 +25,17 @@ struct DataExportSection: View {
                 await DeliveredNotifications.clear(types: ["data_export_ready"])
             }
         }
+        .onChange(of: viewModel.loadFailure) { _, failure in
+            if failure == nil { bannerCenter.dismiss(for: .dataExportLoad) }
+        }
+        .onChange(of: viewModel.export?.id) { _, id in
+            if id != nil { bannerCenter.dismiss(for: .dataExportRequest) }
+            bannerCenter.dismiss(for: .dataExportDelete)
+            bannerCenter.dismiss(for: .dataExportDownload)
+        }
+        .onChange(of: viewModel.isConfirmingSave) { _, isReady in
+            if isReady { bannerCenter.dismiss(for: .dataExportDownload) }
+        }
         .onChange(of: viewModel.notice) { _, notice in
             guard let notice else {
                 return
@@ -296,32 +307,38 @@ extension DataExportSection {
                 )
             )
         case let .loadFailed(failure):
-            showError(.privacySafetyDataExportLoadFailedTitle, failure: failure)
+            guard viewModel.loadFailure != nil else { return }
+            showError(.privacySafetyDataExportLoadFailedTitle, failure: failure, for: .dataExportLoad)
         case let .requestFailed(failure):
-            showError(.privacySafetyDataExportRequestFailedTitle, failure: failure)
+            showError(.privacySafetyDataExportRequestFailedTitle, failure: failure, for: .dataExportRequest)
         case let .downloadFailed(failure):
-            showError(.privacySafetyDataExportDownloadFailedTitle, failure: failure)
+            showError(.privacySafetyDataExportDownloadFailedTitle, failure: failure, for: .dataExportDownload)
         case .diskFull, .integrity:
             let message: LocalizedStringResource = notice == .diskFull
                 ? .privacySafetyDataExportDiskFull : .privacySafetyDataExportIntegrity
             bannerCenter.show(.error(
                 title: String(localized: .privacySafetyDataExportDownloadFailedTitle),
                 message: String(localized: message)
-            ))
+            ), for: .dataExportDownload)
         case let .deleteFailed(failure):
-            showError(.privacySafetyDataExportDeleteFailedTitle, failure: failure)
+            showError(.privacySafetyDataExportDeleteFailedTitle, failure: failure, for: .dataExportDelete)
         }
     }
 
     /// Only a phone without a connection is told to check it.
-    private func showError(_ title: LocalizedStringResource, failure: PaeoniaFailure) {
+    private func showError(
+        _ title: LocalizedStringResource, failure: PaeoniaFailure, for source: PaeoniaBannerSource
+    ) {
         let message: LocalizedStringResource = switch failure {
         case .offline:
             .privacySafetyDataExportOfflineMessage
         case .other:
             .commonActionFailedMessage
         }
-        bannerCenter.show(.error(title: String(localized: title), message: String(localized: message)))
+        bannerCenter.show(
+            .error(title: String(localized: title), message: String(localized: message), timing: .forFailure(failure)),
+            for: source
+        )
     }
 }
 

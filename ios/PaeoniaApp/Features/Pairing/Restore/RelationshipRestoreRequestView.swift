@@ -102,7 +102,7 @@ struct RelationshipRestoreRequestView: View {
         Task {
             switch await model.answer(request, restore: restore) {
             case .paired(tooLate: false):
-                bannerCenter.dismiss()
+                bannerCenter.dismiss(for: .restoreRequest)
                 onAnswered()
             case .paired(tooLate: true):
                 bannerCenter.show(.info(message: String(localized: .pairingRestoreTooLate)))
@@ -114,7 +114,10 @@ struct RelationshipRestoreRequestView: View {
                 let message: LocalizedStringResource = failure == .offline
                     ? .pairingRestoreAnswerFailed
                     : .pairingRestoreAnswerFailedLater
-                bannerCenter.show(.error(message: String(localized: message)))
+                bannerCenter.show(
+                    .error(message: String(localized: message), timing: .forFailure(failure)),
+                    for: .restoreRequest
+                )
             case nil:
                 break
             }

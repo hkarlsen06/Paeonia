@@ -9,6 +9,14 @@ enum PairingJoinError: Equatable {
     case checkFailed(PaeoniaFailure)
     case joinFailed(PaeoniaFailure)
 
+    var banner: PaeoniaBannerContent {
+        let timing: PaeoniaBannerTiming = switch self {
+        case .checkFailed(.offline), .joinFailed(.offline): .untilOnline
+        default: .standard
+        }
+        return .error(message: String(localized: message), timing: timing)
+    }
+
     /// Only a phone without a connection is told to check it.
     var message: LocalizedStringResource {
         switch self {

@@ -25,8 +25,13 @@ struct PresenceSettingsRow: View {
 
     private func save(_ shows: Bool, _ presence: PartnerPresenceModel) {
         Task {
-            guard await !presence.setShowsPresence(shows) else { return }
-            bannerCenter.show(.error(message: String(localized: .commonActionFailedMessage)))
+            if await presence.setShowsPresence(shows) {
+                bannerCenter.dismiss(for: .presenceSharing)
+            } else {
+                bannerCenter.show(
+                    .error(message: String(localized: .commonActionFailedMessage)), for: .presenceSharing
+                )
+            }
         }
     }
 }

@@ -97,7 +97,7 @@ struct SettingsViewModelTests {
         await tap.value
 
         #expect(viewModel.isEnabled(.dailyChallenge) == false)
-        #expect(viewModel.notice == .saveFailed)
+        #expect(viewModel.notice == .saveFailed(.preference(.dailyChallenge)))
         observing.cancel()
     }
 

@@ -240,6 +240,7 @@ struct PairingCodeEntrySheet: View {
         }
         if state == .refused {
             state = .editing
+            bannerCenter.dismiss(for: .pairingCode)
         }
         if code.count < PairingInviteCode.length, code.count > previous.count {
             PaeoniaHaptics.codeCharacterEntered()
@@ -277,6 +278,7 @@ struct PairingCodeEntrySheet: View {
 
     /// The submission's `accept` runs in `onDisappear`, after the sheet has closed.
     private func accept() {
+        bannerCenter.dismiss(for: .pairingCode)
         state = .accepted
     }
 

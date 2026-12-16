@@ -55,8 +55,9 @@ struct InviterQuestionsRow: View {
                     localized: failure == .offline
                         ? .inviterQuestionsLoadFailedOfflineMessage
                         : .commonActionFailedMessage
-                )
-            ))
+                ),
+                timing: .forFailure(failure)
+            ), for: .firstQuestionLoad)
             model.clearLoadFailure()
         }
         .fullScreenCover(item: $questionsModel, onDismiss: questionsClosed) { questionsModel in
@@ -81,6 +82,7 @@ struct InviterQuestionsRow: View {
             questionsModel = await model.makeQuestionsModel()
             isOpeningQuestions = false
             if questionsModel != nil {
+                bannerCenter.dismiss(for: .firstQuestionLoad)
                 taskOpenChanged(true)
             }
         }

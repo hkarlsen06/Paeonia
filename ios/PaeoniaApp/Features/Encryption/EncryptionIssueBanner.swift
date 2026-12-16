@@ -47,7 +47,8 @@ extension EncryptionAccessIssue {
         case .offline:
             .error(
                 title: String(localized: .commonOfflineTitle),
-                message: String(localized: .commonOfflineMessage)
+                message: String(localized: .commonOfflineMessage),
+                timing: .untilOnline
             )
         }
     }
@@ -55,25 +56,28 @@ extension EncryptionAccessIssue {
 
 extension View {
     /// Shows each issue once in the shared banner, then clears it.
-    func encryptionIssueBanner(_ issue: EncryptionAccessIssue?, clear: @escaping () -> Void) -> some View {
-        modifier(EncryptionIssueBannerModifier(issue: issue, clear: clear))
+    func encryptionIssueBanner(_ access: EncryptionAccess) -> some View {
+        modifier(EncryptionIssueBannerModifier(access: access))
     }
 }
 
 private struct EncryptionIssueBannerModifier: ViewModifier {
-    let issue: EncryptionAccessIssue?
-    let clear: () -> Void
+    let access: EncryptionAccess
 
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter: PaeoniaBannerCenter?
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: issue, initial: true) { _, issue in
-                guard let issue else {
-                    return
+            .onChange(of: access.issue, initial: true) { _, issue in
+                guard let issue else { return }
+                let source: PaeoniaBannerSource? = switch issue {
+                case .wrongCode: .encryptionCode
+                case .unavailable where access.needsConnection || access.state.phase == .unavailable:
+                    .encryptionUnavailable
+                default: nil
                 }
-                bannerCenter?.show(issue.banner)
-                clear()
+                bannerCenter?.show(issue.banner, for: source)
+                access.clearIssue()
             }
     }
 }

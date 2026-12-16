@@ -82,7 +82,8 @@ extension PaeoniaFailure {
         case .offline:
             .error(
                 title: String(localized: .commonOfflineTitle),
-                message: String(localized: .topicsNoticeOfflineMessage)
+                message: String(localized: .topicsNoticeOfflineMessage),
+                timing: .untilOnline
             )
         case .other:
             .error(

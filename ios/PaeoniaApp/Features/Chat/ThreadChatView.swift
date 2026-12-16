@@ -155,7 +155,8 @@ struct ThreadChatView: View {
                 String(localized: .dailyChatTyping(viewModel.participants.partnerName))
             ).post()
         }
-        .onChange(of: viewModel.notice) { _, notice in showBanner(for: notice) }
+        .onChange(of: viewModel.notice) { showBanner() }
+        .dismissResolvedChatBanners(for: viewModel, in: bannerCenter)
         .onChange(of: viewModel.hasReadStore) { applyOpeningScroll() }
         .onChange(of: viewModel.focusedGameResultID, initial: true) { _, id in
             if let id {
@@ -365,15 +366,9 @@ extension ThreadChatView {
         .closesOnSwipeRight(isEnabled: onClose != nil, perform: close)
     }
 
-    private func showBanner(for notice: ThreadChatViewModel.Notice?) {
-        guard let notice else { return }
-        bannerCenter.show(
-            .error(
-                title: String(localized: notice.title),
-                message: String(localized: notice.message)
-            )
-        )
-        viewModel.dismissNotice()
+    private func showBanner() {
+        guard let notice = viewModel.takeNotice() else { return }
+        notice.show(in: bannerCenter, for: viewModel.subject)
     }
 }
 

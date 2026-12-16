@@ -69,6 +69,7 @@ struct EncryptionCodeField<Accessory: View>: View {
     @ViewBuilder let accessory: Accessory
 
     @FocusState private var isFocused: Bool
+    @Environment(PaeoniaBannerCenter.self) private var banners: PaeoniaBannerCenter?
     // At the default size, fit four groups with the same type as the code
     // on the other phone. Let narrow screens and larger text wrap sooner.
     @ScaledMetric(relativeTo: .title2) private var entryWidth: CGFloat = 276
@@ -114,6 +115,8 @@ struct EncryptionCodeField<Accessory: View>: View {
                 ? Text(.encryptionCodeInvalid)
                 : Text(.encryptionCodeFieldProgress(EncryptionCode.normalized(code).count)))
             .accessibilityIdentifier("encryption.code.field")
+            .onChange(of: code) { banners?.dismiss(for: .encryptionCode) }
+            .onDisappear { banners?.dismiss(for: .encryptionCode) }
     }
 
     // The inset around the editable column focuses the same native field.

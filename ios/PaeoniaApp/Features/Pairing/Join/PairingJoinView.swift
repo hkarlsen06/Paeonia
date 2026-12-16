@@ -315,7 +315,7 @@ extension PairingJoinView {
         PaeoniaHaptics.partnerJoinSent()
         Task {
             if await viewModel.acceptCheckedInvite(invite, ownerID: ownerID, preview: shownPreview, restore: restore) {
-                bannerCenter.dismiss()
+                bannerCenter.dismiss(for: .pairingCode)
                 guard !viewModel.isWaitingForPartner else {
                     return
                 }
@@ -327,7 +327,7 @@ extension PairingJoinView {
                 self.shownPreview = nil
                 onRefused(invite.refused(refusal))
             } else if let error = viewModel.lastError {
-                bannerCenter.show(.error(message: String(localized: error.message)))
+                bannerCenter.show(error.banner, for: .pairingCode)
             }
         }
     }

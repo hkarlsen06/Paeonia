@@ -11,6 +11,7 @@ struct NotificationSettingsView: View {
     let partnerName: String
 
     @Environment(\.openURL) private var openURL
+    @Environment(PaeoniaBannerCenter.self) private var banners: PaeoniaBannerCenter?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -166,6 +167,7 @@ struct NotificationSettingsView: View {
             isOn: Binding(
                 get: { viewModel.questionTime.isEnabled },
                 set: { newValue in
+                    banners?.dismiss(for: .notificationSetting(.questionTime))
                     Task { await viewModel.setQuestionTime(isEnabled: newValue) }
                 }
             )
@@ -180,6 +182,7 @@ struct NotificationSettingsView: View {
                 selection: Binding(
                     get: { viewModel.questionTime.time(on: Date()) },
                     set: { newValue in
+                        banners?.dismiss(for: .notificationSetting(.questionTime))
                         Task {
                             await viewModel.setQuestionTime(minutes: QuestionTimeReminder.minutes(of: newValue))
                         }
@@ -202,6 +205,7 @@ struct NotificationSettingsView: View {
             isOn: Binding(
                 get: { viewModel.isEnabled(kind) },
                 set: { newValue in
+                    banners?.dismiss(for: .notificationSetting(.preference(kind)))
                     Task { await viewModel.setNotificationPreference(kind, enabled: newValue) }
                 }
             )

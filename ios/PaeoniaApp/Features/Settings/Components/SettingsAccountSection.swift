@@ -100,7 +100,7 @@ struct SettingsAccountSection: View {
     private func leaveRelationship() {
         Task {
             if await viewModel.leaveRelationship() {
-                bannerCenter.dismiss()
+                bannerCenter.dismiss(for: .leaveRelationship)
                 onLeftRelationship()
             }
         }

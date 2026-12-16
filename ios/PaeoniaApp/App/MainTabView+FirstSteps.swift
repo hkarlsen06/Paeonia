@@ -70,7 +70,7 @@ extension MainTabView {
             systemImage: "arrow.uturn.backward",
             action: { [weak firstStepsModel] in firstStepsModel?.undoClose(for: coupleID) },
             timing: .fixed(.seconds(8))
-        ))
+        ), for: .firstSteps)
     }
 
     private var firstStepsLoadKey: FirstStepsLoadKey {

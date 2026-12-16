@@ -114,7 +114,7 @@ struct RootView: View {
     }
 
     var body: some View {
-        presentingWhileClosedQuestion(on: rootContent)
+        followingRootBanners(on: presentingWhileClosedQuestion(on: rootContent))
             .environment(bannerCenter)
             // Developer flows skip the usage question and switch.
             .environment(allowsSystemIntegrations ? usageSharing : nil)
@@ -150,14 +150,8 @@ struct RootView: View {
                 }
                 await restorePairedLocationPresentation(for: stableIdentity)
             }
-            .onChange(of: viewModel.notice) { _, notice in
-                showBanner(for: notice)
-            }
-            .onChange(of: locationViewModel.notice) { _, notice in
-                showBanner(for: notice)
-            }
             .onChange(of: viewModel.currentSession?.id, initial: true) { previousUserID, userID in
-                if previousUserID != userID { bannerCenter.clearClockWarningForSessionChange() }
+                if previousUserID != userID { bannerCenter.resetForSessionChange(signedOut: userID == nil) }
                 sessionChanged(from: previousUserID, to: userID)
             }
             .task(id: partnerAvatarIdentity) {

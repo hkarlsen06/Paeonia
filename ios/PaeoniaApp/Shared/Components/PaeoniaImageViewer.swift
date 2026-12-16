@@ -407,7 +407,7 @@ extension PaeoniaImageViewerOverlay {
         } else {
             isVideo ? .videoViewerSaveFailed : .imageViewerSaveFailed
         }
-        bannerCenter.show(.error(message: String(localized: message)))
+        bannerCenter.show(.error(message: String(localized: message), timing: .forFailure(failure)))
     }
 }
 

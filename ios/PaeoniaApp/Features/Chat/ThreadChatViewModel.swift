@@ -124,6 +124,7 @@ final class ThreadChatViewModel {
     /// Failed messages the screen has already shown. `nil` until the first read, so
     /// a failure from an earlier visit shows its red icon but raises no banner.
     private var seenFailedOperationIDs: Set<UUID>?
+    private(set) var hasFailedDelivery = false
     /// One live observer task per expanded game result, so expanding or collapsing one
     /// card never tears down and re-fetches every other expanded card.
     @ObservationIgnored var expandedGameResultTasks: [UUID: Task<Void, Never>] = [:]
@@ -375,14 +376,11 @@ extension ThreadChatViewModel {
 
     private func raiseNoticeForNewFailures() {
         let failed = Set(messages.filter { $0.delivery == .failed }.compactMap(\.clientOperationID))
+        hasFailedDelivery = !failed.isEmpty
         if let seen = seenFailedOperationIDs, !failed.isSubset(of: seen) {
             notice = .deliveryFailed
         }
         seenFailedOperationIDs = (seenFailedOperationIDs ?? []).union(failed)
-    }
-
-    func dismissNotice() {
-        notice = nil
     }
 
     func syncInBackground() {

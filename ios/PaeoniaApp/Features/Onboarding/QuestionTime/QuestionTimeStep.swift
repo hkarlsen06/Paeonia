@@ -81,8 +81,9 @@ struct QuestionTimeStep: View {
                     localized: failure == .offline
                         ? .onboardingQuestionTimeSaveFailedOfflineMessage
                         : .commonActionFailedMessage
-                )
-            ))
+                ),
+                timing: .forFailure(failure)
+            ), for: .questionTime)
             model.clearSaveFailure()
         }
     }
@@ -186,6 +187,7 @@ struct QuestionTimeStep: View {
                 return
             }
             hasFinished = true
+            bannerCenter.dismiss(for: .questionTime)
             // No sound here. In the inviter's first question flow, the step that
             // follows plays its own payoff right after.
             PaeoniaHaptics.questionTimeSaved()
@@ -198,6 +200,7 @@ struct QuestionTimeStep: View {
             return
         }
         hasFinished = true
+        bannerCenter.dismiss(for: .questionTime)
         onFinish(nil)
     }
 

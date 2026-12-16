@@ -76,13 +76,7 @@ struct PrivacySafetyView: View {
             async let export: Void = dataExport.load()
             _ = await (requests, export)
         }
-        .onChange(of: viewModel.notice) { _, notice in
-            guard let notice else {
-                return
-            }
-            bannerCenter.show(notice.banner)
-            viewModel.dismissNotice()
-        }
+        .privacyRequestBanners(viewModel, center: bannerCenter)
         .sheet(isPresented: $isShowingCorrectionRequest) {
             PrivacyCorrectionRequestView(viewModel: viewModel)
         }
@@ -157,6 +151,19 @@ struct PrivacySafetyView: View {
     }
 }
 
+extension View {
+    func privacyRequestBanners(_ model: PrivacySafetyViewModel, center: PaeoniaBannerCenter) -> some View {
+        onChange(of: model.loadState) { _, state in
+            if state == .loaded { center.dismiss(for: .privacyRequestsLoad) }
+        }
+        .onChange(of: model.notice) { _, notice in
+            guard let notice else { return }
+            center.show(notice.banner, for: notice == .loadFailed ? .privacyRequestsLoad : nil)
+            model.dismissNotice()
+        }
+    }
+}
+
 extension PrivacySafetyViewModel.Notice {
     /// The banner for a notice. Privacy and safety and the paywall's privacy
     /// settings both send correction requests, and both show these.
@@ -184,7 +191,9 @@ extension PrivacySafetyViewModel.Notice {
                 title: String(localized: .privacySafetyRequestFailedTitle),
                 message: String(localized: failure == .offline
                     ? .privacySafetyRequestFailedMessage : .commonActionFailedMessage),
-                timing: .untilDismissed
+                timing: failure == .offline
+                    ? .offlineThen(String(localized: .commonActionFailedMessage))
+                    : .untilDismissed
             )
         case .correctionDetailsRequired:
             .error(

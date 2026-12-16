@@ -30,6 +30,9 @@ struct PairingInviteContent: View {
             .onChange(of: viewModel.error) { _, error in
                 showBanner(for: error)
             }
+            .onChange(of: viewModel.invite?.id) {
+                bannerCenter.dismiss(for: .pairingInvite)
+            }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     refreshOnForeground()
@@ -215,7 +218,11 @@ struct PairingInviteContent: View {
             return
         }
 
-        bannerCenter.show(.error(message: String(localized: error.message(viewModel.errorFailure))))
+        let failure = viewModel.errorFailure
+        bannerCenter.show(
+            .error(message: String(localized: error.message(failure)), timing: .forFailure(failure)),
+            for: .pairingInvite
+        )
         viewModel.clearError()
     }
 

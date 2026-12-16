@@ -36,15 +36,15 @@ private struct VisitsLifecycle: ViewModifier {
             }
             .onChange(of: visits.error) { _, error in
                 guard let error else { return }
-                bannerCenter.show(.error(message: error.message))
+                bannerCenter.show(.error(message: error.message), for: .partnerContent)
                 if error.namesRefusals { refusalBannerID = bannerCenter.content?.id }
                 visits.clearError()
             }
-            // An error banner stays until the person dismisses it or another banner takes its place.
+            // A session reset can remove this banner. A swipe can immediately uncover queued news.
             .onChange(of: bannerCenter.content?.id) { _, shown in
                 guard let refusalBannerID, shown != refusalBannerID else { return }
                 self.refusalBannerID = nil
-                if shown == nil {
+                if bannerCenter.lastAcknowledgedID == refusalBannerID {
                     Task { await visits.refusalBannerDismissed() }
                 } else {
                     visits.refusalBannerReplaced()

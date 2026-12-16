@@ -121,17 +121,14 @@ final class DailyChallengeHistoryViewModel {
 }
 
 extension DailyChallengeHistoryViewModel.Notice {
-    var title: LocalizedStringResource {
-        switch self {
-        case .loadFailed:
-            .dailyChallengeHistoryLoadFailedTitle
-        }
-    }
-
-    var message: LocalizedStringResource {
+    var banner: PaeoniaBannerContent {
         switch self {
         case .loadFailed(let failure):
-            failure.dailyHistoryMessage
+            .error(
+                title: String(localized: .dailyChallengeHistoryLoadFailedTitle),
+                message: String(localized: failure.dailyHistoryMessage),
+                timing: .forFailure(failure)
+            )
         }
     }
 }

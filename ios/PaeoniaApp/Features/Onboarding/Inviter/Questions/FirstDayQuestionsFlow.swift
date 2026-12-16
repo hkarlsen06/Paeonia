@@ -52,8 +52,9 @@ struct FirstDayQuestionsFlow: View {
                     localized: failure == .offline
                         ? .firstDayQuestionsSaveFailedOfflineMessage
                         : .commonActionFailedMessage
-                )
-            ))
+                ),
+                timing: .forFailure(failure)
+            ), for: .firstQuestionSave)
             model.clearSaveFailure()
         }
     }
@@ -158,6 +159,7 @@ struct FirstDayQuestionsFlow: View {
             guard await model.continueFromQuestion() else {
                 return
             }
+            bannerCenter.dismiss(for: .firstQuestionSave)
             PaeoniaHaptics.firstDayAnswerSaved()
             GameSound.send.play(in: .app)
             isComposerFocused = false

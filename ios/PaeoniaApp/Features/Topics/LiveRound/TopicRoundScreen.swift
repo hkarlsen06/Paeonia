@@ -193,9 +193,7 @@ struct TopicRoundScreen: View {
 
     private func showBanner(for notice: DailyChallengeViewModel.Notice?) {
         guard let notice else { return }
-        bannerCenter.show(
-            .error(title: String(localized: notice.title), message: String(localized: notice.message))
-        )
+        bannerCenter.show(notice.banner, for: .partnerContent)
         model.dailyChallenge.dismissNotice()
     }
 }

@@ -286,7 +286,8 @@ extension RootView {
         guard let notice else {
             return
         }
-        guard mayPresentProtectedContent else {
+        guard mayPresentProtectedContent, viewModel.inFlightAccessPrivacyPurge == nil,
+              viewModel.currentSession != nil else {
             PaeoniaNotificationRouter.shared.consumeForegroundNotice()
             return
         }
@@ -306,7 +307,23 @@ extension RootView {
         PaeoniaNotificationRouter.shared.consumeForegroundNotice()
     }
 
-    func showBanner(for notice: RootNotice?) {
+    func followingRootBanners(on content: some View) -> some View {
+        content
+            .onChange(of: viewModel.notice) { _, notice in
+                showBanner(for: notice)
+            }
+            .onChange(of: locationViewModel.notice) { _, notice in
+                showBanner(for: notice)
+            }
+            .onChange(of: locationViewModel.authorizationState) { _, authorization in
+                if authorization == .authorized { bannerCenter.dismiss(for: .locationPermission) }
+            }
+            .onChange(of: LiveConvexConnection.shared.connectionState) { _, state in
+                if state == .connected { bannerCenter.networkRestored() }
+            }
+    }
+
+    private func showBanner(for notice: RootNotice?) {
         guard let notice else {
             return
         }
@@ -316,12 +333,13 @@ extension RootView {
                 title: String(localized: notice.title),
                 message: String(localized: notice.message),
                 timing: notice.bannerTiming
-            )
+            ),
+            for: notice.bannerSource
         )
         viewModel.dismissNotice()
     }
 
-    func showBanner(for notice: LocationMapViewModel.Notice?) {
+    private func showBanner(for notice: LocationMapViewModel.Notice?) {
         guard let notice else {
             return
         }
@@ -332,7 +350,8 @@ extension RootView {
                 message: String(localized: notice.message(partnerName: partnerNameForCopy)),
                 // Location permission is fixed in Settings, after the banner would have gone.
                 timing: notice == .permissionDenied ? .untilDismissed : .standard
-            )
+            ),
+            for: notice == .permissionDenied ? .locationPermission : nil
         )
         locationViewModel.dismissNotice()
     }

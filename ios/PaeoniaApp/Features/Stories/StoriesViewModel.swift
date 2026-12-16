@@ -27,9 +27,15 @@ final class StoriesViewModel {
     /// Home asks the strip to open the composer, as if the plus on your avatar was tapped.
     /// The strip clears it once the composer is open.
     private(set) var isComposerRequested = false
-    /// A post the server refused for good. Home offers to try it again until the person does.
-    private(set) var refusedPostID: UUID?
-    private(set) var postUnconfirmed = false
+    /// The retry action and its explanation must refer to the same post.
+    struct PostFailure: Equatable {
+        let id: UUID
+        let unconfirmed: Bool
+    }
+
+    private(set) var postFailure: PostFailure?
+    var refusedPostID: UUID? { postFailure?.id }
+    var postUnconfirmed: Bool { postFailure?.unconfirmed == true }
     private(set) var composerID: UUID?
     @ObservationIgnored private var requestedPost: (post: PostStoryOperationPayload, stamp: WriteStamp)?
     /// `stories` holds this person's cached stories, so an empty list means there are none.
@@ -182,8 +188,7 @@ extension StoriesViewModel {
         stories = []
         notes = []
         hasLoaded = false
-        refusedPostID = nil
-        postUnconfirmed = false
+        postFailure = nil
         requestedPost = nil
         isComposerRequested = false
         composerID = nil
@@ -220,8 +225,7 @@ extension StoriesViewModel {
         let refused = cached.refusedPost.flatMap {
             $0.upload.coupleID == coupleID && !cached.takenBackPostIDs.contains($0.storyID) ? $0.storyID : nil
         }
-        postUnconfirmed = refused != nil && cached.unconfirmedPostID == refused
-        refusedPostID = refused
+        postFailure = refused.map { PostFailure(id: $0, unconfirmed: cached.unconfirmedPostID == $0) }
     }
 
     /// Shares a photo or a prepared video with an optional caption. The story is saved on this

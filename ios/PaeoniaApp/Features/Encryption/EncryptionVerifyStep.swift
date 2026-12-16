@@ -171,7 +171,8 @@ struct EncryptionVerifyStep: View {
                 .error(
                     title: String(localized: .encryptionVerifyOwnCodeTitle),
                     message: String(localized: .encryptionVerifyOwnCodeMessage)
-                )
+                ),
+                for: .encryptionCode
             )
             return
         }

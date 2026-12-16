@@ -15,7 +15,6 @@ struct MailComposerView: View {
     @State private var isConfirmingDiscard = false
     @State private var pendingPhoto: PhotosPickerItem?
     @Environment(\.dismiss) private var dismiss
-    @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var isNoteFocused: Bool
@@ -94,7 +93,6 @@ struct MailComposerView: View {
         // The letter reached the server, from this send or one whose answer was lost.
         .onChange(of: composer.sentLetterID) { _, sent in
             guard sent != nil else { return }
-            if bannerCenter.content?.style == .error { bannerCenter.dismiss() }
             onSent()
         }
         .animation(reduceMotion ? nil : PaeoniaMotion.stateChange, value: step)

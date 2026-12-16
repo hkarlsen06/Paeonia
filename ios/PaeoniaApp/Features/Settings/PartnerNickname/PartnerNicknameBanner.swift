@@ -23,7 +23,8 @@ extension PartnerNicknameEditorModel.Event {
                     localized: failure == .offline
                         ? .settingsPartnerNicknameSaveFailedOffline
                         : .settingsPartnerNicknameSaveFailedOther
-                )
+                ),
+                timing: .forFailure(failure)
             )
         }
     }

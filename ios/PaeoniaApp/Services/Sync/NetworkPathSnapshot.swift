@@ -44,19 +44,38 @@ nonisolated final class NetworkReconnectSignal: Sendable {
     static let shared = NetworkReconnectSignal()
 
     private struct State {
-        var continuations: [UUID: AsyncStream<Void>.Continuation] = [:]
+        var listeners: [UUID: Listener] = [:]
         var monitorTask: Task<Void, Never>?
     }
 
+    private struct Listener {
+        let continuation: AsyncStream<Void>.Continuation
+        let includingForeground: Bool
+    }
+
     private let state = Mutex(State())
+    private let paths: @Sendable () -> AsyncStream<NetworkPathSnapshot>
+
+    init(paths: @escaping @Sendable () -> AsyncStream<NetworkPathSnapshot> = NetworkPathSnapshot.updates) {
+        self.paths = paths
+    }
+
+    deinit { state.withLock { $0.monitorTask?.cancel() } }
 
     func reconnects() -> AsyncStream<Void> {
+        reconnects(includingForeground: true)
+    }
+
+    /// A foreground wake-up is enough to retry a request, but says nothing about connectivity.
+    func reconnects(includingForeground: Bool) -> AsyncStream<Void> {
         let id = UUID()
         return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            state.withLock {
+                $0.listeners[id] = Listener(continuation: continuation, includingForeground: includingForeground)
+            }
             startMonitorIfNeeded()
-            state.withLock { $0.continuations[id] = continuation }
             continuation.onTermination = { [weak self] _ in
-                self?.state.withLock { $0.continuations[id] = nil }
+                self?.state.withLock { $0.listeners[id] = nil }
             }
         }
     }
@@ -64,30 +83,28 @@ nonisolated final class NetworkReconnectSignal: Sendable {
     /// Wakes listeners when the app returns to the foreground, so sockets that backed off
     /// while suspended try again right away.
     func notifyForegrounded() {
-        broadcast()
+        broadcast(foreground: true)
     }
 
     private func startMonitorIfNeeded() {
-        let shouldStart = state.withLock { state -> Bool in
-            guard state.monitorTask == nil else { return false }
-            state.monitorTask = Task { [weak self] in
+        state.withLock { state in
+            guard state.monitorTask == nil else { return }
+            state.monitorTask = Task { [weak self, paths] in
                 var previous: NetworkPathSnapshot?
-                for await path in NetworkPathSnapshot.updates() {
+                for await path in paths() {
                     if path.mayHaveReconnected(since: previous) {
                         self?.broadcast()
                     }
                     previous = path
                 }
             }
-            return true
         }
-        _ = shouldStart
     }
 
-    private func broadcast() {
-        let listeners = state.withLock { Array($0.continuations.values) }
-        for listener in listeners {
-            listener.yield(())
+    private func broadcast(foreground: Bool = false) {
+        let listeners = state.withLock { Array($0.listeners.values) }
+        for listener in listeners where !foreground || listener.includingForeground {
+            listener.continuation.yield(())
         }
     }
 }

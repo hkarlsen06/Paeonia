@@ -71,7 +71,7 @@ struct EncryptionSettingsScreen: View {
             .onChange(of: review.failures) {
                 banners.show(.error(message: String(localized: .commonActionFailedMessage)))
             }
-            .encryptionIssueBanner(access.issue) { access.clearIssue() }
+            .encryptionIssueBanner(access)
     }
 }
 

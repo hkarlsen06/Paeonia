@@ -326,18 +326,6 @@ struct MainTabView: View {
             }
             // Memory comments and story replies open as chats from their own screens.
             .environment(\.threadChatContext, threadChatContext)
-            .onChange(of: chatSummaries.summaries) { old, new in
-                announcePartnerMessage(previous: old, current: new)
-            }
-            .onChange(of: scenePhase) { _, phase in
-                if phase == .active { messageNoticeStartedAt = Date() }
-            }
-            .onChange(of: identity.currentUserID) { _, _ in
-                resetGameChatNavigation()
-            }
-            .onChange(of: identity.coupleID) { _, _ in
-                resetGameChatNavigation()
-            }
             .task(id: introGatedLoadKey) {
                 guard introGatedLoadKey.introComplete else { return }
                 await chatSummaries.observe(ownerUserID: identity.currentUserID)
@@ -356,7 +344,7 @@ struct MainTabView: View {
     }
 
     private var tabContent: some View {
-        tabsUnderOverlays
+        followingTabBanners(on: tabsUnderOverlays)
         .tint(.paeoniaAccentPrimary)
         .modifier(PartnerContactFollowing(partner: contactPartner))
         .task(id: profileTabIconSource) { await loadProfileTabIcon(profileTabIconSource) }
@@ -423,21 +411,11 @@ struct MainTabView: View {
             await coupleDatesViewModel.configure(ownerUserID: identity.currentUserID)
             await coupleDatesViewModel.observeStoreChanges()
         }
-        .onChange(of: coupleDatesViewModel.error) { _, error in
-            guard let error else { return }
-            bannerCenter.show(.error(message: error.message))
-            coupleDatesViewModel.clearError()
-        }
         .task(id: introGatedLoadKey) {
             guard introGatedLoadKey.introComplete else { return }
             favoritesStore.setLocalChangeSyncHandler { await actions.syncAfterLocalChange() }
             await favoritesStore.configure(ownerUserID: identity.currentUserID)
             await favoritesStore.observeStoreChanges()
-        }
-        .onChange(of: favoritesStore.notice) { _, notice in
-            guard let notice else { return }
-            bannerCenter.show(notice.banner)
-            favoritesStore.clearNotice()
         }
         // Access was settled before this screen showed, so Spotlight catches up after launch intro.
         .task(id: introGatedLoadKey) {
@@ -450,14 +428,8 @@ struct MainTabView: View {
             await memoriesViewModel.configure(currentUserID: identity.currentUserID, coupleID: identity.coupleID)
             await memoriesViewModel.observeStoreChanges()
         }
-        .task(id: identity.currentUserID) {
-            storiesViewModel.setSyncAfterLocalChange { await actions.syncAfterLocalChange() }
-            await storiesViewModel.configure(ownerUserID: identity.currentUserID, coupleID: identity.coupleID)
-            await storiesViewModel.observeStoreChanges()
-        }
         .mailLifecycle(models.mail, ownerUserID: identity.currentUserID, coupleID: identity.coupleID)
         .onChange(of: identity.coupleID) { _, coupleID in
-            storiesViewModel.updateCoupleID(coupleID)
             memoriesViewModel.updateContext(coupleID: coupleID)
         }
         .task(id: introGatedLoadKey) {
@@ -468,37 +440,8 @@ struct MainTabView: View {
         .onChange(of: reactionPartnerName) { _, name in
             reactionStore.updatePartnerName(name)
         }
-        .task(id: StoryBadgeKey(stories: storiesViewModel.stories, partner: identity.partnerUserID)) {
-            await refreshStoryBadge()
-        }
-        .onChange(of: storiesViewModel.refusedPostID) { _, id in
-            guard let id else { return }
-            bannerCenter.show(PaeoniaBannerContent(
-                style: .error,
-                message: storiesViewModel.postUnconfirmed
-                    ? String(localized: .storiesErrorPostUnconfirmed)
-                    : String(localized: .storiesErrorPostRefused),
-                action: {
-                    Task {
-                        guard storiesViewModel.refusedPostID == id else { return }
-                        await storiesViewModel.retryRefusedPost()
-                    }
-                },
-                timing: .untilDismissed
-            ))
-        }
-        .onChange(of: storiesViewModel.error) { _, error in
-            guard let error else { return }
-            bannerCenter.show(.error(message: error.message))
-            storiesViewModel.clearError()
-        }
         .onChange(of: identity.relationshipStartedOn) { _, startedOn in
             milestoneViewModel.refreshServerStartedOn(startedOn)
-        }
-        .onChange(of: milestoneViewModel.error) { _, error in
-            guard let error else { return }
-            bannerCenter.show(.error(message: error.message))
-            milestoneViewModel.clearError()
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {

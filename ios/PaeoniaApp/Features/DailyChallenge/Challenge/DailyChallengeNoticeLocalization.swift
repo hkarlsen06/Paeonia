@@ -1,6 +1,14 @@
 import Foundation
 
 extension DailyChallengeViewModel.Notice {
+    var banner: PaeoniaBannerContent {
+        let timing: PaeoniaBannerTiming = switch self {
+        case let .loadFailed(failure), let .startFailed(failure), let .shuffleFailed(failure): .forFailure(failure)
+        default: .standard
+        }
+        return .error(title: String(localized: title), message: String(localized: message), timing: timing)
+    }
+
     var title: LocalizedStringResource {
         switch self {
         case .loadFailed:

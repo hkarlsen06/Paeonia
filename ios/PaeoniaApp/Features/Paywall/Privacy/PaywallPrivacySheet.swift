@@ -51,13 +51,7 @@ struct PaywallPrivacySheet: View {
         .task {
             await privacyRequests.observe()
         }
-        .onChange(of: privacyRequests.notice) { _, notice in
-            guard let notice else {
-                return
-            }
-            bannerCenter.show(notice.banner)
-            privacyRequests.dismissNotice()
-        }
+        .privacyRequestBanners(privacyRequests, center: bannerCenter)
         .sheet(isPresented: $isShowingCorrectionRequest) {
             PrivacyCorrectionRequestView(viewModel: privacyRequests)
         }
@@ -65,26 +59,24 @@ struct PaywallPrivacySheet: View {
             guard let failure else {
                 return
             }
-            showSaveFailed(failure)
+            bannerCenter.show(saveFailure(failure), for: .paywallLocation)
             location?.clearFailure()
         }
         .onChange(of: privateTopics?.failure) { _, failure in
             guard let failure else {
                 return
             }
-            showSaveFailed(failure)
+            bannerCenter.show(saveFailure(failure))
             privateTopics?.clearFailure()
         }
     }
 
-    private func showSaveFailed(_ failure: PaeoniaFailure) {
-        // Only a phone without a connection is told to connect.
-        bannerCenter.show(
-            .error(
-                title: String(localized: .paywallPrivacySaveFailedTitle),
-                message: String(localized: failure == .offline
-                    ? .paywallPrivacySaveFailedOfflineMessage : .commonActionFailedMessage)
-            )
+    private func saveFailure(_ failure: PaeoniaFailure) -> PaeoniaBannerContent {
+        .error(
+            title: String(localized: .paywallPrivacySaveFailedTitle),
+            message: String(localized: failure == .offline
+                ? .paywallPrivacySaveFailedOfflineMessage : .commonActionFailedMessage),
+            timing: .forFailure(failure)
         )
     }
 
@@ -242,7 +234,10 @@ struct PaywallPrivacySheet: View {
             get: { location.isEnabled },
             set: { isOn in
                 if !isOn {
-                    Task { await location.turnOff() }
+                    Task {
+                        await location.turnOff()
+                        if !location.isEnabled { bannerCenter.dismiss(for: .paywallLocation) }
+                    }
                 }
             }
         )) {

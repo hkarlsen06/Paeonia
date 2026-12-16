@@ -201,6 +201,7 @@ struct WidgetDrawingView: View {
         }
         .onChange(of: viewModel.saveFailure) { _, failure in
             guard let failure else {
+                bannerCenter.dismiss(for: .widgetDrawingSave)
                 return
             }
             showBanner(for: failure)
@@ -222,14 +223,16 @@ struct WidgetDrawingView: View {
                 .error(
                     title: String(localized: .widgetDrawingSaveErrorTitle),
                     message: String(localized: .widgetDrawingSaveErrorMessage)
-                )
+                ),
+                for: .widgetDrawingSave
             )
         case .tooBig:
             bannerCenter.show(
                 .error(
                     title: String(localized: .widgetDrawingTooBigTitle),
                     message: String(localized: .widgetDrawingTooBigMessage)
-                )
+                ),
+                for: .widgetDrawingSave
             )
         }
     }

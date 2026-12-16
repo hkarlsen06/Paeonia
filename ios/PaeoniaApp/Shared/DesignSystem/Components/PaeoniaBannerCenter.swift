@@ -18,6 +18,21 @@ enum PaeoniaBannerTiming: Equatable {
     /// For an error the user has to deal with somewhere else, or one they must
     /// not miss, such as a report that may not have been sent.
     case untilDismissed
+    /// A connection warning stops applying when the network comes back.
+    case untilOnline
+    /// Reconnecting still leaves an important action unconfirmed. Keep its retry guidance.
+    case offlineThen(String)
+
+    static func forFailure(_ failure: PaeoniaFailure) -> Self {
+        failure == .offline ? .untilOnline : .standard
+    }
+
+    var waitsForConnection: Bool {
+        switch self {
+        case .untilOnline, .offlineThen: true
+        default: false
+        }
+    }
 }
 
 struct PaeoniaBannerContent: Equatable, Identifiable {
@@ -93,9 +108,12 @@ struct PaeoniaBannerContent: Equatable, Identifiable {
             && lhs.deepLink == rhs.deepLink
     }
 
-    /// True when `other` would look the same to the user, even with a different id.
-    func hasSameText(as other: PaeoniaBannerContent) -> Bool {
-        style == other.style && title == other.title && message == other.message && gameKind == other.gameKind
+    /// Actions may capture different destinations even if their labels match.
+    func canCoalesce(with other: PaeoniaBannerContent) -> Bool {
+        action == nil && other.action == nil && isTappable == other.isTappable
+            && timing == other.timing
+            && imageData == other.imageData && systemImage == other.systemImage
+            && style == other.style && title == other.title && message == other.message && gameKind == other.gameKind
             && appEntityIdentifier == other.appEntityIdentifier && chat == other.chat && deepLink == other.deepLink
     }
 
@@ -133,7 +151,13 @@ struct PaeoniaBannerContent: Equatable, Identifiable {
 
 @Observable
 final class PaeoniaBannerCenter {
-    private(set) var content: PaeoniaBannerContent?
+    private struct Presentation {
+        var content: PaeoniaBannerContent
+        let source: PaeoniaBannerSource?
+    }
+
+    private var presentation: Presentation?
+    var content: PaeoniaBannerContent? { presentation?.content }
     /// Every place that can draw the banner, with the app root first. Only the newest
     /// draws it: a sheet or cover that mounts `.paeoniaBanner` takes over
     /// from the screen under it, and hands back when it goes away. Nested
@@ -141,9 +165,11 @@ final class PaeoniaBannerCenter {
     private(set) var hosts: [UUID] = []
 
     private let infoDuration: Duration
+    private let network: NetworkReconnectSignal
     private let isVoiceOverRunning: @MainActor () -> Bool
     @ObservationIgnored private var dismissTask: Task<Void, Never>?
     @ObservationIgnored private var pausedBannerID: UUID?
+    @ObservationIgnored private(set) var lastAcknowledgedID: UUID?
     /// The newest news that came while an error was on screen.
     @ObservationIgnored private var waitingNews: PaeoniaBannerContent?
     @ObservationIgnored private var clockWarning: PaeoniaBannerContent?
@@ -152,9 +178,11 @@ final class PaeoniaBannerCenter {
     /// another control never makes someone miss a problem or an available action.
     init(
         infoDuration: Duration = .seconds(4),
+        network: NetworkReconnectSignal = .shared,
         isVoiceOverRunning: @escaping @MainActor () -> Bool = { UIAccessibility.isVoiceOverRunning }
     ) {
         self.infoDuration = infoDuration
+        self.network = network
         self.isVoiceOverRunning = isVoiceOverRunning
     }
 
@@ -176,16 +204,17 @@ final class PaeoniaBannerCenter {
         hosts.last == id
     }
 
-    /// Shows `content`. If the banner on screen reads the same, it stays as is
-    /// (same id, no haptic, no new animation) and only its timer restarts.
-    func show(_ content: PaeoniaBannerContent) {
-        if let current = self.content, current.hasSameText(as: content) {
-            scheduleDismiss(of: current)
+    deinit { dismissTask?.cancel() }
+
+    /// Repeating the same notice restarts its timer without a second haptic or animation.
+    func show(_ content: PaeoniaBannerContent, for source: PaeoniaBannerSource? = nil) {
+        if let current = presentation, current.source == source, current.content.canCoalesce(with: content) {
+            if !content.timing.waitsForConnection { scheduleDismiss(of: current.content) }
             return
         }
 
         pausedBannerID = nil
-        self.content = content
+        presentation = Presentation(content: content, source: source)
 
         switch content.style {
         case .error:
@@ -208,7 +237,7 @@ final class PaeoniaBannerCenter {
         } else {
             // Older news must not come back after this.
             waitingNews = nil
-            show(content)
+            show(content, for: .news)
         }
     }
 
@@ -221,11 +250,43 @@ final class PaeoniaBannerCenter {
         if content?.style != .error { show(warning) }
     }
 
-    func clearClockWarningForSessionChange() {
-        guard let warning = clockWarning else { return }
+    /// A session can end at the same time the root posts its signed-out explanation.
+    func resetForSessionChange(signedOut: Bool) {
         clockWarning = nil
         waitingNews = nil
-        dismiss(id: warning.id)
+        if signedOut, presentation?.source == .sessionEnded { return }
+        dismiss()
+    }
+
+    func clearPartnerBanners() {
+        waitingNews = nil
+        switch presentation?.source {
+        case .news, .partnerContent, .firstSteps, .storyPost, .locationPermission, .waitingForAnswer,
+             .chatDelivery, .chatEdit, .chatLoad, .openDailyChat:
+            dismiss()
+        default:
+            break
+        }
+    }
+
+    func dismiss(for source: PaeoniaBannerSource) {
+        guard presentation?.source == source else { return }
+        dismiss()
+    }
+
+    func networkRestored() {
+        guard let current = content else { return }
+        switch current.timing {
+        case .untilOnline:
+            dismiss()
+        case let .offlineThen(message):
+            let updated = PaeoniaBannerContent.error(title: current.title, message: message, timing: .untilDismissed)
+            presentation?.content = updated
+            scheduleDismiss(of: updated)
+            announce(updated)
+        default:
+            break
+        }
     }
 
     func dismiss() {
@@ -239,31 +300,28 @@ final class PaeoniaBannerCenter {
         dismissTask?.cancel()
         dismissTask = nil
         pausedBannerID = nil
-        content = nil
+        presentation = nil
         if let waitingNews {
             self.waitingNews = nil
-            show(waitingNews)
+            show(waitingNews, for: .news)
         }
     }
 
-    /// Dismisses only if the banner with `id` is still the one on screen, so a
-    /// late timer or swipe for an old banner cannot remove a newer one.
-    func dismiss(id: UUID) {
-        guard content?.id == id else {
-            return
-        }
-
+    /// Only a deliberate tap or swipe acknowledges a notice. Losing access never does.
+    func acknowledge(id: UUID) {
+        guard content?.id == id else { return }
+        lastAcknowledgedID = id
         dismiss()
     }
 
     /// Dismisses the banner if it announces a message in `chat`, which is now on screen.
     func dismiss(announcing chat: ThreadChatSubject) {
-        if waitingNews?.chat == chat { waitingNews = nil }
-        guard content?.chat == chat else {
-            return
-        }
+        dismissChatNotices { $0 == chat }
+    }
 
-        dismiss()
+    func dismissChatNotices(where isStale: (ThreadChatSubject) -> Bool) {
+        if let chat = waitingNews?.chat, isStale(chat) { waitingNews = nil }
+        if let chat = content?.chat, isStale(chat) { dismiss() }
     }
 
     /// Dismisses the banner, and drops waiting news, about what `screen` shows live, which is now on screen.
@@ -279,7 +337,7 @@ final class PaeoniaBannerCenter {
     /// Holds or restarts the auto-dismiss timer while a finger is on the banner,
     /// so it never disappears out from under a drag.
     func setDismissTimerPaused(_ paused: Bool, for id: UUID) {
-        guard let current = content, current.id == id else { return }
+        guard let current = content, current.id == id, !current.timing.waitsForConnection else { return }
         pausedBannerID = paused ? id : nil
         if paused {
             dismissTask?.cancel()
@@ -292,6 +350,10 @@ final class PaeoniaBannerCenter {
     private func scheduleDismiss(of banner: PaeoniaBannerContent) {
         dismissTask?.cancel()
         dismissTask = nil
+        if banner.timing.waitsForConnection {
+            watchForReconnect(id: banner.id)
+            return
+        }
         guard pausedBannerID != banner.id, banner.style != .error, !banner.isTappable,
               !isVoiceOverRunning() else { return }
 
@@ -301,7 +363,7 @@ final class PaeoniaBannerCenter {
             duration = infoDuration
         case let .fixed(fixed):
             duration = fixed
-        case .untilDismissed:
+        case .untilDismissed, .untilOnline, .offlineThen:
             return
         }
         let id = banner.id
@@ -311,7 +373,18 @@ final class PaeoniaBannerCenter {
                 return
             }
 
-            self?.dismiss(id: id)
+            if self?.content?.id == id { self?.dismiss() }
+        }
+    }
+
+    private func watchForReconnect(id: UUID) {
+        let reconnects = network.reconnects(includingForeground: false)
+        dismissTask = Task { [weak self] in
+            for await _ in reconnects {
+                guard !Task.isCancelled, self?.content?.id == id else { return }
+                self?.networkRestored()
+                return
+            }
         }
     }
 

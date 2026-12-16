@@ -92,9 +92,10 @@ struct PairingInviteActionCluster: View {
         guard let ownerID else { return }
         do {
             share = .ready(try PrivatePairingInvites.shareURL(for: invite, ownerID: ownerID))
+            bannerCenter.dismiss(for: .pairingShare)
         } catch {
             share = .failed
-            bannerCenter.show(.error(message: String(localized: .commonActionFailedMessage)))
+            bannerCenter.show(.error(message: String(localized: .commonActionFailedMessage)), for: .pairingShare)
         }
     }
 

@@ -113,10 +113,14 @@ extension AdminNotice {
         case .loadFailed: .error(message: String(localized: .adminErrorLoadFailed))
         case .notAdmin: .error(message: String(localized: .adminErrorNotAdmin))
         // Only a phone without a connection is told to check it.
-        case .banFailed(.offline): .error(message: String(localized: .adminErrorBanFailed))
-        case .unbanFailed(.offline): .error(message: String(localized: .adminErrorUnbanFailed))
-        case .closeFailed(.offline): .error(message: String(localized: .adminErrorMarkHandledFailed))
-        case .problemReportSaveFailed(.offline): .error(message: String(localized: .commonOfflineMessage))
+        case .banFailed(.offline):
+            .error(message: String(localized: .adminErrorBanFailed), timing: .untilOnline)
+        case .unbanFailed(.offline):
+            .error(message: String(localized: .adminErrorUnbanFailed), timing: .untilOnline)
+        case .closeFailed(.offline):
+            .error(message: String(localized: .adminErrorMarkHandledFailed), timing: .untilOnline)
+        case .problemReportSaveFailed(.offline):
+            .error(message: String(localized: .commonOfflineMessage), timing: .untilOnline)
         case .banFailed(.other), .unbanFailed(.other), .closeFailed(.other), .problemReportSaveFailed(.other):
             .error(message: String(localized: .commonActionFailedMessage))
         case .caseNotFound: .error(message: String(localized: .adminErrorCaseNotFound))

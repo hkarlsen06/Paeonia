@@ -15,7 +15,7 @@ struct EncryptionGateView: View {
                 EncryptionGateContent(model: EncryptionScreenModel(access: access), signOut: signOut)
             }
         }
-        .encryptionIssueBanner(access.issue) { access.clearIssue() }
+        .encryptionIssueBanner(access)
     }
 }
 

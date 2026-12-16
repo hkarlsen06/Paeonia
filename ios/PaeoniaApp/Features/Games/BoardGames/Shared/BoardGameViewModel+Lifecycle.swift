@@ -156,7 +156,8 @@ nonisolated enum BoardGamesNotice: Equatable, Sendable {
                 title: String(localized: .gamesNoticeInviteFailedTitle),
                 message: String(
                     localized: failure == .offline ? .commonOfflineMessage : .commonActionFailedMessage
-                )
+                ),
+                timing: .forFailure(failure)
             )
         }
     }

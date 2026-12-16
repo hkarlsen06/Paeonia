@@ -50,10 +50,11 @@ extension RootView {
     private func checkJoinCode(_ code: String) async -> Bool {
         guard await pairingJoinViewModel.checkCode(code, currentUserID: viewModel.currentSession?.id) else {
             if let error = pairingJoinViewModel.lastError {
-                bannerCenter.show(.error(message: String(localized: error.message)))
+                bannerCenter.show(error.banner, for: .pairingCode)
             }
             return false
         }
+        bannerCenter.dismiss(for: .pairingCode)
         return true
     }
 
@@ -163,6 +164,7 @@ extension RootView {
     }
 
     func stateChanged(to state: AppState) {
+        dismissResolvedBanners(in: state)
         if state != .paired {
             permissionPrimerCoordinator.dismiss()
             isUsageQuestionPresented = false
@@ -186,6 +188,21 @@ extension RootView {
             syncWidgetIfPaired(state)
         }
         updateAppShortcutParameters(for: state)
+    }
+
+    private func dismissResolvedBanners(in state: AppState) {
+        if state != .onboarding { bannerCenter.dismiss(for: .onboarding) }
+        if state != .relationshipEndedNotice { bannerCenter.dismiss(for: .acknowledgeRelationship) }
+        if Self.blocksJoining(state) {
+            bannerCenter.dismiss(for: .pairingCode)
+            bannerCenter.dismiss(for: .pairingInvite)
+            bannerCenter.dismiss(for: .pairingShare)
+            bannerCenter.dismiss(for: .restoreRequest)
+        }
+        if state == .paired || state == .unpaired || state == .invitePending {
+            bannerCenter.dismiss(for: .paywallProducts)
+            bannerCenter.dismiss(for: .paywallPurchase)
+        }
     }
 
     /// The partner joined while the inviter is answering. The celebration

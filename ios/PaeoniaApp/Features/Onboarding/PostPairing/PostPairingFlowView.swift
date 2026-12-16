@@ -144,7 +144,8 @@ struct PostPairingFlowView: View {
                 localized: failure == .offline
                     ? .onboardingFirstDayGiftFailedOfflineMessage
                     : .onboardingFirstDayGiftFailedMessage
-            )
+            ),
+            timing: .forFailure(failure)
         ))
     }
 }

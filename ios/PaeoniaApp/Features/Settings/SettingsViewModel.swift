@@ -1,10 +1,15 @@
 import Foundation
 import Observation
 
+enum NotificationSetting: Equatable {
+    case preference(NotificationPreferenceKind)
+    case questionTime
+}
+
 @Observable
 final class SettingsViewModel {
     enum Notice: Equatable {
-        case saveFailed
+        case saveFailed(NotificationSetting)
         case leaveFailed
         case purchasesRestored
         case noPurchasesToRestore
@@ -216,7 +221,7 @@ final class SettingsViewModel {
                 serverValuesRevision += 1
             } catch {
                 notificationPreferences[kind] = confirmedPreferences[kind]
-                notice = .saveFailed
+                notice = .saveFailed(.preference(kind))
                 return
             }
         }
@@ -254,7 +259,7 @@ final class SettingsViewModel {
                 serverValuesRevision += 1
             } catch {
                 notificationPreferences.questionTime = confirmedPreferences.questionTime
-                notice = .saveFailed
+                notice = .saveFailed(.questionTime)
                 return
             }
         }

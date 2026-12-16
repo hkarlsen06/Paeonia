@@ -200,7 +200,7 @@ private struct PaeoniaBannerPresentation: View {
 
     private func dismiss() {
         isDismissing = true
-        center.dismiss(id: content.id)
+        center.acknowledge(id: content.id)
     }
 
     private var open: (() -> Void)? {

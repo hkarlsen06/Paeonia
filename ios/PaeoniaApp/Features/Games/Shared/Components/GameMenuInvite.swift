@@ -112,7 +112,8 @@ private struct GameMenuInviteModifier: ViewModifier {
             .info(
                 message: String(localized: .gamesInviteSentBanner(partnerName, time(until))),
                 systemImage: "bell.fill"
-            )
+            ),
+            for: .partnerContent
         )
     }
 

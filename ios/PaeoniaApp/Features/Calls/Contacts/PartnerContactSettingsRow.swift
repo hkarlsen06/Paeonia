@@ -35,8 +35,13 @@ struct PartnerContactSettingsRow: View {
             explains = true
         } else {
             save {
-                guard await !contact.unlink() else { return }
-                bannerCenter.show(.error(message: String(localized: .commonActionFailedMessage)))
+                if await contact.unlink() {
+                    bannerCenter.dismiss(for: .partnerContact)
+                } else {
+                    bannerCenter.show(
+                        .error(message: String(localized: .commonActionFailedMessage)), for: .partnerContact
+                    )
+                }
             }
         }
     }

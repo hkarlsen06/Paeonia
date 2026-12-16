@@ -7,10 +7,23 @@ extension RootNotice {
     /// Being signed out and an account that was not deleted are worth reading in full.
     var bannerTiming: PaeoniaBannerTiming {
         switch self {
+        case .signInFailed(.offline), .relationshipEndedAcknowledgeFailed(.offline):
+            .untilOnline
+        case .deleteAccountFailed(.offline):
+            .offlineThen(String(localized: .commonActionFailedMessage))
         case .sessionEnded, .deleteAccountFailed:
             .untilDismissed
         default:
             .standard
+        }
+    }
+
+    var bannerSource: PaeoniaBannerSource? {
+        switch self {
+        case .sessionEnded: .sessionEnded
+        case .onboardingFailed: .onboarding
+        case .relationshipEndedAcknowledgeFailed: .acknowledgeRelationship
+        default: nil
         }
     }
 

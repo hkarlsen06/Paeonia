@@ -81,13 +81,32 @@ extension View {
     ) -> some View {
         onChange(of: isShowing ? mail.notice?.id : nil, initial: true) { _, id in
             guard let id, let error = mail.takeNotice(id) else { return }
-            // The letter went, and the composer clears error banners when one goes, so this
-            // one is not an error. It stays until the person has read it.
             if error.isNews {
                 bannerCenter.show(.info(message: error.message, timing: .untilDismissed))
-            } else {
-                bannerCenter.show(.error(message: error.message))
+                return
             }
+            let banner = PaeoniaBannerContent.error(message: error.message, timing: error.bannerTiming)
+            switch error {
+            case .openOffline, .openFailed, .letterGone, .deleteOffline, .deleteFailed, .loadOffline, .loadFailed:
+                bannerCenter.show(banner)
+            default:
+                if mail.composer.draft != nil { bannerCenter.show(banner, for: .mailComposer) }
+            }
+        }
+        // The feed can confirm a send after the composer has closed.
+        .onChange(of: mail.composer.draft == nil, initial: true) { _, hasNoDraft in
+            if hasNoDraft { bannerCenter.dismiss(for: .mailComposer) }
+        }
+    }
+}
+
+private extension MailError {
+    @MainActor
+    var bannerTiming: PaeoniaBannerTiming {
+        switch self {
+        case .sendOffline, .openOffline, .deleteOffline, .loadOffline, .changeOffline: .untilOnline
+        case .changeUnconfirmedOffline: .offlineThen(MailError.changeUnconfirmed.message)
+        default: .standard
         }
     }
 }

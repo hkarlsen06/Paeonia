@@ -112,7 +112,17 @@ extension RootView {
                 Task { await access.perform(.refresh) }
             }
         }
-        .onChange(of: viewModel.currentActiveCoupleID) { _, _ in
+        .onChange(of: mayPresentProtectedContent && viewModel.inFlightAccessPrivacyPurge == nil) { _, allowed in
+            if !allowed { bannerCenter.clearPartnerBanners() }
+        }
+        // A successful check can be the first evidence of recovery on an unchanged network path.
+        .onChange(of: access.lastChecked) { _, checked in
+            guard checked != nil, !access.needsConnection else { return }
+            bannerCenter.networkRestored()
+            if access.state.phase != .unavailable { bannerCenter.dismiss(for: .encryptionUnavailable) }
+        }
+        .onChange(of: viewModel.currentActiveCoupleID) { previous, _ in
+            if previous != nil { bannerCenter.clearPartnerBanners() }
             if encryptionUser != nil { Task { await access.perform(.refresh) } }
         }
         .onChange(of: viewModel.offlineMembership) { _, current in

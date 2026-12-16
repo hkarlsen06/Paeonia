@@ -26,9 +26,13 @@ struct AppLockRootModifier: ViewModifier {
                         message: String(localized: notice.message),
                         systemImage: "lock.open.fill",
                         timing: .untilDismissed
-                    )
+                    ),
+                    for: .appLock
                 )
                 model.dismissNotice()
+            }
+            .onChange(of: model.isEnabled) { _, isEnabled in
+                if isEnabled { bannerCenter.dismiss(for: .appLock) }
             }
     }
 }

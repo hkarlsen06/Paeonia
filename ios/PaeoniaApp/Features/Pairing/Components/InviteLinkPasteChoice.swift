@@ -133,7 +133,7 @@ struct InviteLinkPasteChoice: View {
                     return
                 }
             } catch {
-                bannerCenter.show(.error(message: String(localized: .pairingJoinErrorPrivateInvite)))
+                bannerCenter.show(.error(message: String(localized: .pairingJoinErrorPrivateInvite)), for: .pairingCode)
             }
             openCodeSheet()
         }

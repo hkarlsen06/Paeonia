@@ -11,6 +11,10 @@ final class PrivacySafetyViewModel {
         case correctionDetailsRequired
     }
 
+    enum LoadState {
+        case waiting, loaded, failed
+    }
+
     private let service: (any PrivacySafetyServicing)?
 
     var correctionDraft = ""
@@ -18,7 +22,8 @@ final class PrivacySafetyViewModel {
     private(set) var isLoading = false
     /// True once the first load or live update has finished, whether or not it
     /// worked. Until then the screen cannot tell "no requests" from "not loaded".
-    private(set) var hasLoaded = false
+    var hasLoaded: Bool { loadState != .waiting }
+    private(set) var loadState = LoadState.waiting
     private(set) var submittingRequestKinds = Set<PrivacyRequestKind>()
     private(set) var notice: Notice?
 
@@ -32,7 +37,7 @@ final class PrivacySafetyViewModel {
         }
         guard let service else {
             notice = .loadFailed
-            hasLoaded = true
+            loadState = .failed
             return
         }
 
@@ -40,8 +45,7 @@ final class PrivacySafetyViewModel {
         defer { isLoading = false }
 
         do {
-            requests = try await service.loadPrivacyRequests()
-            hasLoaded = true
+            apply(try await service.loadPrivacyRequests())
         } catch {
             // A cancelled `.task` or refresh is not a failure. URLSession reports it
             // as `URLError.cancelled`, not `CancellationError`.
@@ -49,7 +53,7 @@ final class PrivacySafetyViewModel {
                 return
             }
             notice = .loadFailed
-            hasLoaded = true
+            loadState = .failed
         }
     }
 
@@ -60,9 +64,14 @@ final class PrivacySafetyViewModel {
             return
         }
         for await latest in service.privacyRequestUpdates() {
-            requests = latest
-            hasLoaded = true
+            apply(latest)
         }
+    }
+
+    private func apply(_ latest: [PrivacyRequest]) {
+        requests = latest
+        loadState = .loaded
+        if notice == .loadFailed { notice = nil }
     }
 
     @discardableResult

@@ -262,7 +262,9 @@ struct ReportAndLeaveView: View {
                             ? .reportAndLeaveFailedMessage
                             : .commonActionFailedMessage
                     ),
-                    timing: .untilDismissed
+                    timing: failure == .offline
+                        ? .offlineThen(String(localized: .commonActionFailedMessage))
+                        : .untilDismissed
                 )
             )
         }
