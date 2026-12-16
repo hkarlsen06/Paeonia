@@ -7,7 +7,7 @@ struct EncryptionAwaitingStep: View {
     let model: EncryptionScreenModel
     let signOut: OnboardingStepAction
 
-    @State private var showsMine = false
+    @State private var referenceQR: String?
     @State private var comparesInstead = false
 
     private var automatic: Bool { model.state.automaticCheck == .invitation }
@@ -32,7 +32,7 @@ struct EncryptionAwaitingStep: View {
             .accessibilityIdentifier("encryption.invite.manual")
         } else if let comparison = model.state.comparison {
             EncryptionChoiceGroup {
-                PartnerReferenceCode(comparison: comparison, expanded: $showsMine)
+                PartnerReferenceCode(comparison: comparison, payload: $referenceQR)
             }
         }
     }
@@ -50,7 +50,7 @@ struct EncryptionAwaitingStep: View {
             ) { model.run(.refresh) } : nil,
             primaryContext: model.needsConnection ? .encryptionAwaitingUnavailable : copy.message,
             secondary: signOut,
-            inlineActions: model.deferredSaveDevice != nil || showsMine
+            inlineActions: model.deferredSaveDevice != nil || referenceQR != nil
         ) {
             if model.needsConnection {
                 Text(.encryptionAwaitingUnavailable)

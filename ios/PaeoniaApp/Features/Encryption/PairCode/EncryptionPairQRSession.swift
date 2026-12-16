@@ -1,6 +1,22 @@
 import Observation
 import SwiftUI
 
+/// The permission request, preview and result share the same privacy boundary.
+/// Losing it closes the attempt, even if the camera still has a frame in flight.
+@propertyWrapper
+struct PairingCameraScene: DynamicProperty {
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.isSceneCaptured) private var captured
+
+    var wrappedValue: ScenePhase {
+        Self.effectivePhase(phase, locked: AppLockModel.shared.isLocked, captured: captured)
+    }
+
+    static func effectivePhase(_ phase: ScenePhase, locked: Bool, captured: Bool) -> ScenePhase {
+        locked || captured ? .background : phase
+    }
+}
+
 @MainActor
 protocol EncryptionPairQRCamera: AnyObject {
     var isSupported: Bool { get }

@@ -6,7 +6,7 @@ struct PairingInvitationScanButton: View {
     let submission: PairingCodeSubmission
     let onEnterCode: () -> Void
 
-    @Environment(\.scenePhase) private var scenePhase
+    @PairingCameraScene private var cameraScene
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     #if DEBUG
     @Environment(\.invitationSampleScan) private var sampleScan
@@ -26,6 +26,7 @@ struct PairingInvitationScanButton: View {
             Label(.pairingInviteQrScan, systemImage: "qrcode.viewfinder")
         }
         .buttonStyle(PaeoniaQuietButtonStyle())
+        .disabled(cameraScene == .background)
         .sheet(isPresented: $isScanning, onDismiss: finishScan) {
             InvitationScanner(
                 title: .pairingInviteQrScan, guide: .pairingInviteQrScanGuide, invalid: .pairingInviteQrInvalid,
@@ -47,9 +48,10 @@ struct PairingInvitationScanButton: View {
     }
 
     private func checkScan(_ text: String) async -> Bool {
-        guard isScanning, !Task.isCancelled, let invite = capture(text) else { return false }
+        guard cameraScene == .active, isScanning, !Task.isCancelled,
+              let invite = capture(text) else { return false }
         guard await submission.check?(invite.code) ?? true,
-              !Task.isCancelled, isScanning, scenePhase == .active, !AppLockModel.shared.isLocked else {
+              !Task.isCancelled, isScanning, cameraScene == .active else {
             invite.discard()
             return false
         }
@@ -60,7 +62,7 @@ struct PairingInvitationScanButton: View {
     private func finishScan() {
         guard let destination else { return }
         self.destination = nil
-        guard scenePhase == .active, !AppLockModel.shared.isLocked else {
+        guard cameraScene == .active else {
             if case let .received(invite) = destination { invite.discard() }
             return
         }

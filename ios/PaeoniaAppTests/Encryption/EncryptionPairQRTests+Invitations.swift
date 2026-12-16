@@ -69,6 +69,39 @@ extension EncryptionPairQRTests {
         #expect(session.isClosed)
     }
 
+    @MainActor
+    @Test(arguments: [false, true])
+    func sharingTheScreenClosesBothKindsOfScanner(acceptingInvite: Bool) async throws {
+        let camera = Camera()
+        let (own, partner) = try comparisons()
+        let session: EncryptionPairQRSession<Camera>
+        let symbol: EncryptionPairQR.Symbol
+        if acceptingInvite {
+            session = EncryptionPairQRSession(camera: camera) { _ in Issue.record("Unexpected invitation") }
+            let qr = try #require(EncryptionPairQR(invitation: exampleInvite()))
+            symbol = try decode(#require(qr.image()))
+        } else {
+            session = EncryptionPairQRSession(comparison: own, camera: camera) { _ in Issue.record("Unexpected check") }
+            symbol = try scan(payload: partner.makeQR())
+        }
+
+        let shared = PairingCameraScene.effectivePhase(.active, locked: false, captured: true)
+        let privateScene = PairingCameraScene.effectivePhase(.active, locked: false, captured: false)
+        #expect(shared == .background)
+        #expect(PairingCameraScene.effectivePhase(.inactive, locked: false, captured: false) == .inactive)
+        #expect(PairingCameraScene.effectivePhase(.active, locked: true, captured: false) == .background)
+        session.sceneChanged(to: privateScene)
+        await session.requestCamera()
+        session.start()
+        let pending = try #require(camera.frame)
+        session.sceneChanged(to: shared)
+        #expect(!camera.running)
+        #expect(session.isClosed)
+        session.sceneChanged(to: privateScene)
+        pending(symbol)
+        #expect(!session.shouldPresent)
+    }
+
     private func exampleInvite() throws -> String {
         try PrivatePairingInvitation.issue(
             id: UUID(), code: "AB2345", expiresAt: .now.addingTimeInterval(500),

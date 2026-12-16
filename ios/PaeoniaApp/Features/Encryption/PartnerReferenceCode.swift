@@ -4,10 +4,11 @@ import SwiftUI
 /// proposal directly. Keep both the QR and the read-aloud code hidden at rest.
 struct PartnerReferenceCode: View {
     let comparison: PartnerComparison
-    @Binding var expanded: Bool
-    @State private var payload: String?
+    @Binding var payload: String?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isSceneCaptured) private var isSceneCaptured
+
+    private var expanded: Bool { payload != nil }
 
     var body: some View {
         Button(action: toggle) {
@@ -32,10 +33,11 @@ struct PartnerReferenceCode: View {
             if phase == .background { hide() }
         }
         .onChange(of: comparison) { hide() }
+        .onDisappear { hide() }
         .onChange(of: AppLockModel.shared.isLocked) { _, locked in
             if locked { hide() }
         }
-        if expanded, let payload {
+        if let payload {
             PartnerQRDisplay(payload: payload)
                 .padding(.horizontal, PaeoniaSpacing.space16)
                 .task {
@@ -52,13 +54,11 @@ struct PartnerReferenceCode: View {
             hide()
         } else {
             payload = comparison.makeQR()
-            expanded = true
         }
     }
 
     private func hide() {
         payload = nil
-        expanded = false
     }
 }
 

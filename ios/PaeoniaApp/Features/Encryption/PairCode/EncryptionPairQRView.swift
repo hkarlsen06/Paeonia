@@ -16,7 +16,7 @@ struct EncryptionPartnerScanner<Label: View>: View {
     @ViewBuilder let label: Label
 
     @State private var session: PairQRSession?
-    @Environment(\.scenePhase) private var scenePhase
+    @PairingCameraScene private var cameraScene
     @Environment(\.encryptionCameraEnabled) private var cameraEnabled
     #if DEBUG
     @Environment(\.encryptionSampleScan) private var sampleScan
@@ -25,6 +25,7 @@ struct EncryptionPartnerScanner<Label: View>: View {
     var body: some View {
         Button(action: scan) { label }
             .accessibilityIdentifier("encryption.pairQR.scan")
+            .disabled(cameraScene == .background)
             .task(id: session?.id) {
                 guard let session else { return }
                 session.sceneChanged(to: cameraScene)
@@ -41,12 +42,8 @@ struct EncryptionPartnerScanner<Label: View>: View {
             }
     }
 
-    private var cameraScene: ScenePhase {
-        AppLockModel.shared.isLocked ? .background : scenePhase
-    }
-
     private func scan() {
-        guard session == nil else { return }
+        guard session == nil, cameraScene == .active else { return }
         let camera = EncryptionPairCamera(enabled: cameraEnabled)
         #if DEBUG
         camera.samplePayload = sampleScan
@@ -59,7 +56,7 @@ private struct EncryptionPairQRSheet: View {
     let session: PairQRSession
     let onCompare: () -> Void
 
-    @Environment(\.scenePhase) private var scenePhase
+    @PairingCameraScene private var cameraScene
     @AccessibilityFocusState private var readsProblem: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
@@ -106,10 +103,10 @@ private struct EncryptionPairQRSheet: View {
                 }
             }
         }
-        .onChange(of: scenePhase, initial: true) { _, phase in session.sceneChanged(to: phase) }
+        .onChange(of: cameraScene, initial: true) { _, phase in session.sceneChanged(to: phase) }
         .onDisappear {
             session.close()
-            if case .manual = session.phase, scenePhase == .active, !AppLockModel.shared.isLocked {
+            if case .manual = session.phase, cameraScene == .active {
                 onCompare()
             }
         }
@@ -133,7 +130,7 @@ private struct EncryptionPairQRSheet: View {
             ProgressView()
                 .accessibilityLabel(Text(.commonLoading))
                 .task { session.start() }
-        } else if let controller = session.camera.controller, scenePhase == .active {
+        } else if let controller = session.camera.controller, cameraScene == .active {
             EncryptionPairCameraPreview(controller: controller)
                 .aspectRatio(1, contentMode: .fit)
                 .clipShape(.rect(cornerRadius: PaeoniaRadius.radius20))

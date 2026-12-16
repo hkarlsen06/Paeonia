@@ -108,7 +108,7 @@ struct PartnerCheckFlow<Help: View>: View {
     }
 
     private func didScan(_ payload: String) {
-        guard !isCovered else { return }
+        guard !isCovered, !isSceneCaptured else { return }
         journey.scanned(payload, in: comparison)
     }
 

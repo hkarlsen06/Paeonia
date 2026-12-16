@@ -19,16 +19,12 @@ struct InvitationScanner: View {
     @State private var checking: Task<Void, Never>?
     @State private var rejected = false
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var scenePhase
+    @PairingCameraScene private var scene
     @Environment(\.encryptionCameraEnabled) private var cameraEnabled
     @AccessibilityFocusState private var readsProblem: Bool
     #if DEBUG
     @Environment(\.invitationSampleScan) private var sampleScan
     #endif
-
-    private var scene: ScenePhase {
-        AppLockModel.shared.isLocked ? .background : scenePhase
-    }
 
     var body: some View {
         NavigationStack {
@@ -58,14 +54,13 @@ struct InvitationScanner: View {
                 }
             }
         }
-        .onChange(of: scene) { _, phase in
+        .onChange(of: scene, initial: true) { _, phase in
             session?.sceneChanged(to: phase)
             if phase == .background || session?.isClosed == true && checking == nil && !rejected {
                 dismiss()
+            } else if phase == .active, session == nil {
+                prepareCamera()
             }
-        }
-        .onChange(of: scene, initial: true) { _, phase in
-            if phase == .active, session == nil { prepareCamera() }
         }
         .task(id: session?.id) {
             guard let session else { return }
