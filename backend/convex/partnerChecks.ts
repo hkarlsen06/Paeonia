@@ -15,7 +15,8 @@ import { addMs, nowIso } from "./lib/time";
 // Suggestions only. No key, QR challenge or approval travels through this channel.
 const channel = v.object({ couple_id: v.string(), scope: v.string() });
 const command = v.object({ ...channel.fields, id: v.string(), device_id: v.string(), signature: v.string() });
-const lifetime = 120_000;
+// Long enough to dial and read the code. The phones accept the same age.
+const lifetime = 600_000;
 const maxScopes = 4;
 type Choice = Doc<"partner_check_choices">;
 type Pair = Awaited<ReturnType<typeof checkedPair>>;

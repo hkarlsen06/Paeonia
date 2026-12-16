@@ -289,6 +289,7 @@ private extension PairingInviteContent {
 
     func copyInviteCode(_ code: String) {
         guard !shielded else { return }
+        // The copy holds the private second group. Paste it soon; it won't linger for later apps.
         UIPasteboard.general.setItems(
             [[UTType.plainText.identifier: code]],
             options: [

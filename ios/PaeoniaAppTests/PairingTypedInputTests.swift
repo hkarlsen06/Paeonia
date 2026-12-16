@@ -44,7 +44,7 @@ struct PairingTypedInputTests {
         #expect(lookedUp == [lookup])
         #expect(joined == PendingJoinInvite(code: lookup, reference: reference))
         let reopened = inbox.field(saved: joined)
-        #expect(reopened.code == lookup)
+        #expect(reopened.code == privateCode)
         #expect(reopened.automaticInvite == nil)
     }
 
@@ -127,7 +127,7 @@ struct PairingTypedInputTests {
                 return try #require(PendingJoinInvite(code: String(code.prefix(6)), reference: id))
             }, discard: { invite in
                 if let id = invite.reference { self.saved[id] = nil }
-            })
+            }, reveal: { self.saved[$0] })
         }
     }
 }

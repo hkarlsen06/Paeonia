@@ -31,7 +31,7 @@ After removing devices, [the signing phone](../../ios/PaeoniaShared/Encryption/E
 
 A match cannot identify who holds a phone, which people can unlock an Apple Account, or whether the installed app handles keys honestly. A device list reflects certificates the service returned at the last check. It cannot prove the list is complete. Removing a device replaces keys for future sharing and requires another comparison. A removed device can retain what it already had. An offline phone cannot learn about a removal until it reconnects.
 
-While both people have the check open, the [first choice](../../backend/convex/partnerChecks.ts) guides the other person to the corresponding action. Starting a camera and confirming a match always require a local action. A separate [navigation key](../../ios/PaeoniaShared/Encryption/PartnerCheckChannel.swift) conceals the method from a passive service. It uses the account keys still under comparison. A dishonest directory could influence the prompt. Neither the method nor the timing proves identity. The service expires it after two minutes.
+While both people have the check open, the [latest choice](../../backend/convex/partnerChecks.ts) guides the other person to the corresponding action. When both choose at once, the service keeps the first. Starting a camera and confirming a match always require a local action. A separate [navigation key](../../ios/PaeoniaShared/Encryption/PartnerCheckChannel.swift) conceals the method from a passive service. It uses the account keys still under comparison. A dishonest directory could influence the prompt. Neither the method nor the timing proves identity. The service expires it after ten minutes, so a call to compare the code can take that long.
 
 ### Typing an invitation
 

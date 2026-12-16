@@ -7,7 +7,7 @@ struct PartnerReferenceCode: View {
     @Binding var payload: String?
     var coordinate = true
     @State private var guide = PartnerCheckGuide()
-    @State private var byPhone = false
+    @State private var reading: Bool?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isSceneCaptured) private var isSceneCaptured
 
@@ -38,15 +38,20 @@ struct PartnerReferenceCode: View {
         }
         .onChange(of: guide.suggestion) { _, suggestion in
             guard canFollow, let suggestion, suggestion.channel == channel else { return }
-            byPhone = suggestion.method == .read || suggestion.method == .listen
-            guard byPhone || suggestion.method == .show else { return }
+            reading = switch suggestion.method {
+            case .read: true
+            case .listen: false
+            case .show, .scan: nil
+            }
+            guard reading != nil || suggestion.method == .show else { return }
             if !expanded { payload = comparison.makeQR() }
         }
         .onChange(of: isSceneCaptured) { _, captured in
             if captured { hide() }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { hide() }
+            // Reading aloud goes on during a call in the Phone app.
+            if phase == .background, reading == nil { hide() }
         }
         .onChange(of: comparison) { hide() }
         .onDisappear { hide() }
@@ -54,8 +59,8 @@ struct PartnerReferenceCode: View {
             if locked { hide() }
         }
         if let payload {
-            if byPhone {
-                Text(.encryptionCompareReadMessage)
+            if let reading {
+                Text(reading ? .encryptionCompareReadMessage : .encryptionCompareListenMessage)
                     .padding(.horizontal, PaeoniaSpacing.space16)
             } else {
                 PartnerQRDisplay(payload: payload)
@@ -81,7 +86,7 @@ struct PartnerReferenceCode: View {
 
     private func hide() {
         guide.dismiss()
-        byPhone = false
+        reading = nil
         payload = nil
     }
 }

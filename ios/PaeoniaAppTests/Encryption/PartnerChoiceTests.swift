@@ -58,7 +58,7 @@ struct PartnerChoiceTests {
         #expect(throws: (any Error).self) { try receiver.received(packet, session: other) }
         #expect(throws: (any Error).self) { try channel.command(for: .scan, session: other) }
         #expect(throws: (any Error).self) {
-            try receiver.received(packet, session: bob, now: now.addingTimeInterval(151))
+            try receiver.received(packet, session: bob, now: now.addingTimeInterval(631))
         }
         let cancel = try receiver.dismiss(packet.id, session: bob)
         #expect(cancel.choice == nil)

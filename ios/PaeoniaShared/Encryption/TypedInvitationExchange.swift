@@ -1,8 +1,8 @@
 import CryptoKit
 import Foundation
 
-/// One fixed CPace exchange per invitation. All cryptographic decisions
-/// are local. Convex only relays the public packets between installations.
+/// One fixed CPace exchange per invitation on each installation. All
+/// cryptographic decisions are local. Convex only relays the public packets between installations.
 nonisolated struct TypedInvitationExchange {
     typealias Frame = TypedInvitation.Message
     typealias Endpoint = EncryptionCoordinator.Endpoint

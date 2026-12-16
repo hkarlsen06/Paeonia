@@ -8,13 +8,18 @@ import Testing
 extension RestorePhone: TypedInvitationRelay {
     var invitationOrigin: String { "https://typed.invalid/" }
 
-    func exchange(_ message: TypedInvitation.Message) async {
-        await server.append(message)
+    func exchange(_ message: TypedInvitation.Message) async throws {
+        try await server.append(message)
     }
 }
 
 extension RestoreDirectory {
-    func append(_ message: TypedInvitation.Message) { typedOutbox.append(message) }
+    func append(_ message: TypedInvitation.Message) throws {
+        guard !refusesTypedMessages else { throw RestoreError.unexpected }
+        typedOutbox.append(message)
+    }
+
+    func refuseTypedMessages() { refusesTypedMessages = true }
 
     func take() throws -> TypedInvitation.Message {
         try #require(typedOutbox.count == 1)

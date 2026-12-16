@@ -221,6 +221,20 @@ test.each(["alice", "bob"])("a failed exchange stays failed for both phones when
   expect((await directory(bob)).epochs[0].accepted_by).toBe(alice.phone.device.id);
 });
 
+test("the inviter can report a wrong confirmation after the joiner proposes", async () => {
+  const { alice, bob, addr, offer, reply, confirmation } = await joined();
+  await bob.as.mutation(api.typedInvites.exchange, offer);
+  await alice.as.mutation(api.typedInvites.exchange, reply);
+  await bob.as.mutation(api.typedInvites.exchange, confirmation);
+  const epoch = await makePeriod(bob, alice, addr.couple_id);
+  await bob.as.mutation(api.encryption.propose_epoch, { epoch: epoch.epoch });
+  await denied(bob.as.mutation(api.typedInvites.exchange, await signed(bob, addr, "confirmation", packet(64))));
+  await alice.as.mutation(api.typedInvites.exchange, await signed(alice, addr, "fail", "-"));
+  for (const person of [alice, bob]) expect(await directory(person)).not.toHaveProperty("private_invite");
+  await alice.as.mutation(api.encryption.accept_epoch, await acceptance(epoch, alice.phone));
+  expect((await directory(bob)).epochs[0].accepted_by).toBe(alice.phone.device.id);
+});
+
 test("a manual proposal before confirmation closes the typed route", async () => {
   const { alice, bob, offer, reply, addr } = await joined();
   await bob.as.mutation(api.typedInvites.exchange, offer);

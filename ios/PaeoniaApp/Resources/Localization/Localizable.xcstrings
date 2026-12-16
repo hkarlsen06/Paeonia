@@ -18656,13 +18656,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your partner has the code"
+            "value" : "Your partner is showing a code"
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Partneren din har koden"
+            "value" : "Partneren din viser en kode"
           }
         }
       }
@@ -45972,7 +45972,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter the whole code or paste the invitation."
+            "value" : "Enter the whole code or paste the invite."
           }
         },
         "nb" : {
@@ -46890,7 +46890,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "We couldn’t check this invitation. Ask for a new one."
+            "value" : "We couldn’t check this invite. Ask for a new one."
           }
         },
         "nb" : {

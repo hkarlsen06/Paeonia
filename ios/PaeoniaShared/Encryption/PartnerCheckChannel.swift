@@ -93,7 +93,8 @@ nonisolated struct PartnerCheckChannel: Equatable, Sendable {
 
     func received(_ packet: Choice, session: EncryptionSession, now: Date = .now) throws -> PartnerCheckChoice {
         let issued = withUnsafeBytes(of: packet.id.uuid) { $0.loadUnaligned(as: UInt32.self).bigEndian }
-        guard (-30...150).contains(now.timeIntervalSince1970 - Double(issued)), packet.sealed.count == 29,
+        // The service keeps a choice for ten minutes. Allow for delivery and clock skew.
+        guard (-120...630).contains(now.timeIntervalSince1970 - Double(issued)), packet.sealed.count == 29,
               session.identity.deviceID != packet.deviceID else { throw ContentProtectionError.unverified }
         let context = associatedData(packet.id, device: packet.deviceID, sending: false)
         let box = try AES.GCM.SealedBox(combined: packet.sealed)

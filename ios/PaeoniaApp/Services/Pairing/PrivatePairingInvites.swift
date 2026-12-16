@@ -34,6 +34,17 @@ enum PrivatePairingInvites {
         return try TypedInvitationStore(store: store()).capture(code)
     }
 
+    /// Only the code editor shows the second group of a saved typed code.
+    static func typedEntry(_ reference: UUID) -> String? {
+        #if DEBUG
+        if PairingInvitationSample.usesTypedFixture, reference == PairingInvitationSample.reference {
+            return "02BCDE3W7A9F"
+        }
+        #endif
+        let code = try? TypedInvitationStore(store: store()).incoming(reference)
+        return code?.display.replacingOccurrences(of: " ", with: "")
+    }
+
     static func typedCode(for invite: PairingInvite, ownerID: String) async throws -> TypedInvitation.Code {
         guard let owner = UUID(uuidString: ownerID) else { throw ContentProtectionError.wrongContext }
         let encryption = PaeoniaEncryption.shared

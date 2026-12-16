@@ -18,12 +18,19 @@ struct PairingCodeInput {
         saved: PendingJoinInvite? = nil,
         recovering: Bool = false,
         capture: @escaping @MainActor (String) throws -> PendingJoinInvite = PendingJoinInvite.typed,
-        discard: @escaping @MainActor (PendingJoinInvite) -> Void = { $0.discard() }
+        discard: @escaping @MainActor (PendingJoinInvite) -> Void = { $0.discard() },
+        reveal: @MainActor (UUID) -> String? = PrivatePairingInvites.typedEntry
     ) {
         self.saved = saved
         self.capture = capture
         self.discard = discard
-        draft = saved.map { .captured($0, text: $0.code) } ?? .typing("")
+        draft = saved.map { invite in
+            // A saved typed code reopens with both groups, so a typo stays fixable.
+            guard let full = invite.reference.flatMap(reveal), full.hasPrefix(invite.code) else {
+                return .captured(invite, text: invite.code)
+            }
+            return .captured(invite, text: full)
+        } ?? .typing("")
         if recovering { error = .pairingJoinErrorPrivateInvite }
     }
 

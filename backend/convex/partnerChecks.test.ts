@@ -79,15 +79,15 @@ test("a switch of methods replaces a dismissed choice and ignores the old timer"
   const { alice, bob, channel, rows, t } = await fixture();
   const first = await pick(alice, channel);
   await alice.as.mutation(api.partnerChecks.choose, first.args);
-  await vi.advanceTimersByTimeAsync(60_000);
+  await vi.advanceTimersByTimeAsync(300_000);
   await t.finishInProgressScheduledFunctions();
   const second = await pick(alice, channel);
   await alice.as.mutation(api.partnerChecks.clear, await signed(alice, channel, first.args.id, "-"));
   await alice.as.mutation(api.partnerChecks.choose, second.args);
-  await vi.advanceTimersByTimeAsync(60_001);
+  await vi.advanceTimersByTimeAsync(300_001);
   await t.finishInProgressScheduledFunctions();
   expect(await bob.as.query(api.partnerChecks.state, channel)).toEqual(second.result);
-  await vi.advanceTimersByTimeAsync(60_000);
+  await vi.advanceTimersByTimeAsync(300_000);
   await t.finishInProgressScheduledFunctions();
   expect(await rows()).toEqual([]);
   expect(await bob.as.query(api.partnerChecks.state, channel)).toEqual({ choice: null });

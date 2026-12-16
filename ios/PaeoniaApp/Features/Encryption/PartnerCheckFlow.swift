@@ -54,7 +54,12 @@ struct PartnerCheckFlow<Help: View>: View {
             journey.follow(suggestion.method, comparison: comparison, scanning: scanning)
         }
         .onChange(of: isCovered) { _, covered in
-            if covered { leaveMethod() }
+            // A call goes on in the Phone app. Only a QR or the camera ends here.
+            if covered, journey.page != .call { leaveMethod() }
+        }
+        .onChange(of: journey.page) { _, page in
+            // A page change removes the scanner without calling onCancel.
+            if page != .options, page != .readyToScan { scanning = false }
         }
         .onChange(of: isSceneCaptured) { _, captured in
             if captured, journey.displayedQR != nil || journey.page == .witnessed { leaveMethod() }
@@ -220,7 +225,8 @@ struct PartnerCheckFlow<Help: View>: View {
 
     private var different: some View {
         Button {
-            guard inSettings || recordMismatch?(comparison.scope) == true else { return }
+            // Always stop, even when the record fails and shows its own error.
+            if !inSettings { _ = recordMismatch?(comparison.scope) }
             guide.dismiss()
             journey.reset(to: .mismatch)
         } label: {

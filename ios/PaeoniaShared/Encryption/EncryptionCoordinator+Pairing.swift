@@ -104,12 +104,7 @@ extension EncryptionCoordinator {
         let waitForInvitation: Bool
         switch decision {
         case let .exchange(message):
-            guard let relay else { throw ContentProtectionError.unverified }
-            try Task.checkCancellation()
-            try await relay.exchange(message)
-            // Progress arrives through the same live directory as a QR
-            // proposal. Never let a relay drive an unbounded refresh loop.
-            waitForInvitation = message.step != .fail
+            waitForInvitation = try await publish(message, through: relay)
         case .confirm(let check):
             do {
                 try await confirm(.automatic(check), directory: directory, endpoint: endpoint)
@@ -130,6 +125,23 @@ extension EncryptionCoordinator {
         waiting.comparison = try .init(pair, directory: directory)
         waiting.verificationScope = waiting.comparison?.scope
         return try EncryptionResolution(waiting, session: personalSession(directory, endpoint))
+    }
+
+    /// Progress arrives through the same live directory as a QR proposal.
+    /// Never let a relay drive an unbounded refresh loop.
+    private func publish(
+        _ message: TypedInvitation.Message, through relay: (any TypedInvitationRelay)?
+    ) async throws -> Bool {
+        guard let relay else { throw ContentProtectionError.unverified }
+        try Task.checkCancellation()
+        do {
+            try await relay.exchange(message)
+        } catch {
+            // A failed code always ends in the manual check, even when the
+            // report can't be delivered. The next check sends it again.
+            guard message.step == .fail, !(error is CancellationError) else { throw error }
+        }
+        return message.step != .fail
     }
 
     private func prepareForCheck(_ pair: VerifiedPair, endpoint: Endpoint, history: CheckHistory) throws -> Bool {

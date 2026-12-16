@@ -119,6 +119,7 @@ actor RestoreDirectory {
     private(set) var attempts: [Attempt] = []
     private(set) var state = RestoreSnapshot()
     var typedOutbox: [TypedInvitation.Message] = []
+    var refusesTypedMessages = false
     private(set) var rotation: VaultReplacement?
     private(set) var receipt: EpochRestoration?
 

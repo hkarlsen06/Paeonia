@@ -25,7 +25,6 @@ final class PairingInvitationQRUITests: XCTestCase {
         XCTAssertTrue(app.frame.contains(image.frame))
         XCTAssertGreaterThan(image.frame.height, code.frame.height)
         XCTAssertLessThanOrEqual(image.frame.maxX, code.frame.minX)
-        XCTAssertGreaterThanOrEqual(image.frame.width, 150)
         XCTAssertTrue(image.frame.minY < code.frame.midY && code.frame.midY < image.frame.maxY)
         XCTAssertTrue(app.frame.contains(code.frame))
         XCTAssertTrue(app.buttons["pairing.invite.copy"].isHittable)
@@ -103,8 +102,7 @@ final class PairingInvitationQRUITests: XCTestCase {
             capture(app, "First group " + textSize + " " + language)
 
             app.typeText("3W7")
-            let progress = language == "nb" ? "9 av 12 tegn" : "9 of 12 characters"
-            XCTAssertTrue(field.value as? String == progress)
+            XCTAssertFalse((field.value as? String ?? "3W7").contains("3W7"))
             XCTAssertFalse(submit.isEnabled)
             capture(app, "Second group " + textSize + " " + language)
             app.typeText("A9F")

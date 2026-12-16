@@ -100,7 +100,9 @@ export const exchange = mutation({
     const current = match.binding.typed;
     const typed = transition(current, args, userId === match.route.inviter_id);
     if (typed === current) return null;
-    if (epochs.length) return refuseEncryption();
+    // The inviter can still report a wrong confirmation while the joiner's
+    // first key waits. The route closes and both phones compare by hand.
+    if (epochs.length && (step !== "fail" || epochs[0].accepted_by)) return refuseEncryption();
     await ctx.db.patch(match.secret._id, { private_pair: { ...match.binding, typed } });
     return null;
   },
