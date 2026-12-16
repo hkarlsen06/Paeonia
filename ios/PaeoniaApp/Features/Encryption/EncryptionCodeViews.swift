@@ -62,8 +62,8 @@ struct EncryptionCodeHeading<Accessory: View>: View {
     }
 }
 
-/// Where a person types the code another phone shows. It keeps only characters a
-/// code can hold and groups them as the other phone does.
+/// Inserting spaces while the keyboard has pending edits can move the caret
+/// into earlier characters. Group the code when editing ends.
 struct EncryptionCodeField<Accessory: View>: View {
     let label: LocalizedStringResource
     @Binding var code: String
@@ -96,8 +96,9 @@ struct EncryptionCodeField<Accessory: View>: View {
 
     private var entry: some View {
         PaeoniaMultilineTextField(
-            text: grouped, label: label,
-            prompt: Text(.encryptionCodeFieldFormat).foregroundStyle(.paeoniaTextTertiary)
+            text: $code, label: label,
+            prompt: Text(.encryptionCodeFieldFormat).foregroundStyle(.paeoniaTextTertiary),
+            onReturn: { isFocused = false }
         )
             .font(PaeoniaTypography.title.monospaced())
             .lineSpacing(PaeoniaSpacing.space8)
@@ -117,7 +118,16 @@ struct EncryptionCodeField<Accessory: View>: View {
                 ? Text(.encryptionCodeInvalid)
                 : Text(.encryptionCodeFieldProgress(EncryptionCode.normalized(code).count)))
             .accessibilityIdentifier("encryption.code.field")
-            .onChange(of: code) { banners?.dismiss(for: .encryptionCode) }
+            .onChange(of: isFocused) {
+                if !isFocused { code = EncryptionCode.grouped(code) }
+            }
+            .onChange(of: code) {
+                banners?.dismiss(for: .encryptionCode)
+                // Bound a large paste, preserving an extra character so it stays invalid.
+                if code.utf8.count > EncryptionCode.length * 2 {
+                    code = EncryptionCode.normalized(code)
+                }
+            }
             .onDisappear { banners?.dismiss(for: .encryptionCode) }
     }
 
@@ -139,18 +149,6 @@ struct EncryptionCodeField<Accessory: View>: View {
                 lineWidth: isFocused ? PaeoniaRadius.strokeEmphasis : PaeoniaRadius.strokeDefault
             )
             .allowsHitTesting(false)
-    }
-
-    /// Done dismisses the keyboard. Even a complete code with a pasted
-    /// line break must wait for a separate Check or Approve action.
-    private var grouped: Binding<String> {
-        Binding(
-            get: { EncryptionCode.grouped(code) },
-            set: { typed in
-                code = EncryptionCode.normalized(typed)
-                if typed.contains(where: \.isNewline) { isFocused = false }
-            }
-        )
     }
 }
 

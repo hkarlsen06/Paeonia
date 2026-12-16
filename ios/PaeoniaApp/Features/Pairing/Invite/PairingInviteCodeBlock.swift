@@ -9,13 +9,15 @@ struct PairingInviteCodeBlock: View {
     let onCopy: () -> Void
     let onNewCode: () -> Void
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space4) {
             if let privateURL {
                 InvitationQRDisplay(
                     value: privateURL.absoluteString, label: .pairingInviteQrTitle, failure: .pairingInviteQrFailed
                 )
-                .padding(.bottom, PaeoniaSpacing.space4)
+                .padding(.bottom, dynamicTypeSize.isAccessibilitySize ? PaeoniaSpacing.space24 : PaeoniaSpacing.space4)
             }
 
             ViewThatFits(in: .horizontal) {

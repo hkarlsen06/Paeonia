@@ -18,6 +18,7 @@ struct PairingInviteContent: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.accessibilityVoiceOverEnabled) private var usesVoiceOver
     @Environment(\.isSceneCaptured) private var isSceneCaptured
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
     #if DEBUG
@@ -112,9 +113,9 @@ struct PairingInviteContent: View {
     }
 
     private func readyContent(_ invite: PairingInvite) -> some View {
-        // At accessibility text sizes the buttons alone can be taller than a small phone,
-        // so they follow the code in the scroll instead of covering it.
-        let actionsScroll = dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
+        // Keep the invitation and scan controls in one reading order. A pinned
+        // Share button can otherwise take focus before the QR and skip Scan.
+        let actionsScroll = usesVoiceOver || dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact
         return PaeoniaScreenScroll {
             VStack(spacing: 0) {
                 ZStack {

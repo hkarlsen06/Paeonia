@@ -56,8 +56,10 @@ struct EncryptionHeader: View {
     let title: LocalizedStringResource
     var message: LocalizedStringResource?
     var titleFont = PaeoniaTypography.collectionHeroTitle
+    var startsAtTitle = false
 
     @Environment(\.encryptionCentered) private var centered
+    @AccessibilityFocusState(for: .voiceOver) private var announcesTitle: Bool
 
     var body: some View {
         let alignment: HorizontalAlignment = centered ? .center : .leading
@@ -76,6 +78,10 @@ struct EncryptionHeader: View {
                     .font(titleFont)
                     .foregroundStyle(.paeoniaTextPrimary)
                     .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($announcesTitle)
+                    .task(id: title) {
+                        if startsAtTitle { announcesTitle = true }
+                    }
                 if let message {
                     Text(message)
                         .font(PaeoniaTypography.body)
@@ -276,7 +282,8 @@ struct EncryptionStep<Content: View>: View {
                     progress
                 }
                 EncryptionHeader(
-                    symbol: symbol, illustration: illustration, tone: tone, title: title, message: message
+                    symbol: symbol, illustration: illustration, tone: tone, title: title, message: message,
+                    startsAtTitle: usesVoiceOver && progress == nil
                 )
             }
             .launchEntrance(order: 1)
