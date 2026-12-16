@@ -1,6 +1,8 @@
 import CryptoKit
 import Foundation
+#if canImport(Security)
 import Security
+#endif
 
 /// Tink AES256_GCM_HKDF_1MB, RAW, HKDF-SHA256.
 /// https://developers.google.com/tink/streaming-aead/aes_gcm_hkdf_streaming
@@ -140,9 +142,14 @@ nonisolated enum EncryptedMediaStream {
             read: (Range<Int>) throws -> Data, write: (Data) throws -> Void
         ) throws {
             var header = [UInt8](repeating: 0, count: headerRange.count)
+            #if canImport(Security)
             guard SecRandomCopyBytes(kSecRandomDefault, header.count, &header) == errSecSuccess else {
                 throw Failure.randomnessUnavailable
             }
+            #else
+            var random = SystemRandomNumberGenerator()
+            for index in header.indices { header[index] = UInt8.random(in: .min ... .max, using: &random) }
+            #endif
             header[0] = UInt8(headerRange.count)
             let cipher = try Cipher(header: Data(header), key: key, context: context)
             try write(Data(header))

@@ -1,0 +1,10 @@
+#!/bin/bash
+# Sources shared by the proof and review clients. Run from the repository root.
+set -eu
+printf '%s\n' $(scripts/encryption-proof/export-sources) ios/PaeoniaShared/Encryption/*.swift \
+    ios/PaeoniaApp/Services/Encryption/{EncryptionGateway,EncryptionKeychain}.swift \
+    ios/PaeoniaApp/Services/Pairing/{PairingGateway,PairingModels}.swift \
+    ios/PaeoniaShared/{PaeoniaConvexClient,PaeoniaConvexClient+Dates,PaeoniaConvexClient+Deadline,PaeoniaSignedIn,PaeoniaHexString,URLSession+Paeonia,WidgetCanvasSide}.swift \
+    ios/PaeoniaApp/Services/Media/{MediaUpload,MediaUploadRequests,MediaUploader,MediaUploadRotation,EncryptedMediaUploadStore,MemoryMediaUploadService,MediaSignedURL}.swift \
+    ios/PaeoniaApp/Services/Sync/{SyncClientOperation,OperationReceiptGateway}.swift \
+    ios/PaeoniaApp/Features/Stories/Data/StoriesGateway.swift

@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(os)
 import os
+#endif
 import Synchronization
 
 extension Notification.Name {
@@ -20,7 +22,9 @@ nonisolated final class PaeoniaConvexClient: Sendable {
     private let session: URLSession
     private let tokenProvider: TokenProvider
 
+    #if canImport(os)
     private static let logger = Logger(subsystem: "no.paeonia.app", category: "Convex")
+    #endif
 
     /// Told about each mutation or action that succeeds and each call that fails.
     /// The app sends these to PostHog (`PaeoniaAnalytics`). The widget leaves it unset.
@@ -193,10 +197,12 @@ nonisolated final class PaeoniaConvexClient: Sendable {
 
             return try decodeResponse(body, kind: kind, path: path, generation: generation)
         } catch {
+            #if canImport(os)
             Self.logger.error("""
                 \(kind, privacy: .public) \(path, privacy: .public) failed after \
                 \(Self.milliseconds(since: start), privacy: .public) ms: \(error.logDescription, privacy: .public)
                 """)
+            #endif
             if !error.isCancellation {
                 Self.callObserver.withLock { $0 }?(.failed(kind: kind, path: path, error: error))
             }
@@ -293,7 +299,9 @@ nonisolated extension PaeoniaConvexClient {
         let token = try await Self.withDeadline(.seconds(10), operation: tokenProvider)
         let milliseconds = Self.milliseconds(since: start)
         if milliseconds > 2_000 {
+            #if canImport(os)
             Self.logger.notice("Token for \(path, privacy: .public) took \(milliseconds, privacy: .public) ms")
+            #endif
         }
         return token
     }
