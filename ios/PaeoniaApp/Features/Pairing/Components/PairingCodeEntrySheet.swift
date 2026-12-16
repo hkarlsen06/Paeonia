@@ -4,7 +4,8 @@ import SwiftUI
 /// and join screens use it. Each character pops into its cell with a light tick. Only
 /// Continue submits, so a typo never spends the one try a private code has. A full
 /// private code or a pasted link lights the cells up left to right with rising taps
-/// as soon as it is in. An older code lights them once the sheet takes it. A taken
+/// as soon as it is in, and again when a different one replaces it. An older code
+/// lights them once the sheet takes it. A taken
 /// code gets a success haptic, and the sheet holds that for a moment before it closes.
 struct PairingCodeEntrySheet: View {
     let title: LocalizedStringResource
@@ -26,6 +27,8 @@ struct PairingCodeEntrySheet: View {
     @State private var state = PairingCodeEntryState.editing
     @State private var submittedInvite: PendingJoinInvite?
     @State private var refusals = 0
+    /// Each wave of taps also runs across the lit cells.
+    @State private var waves = 0
     @FocusState private var fieldFocused: Bool
 
     private var code: String { entry.code }
@@ -69,11 +72,12 @@ struct PairingCodeEntrySheet: View {
             entry = PairingCodeInput(saved: savedInvite, recovering: recovering)
             fieldFocused = true
         }
-        .task(id: isComplete) {
+        .task(id: isComplete ? code : nil) {
             guard isComplete, state == .editing else { return }
             if reduceMotion {
                 PaeoniaHaptics.codeCharacterEntered()
             } else {
+                waves += 1
                 await PaeoniaHaptics.pairingCodeWave(cells: code.count, every: PairingCodeCell.waveStep)
             }
         }
@@ -85,8 +89,11 @@ struct PairingCodeEntrySheet: View {
                 dismiss()
                 return
             }
+            // A complete code had its wave as soon as it was in.
+            let cells = isComplete ? 0 : code.count
+            if cells > 0, !reduceMotion { waves += 1 }
             async let feedback: Void = PaeoniaHaptics.pairingCodeAccepted(
-                cells: isComplete ? 0 : code.count, every: PairingCodeCell.waveStep, reduceMotion: reduceMotion
+                cells: cells, every: PairingCodeCell.waveStep, reduceMotion: reduceMotion
             )
             try? await Task.sleep(for: Self.acceptedHold)
             guard !Task.isCancelled else { return }
@@ -115,7 +122,7 @@ struct PairingCodeEntrySheet: View {
         let covered = codeScene != .active
         return PairingCodeEditor(
             code: Binding(get: { code }, set: { text in changeCode { $0.edit(text) } }), fieldFocused: $fieldFocused,
-            changingSaved: savedInvite != nil, state: state, isComplete: isComplete, refusals: refusals,
+            changingSaved: savedInvite != nil, state: state, isComplete: isComplete, waves: waves, refusals: refusals,
             showShortHint: state == .editing && entry.submittableInvite != nil && entry.completeInvite == nil,
             submit: submit
         )
@@ -252,6 +259,8 @@ struct PairingCodeCell: View {
     let isFocused: Bool
     var state = PairingCodeEntryState.editing
     var isComplete = false
+    /// A new value runs the wave across the lit cells.
+    var wave = 0
 
     /// How long after the cell before it each cell lights up when a code is taken.
     static let waveStep: TimeInterval = 0.05
@@ -317,8 +326,8 @@ struct PairingCodeCell: View {
             .onChange(of: isFilled) { _, filled in
                 if filled, !reduceMotion { pops += 1 }
             }
-            .onChange(of: isLit) { _, lit in
-                if lit, !reduceMotion { waves += 1 }
+            .onChange(of: wave) {
+                if isLit, !reduceMotion { waves += 1 }
             }
     }
 

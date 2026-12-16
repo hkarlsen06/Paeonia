@@ -153,6 +153,7 @@ struct PairingCodeEditor: View {
     let state: PairingCodeEntryState
     /// Lights the typed characters before Continue confirms them.
     let isComplete: Bool
+    let waves: Int
     let refusals: Int
     let showShortHint: Bool
     let submit: () -> Void
@@ -207,7 +208,7 @@ struct PairingCodeEditor: View {
             PairingCodeCell(
                 code: code, index: index, isFocused: fieldFocused && !state.locksCode,
                 state: state.locksCode && index >= code.count ? .editing : state,
-                isComplete: isComplete && index < code.count
+                isComplete: isComplete && index < code.count, wave: waves
             )
             .id(PairingCodeCellLayoutID.character(index))
         }
