@@ -6,12 +6,17 @@ final class PairingInviteRecoveryUITests: XCTestCase {
         let app = launch("local-flow-fresh")
         let invalid = app.staticTexts["pairing.codeEntry.invalid"]
         XCTAssertTrue(invalid.waitForExistence(timeout: 12))
-        XCTAssertTrue(invalid.label.contains("six-character code"))
-        XCTAssertFalse(app.buttons["pairing.codeEntry.submit"].isEnabled)
+        XCTAssertTrue(invalid.label.contains("Ask for a new one"))
+        let submit = app.buttons["pairing.codeEntry.submit"]
+        XCTAssertFalse(submit.isEnabled)
         XCTAssertFalse(app.buttons["welcome.signIn.changeCode"].exists)
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         app.typeText("02BCDE")
         let saved = app.buttons["welcome.signIn.changeCode"]
+        XCTAssertFalse(invalid.exists)
+        XCTAssertFalse(saved.exists)
+        XCTAssertTrue(submit.isEnabled)
+        submit.tap()
         XCTAssertTrue(saved.waitForExistence(timeout: 5))
         saved.tap()
         let field = app.textFields["pairing.codeEntry.field"]

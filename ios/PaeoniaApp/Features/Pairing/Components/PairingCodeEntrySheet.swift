@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A sheet for typing, pasting or scanning a partner's invite. The welcome, paywall, invite
 /// and join screens use it. Each character pops into its cell with a light tick. A full
-/// code submits itself, and the caller's `submission` decides what happens to it. A code
+/// private code submits itself. Older codes wait for the person to tap Continue. A code
 /// the sheet takes lights the cells up left to right with rising taps and a success
 /// haptic, and the sheet holds that for a moment before it closes.
 struct PairingCodeEntrySheet: View {
@@ -20,6 +20,7 @@ struct PairingCodeEntrySheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(PaeoniaBannerCenter.self) private var bannerCenter
+    @PairingCameraScene private var codeScene
     @State private var entry = PairingCodeInput()
     @State private var state = PairingCodeEntryState.editing
     @State private var submittedInvite: PendingJoinInvite?
@@ -35,26 +36,21 @@ struct PairingCodeEntrySheet: View {
         GeometryReader { proxy in
             ScrollViewReader { scroller in
                 ScrollView {
-                    VStack(spacing: PaeoniaSpacing.space24) {
+                    VStack(spacing: PaeoniaSpacing.space16) {
                         heading
-                        if savedInvite == nil {
-                            codeField
-                        } else {
-                            savedCodeField
-                        }
-
+                        editor
                         inviteActions
-
                         submitButton
                     }
                     .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)
                     .contentMargins(for: .container, edges: .horizontal)
-                    .padding(.top, PaeoniaSpacing.space32)
+                    .padding(.top, PaeoniaSpacing.space24)
                     .padding(.bottom, PaeoniaSpacing.space16)
                     .frame(maxWidth: .infinity, minHeight: proxy.size.height)
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .keepsCodeCellsInView(scroller, visibleHeight: proxy.size.height, code: code)
+                .onChange(of: proxy.size.height) { scrollToInput(scroller) }
+                .onChange(of: code.count) { scrollToInput(scroller) }
             }
         }
         .paeoniaScreenBackground()
@@ -79,7 +75,7 @@ struct PairingCodeEntrySheet: View {
                 return
             }
             async let feedback: Void = PaeoniaHaptics.pairingCodeAccepted(
-                cells: PairingInviteCode.length, every: PairingCodeCell.waveStep, reduceMotion: reduceMotion
+                cells: code.count, every: PairingCodeCell.waveStep, reduceMotion: reduceMotion
             )
             try? await Task.sleep(for: Self.acceptedHold)
             guard !Task.isCancelled else { return }
@@ -93,6 +89,29 @@ struct PairingCodeEntrySheet: View {
                 entry.discardEdits()
             }
         }
+    }
+
+    private func scrollToInput(_ scroller: ScrollViewProxy) {
+        if savedInvite == nil {
+            let index = min(code.count, PairingInviteCode.privateLength - 1)
+            scroller.scrollTo(PairingCodeCellLayoutID.character(index))
+        } else {
+            scroller.scrollTo(PairingCodeCellLayoutID.cells)
+        }
+    }
+
+    private var editor: some View {
+        let covered = codeScene != .active
+        return PairingCodeEditor(
+            code: Binding(get: { code }, set: { text in changeCode { $0.edit(text) } }), fieldFocused: $fieldFocused,
+            changingSaved: savedInvite != nil, state: state, refusals: refusals,
+            showShortHint: state == .editing && entry.submittableInvite != nil && entry.automaticInvite == nil,
+            submit: submit
+        )
+        .privacySensitive()
+        .opacity(covered ? 0 : 1)
+        .accessibilityHidden(covered)
+        .disabled(covered)
     }
 
     private var heading: some View {
@@ -114,78 +133,17 @@ struct PairingCodeEntrySheet: View {
         }
     }
 
-    /// A native insertion point lets someone fix one character in a saved code.
-    private var savedCodeField: some View {
-        TextField("", text: Binding(get: { code }, set: codeChanged))
-            .focused($fieldFocused)
-            .keyboardType(.asciiCapable)
-            .textInputAutocapitalization(.characters)
-            .autocorrectionDisabled()
-            .font(.title2.monospaced())
-            .multilineTextAlignment(.center)
-            .padding(PaeoniaSpacing.space16)
-            .background(.paeoniaBackgroundElevated, in: RoundedRectangle(cornerRadius: PaeoniaRadius.radius12))
-            .id(PairingCodeCellLayoutID.cells)
-            .submitLabel(.go)
-            .onSubmit(submit)
-            .accessibilityLabel(Text(.pairingInviteCodeLabel))
-            .accessibilityIdentifier("pairing.codeEntry.field")
-    }
-
-    private var codeField: some View {
-        PairingCodeCellLayout { index in
-            PairingCodeCell(code: code, index: index, isFocused: fieldFocused, state: state)
-        }
-        .keyframeAnimator(initialValue: 0.0, trigger: refusals) { [reduceMotion] cells, offset in
-            cells.offset(x: reduceMotion ? 0 : offset)
-        } keyframes: { _ in
-            // The same damped "no" as the photo nudge on profile setup.
-            KeyframeTrack {
-                CubicKeyframe(-15, duration: 0.07)
-                CubicKeyframe(13, duration: 0.09)
-                CubicKeyframe(-9, duration: 0.09)
-                CubicKeyframe(5, duration: 0.08)
-                CubicKeyframe(-2, duration: 0.07)
-                CubicKeyframe(0, duration: 0.08)
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .id(PairingCodeCellLayoutID.cells)
-        .background {
-            TextField("", text: Binding(get: { code }, set: codeChanged))
-                .focused($fieldFocused)
-                .keyboardType(.asciiCapable)
-                .textInputAutocapitalization(.characters)
-                .autocorrectionDisabled()
-                .textContentType(.oneTimeCode)
-                .submitLabel(.go)
-                .foregroundStyle(.clear)
-                .tint(.clear)
-                .opacity(0.01)
-                .allowsHitTesting(false)
-                .onSubmit(submit)
-                .codeFieldAccessibility(
-                    label: .pairingInviteCodeLabel,
-                    hint: .pairingCodeEntryFieldHint,
-                    code: code,
-                    identifier: "pairing.codeEntry.field"
-                )
-        }
-        .focusesCodeFieldOnTap(isFocused: fieldFocused) { fieldFocused = $0 }
-    }
-
     private var inviteActions: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: PaeoniaSpacing.space12) { pasteAndScan }
             VStack(spacing: PaeoniaSpacing.space8) { pasteAndScan }
         }
-        .disabled(state.locksCode)
+        .disabled(state.locksCode || codeScene != .active)
     }
 
     @ViewBuilder private var pasteAndScan: some View {
         PasteButton(payloadType: String.self) { strings in
-            codeChanged(strings.joined(separator: " "))
+            changeCode { $0.paste(strings) }
         }
         .paeoniaPasteStyle()
         .accessibilityIdentifier("pairing.codeEntry.paste")
@@ -211,14 +169,14 @@ struct PairingCodeEntrySheet: View {
         .buttonStyle(PaeoniaPrimaryButtonStyle(
             isLoading: state == .checking, isComplete: state == .accepted && submission.check != nil
         ))
-        .disabled(entry.invite == nil || invalidEntry || state.locksCode)
+        .disabled(entry.submittableInvite == nil || state.locksCode || codeScene != .active)
         .accessibilityIdentifier("pairing.codeEntry.submit")
     }
 
-    private func codeChanged(_ input: String) {
-        guard !state.locksCode else { return }
+    private func changeCode(_ change: (inout PairingCodeInput) -> Bool) {
+        guard !state.locksCode, codeScene == .active else { return }
         let previous = code
-        guard entry.edit(input) else {
+        guard change(&entry) else {
             refuse()
             return
         }
@@ -226,20 +184,20 @@ struct PairingCodeEntrySheet: View {
             state = .editing
             bannerCenter.dismiss(for: .pairingCode)
         }
-        if code.count < PairingInviteCode.length, code.count > previous.count {
+        if code.count < PairingInviteCode.privateLength, code.count > previous.count {
             PaeoniaHaptics.codeCharacterEntered()
         }
-        if savedInvite == nil, let invite = entry.invite, invite != submittedInvite {
+        if let invite = entry.automaticInvite, invite != submittedInvite {
             submit()
         }
     }
 
     private func submit() {
-        guard !state.locksCode else {
+        guard !state.locksCode, codeScene == .active else {
             return
         }
 
-        guard let invite = entry.invite, !invalidEntry else {
+        guard let invite = entry.submittableInvite else {
             fieldFocused = true
             return
         }
@@ -252,7 +210,7 @@ struct PairingCodeEntrySheet: View {
 
         state = .checking
         Task {
-            if await check(invite.code) {
+            if await check(invite) {
                 accept()
             } else {
                 refuse()
@@ -375,6 +333,7 @@ struct PairingCodeCell: View {
 
 enum PairingCodeCellLayoutID: Hashable {
     case cells
+    case character(Int)
 }
 
 extension View {
@@ -441,11 +400,10 @@ private struct CodeFieldTap: ViewModifier {
     }
 }
 
-/// Lays out the six code cells in one row, or in two rows of three at accessibility
-/// text sizes so the characters can grow without squeezing or clipping.
+/// Each group of six wraps to two rows at accessibility text sizes.
 struct PairingCodeCellLayout<Cell: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
+    var length = PairingInviteCode.length
     @ViewBuilder let cell: (Int) -> Cell
 
     private var cellsPerRow: Int {
@@ -454,7 +412,7 @@ struct PairingCodeCellLayout<Cell: View>: View {
 
     var body: some View {
         VStack(spacing: PaeoniaSpacing.space8) {
-            ForEach(0..<PairingInviteCode.length / cellsPerRow, id: \.self) { row in
+            ForEach(0..<length / cellsPerRow, id: \.self) { row in
                 HStack(spacing: PaeoniaSpacing.space8) {
                     ForEach(0..<cellsPerRow, id: \.self) { column in
                         cell(row * cellsPerRow + column)

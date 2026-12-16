@@ -48,6 +48,18 @@ final class EncryptionAccess {
 
     func clearIssue() { issue = nil }
 
+    func recordMismatch(_ scope: EncryptionAccessState.VerificationScope) -> Bool {
+        guard !isWorking, let coordinator, state.verificationScope == scope else { return false }
+        do {
+            try coordinator.requireManualCheck(scope)
+        } catch {
+            issue = .unavailable
+            return false
+        }
+        state.endAutomaticCheck()
+        return true
+    }
+
     var savingKey: Bool { cloudSave.pending }
 
     func cancelCloudSave() { cloudSave.cancel() }
@@ -270,21 +282,11 @@ extension EncryptionAccess {
             return coordinator
         }
         try PartnerContact.protectLinkedName(owner: user)
-        let keychain = try EncryptionKeychain(
-            user: user, deployment: PaeoniaConvexClientProvider.deploymentURL(in: .main),
-            installation: EncryptionKeychain.installationID()
-        )
-        let client = try PaeoniaConvexClientProvider.shared.client()
-        let signIns = OtherDeviceSignIns.current()
         let token = generation
-        let remote = EncryptionGateway(client: client) { [weak self] directory in
+        let control = try EncryptionCoordinator.live(user: user) { [weak self] directory in
             guard self?.generation == token else { return }
             self?.received(directory)
         }
-        let control = EncryptionCoordinator(
-            vault: EncryptionVault(user: user, storage: keychain), remote: remote,
-            endOtherSignIns: { try await signIns.endOthers() }
-        )
         coordinator = control
         return control
     }

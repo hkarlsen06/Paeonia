@@ -24,11 +24,14 @@ struct SimulatorProof: Decodable {
     let host: URL
     let marker: String?
     let rotated: Bool?
-    let privateInvite: Bool?
+    let automaticInvite: AutomaticInvite?
+    let typedHandoff: Bool?
     let frame: Data?
     let upgrade: Upgrade?
     let first: Login
     let second: Login
+
+    enum AutomaticInvite: String, Decodable { case link, typed }
 
     struct Upgrade: Decodable {
         let thread: UUID
@@ -65,7 +68,7 @@ struct SimulatorProof: Decodable {
         }
         do {
             let config = try await SimulatorProof.receive(directory.appending(path: "input"))
-            guard config.privateInvite != true || journey == .review else { throw Failure.handoff }
+            try config.validateInvitation(for: journey)
             try await check(config)
             status = 43
         } catch let reason as ContentProtectionError {
@@ -82,6 +85,11 @@ struct SimulatorProof: Decodable {
             // Testing may print arbitrary associated values of an error, including a server response.
             throw (error as? Failure) ?? Failure.request
         }
+    }
+
+    private func validateInvitation(for journey: Journey) throws {
+        guard automaticInvite == nil || journey == .review else { throw Failure.handoff }
+        if typedHandoff == true, journey != .review || automaticInvite != nil { throw Failure.handoff }
     }
 
     private static func open(_ url: URL, mode: Int32) throws -> Int32 {

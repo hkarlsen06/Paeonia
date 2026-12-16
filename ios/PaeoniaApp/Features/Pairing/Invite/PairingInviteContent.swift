@@ -35,7 +35,8 @@ struct PairingInviteContent: View {
         return prepared.share
     }
 
-    private var visibleURL: URL? { isSceneCaptured ? nil : share.privateURL }
+    private var shielded: Bool { isSceneCaptured || scenePhase == .background || AppLockModel.shared.isLocked }
+    private var visibleURL: URL? { shielded ? nil : share.privateURL }
 
     var body: some View {
         content
@@ -169,19 +170,24 @@ struct PairingInviteContent: View {
     }
 
     private func inviteDetails(_ invite: PairingInvite) -> some View {
-        VStack(spacing: PaeoniaSpacing.space16) {
+        VStack(spacing: PaeoniaSpacing.space20) {
             header
 
-            PairingInviteCodeBlock(
-                invite: invite,
-                privateURL: visibleURL,
-                didCopyCode: viewModel.didCopyCode,
-                onCopy: { copyInviteCode(invite.code) },
-                onNewCode: { isConfirmingNewCode = true }
-            )
-            .disabled(viewModel.isBusy)
+            // The waiting line belongs to the invitation, and its orb brings its own air.
+            VStack(spacing: PaeoniaSpacing.space8) {
+                PairingInviteCodeBlock(
+                    invite: invite,
+                    share: share,
+                    ownerID: viewModel.userID,
+                    shielded: shielded,
+                    didCopyCode: viewModel.didCopyCode,
+                    onCopy: copyInviteCode,
+                    onNewCode: { isConfirmingNewCode = true }
+                )
+                .disabled(viewModel.isBusy)
 
-            PairingInviteWaitingLine(notifiesOnJoin: firstDay?.notificationsAllowed == true)
+                PairingInviteWaitingLine(notifiesOnJoin: firstDay?.notificationsAllowed == true)
+            }
 
             if let firstDay {
                 InviterQuestionsRow(model: firstDay)
@@ -228,11 +234,13 @@ struct PairingInviteContent: View {
             .disabled(viewModel.isLoading)
         }
     }
+}
 
-    // MARK: - Actions
+// MARK: - Actions
 
-    /// Changing either the invite or the account keys invalidates both ways of sharing.
-    private func prepareShare() {
+private extension PairingInviteContent {
+    /// Changing either the invite or the account keys invalidates every way of sharing.
+    func prepareShare() {
         guard let invite = viewModel.invite, let ownerID = viewModel.userID else {
             prepared = nil
             return
@@ -252,7 +260,7 @@ struct PairingInviteContent: View {
         }
     }
 
-    private func showBanner(for error: PairingInviteFlowError?) {
+    func showBanner(for error: PairingInviteFlowError?) {
         guard let error, error != .createFailed else {
             return
         }
@@ -265,7 +273,7 @@ struct PairingInviteContent: View {
         viewModel.clearError()
     }
 
-    private func replaceInviteCode() {
+    func replaceInviteCode() {
         Task {
             if !(await viewModel.revokeAndCreateNewInvite()) {
                 onRefreshAccess()
@@ -274,17 +282,18 @@ struct PairingInviteContent: View {
     }
 
     /// The partner may have joined or another device may have replaced the code.
-    private func refreshOnForeground() {
+    func refreshOnForeground() {
         onRefreshAccess()
         Task { await viewModel.refreshPresentedInvite() }
     }
 
-    private func copyInviteCode(_ code: String) {
+    func copyInviteCode(_ code: String) {
+        guard !shielded else { return }
         UIPasteboard.general.setItems(
             [[UTType.plainText.identifier: code]],
             options: [
                 .localOnly: true,
-                .expirationDate: Date().addingTimeInterval(600),
+                .expirationDate: Date().addingTimeInterval(120),
             ]
         )
         PaeoniaHaptics.confirmed()

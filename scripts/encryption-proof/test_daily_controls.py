@@ -15,29 +15,56 @@ class InvitationControls(unittest.TestCase):
         wraps = dict(creator="a", recipient="b", creatorHash="c", recipientHash="d")
         epoch = dict(generation=1, predecessor="-", accepted_by="device", acceptance="signature", ended_at="end")
         secret = {}
-        tables = dict(encryption_epochs=[epoch], pairing_invite_secrets=[secret], pairing_invites=[
-            dict(created_by_user_id="a", accepted_by_user_id="b")])
+        invite = dict(id="invite", created_by_user_id="a", accepted_by_user_id="b")
+        tables = dict(encryption_epochs=[epoch], pairing_invite_secrets=[secret], pairing_invites=[invite],
+                      partner_check_choices=[], typed_invite_locators=[])
 
-        def verify(private):
+        def verify(automatic, handoff_code=False):
             epoch["envelope"] = base64.b64encode(json.dumps(wraps).encode()).decode()
-            check_invite(tables.__getitem__, private)
+            check_invite(tables.__getitem__, automatic, handoff_code)
 
         epoch["creator_id"] = "a"
-        verify(False)
+        verify(None)
         with self.assertRaises(ValueError):
-            verify(True)
+            verify(None, True)
+        tables["typed_invite_locators"].append(dict(invite_id="invite"))
+        verify(None, True)
+        with self.assertRaises(ValueError):
+            verify(None)
+        tables["typed_invite_locators"].clear()
+        with self.assertRaises(ValueError):
+            verify("link")
+        tables["partner_check_choices"].append(dict(id="active"))
+        with self.assertRaises(ValueError):
+            verify(None)
+        tables["partner_check_choices"].clear()
         epoch["creator_id"] = "b"
         with self.assertRaises(ValueError):
-            verify(True)
+            verify("link")
         wraps["inviteProof"] = base64.b64encode(bytes(32)).decode()
-        verify(True)
+        verify("link")
         secret["private_pair"] = "still-live"
         with self.assertRaises(ValueError):
-            verify(True)
+            verify("link")
         secret.clear()
+        with self.assertRaises(ValueError):
+            verify("typed")
+        locator = dict(invite_id="invite")
+        tables["typed_invite_locators"].append(locator)
+        verify("typed")
+        with self.assertRaises(ValueError):
+            verify("link")
+        locator["slot"] = dict(id="active")
+        with self.assertRaises(ValueError):
+            verify("typed")
+        del locator["slot"]
+        locator["invite_id"] = "other"
+        with self.assertRaises(ValueError):
+            verify("typed")
+        tables["typed_invite_locators"].clear()
         epoch["creator_id"] = "a"
         with self.assertRaises(ValueError):
-            verify(False)
+            verify(None)
 
 
 def fixture(*kinds):

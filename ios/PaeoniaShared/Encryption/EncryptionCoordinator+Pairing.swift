@@ -2,6 +2,12 @@ import CryptoKit
 import Foundation
 
 extension EncryptionCoordinator {
+    /// The access model serializes this local decision with all other
+    /// actions. Write before promising that sharing will stay paused.
+    nonisolated func requireManualCheck(_ scope: EncryptionAccessState.VerificationScope) throws {
+        try vault.put(Data([1]), at: scope.manualCheckKey)
+    }
+
     func verified(
         _ directory: EncryptionDirectory, endpoint: Endpoint, allowAutomatic: Bool = true
     ) async throws -> EncryptionResolution {
@@ -63,9 +69,9 @@ extension EncryptionCoordinator {
             try waiting.showHistory(
                 session, directory: directory, pair: pair, previous: prior, method: vault.checkLabel(for: high)
             )
-            if let route = directory.privateInvite {
-                try? EncryptionInvitationStore(vault.storage).discard(route.id)
-            }
+            EncryptionInvitationStore(vault.storage).discardCompleted(
+                for: pair.coupleID, route: directory.privateInvite
+            )
             return EncryptionResolution(waiting, session: session, verifiedDirectory: directory)
         }
         waiting.phase = .awaitingConfirmation(code: try pair.code(from: vault.user))
@@ -86,23 +92,24 @@ extension EncryptionCoordinator {
     ) async throws -> EncryptionResolution {
         var waiting = state
         let pair = try directory.activePair()
-        if let high = try EncryptionPin.highest(history.current, for: pair.coupleID) {
-            do {
-                try high.checkSuccessor(pair)
-            } catch ContentProtectionError.revoked {
-                // The directory lost a branch this phone pinned. A retry
-                // can find it, or the owner can explicitly rotate and recheck.
-                waiting.phase = .recheckRelationship
-                return try EncryptionResolution(waiting, session: personalSession(directory, endpoint))
-            }
-            try vault.record(high.retired(), synchronize: endpoint.cloud)
+        guard try prepareForCheck(pair, endpoint: endpoint, history: history) else {
+            waiting.phase = .recheckRelationship
+            return try EncryptionResolution(waiting, session: personalSession(directory, endpoint))
         }
         let code = try pair.code(from: vault.user)
-        let decision = allowAutomatic ? AutomaticPartnerCheck.decision(
-            directory, pair: pair, endpoint: endpoint, vault: vault, pins: history.all
-        ) : .manual
+        let relay = remote as? any TypedInvitationRelay
+        let local = AutomaticPartnerCheck.Local(vault: vault, pins: history.all, origin: relay?.invitationOrigin)
+        let decision: AutomaticPartnerCheck.Decision = allowAutomatic
+            ? AutomaticPartnerCheck.decision(directory, pair: pair, endpoint: endpoint, local: local) : .manual
         let waitForInvitation: Bool
         switch decision {
+        case let .exchange(message):
+            guard let relay else { throw ContentProtectionError.unverified }
+            try Task.checkCancellation()
+            try await relay.exchange(message)
+            // Progress arrives through the same live directory as a QR
+            // proposal. Never let a relay drive an unbounded refresh loop.
+            waitForInvitation = message.step != .fail
         case .confirm(let check):
             do {
                 try await confirm(.automatic(check), directory: directory, endpoint: endpoint)
@@ -114,9 +121,7 @@ extension EncryptionCoordinator {
         case .manual: waitForInvitation = false
         }
         if waitForInvitation {
-            waiting.phase = .awaitingConfirmation(code: code)
-            waiting.automaticCheck = .invitation
-            waiting.waitingForInviteProposal = directory.privateInvite?.inviterID == vault.user
+            waiting.waitForInvitation(directory.privateInvite, pair: pair, code: code)
         } else {
             waiting.change = try .init(since: EncryptionPin.highest(history.all, for: pair.coupleID), in: pair)
             waiting.phase = .verify(code: code)
@@ -125,6 +130,18 @@ extension EncryptionCoordinator {
         waiting.comparison = try .init(pair, directory: directory)
         waiting.verificationScope = waiting.comparison?.scope
         return try EncryptionResolution(waiting, session: personalSession(directory, endpoint))
+    }
+
+    private func prepareForCheck(_ pair: VerifiedPair, endpoint: Endpoint, history: CheckHistory) throws -> Bool {
+        guard let high = try EncryptionPin.highest(history.current, for: pair.coupleID) else { return true }
+        do {
+            try high.checkSuccessor(pair)
+        } catch ContentProtectionError.revoked {
+            // A retry can find a rewound directory, or the owner can rotate and recheck.
+            return false
+        }
+        try vault.record(high.retired(), synchronize: endpoint.cloud)
+        return true
     }
 
     private func personalSession(_ directory: EncryptionDirectory, _ endpoint: Endpoint) throws -> EncryptionSession {

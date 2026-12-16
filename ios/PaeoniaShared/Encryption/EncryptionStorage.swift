@@ -4,9 +4,16 @@ import Foundation
 /// Storage is partitioned by account and deployment. Items are immutable. Distinct
 /// generations must coexist while installing an update or restoring a backup.
 nonisolated protocol EncryptionStorage: Sendable {
+    /// One non-secret attempt marker must span sign-ins on the same installation.
+    var typedInvitationAttempts: any EncryptionStorage { get }
     func read(_ name: String, synchronized: Bool) throws -> Data?
     func insert(_ value: Data, name: String, synchronized: Bool) throws
     func names(synchronized: Bool) throws -> [String]
+}
+
+nonisolated extension EncryptionStorage {
+    // Single-owner clients keep all local markers in their existing store.
+    var typedInvitationAttempts: any EncryptionStorage { self }
 }
 
 nonisolated struct EncryptionVault: Sendable {

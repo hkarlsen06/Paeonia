@@ -6,6 +6,7 @@ nonisolated enum PartnerCheckRole {
     static func suggested(for state: EncryptionAccessState, comparison: PartnerComparison, joined: Bool?) -> Self {
         if comparison.canRedisplayProposal { return .reconnect }
         if state.needsOnlyTheirCode || state.waitingForInviteProposal { return .scan }
+        if state.waitingForTypedReply { return .show }
         guard let joined else { return .reconnect }
         return joined ? .show : .scan
     }
@@ -14,12 +15,13 @@ nonisolated enum PartnerCheckRole {
 /// The visible QR and its response belong to a single visit to this screen.
 /// Only a person tapping Confirm can hand an authorization to the coordinator.
 nonisolated struct PartnerCheckJourney {
-    enum Page { case options, showing, scanned, witnessed, call, mismatch, expired, checked }
+    enum Page { case options, readyToScan, showing, scanned, witnessed, call, mismatch, expired, checked }
 
     private(set) var page = Page.options
     private(set) var displayedQR: String?
     private(set) var confirmation: PartnerConfirmation?
     private(set) var deadline: Date?
+    private(set) var reading: Bool?
 
     mutating func reset(to page: Page = .options) {
         self = Self()
@@ -33,8 +35,29 @@ nonisolated struct PartnerCheckJourney {
         deadline = now.addingTimeInterval(PartnerScan.lifetime)
     }
 
+    /// A change of method can guide a person who is still choosing. Once
+    /// there's a result, only that person can act on it or go back.
+    mutating func follow(_ choice: PartnerCheckChoice, comparison: PartnerComparison, scanning: Bool = false) {
+        // Both people can choose complementary actions before either update
+        // arrives. Keep an already open scanner alive in that case.
+        if scanning, choice == .scan { return }
+        switch page {
+        case .options, .readyToScan, .showing, .call: break
+        case .scanned, .witnessed, .mismatch, .expired, .checked: return
+        }
+        switch choice {
+        case .read, .listen:
+            reset(to: .call)
+            reading = choice == .read
+        case .show:
+            if page != .showing { show(comparison) }
+        case .scan:
+            reset(to: .readyToScan)
+        }
+    }
+
     mutating func scanned(_ payload: String, in comparison: PartnerComparison) {
-        guard page == .options else { return }
+        guard page == .options || page == .readyToScan else { return }
         guard let scan = comparison.scan(payload) else {
             reset(to: .expired)
             return

@@ -2,7 +2,8 @@
 """Start this after encryption-proof/build, and run only StoriesLiveConvexIntegrationTests.
 Pass --rotated to repeat the live subscription on an installation with replacement keys.
 For the one-phone rehearsal, pass --review and run EncryptedReviewJourneyTests instead.
-Add --private-invite to use two isolated installations and the automatic invitation path.
+Add --private-invite (shared link) or --typed-invite (two groups) for two isolated installations.
+Add --typed-handoff for one installation, a sign-out and a manual check after entering both groups.
 To select a daily response format, use e.g. --review voice or --review photo+text.
 That mode uses a different, temporary Convex. Neither mode touches App Store Connect.
 
@@ -66,8 +67,8 @@ def live_configuration(clerk, db, rotated):
     return json.dumps(config, separators=(",", ":")).encode() + b"\n"
 
 
-def review_configuration(clerk, convex, marker, private):
-    config = {"host": convex.url, "marker": marker, "privateInvite": private}
+def review_configuration(clerk, convex, marker, automatic, handoff_code):
+    config = {"host": convex.url, "marker": marker, "automaticInvite": automatic, "typedHandoff": handoff_code}
     for name, account in zip(("first", "second"), HELPERS["ACCOUNTS"]):
         token = clerk.convex_token(clerk.ensure_user(account))
         owner = convex.call(token, "mutation", "identity:launch", {"p_private_client": True})["profile"]["user_id"]
@@ -167,26 +168,35 @@ def check_daily(rows, expected=()):
     return "+".join(sorted(kinds))
 
 
-def check_invitation(rows, private):
+def check_invitation(rows, automatic, handoff_code):
+    require(automatic in (None, "link", "typed"))
     invite, = rows("pairing_invites")
     epoch, = rows("encryption_epochs")
     require(epoch["generation"] == 1 and epoch["predecessor"] == "-")
     require(epoch.get("accepted_by") and epoch.get("acceptance") and epoch.get("ended_at"))
-    creator = "accepted_by_user_id" if private else "created_by_user_id"
+    creator = "accepted_by_user_id" if automatic else "created_by_user_id"
     require(epoch["creator_id"] == invite[creator])
     wraps = json.loads(base64.b64decode(epoch["envelope"], validate=True))
     require(all(wraps.get(field) for field in ("creator", "creatorHash", "recipient", "recipientHash")))
-    if private:
+    if automatic:
         require(isinstance(wraps.get("inviteProof"), str))
         require(len(base64.b64decode(wraps["inviteProof"], validate=True)) == 32)
     else:
         require("inviteProof" not in wraps)
     require(all("private_pair" not in secret for secret in rows("pairing_invite_secrets")))
+    require(not rows("partner_check_choices"))
+    locators = rows("typed_invite_locators")
+    if automatic == "typed" or handoff_code:
+        # The public lookup hash remains reserved. No live slot or packet survives.
+        require(len(locators) == 1 and locators[0]["invite_id"] == invite["id"] and "slot" not in locators[0])
+    else:
+        require(not locators)
 
 
-def rehearse(clerk, db, daily, private):
+def rehearse(clerk, db, daily, automatic, handoff_code):
     marker = secrets.token_hex(12)
-    handoff(WORK / "app-review", "EncryptedReviewJourneyTests", lambda: review_configuration(clerk, db, marker, private))
+    handoff(WORK / "app-review", "EncryptedReviewJourneyTests",
+            lambda: review_configuration(clerk, db, marker, automatic, handoff_code))
     backup = db.snapshot("paired", (marker.encode(), b"\xff\xd8\xff\xe0\x00\x10JFIF", b"ftypM4A ",
                                     b"#pi1.", b"paeonia://join/", b"paeonia://connect/"))
     with zipfile.ZipFile(backup) as archive:
@@ -199,11 +209,16 @@ def rehearse(clerk, db, daily, private):
         ]:
             values = rows(table)
             require(len(values) == size and all(row[field].startswith("p1.") for row in values))
-        check_invitation(rows, private)
+        check_invitation(rows, automatic, handoff_code)
         choice = check_daily(rows, daily)
         check_report(archive, rows, marker)
-    route = ("four sign-ins on two installations with a private invite" if private
-             else "six sign-ins on one installation, paired approvals")
+    route = {
+        None: "six sign-ins on one installation, partner guidance then paired approvals",
+        "link": "four sign-ins on two installations with a private invite",
+        "typed": "four sign-ins on two installations with a typed private invite",
+    }[automatic]
+    if handoff_code:
+        route = "a typed invitation after sign-out on one installation, followed by two manual confirmations"
     print(f"Simulator verified {route}, profiles, notes, photos, "
           f"local search, daily reveal ({choice}), chat and reporting. The export held one selected text in evidence "
           "and only a generic separation event for the other person.")
@@ -214,11 +229,17 @@ def main():
     signal.signal(signal.SIGALRM, stop)
     signal.signal(signal.SIGTERM, stop)
     options = sys.argv[1:]
-    private = "--private-invite" in options
-    if private:
-        require(options[0] == "--review")
-        options.remove("--private-invite")
+    automatic = None
+    for flag, route in [("--private-invite", "link"), ("--typed-invite", "typed")]:
+        if flag in options:
+            require(options[0] == "--review" and automatic is None)
+            options.remove(flag)
+            automatic = route
     daily = ()
+    handoff_code = "--typed-handoff" in options
+    if handoff_code:
+        require(options[0] == "--review" and automatic is None)
+        options.remove("--typed-handoff")
     if len(options) == 2 and options[0] == "--review":
         daily = tuple(options.pop().split("+"))
         require(1 <= len(daily) <= 2 and len(set(daily)) == len(daily))
@@ -232,7 +253,7 @@ def main():
     PROOF["verify"]("Start scripts/encryption-proof/app-live " + " ".join(sys.argv[1:]))
     with PROOF["temporary_backend"](issuer, daily=daily) as db:
         if "--review" in sys.argv:
-            rehearse(clerk, db, daily, private)
+            rehearse(clerk, db, daily, automatic, handoff_code)
         else:
             handoff(WORK / "app-live", "StoriesLiveConvexIntegrationTests",
                     lambda: live_configuration(clerk, db, "--rotated" in sys.argv))

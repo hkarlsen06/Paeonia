@@ -1,0 +1,120 @@
+import CryptoKit
+import Foundation
+import Testing
+@testable import PaeoniaApp
+
+/// This relay can withhold, replay or rewrite any packet. Only calls
+/// to deliver advance the directory. resolve() relaunches each phone.
+extension RestorePhone: TypedInvitationRelay {
+    var invitationOrigin: String { "https://typed.invalid/" }
+
+    func exchange(_ message: TypedInvitation.Message) async {
+        await server.append(message)
+    }
+}
+
+extension RestoreDirectory {
+    func append(_ message: TypedInvitation.Message) { typedOutbox.append(message) }
+
+    func take() throws -> TypedInvitation.Message {
+        try #require(typedOutbox.count == 1)
+        return typedOutbox.removeFirst()
+    }
+}
+
+nonisolated struct TypedInvitationFixture {
+    typealias Frame = TypedInvitation.Message
+    let phones: RestorePair
+    let inviter: TypedInvitationStore
+    let joiner: TypedInvitationStore
+    let preview: EncryptionInvitationStore.Preview
+    let slot: UUID
+    let code: TypedInvitation.Code
+    let staged: TypedInvitation.Code
+    let recipient: TypedInvitation.Binding
+
+    init(mistyped: Bool = false) async throws {
+        let devices = try await RestorePair()
+        let first = try #require(try await devices.alice.resolve().session)
+        let second = try #require(try await devices.bob.resolve().session)
+        let pair = try await devices.alice.directory().activePair()
+        let invite = EncryptionInvitationStore.Preview(
+            id: UUID(), code: "2BCDE4", expiresAt: .now.addingTimeInterval(600), inviterID: devices.alice.user
+        )
+        let slot = UUID()
+        let inviter = TypedInvitationStore(store: EncryptionInvitationStore(devices.alice.storage))
+        let joiner = TypedInvitationStore(store: EncryptionInvitationStore(devices.bob.storage))
+        let sender = try TypedInvitation.Binding(
+            invite, slot: slot, device: first.identity.deviceID, ownerHash: pair.own.transcript.transcriptHash,
+            role: .inviter
+        )
+        let generated = try inviter.issue(sender, locator: invite.code)
+        let receiver = try TypedInvitation.Binding(
+            invite, slot: slot, device: second.identity.deviceID, ownerHash: pair.peer.transcript.transcriptHash,
+            role: .joiner
+        )
+        let entered = Self.input(generated, changeLast: mistyped)
+        let staged = try TypedInvitation.Code(entered)
+        try joiner.stage(staged, binding: receiver)
+        let route = PrivateInvitationRoute(
+            id: invite.id, inviterID: devices.alice.user, joinerID: devices.bob.user,
+            expiresAt: invite.expiresAt.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true)),
+            typed: .init(id: slot, inviterDeviceID: first.identity.deviceID)
+        )
+        var snapshot = await devices.server.state
+        snapshot.privateInvite = route
+        await devices.server.rewind(snapshot)
+        (phones, self.inviter, self.joiner) = (devices, inviter, joiner)
+        (preview, self.slot, code, self.staged, recipient) = (invite, slot, generated, staged, receiver)
+    }
+
+    private static func input(_ code: TypedInvitation.Code, changeLast: Bool) -> String {
+        let value = code.display.replacingOccurrences(of: " ", with: "")
+        guard changeLast else { return value }
+        return value.dropLast() + (value.last == "0" ? "1" : "0")
+    }
+
+    func send(_ step: Frame.Step, from phone: RestorePhone) async throws -> Frame {
+        let result = try await phone.resolve()
+        if step == .fail {
+            guard case .verify = result.state.phase else { throw RestoreError.unexpected }
+        } else {
+            guard case .awaitingConfirmation = result.state.phase else { throw RestoreError.unexpected }
+        }
+        let current = try #require(result.session)
+        try #require(current.identity.epochID == nil)
+        try #require(current.identity.partnerID == nil)
+        let frame = try await phones.server.take()
+        try #require(frame.step == step)
+        try #require(frame.deviceID == current.identity.deviceID)
+        try #require(frame.id == slot)
+        try #require(frame.inviteID == preview.id)
+        try frame.transcript.verify(signature: frame.signature, key: current.signingKey.publicKey)
+        return frame
+    }
+
+    func deliver(_ frame: Frame) async throws {
+        var snapshot = await phones.server.state
+        let packet = Data(base64Encoded: frame.packet)
+        try #require(frame.step == .fail || packet != nil)
+        var route = try #require(snapshot.privateInvite?.typed)
+        switch frame.step {
+        case .offer:
+            route.joinerDeviceID = frame.deviceID
+            route.offer = packet
+        case .reply: route.reply = packet
+        case .confirmation: route.confirmation = packet
+        case .fail: route.failed = true
+        }
+        snapshot.privateInvite?.typed = route
+        await phones.server.rewind(snapshot)
+    }
+
+    func expectManual(_ phone: RestorePhone) async throws {
+        let result = try await phone.resolve()
+        guard case .verify = result.state.phase else { throw RestoreError.unexpected }
+        #expect(result.session?.identity.epochID == nil)
+        #expect(await phones.server.typedOutbox.isEmpty)
+        #expect(await phones.server.attempts.isEmpty)
+    }
+}

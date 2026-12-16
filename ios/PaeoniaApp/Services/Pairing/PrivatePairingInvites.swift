@@ -24,14 +24,59 @@ enum PrivatePairingInvites {
         return try store().capture(credential)
     }
 
+    static func capture(_ code: TypedInvitation.Code) throws -> UUID {
+        #if DEBUG
+        if PairingInvitationSample.usesTypedFixture {
+            guard code.display == "02BCDE 3W7A9F" else { throw ContentProtectionError.malformed }
+            return PairingInvitationSample.reference
+        }
+        #endif
+        return try TypedInvitationStore(store: store()).capture(code)
+    }
+
+    static func typedCode(for invite: PairingInvite, ownerID: String) async throws -> TypedInvitation.Code {
+        guard let owner = UUID(uuidString: ownerID) else { throw ContentProtectionError.wrongContext }
+        let encryption = PaeoniaEncryption.shared
+        let generation = encryption.accessGeneration
+        let request = try encryption.invitationRegistration(invite.id, owner: owner)
+        let hash = try encryption.invitationOwner(owner, online: true)
+        let preview = EncryptionInvitationStore.Preview(
+            id: invite.id, code: invite.code, expiresAt: invite.expiresAt, inviterID: owner
+        )
+        let local = try TypedInvitationStore(store: store(for: owner))
+        if let current = try local.read(invite.id), current.binding.device == request.deviceID,
+           current.binding.accountHash == hash, current.binding.inviter == owner, current.binding.role == .inviter {
+            return current.code
+        }
+        let client = try PaeoniaConvexClientProvider.shared.client()
+        let slot: TypedInvitation.Registration = try await client.mutation("typedInvites:register", args: request)
+        try Task.checkCancellation()
+        guard generation == encryption.accessGeneration,
+              try encryption.invitationOwner(owner, online: true) == hash else { throw ContentProtectionError.revoked }
+        let binding = try TypedInvitation.Binding(
+            preview, slot: slot.id, device: request.deviceID, ownerHash: hash, role: .inviter
+        )
+        return try local.issue(binding, locator: slot.locator)
+    }
+
     static func stage(_ reference: UUID, code: String, ownerID: String, preview: PairingInvitePreview) throws -> UUID {
         guard let owner = UUID(uuidString: ownerID), owner != preview.inviterUserID,
               !preview.canRestore, !preview.restoreRequested else { throw ContentProtectionError.wrongContext }
         let hash = try PaeoniaEncryption.shared.invitationOwner(owner, online: true)
-        let credential = try store().incoming(reference)
         let snapshot = EncryptionInvitationStore.Preview(
             id: preview.inviteID, code: code, expiresAt: preview.expiresAt, inviterID: preview.inviterUserID
         )
+        if let slot = preview.typedID {
+            let credential = try TypedInvitationStore(store: store()).incoming(reference)
+            guard credential.locator == code else { throw ContentProtectionError.wrongContext }
+            let device = try PaeoniaEncryption.shared.requireOnlineIdentity().deviceID
+            let binding = try TypedInvitation.Binding(
+                snapshot, slot: slot, device: device, ownerHash: hash, role: .joiner
+            )
+            try TypedInvitationStore(store: store(for: owner)).stage(credential, binding: binding)
+            return snapshot.id
+        }
+        let credential = try store().incoming(reference)
         try store(for: owner).stage(credential, preview: snapshot, accountHash: hash)
         return credential.id
     }
@@ -78,6 +123,32 @@ enum PrivatePairingInvites {
 /// The local pairing scenario supplies both sides of a scan without opening the Keychain.
 enum PairingInvitationSample {
     static let reference = UUID()
+    nonisolated static let usesTypedFixture = ProcessInfo.processInfo.arguments.contains(
+        "-paeonia-scenario-typed-code"
+    )
+
+    static func stage(_ reference: UUID, code: String, owner _: String, preview: PairingInvitePreview) throws -> UUID {
+        if usesTypedFixture {
+            guard reference == Self.reference, code == "02BCDE", preview.typedID != nil else {
+                throw ContentProtectionError.wrongContext
+            }
+        }
+        return preview.inviteID
+    }
+
+    nonisolated static func checkPreview(_ code: String, count: inout Int) throws -> UUID? {
+        guard usesTypedFixture else { return nil }
+        count += 1
+        guard count == 1, code == "02BCDE" else { throw ContentProtectionError.malformed }
+        return UUID()
+    }
+
+    nonisolated static func checkAccept(_ code: String, count: Int, id: UUID?) throws {
+        guard usesTypedFixture else { return }
+        guard code == "02BCDE", count == 1, id == DeveloperLocalFlowIDs.pairID else {
+            throw ContentProtectionError.wrongContext
+        }
+    }
 
     static func scan(for seed: DeveloperLocalFlowSeed) -> String? {
         guard [.pairing, .fresh, .paywall].contains(seed),

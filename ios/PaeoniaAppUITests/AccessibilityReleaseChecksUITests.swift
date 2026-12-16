@@ -105,38 +105,43 @@ final class AccessibilityReleaseChecksUITests: XCTestCase {
         capture(app, "After refusing the microphone")
     }
 
-    /// Pasting a bare code, a code with spaces and a shared message with a join link
-    /// fills the six cells, and VoiceOver reads the field's name, the code and a hint.
+    /// A six-character paste can still grow into a private invitation. Only a complete
+    /// link moves on without Continue. VoiceOver gets the public code in both cases.
     @MainActor
     func testInviteCodePasteFillsTheFieldForVoiceOver() throws {
         continueAfterFailure = false
-        let pastes = [
-            "7K3QXP": "7K3QXP",
-            "7k3 qxp": "7K3QXP",
-            "Join me in Paeonia: https://paeonia.no/join/7k3-qxp": "7K3QXP"
+        enum Format: String { case bare, spaced, link }
+        let pastes: [(Format, String)] = [
+            (.bare, "7K3QXP"),
+            (.spaced, "7k3 qxp"),
+            (.link, "Join me in Paeonia: https://paeonia.no/join/7k3-qxp")
         ]
         // Welcome shows its paste button while the clipboard holds a link, so leave it empty.
         defer { UIPasteboard.general.items = [] }
-        for (pasted, expected) in pastes {
+        for (format, text) in pastes {
             let app = launch("pairing-join")
             let field = app.descendants(matching: .any)["pairing.codeEntry.field"]
             XCTAssertTrue(field.waitForExistence(timeout: 15))
             XCTAssertFalse(field.label.isEmpty, "The code field has no VoiceOver name")
-            UIPasteboard.general.string = pasted
+            UIPasteboard.general.string = text
             let paste = app.buttons["pairing.codeEntry.paste"]
             XCTAssertTrue(paste.waitForExistence(timeout: 5))
             paste.tap()
-            let filled = NSPredicate(format: "value == %@", expected)
+            let filled = NSPredicate(format: "value == %@", "7K3QXP")
             let expectation = XCTNSPredicateExpectation(predicate: filled, object: field)
-            XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed,
-                           "Pasting \(pasted) left \(field.value ?? "nothing")")
-            // A complete code submits itself. A second submission must be impossible.
+            XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed, format.rawValue)
             let submit = app.buttons["pairing.codeEntry.submit"]
             XCTAssertTrue(submit.exists)
+            if format != .link {
+                XCTAssertTrue(submit.isEnabled)
+                XCTAssertTrue(paste.isEnabled)
+                submit.tap()
+            }
+            // Once accepted, neither action can submit a second time.
             XCTAssertFalse(submit.isEnabled)
             XCTAssertFalse(paste.isEnabled)
-            attach("Code field after pasting \(pasted)", "label: \(field.label)\nvalue: \(field.value ?? "")")
-            capture(app, "Pasted \(pasted)")
+            attach("Code field after pasting " + format.rawValue, field.label)
+            capture(app, "Pasted " + format.rawValue)
             app.terminate()
         }
     }
@@ -156,6 +161,8 @@ final class AccessibilityReleaseChecksUITests: XCTestCase {
         let paste = app.buttons["pairing.codeEntry.paste"]
         XCTAssertTrue(paste.wait(for: \.isEnabled, toEqual: true, timeout: 5))
         paste.tap()
+        XCTAssertTrue(submit.isEnabled)
+        submit.tap()
         XCTAssertTrue(submit.wait(for: \.isEnabled, toEqual: true, timeout: 5))
         XCTAssertTrue(paste.isEnabled)
         XCTAssertEqual(field.value as? String, "7K3QXP")

@@ -5,7 +5,14 @@ import Foundation
 private typealias Failure = SimulatorProofFailure
 
 extension EncryptedReviewJourneyTests {
-    func rehearsePrivate(_ pair: SimulatorProof, marker: String, files: URL) async throws {
+    private struct CapturedInvite {
+        let pending: PendingJoinInvite
+        let slot: UUID?
+    }
+
+    func rehearsePrivate(
+        _ pair: SimulatorProof, invitation: SimulatorProof.AutomaticInvite, marker: String, files: URL
+    ) async throws {
         let first = try isolatedTester(pair.first, name: "First " + marker, host: pair.host, files: files)
         defer {
             first.client.encryption.lock()
@@ -23,10 +30,16 @@ extension EncryptedReviewJourneyTests {
         let invite = try await RemotePairingService(gateway: first.pairing).createInvite(
             operation: first.next(), expiresAt: .now.addingTimeInterval(600)
         )
-        let pending = try capture(invite, from: first, in: inbox)
+        let captured: CapturedInvite
+        switch invitation {
+        case .link: captured = try capture(invite, from: first, in: inbox)
+        case .typed: captured = try await enterCode(invite, from: first, in: inbox)
+        }
+        try checkStorage(first.store, holdsInvite: true)
+        try checkStorage(inbox, holdsInvite: true)
         try await second.create()
-        try await approve(pending, on: second, inbox: inbox, inviter: first.user, inviteID: invite.id)
-        let couple = try await authenticate(first, second, inviteID: invite.id)
+        try await approve(captured, on: second, inbox: inbox, inviter: first.user, inviteID: invite.id)
+        let couple = try await authenticate(first, second, inviteID: invite.id, slot: captured.slot)
         try first.leave()
         guard second.access.canOpen(user: second.user, couple: couple) else { throw Failure.lock }
         try await exchange(first, second, in: couple, marker: marker, files: files)
@@ -53,7 +66,7 @@ extension EncryptedReviewJourneyTests {
     /// Use a disposable inbox in place of the installed app's own Keychain.
     private func capture(
         _ invite: PairingInvite, from first: Tester, in inbox: JourneyStore
-    ) throws -> PendingJoinInvite {
+    ) throws -> CapturedInvite {
         let hash = try first.client.encryption.invitationOwner(first.user, online: false)
         let credential = try EncryptionInvitationStore(first.store).share(
             id: invite.id, code: invite.code, expiresAt: invite.expiresAt, accountHash: hash
@@ -63,35 +76,119 @@ extension EncryptedReviewJourneyTests {
               code == invite.code, invite.joinURL.fragment() == nil else { throw Failure.stage("share") }
         let reference = try EncryptionInvitationStore(inbox).capture(PrivatePairingInvitation(url: link))
         guard let pending = PendingJoinInvite(code: code, reference: reference) else { throw Failure.stage("paste") }
-        try checkStorage(first.store, holdsInvite: true)
-        try checkStorage(inbox, holdsInvite: true)
-        return pending
+        return CapturedInvite(pending: pending, slot: nil)
     }
 
-    private func approve(
-        _ pending: PendingJoinInvite, on second: Tester, inbox: JourneyStore, inviter: UUID, inviteID: UUID
-    ) async throws {
+    /// The first group alone must never trigger a lookup as the user types.
+    private func enterCode(
+        _ invite: PairingInvite, from first: Tester, in inbox: JourneyStore
+    ) async throws -> CapturedInvite {
+        let (issued, slot) = try await issue(invite, from: first)
+        return try enter(issued, slot: slot, in: inbox)
+    }
+
+    /// The tester takes a note of the two groups, then signs out. Only
+    /// the typed characters can cross this boundary, just as in the guide.
+    func handOffCode(
+        _ invite: PairingInvite, from first: Tester, to second: Tester, inbox: JourneyStore
+    ) async throws -> UUID {
+        let (issued, slot) = try await issue(invite, from: first)
+        try checkStorage(first.store, holdsInvite: true)
+        try first.leave()
+        try checkStorage(first.store, holdsInvite: false)
+        try checkStorage(inbox, holdsInvite: false)
+        try await second.create()
+        let captured = try enter(issued, slot: slot, in: inbox)
+        try await approve(captured, on: second, inbox: inbox, inviter: first.user, inviteID: invite.id)
+        await second.access.perform(.refresh)
+        let directory = try await EncryptionGateway(client: second.client).directory()
+        guard let couple = directory.coupleID, directory.privateInvite?.typed?.offer != nil,
+              directory.privateInvite?.typed?.reply == nil, second.access.state.waitingForTypedReply else {
+            throw Failure.stage("typed handoff")
+        }
+        return couple
+    }
+
+    private func issue(
+        _ invite: PairingInvite, from first: Tester
+    ) async throws -> (TypedInvitation.Code, TypedInvitation.Registration) {
+        let request = try first.client.encryption.invitationRegistration(invite.id, owner: first.user)
+        let slot: TypedInvitation.Registration = try await first.client.mutation("typedInvites:register", args: request)
+        let preview = EncryptionInvitationStore.Preview(
+            id: invite.id, code: invite.code, expiresAt: invite.expiresAt, inviterID: first.user
+        )
+        let binding = try TypedInvitation.Binding(
+            preview, slot: slot.id, device: request.deviceID,
+            ownerHash: first.client.encryption.invitationOwner(first.user, online: true), role: .inviter
+        )
+        let local = TypedInvitationStore(store: EncryptionInvitationStore(first.store))
+        return try (local.issue(binding, locator: slot.locator), slot)
+    }
+
+    private func enter(
+        _ issued: TypedInvitation.Code, slot: TypedInvitation.Registration, in inbox: JourneyStore
+    ) throws -> CapturedInvite {
         let saved = EncryptionInvitationStore(inbox)
+        var editor = PairingCodeInput(capture: { text in
+            let code = try TypedInvitation.Code(text)
+            let reference = try TypedInvitationStore(store: saved).capture(code)
+            guard let pending = PendingJoinInvite(code: code.locator, reference: reference) else {
+                throw Failure.stage("typed capture")
+            }
+            return pending
+        }, discard: { invite in
+            if let reference = invite.reference { try? saved.discard(reference) }
+        })
+        guard editor.edit(issued.locator), editor.automaticInvite == nil,
+              editor.edit(issued.display), let pending = editor.automaticInvite,
+              pending.code == slot.locator, pending.reference != nil else { throw Failure.stage("typed entry") }
+        return CapturedInvite(pending: pending, slot: slot.id)
+    }
+
+    private func joinModel(
+        _ second: Tester, reading saved: EncryptionInvitationStore, inviter: UUID
+    ) -> PairingJoinViewModel {
         let local = EncryptionInvitationStore(second.store)
-        let model = PairingJoinViewModel(
+        return PairingJoinViewModel(
             pairingService: RemotePairingService(gateway: second.pairing),
             operationProvider: StaticPairingOperationProvider(operation: second.next()),
             retire: { id, _ in try? local.discard(id) }
         ) { reference, code, owner, preview in
             guard owner == second.user.encryptionID, preview.inviterUserID == inviter,
                   !preview.canRestore, !preview.restoreRequested else { throw Failure.stage("invitation owner") }
-            let credential = try saved.incoming(reference)
             let snapshot = EncryptionInvitationStore.Preview(
                 id: preview.inviteID, code: code, expiresAt: preview.expiresAt, inviterID: preview.inviterUserID
             )
             let hash = try second.client.encryption.invitationOwner(second.user, online: true)
+            if let slot = preview.typedID {
+                let entry = try TypedInvitationStore(store: saved).incoming(reference)
+                guard entry.locator == code else { throw Failure.stage("typed locator") }
+                let binding = try TypedInvitation.Binding(
+                    snapshot, slot: slot, device: second.client.encryption.requireOnlineIdentity().deviceID,
+                    ownerHash: hash, role: .joiner
+                )
+                try TypedInvitationStore(store: local).stage(entry, binding: binding)
+                return snapshot.id
+            }
+            let credential = try saved.incoming(reference)
             try local.stage(credential, preview: snapshot, accountHash: hash)
             return credential.id
         }
+    }
+
+    private func approve(
+        _ captured: CapturedInvite, on second: Tester, inbox: JourneyStore, inviter: UUID, inviteID: UUID
+    ) async throws {
+        let saved = EncryptionInvitationStore(inbox)
+        let model = joinModel(second, reading: saved, inviter: inviter)
         let owner = second.user.encryptionID
-        guard let reference = pending.reference, await model.checkCode(pending.code, currentUserID: owner),
+        let pending = captured.pending
+        guard let reference = pending.reference,
+              await model.checkCode(pending.code, currentUserID: owner, hasCredential: true),
               let preview = model.preview(for: pending.code), preview.inviteID == inviteID,
-              preview.inviterUserID == inviter else { throw Failure.stage("private preview") }
+              preview.inviterUserID == inviter, preview.typedID == captured.slot else {
+            throw Failure.stage("private preview")
+        }
         try checkStorage(second.store, holdsInvite: false)
         guard await model.acceptCheckedInvite(pending, ownerID: owner, preview: preview),
               !model.isWaitingForPartner else { throw Failure.stage("private join") }
@@ -100,17 +197,21 @@ extension EncryptedReviewJourneyTests {
         try checkStorage(inbox, holdsInvite: false)
     }
 
-    private func authenticate(_ first: Tester, _ second: Tester, inviteID: UUID) async throws -> UUID {
+    private func authenticate(_ first: Tester, _ second: Tester, inviteID: UUID, slot: UUID?) async throws -> UUID {
         // The inviter can see the new couple before the joiner's proposal.
         // Neither installation may use the shared key until both have signed.
         await first.access.perform(.refresh)
         guard first.access.state.waitingForInviteProposal,
               first.access.state.automaticCheck == .invitation,
               first.access.activeIdentity?.epochID == nil else { throw Failure.stage("await private proposal") }
+        if let slot { try await exchangePackets(first, second, slot: slot) }
         await second.access.perform(.refresh)
         guard case .awaitingConfirmation = second.access.state.phase,
               second.access.state.automaticCheck == .invitation,
-              second.access.activeIdentity?.epochID == nil else { throw Failure.stage("private proposal") }
+              second.access.activeIdentity?.epochID == nil,
+              try EncryptionInvitationStore(second.store).claim(inviteID) != nil else {
+            throw Failure.stage("private proposal")
+        }
         await first.access.perform(.refresh)
         await second.access.perform(.refresh)
         let left = try first.client.encryption.requireOnlineIdentity()
@@ -127,6 +228,29 @@ extension EncryptedReviewJourneyTests {
             try await tester.requirePair(couple)
         }
         return couple
+    }
+
+    /// Each refresh reads the live directory and sends any next signed packet.
+    /// The test never passes packets from one client to the other.
+    private func exchangePackets(_ first: Tester, _ second: Tester, slot: UUID) async throws {
+        // Offer, reply, then confirmation. The shared content key still doesn't exist.
+        for (index, sender) in [second, first, second].enumerated() {
+            guard await sender.access.perform(.refresh) == nil,
+                  case .awaitingConfirmation = sender.access.state.phase,
+                  sender.access.state.automaticCheck == .invitation else { throw Failure.stage("typed exchange") }
+            let directory = try await EncryptionGateway(client: sender.client).directory()
+            guard let route = directory.privateInvite?.typed, route.id == slot, route.failed != true,
+                  route.offer != nil, (route.reply != nil) == (index > 0),
+                  (route.confirmation != nil) == (index == 2), directory.epochs.isEmpty else {
+                throw Failure.stage("typed directory")
+            }
+            for tester in [first, second] {
+                guard !tester.access.canOpen(user: tester.user, couple: directory.coupleID),
+                      tester.access.activeIdentity?.epochID == nil, tester.access.state.checkedPair == nil else {
+                    throw Failure.stage("early typed access")
+                }
+            }
+        }
     }
 
     private func checkStorage(_ store: JourneyStore, holdsInvite: Bool) throws {

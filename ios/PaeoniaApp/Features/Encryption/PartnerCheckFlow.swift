@@ -5,15 +5,18 @@ import SwiftUI
 struct PartnerCheckFlow<Help: View>: View {
     let comparison: PartnerComparison
     let role: PartnerCheckRole
+    let guide: PartnerCheckGuide
     var reason: EncryptionCheckReason?
     var exit: OnboardingStepAction?
     var isVerifying = false
     var isBusy = false
     var hasProposal = false
+    var recordMismatch: ((EncryptionAccessState.VerificationScope) -> Bool)?
     var confirm: ((PartnerConfirmation) async -> EncryptionAccessIssue?)?
     @ViewBuilder let help: Help
 
     @State private var journey = PartnerCheckJourney()
+    @State private var scanning = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isSceneCaptured) private var isSceneCaptured
     @Environment(\.dismiss) private var dismiss
@@ -21,15 +24,19 @@ struct PartnerCheckFlow<Help: View>: View {
 
     private var isReading: Bool {
         if hasProposal || comparison.canRedisplayProposal { return false }
+        if let reading = journey.reading { return reading }
         return role == .show || (role == .reconnect && !comparison.scope.scansByDefault)
     }
     private var inSettings: Bool { role == .settings }
     private var isCovered: Bool { scenePhase == .background || AppLockModel.shared.isLocked }
+    private var channel: PartnerCheckChannel { comparison.guideChannel(settings: inSettings) }
+    private var canFollow: Bool { !isCovered && !isSceneCaptured && scenePhase == .active }
 
     var body: some View {
         Group {
             switch journey.page {
             case .options: options
+            case .readyToScan: readyToScan
             case .showing: showing
             case .call: call
             case .scanned, .witnessed: matched
@@ -39,11 +46,18 @@ struct PartnerCheckFlow<Help: View>: View {
         }
         .id(journey.page)
         .privacySensitive()
+        .task(id: canFollow ? channel : nil) {
+            if canFollow { await guide.watch(channel) }
+        }
+        .onChange(of: guide.suggestion, initial: true) { _, suggestion in
+            guard canFollow, !isVerifying, let suggestion, suggestion.channel == channel else { return }
+            journey.follow(suggestion.method, comparison: comparison, scanning: scanning)
+        }
         .onChange(of: isCovered) { _, covered in
-            if covered { journey.reset() }
+            if covered { leaveMethod() }
         }
         .onChange(of: isSceneCaptured) { _, captured in
-            if captured, journey.displayedQR != nil || journey.page == .witnessed { journey.reset() }
+            if captured, journey.displayedQR != nil || journey.page == .witnessed { leaveMethod() }
         }
         .onChange(of: comparison) { old, new in
             let wasReading = journey.page == .call
@@ -71,7 +85,10 @@ struct PartnerCheckFlow<Help: View>: View {
                     divider
                 }
                 if role != .scan, !isSceneCaptured {
-                    Button { journey.show(comparison) } label: {
+                    Button {
+                        journey.show(comparison)
+                        guide.choose(.show, on: channel)
+                    } label: {
                         EncryptionRowLabel(.encryptionPairQRShow, symbol: "qrcode", accessory: .chevron)
                     }
                     .accessibilityIdentifier("encryption.pairQR.show")
@@ -91,23 +108,55 @@ struct PartnerCheckFlow<Help: View>: View {
     private var divider: some View { Divider().padding(.leading, PaeoniaSpacing.space16) }
 
     private var scanner: some View {
-        EncryptionPartnerScanner(comparison: comparison, onScan: didScan, onCompare: compareOnCall) {
+        EncryptionPartnerScanner(
+            comparison: comparison, onScan: didScan, onCompare: compareOnCall,
+            onStart: {
+                scanning = true
+                if journey.page == .options { guide.choose(.scan, on: channel) }
+            },
+            onCancel: {
+                scanning = false
+                if journey.page == .options { guide.dismiss() }
+            }
+        ) {
             EncryptionRowLabel(.encryptionPairQRScan, symbol: "qrcode.viewfinder", accessory: .chevron)
         }
     }
 
+    /// Showing a code on the other phone must never switch this camera on.
+    private var readyToScan: some View {
+        EncryptionStep(
+            progress: .init(.compare, .last), symbol: "qrcode.viewfinder",
+            title: .encryptionCompareScanReady, message: .encryptionPairQRScanGuide, secondary: back
+        ) {
+            EncryptionChoiceGroup { scanner }
+            caution
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("encryption.verify.readyToScan")
+    }
+
+    private func leaveMethod() {
+        scanning = false
+        guide.dismiss()
+        journey.reset()
+    }
+
     private var back: OnboardingStepAction {
         .init(title: .commonBack, isEnabled: !isVerifying, identifier: "encryption.verify.back") {
-            journey.reset()
+            leaveMethod()
         }
     }
 
     private func compareOnCall() {
+        scanning = false
         guard !isCovered else { return }
         journey.reset(to: .call)
+        guide.choose(isReading ? .read : .listen, on: channel)
     }
 
     private func didScan(_ payload: String) {
+        scanning = false
         guard !isCovered, !isSceneCaptured else { return }
         journey.scanned(payload, in: comparison)
     }
@@ -170,18 +219,24 @@ struct PartnerCheckFlow<Help: View>: View {
     }
 
     private var different: some View {
-        Button { journey.reset(to: .mismatch) } label: {
+        Button {
+            guard inSettings || recordMismatch?(comparison.scope) == true else { return }
+            guide.dismiss()
+            journey.reset(to: .mismatch)
+        } label: {
             Text(.encryptionCompareDifferent)
                 .font(PaeoniaTypography.bodyEmphasis)
                 .foregroundStyle(.paeoniaAccentPrimary)
                 .paeoniaTapTarget()
         }
         .buttonStyle(.plain)
-        .disabled(isVerifying)
+        .disabled(isBusy || isVerifying)
         .accessibilityIdentifier("encryption.verify.different")
     }
+}
 
-    private var matched: some View {
+private extension PartnerCheckFlow {
+    var matched: some View {
         let looking = journey.page == .witnessed
         let message: LocalizedStringResource = looking ? .encryptionCompareWitnessMessage : .encryptionCompareScanned
         return EncryptionStep(
@@ -198,7 +253,7 @@ struct PartnerCheckFlow<Help: View>: View {
         }
     }
 
-    private func action(_ title: LocalizedStringResource, for approval: PartnerConfirmation?) -> OnboardingStepAction {
+    func action(_ title: LocalizedStringResource, for approval: PartnerConfirmation?) -> OnboardingStepAction {
         .init(
             title: title, isLoading: isVerifying, isEnabled: !isBusy && approval != nil,
             identifier: inSettings ? "encryption.recheck.check" : "encryption.verify.check"
@@ -214,7 +269,7 @@ struct PartnerCheckFlow<Help: View>: View {
         }
     }
 
-    private var checked: some View {
+    var checked: some View {
         EncryptionStep(
             progress: .init(.compare, .last), symbol: "checkmark", tone: .checked,
             title: .encryptionSettingsMatchTitle, message: .encryptionSettingsMatch,
@@ -226,7 +281,7 @@ struct PartnerCheckFlow<Help: View>: View {
         .accessibilityIdentifier("encryption.recheck.match")
     }
 
-    private var stopped: some View {
+    var stopped: some View {
         let expired = journey.page == .expired
         return EncryptionStep(
             progress: .init(.compare, .last), symbol: expired ? "clock" : "pause.fill",

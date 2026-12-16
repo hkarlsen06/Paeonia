@@ -15,11 +15,14 @@ nonisolated struct PrivatePairingInvitation: Sendable, CustomStringConvertible, 
     var debugDescription: String { description }
     var expiresAt: Date { Date(timeIntervalSince1970: TimeInterval(expiry)) }
 
-    static func issue(id: UUID, code: String, expiresAt: Date, accountHash: String) throws -> Self {
+    static func issue(
+        id: UUID, code: String, expiresAt: Date, accountHash: String,
+        secret: SymmetricKey = SymmetricKey(size: .bits256)
+    ) throws -> Self {
         guard valid(code), valid(expiry: expiresAt, now: .now), accountHash.utf8.count == 64 else {
             throw ContentProtectionError.wrongContext
         }
-        let secret = SymmetricKey(size: .bits256)
+        guard secret.bitCount == 256 else { throw ContentProtectionError.malformed }
         let expiry = UInt64(expiresAt.timeIntervalSince1970)
         let message = issuer(id: id, code: code, expiry: expiry, hash: accountHash)
         let tag = HMAC<SHA256>.authenticationCode(for: message, using: secret)

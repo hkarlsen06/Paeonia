@@ -9,6 +9,7 @@ nonisolated enum PairingInviteCodeError: Error, Equatable {
 
 nonisolated enum PairingInviteCode {
     static let length = 6
+    static let privateLength = length * 2
     /// How many days an invite works. The server accepts up to this plus one day
     /// (`backend/convex/pairing.ts`).
     static let lifetimeDays = 30
@@ -60,9 +61,16 @@ nonisolated enum PairingInviteCode {
     }
 
     static func typedText(_ raw: String) -> String? {
+        guard let text = entryCharacters(raw), text.count <= length else { return nil }
+        return text
+    }
+
+    /// Only the editor can handle two groups. A server lookup still takes
+    /// exactly one, even when someone pastes a complete private code.
+    static func entryCharacters(_ raw: String) -> String? {
         var text = ""
         for scalar in raw.unicodeScalars where !separatorCharacters.contains(scalar) {
-            guard scalar.isASCII, text.count < length else { return nil }
+            guard scalar.isASCII, text.count < privateLength else { return nil }
             let mapped = canonicalCharacter(Character(Character(scalar).uppercased()))
             guard allowedCharacters.contains(mapped) else { return nil }
             text.append(mapped)

@@ -50,7 +50,7 @@ struct PairingInvitationScanButton: View {
     private func checkScan(_ text: String) async -> Bool {
         guard cameraScene == .active, isScanning, !Task.isCancelled,
               let invite = capture(text) else { return false }
-        guard await submission.check?(invite.code) ?? true,
+        guard await submission.check?(invite) ?? true,
               !Task.isCancelled, isScanning, cameraScene == .active else {
             invite.discard()
             return false

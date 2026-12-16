@@ -262,6 +262,19 @@ struct RemotePairingServiceTests {
         #expect(await gateway.rotatedExpiresAt == expiresAt)
     }
 
+    @Test func rotatedInvitesUseTheExpirySentToThePartnerEvenAtASecondBoundary() async throws {
+        let service = RemotePairingService(gateway: FakePairingGateway())
+        let date = Date(timeIntervalSince1970: 2_000_000_000.9996)
+        let existing = PairingInvite(
+            id: UUID(), code: canonicalCode, joinURL: try PairingJoinURL.make(inviteCode: canonicalCode),
+            expiresAt: date.addingTimeInterval(-10)
+        )
+        let changed = try await service.rotateInvite(
+            currentInvite: existing, operation: .init(clientID: UUID(), clientSequence: 1), expiresAt: date
+        )
+        #expect(changed.expiresAt == Date(timeIntervalSince1970: 2_000_000_001))
+    }
+
     @Test func acceptInviteNormalizesCodeAndLeavesRelationshipDateUnset() async throws {
         let acceptedCoupleID = try #require(UUID(uuidString: "44444444-4444-4444-4444-444444444444"))
         let clientID = try #require(UUID(uuidString: "22222222-2222-2222-2222-222222222222"))

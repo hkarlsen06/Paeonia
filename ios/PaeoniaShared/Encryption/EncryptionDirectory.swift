@@ -136,7 +136,8 @@ nonisolated struct EncryptionDirectory: Decodable, Sendable {
             identity: identity, archiveID: archive.account.archiveID, archiveKey: archive.key,
             signingKey: installation.signing, archives: archive.archiveKeys, epochs: shared, signers: signers,
             released: released, hasReplacedKeys: archive.account.generation > 1,
-            invitationOwnerHash: archive.account.transcript.transcriptHash
+            invitationOwnerHash: archive.account.transcript.transcriptHash,
+            partnerGuide: try? PartnerCheckChannel.Key(pair: activePair(), archive: archive)
         )
     }
 

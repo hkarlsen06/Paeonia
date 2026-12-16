@@ -286,6 +286,7 @@
 
   actor DeveloperLocalFlowPairingService: PairingServicing, RelationshipRestoreAnswering {
     let store: DeveloperLocalFlowStore
+    private var typedPreviews = 0
     init(store: DeveloperLocalFlowStore) { self.store = store }
 
     func createInvite(operation _: PairingClientOperation, expiresAt: Date) async throws
@@ -304,13 +305,14 @@
     func validateInvite(_ invite: PairingInvite) async throws -> PairingInviteValidation {
       PairingInviteValidation(inviteID: invite.id, status: .pending, expiresAt: invite.expiresAt)
     }
-    func previewInvite(codeInput _: String) async throws -> PairingInvitePreview? {
-      PairingInvitePreview(
+    func previewInvite(codeInput: String) async throws -> PairingInvitePreview? {
+      let slot = try PairingInvitationSample.checkPreview(codeInput, count: &typedPreviews)
+      return PairingInvitePreview(
         inviteID: DeveloperLocalFlowIDs.pairID,
         inviterUserID: DeveloperScenarioFixture.partnerUserID,
         inviterDisplayName: DeveloperLocalFlowStore.partnerName,
         expiresAt: DeveloperScenarioFixture.now.addingTimeInterval(86_400),
-        hasSafetyWarning: false
+        hasSafetyWarning: false, typedID: slot
       )
     }
     func rotateInvite(
@@ -321,12 +323,13 @@
       try await createInvite(operation: operation, expiresAt: expiresAt)
     }
     func acceptInvite(
-      codeInput _: String,
+      codeInput: String,
       operation _: PairingClientOperation,
       startedOn _: PairingStartDate?,
       restore _: Bool,
-      privateInviteID _: UUID?
+      privateInviteID: UUID?
     ) async throws -> PairingJoinResult {
+      try PairingInvitationSample.checkAccept(codeInput, count: typedPreviews, id: privateInviteID)
       await store.acceptInvite()
       return .paired(coupleID: DeveloperScenarioFixture.coupleID)
     }

@@ -18649,6 +18649,24 @@
         }
       }
     },
+    "encryption.compare.scanReady" : {
+      "comment" : "After the other person shows a QR. This phone waits for a tap before opening the camera.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your partner has the code"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partneren din har koden"
+          }
+        }
+      }
+    },
     "encryption.compare.showAgain" : {
       "comment" : "A previous confirmation was interrupted. Each phone may need to check again.",
       "extractionState" : "manual",
@@ -45936,13 +45954,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Double tap to type the 6 characters."
+            "value" : "Enter both groups. For an older code, enter six characters and tap Continue."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dobbeltrykk for å skrive de 6 tegnene."
+            "value" : "Skriv inn begge gruppene. Har du en eldre kode, skriver du inn seks tegn og trykker på Fortsett."
           }
         }
       }
@@ -45954,13 +45972,49 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter six characters or paste your invite link."
+            "value" : "Enter the whole code or paste the invitation."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Skriv inn seks tegn eller lim inn invitasjonslenken."
+            "value" : "Skriv inn hele koden eller lim inn invitasjonen."
+          }
+        }
+      }
+    },
+    "pairing.codeEntry.progress" : {
+      "comment" : "Spoken progress without reading the private characters aloud as someone types their invitation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld of 12 characters"
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld av 12 tegn"
+          }
+        }
+      }
+    },
+    "pairing.codeEntry.shortHint" : {
+      "comment" : "Appears when the first group of an invitation is complete. Older invitations only have one group.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only six characters? Tap Continue."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bare seks tegn? Trykk på Fortsett."
           }
         }
       }
@@ -46296,13 +46350,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Only your partner should scan this code in Paeonia."
+            "value" : "Only your partner should scan or enter this code."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "La bare partneren din skanne koden i Paeonia."
+            "value" : "La bare partneren din skanne eller skrive inn koden."
           }
         }
       }
@@ -46775,6 +46829,24 @@
         }
       }
     },
+    "pairing.join.error.missingGroup" : {
+      "comment" : "Shown when the first group identifies a private invitation. The six characters already entered can stay.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter the second group of six characters too."
+          }
+        },
+        "nb" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Skriv inn den andre gruppen med seks tegn også."
+          }
+        }
+      }
+    },
     "pairing.join.error.notFound" : {
       "comment" : "Shown under an unavailable invitation title or as a banner when a code is missing, replaced, used or expired.",
       "extractionState" : "manual",
@@ -46818,13 +46890,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "We couldn’t check this invite. Ask for a new one or enter your partner’s six-character code."
+            "value" : "We couldn’t check this invitation. Ask for a new one."
           }
         },
         "nb" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vi fikk ikke sjekket invitasjonen. Be om en ny eller skriv inn partnerens kode på seks tegn."
+            "value" : "Vi fikk ikke sjekket invitasjonen. Be om en ny."
           }
         }
       }

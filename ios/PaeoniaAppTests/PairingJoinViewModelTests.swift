@@ -263,6 +263,24 @@ struct PairingJoinViewModelTests {
 
 // MARK: - Test doubles
 
+extension PairingJoinViewModelTests {
+    @Test func halfOfAPrivateCodeCannotOpenOrReuseAJoinPreview() async throws {
+        var preview = makePreview()
+        preview.typedID = UUID()
+        let service = JoinFlowPairingService(preview: preview)
+        let model = makeViewModel(service: service)
+        #expect(await !model.checkCode(partnerCode, currentUserID: userID))
+        #expect(model.lastError == .refused(.missingGroup))
+        #expect(model.preview(for: partnerCode) == nil)
+        #expect(await model.checkCode(partnerCode, currentUserID: userID, hasCredential: true))
+        #expect(await !model.checkCode(partnerCode, currentUserID: userID))
+        #expect(model.lastError == .refused(.missingGroup))
+        let partial = try #require(PendingJoinInvite(code: partnerCode))
+        #expect(await !model.acceptCheckedInvite(partial, ownerID: userID, preview: preview))
+        #expect(await service.acceptedJoins.isEmpty)
+    }
+}
+
 private actor JoinFlowGate {
     private var waiter: CheckedContinuation<Void, Never>?
     private var startWatcher: CheckedContinuation<Void, Never>?

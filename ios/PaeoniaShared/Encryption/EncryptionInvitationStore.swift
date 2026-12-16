@@ -7,9 +7,10 @@ nonisolated struct PrivateInvitationRoute: Codable, Sendable {
     @EncryptionID var inviterID: UUID
     @EncryptionID var joinerID: UUID
     let expiresAt: String
+    var typed: TypedInvitation.Route?
 
     enum CodingKeys: String, CodingKey {
-        case id
+        case id, typed
         case inviterID = "inviter_id"
         case joinerID = "joiner_id"
         case expiresAt = "expires_at"
@@ -21,7 +22,7 @@ nonisolated protocol PrivateInvitationRemoving: Sendable {
 }
 
 nonisolated struct EncryptionInvitationStore: Sendable {
-    private let storage: any EncryptionStorage
+    let storage: any EncryptionStorage
 
     init(_ storage: any EncryptionStorage) { self.storage = storage }
 
@@ -54,16 +55,16 @@ nonisolated struct EncryptionInvitationStore: Sendable {
     private static let seen = "private-seen1."
     private static let closed = "private-closed1."
 
-    static func isBearer(_ name: String) -> Bool { name.hasPrefix(prefix) }
+    static func isBearer(_ name: String) -> Bool { name.hasPrefix(prefix) || TypedInvitationStore.isBearer(name) }
 
     static func isCredential(_ name: String) -> Bool {
-        [prefix, intent, seen, closed].contains { name.hasPrefix($0) }
+        [prefix, intent, seen, closed].contains { name.hasPrefix($0) } || TypedInvitationStore.isRecord(name)
     }
 
     /// The only identifier allowed into the pending invitation preferences.
     func capture(_ credential: PrivatePairingInvitation) throws -> UUID {
         try sweep()
-        let names = try storage.names(synchronized: false).filter { $0.hasPrefix(Self.prefix) }
+        let names = try storage.names(synchronized: false).filter(Self.isBearer)
         guard names.count < 16 else { throw ContentProtectionError.unverified }
         let reference = UUID()
         try save(Entry(url: credential.url, accountHash: nil, invitedBy: nil), name: name(reference))
@@ -114,6 +115,7 @@ nonisolated struct EncryptionInvitationStore: Sendable {
     }
 
     func credential(_ route: PrivateInvitationRoute, pair: VerifiedPair) throws -> PrivatePairingInvitation? {
+        guard route.typed == nil else { return nil }
         let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
         guard let stored = try entry(route.id), stored.accountHash == pair.own.transcript.transcriptHash,
               let inviter = [pair.own, pair.peer].first(where: { $0.userID == route.inviterID }),
@@ -125,9 +127,14 @@ nonisolated struct EncryptionInvitationStore: Sendable {
         let credential = try PrivatePairingInvitation(url: stored.url)
         guard credential.id == route.id, credential.expires(with: expiry),
               credential.matches(accountHash: inviter.transcript.transcriptHash) else { return nil }
-        let seen = Observation(id: route.id, couple: pair.coupleID, expiresAt: credential.expiresAt)
-        try save(seen, name: Self.seen + route.id.encryptionID)
+        try observe(route.id, couple: pair.coupleID, expiresAt: credential.expiresAt)
         return credential
+    }
+
+    func observe(_ id: UUID, couple: UUID, expiresAt: Date) throws {
+        guard try item(Self.closed, id) == nil else { throw ContentProtectionError.staleRevision }
+        let seen = Observation(id: id, couple: couple, expiresAt: expiresAt)
+        try save(seen, name: Self.seen + id.encryptionID)
     }
 
     /// Before a signed proposal exists there may be no relationship pin.
@@ -176,6 +183,23 @@ nonisolated struct EncryptionInvitationStore: Sendable {
 
     func discard(_ id: UUID) throws {
         try remove(name(id))
+        try remove(TypedInvitationStore.key(for: id))
+        try remove(TypedInvitationStore.inboxKey(for: id))
+    }
+
+    /// A manual proposal hides a failed private route. The local observation
+    /// still ties its credentials to the couple who just completed a check.
+    func discardCompleted(for couple: UUID, route: PrivateInvitationRoute?) {
+        guard let names = try? storage.names(synchronized: false),
+              names.contains(where: Self.isBearer) else { return }
+        if let route { try? discard(route.id) }
+        for key in names where key.hasPrefix(Self.seen) {
+            guard let data = try? storage.read(key, synchronized: false),
+                  let record = try? JSONDecoder().decode(Observation.self, from: data),
+                  key == Self.seen + record.id.encryptionID, record.couple == couple,
+                  record.id != route?.id else { continue }
+            try? discard(record.id)
+        }
     }
 
     func sweep(all: Bool = false) throws {
@@ -200,6 +224,7 @@ nonisolated struct EncryptionInvitationStore: Sendable {
     }
 
     private func expired(_ data: Data, key: String) throws -> Bool {
+        if TypedInvitationStore.isRecord(key) { return try TypedInvitationStore.expired(data, key: key) }
         if key.hasPrefix(Self.intent) {
             return try JSONDecoder().decode(Claim.self, from: data).expiresAt <= .now
         }
@@ -225,7 +250,7 @@ nonisolated struct EncryptionInvitationStore: Sendable {
         return try JSONDecoder().decode(Entry.self, from: value)
     }
 
-    private func save(_ value: some Encodable, name: String) throws {
+    func save(_ value: some Encodable, name: String) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let data = try encoder.encode(value)

@@ -6,8 +6,14 @@ nonisolated struct EncryptionKeychain: EncryptionStorage, PrivateInvitationRemov
     private static let group = "48ZSLD4RMP.no.paeonia.app"
     private let service: String
     private let installation: UUID
+    private let deployment: URL
+
+    var typedInvitationAttempts: any EncryptionStorage {
+        EncryptionKeychain(invitationInbox: deployment, installation: installation)
+    }
 
     init(user: UUID, deployment: URL, installation: UUID) {
+        self.deployment = deployment
         let environment = deployment.absoluteString.transcriptHash
         service = "no.paeonia.e2ee.v1." + environment + "." + user.encryptionID
         self.installation = installation
@@ -16,6 +22,7 @@ nonisolated struct EncryptionKeychain: EncryptionStorage, PrivateInvitationRemov
     /// A tapped invitation may arrive before sign-in. Keep that inbox
     /// separate from the vault of every user, including the next to log in.
     init(invitationInbox deployment: URL, installation: UUID) {
+        self.deployment = deployment
         service = "no.paeonia.invitation.v1." + deployment.absoluteString.transcriptHash
         self.installation = installation
     }

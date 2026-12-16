@@ -41,6 +41,16 @@ nonisolated struct PendingJoinInvite: Equatable, Sendable {
         return invite
     }
 
+    @MainActor
+    static func typed(_ normalized: String) throws -> Self {
+        let entry = try TypedInvitation.Code(normalized)
+        let reference = try PrivatePairingInvites.capture(entry)
+        guard let pending = Self(code: entry.locator, reference: reference) else {
+            throw PairingInviteCodeError.invalidCharacters
+        }
+        return pending
+    }
+
     /// Nil means ordinary text. A broken or unavailable invite needs an explanation.
     @MainActor
     static func pasted(in text: String) throws -> Self? {

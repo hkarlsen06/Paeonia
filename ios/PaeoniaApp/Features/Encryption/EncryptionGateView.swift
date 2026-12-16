@@ -101,16 +101,13 @@ struct EncryptionGateContent: View {
             EncryptionRequestStep(model: model, code: code, expires: expires, scope: scope, signOut: signOutAction)
         case .waitingForPartner:
             EncryptionWaitingStep(model: model, signOut: signOutAction)
-        case .verify:
-            if let comparison = model.state.comparison {
-                EncryptionVerifyStep(model: model, comparison: comparison, signOut: signOutAction)
-                    .id(comparison.scope)
-            } else {
+        case .verify, .awaitingConfirmation:
+            if case .verify = model.state.phase, model.state.comparison == nil {
                 unavailable
+            } else {
+                EncryptionConnectionStep(model: model, signOut: signOutAction)
+                    .id(model.state.verificationScope)
             }
-        case .awaitingConfirmation:
-            EncryptionAwaitingStep(model: model, signOut: signOutAction)
-                .id(model.state.verificationScope)
         case .unavailable:
             unavailable
         }
@@ -128,8 +125,7 @@ struct EncryptionGateContent: View {
         case .recovery: "recovery"
         case .request: "request"
         case .waitingForPartner: "waiting"
-        case .verify: "verify"
-        case .awaitingConfirmation: "awaiting"
+        case .verify, .awaitingConfirmation: "connection"
         case .unavailable: "unavailable"
         }
     }

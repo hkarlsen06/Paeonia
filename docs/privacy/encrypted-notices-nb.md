@@ -36,7 +36,7 @@ Denne teksten forklarer hvordan Paeonia behandler personopplysninger når du bru
 
 Paeonia er et privat fellesrom for to partnere. Tjenesten har ingen offentlige profiler, personsøk, følgere eller annonsepublikum.
 
-Vis QR-koden for invitasjonen bare til partneren din. Du kan også sende den private lenken i en melding. Alle som får en kopi av koden eller lenken, kan bruke den. Enhetene kan sjekke invitasjonen automatisk. Paeonia ser hvem som ble med og hvilke kontoer som ble koblet sammen. Hvis du sender lenken, går den gjennom meldingsappen du valgte. Hvis telefonene ikke kan bekrefte tilkoblingen, kan dere sjekke den når dere møtes, eller ringe hverandre på et kjent nummer utenfor Paeonia.
+Hold invitasjonen mellom dere. Partneren din kan skanne QR-koden, åpne lenken eller skrive inn begge gruppene på seks tegn. Andre som får en kopi, kan også bruke den. Paeonia ser den første gruppen, hvem som ble med og hvilke kontoer som ble koblet sammen. Meldinger går via tjenesten du velger. Trenger enhetene hjelp til å sjekke tilkoblingen, kan dere møtes eller ringe hverandre på et kjent nummer utenfor Paeonia.
 
 Krypteringen vi beskriver her, gjelder kontoer der oppsettet er fullført. I den krypterte utgaven kan dere sjekke tilkoblingen på nytt under Kryptering og enheter i Deg-fanen. Eldre versjoner uten denne funksjonen, blant annet den ukrypterte versjonen som ble sendt inn til vurdering i desember 2026, sendte privat innhold som serveren kunne lese. Den som driver Paeonia, kan lese tidligere innhold til det blir kryptert eller slettet. Det kan fortsatt finnes lesbare kopier i eldre sikkerhetskopier til de utløper.
 
@@ -188,7 +188,7 @@ Serveren vår styrer når et kryptert brev skal leveres og når et svar skal vis
 
 Hver godkjente installasjon har egne nøkler. Bruker du iCloud-nøkkelringen, kan en ny enhet på Apple-kontoen din få nøkkelen som gir deg tilgangen tilbake. Du kan også godkjenne en ny enhet fra en du stoler på. Partneren din kan hjelpe deg med å få tilbake det dere allerede har delt og fortsatt har tilgang til. Partneren kan ikke gi deg en nøkkel til dine egne utkast. Hvis ingen av disse mulighetene står åpne, kan du miste tilgangen for godt. Vi kan ikke hente frem nøkkelen for deg.
 
-La partneren din skanne invitasjonen i Paeonia, eller send den private lenken i en meldingstjeneste du stoler på. Andre som får en kopi, kan også bruke den. Når partneren din takker ja, kan enhetene sjekke hverandres nøkler ved hjelp av invitasjonen. Skriver dere inn bare de seks tegnene, må dere sjekke tilkoblingen sammen.
+Inviter bare partneren din. Del QR-koden, den private lenken eller begge gruppene i invitasjonskoden med partneren din alene. Andre som får en kopi, kan også bruke den. Når partneren din takker ja, kan enhetene sjekke hverandres nøkler. Har dere en eldre invitasjon med seks tegn, må dere sjekke tilkoblingen sammen.
 
 Hvis telefonene trenger hjelp og dere er sammen, kan den som sendte invitasjonen, skanne QR-koden direkte på partnerens telefon og bekrefte. Den som viser koden, venter med å bekrefte til det står «Kodene stemmer» på partnerens skjerm. Ikke send skjermbilde. Den som får bildet, kan bruke QR-koden uten å være der så lenge koden er gyldig.
 

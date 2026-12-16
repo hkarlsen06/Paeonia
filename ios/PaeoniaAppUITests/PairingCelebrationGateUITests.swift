@@ -10,6 +10,8 @@ final class PairingCelebrationGateUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
         app.typeText("02BCDE")
         let join = app.buttons["pairing.join.accept"]
+        XCTAssertFalse(join.exists)
+        app.buttons["pairing.codeEntry.submit"].tap()
         XCTAssertTrue(join.waitForExistence(timeout: 8))
         join.tap()
 

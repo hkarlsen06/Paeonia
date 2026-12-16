@@ -7,6 +7,35 @@ import Testing
 /// Runs in the signed app host. A synthetic synchronizable item exercises the
 /// local Security API. Only a second device can prove iCloud delivery.
 struct RealKeychainTests {
+    @Test func onlyTheAttemptMarkerFollowsTheInstallationAcrossAccountChanges() throws {
+        try withInstallation { _, installation in
+            let first = try Scope(installation: installation)
+            var second = first
+            second.user = UUID()
+            let marker = "typed-attempt1.bind." + UUID().encryptionID.transcriptHash
+            let bearer = TypedInvitationStore.key(for: UUID())
+            let data = Data(UUID().encryptionID.utf8)
+            let ledger = first.store.typedInvitationAttempts
+            let inbox = EncryptionKeychain(invitationInbox: first.deployment, installation: installation)
+            defer {
+                try? inbox.removePrivateInvitationItem(named: marker)
+                try? first.store.removePrivateInvitationItem(named: bearer)
+            }
+            try first.store.insert(data, name: bearer, synchronized: false)
+            try ledger.insert(data, name: marker, synchronized: false)
+            #expect(try second.store.read(bearer, synchronized: false) == nil)
+            #expect(try inbox.read(bearer, synchronized: false) == nil)
+            try EncryptionInvitationStore(first.store).sweep(all: true)
+            try EncryptionInvitationStore(inbox).sweep(all: true)
+            #expect(try first.store.read(bearer, synchronized: false) == nil)
+            #expect(try inbox.read(marker, synchronized: false) == data)
+            #expect(try second.store.typedInvitationAttempts.read(marker, synchronized: false) == data)
+            #expect(try ledger.read(marker, synchronized: true) == nil)
+            second.installation = UUID()
+            #expect(try second.store.typedInvitationAttempts.read(marker, synchronized: false) == nil)
+        }
+    }
+
     @Test func aPrivateInvitationCanOnlyBeUsedOnItsUnlockedInstallation() throws {
         try withInstallation { _, installation in
             let scope = try Scope(installation: installation)

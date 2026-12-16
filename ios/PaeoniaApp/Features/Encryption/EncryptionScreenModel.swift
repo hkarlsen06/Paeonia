@@ -13,6 +13,7 @@ struct EncryptionScreenModel {
     var showImport: @MainActor () -> Void = {}
     var deferCloudRecovery: @MainActor (UUID) -> Void = { _ in }
     var keySavedHere: @MainActor (UUID) -> Bool? = { _ in nil }
+    var recordMismatch: @MainActor (EncryptionAccessState.VerificationScope) -> Bool = { _ in true }
 
     /// On the gates, let the actions scroll with this link. A pinned action
     /// can otherwise cover part of its tap target on short screens.
@@ -29,6 +30,9 @@ struct EncryptionScreenModel {
         activity = access.savingKey ? .savingKey : access.activity
         deviceChange = access.deviceChange
         let session = access.generation
+        recordMismatch = { scope in
+            session == access.generation && access.recordMismatch(scope)
+        }
         execute = { action in
             guard session == access.generation else { return .unavailable }
             return await access.perform(action, userInitiated: true)

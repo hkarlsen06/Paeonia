@@ -282,7 +282,9 @@ extension PairingJoinView {
     /// as refused, and the screen says why.
     private func checkCode() async {
         guard let invite, invite.refusal == nil,
-              !(await viewModel.checkCode(invite.code, currentUserID: session?.id, replacingCheck: true)),
+              !(await viewModel.checkCode(
+                  invite.code, currentUserID: session?.id, hasCredential: invite.reference != nil, replacingCheck: true
+              )),
               !Task.isCancelled,
               case let .refused(refusal) = viewModel.lastError
         else {

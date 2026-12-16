@@ -33,6 +33,10 @@ nonisolated struct PartnerComparison: Equatable, Sendable {
 
     var compared: PartnerConfirmation { .init(self, .compared) }
 
+    func guideChannel(settings: Bool) -> PartnerCheckChannel {
+        PartnerCheckChannel(scope: scope, proposal: proposal, settings: settings)
+    }
+
     func makeQR(now: Date = .now) -> String {
         PartnerScan(context: scope.scanContext(showingHere: true, proposal: proposal), now: now).payload
     }

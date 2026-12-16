@@ -91,7 +91,9 @@ final class PairingJoinViewModel {
 
     /// Looks up who a code belongs to without joining. A failed check keeps the
     /// earlier preview, so the join screen under the code sheet stays as it was.
-    func checkCode(_ codeInput: String, currentUserID: String?, replacingCheck: Bool = false) async -> Bool {
+    func checkCode(
+        _ codeInput: String, currentUserID: String?, hasCredential: Bool = false, replacingCheck: Bool = false
+    ) async -> Bool {
         guard !isAccepting, !isChecking || replacingCheck else { return false }
         // Opening another link can replace a pending preview. An older reply
         // must leave the current partner and any error on screen alone.
@@ -105,7 +107,7 @@ final class PairingJoinViewModel {
 
         lastError = nil
         if let known = knownPreview(for: code, userID: currentUserID) {
-            return show(known, code: code, userID: currentUserID)
+            return show(known, code: code, userID: currentUserID, hasCredential: hasCredential)
         }
 
         guard let pairingService else {
@@ -115,7 +117,7 @@ final class PairingJoinViewModel {
         do {
             let preview = try await pairingService.previewInvite(codeInput: code)
             guard activeCheck == request, !Task.isCancelled else { return false }
-            return show(preview, code: code, userID: currentUserID)
+            return show(preview, code: code, userID: currentUserID, hasCredential: hasCredential)
         } catch {
             guard activeCheck == request, !error.isCancellation else { return false }
             return fail(.checkFailed(PaeoniaFailure(error)))
@@ -184,6 +186,9 @@ final class PairingJoinViewModel {
         // The live directory can arrive before the reply to this request.
         // Only the public ID of the approved invite may leave the phone.
         var privateInviteID: UUID?
+        if preview.typedID != nil, invite.reference == nil, !preview.canRestore, !preview.restoreRequested {
+            return nil
+        }
         if !restore, !preview.canRestore, !preview.restoreRequested, let reference = invite.reference {
             guard let id = try? stage(reference, invite.code, ownerID, preview), id == preview.inviteID else {
                 return nil
@@ -237,10 +242,13 @@ final class PairingJoinViewModel {
         return nil
     }
 
-    private func show(_ preview: PairingInvitePreview?, code: String, userID: String?) -> Bool {
+    private func show(_ preview: PairingInvitePreview?, code: String, userID: String?, hasCredential: Bool) -> Bool {
         guard let preview else { return fail(.refused(.notFound)) }
         if let userID, AuthUserIdentity.matches(userID, preview.inviterUserID.uuidString) {
             return fail(.refused(.ownCode))
+        }
+        if preview.typedID != nil, !hasCredential {
+            return fail(.refused(.missingGroup))
         }
         invitePreview = preview
         checkedCode = code

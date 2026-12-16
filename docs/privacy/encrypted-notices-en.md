@@ -36,7 +36,7 @@ This policy explains how Paeonia handles personal data when you use the Paeonia 
 
 Paeonia is a private shared space for two partners. It has no public profiles, people search, followers, or advertising audience.
 
-Show the invitation QR code only to your partner. You can also send the private link in a message. Anyone with a copy of the QR code or link could use it. Your devices can check the invitation automatically. Paeonia sees who joined and which accounts were connected. If you send the link, it passes through the messaging app you chose. If the phones can’t confirm the connection, check together in person or call your partner on a number you know outside Paeonia.
+Keep the invitation between you. Your partner can scan the QR code, open your link or type both groups of six characters. Anyone who gets a copy could use it. Paeonia sees the first group, who joined and which accounts connected. Messages pass through the service you choose. If the devices need help checking the connection, meet in person or call a number you know outside Paeonia.
 
 The encryption described here applies to accounts that have completed setup. In the encrypted edition, you can check the connection again in You under Encryption & devices. Earlier builds without this feature, including the December 2026 unencrypted review build, sent private content in a form the server could read. Existing content stays readable to the operator until it’s encrypted or deleted. Earlier backups may keep readable copies until they expire.
 
@@ -188,7 +188,7 @@ Our server controls when to deliver an encrypted letter or reveal an answer. It 
 
 Each approved installation has its own keys. If you use iCloud Keychain, a new device on your Apple Account can receive your recovery key. You can also approve a new device from one you trust. An approved partner can help you recover eligible history that you already shared. They can’t give you a key to private drafts. If none of these paths is available, you may permanently lose access. We cannot recover your key for you.
 
-Let your partner scan the invitation in Paeonia or send the private link in a message you trust. Anyone with a copy could join. Once your partner accepts, your devices can use the invitation to check each other’s keys. Typing the six characters alone requires a separate check.
+Invite only your partner. Share the QR code, the private link or both groups of the invitation code privately. Anyone with a copy could join. When your partner accepts, your devices can check each other’s keys. Older six-character invitations need a separate check.
 
 If the phones need help and you're together, the person who sent the invite scans the QR code directly on their partner's phone and confirms. The person showing the code waits to see "Codes match" on their partner's screen before confirming too. Never send a screenshot. Someone with a copy could use the QR code from elsewhere until it expires.
 

@@ -50,6 +50,25 @@ nonisolated struct EncryptionAccessState: Equatable, Sendable {
     enum AutomaticCheck: String, Codable, Sendable { case invitation, continuity }
     var automaticCheck: AutomaticCheck?
     var waitingForInviteProposal = false
+    var waitingForTypedReply = false
+    var canCheckInstead: Bool { waitingForInviteProposal || waitingForTypedReply }
+
+    mutating func waitForInvitation(_ route: PrivateInvitationRoute?, pair: VerifiedPair, code: String) {
+        phase = .awaitingConfirmation(code: code)
+        automaticCheck = .invitation
+        guard pair.active == nil, let route else { return }
+        waitingForInviteProposal = route.inviterID == pair.own.userID
+        waitingForTypedReply = route.typed != nil && route.joinerID == pair.own.userID
+    }
+
+    mutating func endAutomaticCheck() {
+        guard case let .awaitingConfirmation(code) = phase, canCheckInstead else { return }
+        phase = .verify(code: code)
+        automaticCheck = nil
+        waitingForInviteProposal = false
+        waitingForTypedReply = false
+    }
+
     var needsOnlyTheirCode = false
     var comparison: PartnerComparison?
     var scannedHere = false
@@ -93,6 +112,13 @@ nonisolated struct EncryptionAccessState: Equatable, Sendable {
 
         var scansByDefault: Bool { own < partner }
         var isFirstConnection: Bool { generation == 1 }
+
+        // A directory change must not turn a reported mismatch back into
+        // an automatic check. The next confirmed generation starts afresh.
+        var manualCheckKey: String {
+            "manual-check1." + [couple.encryptionID, String(generation), predecessor]
+                .joined(separator: ".").transcriptHash
+        }
 
         func scanContext(showingHere: Bool, proposal: String?) -> String {
             [

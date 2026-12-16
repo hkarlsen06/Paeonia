@@ -338,7 +338,7 @@
         ),
         pairingJoinViewModel: PairingJoinViewModel(
           pairingService: pairingService,
-          operationProvider: operationProvider, stage: { _, _, _, preview in preview.inviteID }
+          operationProvider: operationProvider, stage: PairingInvitationSample.stage
         ),
         restoreRequestModel: RelationshipRestoreRequestModel(
           service: pairingService,

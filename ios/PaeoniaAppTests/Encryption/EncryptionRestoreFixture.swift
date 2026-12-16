@@ -100,8 +100,17 @@ nonisolated struct RestoreSnapshot: Sendable {
         }, devices: other.devices)
         return EncryptionDirectory(
             account: owner, partner: couple == nil ? nil : partner, coupleID: couple,
-            epochs: couple == nil ? [] : epochs, requests: [], privateInvite: privateInvite
+            epochs: couple == nil ? [] : epochs, requests: [], privateInvite: currentInvitation
         )
+    }
+
+    private var currentInvitation: PrivateInvitationRoute? {
+        // The live directory drops the route as soon as a manual proposal
+        // replaces an incomplete or failed typed check.
+        guard let typed = privateInvite?.typed, let first = epochs.first else { return privateInvite }
+        guard first.creatorID == privateInvite?.joinerID, typed.failed != true,
+              typed.confirmation != nil, first.senderDeviceID == typed.joinerDeviceID else { return nil }
+        return privateInvite
     }
 }
 
@@ -109,6 +118,7 @@ actor RestoreDirectory {
     enum Attempt: Equatable, Sendable { case create, replace, propose, accept, restore, restoreArchives }
     private(set) var attempts: [Attempt] = []
     private(set) var state = RestoreSnapshot()
+    var typedOutbox: [TypedInvitation.Message] = []
     private(set) var rotation: VaultReplacement?
     private(set) var receipt: EpochRestoration?
 

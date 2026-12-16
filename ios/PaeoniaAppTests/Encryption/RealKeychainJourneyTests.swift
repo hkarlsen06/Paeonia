@@ -351,8 +351,11 @@ nonisolated final class JourneyStore: EncryptionStorage, PrivateInvitationRemovi
     private let service: String
     private let installation: UUID
     private let store: EncryptionKeychain
+    private let attempts: JourneyStore?
+    var typedInvitationAttempts: any EncryptionStorage { attempts ?? self }
 
-    init(_ user: UUID, _ deployment: URL, _ installation: UUID) throws {
+    init(_ user: UUID, _ deployment: URL, _ installation: UUID, attempts: JourneyStore? = nil) throws {
+        self.attempts = attempts
         self.user = user
         self.installation = installation
         guard deployment.host()?.hasSuffix(".invalid") == true else { throw RestoreError.unexpected }

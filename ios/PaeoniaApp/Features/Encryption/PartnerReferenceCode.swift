@@ -5,10 +5,17 @@ import SwiftUI
 struct PartnerReferenceCode: View {
     let comparison: PartnerComparison
     @Binding var payload: String?
+    var coordinate = true
+    @State private var guide = PartnerCheckGuide()
+    @State private var byPhone = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isSceneCaptured) private var isSceneCaptured
 
     private var expanded: Bool { payload != nil }
+    private var channel: PartnerCheckChannel { comparison.guideChannel(settings: false) }
+    private var canFollow: Bool {
+        coordinate && scenePhase == .active && !isSceneCaptured && !AppLockModel.shared.isLocked
+    }
 
     var body: some View {
         Button(action: toggle) {
@@ -26,6 +33,15 @@ struct PartnerReferenceCode: View {
         .accessibilityValue(Text(expanded ? .gamesConversationResultExpanded : .gamesConversationResultCollapsed))
         .accessibilityIdentifier("encryption.awaiting.show")
         .disabled(isSceneCaptured)
+        .task(id: canFollow ? channel : nil) {
+            if canFollow { await guide.watch(channel) }
+        }
+        .onChange(of: guide.suggestion) { _, suggestion in
+            guard canFollow, let suggestion, suggestion.channel == channel else { return }
+            byPhone = suggestion.method == .read || suggestion.method == .listen
+            guard byPhone || suggestion.method == .show else { return }
+            if !expanded { payload = comparison.makeQR() }
+        }
         .onChange(of: isSceneCaptured) { _, captured in
             if captured { hide() }
         }
@@ -38,14 +54,19 @@ struct PartnerReferenceCode: View {
             if locked { hide() }
         }
         if let payload {
-            PartnerQRDisplay(payload: payload)
-                .padding(.horizontal, PaeoniaSpacing.space16)
+            if byPhone {
+                Text(.encryptionCompareReadMessage)
+                    .padding(.horizontal, PaeoniaSpacing.space16)
+            } else {
+                PartnerQRDisplay(payload: payload)
+                    .padding(.horizontal, PaeoniaSpacing.space16)
+            }
+            PartnerSafetyCode(code: comparison.safetyCode)
                 .task {
                     do { try await Task.sleep(for: .seconds(PartnerScan.lifetime)) } catch { return }
                     guard !Task.isCancelled else { return }
                     hide()
                 }
-            PartnerSafetyCode(code: comparison.safetyCode)
         }
     }
 
@@ -54,10 +75,13 @@ struct PartnerReferenceCode: View {
             hide()
         } else {
             payload = comparison.makeQR()
+            if canFollow { guide.choose(.show, on: channel) }
         }
     }
 
     private func hide() {
+        guide.dismiss()
+        byPhone = false
         payload = nil
     }
 }

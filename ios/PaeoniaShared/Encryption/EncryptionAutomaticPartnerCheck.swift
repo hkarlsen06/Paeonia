@@ -1,6 +1,6 @@
 import Foundation
 
-/// Only these two proofs can replace entering a partner code. The directory
+/// Only independent proofs can replace checking a partner code. The directory
 /// may choose whether to offer an invite, never whose account to trust.
 nonisolated struct AutomaticPartnerCheck: Sendable {
     let pair: VerifiedPair
@@ -24,18 +24,34 @@ nonisolated struct AutomaticPartnerCheck: Sendable {
     enum Decision {
         case manual
         case waitForInvitation
+        case exchange(TypedInvitation.Message)
         case confirm(AutomaticPartnerCheck)
+
+        fileprivate static func authorized(_ check: AutomaticPartnerCheck?) -> Self {
+            guard let check else { return .manual }
+            return check.waitingForProposal ? .waitForInvitation : .confirm(check)
+        }
+    }
+
+    struct Local {
+        let vault: EncryptionVault
+        let pins: [EncryptionPin]
+        let origin: String?
     }
 
     static func decision(
-        _ directory: EncryptionDirectory, pair: VerifiedPair,
-        endpoint: EncryptionCoordinator.Endpoint, vault: EncryptionVault, pins: [EncryptionPin]
+        _ directory: EncryptionDirectory, pair: VerifiedPair, endpoint: EncryptionCoordinator.Endpoint, local: Local
     ) -> Decision {
         do {
-            guard let check = try authorize(
-                directory, pair: pair, endpoint: endpoint, vault: vault, pins: pins
-            ) else { return .manual }
-            return check.waitingForProposal ? .waitForInvitation : .confirm(check)
+            guard pair.own.transcript == endpoint.archive.account.transcript,
+                  try local.vault.item(EncryptionAccessState.VerificationScope(pair).manualCheckKey) == nil
+            else { return .manual }
+            if let previous = try EncryptionPin.highest(local.pins, for: pair.coupleID) {
+                return try .authorized(rotation(
+                    directory, pair: pair, endpoint: endpoint, vault: local.vault, previous: previous
+                ))
+            }
+            return try invited(directory, pair: pair, endpoint: endpoint, local: local)
         } catch ContentProtectionError.locked where directory.privateInvite != nil {
             // WhenUnlockedThisDeviceOnly can be unavailable during a
             // background refresh. Wait for the next check after unlock.
@@ -45,26 +61,34 @@ nonisolated struct AutomaticPartnerCheck: Sendable {
         }
     }
 
-    private static func authorize(
-        _ directory: EncryptionDirectory, pair: VerifiedPair,
-        endpoint: EncryptionCoordinator.Endpoint, vault: EncryptionVault, pins: [EncryptionPin]
-    ) throws -> Self? {
-        guard pair.own.transcript == endpoint.archive.account.transcript else { return nil }
-        let remembered = try EncryptionPin.highest(pins, for: pair.coupleID)
-        if let remembered {
-            return try rotation(directory, pair: pair, endpoint: endpoint, vault: vault, previous: remembered)
-        }
+    private static func invited(
+        _ directory: EncryptionDirectory, pair: VerifiedPair, endpoint: EncryptionCoordinator.Endpoint, local: Local
+    ) throws -> Decision {
         guard let route = directory.privateInvite,
-              pair.epochs.isEmpty || (pair.epochs.count == 1 && pair.active != nil) else { return nil }
-        let store = EncryptionInvitationStore(vault.storage)
-        guard let invite = try store.credential(route, pair: pair) else { return nil }
-        let joiner = route.joinerID == vault.user
+              pair.epochs.isEmpty || (pair.epochs.count == 1 && pair.active != nil) else { return .manual }
+        let store = EncryptionInvitationStore(local.vault.storage)
+        let invite: PrivatePairingInvitation
+        if route.typed != nil {
+            guard let origin = local.origin else { return .manual }
+            let exchange = try TypedInvitationExchange(
+                directory: directory, pair: pair, origin: origin, endpoint: endpoint, store: store
+            )
+            switch try exchange.next() {
+            case .publish(let message): return .exchange(message)
+            case .waiting: return .waitForInvitation
+            case .verified(let credential): invite = credential
+            }
+        } else {
+            guard let credential = try store.credential(route, pair: pair) else { return .manual }
+            invite = credential
+        }
+        let joiner = route.joinerID == local.vault.user
         let reservation = try store.claim(invite.id)
         let candidate = Self(pair: pair, invitation: invite, canPropose: joiner, reserved: reservation)
         if let epoch = pair.active ?? reservation {
             try candidate.checkFirstProposal(epoch, directory: directory, endpoint: endpoint)
         }
-        return candidate
+        return .authorized(candidate)
     }
 
     private func checkFirstProposal(

@@ -6,6 +6,11 @@ enum PairingInviteShare {
     case ready(URL?)
     case failed
 
+    var usesPublicCode: Bool {
+        if case .ready(nil) = self { return true }
+        return false
+    }
+
     var privateURL: URL? {
         guard case let .ready(url) = self else { return nil }
         return url

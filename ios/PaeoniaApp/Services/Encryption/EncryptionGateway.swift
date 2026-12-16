@@ -1,12 +1,18 @@
 import Foundation
 
-nonisolated struct EncryptionGateway: EncryptionRemote {
+nonisolated struct EncryptionGateway: EncryptionRemote, TypedInvitationRelay {
     private struct Proposal: Encodable {
         let epoch: RelationshipEpoch
     }
 
     let client: PaeoniaConvexClient
     var receivedDirectory: (@MainActor @Sendable (EncryptionDirectory) -> Void)?
+
+    var invitationOrigin: String { client.deploymentURL.absoluteString }
+
+    func exchange(_ message: TypedInvitation.Message) async throws {
+        try await client.mutation("typedInvites:exchange", args: message)
+    }
 
     func directory() async throws -> EncryptionDirectory {
         let directory: EncryptionDirectory = try await client.query("encryption:directory_state")

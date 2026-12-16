@@ -172,6 +172,8 @@ nonisolated struct PairingInvitePreview: Decodable, Equatable, Sendable {
     let inviterDisplayName: String?
     let expiresAt: Date
     let hasSafetyWarning: Bool
+    /// Only present when the lookup identified a private, device-specific code.
+    var typedID: UUID?
     /// A signed link to the inviter's profile photo. It works for about 15 minutes.
     var inviterPhotoURL: URL?
     /// The two were a couple before, and what they shared can still come back if both say yes.
@@ -188,6 +190,7 @@ nonisolated struct PairingInvitePreview: Decodable, Equatable, Sendable {
         case inviterDisplayName = "inviter_display_name"
         case expiresAt = "expires_at"
         case hasSafetyWarning = "has_safety_warning"
+        case typedID = "typed_id"
         case inviterPhotoURL = "inviter_photo_url"
         case canRestore = "can_restore"
         case restoreRequested = "restore_requested"

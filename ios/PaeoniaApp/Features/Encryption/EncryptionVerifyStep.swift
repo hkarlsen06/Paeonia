@@ -49,6 +49,7 @@ struct EncryptionVerifyStep: View {
     let model: EncryptionScreenModel
     let comparison: PartnerComparison
     let signOut: OnboardingStepAction
+    let guide: PartnerCheckGuide
 
     @Environment(\.encryptionAcceptedInvite) private var joined
     private var reason: EncryptionCheckReason { .init(model) }
@@ -59,9 +60,9 @@ struct EncryptionVerifyStep: View {
 
     var body: some View {
         PartnerCheckFlow(
-            comparison: comparison, role: role, reason: reason, exit: signOut,
+            comparison: comparison, role: role, guide: guide, reason: reason, exit: signOut,
             isVerifying: model.activity == .verifying, isBusy: model.isWorking,
-            hasProposal: model.state.needsOnlyTheirCode
+            hasProposal: model.state.needsOnlyTheirCode, recordMismatch: model.recordMismatch
         ) { confirmation in
             await model.perform(.confirmPartner(confirmation))
         } help: {

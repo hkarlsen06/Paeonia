@@ -13,6 +13,8 @@ struct EncryptionPartnerScanner<Label: View>: View {
     let comparison: PartnerComparison
     let onScan: (String) -> Void
     let onCompare: () -> Void
+    var onStart: () -> Void = {}
+    var onCancel: () -> Void = {}
     @ViewBuilder let label: Label
 
     @State private var session: PairQRSession?
@@ -34,7 +36,10 @@ struct EncryptionPartnerScanner<Label: View>: View {
             .onChange(of: cameraScene) { _, phase in session?.sceneChanged(to: phase) }
             .onChange(of: comparison) { session?.close() }
             .onChange(of: session?.isClosed) { _, closed in
-                if closed == true { session = nil }
+                if closed == true {
+                    if case .closed = session?.phase { onCancel() }
+                    session = nil
+                }
             }
             .sheet(item: session?.shouldPresent == true ? $session : .constant(nil)) { session in
                 EncryptionPairQRSheet(session: session, onCompare: onCompare)
@@ -44,6 +49,7 @@ struct EncryptionPartnerScanner<Label: View>: View {
 
     private func scan() {
         guard session == nil, cameraScene == .active else { return }
+        onStart()
         let camera = EncryptionPairCamera(enabled: cameraEnabled)
         #if DEBUG
         camera.samplePayload = sampleScan

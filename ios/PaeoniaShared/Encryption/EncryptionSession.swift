@@ -24,6 +24,7 @@ nonisolated struct EncryptionSession: Sendable {
     var hasReplacedKeys = false
     /// Only supplied after verifying the local account against this directory.
     var invitationOwnerHash: String?
+    var partnerGuide: PartnerCheckChannel.Key?
     private(set) var historyRevision: UUID?
 
     /// A local cache stamp. Only public identifiers go into it. An approval

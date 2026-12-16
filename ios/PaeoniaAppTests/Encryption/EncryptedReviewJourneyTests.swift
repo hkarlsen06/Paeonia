@@ -5,7 +5,7 @@ import Testing
 
 /// Run alone with scripts/encryption-proof/app-live --review. The default
 /// alternates two disposable Clerk test identities on a single installation.
-/// With --private-invite each identity has its own installation on the simulator.
+/// With --private-invite or --typed-invite each identity gets its own installation.
 /// The helper supplies test logins and a subscription, never an encryption key.
 @MainActor
 struct EncryptedReviewJourneyTests {
@@ -20,12 +20,14 @@ struct EncryptedReviewJourneyTests {
         guard let marker = pair.marker, marker.count == 24 else { throw Failure.handoff }
         let files = URL.temporaryDirectory.appending(path: UUID().encryptionID)
         defer { try? FileManager.default.removeItem(at: files) }
-        if pair.privateInvite == true {
-            try await rehearsePrivate(pair, marker: marker, files: files)
+        if let invitation = pair.automaticInvite {
+            try await rehearsePrivate(pair, invitation: invitation, marker: marker, files: files)
             return
         }
         guard let namespace = URL(string: "https://\(UUID().encryptionID).invalid/") else { throw Failure.handoff }
         let installation = UUID()
+        let inbox = try pair.typedHandoff == true ? JourneyStore(UUID(), namespace, installation) : nil
+        defer { inbox?.clean() }
         let keys = PaeoniaEncryption.inMemory()
         let approvals = OfflineApprovalStore(in: files)
         func tester(_ login: SimulatorProof.Login, _ label: String) throws -> Tester {
@@ -33,7 +35,7 @@ struct EncryptedReviewJourneyTests {
             return try Tester(
                 user: login.id, name: label + marker,
                 client: PaeoniaConvexClient(deploymentURL: pair.host, encryption: keys) { login.token },
-                store: JourneyStore(login.id, namespace, installation), approvals: approvals
+                store: JourneyStore(login.id, namespace, installation, attempts: inbox), approvals: approvals
             )
         }
         let first = try tester(pair.first, "First ")
@@ -43,7 +45,7 @@ struct EncryptedReviewJourneyTests {
             second.store.clean()
             first.store.clean()
         }
-        let couple = try await confirm(first, second)
+        let couple = try await confirm(first, second, inbox: inbox)
         try await exchange(first, second, in: couple, marker: marker, files: files)
     }
 
@@ -70,20 +72,28 @@ struct EncryptedReviewJourneyTests {
         try second.leave()
     }
 
-    private func confirm(_ first: Tester, _ second: Tester) async throws -> UUID {
+    private func confirm(_ first: Tester, _ second: Tester, inbox: JourneyStore?) async throws -> UUID {
         try await first.create()
-        let invite = try await first.pairing.createInvite(
+        let invite = try await RemotePairingService(gateway: first.pairing).createInvite(
             operation: first.next(), expiresAt: .now.addingTimeInterval(600)
         )
-        try first.leave()
-        try await second.create()
-        guard let couple = try await second.pairing.acceptInvite(
-            inviteCode: invite.code, operation: second.next(), startedOn: nil, restore: false
-        ) else { throw Failure.stage("join") }
-        await second.access.perform(.refresh)
+        let couple: UUID
+        if let inbox {
+            couple = try await handOffCode(invite, from: first, to: second, inbox: inbox)
+        } else {
+            try first.leave()
+            try await second.create()
+            guard let joined = try await second.pairing.acceptInvite(
+                inviteCode: invite.code, operation: second.next(), startedOn: nil, restore: false
+            ) else { throw Failure.stage("join") }
+            couple = joined
+            await second.access.perform(.refresh)
+        }
         let secondCode = try second.comparison().safetyCode
+        try await second.chooseReading()
         try second.leave()
         try await first.signIn()
+        try await first.followAndDismiss()
         let firstView = try first.comparison()
         guard firstView.safetyCode == secondCode else { throw Failure.stage("different codes") }
         await first.access.perform(.confirmPartner(firstView.compared))
@@ -148,6 +158,8 @@ struct EncryptedReviewJourneyTests {
 
         func leave() throws {
             access.close()
+            try EncryptionInvitationStore(store).sweep(all: true)
+            try EncryptionInvitationStore(store.typedInvitationAttempts).sweep(all: true)
             try approvals.invalidate()
             try client.encryption.purge()
             guard (try? client.encryption.requireIdentity()) == nil else { throw Failure.lock }
@@ -178,8 +190,11 @@ struct EncryptedReviewJourneyTests {
         }
 
         func comparison() throws -> PartnerComparison {
-            guard case .verify = access.state.phase, let comparison = access.state.comparison,
-                  !access.canOpen(user: user, couple: nil) else { throw Failure.stage("compare") }
+            guard let comparison = access.state.comparison, !access.canOpen(user: user, couple: nil) else {
+                throw Failure.stage("compare")
+            }
+            if case .verify = access.state.phase { return comparison }
+            guard access.state.waitingForTypedReply else { throw Failure.stage("manual fallback") }
             return comparison
         }
 

@@ -94,6 +94,19 @@ nonisolated final class PaeoniaEncryption: Sendable {
         }
     }
 
+    func invitationRegistration(_ id: UUID, owner: UUID) throws -> TypedInvitation.RegistrationRequest {
+        try withKeys(online: true) { keys in
+            let me = keys.identity
+            guard me.userID == owner, me.partnerID == nil, keys.invitationOwnerHash != nil else {
+                throw ContentProtectionError.wrongContext
+            }
+            let message = ["typed-register1", id.encryptionID, me.deviceID.encryptionID].joined(separator: ".")
+            return try TypedInvitation.RegistrationRequest(
+                inviteID: id, deviceID: me.deviceID, signature: message.signed(by: keys.signingKey)
+            )
+        }
+    }
+
     func requireIdentity() throws -> EncryptionIdentity {
         try withKeys { $0.identity }
     }
@@ -240,6 +253,22 @@ nonisolated final class PaeoniaEncryption: Sendable {
             let code = HMAC<SHA256>.authenticationCode(for: data, using: key)
             return code.map { String(format: "%02x", $0) }.joined()
         }
+    }
+
+    func guideRequest(
+        _ channel: PartnerCheckChannel, method: PartnerCheckChoice
+    ) throws -> PartnerCheckChannel.Command {
+        try withKeys(online: true) { try channel.command(for: method, session: $0) }
+    }
+
+    func dismissGuide(_ channel: PartnerCheckChannel, id: UUID) throws -> PartnerCheckChannel.Command {
+        try withKeys(online: true) { try channel.dismiss(id, session: $0) }
+    }
+
+    func openGuide(
+        _ channel: PartnerCheckChannel, choice: PartnerCheckChannel.Choice
+    ) throws -> PartnerCheckChoice {
+        try withKeys(online: true) { try channel.received(choice, session: $0) }
     }
 
     private func withKeys<T>(online: Bool = false, _ body: (EncryptionSession) throws -> T) throws -> T {

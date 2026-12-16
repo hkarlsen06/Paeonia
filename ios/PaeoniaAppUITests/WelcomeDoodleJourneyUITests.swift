@@ -32,6 +32,9 @@ final class WelcomeDoodleJourneyUITests: XCTestCase {
         UIPasteboard.general.string = "ABC-DEF"
         paste.tap()
         let change = app.buttons["welcome.signIn.changeCode"]
+        XCTAssertFalse(change.exists)
+        XCTAssertTrue(submit.isEnabled)
+        submit.tap()
         XCTAssertTrue(change.waitForExistence(timeout: 5))
         change.tap()
         let field = app.textFields["pairing.codeEntry.field"]

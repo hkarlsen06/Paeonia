@@ -1,14 +1,63 @@
 import SwiftUI
 
-/// Automatic invitation checks don't display a code. A private invitation
-/// recipient has already authenticated the sender, so only the sender can
-/// switch to a direct check if the other device can't finish automatically.
-struct EncryptionAwaitingStep: View {
+/// A scan can start while a typed invitation is still waiting for a reply.
+/// Keep the displayed challenge on screen when its signed response arrives.
+struct EncryptionConnectionStep: View {
     let model: EncryptionScreenModel
     let signOut: OnboardingStepAction
 
-    @State private var referenceQR: String?
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.isSceneCaptured) private var isSceneCaptured
+    @State private var guide = PartnerCheckGuide()
     @State private var comparesInstead = false
+
+    private var requiresCheck: Bool {
+        if case .verify = model.state.phase { return true }
+        return false
+    }
+
+    private var waitingChannel: PartnerCheckChannel? {
+        guard model.state.canCheckInstead, !comparesInstead, !requiresCheck,
+              scenePhase == .active, !isSceneCaptured, !AppLockModel.shared.isLocked else { return nil }
+        return model.state.comparison?.guideChannel(settings: false)
+    }
+
+    var body: some View {
+        Group {
+            if let comparison = model.state.comparison,
+               requiresCheck || (comparesInstead && model.state.canCheckInstead) {
+                EncryptionVerifyStep(
+                    model: model, comparison: comparison, signOut: requiresCheck ? signOut : cancel, guide: guide
+                )
+            } else {
+                EncryptionAwaitingStep(model: model, signOut: signOut) { comparesInstead = true }
+            }
+        }
+        .task(id: waitingChannel) {
+            if let waitingChannel { await guide.watch(waitingChannel) }
+        }
+        .onChange(of: guide.suggestion) { _, suggestion in
+            if let suggestion, suggestion.channel == waitingChannel { comparesInstead = true }
+        }
+        .onChange(of: model.state.canCheckInstead) { _, allowed in
+            if !allowed { comparesInstead = false }
+        }
+    }
+
+    private var cancel: OnboardingStepAction {
+        OnboardingStepAction(title: .commonCancel, identifier: "encryption.invite.cancel") {
+            guide.dismiss()
+            comparesInstead = false
+        }
+    }
+}
+
+private struct EncryptionAwaitingStep: View {
+    let model: EncryptionScreenModel
+    let signOut: OnboardingStepAction
+    let compareInstead: () -> Void
+
+    @State private var referenceQR: String?
 
     private var automatic: Bool { model.state.automaticCheck == .invitation }
 
@@ -23,8 +72,8 @@ struct EncryptionAwaitingStep: View {
 
     @ViewBuilder
     private var fallback: some View {
-        if model.state.waitingForInviteProposal {
-            Button { comparesInstead = true } label: {
+        if model.state.canCheckInstead {
+            Button(action: compareInstead) {
                 Text(.encryptionInviteWaitManual).paeoniaTapTarget()
             }
             .buttonStyle(.plain)
@@ -32,7 +81,7 @@ struct EncryptionAwaitingStep: View {
             .accessibilityIdentifier("encryption.invite.manual")
         } else if let comparison = model.state.comparison {
             EncryptionChoiceGroup {
-                PartnerReferenceCode(comparison: comparison, payload: $referenceQR)
+                PartnerReferenceCode(comparison: comparison, payload: $referenceQR, coordinate: !automatic)
             }
         }
     }
@@ -69,20 +118,5 @@ struct EncryptionAwaitingStep: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(automatic ? "encryption.invite.waiting" : "encryption.awaiting")
-        .sheet(isPresented: $comparesInstead) {
-            PaeoniaScreenFrame {
-                if let comparison = model.state.comparison {
-                    EncryptionVerifyStep(
-                        model: model, comparison: comparison,
-                        signOut: OnboardingStepAction(title: .commonCancel, identifier: "encryption.invite.cancel") {
-                            comparesInstead = false
-                        }
-                    )
-                }
-            }
-        }
-        .onChange(of: model.state.waitingForInviteProposal) { _, waiting in
-            if !waiting { comparesInstead = false }
-        }
     }
 }

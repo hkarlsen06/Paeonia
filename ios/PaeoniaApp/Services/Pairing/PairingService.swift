@@ -56,7 +56,7 @@ actor RemotePairingService: PairingServicing, RelationshipRestoreAnswering {
         expiresAt: Date
     ) async throws -> PairingInvite {
         let created = try await gateway.createInvite(operation: operation, expiresAt: expiresAt)
-        return try Self.invite(created, expiresAt: created.expiresAt ?? expiresAt)
+        return try Self.invite(created, expiresAt: expiresAt)
     }
 
     func validateInvite(_ invite: PairingInvite) async throws -> PairingInviteValidation {
@@ -84,11 +84,17 @@ actor RemotePairingService: PairingServicing, RelationshipRestoreAnswering {
 
     private static func invite(_ created: CreatedPairingInvite, expiresAt: Date) throws -> PairingInvite {
         let code = try PairingInviteCode.normalized(created.code)
+        // Legacy rotation receipts omit the expiry. Use the same millisecond
+        // rounding as the request before binding both devices to its second.
+        let onWire = PaeoniaConvexClient.formatISO8601(expiresAt)
+        guard let expiry = created.expiresAt ?? PaeoniaConvexClient.parseISO8601(onWire) else {
+            throw ContentProtectionError.malformed
+        }
         return PairingInvite(
             id: created.id,
             code: code,
             joinURL: try PairingJoinURL.make(inviteCode: code),
-            expiresAt: expiresAt
+            expiresAt: expiry
         )
     }
 

@@ -37,9 +37,10 @@ struct EncryptionKeyChange: View {
 /// A repeat check in Settings never changes trust or approves a device.
 struct EncryptionPairCheck: View {
     let pair: EncryptionAccessState.CheckedPair
+    @State private var guide = PartnerCheckGuide()
 
     var body: some View {
-        PartnerCheckFlow(comparison: pair.comparison, role: .settings) {
+        PartnerCheckFlow(comparison: pair.comparison, role: .settings, guide: guide) {
             EncryptionCheckHelp()
         }
         .paeoniaReadableWidth(PaeoniaSpacing.focusedContentWidth)

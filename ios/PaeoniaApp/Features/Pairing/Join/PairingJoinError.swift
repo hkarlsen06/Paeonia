@@ -40,6 +40,8 @@ nonisolated enum PairingCodeRefusal: String, Sendable {
     case notFound
     /// The code is this person's own.
     case ownCode
+    /// The first group found a two-group invitation. Never treat it as an older public code.
+    case missingGroup
 
     var message: LocalizedStringResource {
         switch self {
@@ -47,6 +49,8 @@ nonisolated enum PairingCodeRefusal: String, Sendable {
             .pairingJoinErrorNotFound
         case .ownCode:
             .pairingJoinErrorOwnCode
+        case .missingGroup:
+            .pairingJoinErrorMissingGroup
         }
     }
 }

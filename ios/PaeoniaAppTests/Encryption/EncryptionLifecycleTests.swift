@@ -79,6 +79,10 @@ struct EncryptionLifecycleTests {
 
 nonisolated final class LifecycleStore: EncryptionStorage, PrivateInvitationRemoving {
     private let values = Mutex<[Bool: [String: Data]]>([:])
+    private let installation: LifecycleStore?
+
+    init(installation: LifecycleStore? = nil) { self.installation = installation }
+    var typedInvitationAttempts: any EncryptionStorage { installation ?? self }
 
     func insert(_ value: Data, name: String, synchronized: Bool) throws {
         values.withLock { $0[synchronized, default: [:]][name] = value }
