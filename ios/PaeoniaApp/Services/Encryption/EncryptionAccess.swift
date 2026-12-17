@@ -195,11 +195,17 @@ final class EncryptionAccess {
 
     private func resolve(_ action: EncryptionAction, user: UUID, token: UUID) async -> EncryptionAccessIssue? {
         let ticket = approvals.generation
+        // A failed history step locks on its own. That lock must not restart the check.
+        var preparing = false
         do {
             let result = try await submit(action, user: user)
             guard generation == token else { return .unavailable }
+            preparing = true
             try await prepareIfChanged(result, user: user, token: token)
-            guard generation == token, approvals.generation == ticket else { return .unavailable }
+            preparing = false
+            guard generation == token, approvals.generation == ticket else {
+                return checkAgain(after: action, token: token)
+            }
             try await accept(result, user: user, ticket: ticket)
             guard generation == token else { return .unavailable }
             // An unrelated subscription event should not dismiss a typing error.
@@ -207,6 +213,9 @@ final class EncryptionAccess {
             return nil
         } catch {
             guard generation == token else { return .unavailable }
+            if !preparing, action.isRefresh, approvals.generation != ticket {
+                return checkAgain(after: action, token: token)
+            }
             let failure = handle(error, action: action)
             if action.isRefresh, PaeoniaFailure(error) == .offline {
                 await readOfflineIfEligible(ticket: ticket)
@@ -300,6 +309,15 @@ extension EncryptionAccess {
         state = presentation
         needsConnection = false
         lastChecked = checked
+    }
+
+    /// A privacy purge or a directory event locked the keys while a check ran, and the
+    /// client drops every reply that overlaps a lock as revoked. That decides nothing
+    /// about this device, and the lock already hid content, so check again.
+    private func checkAgain(after action: EncryptionAction, token: UUID) -> EncryptionAccessIssue? {
+        guard action.isRefresh, generation == token else { return .unavailable }
+        needsRefresh = true
+        return nil
     }
 
     private func readOfflineIfEligible(ticket: UInt64) async {

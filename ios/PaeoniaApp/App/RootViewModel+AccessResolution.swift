@@ -381,6 +381,11 @@ extension RootViewModel {
         if inFlightAccessPrivacyPurge?.id == purgeID {
             inFlightAccessPrivacyPurge = nil
         }
+        // The purge locked this phone's keys, but the encryption check still holds its
+        // last answer. Check again so the person who stays signed in gets them back.
+        if authService is ClerkAuthService, generation == accessResolutionGeneration {
+            Task { await EncryptionAccess.shared.perform(.refresh) }
+        }
     }
 
     /// Nil when `resolution` needs no purge. False hides relationship surfaces

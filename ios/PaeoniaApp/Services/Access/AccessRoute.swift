@@ -78,6 +78,14 @@ nonisolated struct AccessRouteResolution: Equatable, Sendable {
         snapshot.relationshipState?.coupleID
     }
 
+    /// The couple this phone's keys must belong to before it shows protected content.
+    /// The server keeps sending an ended relationship, but the device directory drops
+    /// its couple, so after a departure the keys belong to no couple.
+    var keyedCoupleID: UUID? {
+        guard let state = snapshot.relationshipState, state.isActiveRelationship else { return nil }
+        return state.coupleID
+    }
+
     var partnerProfilePhotoAssetID: UUID? {
         snapshot.relationshipState?.partnerProfilePhotoAssetID
     }

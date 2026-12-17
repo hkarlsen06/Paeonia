@@ -52,7 +52,7 @@ enum RootPairingHandoff: Hashable {
               resolution.route == .unpaired || resolution.route == .invitePending ||
                 resolution.route == .limitedAuthenticated,
               access.activeIdentity?.coupleID == nil,
-              access.canOpen(user: user, couple: resolution.activeCoupleID) else { return false }
+              access.canOpen(user: user, couple: resolution.keyedCoupleID) else { return false }
         self = .invitation(access.generation)
         return true
     }

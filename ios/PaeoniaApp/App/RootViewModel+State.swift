@@ -36,6 +36,12 @@ extension RootViewModel {
         route.accessResolution?.activeCoupleID
     }
 
+    /// The couple this phone's keys must belong to. Nil once the relationship ends,
+    /// even while `currentActiveCoupleID` still names the ended couple.
+    var keyedCoupleID: UUID? {
+        route.accessResolution?.keyedCoupleID
+    }
+
     var currentRelationshipStartedOn: String? {
         route.accessResolution?.relationshipStartedOn
     }

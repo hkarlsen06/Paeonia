@@ -85,7 +85,13 @@ extension RootViewModel {
         guard let session = currentSession else { return false }
         guard authService is ClerkAuthService else { return true }
         guard let user = UUID(uuidString: session.id) else { return false }
-        return EncryptionAccess.shared.canOpen(user: user, couple: currentActiveCoupleID)
+        return keysOpen(EncryptionAccess.shared, for: user)
+    }
+
+    /// Protected content and ordinary sync wait until `access` holds keys for this
+    /// route. After a departure that means keys without a couple.
+    func keysOpen(_ access: EncryptionAccess, for user: UUID) -> Bool {
+        access.canOpen(user: user, couple: keyedCoupleID)
     }
 
     private func withdrawLocationSharingIfLocked(userID: UUID) async {

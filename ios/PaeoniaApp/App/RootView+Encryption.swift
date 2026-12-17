@@ -34,7 +34,7 @@ extension RootView {
 
     private var unlockedIdentity: EncryptionIdentity? {
         let access = EncryptionAccess.shared
-        guard let user = encryptionUser, access.canOpen(user: user, couple: viewModel.currentActiveCoupleID) else {
+        guard let user = encryptionUser, viewModel.keysOpen(access, for: user) else {
             return nil
         }
         return access.activeIdentity
