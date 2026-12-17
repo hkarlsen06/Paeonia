@@ -10,6 +10,8 @@ actor FakeAuthGateway: AuthGateway {
     private var profile: RemoteProfile
     /// What `loadLaunch` returns next to the profile.
     private let launchAccess: RemoteAccessSnapshot
+    /// Replaces `loadLaunch`, such as with the real launch call against a local endpoint.
+    private let launch: (@Sendable () async throws -> RemoteLaunch)?
     private let profilePhotoAssetID: UUID
     private(set) var appleIDToken: String?
     private(set) var updatedProfileDisplayName: String?
@@ -39,6 +41,7 @@ actor FakeAuthGateway: AuthGateway {
         profile: RemoteProfile,
         profilePhotoAssetID: UUID? = nil,
         launchAccess: RemoteAccessSnapshot = .unpairedForFlowTest(ownerUserID: UUID()),
+        launch: (@Sendable () async throws -> RemoteLaunch)? = nil,
         uploadShouldFail: Bool = false,
         loadProfileError: (any Error)? = nil,
         loadProfileDelay: Duration? = nil,
@@ -51,6 +54,7 @@ actor FakeAuthGateway: AuthGateway {
         self.remoteSession = remoteSession
         self.profile = profile
         self.launchAccess = launchAccess
+        self.launch = launch
         self.profilePhotoAssetID = profilePhotoAssetID
             ?? UUID(uuidString: "A6B39D76-11D0-4A4D-8B77-5AF09A9E85E1")
             ?? UUID()
@@ -101,7 +105,8 @@ actor FakeAuthGateway: AuthGateway {
     }
 
     func loadLaunch() async throws -> RemoteLaunch {
-        RemoteLaunch(profile: try await loadProfile(), access: launchAccess)
+        if let launch { return try await launch() }
+        return RemoteLaunch(profile: try await loadProfile(), access: launchAccess)
     }
 
     func endSessionDuringProfileLoad() {

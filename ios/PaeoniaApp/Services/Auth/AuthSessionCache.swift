@@ -24,7 +24,8 @@ nonisolated enum AuthUserIdentity {
 }
 
 nonisolated enum AuthSessionFallbackPolicy {
-    /// Only transport failures may use the last server-verified profile. A
+    /// Only failures that say nothing about the session may use the last
+    /// server-verified profile, such as transport failures. A
     /// backend authorization, missing-row, or decoding error must fail closed
     /// instead of reviving cached access after the backend rejected the profile.
     /// A server that is restarting or overloaded (5xx, 408, 429) did not reject
@@ -32,7 +33,15 @@ nonisolated enum AuthSessionFallbackPolicy {
     /// during a cold launch signs the person out. Neither did a function that
     /// timed out or crashed: the backend refuses only with a coded `ConvexError`,
     /// so an error without a code is the server failing, not a refusal.
+    /// A `ContentProtectionError` is not a refusal either. The server answered,
+    /// and this phone threw the reply away. Either its keys changed while the call
+    /// was open, which happens when the first key check at launch finishes first,
+    /// or a sealed name in the reply did not open. The cached profile is one this
+    /// phone already checked, so a forged name in the reply is never shown.
     static func allowsCachedSession(for error: any Error) -> Bool {
+        if error is ContentProtectionError {
+            return true
+        }
         if case let PaeoniaConvexError.http(status, _) = error {
             return status >= 500 || status == 408 || status == 429
         }
