@@ -1,0 +1,395 @@
+#!/bin/bash
+# Fuzz the shipped CPace bridge on depressed-louis. See README.md.
+#   run smoke           build, check the object, run each target for a minute
+#   run full [seconds]  build, then fuzz each target for an hour on all cores, detached
+#   run status [dir]    progress and findings of the latest detached run
+#   run cmin            minimize each target's corpus into corpus/<target>
+#   run mutants [names] break the bridge on purpose and time each catch
+#   run miri            Miri over the bridge for every committed input
+set -euo pipefail
+umask 022
+export LC_ALL=C
+here=$(cd "$(dirname "$0")" && pwd)
+crypto=$(cd "$here/.." && pwd)
+include=$(cd "$crypto/../../ios/PairingCrypto/include" 2>/dev/null && pwd || true)
+state=${PAEONIA_FUZZ_HOME:-$HOME/.cache/paeonia-fuzz}
+targets=(differential honest contract)
+jobs=$(nproc)
+toolchain=nightly-2026-12-16
+compiler=2c3183f9cef74f42992e26affac98c07c2e24ac2
+triple=x86_64-unknown-linux-gnu
+export PATH="$HOME/.cargo/bin:/usr/lib/llvm-21/bin:$PATH" RUSTUP_TOOLCHAIN=$toolchain
+export ASAN_OPTIONS=${ASAN_OPTIONS:-detect_leaks=1:abort_on_error=1:symbolize=1}
+export UBSAN_OPTIONS=${UBSAN_OPTIONS:-print_stacktrace=1:halt_on_error=1}
+work=$here/work
+bin=$work/bin
+mkdir -p "$state"
+
+die() { echo "run: $*" >&2; exit 1; }
+
+versions() {
+    echo "rustc: $(rustc -V)"
+    echo "cargo-fuzz: $(cargo fuzz --version)"
+    echo "clang: $(clang-21 --version | head -1)"
+    echo "libsodium: $(dpkg-query -W -f '${Version}' libsodium-dev)"
+    echo "libfuzzer-sys: $(awk '/name = "libfuzzer-sys"/ {getline; print $3}' "$here/Cargo.lock" | tr -d '"')"
+}
+
+# The bridge sources exactly as ../build prepares them: same pin, digest,
+# patch and subtle change, read from ../build so the two cannot drift.
+prepare() {
+    local pin digest subtle archive
+    pin=$(sed -n 's/^pin=//p' "$crypto/build")
+    digest=$(sed -n 's/^digest=//p' "$crypto/build")
+    subtle=$(sed -n "s/^ *sed -i '' '\\(.*\\)' Cargo.toml\$/\\1/p" "$crypto/build")
+    [[ -n $pin && -n $digest && -n $subtle ]] || die "cannot read the pin, digest or subtle edit from ../build"
+    archive=$state/cpace-$pin.tgz
+    if [[ ! -f $archive ]]; then
+        curl --proto '=https' -fsSL "https://codeload.github.com/1Password/cpace/tar.gz/$pin" -o "$archive.part"
+        mv "$archive.part" "$archive"
+    fi
+    echo "$digest  $archive" | sha256sum --check --quiet
+    rm -rf "$work/src"
+    mkdir -p "$work/src"
+    tar -xzf "$archive" -C "$work/src"
+    mv "$work/src/cpace-$pin" "$work/src/upstream"
+    cp -R "$work/src/upstream" "$work/src/cpace"
+    cp "$crypto"/{Cargo.toml,Cargo.lock,bridge.rs} "$work/src/"
+    (
+        cd "$work/src/cpace"
+        patch -p1 --quiet < "$crypto/entropy.patch"
+        sed -i "$subtle" Cargo.toml
+        grep -q '^subtle = { version = "2.4", default-features = false' Cargo.toml
+    )
+}
+
+# Builds bridge.rs and everything it links into one object, as ../build does
+# for the app (fat LTO into one module). Only paeonia_cpace_v1 stays global, so
+# the bridge's no_std allocator and panic handler cannot clash with the
+# harness's std. rustc adds AddressSanitizer, debug assertions, overflow checks
+# and core's UB checks to the bridge, CPace, curve25519-dalek, core and alloc,
+# then emits the merged bitcode. libFuzzer coverage is added once to that
+# module with the toolchain's own opt: -Cpasses=sancov-module would run before
+# and after the LTO merge and leave dangling counter references.
+bridge_object() {
+    local source=$1 target=$2 object=$3 tools built
+    tools=$(rustc --print sysroot)/lib/rustlib/$triple/bin
+    (
+        cd "$source"
+        unset CARGO_ENCODED_RUSTFLAGS RUSTC_WRAPPER RUSTC_WORKSPACE_WRAPPER
+        export CARGO_TARGET_DIR=$target \
+            CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true \
+            CARGO_PROFILE_RELEASE_STRIP=none CARGO_PROFILE_RELEASE_DEBUG=line-tables-only \
+            RUSTFLAGS='--cfg curve25519_dalek_backend="serial" -Zsanitizer=address -Zub-checks=yes -Cforce-frame-pointers=yes'
+        [[ ! -d $target ]] || find "$target" -name 'paeonia_cpace-*.bc' -delete
+        cargo rustc --quiet --locked --release --target $triple -Zbuild-std=core,alloc -- --emit=llvm-bc
+    )
+    built=$(find "$target/$triple/release" -name 'paeonia_cpace-*.bc')
+    [[ $(wc -l <<< "$built") == 1 && -f $built ]] || die "expected one bridge bitcode file, found: $built"
+    "$tools/opt" -passes=sancov-module -sanitizer-coverage-level=4 -sanitizer-coverage-inline-8bit-counters \
+        -sanitizer-coverage-pc-table -sanitizer-coverage-trace-compares "$built" -o "$object.bc"
+    "$tools/llc" -O2 -filetype=obj -relocation-model=pic "$object.bc" -o "$object"
+    [[ $(nm -g --defined-only "$object" | awk '$3 != "___asan_globals_registered" {print $3}') == paeonia_cpace_v1 ]] ||
+        die "$object exports more than paeonia_cpace_v1"
+    local symbol
+    for symbol in $(nm -u "$object" | awk '{print $2}' | grep -v -E '^__(asan|sanitizer_cov)_|^__(start|stop)_'); do
+        [[ " abort bcmp free memcmp memcpy memset posix_memalign " == *" $symbol "* ]] ||
+            die "$object links $symbol, which the shipped object does not need"
+    done
+}
+
+harness() {
+    local object=$1 out=$2
+    [[ -n $include ]] || die "ios/PairingCrypto/include is missing"
+    (
+        cd "$here"
+        PAEONIA_CPACE_OBJECT=$object RUSTFLAGS='--cfg curve25519_dalek_backend="serial" -Cforce-frame-pointers=yes' \
+            cargo fuzz build --fuzz-dir "$here" --release --debug-assertions --sanitizer address --target $triple
+    )
+    mkdir -p "$out"
+    cp "$here/target/$triple/release/"{differential,honest} "$out/"
+    clang-21 -g -O1 -Wall -Wextra -Werror -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all \
+        -I "$include" "$here/replay.c" "$object" -o "$out/contract"
+}
+
+build() {
+    [[ $(rustc -vV | awk '/^commit-hash: / {print $2}') == "$compiler" ]] ||
+        die "install the $toolchain toolchain (rustup toolchain install $toolchain -c rust-src,miri)"
+    prepare
+    mkdir -p "$bin"
+    bridge_object "$work/src" "$work/bridge-target" "$bin/bridge.o"
+    harness "$bin/bridge.o" "$bin"
+}
+
+# fuzz <binary> <seconds> <corpus> <artifacts> <log> [extra corpus dirs]
+fuzz() {
+    local binary=$1 seconds=$2 corpus=$3 artifacts=$4 log=$5
+    shift 5
+    mkdir -p "$corpus" "$artifacts"
+    nice -n 10 "$binary" -fork="$jobs" -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 \
+        -max_total_time="$seconds" -max_len=288 -timeout=30 -rss_limit_mb=1536 \
+        -artifact_prefix="$artifacts/" "$corpus" "$@" > "$log" 2>&1 || true
+}
+
+# One line per target from its log and artifacts, replaying each artifact
+# to name what broke. Fails when anything did.
+summarize() {
+    local dir=$1 binaries=$2 failed=0 t line artifact reasons
+    for t in "${targets[@]}"; do
+        [[ -f $dir/logs/$t.log ]] || { echo "$t: not run"; continue; }
+        line=$(grep -E '^#[0-9]+: cov: ' "$dir/logs/$t.log" | tail -1 || true)
+        reasons=$(
+            find "$dir/artifacts/$t" -type f 2>/dev/null | while read -r artifact; do
+                "$binaries/$t" "$artifact" 2>&1 | grep -m1 -o -E 'PROPERTY [a-z-]+|ERROR: AddressSanitizer: [a-z-]+|runtime error|ERROR: libFuzzer: [a-z-]+' ||
+                    echo "${artifact##*/} does not reproduce"
+            done | sort | uniq -c | awk '{c = $1; $1 = ""; printf "%s ×%s;", $0, c}'
+        )
+        echo "$t: execs $(sed -E 's/^#([0-9]+):.*/\1/' <<< "$line"), cov $(sed -E 's/.* cov: ([0-9]+).*/\1/' <<< "$line"), ft $(sed -E 's/.* ft: ([0-9]+).*/\1/' <<< "$line"), corpus $(find "$dir/corpus/$t" -type f | wc -l) files, $(sed -E 's/.*(oom\/timeout\/crash: [0-9\/]+).*/\1/' <<< "$line"), findings:${reasons:- none}"
+        [[ -z $reasons ]] || failed=1
+    done
+    return $failed
+}
+
+seeds() {
+    # Every committed input, whichever target found it. All targets share the format.
+    find "$here/corpus" -type f | sort
+}
+
+smoke() {
+    versions
+    build
+    local dir
+    dir=$(mktemp -d "$state/smoke.XXXXXX")
+    echo "Object: $(nm "$bin/bridge.o" | grep -c ' [tT] ') functions, $(nm -u "$bin/bridge.o" | grep -c __asan_) ASan entry points, $(objdump -h "$bin/bridge.o" | grep -c __sancov_cntrs) coverage counter sections"
+    for t in "${targets[@]}"; do
+        echo "Replaying $(seeds | wc -l) committed inputs through $t"
+        seeds | xargs "$bin/$t" -runs=1 > "$dir/replay-$t.log" 2>&1 || { tail -30 "$dir/replay-$t.log"; die "$t fails the committed corpus"; }
+        mkdir -p "$dir/corpus/$t"
+        seeds | xargs cp -t "$dir/corpus/$t"
+        echo "Fuzzing $t for ${SMOKE_SECONDS:-60}s on $jobs cores"
+        mkdir -p "$dir/logs"
+        fuzz "$bin/$t" "${SMOKE_SECONDS:-60}" "$dir/corpus/$t" "$dir/artifacts/$t" "$dir/logs/$t.log"
+    done
+    echo "Covered functions by source over the smoke corpus (differential):"
+    "$bin/differential" -runs=0 -print_coverage=1 "$dir/corpus/differential" 2>&1 |
+        awk '/^COVERED_FUNC/ {
+            file = $NF
+            if (file ~ /bridge\.rs/) k = "bridge.rs"
+            else if (file ~ /work\/src\/cpace\//) k = "pake-cpace (patched)"
+            else if (file ~ /curve25519-dalek/) k = "curve25519-dalek"
+            else if (file ~ /hmac-sha512/) k = "hmac-sha512"
+            else if (file ~ /zeroize/) k = "zeroize"
+            else if (file ~ /library\/(core|alloc)\//) k = "core/alloc"
+            else if (file ~ /fuzz\/src|fuzz_targets/) k = "harness"
+            else next
+            n[k]++
+        } END { for (k in n) printf "  %-22s %d\n", k, n[k] }' | sort
+    echo "Smoke run: $dir"
+    summarize "$dir" "$bin" || die "smoke found a crash or a broken property"
+    echo "Smoke passed"
+}
+
+full() {
+    local seconds=${1:-3600} stamp run unit
+    ((seconds >= 3600)) || [[ -n ${FULL_SHORT:-} ]] || die "full runs at least 3600 seconds per target"
+    export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+    unit=$(sed -n 's/^unit=//p' "$state/current/meta" 2>/dev/null || true)
+    if [[ -n $unit ]] && systemctl --user is-active --quiet "$unit"; then
+        die "$unit is still running; stop it first with systemctl --user stop $unit"
+    fi
+    build
+    stamp=$(date -u +%Y%m%dT%H%M%SZ)
+    run=$state/runs/$stamp
+    mkdir -p "$run/bin" "$run/seeds" "$run/logs" "$run/tmp"
+    cp "$bin"/{differential,honest,contract,bridge.o} "$run/bin/"
+    cp "$here/run" "$run/run"
+    seeds | xargs cp -t "$run/seeds"
+    {
+        echo "started=$(date -u +%FT%TZ)"
+        echo "expected_end=$(date -u -d "+$((seconds * ${#targets[@]} + 120)) seconds" +%FT%TZ)"
+        echo "seconds_per_target=$seconds"
+        echo "jobs=$jobs"
+        echo "commit=$(git -C "$here" rev-parse HEAD 2>/dev/null || echo unknown)"
+        versions
+    } > "$run/meta"
+    ln -sfn "$run" "$state/current"
+    unit=paeonia-fuzz-$stamp
+    systemd-run --user --quiet --collect --unit="$unit" --working-directory="$run" \
+        -p Nice=10 -p CPUWeight=20 -p MemoryHigh=6G -p MemoryMax=8G \
+        "$run/run" _full "$run" "$seconds"
+    echo "unit=$unit" >> "$run/meta"
+    echo "Started $unit in $run"
+    cat "$run/meta"
+    echo "Status: ssh depressed-louis $run/run status"
+}
+
+# Runs inside the detached unit, from the run directory only.
+_full() {
+    local run=$1 seconds=$2 t
+    export TMPDIR=$run/tmp
+    for t in "${targets[@]}"; do
+        echo "$t running $(date -u +%FT%TZ)" > "$run/status.$t"
+        fuzz "$run/bin/$t" "$seconds" "$run/corpus/$t" "$run/artifacts/$t" "$run/logs/$t.log" "$run/seeds"
+        echo "$t done $(date -u +%FT%TZ)" > "$run/status.$t"
+    done
+    local result=0
+    summarize "$run" "$run/bin" > "$run/summary.tmp" || result=1
+    echo "finished=$(date -u +%FT%TZ) result=$([[ $result == 0 ]] && echo pass || echo FAIL)" >> "$run/summary.tmp"
+    mv "$run/summary.tmp" "$run/summary"
+    return $result
+}
+
+status() {
+    local run=${1:-$state/current} t line unit
+    [[ -d $run ]] || die "no run at $run"
+    run=$(cd "$run" && pwd -P)
+    echo "Run: $run"
+    cat "$run/meta"
+    unit=$(sed -n 's/^unit=//p' "$run/meta")
+    [[ -z $unit ]] || echo "unit state: $(XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)} systemctl --user is-active "$unit" 2>/dev/null || true)"
+    for t in "${targets[@]}"; do
+        if [[ -f $run/status.$t ]]; then
+            line=$(grep -E '^#[0-9]+: cov: ' "$run/logs/$t.log" 2>/dev/null | tail -1 || true)
+            echo "$(cat "$run/status.$t"): ${line:-no stats yet}"
+            echo "  artifacts so far: $(find "$run/artifacts/$t" -type f 2>/dev/null | wc -l) (the summary replays them to name each finding)"
+        else
+            echo "$t pending"
+        fi
+    done
+    if [[ -f $run/summary ]]; then
+        echo "Summary:"
+        cat "$run/summary"
+    fi
+}
+
+cmin() {
+    build
+    local t sources out
+    for t in "${targets[@]}"; do
+        sources=()
+        [[ -d $here/corpus/$t ]] && sources+=("$here/corpus/$t")
+        [[ -d $state/current/corpus/$t ]] && sources+=("$state/current/corpus/$t")
+        ((${#sources[@]})) || { echo "$t: nothing to minimize"; continue; }
+        out=$state/cmin/$t
+        rm -rf "$out"
+        mkdir -p "$out"
+        nice -n 10 "$bin/$t" -merge=1 -max_len=288 -timeout=30 "$out" "${sources[@]}" > "$state/cmin/$t.log" 2>&1 ||
+            { tail -20 "$state/cmin/$t.log"; die "$t merge failed"; }
+        rm -rf "$here/corpus/$t"
+        cp -R "$out" "$here/corpus/$t"
+        echo "$t: $(find "$out" -type f | wc -l) inputs from ${sources[*]}"
+    done
+    echo "Copy back on the Mac: rsync -a --delete depressed-louis:${state/#$HOME/~}/cmin/<target>/ scripts/pairing-crypto/fuzz/corpus/<target>/"
+}
+
+# name | targets | perl substitution applied to a temporary copy of bridge.rs
+mutant_table() {
+    cat <<'EOF'
+no-zero-fill|differential contract|s/    out\.fill\(0\);\n//
+key-without-tag|differential contract|s/exchange\.isk\.zeroize\(\);/result[96..].copy_from_slice(&exchange.isk);/
+key-for-any-tag|differential contract|s/exchange\.verify_tag\(tag\)\.ok\(\)\?/{ let isk = exchange.isk; exchange.verify_tag(tag).unwrap_or(isk) }/
+nondeterministic|differential contract|s/    if success\.is_some\(\) \{\n/    if success.is_some() {\n        static CALLS: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);\n        scratch[0] ^= CALLS.fetch_add(1, core::sync::atomic::Ordering::Relaxed) & 1;\n/
+five-character-row|honest contract differential|s/self\.password,\n/&self.password[..5],\n/g
+tag-without-packet|differential contract|s/        if self\.tag\.is_some\(\) && self\.peer\.is_none\(\) \{\n            return None;\n        \}\n//
+reflected-packet|differential contract|s/own == peer \|\| //
+zero-point|differential contract|s/ \|\| peer == &\[0; 32\]//
+any-role|differential contract|s/            _ => return None,\n//; s/            1 => CPace::new_with_random/            _ => CPace::new_with_random/
+any-password|differential contract|s/if !self\.password\.iter\(\)\.all\(\|byte\| ALPHABET\.contains\(byte\)\)/if false/
+null-context|differential contract|s/context: context32\.cast::<\[u8; 32\]>\(\)\.as_ref\(\)\?,/context: &*context32.cast::<[u8; 32]>(),/
+peer-overread|differential contract|s/peer: peer32\.cast::<\[u8; 32\]>\(\)\.as_ref\(\),/peer: peer32.cast::<[u8; 32]>().as_ref().inspect(|_| { core::hint::black_box(*peer32.add(32)); }),/
+EOF
+}
+
+mutants() {
+    local limit=${MUTANT_SECONDS:-300} name targets_ perl dir t seeded
+    build
+    local report=$work/mutants/report
+    mkdir -p "$work/mutants"
+    : > "$report"
+    while IFS='|' read -r name targets_ perl; do
+        if (($#)) && [[ " $* " != *" $name "* ]]; then continue; fi
+        dir=$work/mutants/$name
+        rm -rf "$dir"
+        mkdir -p "$dir/src"
+        cp -R "$work/src"/{Cargo.toml,Cargo.lock,bridge.rs,cpace} "$dir/src/"
+        perl -0pi -e "$perl" "$dir/src/bridge.rs"
+        ! cmp -s "$dir/src/bridge.rs" "$work/src/bridge.rs" || die "mutant $name did not change bridge.rs"
+        diff -u "$work/src/bridge.rs" "$dir/src/bridge.rs" > "$dir/mutation.diff" || true
+        bridge_object "$dir/src" "$work/mutants/target" "$dir/bridge.o"
+        harness "$dir/bridge.o" "$dir/bin" > "$dir/build.log" 2>&1 || { tail -20 "$dir/build.log"; die "mutant $name did not build"; }
+        for t in $targets_; do
+            seeds | ASAN_OPTIONS=symbolize=0 xargs "$dir/bin/$t" -runs=1 > "$dir/seeds-$t.log" 2>&1 && seeded=missed || seeded=caught
+            mkdir -p "$dir/empty-$t" "$dir/artifacts-$t"
+            (
+                # Symbolizing a crash takes longer than most catches.
+                export ASAN_OPTIONS=detect_leaks=1:abort_on_error=1:symbolize=0 UBSAN_OPTIONS=halt_on_error=1:symbolize=0
+                start=$EPOCHREALTIME
+                if nice -n 10 "$dir/bin/$t" -seed=1 -max_total_time="$limit" -max_len=288 -timeout=30 -print_final_stats=1 \
+                    -artifact_prefix="$dir/artifacts-$t/" "$dir/empty-$t" > "$dir/fuzz-$t.log" 2>&1; then
+                    verdict="missed in ${limit}s"
+                else
+                    verdict="caught in $(awk -v a="$start" -v b="$EPOCHREALTIME" 'BEGIN {printf "%.1f", b - a}')s after $(sed -n 's/^stat::number_of_executed_units: *//p' "$dir/fuzz-$t.log") inputs"
+                fi
+                why=$(grep -m1 -o -E 'PROPERTY [a-z-]+|ERROR: AddressSanitizer: [a-z-]+|ERROR: libFuzzer: [a-z-]+|null pointer dereference' "$dir/fuzz-$t.log" || true)
+                seed_why=$(grep -m1 -o -E 'PROPERTY [a-z-]+|ERROR: AddressSanitizer: [a-z-]+|null pointer dereference' "$dir/seeds-$t.log" || true)
+                echo "$name | $t | seeds: $seeded ${seed_why:+($seed_why)} | empty corpus: $verdict ${why:+($why)}"
+            ) >> "$report" &
+        done
+        wait
+        tail -n "$(wc -w <<< "$targets_")" "$report"
+    done < <(mutant_table)
+    echo "Report: $report"
+}
+
+# Miri over bridge.rs and the patched CPace, unmodified, for every committed
+# input with its packets and tags resolved by the differential target. The
+# bridge's manifest is copied with miri.rs as its only binary, so the bridge's
+# own allocator and panic handler serve the no_std driver.
+miri() {
+    build
+    local dir=$work/miri chunks=$jobs i pids=() failed=0
+    rm -rf "$dir"
+    mkdir -p "$dir"
+    seeds | PAEONIA_RESOLVED=$dir/resolved.bin xargs "$bin/differential" -runs=1 > "$dir/resolve.log" 2>&1 ||
+        { tail -20 "$dir/resolve.log"; die "the differential target fails the committed corpus"; }
+    local inputs=$(($(stat -c %s "$dir/resolved.bin") / 288))
+    echo "Miri: $inputs inputs in $chunks parallel interpreters"
+    for ((i = 0; i < chunks; i++)); do
+        mkdir -p "$dir/$i"
+        cp -R "$work/src"/{Cargo.toml,Cargo.lock,bridge.rs,cpace} "$dir/$i/"
+        cp "$here/miri.rs" "$dir/$i/"
+        perl -0pi -e 's/\[lib\]\npath = "bridge.rs"\ncrate-type = \["staticlib"\]/[[bin]]\nname = "paeonia-cpace-miri"\npath = "miri.rs"/' "$dir/$i/Cargo.toml"
+        grep -q 'path = "miri.rs"' "$dir/$i/Cargo.toml" || die "cannot point the manifest copy at miri.rs"
+        # Every chunks-th input, starting at i.
+        python3 -c 'import sys; d = open(sys.argv[1], "rb").read(); n, i = int(sys.argv[2]), int(sys.argv[3]); sys.stdout.buffer.write(b"".join(d[k:k + 288] for k in range(288 * i, len(d), 288 * n)))' \
+            "$dir/resolved.bin" "$chunks" "$i" > "$dir/$i/corpus.bin"
+        (
+            cd "$dir/$i"
+            PAEONIA_MIRI_CORPUS=$dir/$i/corpus.bin CARGO_PROFILE_DEV_PANIC=abort CARGO_TARGET_DIR=$dir/$i/target \
+                nice -n 10 cargo miri run --quiet --locked > "$dir/$i.log" 2>&1
+        ) &
+        pids+=($!)
+    done
+    for i in "${!pids[@]}"; do
+        wait "${pids[$i]}" || { failed=1; echo "Miri chunk $i failed:"; grep -v -E '^warning|^ *[|=-]|^ *[0-9]+ \|' "$dir/$i.log" | tail -30; }
+    done
+    ((failed == 0)) || die "Miri found undefined behaviour or a broken property"
+    cat "$dir"/[0-9]*.log | awk '/^inputs/ {k += $6} END {exit k == 0}' || die "no Miri input released a key"
+    echo "Miri passed $inputs inputs. Per chunk:"
+    cat "$dir"/[0-9]*.log | grep -E '^inputs [0-9]+' | sed 's/^/  /'
+}
+
+mode=${1:-}
+shift || true
+case $mode in
+    smoke) smoke ;;
+    full) full "$@" ;;
+    _full) _full "$@" ;;
+    status) status "$@" ;;
+    cmin) cmin ;;
+    mutants) mutants "$@" ;;
+    miri) miri ;;
+    versions) versions ;;
+    build) build ;;
+    *) sed -n '2,8p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac
