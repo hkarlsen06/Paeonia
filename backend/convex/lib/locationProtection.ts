@@ -15,7 +15,7 @@ export function latestPosition(ctx: ReaderCtx, coupleId: string, userId: string)
     .unique();
 }
 
-/** Never project legacy coordinates alongside a protected position. */
+/** The part of a sealed position a reader may be shown: the envelope, never coordinates. */
 export function protectedPosition(row: Position | null) {
   if (!row?.sealed_fix) return null;
   return {

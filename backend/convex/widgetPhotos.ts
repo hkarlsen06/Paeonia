@@ -49,7 +49,6 @@ export const send_widget_photo = mutation({
       asset.upload_purpose !== "widget_photo" ||
       asset.reserved_parent_kind !== "widget_photo" ||
       asset.media_type !== "image" ||
-      (!asset.encrypted_descriptor && (asset.width === undefined || asset.height === undefined)) ||
       !isUsableMediaAsset(asset)
     ) {
       return fail("23514", "widget photo is not usable");
@@ -68,7 +67,7 @@ export const send_widget_photo = mutation({
         await consumeRateLimit(ctx, "widgetPhoto", userId);
         const now = nowIso();
         const existing = await senderWidgetPhoto(ctx, coupleId, userId);
-        const fields = { media_asset_id: assetId, width: asset.width, height: asset.height, sent_at: now, updated_at: now };
+        const fields = { media_asset_id: assetId, sent_at: now, updated_at: now };
         let id: string;
         if (existing) {
           id = existing.id;
@@ -139,8 +138,8 @@ export const get_widget_photos = readerQuery("widgetPhotos:get_widget_photos", {
       .withIndex("by_couple_id_sender_user_id", (q) => q.eq("couple_id", coupleId))
       .collect();
     return {
-      from_partner: await widgetPhotoView(ctx, userId, photos.find((photo) => photo.sender_user_id !== userId)),
-      from_me: await widgetPhotoView(ctx, userId, photos.find((photo) => photo.sender_user_id === userId)),
+      from_partner: await widgetPhotoView(ctx, photos.find((photo) => photo.sender_user_id !== userId)),
+      from_me: await widgetPhotoView(ctx, photos.find((photo) => photo.sender_user_id === userId)),
     };
   },
 });

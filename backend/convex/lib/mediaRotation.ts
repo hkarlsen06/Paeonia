@@ -1,5 +1,5 @@
 import type { Doc } from "../_generated/dataModel";
-import { isLegacyReceipt, type ClientOperationInput } from "./clientOperations";
+import type { ClientOperationInput } from "./clientOperations";
 import { sha256Hex } from "./crypto";
 import { getByUuid, type ReaderCtx, type WriterCtx } from "./db";
 import { refuseEncryption } from "./encryption";
@@ -54,7 +54,7 @@ export async function mediaReservationStage(
   const receipt = await ctx.db.query("client_operations")
     .withIndex("by_user_id_client_operation_id", q => q.eq("user_id", userId)
       .eq("client_operation_id", prior.client_operation_id)).unique();
-  if (!receipt || isLegacyReceipt(receipt) || receipt.operation_kind !== operation.operation_kind ||
+  if (!receipt || receipt.operation_kind !== operation.operation_kind ||
       receipt.status !== "succeeded" || !isJsonObject(receipt.stored_response) ||
       receipt.stored_response.media_asset_id !== asset.id || receipt.stored_response.bucket !== asset.bucket ||
       receipt.stored_response.storage_path !== asset.storage_path ||

@@ -10,7 +10,6 @@ import { uuidArg } from "./ids";
 import { isJsonObject } from "./json";
 import { isChatSubjectAvailable, subjectOfThread } from "./threadSubjects";
 import { isUsableMediaAsset, MEDIA_DESCRIPTION_MAX_LENGTH } from "./mediaAssetState";
-import { encryptionRequired } from "./encryption";
 import { mediaDescription } from "./mediaEncryption";
 import { isAvailableCorpsePart } from "./exquisiteCorpse";
 
@@ -181,7 +180,6 @@ export async function updateMediaAlternative(ctx: WriterCtx, userId: string, arg
   const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
   const text = await mediaDescription(ctx, args.p_text, {
     userId, coupleId, object: descriptionObject(target), revision: uuidArg(args.p_client_operation_id),
-    encrypted: await encryptionRequired(ctx, userId),
     maximum: target.kind === "widget_drawing" ? 500 : MEDIA_DESCRIPTION_MAX_LENGTH,
   });
   // Check access and the live reference before replay as well. An old successful write grants no access.

@@ -42,17 +42,16 @@ export async function resumeLocation(ctx: WriterCtx, couple: string, lost: Set<s
       const sealed_talk = reset ? undefined : status.sealed_talk;
       if (!sealed_talk && !status.left_app_at) await ctx.db.delete(status._id);
       else await ctx.db.patch(status._id, {
-        sealed_talk, sealed_battery: undefined, battery: undefined, weather: undefined, updated_at: now,
+        sealed_talk, sealed_battery: undefined, updated_at: now,
       });
     }
     if (!profile || profile.deleted_at) continue;
     const resetBattery = reset || !profile.battery_choice_at || profile.shares_battery === undefined;
-    if (resetBattery || profile.talk_status || status?.sealed_battery) {
+    if (resetBattery || status?.sealed_battery) {
       const prior = profile.battery_choice_at;
       const reading = status?.sealed_battery?.reported_at;
       const boundary = reading && (!prior || reading > prior) ? reading : prior;
       await ctx.db.patch(profile._id, withTouch(profile, {
-        talk_status: undefined,
         ...(resetBattery && { shares_battery: false }),
         battery_choice_at: nextChoice(boundary, now),
       }));

@@ -11,7 +11,7 @@ import { applyCoupleActivity } from "./streaks";
 import { btrim, btrimToNull, charLength } from "./text";
 import { nowIso } from "./time";
 import { isUsableMediaAsset } from "./mediaAssetState";
-import { encryptionRequired, refuseEncryption, requireSealed } from "./encryption";
+import { refuseEncryption, requireSealed } from "./encryption";
 import { mediaDescription, requireMediaProtection, validEncryptedMediaLength } from "./mediaEncryption";
 
 /**
@@ -21,9 +21,8 @@ import { mediaDescription, requireMediaProtection, validEncryptedMediaLength } f
 
 export const MAX_WIDGET_PAYLOAD_BYTES = 2_097_152;
 
-export function validWidgetPayloadLength(bytes: number, encrypted: boolean) {
-  return encrypted ? validEncryptedMediaLength(bytes, MAX_WIDGET_PAYLOAD_BYTES) :
-    Number.isSafeInteger(bytes) && bytes > 0 && bytes <= MAX_WIDGET_PAYLOAD_BYTES;
+export function validWidgetPayloadLength(bytes: number) {
+  return validEncryptedMediaLength(bytes, MAX_WIDGET_PAYLOAD_BYTES);
 }
 /** The largest canvas the app draws on, in points. */
 const MAX_CANVAS_SIDE = 4096;
@@ -76,12 +75,12 @@ export function parseWidgetDrawingPayload(args: {
   }
   const payloadBytes = args.p_payload_bytes;
   const bounds = args.p_bounds ?? undefined;
-  const encrypted = isJsonObject(bounds) && typeof bounds.sealed === "string";
-  if (!validWidgetPayloadLength(payloadBytes, encrypted)) {
+  if (!isJsonObject(bounds) || typeof bounds.sealed !== "string") return refuseEncryption();
+  if (!validWidgetPayloadLength(payloadBytes)) {
     fail("23514", "widget drawing payload bytes are out of range");
   }
   const uncompressedBytes = args.p_uncompressed_bytes ?? payloadBytes;
-  if (!validWidgetPayloadLength(uncompressedBytes, encrypted)) {
+  if (!validWidgetPayloadLength(uncompressedBytes)) {
     fail("23514", "widget drawing uncompressed bytes are out of range");
   }
   if (
@@ -98,16 +97,11 @@ export function parseWidgetDrawingPayload(args: {
   if (pointCount !== undefined && (pointCount < 0 || pointCount > 200000)) {
     fail("23514", "widget drawing point count is out of range");
   }
-  if (bounds !== undefined && (!isJsonObject(bounds) || jsonbByteLength(bounds) > 8192)) {
+  if (jsonbByteLength(bounds) > 8192) {
     fail("23514", "widget drawing bounds metadata is invalid");
   }
-  if (!encrypted && isJsonObject(bounds) && bounds.accessibilityText !== undefined &&
-      (typeof bounds.accessibilityText !== "string" || charLength(bounds.accessibilityText) > 500 ||
-        bounds.accessibilityText.trimStart().startsWith("p1."))) {
-    fail("23514", "widget drawing description is invalid");
-  }
   // The partner's phone and widget draw the payload into a bitmap of this side squared.
-  if (isJsonObject(bounds) && bounds.canvasSide !== undefined &&
+  if (bounds.canvasSide !== undefined &&
       (typeof bounds.canvasSide !== "number" || !(bounds.canvasSide >= 1 && bounds.canvasSide <= MAX_CANVAS_SIDE))) {
     fail("23514", "widget drawing canvas size is invalid");
   }
@@ -160,7 +154,7 @@ export async function requireWidgetBounds(
   if (bounds.accessibilityText !== undefined) {
     if (typeof bounds.accessibilityText !== "string") return refuseEncryption();
     await mediaDescription(ctx, bounds.accessibilityText, {
-      userId, coupleId, object: asset.reserved_parent_id, revision, encrypted: true, maximum: 500,
+      userId, coupleId, object: asset.reserved_parent_id, revision, maximum: 500,
     });
   }
 }
@@ -168,8 +162,6 @@ export async function requireWidgetBounds(
 export async function requireWidgetProtection(
   ctx: ReaderCtx, userId: string, assetId: string, payload: WidgetDrawingPayload, revision: string,
 ) {
-  const encrypted = isJsonObject(payload.bounds) && payload.bounds.sealed !== undefined;
-  if (!encrypted && !(await encryptionRequired(ctx, userId))) return;
   const asset = await getByUuid(ctx, "media_assets", assetId);
   if (!asset || !asset.encrypted_descriptor || asset.upload_purpose !== "widget_drawing_payload" ||
       asset.owner_user_id !== userId || !isUsableMediaAsset(asset) || payload.compression !== "none" ||
@@ -214,8 +206,8 @@ export function isUsableWidgetPayloadAsset(
     isUsableMediaAsset(asset) &&
     asset.upload_finalized_at !== undefined &&
     asset.byte_size === expected.payload.payloadBytes &&
-    validWidgetPayloadLength(asset.byte_size, !!asset.encrypted_descriptor) &&
-    ["application/octet-stream", "application/x-pkdrawing"].includes(asset.mime_type ?? "") &&
+    validWidgetPayloadLength(asset.byte_size) &&
+    asset.mime_type === "application/octet-stream" &&
     asset.sha256 === expected.payload.sha256
   );
 }
@@ -402,7 +394,7 @@ export function payloadIsVisible(
     revision.deleted_at === undefined &&
     revision.moderation_status === "visible" &&
     asset !== null &&
-    (!asset.encrypted_descriptor || !asset.storage_path.startsWith("drafts/") ||
+    (!asset.storage_path.startsWith("drafts/") ||
       !!asset.shared_encrypted_descriptor || viewer === asset.owner_user_id) &&
     isUsableMediaAsset(asset)
   );

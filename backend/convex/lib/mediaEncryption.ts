@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import { canAccessCoupleContent, listActiveMembers } from "./access";
 import type { ReaderCtx } from "./db";
-import { currentEncryptionEpoch, encryptionRequired, refuseEncryption, requireSealed, sealedHeader } from "./encryption";
+import { currentEncryptionEpoch, refuseEncryption, requireSealed, sealedHeader } from "./encryption";
 import { fail } from "./errors";
 import { mediaByteLimit } from "./mediaAssets";
 import { MEDIA_DESCRIPTION_MAX_LENGTH } from "./mediaAssetState";
@@ -73,21 +73,15 @@ export async function requireMediaReservation(
 export async function mediaDescription(
   ctx: ReaderCtx, value: string, expected: {
     userId: string; coupleId: string | null; object: string; revision: string;
-    encrypted: boolean; maximum?: number;
+    maximum?: number;
   },
 ): Promise<string> {
   const maximum = expected.maximum ?? MEDIA_DESCRIPTION_MAX_LENGTH;
-  if (expected.encrypted || value.trimStart().startsWith("p1.")) {
-    if (!expected.encrypted) return refuseEncryption();
-    await requireSealed(ctx, value, {
-      userId: expected.userId, coupleId: expected.coupleId, object: expected.object, revision: expected.revision,
-      kind: "media_description", audience: expected.coupleId === null ? "p" : "g", maxBytes: maximum * 4,
-    });
-    return value;
-  }
-  const text = value.trim();
-  if (Array.from(text).length > maximum) fail("23514", "media accessibility text is too long");
-  return text;
+  await requireSealed(ctx, value, {
+    userId: expected.userId, coupleId: expected.coupleId, object: expected.object, revision: expected.revision,
+    kind: "media_description", audience: expected.coupleId === null ? "p" : "g", maxBytes: maximum * 4,
+  });
+  return value;
 }
 
 /** Tink AES256_GCM_HKDF_1MB RAW has a 40-byte header, then a tag per segment.
@@ -117,12 +111,8 @@ export async function requireMediaDescriptor(ctx: ReaderCtx, media: Asset, descr
 /** At a new attachment, re-check the signature against the current device and epoch.
  * Authorized historical reads separately verify old signatures and archive keys on device. */
 export async function requireMediaProtection(ctx: ReaderCtx, userId: string, asset: Asset) {
-  if (!asset.encrypted_descriptor) {
-    if (asset.storage_path.endsWith(".bin") || await encryptionRequired(ctx, userId)) return refuseEncryption();
-    return;
-  }
-  if (asset.owner_user_id !== userId || !asset.sha256 || !asset.byte_size || asset.mime_type !== encryptedMediaType ||
-      !asset.storage_path.endsWith(".bin")) return refuseEncryption();
+  if (!asset.encrypted_descriptor || asset.owner_user_id !== userId || !asset.sha256 || !asset.byte_size ||
+      asset.mime_type !== encryptedMediaType || !asset.storage_path.endsWith(".bin")) return refuseEncryption();
   await requireMediaDescriptor(ctx, asset, asset.encrypted_descriptor, asset.byte_size, asset.sha256);
 }
 
@@ -159,8 +149,9 @@ export function mediaReference(asset: Asset, descriptor: string) {
  * A superseded partner never receives the new couple's wrapping, or vice versa. */
 export async function authorizedMediaReference(ctx: ReaderCtx, userId: string, asset: Asset) {
   if (!asset.encrypted_descriptor) {
-    if (await encryptionRequired(ctx, userId)) return refuseEncryption();
-    return undefined;
+    // Only a screenshot the person attached to a problem report is stored without a descriptor.
+    if (asset.upload_purpose === "problem_report_screenshot") return undefined;
+    return refuseEncryption();
   }
   if (asset.owner_user_id === userId || sealedHeader(asset.encrypted_descriptor).audience !== "p") {
     return mediaReference(asset, asset.encrypted_descriptor);

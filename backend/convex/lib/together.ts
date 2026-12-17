@@ -7,16 +7,14 @@ import { earliestLocalDate, openVisits } from "./visits";
 // A together day is a date on the streak's clock (`StreakClock`) on which the partners are
 // together: a `together_days` row spans it, or a visit covers it from the visit's `together_from`.
 //
-// A day that ended on that clock keeps what it was. Writes reach only today and later: a location
-// match stores today, a visit counts from the day its dates were saved, and `keepVisitDays` stores
-// the ended days a visit covered before its dates change or it goes.
+// A day that ended on that clock keeps what it was. Writes reach only today and later: a visit
+// counts from the day its dates were saved, and `keepVisitDays` stores the ended days a visit
+// covered before its dates change or it goes.
 //
 // Before the date in streak_rest_retirement, the first MAX_TOGETHER_PAUSE_DAYS together days in
 // a row rest the streak. From that date on each day needs both partners wherever they are.
 // Letters still ask whether the partners are together today (`isCoupleTogetherAt`).
 
-/** Partners closer than this are together. The Lock Screen distance widget draws the same line. */
-export const TOGETHER_RADIUS_METERS = 1000;
 /** Together days in a row that rest the streak. */
 export const MAX_TOGETHER_PAUSE_DAYS = 14;
 /**
@@ -34,49 +32,13 @@ export async function restRetiredOn(ctx: ReaderCtx): Promise<string | null> {
   return (await ctx.db.query("streak_rest_retirement").unique())?.retired_on ?? null;
 }
 
-/** A fix this old or newer can start a together day. */
+/** A fix this old or newer can authorize a meeting. */
 const FIX_MAX_AGE_MS = 60 * 60_000;
 /** The partner's latest fix can be this old, since a phone at rest sends nothing. */
 const PARTNER_FIX_MAX_AGE_MS = 12 * 3_600_000;
-/** A fix less precise than this, or without a known accuracy, cannot start a together day. */
-const FIX_MAX_ACCURACY_METERS = 500;
-
-const EARTH_RADIUS_METERS = 6_371_000;
-
-type Coordinates = { latitude: number; longitude: number };
-
-export function hasCoordinates(fix: Fix): fix is Fix & Coordinates {
-  return fix.latitude !== undefined && fix.longitude !== undefined;
-}
-
-/** Great-circle distance between two coordinates in whole meters (haversine). */
-export function distanceMeters(a: Coordinates, b: Coordinates): number {
-  const rad = Math.PI / 180;
-  const dLat = (b.latitude - a.latitude) * rad;
-  const dLon = (b.longitude - a.longitude) * rad;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLon / 2) ** 2;
-  return Math.round(2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(h))));
-}
-
-type Fix = Pick<Doc<"latest_partner_locations">, "latitude" | "longitude" | "accuracy_m" | "captured_at">;
-
-const isPrecise = (fix: Fix) => fix.accuracy_m !== undefined && fix.accuracy_m <= FIX_MAX_ACCURACY_METERS;
 
 export function fixesAreRecent(capturedAt: string, partnerCapturedAt: string, now: string): boolean {
   return capturedAt >= addMs(now, -FIX_MAX_AGE_MS) && partnerCapturedAt >= addMs(now, -PARTNER_FIX_MAX_AGE_MS);
-}
-
-/**
- * The later capture time of the two fixes, which dates the together day, when `fix` arrived
- * fresh, the partner's fix is recent, both are precise and they are closer than the radius. Null
- * otherwise.
- */
-export function togetherCaptureAt(fix: Fix, partnerFix: Fix, now: string): string | null {
-  if (!hasCoordinates(fix) || !hasCoordinates(partnerFix)) return null;
-  const fresh = fixesAreRecent(fix.captured_at, partnerFix.captured_at, now);
-  const close = isPrecise(fix) && isPrecise(partnerFix) && distanceMeters(fix, partnerFix) < TOGETHER_RADIUS_METERS;
-  if (!fresh || !close) return null;
-  return fix.captured_at > partnerFix.captured_at ? fix.captured_at : partnerFix.captured_at;
 }
 
 /**
@@ -247,51 +209,4 @@ export async function keepVisitDays(ctx: WriterCtx, visit: Doc<"visits">, today:
   } else if (kept.end_date < lastDay) {
     await ctx.db.patch(kept._id, { end_date: lastDay, updated_at: now });
   }
-}
-
-/**
- * Stores `date` as a day location showed the partners together, after `latest`, the couple's row
- * that ends last. It runs at most once per couple and date: the first match of the day, and never
- * for a date already stored.
- */
-async function recordLocationTogetherDay(
-  ctx: WriterCtx,
-  coupleId: string,
-  date: string,
-  latest: Doc<"together_days"> | null,
-  now: string,
-): Promise<void> {
-  if (latest?.source === "location" && latest.end_date === addDaysToDate(date, -1)) {
-    await ctx.db.patch(latest._id, { end_date: date, updated_at: now });
-  } else {
-    const row = { couple_id: coupleId, start_date: date, end_date: date, source: "location" as const };
-    await ctx.db.insert("together_days", { ...row, created_at: now, updated_at: now });
-  }
-}
-
-/**
- * Stores today as a together day when `fix`, just stored, and the partner's latest fix show the
- * partners together (`togetherCaptureAt`). The day is the one the later capture is on, and only
- * today counts, so a fix sent after its day ended marks nothing. Nothing else a fix, a pause or
- * turning sharing off does changes a stored day. `partnerFix` is null when the partner has
- * sharing off, and a paused partner's last fix counts. Returns whether the two fixes show the
- * partners together, also when the day was already stored.
- */
-export async function noteLocationFix(
-  ctx: WriterCtx,
-  coupleId: string,
-  fix: Fix,
-  partnerFix: Fix | null,
-  now: string,
-): Promise<boolean> {
-  const capturedAt = partnerFix === null ? null : togetherCaptureAt(fix, partnerFix, now);
-  if (capturedAt === null) return false;
-  const clock = await streakClock(ctx, coupleId);
-  const date = dayOf(clock, capturedAt);
-  if (date !== dayOf(clock, now)) return true;
-  // Only location stores today, so a row that reaches today is a match from earlier today.
-  const latest = await rowsEndingFrom(ctx, coupleId, addDaysToDate(date, -1)).first();
-  if (latest !== null && latest.end_date >= date) return true;
-  await recordLocationTogetherDay(ctx, coupleId, date, latest, now);
-  return true;
 }

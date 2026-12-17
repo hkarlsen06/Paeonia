@@ -100,13 +100,6 @@ export const LIMITS = {
   // for no more than two or three silent pushes an hour, and iOS holds back an app's pushes when it
   // gets more.
   batteryWake: { rate: 2, period: HOUR, capacity: 1 },
-  // A WeatherKit lookup of the person's weather, keyed by that person. One per five minutes, as often
-  // as two people in the app together ask, which also stands for a lookup still running and spaces out
-  // the tries after one failed.
-  weatherLookup: { rate: 12, period: HOUR, capacity: 1 },
-  // One bucket for the whole server (`requestWeatherLookup`). Apple's membership includes 500,000
-  // WeatherKit calls a month, about 690 an hour.
-  weatherKitApi: { rate: 600, period: HOUR, capacity: 100 },
   // A push token the account has not registered before, for the app or its widget. A phone gets a
   // new one after a reinstall or a restore, so a person uses a few a year. Without it an account
   // could add device rows without end, and every push to it would go to all of them.

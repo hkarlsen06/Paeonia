@@ -13,7 +13,7 @@ import { runClientOperation } from "./lib/clientOperations";
 import { hmacSha256Hex, sha256Hex, timingSafeEqual } from "./lib/crypto";
 import { mediaLinkMessage, signMediaUrl } from "./lib/mediaLinks";
 import { prePairMedia, requireTransferScope, sharePrePairMedia, transferScope } from "./lib/mediaTransfers";
-import { encryptionAccount, encryptionRequired, refuseEncryption } from "./lib/encryption";
+import { encryptionAccount, refuseEncryption } from "./lib/encryption";
 import {
   authorizedMediaReference,
   encryptedMediaExtension,
@@ -103,7 +103,7 @@ export const create_pending_media_upload = mutation({
     if (!encrypted && args.p_encrypted_rotation !== undefined) return refuseEncryption();
     if (support && (encrypted || args.p_accessibility_text !== undefined)) return refuseEncryption();
     if (disclosure && !support) return refuseEncryption();
-    if (!encrypted && !disclosure && await encryptionRequired(ctx, userId)) return refuseEncryption();
+    if (!encrypted && !disclosure) return refuseEncryption();
     const pathContext = args.p_path_context ?? {};
     if (!isJsonObject(pathContext)) fail("23514", "path context must be an object");
     const extension = normalizeMediaFileExtension(args.p_file_extension);
@@ -124,7 +124,7 @@ export const create_pending_media_upload = mutation({
     }
     const accessibilityText = args.p_accessibility_text === undefined ? undefined : await mediaDescription(
       ctx, args.p_accessibility_text, {
-        userId, coupleId: coupleArg ?? null, revision: reservedBy, encrypted,
+        userId, coupleId: coupleArg ?? null, revision: reservedBy,
         object: ["thread_message_media", "memory_media"].includes(args.p_reserved_parent_kind) ? requestedAssetId ?? parentId : parentId,
       },
     );
@@ -533,7 +533,7 @@ export const finalize_media_upload = mutation({
         await requireMediaTransfer(ctx, asset, args.p_shared_encrypted_descriptor, args.p_byte_size, sha256);
       }
     } else {
-      if (!disclosure && await encryptionRequired(ctx, userId)) return refuseEncryption();
+      if (!disclosure) return refuseEncryption();
       if (!(args.p_byte_size > 0) || args.p_byte_size > mediaByteLimit(args.p_media_type, args.p_upload_purpose)) {
         fail("23514", "byte size is out of range");
       }
@@ -712,13 +712,9 @@ export const get_media_signed_url = readerMutation("media:get_media_signed_url",
   },
 });
 
-/** A link issued by an older build can still be within its lifetime when
- * either person enrolls. Only an explicitly attached support screenshot
- * remains readable outside the signed migration flow. */
+/** Only a support screenshot the person explicitly attached to a report is stored unsealed. */
 async function mayServePlaintext(ctx: ReaderCtx, asset: Doc<"media_assets">): Promise<boolean> {
-  if (asset.upload_purpose !== "problem_report_screenshot") {
-    return !(await encryptionRequired(ctx, asset.owner_user_id));
-  }
+  if (asset.upload_purpose !== "problem_report_screenshot") return false;
   if (asset.reserved_parent_kind !== "problem_report" || asset.couple_id !== undefined) return false;
   const screenshot = await ctx.db.query("problem_report_screenshots")
     .withIndex("by_media_asset_id", q => q.eq("media_asset_id", asset.id)).unique();
@@ -1078,10 +1074,6 @@ export async function sweepOrphanStorage(
   let removed = 0;
   for (const blob of page.page) {
     if (await blobIsReferenced(ctx, blob._id)) continue;
-    // A staged replacement belongs to its ticket until the swap or expiry job runs.
-    const ticket = await ctx.db.query("legacy_media_uploads")
-      .withIndex("by_storage_id", q => q.eq("storage_id", blob._id)).first();
-    if (ticket) continue;
     await ctx.storage.delete(blob._id);
     removed += 1;
   }

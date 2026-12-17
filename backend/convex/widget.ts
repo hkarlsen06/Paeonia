@@ -22,7 +22,6 @@ import { checkViolation, fail } from "./lib/errors";
 import { newUuid, optionalTimestampArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
 import { signLiveTicket } from "./lib/liveTicket";
 import { readLockScreenState } from "./lib/lockScreenState";
-import { nameForViewer } from "./lib/partnerNames";
 import { btrim, btrimToNull, charLength } from "./lib/text";
 import { nowIso } from "./lib/time";
 import {
@@ -70,8 +69,7 @@ async function assertWidgetDrawingRevisionAllowed(
     }
   }
   const asset = await getByUuid(ctx, "media_assets", revision.payload_media_asset_id);
-  const extension = asset?.encrypted_descriptor ? "bin" : "pkdrawing";
-  const expectedPath = `${canvas.couple_id}/${canvas.id}/revisions/${revision.id}/drawing.${extension}`;
+  const expectedPath = `${canvas.couple_id}/${canvas.id}/revisions/${revision.id}/drawing.bin`;
   if (
     !asset ||
     asset.owner_user_id !== revision.author_user_id ||
@@ -87,7 +85,7 @@ async function assertWidgetDrawingRevisionAllowed(
     !isUsableMediaAsset(asset) ||
     asset.upload_finalized_at === undefined ||
     asset.byte_size !== revision.payload_bytes ||
-    !validWidgetPayloadLength(asset.byte_size, !!asset.encrypted_descriptor) ||
+    !validWidgetPayloadLength(asset.byte_size) ||
     asset.sha256 === undefined
   ) {
     fail("23514", "widget drawing payload asset is not usable");
@@ -191,9 +189,8 @@ export const get_widget_canvas = readerQuery("widget:get_widget_canvas", {
         active_revision_moderation_status: revision?.moderation_status ?? null,
         active_revision_deleted_at: revision?.deleted_at ?? null,
         active_revision_author_user_id: visible ? revision!.author_user_id : null,
-        // What the caller calls the author (their nickname for the partner, or the author's own
-        // name). The Home Screen widget labels the drawing with it.
-        active_revision_author_name: visible ? await nameForViewer(ctx, userId, revision!.author_user_id) : null,
+        // The server holds no readable name, so the widget labels the drawing with none.
+        active_revision_author_name: null,
         payload_media_asset_id,
         ...rest,
         revision_created_at: visible ? revision!.created_at : null,
@@ -331,8 +328,7 @@ export const submit_widget_drawing_revision = mutation({
         const asset = await getByUuid(ctx, "media_assets", assetId);
         if (!asset) return fail("22023", "widget drawing payload asset was not found");
         const revisionId = asset.reserved_parent_id;
-        const extension = asset.encrypted_descriptor ? "bin" : "pkdrawing";
-        const expectedPath = `${canvas.couple_id}/${canvas.id}/revisions/${revisionId}/drawing.${extension}`;
+        const expectedPath = `${canvas.couple_id}/${canvas.id}/revisions/${revisionId}/drawing.bin`;
         if (!isUsableWidgetPayloadAsset(asset, { ownerUserId: userId, coupleId: canvas.couple_id, storagePath: expectedPath, payload })) {
           fail("23514", "widget drawing payload asset is not usable");
         }
