@@ -164,12 +164,13 @@ struct TypedInvitationTests {
         let phones = scenario.phones
         try await scenario.deliver(scenario.send(.offer, from: phones.bob))
         try await scenario.deliver(scenario.send(.reply, from: phones.alice))
+        var report: TypedInvitation.Message?
         if onInviter {
             try await scenario.deliver(scenario.send(.confirmation, from: phones.bob))
             var altered = await phones.server.state
             altered.privateInvite?.typed?.confirmation?[0] ^= 1
             await phones.server.rewind(altered)
-            _ = try await scenario.send(.fail, from: phones.alice)
+            report = try await scenario.send(.fail, from: phones.alice)
             altered.privateInvite?.typed?.confirmation?[0] ^= 1
             await phones.server.rewind(altered)
         } else {
@@ -180,7 +181,7 @@ struct TypedInvitationTests {
         let previous = try reader.storage.names(synchronized: false)
         let commitment = try #require(previous.first { $0.hasPrefix("typed-attempt1." + label + ".") })
         try reader.storage.removePrivateInvitationItem(named: commitment)
-        try await scenario.expectManual(reader)
+        try await scenario.expectManual(reader, resending: report)
         #expect(try reader.storage.read(commitment, synchronized: false) == nil)
     }
 
@@ -202,9 +203,9 @@ struct TypedInvitationTests {
             damaged.privateInvite?.typed?.reply?[95] ^= 1
         }
         await phones.server.rewind(damaged)
-        _ = try await scenario.send(.fail, from: receiver)
+        let report = try await scenario.send(.fail, from: receiver)
         await phones.server.rewind(clean)
-        try await scenario.expectManual(receiver)
+        try await scenario.expectManual(receiver, resending: report)
     }
 
     @Test(arguments: [0, 1, 2, 3])

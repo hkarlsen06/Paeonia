@@ -160,10 +160,15 @@ nonisolated struct TypedInvitationFixture {
         }
     }
 
-    func expectManual(_ phone: RestorePhone, seeing view: View? = nil) async throws {
+    /// `report` is a failure this phone already sent and the service withheld.
+    /// It goes out again unchanged, and nothing else does.
+    func expectManual(
+        _ phone: RestorePhone, seeing view: View? = nil, resending report: Frame? = nil
+    ) async throws {
         let result = try await resolve(phone, seeing: view)
         guard case .verify = result.state.phase else { throw RestoreError.unexpected }
         #expect(result.session?.identity.epochID == nil)
+        if let report { #expect(try await phones.server.take() == report) }
         #expect(await phones.server.typedOutbox.isEmpty)
         #expect(await phones.server.attempts.isEmpty)
     }

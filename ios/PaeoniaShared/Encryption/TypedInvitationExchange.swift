@@ -91,6 +91,9 @@ nonisolated struct TypedInvitationExchange {
     }
 
     func next() throws -> Progress {
+        // A reported failure is final. When the service withholds the report
+        // and shows an earlier route, the same signed report goes out again.
+        if try store.reportedFailure(entry) { return try send(.fail) }
         guard let context else { return .waiting }
         try store.bind(entry, context: context)
         do {

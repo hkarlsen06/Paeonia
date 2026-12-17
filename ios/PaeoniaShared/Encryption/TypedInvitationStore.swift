@@ -148,6 +148,11 @@ nonisolated struct TypedInvitationStore: Sendable {
         let retireAt: Date
     }
 
+    func reportedFailure(_ invitation: TypedInvitation) throws -> Bool {
+        let key = record(invitation.code, TypedInvitation.Message.Step.fail.rawValue)
+        return try store.storage.read(key, synchronized: false) != nil
+    }
+
     /// ECDSA signatures are randomized. Reserve the complete request before
     /// it can leave the phone so even a lost reply replays identical bytes.
     func reserve(_ command: TypedInvitation.Message, invitation: TypedInvitation) throws -> TypedInvitation.Message {

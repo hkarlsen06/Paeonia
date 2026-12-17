@@ -84,49 +84,48 @@ struct TypedInvitationReplayTests {
             try await scenario.deliver(scenario.send(.reply, from: phones.alice))
             let bob = try await scenario.device(of: phones.bob)
             try await scenario.inject(.confirmation, TypedInvitationAttacker.bytes(64), from: bob)
-            _ = try await scenario.send(.fail, from: phones.alice)
+            let report = try await scenario.send(.fail, from: phones.alice)
             let guess = try TypedInvitationAttacker.offer()
             try await scenario.rewrite { $0 = .init(id: $0.id, inviterDeviceID: $0.inviterDeviceID) }
             try await scenario.inject(.offer, guess, from: bob)
-            try await scenario.expectManual(phones.alice)
+            try await scenario.expectManual(phones.alice, resending: report)
         } else {
             let honest = try await scenario.send(.reply, from: phones.alice)
             let packet = try #require(Data(base64Encoded: offer.packet))
             let alice = try await scenario.device(of: phones.alice)
             try await scenario.inject(.reply, TypedInvitationAttacker.reply(to: packet), from: alice)
-            _ = try await scenario.send(.fail, from: phones.bob)
+            let report = try await scenario.send(.fail, from: phones.bob)
             try await scenario.deliver(honest)
-            try await scenario.expectManual(phones.bob)
+            try await scenario.expectManual(phones.bob, resending: report)
         }
         #expect(await phones.server.state.epochs.isEmpty)
     }
 
-    /// A phone that reported a failure stays on the manual check even when
-    /// the service withholds the report and rewinds to before the bad packet.
-    @Test(arguments: [false, true])
-    func aFailureStaysFinalWhenTheServiceRewindsTheRoute(onInviter: Bool) async throws {
+    /// A phone that reported a failure stays on the manual check when the
+    /// service withholds the report and shows the route from before the bad
+    /// packet, or from before the offer. Only the same report goes out again.
+    @Test(arguments: [false, true], [false, true])
+    func aFailureStaysFinalWhenTheServiceRewindsTheRoute(onInviter: Bool, toTheStart: Bool) async throws {
         let scenario = try await TypedInvitationFixture(mistyped: !onInviter)
         let phones = scenario.phones
         try await scenario.deliver(scenario.send(.offer, from: phones.bob))
         try await scenario.deliver(scenario.send(.reply, from: phones.alice))
-        let before = await phones.server.state
         let reader = onInviter ? phones.alice : phones.bob
         if onInviter {
             let bob = try await scenario.device(of: phones.bob)
             try await scenario.inject(.confirmation, TypedInvitationAttacker.bytes(64), from: bob)
         }
-        _ = try await scenario.send(.fail, from: reader)
-        var rewound = before
-        if !onInviter { rewound.privateInvite?.typed?.reply = nil }
-        await phones.server.rewind(rewound)
-        let revived = try await reader.resolve()
-        let resent = await phones.server.typedOutbox.map(\.step.rawValue)
-        guard case .verify = revived.state.phase else {
-            Issue.record("After its own failure, the rewound route revived \(revived.state.phase), resending \(resent)")
-            return
+        let report = try await scenario.send(.fail, from: reader)
+        try await scenario.rewrite {
+            $0 = toTheStart
+                ? .init(id: $0.id, inviterDeviceID: $0.inviterDeviceID)
+                : .init(
+                    id: $0.id, inviterDeviceID: $0.inviterDeviceID, joinerDeviceID: $0.joinerDeviceID,
+                    offer: $0.offer, reply: onInviter ? $0.reply : nil
+                )
         }
-        #expect(resent.isEmpty)
-        #expect(revived.session?.identity.epochID == nil)
+        try await scenario.expectManual(reader, resending: report)
+        try await scenario.expectManual(reader, resending: report)
     }
 }
 
