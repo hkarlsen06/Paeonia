@@ -22,6 +22,8 @@ struct Couple {
         let people: [Person]
         let home: URL
         let photos: [String]
+        /// relay.mjs, which holds the relay sockets.
+        let relay: String
         let history: History?
         let run: Run?
     }
@@ -76,7 +78,8 @@ struct Couple {
                 devices: try config.people.enumerated().map { slot, person in
                     try Device(person, slot: slot, config: config, broker: broker)
                 },
-                photos: config.photos
+                photos: config.photos,
+                relay: RelayHelper(script: config.relay)
             )
             switch config.stage {
             case "pair": try await pair.pair()
@@ -142,6 +145,10 @@ nonisolated enum Log {
         if case let .server(code, message)? = error as? PaeoniaConvexError, code == "53300" {
             // The message names the limiter, never content.
             return "server 53300 " + message.replacingOccurrences(of: "too many requests: ", with: "")
+        }
+        if case let .server(code, message)? = error as? PaeoniaConvexError, code == "23514" {
+            // Check violations name the rule in a fixed server string.
+            return "server 23514 " + message
         }
         if let error = error as? ContentProtectionError { return "protection \(error)" }
         let text = error.logDescription

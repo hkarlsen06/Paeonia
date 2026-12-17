@@ -198,6 +198,7 @@ class Load:
     def config(self, couple, stage, **extra):
         return {"stage": stage, "host": HELPERS["HOSTED_URL"], "broker": self.broker.url, "key": self.broker.key,
                 "couple": couple["n"], "home": couple["home"].as_uri(), "photos": PHOTOS,
+                "relay": str(ROOT / "scripts/load-test/relay.mjs"),
                 "people": [{"person": p["index"], "id": p["id"], "name": p["name"]} for p in couple["people"]],
                 **extra}
 

@@ -20,10 +20,13 @@ final class Pair {
         case move
     }
 
-    init(couple: Int, devices: [Device], photos: [String]) {
+    let relay: RelayHelper
+
+    init(couple: Int, devices: [Device], photos: [String], relay: RelayHelper) {
         self.couple = couple
         self.devices = devices
         self.photos = photos
+        self.relay = relay
     }
 
     func partner(of device: Device) -> Device { devices[1 - device.slot] }

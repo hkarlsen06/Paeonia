@@ -145,13 +145,12 @@ extension Pair {
         var payload: [String: JSON] = [
             "answer_id": .id(UUID()), "expected_owner_id": .id(me.userID), "expected_couple_id": .id(me.coupleID!),
         ]
-        if kinds.contains(where: { $0 as? String == "text" }) {
-            payload["text"] = .string(Text.message())
-        } else if kinds.contains(where: { $0 as? String == "either_or" }) {
-            payload["option_choice"] = Bool.random() ? "a" : "b"
-        } else if kinds.contains(where: { $0 as? String == "partner_choice" }) {
-            payload["partner_choice_user_id"] = .id(Bool.random() ? me.userID : me.partnerID!)
-        } else {
+        // Every kind the question takes, as a full answer in the app does: an either-or pick always comes with it.
+        let allowed = Set(kinds.compactMap { $0 as? String })
+        if allowed.contains("text") { payload["text"] = .string(Text.message()) }
+        if allowed.contains("either_or") { payload["option_choice"] = Bool.random() ? "a" : "b" }
+        if allowed.contains("partner_choice") { payload["partner_choice_user_id"] = .id(Bool.random() ? me.userID : me.partnerID!) }
+        guard !allowed.isDisjoint(with: ["text", "either_or", "partner_choice"]) else {
             Log.event(["k": "skip", "c": couple, "what": "daily answer kind"])
             return
         }
