@@ -16,7 +16,6 @@ nonisolated struct Run: Decodable {
     let marker: String?
     let frame: Data?
     let ciphertext: Data?
-    let upgrade: UpgradeProof?
     let testExport: Bool
     let testDevice: Bool
 }

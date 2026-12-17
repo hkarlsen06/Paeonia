@@ -6,7 +6,7 @@ Read this before deploying, editing hosted data, touching `down-south`, changing
 
 While `scripts/local-backend` runs, plain `npx convex run`, `data` and `import` from `backend/` reach the local backend. Do not set `CONVEX_SELF_HOSTED_URL` in that shell, because the CLI then targets `api.paeonia.no`.
 
-The default local fixture leaves the keys to the two devices. Earlier screenshot tools such as `scripts/app-store-content` expect unencrypted writes. Use an isolated legacy fixture for those tools. Do not enable the old contracts on an encrypted test deployment to capture screenshots.
+The default local fixture leaves the keys to the two devices. The backend refuses unsealed private content from every account, so a tool that writes readable rows, such as `scripts/app-store-content`, has no fixture to run on.
 
 Live games still go through `relay.paeonia.no`, whose rooms are keyed by couple. Two worktrees that test live play with the same couple at the same time hear each other's strokes.
 
@@ -24,9 +24,9 @@ Run operator functions with `npx convex run <module>:<function> '<json args>'` a
 
 ### Encrypted accounts
 
-Since 2026-12-17 at 16:40 UTC the hosted backend has run without `PAEONIA_LEGACY_UNENROLLED`, so it refuses private content from any account that has not enrolled. Never set it again. Run checks on new synthetic accounts, never on a review account.
+The backend refuses private content from any account that has not enrolled, and from enrolled accounts when it is not sealed. No setting turns that off. Run checks on new synthetic accounts, never on a review account.
 
-After a deploy that changes pairing, invitations or encryption, run [hosted-pairing](../../scripts/encryption-proof/hosted-pairing). With new synthetic accounts it deletes afterwards, it checks that the flag is off and that an unenrolled account is refused, then drives a device-specific code through `typedInvites:register` and `typedInvites:exchange` and an expiring method choice through `partnerChecks:state` on a simulator. A client must never retry a private join as a public one. For enrollment, both approvals, a file round trip, revocation, recovery, export and deletion, follow the [verification plan](encryption-checks.md).
+After a deploy that changes pairing, invitations or encryption, run [hosted-pairing](../../scripts/encryption-proof/hosted-pairing). With new synthetic accounts it deletes afterwards, it checks that an unenrolled account is refused, then drives a device-specific code through `typedInvites:register` and `typedInvites:exchange` and an expiring method choice through `partnerChecks:state` on a simulator. A client must never retry a private join as a public one. For enrollment, both approvals, a file round trip, revocation, recovery, export and deletion, follow the [verification plan](encryption-checks.md).
 
 **Streak rest retirement.** The first encrypted deploy (`c9679ffa5`, 2026-12-16 at 11:05 UTC) recorded `retired_on` `2026-12-18` in the single `streak_rest_retirement` row. From that date in each couple's time zone, everyone needs an ordinary daily check-in. Never delete the row or move the date. A restore from a backup taken before 11:06 UTC on 2026-12-16 lacks the row, so insert this date again before the next streak scan, which would otherwise record a later one. If `failed_refresh_pass` stays set after a scan's last page, read the `streak_breaks failed` logs and repair the cause. Only a complete clean pass clears the marker. Run the internal function `streaks:retry_streak_rest_deadlines` with `{"failed_refresh_pass":1}`, substituting the current pass number. It returns `false` for a duplicate, stale or already running request.
 
@@ -132,7 +132,6 @@ Usage statistics are in EU project 309819, and `hog` on this Mac is logged in to
 Set them with `npx convex env set` and never commit values. Most are the `process.env` reads in `convex/`, and `readApnsConfig` (`lib/apns.ts`) reads the `APNS_*` ones. Non-obvious ones:
 
 - `POSTHOG_PERSONAL_API_KEY` has only `person:write` and `query:read`. While it is unset, PostHog deletes wait in `admin:operator_inbox` and account deletion still finishes.
-- `WEATHERKIT_KEY_ID`, `WEATHERKIT_TEAM_ID`, `WEATHERKIT_SERVICE_ID` and `WEATHERKIT_PRIVATE_KEY` are a WeatherKit key from the Apple Developer account (Certificates, Identifiers & Profiles, a key with WeatherKit enabled) and its service identifier, read by `readWeatherKitConfig` in `lib/weatherKit.ts`. While any is unset, nobody's weather is looked up, and a local backend leaves them unset.
 
 ## Breach notice
 

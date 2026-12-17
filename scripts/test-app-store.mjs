@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -80,24 +78,3 @@ test('a new release preserves reviewed translations and URLs without taking a fu
   }
 });
 
-test('a review upload rejects unresolved reviewer codes before invoking ASC', async () => {
-  const temporary = await mkdtemp(path.join(os.tmpdir(), 'paeonia-review-test-'));
-  try {
-    for (const file of ['scripts/app-store.mjs', 'scripts/lib/app-store-connect.mjs', 'ios/Version.xcconfig', 'ios/app-store/config.json']) {
-      await mkdir(path.dirname(path.join(temporary, file)), { recursive: true });
-      await cp(path.join(root, file), path.join(temporary, file));
-    }
-    const metadata = path.join(temporary, 'ios/app-store/metadata');
-    await mkdir(path.join(metadata, 'version/1.0.0'), { recursive: true });
-    await writeFile(path.join(metadata, 'version/1.0.0/en-US.json'), JSON.stringify({ promotionalText: 'Test promotion' }));
-    await writeFile(path.join(metadata, 'review-information.json'), JSON.stringify({ notes: 'Use {{REVIEW_CODES}} to join.' }));
-    await assert.rejects(promisify(execFile)(process.execPath, [path.join(temporary, 'scripts/app-store.mjs'), 'review-metadata', '--apply', '--version', '1.0.0'], {
-      env: { ...process.env, ASC_BIN: path.join(temporary, 'must-not-be-invoked') },
-    }), error => {
-      assert.match(error.stderr, /Review notes still contain \{\{REVIEW_CODES\}\}/);
-      return true;
-    });
-  } finally {
-    await rm(temporary, { recursive: true, force: true });
-  }
-});

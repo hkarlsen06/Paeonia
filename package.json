@@ -15,8 +15,6 @@
     "test": "bun run --cwd marketing build",
     "pages:deploy:marketing": "bun run build && scripts/wrangler pages deploy",
     "open-ios": "open ios/Paeonia.xcodeproj",
-    "review-codes:mint": "bun ios/Scripts/mint-review-codes.mjs",
-    "review-codes:revoke": "bun ios/Scripts/revoke-review-codes.mjs",
     "screenshots:3d": "scripts/ensure-deps scripts/render && node scripts/render-3d-screenshots.mjs",
     "app-store:creative-assets": "scripts/ensure-deps scripts/render && node scripts/render-app-store-creative-assets.mjs",
     "app-store:wallpaper": "scripts/ensure-deps scripts/render && node scripts/app-store-wallpaper.mjs",

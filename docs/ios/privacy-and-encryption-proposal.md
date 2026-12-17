@@ -50,7 +50,6 @@ Keep **Encryption & devices** beside **App lock** and **Privacy and safety** bel
 | Your devices | “This device” and “Another device · Added 12 December” · **Lost a device?** | “These devices were approved for your account. Some may no longer be in use.” Never infer last use, model or physical possession. |
 | Requests | “A device is asking to open your history” · **Review** | Distinguish own-device and partner requests. “Didn’t ask for this? Decline.” Show the actual expiry. Never approve from a notification. |
 | Recovery | “This phone has a key set to use iCloud Keychain” · **How to check** | “No iCloud key found on this phone yet. Check your Apple Account and try again.” Never display “Backed up” on a local write. |
-| Earlier content | “Some things were saved before encryption” · **Review** | Show incomplete and skipped items. Do not imply that upgrading erases old backups or covers a partner’s earlier uploads. |
 | What can Paeonia see? | A short list with examples, below | Put the disclosure details on the reporting screen too, before upload. |
 
 Treat this as a view of the latest successful check. Read current state when the person opens it. If that fails, keep “Can’t check” visible. A saved check time would need local persistence and a rule for stale results. The candidate has no reliable history of checks, no proof of successful transfer to another Apple device and no complete inventory of copies. Do not add simulated timestamps or a system-wide green tick.
@@ -81,8 +80,6 @@ Pair codes are for comparing identity keys. A recovery code on a requesting phon
 
 **On your devices.** “Someone who can open your phone may see what’s there. Check what your widgets and Lock Screen show. Your partner can keep a copy. Removing a device or leaving can’t take that copy back.” Explain that downloaded exports are readable files. Calls can expose network addresses to the other person. Weather requests use an approximate place on the phone requesting the forecast. Sign-in, purchases, calls and weather involve other services with their own records.
 
-**What came before.** “Earlier builds saved some things without this protection. Moving them to encryption can’t change what was already copied.” Give a precise access and retention answer for the real environment before publishing this line. Avoid suggesting the unencrypted 1.0 review candidate already offers this protection.
-
 ## Two optional ideas considered in the proposal
 
 **Scan in person.** Check the [live relationship](../backend/encryption.md#how-to-check-a-partner) on both phones. Reject the wrong direction, stale keys and approval codes. A copy of the QR code exposes the temporary secret. Keep the camera image on the phone and offer the same read-aloud comparison if camera access fails. Make every group legible at large text sizes and accessible with VoiceOver.
@@ -104,7 +101,6 @@ This is an engineering check against the working candidate. Read the tests along
 | Recovery on a new phone | `EncryptionKeychain`, `EncryptionCoordinator`, `EncryptionRequest`, `EncryptionHistory`, `EncryptionTransferTests`, device and partner modes of the proof. | A synchronized item on one device cannot prove another received it. Two physical devices, delayed delivery, missing keys, mistaken reset and shared Apple Accounts need separate checks. A partner can help only with eligible shared items. No recovery by support. |
 | What Paeonia can see | Convex schema and encryption coverage registry, relay ticket fields, push privacy tests, `LocationProtection+Meeting`, `CallSignalSeal`, local search. | Review logs and infrastructure separately. Widget content can be visible on a locked phone. Calls require real direct, relayed and handoff checks. Never promise anonymity or invisible metadata. |
 | Help and reporting are deliberate exceptions | `ReportEvidenceTests`, `reportEvidence.test.ts`, `ProblemReportGateway`, `problemReports.ts`. | Before submitting a bug report, list the app and OS versions, device model, language, region, time zone, display, accessibility and notification settings that accompany it. Safety reports include target and event details even with no selected content. Evidence is supplied by the reporter. |
-| Earlier data and exports | export registry and device ZIP proof. | An import authenticates the new copy, not its original creation. Deletion cannot recall someone’s export. Record skips, backup expiry, prior processing and historical keys before making retention claims. |
 
 ### Public technical material and verification
 
@@ -123,7 +119,7 @@ Estimates are additional engineer-days on the current candidate, including Engli
 | When | Scope | Effort |
 | --- | --- | --- |
 | Before launch | Tighten the existing setup, pairing and recovery copy. Explain the cost before approval or starting over. | 1–2 days |
-| Before launch | Group real device, recovery, partner and key-change states under You. Include waiting, unavailable, earlier items and a route out. | 2–4 days |
+| Before launch | Group real device, recovery, partner and key-change states under You. Include waiting, unavailable and a route out. | 2–4 days |
 | Before launch | Short visibility breakdown and disclosure review on the relevant screens. Match product, privacy and support descriptions. | 1–2 days |
 | Before public claims | Public technical draft, signed release record, device evidence and a rehearsal with support. | 3–5 days |
 | Later if needed | In-person QR check with an accessible alternative and cross-purpose rejection tests. | 3–5 days |

@@ -77,24 +77,6 @@ struct Proof {
                 print("Recipient verified live Convex WebSocket note and photo with the Swift subscription reader")
                 return
             }
-            if config.stage == "setup-first" {
-                step = "first vault creation"
-                try await alice.setup()
-                try require(try await alice.update() == .waitingForPartner, "first partner only")
-                let proof = try LegacyAuthorization.proof("begin", encryption: alice.client.encryption)
-                do {
-                    try await alice.client.mutation("legacyImport:begin", args: ["proof": proof])
-                    throw Failure(check: "premature shared import")
-                } catch PaeoniaConvexError.server(code: "42501", message: _) {}
-                print("First signed vault established")
-                return
-            }
-            if config.stage == "upgrade-import" || config.stage == "upgrade-reopen" {
-                step = config.stage
-                guard let upgrade = config.upgrade else { throw Failure(check: "upgrade input") }
-                try await upgrade.run(config, alice, bob)
-                return
-            }
             if config.stage == "setup" {
                 step = "vault creation"
                 try await alice.setup()

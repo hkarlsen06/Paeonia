@@ -22,7 +22,7 @@ Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scri
 
 ## First encrypted candidate
 
-- [ ] Build 20261207.2259 was pulled from App Review on 2026-12-17. The encrypted candidate goes on version 1.0.0 with its own [review walkthrough](encrypted-review.md), verified without access to a real couple’s keys.
+- [ ] The encrypted candidate goes on version 1.0.0 with its own [review walkthrough](encrypted-review.md), verified without access to a real couple’s keys.
 - [ ] Keep France off sale. The app uses standard algorithms beyond Apple's, which outside France need no export documentation, so `ITSAppUsesNonExemptEncryption` is `NO` (Apple stored the same answer for build 20261217.1735). Selling in France needs an ANSSI declaration uploaded to App Store Connect and the key set to `YES` with its compliance code.
 - [ ] Complete the [encryption checks](../backend/encryption-checks.md) at the signed candidate commit, including device and extension checks, direct and relayed calls, delayed iCloud Keychain sync across devices, recovery without iCloud, loss, removal, new pairing and departure. The historical MVP deferrals below do not establish any of these properties.
 - [x] The privacy policy, support page and terms describe the encrypted app since 2026-12-16, in English and Bokmål. Change them and the [date recorded at sign-in](../../backend/convex/lib/terms.ts) together. Enrollment does not imply acceptance.
@@ -36,7 +36,6 @@ Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scri
 
 `ios/app-store/README.md` has the upload workflow.
 
-- [ ] Revoke the review codes from the withdrawn build's notes before the encrypted submission. They pair a reviewer with the unencrypted demo couple, which the hosted backend no longer lets write.
 - [ ] Mac (Apple silicon) and Apple Vision Pro availability is off. Calls cannot ring in an iPhone app on a Mac, and a Mac with a VoIP token would take each ring and fail ([calling decisions](../features/calling.md#not-built)).
 - [ ] Before pressing Release, update `hero`, `contact` and the first answer in `faq.items` in both `marketing/src/lib/i18n/dictionaries/marketing.*.ts` files. Switch the launch email buttons to `https://apps.apple.com/us/app/paeonia/id6779833892` and deploy the site. Version 1.0.0 uses Manual Release because the App Store listing links to paeonia.no while it still offers launch notifications.
 

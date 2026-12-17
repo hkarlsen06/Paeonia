@@ -165,7 +165,7 @@ class Accounts:
 
 
 def unenrolled_refused(accounts):
-    """The 1.0 app never enrolls. Without the legacy flag the service must refuse its plaintext name."""
+    """An account that has not enrolled has no way to write its name. The service must refuse a plaintext one."""
     person = accounts.new("Unenrolled", private=False)
     refusal = accounts.hosted.refusal(person["token"], "mutation", "identity:update_own_profile",
                                       {"p_display_name": "Plaintext", "p_profile_photo_asset_id": None})
@@ -204,7 +204,6 @@ def main():
     signal.signal(signal.SIGALRM, stop)
     signal.signal(signal.SIGTERM, stop)
     hosted = Hosted()
-    require(hosted.env_get("PAEONIA_LEGACY_UNENROLLED") == "", "legacy flag is off")
     clerk = Clerk(hosted.env_get("CLERK_SECRET_KEY"), hosted.env_get("CLERK_JWT_ISSUER_DOMAIN"))
     accounts = Accounts(clerk, hosted)
     passed = []

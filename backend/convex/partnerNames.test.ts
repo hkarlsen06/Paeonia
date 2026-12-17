@@ -2,23 +2,12 @@
 import { describe, expect, test } from "vitest";
 
 /**
- * Files that may read `profiles.display_name`, with the reason. Everything else that puts a partner's
- * name in copy, an API field or a push must call `nameForViewer` (or `nameAndSourceForViewer`) from
- * `lib/partnerNames.ts`, because the viewer may have given the partner a nickname.
+ * Files that may name `display_name`, with the reason. The server holds no readable name: the column is gone, so a
+ * partner's name in copy, an API field or a push can only come from a sealed value the phone opens.
  */
 const MAY_READ_DISPLAY_NAME: Record<string, string> = {
-  "./schema.ts": "table definition",
-  "./lib/partnerNames.ts": "the resolver",
-  "./identity.ts": "the user's own profile",
-  "./lib/profiles.ts": "the user's own profile rows",
-  "./lib/auth.ts": "provider name sync into the user's own profile",
-  "./lib/reviewAccess.ts": "creates the App Review demo partner",
-  "./review.ts": "creates the App Review demo partner",
   "./admin.ts": "operator tools, which show account names on purpose",
-  "./lib/reportTargets.ts": "moderation snapshots show the reported account name",
   "./lib/profileNames.ts": "sealed own and shared names on encrypted accounts",
-  "./lib/encryptionTrust.ts": "checks whether a personal name needs an on-device import at first enrollment",
-  "./lib/legacyPersonal.ts": "the owner-authorized import reads and replaces the owner's earlier name",
   "./lib/dataExportProtection.ts": "names the sealed column the device opens for the owner's export",
   "./lib/reportEvidence.ts": "names the sealed column a reporter may disclose",
 };
@@ -38,7 +27,7 @@ describe("partner names", () => {
       .sort();
     expect(
       offenders,
-      "These files read display_name. Use nameForViewer(ctx, viewerUserId, subjectUserId) from lib/partnerNames.ts so the viewer's nickname for their partner applies, or add the file to MAY_READ_DISPLAY_NAME with a reason.",
+      "These files read display_name. The server holds no readable names. Seal the name on the phone, or add the file to MAY_READ_DISPLAY_NAME with a reason.",
     ).toEqual([]);
   });
 

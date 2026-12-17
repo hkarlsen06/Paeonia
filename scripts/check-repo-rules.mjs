@@ -311,8 +311,7 @@ const LINE_RULES = [
   },
   {
     files: isBackendSource,
-    // reviewAccess.ts seeds the demo partner's profile for App Review.
-    allow: [lib("auth.ts"), lib("reviewAccess.ts")],
+    allow: [lib("auth.ts")],
     line: /\.insert\(\s*"profiles"/,
     message: "inserts a profiles row. Create profiles in ensureCurrentUser in lib/auth.ts.",
   },

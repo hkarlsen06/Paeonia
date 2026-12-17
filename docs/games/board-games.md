@@ -16,7 +16,6 @@ GamePigeon already has all three in iMessage. They earn a place here only with t
 - **The phone has the whole photo**, so a partner could peek in theory. Cheating is not a real risk between partners, the same reasoning as the Draw & Guess word.
 - **Play style changes only the score.** The board is always head to head. "Together" hides the tally and counts the couple's finished games instead.
 - **Every move counts toward the streak.** More moves in a day add nothing.
-- **The App Review demo partner plays back.** A demo couple gets an auto-playing partner (`play_review_demo_turn`) that the reviewer can beat.
 - **Rematch.** The partner who did not start the last game starts the next. An ending you missed shows first, then "Continue" leads to the new game.
 - **Moves also go through the relay** (2026-11-15). Through Convex alone a move reached the other phone about half a second late. Convex stays the record, and a live move that Convex never takes is dropped. Showing the partner's finger over a column is left for later.
 - **An answer to the partner's live move goes live at once** (2026-11-30), so in Ludo the partner never sees the die land and then waits on Convex for the pawn.

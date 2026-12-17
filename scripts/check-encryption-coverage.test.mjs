@@ -149,45 +149,33 @@ test("a protected read checks the same operation on the phone and in its handler
 
 test("the same HTTP handler cannot change the query, header or JSON fields it reads without review", () => {
   const errors = sourceDrift([
-    ["legacyMedia.ts", 'request.headers.get("X-Paeonia-Phase")', 'request.headers.get("X-Other-Phase") ?? request.headers.get(otherKey)'],
     ["media.ts", 'params.get("grant")', 'params.get("extra")'],
     ["dataExport.ts", 'request.headers.get("X-Paeonia-Export-Proof")', 'params.get("X-Paeonia-Export-Proof")'],
     ["storekit.ts", "body?.signedPayload", "body?.otherPayload"],
   ]);
-  assert.match(errors, /GET \/legacy-media needs classification: header:X-Other-Phase/);
-  assert.match(errors, /GET \/legacy-media is stale: header:X-Paeonia-Phase/);
-  assert.match(errors, /GET \/legacy-media needs classification: header:<dynamic>/);
   assert.match(errors, /GET \/media needs classification: query:extra/);
   assert.match(errors, /GET \/data-export needs classification: query:X-Paeonia-Export-Proof/);
+  assert.match(errors, /GET \/data-export is stale: header:X-Paeonia-Export-Proof/);
   assert.match(errors, /POST \/apple\/server-notifications needs classification: body:otherPayload/);
 });
 
-test("history order, import audiences and the support media exclusion are independently reviewed", () => {
+test("history order and the support media exclusion are independently reviewed", () => {
   const errors = sourceDrift([
     ["lib/releasedHistory.ts", "mindMeldWords, consensioSpots", "consensioSpots, mindMeldWords"],
     ["lib/releasedHistory.ts", '"report_snapshot", "problem_report_screenshot"', '"report_snapshot"'],
-    ["lib/legacyDaily.ts", 'revision, body, 8_000, "g"', 'revision, body, 8_000, "s"'],
-    ["lib/legacyMediaSource.ts", 'case "thread_media":', 'case "report_snapshot": case "thread_media":'],
   ]);
   assert.match(errors, /Released history source needs classification: 4:consensioSpots/);
   assert.match(errors, /Released history media exclusion is stale: problem_report_screenshot/);
-  assert.match(errors, /Legacy import daily_question_answers needs classification: shared:daily_text/);
-  assert.match(errors, /Legacy media purpose needs classification: report_snapshot/);
 });
 
-test("installation methods, new account import state and disclosure of ticket material need review", () => {
+test("installation methods and disclosure of account material need review", () => {
   const errors = run(`
     import { TABLE_EXPORTS } from "./backend/convex/lib/dataExportRegistry.ts";
     const fields = tables.encryption_accounts.validator.fields;
     fields.installation.fields.kind.members.push(tables.letters.validator.fields.state.members[0]);
-    fields.import_progress.fields.extra = fields.backup;
-    TABLE_EXPORTS.legacy_media_uploads = { kind: "own", field: "owner_user_id" };
     TABLE_EXPORTS.media_assets.hide = TABLE_EXPORTS.media_assets.hide.filter(key => key !== "reservation_previous_epoch_id");
   `);
   assert.match(errors, /encryption_accounts needs classification: installation\?\.kind:literal\(/);
-  assert.match(errors, /encryption_accounts needs classification: import_progress\?\.extra/);
-  assert.match(errors, /legacy_media_uploads exposes source_challenge/);
-  assert.match(errors, /legacy_media_uploads exposes id/);
   assert.match(errors, /media_assets export now uses/);
 });
 
@@ -197,18 +185,7 @@ test("changing an existing HTTP route to another registered handler requires rev
     import { serve_media } from "./backend/convex/media.ts";
     const routes = http.getRoutes();
     http.getRoutes = () => routes.map(([path, method, handler]) =>
-      [path, method, path === "/legacy-media" ? serve_media : handler]);
+      [path, method, path === "/data-export" ? serve_media : handler]);
   `);
-  assert.match(errors, /GET \/legacy-media HTTP handler needs review: media\.serve_media/);
-});
-
-test("changing the import order or its default audience invalidates the inspected policy", () => {
-  const errors = sourceDrift([
-    ["legacyImport.ts", "...personalSources, ...planSources", "...planSources, ...personalSources"],
-    ["lib/legacyDaily.ts", "first_day_drafts: drafts,\n  letters,", "letters,\n  first_day_drafts: drafts,"],
-    ["lib/legacySource.ts", 'ImportField["audience"] = "s"', 'ImportField["audience"] = "p"'],
-  ]);
-  assert.match(errors, /Legacy import module needs classification: 0:planSources/);
-  assert.match(errors, /Legacy import table needs classification: 13:letters/);
-  assert.match(errors, /Legacy import thread_messages needs classification: personal:thread_body/);
+  assert.match(errors, /GET \/data-export HTTP handler needs review: media\.serve_media/);
 });

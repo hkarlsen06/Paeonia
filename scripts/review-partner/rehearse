@@ -14,7 +14,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 ROOT = Path(__file__).resolve().parents[2]
-SUPPORT = runpy.run_path(str(ROOT / "scripts/encryption-proof/upgrade/sandbox.py"))
+SUPPORT = runpy.run_path(str(ROOT / "scripts/encryption-proof/support.py"))
 helpers = SUPPORT["helpers"]
 check = SUPPORT["check"]
 binary = ROOT / ".build/review-partner/Partner"

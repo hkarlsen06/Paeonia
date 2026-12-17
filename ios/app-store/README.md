@@ -23,9 +23,7 @@ bun run app-store metadata --apply
 
 ## App Review
 
-Ordinary metadata uploads leave review information alone. `metadata/review-information.json` belongs to the withdrawn build, so `review-metadata` refuses to upload it.
-
-Follow the [one-phone rehearsal and submission instructions](../../docs/release/app-review-recording.md). Run `bun run app-store review "$CASE"` to check the attached build, private review information, recording and Alex. Use the same command with `--apply` to upload and verify. Add `--submit` only for an authorized submission.
+Metadata uploads leave review information alone. Follow the [one-phone rehearsal and submission instructions](../../docs/release/app-review-recording.md). Run `bun run app-store review "$CASE"` to check the attached build, private review information, recording and Alex. Use the same command with `--apply` to upload and verify. Add `--submit` only for an authorized submission.
 
 ## Screenshots
 

@@ -124,7 +124,7 @@ class DailyControls(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check(rows.__getitem__)
 
-    def test_legacy_plaintext_and_missing_media_fail(self):
+    def test_plaintext_and_missing_media_fail(self):
         rows = fixture("photo")
         rows["daily_answer_text"].append(dict(text="unexpected"))
         with self.assertRaises(ValueError):

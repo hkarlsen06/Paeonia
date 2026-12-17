@@ -23,7 +23,7 @@ const { default: http } = await import("../backend/convex/http.ts");
 const inventory = JSON.parse(readFileSync(new URL("./encryption-coverage.json", import.meta.url), "utf8"));
 const failures = [];
 
-// Classify the content, even if it is currently carried by a legacy plaintext field.
+// Classify the content, even if a plaintext-looking field carries it.
 // personal is owner-only, gated needs a release decision, asset inherits its parent's
 // audience, shared is for a verified pair. Derived copies must be sealed or redacted.
 // Only operational metadata and necessary schedules, separately disclosed support data,
@@ -36,9 +36,7 @@ const classes = new Set([
   "personal/shared", "personal/gated", "owner",
 ]);
 // Proofs authenticate a request, authorization or deliberately opened game commitment.
-// A legacy import page can contain several audiences. The source registry
-// below binds each replacement kind to its independently reviewed audience.
-const inputClasses = new Set([...classes, "proof", "import"]);
+const inputClasses = new Set([...classes, "proof"]);
 const protectedClasses = ["personal", "shared", "gated", "asset", "wrapped", "personal/shared", "personal/gated"];
 
 // A signature required for rotation cannot silently become a field of another
@@ -286,60 +284,6 @@ for (const [purpose, upload] of Object.entries(inventory.uploads)) {
   }
 }
 
-// A migration may send only the named fields of the author's own eligible
-// records. A new source or a personal/gated field becoming shared needs review.
-const importModules = {
-  personalSources: "lib/legacyPersonal", planSources: "lib/legacyPlans", dailySources: "lib/legacyDaily",
-  gameSources: "lib/legacyGames",
-};
-const imports = declarations("legacyImport").get("sources").properties.map(entry => entry.argument?.name);
-// The stored source name and the next table in Object.keys(sources) determine
-// where a partially converted account resumes. Review both levels of ordering.
-compare("Legacy import module", indexed(Object.keys(importModules)), indexed(imports));
-const importTables = [];
-const audiences = { p: "personal", s: "shared", g: "gated" };
-const defaultAudience = declarations("lib/legacySource").get("field").params[5]?.right?.value;
-for (const [name, module] of Object.entries(importModules)) {
-  const names = declarations(module);
-  for (const property of names.get(name).properties) {
-    const table = property.key.name;
-    importTables.push(table);
-    const source = property.value.type === "Identifier" ? names.get(property.value.name) : property.value;
-    const fields = [];
-    const calls = [...nodes(source)].filter(node => node.type === "CallExpression");
-    if (calls.some(call => call.callee.name === "piccanteHide")) {
-      calls.push(...[...nodes(names.get("piccanteHide"))].filter(node => node.type === "CallExpression"));
-    }
-    for (const call of calls) {
-      if (call.callee.name !== "field") continue;
-      const kind = call.arguments[0];
-      const scope = call.arguments[5];
-      const scopes = scope?.type === "ConditionalExpression" ? [scope.consequent.value, scope.alternate.value] :
-        [call.arguments.length === 5 ? defaultAudience : scope?.value];
-      // Story Chain's local add(kind, ...) sends each named field through the same validator.
-      const kinds = table === "story_chain_stories" && kind.name === "kind"
-        ? calls.filter(item => item.callee.name === "add").map(item => item.arguments[0].value)
-        : [kind.value];
-      for (const audience of scopes) for (const name of kinds) fields.push(`${audiences[audience]}:${name}`);
-    }
-    const expected = Object.entries(inventory.legacyImport[table] ?? {})
-      .flatMap(([scope, kinds]) => kinds.map(kind => `${scope}:${kind}`));
-    compare("Legacy import " + table, expected, fields);
-    const underlyingTable = table === "board_games_previous" ? "board_games" : table;
-    if (!tables.has(underlyingTable)) failures.push(`Legacy import has no table: ${table}`);
-  }
-}
-compare("Legacy import table", indexed(Object.keys(inventory.legacyImport)), indexed(importTables));
-
-// Support evidence follows its own consent and retention policy. Never treat it
-// as a private attachment waiting for the owner to re-encrypt it.
-const legacyMedia = [];
-for (const node of nodes(declarations("lib/legacyMediaSource").get("validKind"))) {
-  if (node.type !== "SwitchStatement" || node.discriminant.property?.name !== "upload_purpose") continue;
-  for (const branch of node.cases) if (branch.test) legacyMedia.push(branch.test.value);
-}
-compare("Legacy media purpose", purposes.filter(name => inventory.uploads[name]?.scope !== "support"), legacyMedia);
-
 // Check the source of each HTTP input as well as its name. A proof moving
 // from a request header to a query string needs review even with the same key.
 function httpInputs(endpoint) {
@@ -392,7 +336,7 @@ compare("HTTP route", Object.keys(inventory.http), routes);
 // Every dedicated encryption suite needs a reproducible entry point. A link
 // checks that the guide lists the suite, never that its assertions passed.
 const guide = readFileSync(new URL("../docs/backend/encryption-checks.md", import.meta.url), "utf8");
-const backendSuites = /^(?:encryption.*|legacy.*|\w*(?:Continuity|Epoch|Encryption)|operationReceipts|widgetProjection|privateInvites)\.test\.ts$/i;
+const backendSuites = /^(?:encryption.*|\w*(?:Continuity|Epoch|Encryption)|operationReceipts|widgetProjection|privateInvites)\.test\.ts$/i;
 for (const [folder, pattern] of [
   ["ios/PaeoniaAppTests/Encryption", /Tests\.swift$/],
   ["backend/convex", backendSuites],
@@ -415,5 +359,5 @@ if (failures.length) {
   console.log(`Classified ${tables.size} tables, ${fieldCount} fields, ${purposes.length} upload purposes, ` +
     `${rooms.length} relay rooms, ${search.length} search indexes, ${routes.length} HTTP routes (${httpCount} inputs), ` +
     `${operations.length} public operations and ${inputCount} inputs (${freeform.length} v.any()), ` +
-    `${history.length} history sources and ${importTables.length} legacy import tables.`);
+    `${history.length} history sources.`);
 }

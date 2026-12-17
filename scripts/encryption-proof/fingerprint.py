@@ -18,7 +18,6 @@ def source_digest():
     paths.update((ROOT / "ios/PaeoniaApp/Features/PrivacySafety/DataExport").glob("DataExportRows*.swift"))
     paths.update(WORK.glob("Sources/Proof/*.swift"))
     paths.update(p for p in HERE.iterdir() if p.is_file())
-    paths.update(p for p in (HERE / "upgrade").iterdir() if p.is_file())
     paths.update([WORK / "Package.swift", ROOT / "backend/package-lock.json", ROOT / "scripts/test-couple",
                   ROOT / "scripts/check-restore-inventory"])
     digest = hashlib.sha256()

@@ -8,14 +8,11 @@
           "signature?", "history_id?", "history_update?.couple_id", "history_update?.grant_id?",
           "installation?.kind:literal(abandon,create,released,rotate)",
           "installation?.device_id", "installation?.proof", "installation?.previous_device_id?",
-          "installation?.previous_signature?", "installation?.request_hash?", "import_phase?:literal(active,complete,offered)",
-          "import_progress?.device", "import_progress?.couple_id?", "import_progress?.epoch_id?",
-          "import_progress?.source", "import_progress?.converted:number", "import_progress?.unavailable:number"
+          "installation?.previous_signature?", "installation?.request_hash?"
         ],
-        "secret": ["import_progress?.nonce", "import_progress?.cursor?"],
         "metadata": [
           "user_id", "archive_id", "signing_key", "agreement_key", "created_at", "superseded_at?",
-          "generation:number", "predecessor", "import_revision?"
+          "generation:number", "predecessor"
         ]
       },
       "encryption_devices": {
@@ -57,7 +54,6 @@
     "Identity & pairing": {
       "users": {
         "export": "own:id hide:banned_by_user_id",
-        "derived": ["claim_display_name?"],
         "support": ["ban_reason?"],
         "secret": ["banned_by_user_id?"],
         "metadata": [
@@ -112,12 +108,8 @@
     "Profiles & membership": {
       "profiles": {
         "export": "own:user_id hide:shared_display_name",
-        "personal": ["display_name?", "sealed_display_name?"],
+        "personal": ["sealed_display_name?"],
         "shared": ["shared_display_name?"],
-        "schedule": [
-          "talk_status?.busy:boolean", "talk_status?.busy_until?", "talk_status?.source:literal",
-          "talk_status?.set_at"
-        ],
         "secret": ["moderated_by?", "moderation_report_id?"],
         "metadata": [
           "avatar_decoration?:literal", "user_id", "profile_photo_asset_id?", "time_zone_id?",
@@ -171,7 +163,7 @@
     "Chat & reactions": {
       "thread_messages": {
         "export": "own:sender_user_id select",
-        "shared": ["body?", "sealed_body?", "message_auth?.proof"],
+        "shared": ["sealed_body?", "message_auth?.proof"],
         "schedule": ["talk?.answer?:literal", "talk?.planned_for?", "talk?.deliver_at?"],
         "secret": ["moderated_by?", "moderation_report_id?"],
         "metadata": [
@@ -243,7 +235,7 @@
       },
       "letters": {
         "export": "yours:author_user_id select hide:delivery_job_id",
-        "gated": ["template_key?:literal", "body?", "sealed_template?"],
+        "gated": ["body?", "sealed_template?"],
         "schedule": ["deliver_at?", "waits_since"],
         "secret": ["delivery_job_id?:id(_scheduled_functions)", "moderated_by?", "moderation_report_id?"],
         "metadata": [
@@ -297,21 +289,6 @@
       "daily_answer_media": {
         "export": "child:daily_question_answers.id=answer_id",
         "metadata": ["answer_id", "media_asset_id", "sort_order:number"]
-      },
-      "daily_answer_partner_choice": {
-        "export": "child:daily_question_answers.id=answer_id",
-        "gated": ["selected_user_id"],
-        "metadata": ["answer_id"]
-      },
-      "daily_answer_option_choice": {
-        "export": "child:daily_question_answers.id=answer_id",
-        "gated": ["option:literal"],
-        "metadata": ["answer_id"]
-      },
-      "daily_answer_text": {
-        "export": "child:daily_question_answers.id=answer_id",
-        "gated": ["body"],
-        "metadata": ["answer_id", "couple_id"]
       }
     },
     "Before pairing": {
@@ -374,7 +351,6 @@
       "visits": {
         "export": "shared select",
         "shared": [
-          "place?.name", "place?.latitude:number", "place?.longitude:number", "place?.city?", "place?.country_code?",
           "sealed_place?"
         ],
         "schedule": ["start_date", "end_date", "together_from", "first_day_set_at"],
@@ -394,8 +370,7 @@
       "memories": {
         "export": "shared",
         "shared": [
-          "title", "place?.name", "place?.latitude:number", "place?.longitude:number", "place?.city?",
-          "place?.country_code?", "sealed_place?"
+          "title", "sealed_place?"
         ],
         "schedule": ["memory_date"],
         "secret": ["moderated_by?", "moderation_report_id?"],
@@ -428,7 +403,7 @@
     "Place & status": {
       "latest_partner_locations": {
         "export": "own:user_id",
-        "shared": ["sealed_fix?", "latitude?:number", "longitude?:number", "accuracy_m?:number"],
+        "shared": ["sealed_fix?"],
         "metadata": [
           "couple_id", "user_id", "captured_at", "received_at", "updated_at", "source:literal",
           "client_operation_id", "client_id", "client_sequence:number"
@@ -437,13 +412,11 @@
       "member_status": {
         "export": "own:user_id",
         "shared": [
-          "battery?.level:number", "battery?.charging:boolean", "battery?.device:literal",
-          "weather?.temperature_c:number", "weather?.condition", "weather?.symbol", "weather?.is_daylight:boolean",
           "sealed_battery?.value", "sealed_talk?.value"
         ],
         "schedule": ["sealed_talk?.quiet_through"],
         "metadata": [
-          "couple_id", "user_id", "battery?.reported_at", "weather?.reported_at", "left_app_at?", "updated_at",
+          "couple_id", "user_id", "left_app_at?", "updated_at",
           "sealed_battery?.reported_at", "sealed_battery?.device:literal", "sealed_talk?.set_at"
         ]
       },
@@ -505,19 +478,6 @@
       }
     },
     "File pipeline": {
-      "legacy_media_uploads": {
-        "export": "excluded",
-        "asset": ["encrypted_descriptor?"],
-        "shared": ["shared_encrypted_descriptor?"],
-        "personal/gated": ["accessibility_text?"],
-        "personal/shared": ["sealed_bounds?"],
-        "secret": ["id", "source_challenge", "storage_id?:id(_storage)"],
-        "derived": ["source_version", "sha256?"],
-        "owner": [
-          "asset_id", "owner_user_id", "couple_id?", "partner_id?", "device_id", "epoch_id?",
-          "expires_at:number", "byte_size?:number"
-        ]
-      },
       "media_assets": {
         "export": "own:owner_user_id hide:reservation_device_id,reservation_epoch_id,reservation_previous_epoch_id,reserved_by_client_operation_id,shared_encrypted_descriptor,storage_id",
         "owner": ["reservation_device_id?", "reservation_epoch_id?", "reservation_previous_epoch_id?"],
@@ -556,7 +516,6 @@
       },
       "widget_photos": {
         "export": "own:sender_user_id",
-        "asset": ["width?:number", "height?:number"],
         "metadata": ["id", "couple_id", "sender_user_id", "media_asset_id", "sent_at", "updated_at"]
       },
       "widget_canvases": {
@@ -632,7 +591,7 @@
     "Custom game content": {
       "game_guesses": {
         "export": "yours:user_id",
-        "shared": ["text?", "sealed_text?"],
+        "shared": ["sealed_text?"],
         "metadata": ["id", "move_id", "couple_id", "user_id", "correct:boolean", "created_at"]
       },
       "exquisite_corpse_parts": {
@@ -650,17 +609,16 @@
       },
       "mind_meld_words": {
         "export": "yours:user_id hide:match_key,word_tags",
-        "gated": ["word?", "sealed_word?"],
+        "gated": ["sealed_word?"],
         "derived": [
-          "match_key?", "word_tags?.exact", "word_tags?.stem", "word_tags?.edit", "word_tags?.substitute[]",
+          "word_tags?.exact", "word_tags?.stem", "word_tags?.edit", "word_tags?.substitute[]",
           "word_tags?.delete[]"
         ],
         "metadata": ["round_id", "game_id", "couple_id", "user_id", "locked_at", "reveal_seen_at?", "word_revision?"]
       },
       "games": {
-        "export": "shared hide:word_choices,word_histories",
+        "export": "shared hide:word_histories",
         "personal": ["word_histories?{}.sealed"],
-        "gated": ["word_choices?[].difficulty:literal", "word_choices?[].word_id", "word_choices?[].word"],
         "metadata": [
           "id", "couple_id", "kind:literal", "state:literal", "turn_user_id", "turn_number:number",
           "current_round_id?", "shared_points:number", "points_by_user{}:number", "turn_started_at",
@@ -671,7 +629,7 @@
       "game_moves": {
         "export": "shared select",
         "shared": ["sealed_word?"],
-        "gated": ["word_id?", "word?"],
+        "gated": ["word_id?"],
         "derived": ["word_tag?"],
         "metadata": [
           "id", "game_id", "couple_id", "round_number:number", "drawer_user_id", "guesser_user_id", "state:literal",
@@ -757,8 +715,7 @@
       "piccante_games": {
         "export": "shared select",
         "gated": [
-          "state.chilis[].tile?:number", "state.chilis[].note?", "state.sniffs[].has_chili?:boolean",
-          "state.chilis[].sealed?.openings[]", "state.chilis[].sealed?.chili", "state.chilis[].sealed?.note"
+          "state.chilis[].sealed.openings[]", "state.chilis[].sealed.chili", "state.chilis[].sealed.note"
         ],
         "metadata": [
           "id", "couple_id", "version:number", "state.game_number:number", "state.starter_user_id",
@@ -767,21 +724,20 @@
           "state.bites[].play_at", "state.winner_user_id?", "state.loser_user_id?", "state.started_at",
           "state.finished_at?", "wins_by_user{}:number", "games_finished:number", "turn_started_at",
           "turn_reminder_sent_at?", "created_at", "updated_at", "state.sealed?:boolean",
-          "state.chilis[].sealed?.revision", "state.chilis[].sealed?.commitments[]", "state.sniffs[].tile:number",
+          "state.chilis[].sealed.revision", "state.chilis[].sealed.commitments[]", "state.sniffs[].tile:number",
           "state.pending_bite?.tile:number", "state.pending_bite?.user_id", "state.pending_bite?.bitten_at"
         ]
       },
       "piccante_retired_hides": {
         "export": "yours:user_id",
-        "personal": ["tile?:number", "note?", "sealed_choice?"],
+        "personal": ["sealed_choice?"],
         "gated": ["sealed_chili?", "sealed_note?"],
         "metadata": ["id", "game_id", "couple_id", "game_number:number", "user_id", "size:number", "retired_at", "revision?"]
       },
       "piccante_results": {
         "export": "shared select",
         "gated": [
-          "state.chilis[].tile?:number", "state.chilis[].note?", "state.sniffs[].has_chili?:boolean",
-          "state.chilis[].sealed?.openings[]", "state.chilis[].sealed?.chili", "state.chilis[].sealed?.note"
+          "state.chilis[].sealed.openings[]", "state.chilis[].sealed.chili", "state.chilis[].sealed.note"
         ],
         "metadata": [
           "id", "game_id", "couple_id", "game_number:number", "state.game_number:number", "state.starter_user_id",
@@ -789,7 +745,7 @@
           "state.chilis[].user_id", "state.sniffs[].user_id", "state.bites[].tile:number", "state.bites[].user_id",
           "state.bites[].play_at", "state.winner_user_id?", "state.loser_user_id?", "state.started_at",
           "state.finished_at?", "seen_by_user_ids[]", "finished_at", "state.sealed?:boolean",
-          "state.chilis[].sealed?.revision", "state.chilis[].sealed?.commitments[]", "state.sniffs[].tile:number",
+          "state.chilis[].sealed.revision", "state.chilis[].sealed.commitments[]", "state.sniffs[].tile:number",
           "state.pending_bite?.tile:number", "state.pending_bite?.user_id", "state.pending_bite?.bitten_at"
         ]
       },
@@ -805,13 +761,12 @@
       "consensio_rounds": {
         "export": "shared select",
         "shared": [
-          "topic_id?", "subject?", "left_end?", "right_end?", "guess?:number", "sealed_topic?", "sealed_guess?"
+          "sealed_topic?", "sealed_guess?"
         ],
-        "gated": ["spot?:number", "sealed_spot?"],
+        "gated": ["sealed_spot?"],
         "derived": ["distance?:number", "spot_table?[]"],
         "metadata": [
-          "id", "game_id", "couple_id", "round_number:number", "placer_user_id", "guesser_user_id",
-          "language?:literal", "placed_at", "points?:number", "guessed_at?", "retired_at?", "placer_reveal_seen_at?",
+          "id", "game_id", "couple_id", "round_number:number", "placer_user_id", "guesser_user_id", "placed_at", "points?:number", "guessed_at?", "retired_at?", "placer_reveal_seen_at?",
           "guesser_reveal_seen_at?", "created_at", "updated_at", "content_revision?", "guess_revision?"
         ]
       },
@@ -825,10 +780,9 @@
       },
       "guess_my_spot_rounds": {
         "export": "shared select",
-        "shared": ["guess_latitude?:number", "guess_longitude?:number", "sealed_guess?"],
+        "shared": ["sealed_guess?"],
         "gated": [
-          "spot_latitude?:number", "spot_longitude?:number", "place_name?", "place_city?", "place_country_code?",
-          "taken_on?", "sealed_spot?"
+          "sealed_spot?"
         ],
         "derived": ["distance_m?:number"],
         "asset": ["photo_width?:number", "photo_height?:number"],
@@ -868,11 +822,6 @@
       "game_play_days": {
         "export": "shared",
         "metadata": ["couple_id", "day", "user_ids[]"]
-      },
-      "game_used_words": {
-        "export": "excluded",
-        "derived": ["word_id"],
-        "metadata": ["game_id", "couple_id", "language:literal", "difficulty:literal", "created_at"]
       },
       "story_chain_used": {
         "export": "excluded",
@@ -1086,7 +1035,7 @@
         "export": "excluded",
         "derived": ["scope_hash?", "error_code?"],
         "metadata": [
-          "id", "user_id", "device_assembly?:boolean", "status:literal", "locale:literal", "include_files:boolean", "progress:number",
+          "id", "user_id", "status:literal", "locale:literal", "include_files:boolean", "progress:number",
           "row_count:number", "file_count:number", "skipped_file_count:number", "part_count:number", "byte_size:number",
           "build_work_id?", "ready_at?", "expires_at?", "created_at", "updated_at"
         ]
@@ -1111,7 +1060,7 @@
         "support": ["reason", "revoked_reason?"],
         "metadata": [
           "id", "user_id", "product_id?", "grant_kind:literal", "status:literal", "scope:literal",
-          "environment?:literal", "source_review_session_id?", "granted_by", "granted_at", "expires_at?", "revoked_at?",
+          "environment?:literal", "granted_by", "granted_at", "expires_at?", "revoked_at?",
           "created_at", "updated_at"
         ]
       },
@@ -1150,33 +1099,6 @@
       }
     },
     "Review & fixtures": {
-      "review_access_sessions": {
-        "export": "own:user_id",
-        "derived": ["user_agent?", "device_info?:any"],
-        "metadata": [
-          "id", "code_id", "user_id", "seeded_partner_user_id?", "couple_id?", "entitlement_grant_id?",
-          "scenario:literal", "auth_verified_at", "redeemed_at", "app_version?"
-        ]
-      },
-      "review_access_codes": {
-        "export": "excluded",
-        "secret": ["code_hash"],
-        "metadata": [
-          "id", "seeded_partner_user_id?", "scenario:literal", "status:literal", "expires_at?", "max_redemptions:number",
-          "redemption_count:number", "created_at", "revoked_at?"
-        ]
-      },
-      "review_demo_partners": {
-        "export": "excluded",
-        "fixture": [
-          "display_name", "staged_media?.widget_drawing:id(_storage)", "staged_media?.guess_drawing:id(_storage)",
-          "staged_media?.beach_dunes:id(_storage)", "staged_media?.beach_ice_cream:id(_storage)",
-          "staged_media?.copenhagen_nyhavn:id(_storage)", "staged_media?.copenhagen_cafe:id(_storage)",
-          "staged_media?.cabin_lake:id(_storage)", "staged_media?.cabin_living_room:id(_storage)",
-          "staged_media?.cabin_cocoa:id(_storage)"
-        ],
-        "metadata": ["slot:number", "user_id", "created_at", "updated_at"]
-      }
     },
     "Catalogue": {
       "question_version_localizations": {
@@ -1252,9 +1174,7 @@
     "calls": ["call"],
     "presence": ["presence"]
   },
-  "search": [
-    "profiles.display_name", "thread_messages.body", "daily_answer_text.body", "question_version_localizations.prompt"
-  ],
+  "search": [],
   "freeform": {
     "daily.submit_daily_answer.p_payload:any": {
       "gated": ["text", "partner_choice_user_id", "option_choice", "media_accessibility_text"],
@@ -1277,40 +1197,6 @@
     ],
     "excludedMediaPurposes": ["profile_photo", "report_snapshot", "problem_report_screenshot"]
   },
-  "legacyImport": {
-    "profiles": {"personal": ["profile_name"]},
-    "couple_members": {"personal": ["partner_nickname"]},
-    "thread_messages": {"shared": ["thread_body"]},
-    "reactions": {"shared": ["reaction"]},
-    "couple_notes": {"shared": ["note"]},
-    "stories": {"shared": ["story_caption"]},
-    "memories": {"shared": ["memory_title", "memory_place"]},
-    "memory_notes": {"shared": ["memory_note"]},
-    "visits": {"shared": ["visit_place"]},
-    "together_list_items": {"shared": ["together_item"]},
-    "countdowns": {"shared": ["countdown_title"]},
-    "call_plans": {"shared": ["call_plan_title"]},
-    "daily_question_answers": {
-      "gated": ["daily_text", "daily_partner", "daily_option", "daily_media", "media_description"]
-    },
-    "first_day_drafts": {"personal": ["first_day_answer"]},
-    "letters": {"gated": ["letter_body", "letter_template"]},
-    "board_games": {"shared": ["board_stake"]},
-    "board_games_previous": {"shared": ["board_stake"]},
-    "board_game_history": {"shared": ["board_stake"]},
-    "board_game_marks": {"shared": ["board_mark"], "personal": ["board_mark"]},
-    "game_moves": {"shared": ["draw_guess_word"]},
-    "game_guesses": {"shared": ["draw_guess_guess"]},
-    "mind_meld_words": {"gated": ["mind_meld_word"]},
-    "consensio_rounds": {"shared": ["consensio_topic", "consensio_guess"], "gated": ["consensio_spot"]},
-    "guess_my_spot_rounds": {"gated": ["guess_spot"], "shared": ["guess_spot_guess"]},
-    "piccante_results": {"gated": ["piccante_tile", "piccante_chili", "piccante_note"]},
-    "piccante_games": {"gated": ["piccante_tile", "piccante_chili", "piccante_note"]},
-    "story_chain_stories": {"shared": ["story_opening_id", "story_opening", "story_line", "story_dare", "story_dare_id", "story_title"]},
-    "exquisite_corpse_figures": {"shared": ["creature_name"]},
-    "exquisite_corpse_parts": {"gated": ["creature_idea_id", "creature_idea"]},
-    "piccante_retired_hides": {"personal": ["piccante_interrupted"]}
-  },
   "http": {
     "POST /apple/server-notifications": {
       "handler": "storekit.apple_server_notifications",
@@ -1321,12 +1207,6 @@
       "handler": "media.serve_media",
       "secret": ["query:sig", "query:grant"],
       "metadata": ["query:asset", "query:exp", "query:reader", "header:range"]
-    },
-    "GET /legacy-media": {
-      "handler": "legacyMedia.serve_legacy_media",
-      "proof": ["header:X-Paeonia-Proof"],
-      "secret": ["header:X-Paeonia-Ticket"],
-      "metadata": ["header:X-Paeonia-Phase"]
     },
     "GET /data-export": {
       "handler": "dataExport.serve_data_export",
@@ -1552,7 +1432,7 @@
     "consensio.get_consensio_history": {"kind": "query", "proof": ["p_reader?"], "metadata": ["p_before_round_number?:null|number", "p_limit:number"]},
     "consensio.guess_consensio_spot": {
       "kind": "mutation", "proof": ["p_reader?"],
-      "shared": ["p_guess?:number", "p_sealed_guess?"],
+      "shared": ["p_sealed_guess?"],
       "derived": ["p_guess_key?"],
       "metadata": [
         "p_round_id", "p_client_operation_id", "p_client_id", "p_client_sequence:number", "p_local_created_at"
@@ -1562,13 +1442,12 @@
     "consensio.place_consensio_spot": {
       "kind": "mutation", "proof": ["p_reader?"],
       "shared": [
-        "p_topic_id?:null|string", "p_subject?:null|string", "p_left_end?:null|string", "p_right_end?:null|string",
         "p_sealed_topic?"
       ],
-      "gated": ["p_spot?:number", "p_sealed_spot?"],
+      "gated": ["p_sealed_spot?"],
       "derived": ["p_spot_table?[]"],
       "metadata": [
-        "p_round_id", "p_topic_language?:literal(en,nb)|null", "p_round_number:number", "p_client_operation_id",
+        "p_round_id", "p_round_number:number", "p_client_operation_id",
         "p_client_id", "p_client_sequence:number", "p_local_created_at"
       ]
     },
@@ -1641,7 +1520,7 @@
     "drawAndGuess.pick_draw_word": {
       "kind": "mutation", "proof": ["p_reader?"],
       "personal": ["p_sealed_word_history?:null|string"],
-      "shared": ["p_custom_word?:null|string", "p_word_id?:null|string", "p_sealed_word?:null|string"],
+      "shared": ["p_sealed_word?:null|string"],
       "derived": ["p_word_tag?:null|string"],
       "metadata": [
         "p_game_id", "p_round_id", "p_choice:literal(custom,easy,hard,medium)", "p_language?:literal(en,nb)|null",
@@ -1663,7 +1542,7 @@
     },
     "drawAndGuess.submit_guess": {
       "kind": "mutation", "proof": ["p_reader?"],
-      "shared": ["p_guess?", "p_sealed_guess?:null|string"],
+      "shared": ["p_sealed_guess?:null|string"],
       "derived": ["p_guess_tag?:null|string"],
       "metadata": [
         "p_round_id", "p_guess_id?:null|string", "p_speed_bonus?:null|number", "p_solve_ms?:null|number",
@@ -1907,8 +1786,7 @@
     "guessMySpot.send_guess_my_spot_photo": {
       "kind": "mutation", "proof": ["p_reader?"],
       "gated": [
-        "p_sealed_spot?", "p_latitude?:number", "p_longitude?:number", "p_place_name?:null|string",
-        "p_place_city?:null|string", "p_place_country_code?:null|string", "p_taken_on?:null|string"
+        "p_sealed_spot?"
       ],
       "metadata": [
         "p_round_id", "p_round_number:number", "p_media_asset_id", "p_client_operation_id", "p_client_id",
@@ -1917,7 +1795,7 @@
     },
     "guessMySpot.submit_guess_my_spot_guess": {
       "kind": "mutation", "proof": ["p_reader?"],
-      "shared": ["p_sealed_guess?", "p_latitude?:number", "p_longitude?:number"],
+      "shared": ["p_sealed_guess?"],
       "metadata": [
         "p_round_id", "p_client_operation_id", "p_client_id", "p_client_sequence:number", "p_local_created_at"
       ]
@@ -1965,24 +1843,6 @@
       "personal": ["p_display_name"],
       "shared": ["p_shared_display_name?:null|string"],
       "metadata": ["p_profile_photo_asset_id?:null|string", "p_name_revision?"]
-    },
-    "legacyImport.begin": {"kind": "mutation", "proof": ["proof"]},
-    "legacyImport.read_page": {"kind": "query", "proof": ["proof"]},
-    "legacyImport.commit_page": {
-      "kind": "mutation", "proof": ["proof"], "derived": ["stamp"], "import": ["values[]"]
-    },
-    "legacyImport.finish": {"kind": "mutation", "proof": ["proof"], "owner": ["unavailable_files:number"]},
-    "legacyMedia.discover": {"kind": "query", "proof": ["proof"], "owner": ["cursor?"]},
-    "legacyMedia.reserve": {"kind": "mutation", "proof": ["proof"], "owner": ["asset_id"], "derived": ["version"]},
-    "legacyMedia.stage": {
-      "kind": "mutation", "proof": ["proof"], "secret": ["ticket", "storage_id:id(_storage)"],
-      "owner": ["byte_size:number"], "derived": ["sha256"], "asset": ["encrypted_descriptor"],
-      "shared": ["shared_encrypted_descriptor?"], "personal/gated": ["accessibility_text?"],
-      "personal/shared": ["sealed_bounds?"]
-    },
-    "legacyMedia.commit": {
-      "kind": "mutation", "proof": ["proof"], "secret": ["ticket", "challenge"],
-      "owner": ["asset_id"], "derived": ["sha256"]
     },
     "letters.delete_letter": {
       "kind": "mutation",
@@ -2120,8 +1980,8 @@
     },
     "memberStatus.set_talk_status": {
       "kind": "mutation",
-      "shared": ["p_busy?:boolean", "p_until?:null|string", "p_source?:literal(focus,manual)", "p_sealed_talk?"],
-      "schedule": ["p_quiet_through?"],
+      "shared": ["p_until?:null", "p_sealed_talk"],
+      "schedule": ["p_quiet_through"],
       "metadata": ["p_expected_set_at?:null|string", "p_set_at"]
     },
     "memberStatus.weather_position": {"kind": "mutation", "metadata": ["p_fix_id"]},
@@ -2136,8 +1996,7 @@
     "memories.create_memory": {
       "kind": "mutation",
       "shared": [
-        "p_title", "p_note_body?:null|string", "p_place?:null|string", "p_place?.name", "p_place?.latitude:number",
-        "p_place?.longitude:number", "p_place?.city?:null|string", "p_place?.country_code?:null|string"
+        "p_title", "p_note_body?:null|string", "p_place?:null|string"
       ],
       "schedule": ["p_memory_date"],
       "metadata": [
@@ -2177,8 +2036,7 @@
     "memories.set_memory_place": {
       "kind": "mutation",
       "shared": [
-        "p_place?:null|string", "p_place?.name", "p_place?.latitude:number", "p_place?.longitude:number",
-        "p_place?.city?:null|string", "p_place?.country_code?:null|string"
+        "p_place?:null|string"
       ],
       "metadata": [
         "p_memory_id", "p_only_if_absent?:boolean", "p_client_operation_id", "p_client_id", "p_client_sequence:number", "p_local_created_at"
@@ -2294,12 +2152,12 @@
     "piccante.hide_piccante_chili": {
       "kind": "mutation", "proof": ["p_reader?"],
       "gated": [
-        "p_tile?:number", "p_note?:null|string", "p_sealed_hide?.openings[]", "p_sealed_hide?.chili",
-        "p_sealed_hide?.note"
+        "p_sealed_hide.openings[]", "p_sealed_hide.chili",
+        "p_sealed_hide.note"
       ],
       "metadata": [
         "p_game_id", "p_expected_version:number", "p_client_operation_id", "p_client_id", "p_client_sequence:number",
-        "p_local_created_at", "p_sealed_hide?.revision", "p_sealed_hide?.commitments[]", "p_game_number?:number",
+        "p_local_created_at", "p_sealed_hide.revision", "p_sealed_hide.commitments[]", "p_game_number?:number",
         "p_size?:number"
       ]
     },
@@ -2396,7 +2254,6 @@
         "p_client_operation_id", "p_client_id", "p_client_sequence:number", "p_local_created_at"
       ]
     },
-    "search.search_couple_content": {"kind": "query", "personal": ["p_query"], "metadata": ["p_locale:literal(en,nb)"]},
     "stories.delete_story": {
       "kind": "mutation",
       "metadata": [
@@ -2593,8 +2450,7 @@
     "visits.save_visit": {
       "kind": "mutation", "proof": ["p_reader?"],
       "shared": [
-        "p_place?:null|string", "p_place?.name", "p_place?.latitude:number", "p_place?.longitude:number",
-        "p_place?.city?:null|string", "p_place?.country_code?:null|string"
+        "p_place?:null|string"
       ],
       "schedule": ["p_start_date?", "p_end_date?"],
       "metadata": [

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { cp, mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readdir, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -26,7 +26,7 @@ async function localeFiles(folder) {
   return (await readdir(folder)).filter(name => name.endsWith('.json')).map(name => name.slice(0, -5)).sort();
 }
 
-async function stageMetadata(temporary, version, locales, reviewOnly) {
+async function stageMetadata(temporary, version, locales) {
   const source = path.join(store, 'metadata');
   const available = await localeFiles(path.join(source, 'version', version));
   for (const locale of locales ?? available) {
@@ -34,22 +34,9 @@ async function stageMetadata(temporary, version, locales, reviewOnly) {
     const file = `${locale}.json`;
     const output = path.join(temporary, 'version', version);
     await mkdir(output, { recursive: true });
-    const data = JSON.parse(await readFile(path.join(source, 'version', version, file), 'utf8'));
-    if (reviewOnly) {
-      if (typeof data.promotionalText !== 'string' || !data.promotionalText.trim()) throw new Error(`Missing promotional text for ${locale}`);
-      await writeFile(path.join(output, file), JSON.stringify({ promotionalText: data.promotionalText }));
-    } else {
-      await cp(path.join(source, 'version', version, file), path.join(output, file));
-      await mkdir(path.join(temporary, 'app-info'), { recursive: true });
-      await cp(path.join(source, 'app-info', file), path.join(temporary, 'app-info', file));
-    }
-  }
-  if (reviewOnly) {
-    const review = JSON.parse(await readFile(path.join(source, 'review-information.json'), 'utf8'));
-    if (typeof review.notes !== 'string' || !review.notes.trim() || [...review.notes].length > 4000) throw new Error('Review notes must contain 1 to 4000 characters');
-    if (Object.keys(review).some(key => key !== 'notes')) throw new Error('Paeonia manages only notes in review-information.json');
-    if (review.notes.includes('{{REVIEW_CODES}}')) throw new Error('Review notes still contain {{REVIEW_CODES}}. Use bun run app-store review DIRECTORY for the encrypted candidate.');
-    await writeFile(path.join(temporary, 'review-information.json'), JSON.stringify(review));
+    await cp(path.join(source, 'version', version, file), path.join(output, file));
+    await mkdir(path.join(temporary, 'app-info'), { recursive: true });
+    await cp(path.join(source, 'app-info', file), path.join(temporary, 'app-info', file));
   }
 }
 
@@ -97,7 +84,7 @@ async function main() {
     const { appReview } = await import('./lib/app-review.mjs');
     return appReview(positionals[1], { apply: !!flags.apply, submit: !!flags.submit });
   }
-  if (positionals.length !== 1 || !['metadata', 'review-metadata', 'screenshots', 'validate'].includes(command)) throw new Error(help);
+  if (positionals.length !== 1 || !['metadata', 'screenshots', 'validate'].includes(command)) throw new Error(help);
   if (command !== 'screenshots' && (flags.device || flags.replace || flags['assets-dir'])) throw new Error('Device, assets-dir and replace apply only to screenshots');
   if (command === 'validate' && (flags.apply || flags.locales || flags.version)) throw new Error('validate checks all local metadata without applying changes');
   const version = flags.version ?? await releaseVersion();
@@ -114,10 +101,7 @@ async function main() {
     if (command === 'screenshots') {
       jobs = await screenshotJobs(path.resolve(flags['assets-dir'] ?? path.join(root, 'ios/ASConnectScreenshots', version)), flags.device ?? 'all', locales, temporary);
     } else {
-      await stageMetadata(temporary, version, locales, command === 'review-metadata');
-      if (command === 'review-metadata' && flags.apply) {
-        throw new Error('metadata/review-information.json belongs to the withdrawn build. Use bun run app-store review DIRECTORY for the encrypted candidate.');
-      }
+      await stageMetadata(temporary, version, locales);
     }
     await withAsc(async asc => {
       if (!jobs) await asc(['metadata', 'validate', '--dir', temporary]);
@@ -125,7 +109,7 @@ async function main() {
       if (flags.apply) assertEditable(remote);
       if (!jobs) {
         const args = ['metadata', 'push', '--app', config.appId, '--version', version, '--platform', 'IOS', '--dir', temporary,
-          '--include', command === 'review-metadata' ? 'localizations,review-information' : 'localizations', '--if-exists', 'update'];
+          '--include', 'localizations', '--if-exists', 'update'];
         // Plan the entire operation before the first write, even for --apply.
         const plan = await asc([...args, '--dry-run']);
         console.log(JSON.stringify(plan, null, 2));

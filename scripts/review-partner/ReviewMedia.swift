@@ -6,7 +6,7 @@ import FoundationNetworking
 import CryptoKit
 #endif
 
-// Only the two files measured in reviewDemoMedia.ts can leave the test partner.
+// Only these two measured files can leave the test partner.
 nonisolated struct ReviewFile {
     let length: Int
     private let digest: String

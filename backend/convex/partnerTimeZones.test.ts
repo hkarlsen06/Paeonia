@@ -8,7 +8,6 @@ const MAY_READ_TIME_ZONE: Record<string, string> = {
   "./lib/profiles.ts": "the person's own profile rows",
   "./pushQueue.ts": "the recipient's own quiet hours",
   "./admin.ts": "operator tools",
-  "./lib/reviewAccess.ts": "creates the App Review demo partner",
   "./lib/callPlans.ts": "a call plan's own zone, for its next time",
   "./callPlans.ts": "a plan's zone, which the partner gets only with shownPartnerTimeZone",
   "./letters.ts": "delivery on the recipient's clock, and the composer's zone behind sharesLocationAsPartnerSees so a pause stays hidden",
