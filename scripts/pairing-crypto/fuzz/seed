@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Writes the hand-made seeds in corpus/seeds in the format of src/lib.rs."""
+import hashlib
+import pathlib
+
+out = pathlib.Path(__file__).resolve().parent / "corpus" / "seeds"
+out.mkdir(parents=True, exist_ok=True)
+for old in out.iterdir():
+    old.unlink()
+
+P = (1 << 255) - 19
+L = (1 << 252) + 27742317777372353535851937790883648493
+
+
+def wide(label):
+    return hashlib.sha512(label.encode()).digest()
+
+
+def seed(name, role=0, nulls=0, peer_mode=0, tag_mode=0, password=b"ABC234", peer_password=b"ABC234",
+         peer=bytes(32), tag=bytes(64), random=None, peer_random=None):
+    data = bytes([role, nulls, peer_mode, tag_mode]) + bytes(range(32)) + password + bytes([4] * 16)
+    data += (random if random is not None else wide("joiner")) + peer + tag
+    data += (peer_random if peer_random is not None else wide("inviter")) + peer_password
+    assert len(data) == 288, name
+    (out / name).write_bytes(data)
+
+
+one_bit = bytes([1]) + bytes(31)
+noncanonical = {
+    "p": P.to_bytes(32, "little"),  # s = p, an unreduced identity
+    "all-ff": bytes([0xFF] * 32),  # s >= p
+    "negative": (1).to_bytes(32, "little"),  # odd s
+    "invalid-ed25519-base": bytes.fromhex("5866666666666666666666666666666666666666666666666666666666666666"),
+    "p-plus-2": (P + 2).to_bytes(32, "little"),  # unreduced 2
+}
+for role in (0, 1):
+    r = f"r{role}-"
+    seed(r + "offer", role)
+    seed(r + "honest-reply", role, peer_mode=2)
+    seed(r + "honest-confirm", role, peer_mode=2, tag_mode=2)
+    seed(r + "wrong-row", role, peer_mode=2, tag_mode=2, peer_password=b"ABD234")
+    seed(r + "bad-tag", role, peer_mode=2, tag_mode=2, tag=bytes([1]) + bytes(63))
+    seed(r + "own-tag", role, peer_mode=2, tag_mode=3)
+    seed(r + "tag-without-packet", role, tag_mode=2)
+    seed(r + "raw-tag-without-packet", role, tag_mode=1)
+    seed(r + "zero-point", role, peer_mode=1)
+    seed(r + "zero-point-with-tag", role, peer_mode=1, tag_mode=1)
+    seed(r + "own-packet", role, peer_mode=3)
+    seed(r + "own-packet-with-tag", role, peer_mode=3, tag_mode=3)
+    seed(r + "near-own-packet", role, peer_mode=3, peer=one_bit)
+    seed(r + "same-random-same-row", role, peer_mode=2, tag_mode=2, peer_random=wide("joiner"))
+    # libsodium 1.0.18 accepts these, so the model checks the range itself.
+    seed(r + "noncanonical-top-bit", role, peer_mode=2, tag_mode=2, peer=bytes(31) + b"\x80")
+    seed(r + "zero-random", role, random=bytes(64))
+    seed(r + "random-l", role, random=L.to_bytes(64, "little"))
+    seed(r + "peer-zero-random", role, peer_mode=2, tag_mode=2, peer_random=bytes(64))
+    for name, point in noncanonical.items():
+        seed(r + "noncanonical-" + name, role, peer_mode=1, tag_mode=1, peer=point)
+    for name, password in {"U": b"ABC2U4", "O": b"OBC234", "lower": b"abc234", "nul": b"ABC\x0034",
+                           "ff": b"ABC23\xff", "I": b"IBC234", "L": b"ABL234"}.items():
+        seed(r + "password-" + name, role, peer_mode=2, tag_mode=2, password=password)
+        seed(r + "password-" + name + "-offer", role, password=password)
+        seed(r + "password-" + name + "-reply", role, peer_mode=2, password=password)
+    for bit, name in enumerate(["context", "password", "session", "random", "out"]):
+        seed(r + "null-" + name, role, nulls=1 << bit, peer_mode=2, tag_mode=2)
+    seed(r + "null-all", role, nulls=31)
+for role in (2, 3, 127, 128, 255):
+    seed(f"role-{role}", role, peer_mode=2, tag_mode=2)
+    seed(f"role-{role}-offer", role)
+    seed(f"role-{role}-reply", role, peer_mode=2)
