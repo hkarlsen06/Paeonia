@@ -1,12 +1,15 @@
 import CryptoKit
 import Foundation
+import Synchronization
 import Testing
 @testable import PaeoniaApp
 
 /// This relay can withhold, replay or rewrite any packet. Only calls
 /// to deliver advance the directory. resolve() relaunches each phone.
 extension RestorePhone: TypedInvitationRelay {
-    var invitationOrigin: String { "https://typed.invalid/" }
+    var invitationOrigin: String {
+        TypedInvitationFixture.deployments.withLock { $0[user] } ?? "https://typed.invalid/"
+    }
 
     func exchange(_ message: TypedInvitation.Message) async throws {
         try await server.append(message)
@@ -29,6 +32,10 @@ extension RestoreDirectory {
 
 nonisolated struct TypedInvitationFixture {
     typealias Frame = TypedInvitation.Message
+    /// What the service shows one phone instead of the shared directory.
+    typealias View = @Sendable (inout RestoreSnapshot) throws -> Void
+    /// A phone's own deployment, when a test gives it a different one.
+    static let deployments = Mutex<[UUID: String]>([:])
     let phones: RestorePair
     let inviter: TypedInvitationStore
     let joiner: TypedInvitationStore
@@ -37,14 +44,34 @@ nonisolated struct TypedInvitationFixture {
     let code: TypedInvitation.Code
     let staged: TypedInvitation.Code
     let recipient: TypedInvitation.Binding
+    let issuer: TypedInvitation.Binding
 
-    init(mistyped: Bool = false) async throws {
-        let devices = try await RestorePair()
+    init(
+        mistyped: Bool = false, expiresIn lifetime: TimeInterval = 600, joinerExpiryShift: TimeInterval = 0
+    ) async throws {
+        try await self.init(
+            on: RestorePair(), locator: "2BCDE4", mistyped: mistyped,
+            expiresIn: lifetime, joinerExpiryShift: joinerExpiryShift
+        )
+    }
+
+    /// A later invitation between the same two phones replaces the earlier route.
+    init(
+        on devices: RestorePair, locator: String, mistyped: Bool = false,
+        expiresIn lifetime: TimeInterval = 600, joinerExpiryShift: TimeInterval = 0
+    ) async throws {
+        var cleared = await devices.server.state
+        cleared.privateInvite = nil
+        await devices.server.rewind(cleared)
         let first = try #require(try await devices.alice.resolve().session)
         let second = try #require(try await devices.bob.resolve().session)
         let pair = try await devices.alice.directory().activePair()
         let invite = EncryptionInvitationStore.Preview(
-            id: UUID(), code: "2BCDE4", expiresAt: .now.addingTimeInterval(600), inviterID: devices.alice.user
+            id: UUID(), code: locator, expiresAt: .now.addingTimeInterval(lifetime), inviterID: devices.alice.user
+        )
+        let shown = EncryptionInvitationStore.Preview(
+            id: invite.id, code: locator, expiresAt: invite.expiresAt.addingTimeInterval(joinerExpiryShift),
+            inviterID: invite.inviterID
         )
         let slot = UUID()
         let inviter = TypedInvitationStore(store: EncryptionInvitationStore(devices.alice.storage))
@@ -55,7 +82,7 @@ nonisolated struct TypedInvitationFixture {
         )
         let generated = try inviter.issue(sender, locator: invite.code)
         let receiver = try TypedInvitation.Binding(
-            invite, slot: slot, device: second.identity.deviceID, ownerHash: pair.peer.transcript.transcriptHash,
+            shown, slot: slot, device: second.identity.deviceID, ownerHash: pair.peer.transcript.transcriptHash,
             role: .joiner
         )
         let entered = Self.input(generated, changeLast: mistyped)
@@ -71,6 +98,7 @@ nonisolated struct TypedInvitationFixture {
         await devices.server.rewind(snapshot)
         (phones, self.inviter, self.joiner) = (devices, inviter, joiner)
         (preview, self.slot, code, self.staged, recipient) = (invite, slot, generated, staged, receiver)
+        issuer = sender
     }
 
     private static func input(_ code: TypedInvitation.Code, changeLast: Bool) -> String {
@@ -79,8 +107,8 @@ nonisolated struct TypedInvitationFixture {
         return value.dropLast() + (value.last == "0" ? "1" : "0")
     }
 
-    func send(_ step: Frame.Step, from phone: RestorePhone) async throws -> Frame {
-        let result = try await phone.resolve()
+    func send(_ step: Frame.Step, from phone: RestorePhone, seeing view: View? = nil) async throws -> Frame {
+        let result = try await resolve(phone, seeing: view)
         if step == .fail {
             guard case .verify = result.state.phase else { throw RestoreError.unexpected }
         } else {
@@ -115,8 +143,25 @@ nonisolated struct TypedInvitationFixture {
         await phones.server.rewind(snapshot)
     }
 
-    func expectManual(_ phone: RestorePhone) async throws {
-        let result = try await phone.resolve()
+    /// Shows one phone a forged directory, then puts the shared one back.
+    func resolve(_ phone: RestorePhone, seeing view: View?) async throws -> EncryptionResolution {
+        guard let view else { return try await phone.resolve() }
+        let shared = await phones.server.state
+        var forged = shared
+        try view(&forged)
+        await phones.server.rewind(forged)
+        do {
+            let result = try await phone.resolve()
+            await phones.server.rewind(shared)
+            return result
+        } catch {
+            await phones.server.rewind(shared)
+            throw error
+        }
+    }
+
+    func expectManual(_ phone: RestorePhone, seeing view: View? = nil) async throws {
+        let result = try await resolve(phone, seeing: view)
         guard case .verify = result.state.phase else { throw RestoreError.unexpected }
         #expect(result.session?.identity.epochID == nil)
         #expect(await phones.server.typedOutbox.isEmpty)
