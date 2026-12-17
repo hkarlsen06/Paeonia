@@ -54,8 +54,8 @@ describe("notification copy", () => {
       for (const gameKind of ["not_a_game", "constructor", undefined]) {
         const payload = { game_kind: gameKind, actor_user_id: couple.first.userId };
         for (const kind of pushKinds) {
-          expect(await t.run((ctx) => notificationAlertTitle(ctx, couple.second.userId, kind, payload, "en"))).toBe("Something new from First Partner");
-          expect(await t.run((ctx) => notificationAlertTitle(ctx, couple.second.userId, kind, payload, "nb"))).toBe("Noe nytt fra First Partner");
+          expect(await t.run((ctx) => notificationAlertTitle(ctx, couple.second.userId, kind, payload, "en"))).toBe("Something new from your partner");
+          expect(await t.run((ctx) => notificationAlertTitle(ctx, couple.second.userId, kind, payload, "nb"))).toBe("Noe nytt fra partneren din");
         }
         expect(notificationAlertBody("game_turn_ready", payload, "en")).toBe("Pick up where you left off.");
         expect(notificationAlertBody("game_result", payload, "nb")).toBe("Fortsett der dere slapp.");
@@ -89,23 +89,23 @@ describe("notification copy", () => {
           );
         await push("last_line", "with-step");
         await push(undefined, "without-step");
-        await push("not_a_step", "unknown-step");
+        // A step the app does not know is refused when it is queued, so no push can carry its text.
+        await expect(push("not_a_step", "unknown-step")).rejects.toThrow(/notification payload contains sensitive or unsupported fields/);
         const rows = await outbox(t);
-        const copy = (key: string) =>
-          rows
-            .filter((row) => (row.dedupe_key ?? "").startsWith(`${key}:`))
-            .map((row) => [row.title, row.body])
-            .sort();
-        expect(copy("with-step")).toEqual([
-          ["First Partner skrev siste linje", "Åpne Paeonia for å gi historien et navn."],
-          ["First Partner wrote the last line", "Open Paeonia to name your story."],
-        ]);
+        // The row keeps the step only. The copy is made when the push is sent.
+        expect(rows.every((row) => row.title == null && row.body == null)).toBe(true);
         expect(rows.find((row) => (row.dedupe_key ?? "").startsWith("with-step:"))?.payload).toMatchObject({ step: "last_line" });
-        expect(copy("without-step")).toEqual([
-          ["Din tur i Historiekjede", "Fortsett der dere slapp."],
-          ["Your turn in Story chain", "Pick up where you left off."],
-        ]);
-        expect(copy("unknown-step")).toEqual(copy("without-step"));
+        const copyFor = async (step: string | undefined, locale: string) => {
+          const payload = { game_kind: "story_chain", actor_user_id: couple.first.userId, ...(step ? { step } : {}) };
+          return [
+            await t.run((ctx) => notificationAlertTitle(ctx, couple.second.userId, "game_turn_ready", payload, locale)),
+            notificationAlertBody("game_turn_ready", payload, locale),
+          ];
+        };
+        expect(await copyFor("last_line", "nb")).toEqual(["Partneren din skrev siste linje", "Åpne Paeonia for å gi historien et navn."]);
+        expect(await copyFor("last_line", "en")).toEqual(["Your partner wrote the last line", "Open Paeonia to name your story."]);
+        expect(await copyFor(undefined, "nb")).toEqual(["Din tur i Historiekjede", "Fortsett der dere slapp."]);
+        expect(await copyFor(undefined, "en")).toEqual(["Your turn in Story chain", "Pick up where you left off."]);
         await t.finishAllScheduledFunctions(vi.runAllTimers);
       } finally {
         GAME_PUSH_COPY.story_chain = copy;
@@ -176,17 +176,17 @@ describe("enqueueNotificationForUser", () => {
       }),
     );
     expect(queued).toBe(2);
-    const rows = (await outbox(t)).sort((a, b) => (a.body ?? "").localeCompare(b.body ?? ""));
-    expect(rows.map((row) => [row.title, row.body])).toEqual([
-      ["First Partner la til et minne", "Se det blant minnene deres."],
-      ["First Partner added a memory", "See it in your memories."],
-    ]);
+    const rows = (await outbox(t)).sort((a, b) => (a.target_device_id ?? "").localeCompare(b.target_device_id ?? ""));
+    // The server stores no copy. Each phone's language and the partner's name come at send time.
+    expect(rows.map((row) => [row.title, row.body])).toEqual([[undefined, undefined], [undefined, undefined]]);
+    expect(await t.run((ctx) => notificationAlertTitle(ctx, couple.second.userId, "memory_created", {}, "nb-NO"))).toBe("Partneren din la til et minne");
+    expect(await t.run((ctx) => notificationAlertTitle(ctx, couple.second.userId, "memory_created", {}, "en-US"))).toBe("Your partner added a memory");
+    expect(notificationAlertBody("memory_created", {}, "nb-NO")).toBe("Se det blant minnene deres.");
     const timestamp = await transactionClock(t);
     expect(rows[0]).toMatchObject({
       kind: "memory_created",
-      redaction_level: "private",
+      redaction_level: "generic",
       apns_push_type: "alert",
-      apns_collapse_id: "memory:abc",
       payload_version: 1,
       scheduled_for: timestamp("2026-10-10T12:00:00.000Z"),
     });
@@ -222,19 +222,19 @@ describe("enqueueNotificationForUser", () => {
       await ctx.db.patch(preference!._id, { memories_enabled: false });
     });
     const memory = await t.run((ctx) =>
-      enqueueNotificationForUser(ctx, { recipient_user_id: couple.second.userId, kind: "memory_created", payload: { type: "x" } }),
+      enqueueNotificationForUser(ctx, { recipient_user_id: couple.second.userId, kind: "memory_created", payload: { type: "memory_created" } }),
     );
     const location = await t.run((ctx) =>
-      enqueueNotificationForUser(ctx, { recipient_user_id: couple.second.userId, kind: "location_updated", payload: { type: "x" } }),
+      enqueueNotificationForUser(ctx, { recipient_user_id: couple.second.userId, kind: "location_updated", payload: { type: "location_updated" } }),
     );
     const streak = await t.run((ctx) =>
-      enqueueNotificationForUser(ctx, { recipient_user_id: couple.second.userId, kind: "streak_reminder", payload: { type: "x" } }),
+      enqueueNotificationForUser(ctx, { recipient_user_id: couple.second.userId, kind: "streak_reminder", payload: { type: "streak_reminder" } }),
     );
     expect([memory, location, streak]).toEqual([0, 1, 1]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  test("message copy names the sender, or says 'Your partner' without a name", async () => {
+  test("message copy never names the sender", async () => {
     const t = newTest();
     const couple = await createCouple(t);
     await addDevice(t, couple.second.userId, { locale: "en" });
@@ -249,8 +249,9 @@ describe("enqueueNotificationForUser", () => {
       }),
     );
     const [row] = await outbox(t);
-    expect(row.title).toBe("First Partner");
-    expect(row.body).toBe("Sent you a message");
+    // The row holds no copy. The service extension shows "Your partner" until the app has the name.
+    expect([row.title, row.body]).toEqual([undefined, undefined]);
+    expect(await t.run((ctx) => notificationAlertTitle(ctx, couple.second.userId, "thread_message_sent", {}, "en"))).toBe("Your partner");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
@@ -383,7 +384,7 @@ describe("while the partners are together", () => {
     vi.setSystemTime(new Date("2026-10-10T12:05:00.000Z"));
     const delivered = await deliverDuePushes(t);
     expect(delivered.map((push) => [push.payload.type, push.title])).toEqual(
-      expect.arrayContaining([["partner_answered", "First Partner answered too"]]),
+      expect.arrayContaining([["partner_answered", "Your partner answered too"]]),
     );
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
@@ -418,9 +419,8 @@ describe("trigger helpers", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       recipient_user_id: couple.second.userId,
-      title: "First Partner added a memory",
-      apns_collapse_id: `memory:${memoryId}`,
     });
+    expect(rows[0].title).toBeUndefined();
     expect(rows[0].payload).toEqual({
       type: "memory_created",
       couple_id: couple.coupleId,
@@ -464,7 +464,7 @@ describe("trigger helpers", () => {
     const firstInstance = await instance();
     await t.run((ctx) => enqueueDailyPartnerPush(ctx, firstAnswer, firstInstance));
     expect((await outbox(t)).map((row) => [row.kind, row.recipient_user_id, row.title])).toEqual([
-      ["daily_challenge_completed", couple.second.userId, "First Partner answered today's question"],
+      ["daily_challenge_completed", couple.second.userId, undefined],
     ]);
     const secondAnswer = await insertAnswer(couple.second.userId);
     await t.run((ctx) => enqueueDailyPartnerPush(ctx, secondAnswer, firstInstance));
@@ -474,8 +474,7 @@ describe("trigger helpers", () => {
     expect(rows[0]).toMatchObject({
       recipient_user_id: couple.first.userId,
       kind: "partner_answered",
-      title: "Second Partner answered too",
-      apns_collapse_id: `daily:${couple.coupleId}`,
+      redaction_level: "generic",
       // The push waits in the recipient's daily lane, so more answers right after join it.
       scheduled_for: timestamp("2026-10-10T12:00:10.000Z"),
     });
@@ -486,7 +485,7 @@ describe("trigger helpers", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  test("widget update alert titles the notification with the author name", async () => {
+  test("widget update alert is queued once and carries no copy", async () => {
     const t = newTest();
     const couple = await createCouple(t);
     await addDevice(t, couple.second.userId, { locale: "nb" });
@@ -494,12 +493,10 @@ describe("trigger helpers", () => {
     expect(await t.run((ctx) => enqueueWidgetUpdateAlert(ctx, args))).toBe(1);
     expect(await t.run((ctx) => enqueueWidgetUpdateAlert(ctx, args))).toBe(0);
     const [row] = await outbox(t);
-    expect(row).toMatchObject({
-      kind: "widget_updated",
-      title: "First Partner",
-      body: "Tegnet noe til deg",
-      apns_collapse_id: `widget-alert:${couple.coupleId}`,
-    });
+    expect(row).toMatchObject({ kind: "widget_updated", redaction_level: "generic" });
+    expect([row.title, row.body]).toEqual([undefined, undefined]);
+    expect(await t.run((ctx) => notificationAlertTitle(ctx, couple.second.userId, "widget_updated", {}, "nb"))).toBe("Partneren din");
+    expect(notificationAlertBody("widget_updated", {}, "nb")).toBe("Tegnet noe til deg");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 });

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import { enrollPair, unsealed } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { cleanupCoupleContent, purgeCoupleContent } from "./lib/relationshipCleanup";
-import { failure, op, photo, setMediaEnv, uploadAsset, video } from "./media.testing";
-import { addDevice, createCouple, createSignedInUser, newTest, transactionClock, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
+import { failure, op, photo, sealedReservation, setMediaEnv, uploadAsset, video } from "./media.testing";
+import { addDevice, createCouple, createSignedInUser, newTest, transactionClock, type TestConvex, type TestUser } from "./test.setup";
 
 const NOW = "2026-10-10T12:00:00.000Z";
 
@@ -16,25 +17,57 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** A couple whose members seal like the app: captions, notes and photos are refused otherwise. */
+async function newCouple(t: TestConvex, options?: Parameters<typeof createCouple>[1]) {
+  const couple = await createCouple(t, options);
+  const pair = await enrollPair(t, couple);
+  return { ...couple, first: pair.alice, second: pair.bob };
+}
+type Couple = Awaited<ReturnType<typeof newCouple>>;
+type Member = Couple["first"];
+
+const sealedOnce = new Map<string, Promise<string>>();
+/** The same envelope for the same write, so a retry sends what the first call did. */
+function sealOnce(user: Member, kind: string, object: string, operation: ReturnType<typeof op>, text: string) {
+  const key = [user.userId, kind, object, operation.p_client_operation_id, text].join("|");
+  if (!sealedOnce.has(key)) sealedOnce.set(key, user.seal(kind, object, operation.p_client_operation_id, text));
+  return sealedOnce.get(key)!;
+}
+
+/** A story as a partner reads it, with the caption and description unsealed and the caption's revision left out. */
+function shown<T extends { caption: string | null; caption_revision?: string; accessibility_text: string | null }>(row: T) {
+  const { caption_revision: _revision, ...rest } = row;
+  return {
+    ...rest,
+    caption: rest.caption === null ? null : unsealed(rest.caption),
+    accessibility_text: rest.accessibility_text === null ? null : unsealed(rest.accessibility_text),
+  };
+}
+
 const tick = (seconds = 60) => vi.setSystemTime(new Date(Date.now() + seconds * 1000));
 
 /** Uploads a story photo reserved for `storyId`, the way the app does before it posts. */
-const storyPhoto = (t: TestConvex, user: TestUser, coupleId: string, storyId: string) =>
-  uploadAsset(t, user, { ...photo(coupleId, "story", "story_photo"), parentId: storyId });
+const storyPhoto = (t: TestConvex, user: TestUser, coupleId: string, storyId: string, accessibilityText?: string) =>
+  uploadAsset(t, user, { ...photo(coupleId, "story", "story_photo"), parentId: storyId, accessibilityText });
 
 async function post(
   t: TestConvex,
-  couple: TestCouple,
-  overrides: { user?: TestUser; storyId?: string; caption?: string | null; operation?: ReturnType<typeof op> } = {},
+  couple: Couple,
+  overrides: {
+    user?: Member; storyId?: string; caption?: string | null; operation?: ReturnType<typeof op>; description?: string;
+  } = {},
 ) {
   const user = overrides.user ?? couple.first;
   const storyId = overrides.storyId ?? newUuid();
-  const up = await storyPhoto(t, user, couple.coupleId, storyId);
-  const run = (assetId = up.assetId, caption = overrides.caption, operation = overrides.operation ?? op()) =>
+  const up = await storyPhoto(t, user, couple.coupleId, storyId, overrides.description);
+  /** Posts with the caption sealed for this story and operation. Pass a fresh `operation` for a new write. */
+  const run = async (assetId = up.assetId, caption = overrides.caption, operation = overrides.operation ?? op()) =>
     user.as.mutation(api.stories.post_story, {
       p_story_id: storyId,
       p_media_asset_id: assetId,
-      ...(caption === undefined ? {} : { p_caption: caption }),
+      ...(caption === undefined ? {} : {
+        p_caption: caption === null ? null : await sealOnce(user, "story_caption", storyId, operation, caption),
+      }),
       ...operation,
     });
   return { storyId, up, run };
@@ -80,19 +113,20 @@ const assetRow = (t: TestConvex, id: string) =>
 describe("post_story and get_stories", () => {
   test("round trip: both partners see the story, newest first", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const older = await post(t, couple, { caption: "Thinking of you" });
     const olderRow = await older.run();
     const timestamp = await transactionClock(t);
-    expect(olderRow).toEqual({
+    expect(shown(olderRow!)).toEqual({
       id: older.storyId,
       author_user_id: couple.first.userId,
       media_asset_id: older.up.assetId,
       caption: "Thinking of you",
+      encrypted_media: expect.objectContaining({ id: older.up.assetId }),
       media_type: "image",
-      mime_type: "image/jpeg",
-      width: 100,
-      height: 80,
+      mime_type: "application/octet-stream",
+      width: null,
+      height: null,
       duration_ms: null,
       accessibility_text: null,
       created_at: timestamp(NOW),
@@ -100,6 +134,7 @@ describe("post_story and get_stories", () => {
       seen_at: null,
       deleted_at: null,
     });
+    expect(olderRow!.caption_revision).toMatch(/^[0-9a-f-]{36}$/);
 
     tick();
     const newer = await post(t, couple, { user: couple.second });
@@ -115,7 +150,7 @@ describe("post_story and get_stories", () => {
 
   test("accepts uppercase ids and stores them lowercase", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const story = await post(t, couple);
     const row = await couple.first.as.mutation(api.stories.post_story, {
       p_story_id: story.storyId.toUpperCase(),
@@ -125,24 +160,32 @@ describe("post_story and get_stories", () => {
     expect(row?.id).toBe(story.storyId);
   });
 
-  test("trims the caption, treats an empty one as none, and caps it at 200 code points", async () => {
+  test("keeps the caption as it was sealed, treats null as none, and refuses a caption not sealed for this story", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    expect((await (await post(t, couple, { caption: "  hi  " })).run())?.caption).toBe("hi");
-    expect((await (await post(t, couple, { caption: "   " })).run())?.caption).toBeNull();
+    const couple = await newCouple(t);
+    expect(shown((await (await post(t, couple, { caption: "  hi  " })).run())!).caption).toBe("  hi  ");
     expect((await (await post(t, couple, { caption: null })).run())?.caption).toBeNull();
-
     const edge = "😀".repeat(200);
-    expect((await (await post(t, couple, { caption: edge })).run())?.caption).toBe(edge);
+    expect(shown((await (await post(t, couple, { caption: edge })).run())!).caption).toBe(edge);
+    expect(await storyRows(t)).toHaveLength(3);
 
-    const tooLong = await post(t, couple, { caption: "😀".repeat(201) });
-    expect((await failure(tooLong.run())).code).toBe("23514");
-    expect(await storyRows(t)).toHaveLength(4);
+    const storyId = newUuid();
+    const up = await storyPhoto(t, couple.first, couple.coupleId, storyId);
+    const operation = op();
+    const attempt = (caption: string) => failure(couple.first.as.mutation(api.stories.post_story, {
+      p_story_id: storyId, p_media_asset_id: up.assetId, p_caption: caption, ...operation,
+    }));
+    // Plain text, a caption sealed for another story, another operation, or as another kind.
+    expect((await attempt("hello")).code).toBe("42501");
+    expect((await attempt(await couple.first.seal("story_caption", newUuid(), operation.p_client_operation_id, "x"))).code).toBe("42501");
+    expect((await attempt(await couple.first.seal("story_caption", storyId, newUuid(), "x"))).code).toBe("42501");
+    expect((await attempt(await couple.first.seal("note", storyId, operation.p_client_operation_id, "x"))).code).toBe("42501");
+    expect(await storyRows(t)).toHaveLength(3);
   });
 
   test("a replay of the same operation returns the same row, also after the partner saw it", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const operation = op();
     const story = await post(t, couple, { caption: "Hello", operation });
     const first = await story.run();
@@ -151,12 +194,13 @@ describe("post_story and get_stories", () => {
     tick();
     const again = await story.run(story.up.assetId, "Hello", operation);
     expect(again).toEqual({ ...first, seen_at: timestamp(NOW), updated_at: timestamp(NOW) });
+    expect(shown(again!).caption).toBe("Hello");
     expect(await storyRows(t)).toHaveLength(1);
   });
 
   test("a new operation for a story the author already posted returns it and queues no second push", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId);
     const story = await post(t, couple);
     const first = await story.run();
@@ -169,8 +213,8 @@ describe("post_story and get_stories", () => {
 
   test("refuses a story id that already belongs to another couple or another author", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const other = await createCouple(t);
+    const couple = await newCouple(t);
+    const other = await newCouple(t);
     const story = await post(t, couple);
     await story.run();
 
@@ -184,7 +228,7 @@ describe("post_story and get_stories", () => {
 
   test("refuses media that does not fit the contract", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const storyId = newUuid();
     const own = await storyPhoto(t, couple.first, couple.coupleId, storyId);
     const send = (user: TestUser, assetId: string, id = storyId) =>
@@ -200,42 +244,35 @@ describe("post_story and get_stories", () => {
     const memoryPhoto = await uploadAsset(t, couple.first, { ...photo(couple.coupleId), parentId: storyId });
     expect((await send(couple.first, memoryPhoto.assetId)).code).toBe("23514");
     // A photo from another couple.
-    const other = await createCouple(t);
+    const other = await newCouple(t);
     const foreign = await storyPhoto(t, other.first, other.coupleId, storyId);
     expect((await send(couple.first, foreign.assetId)).code).toBe("42501");
     // A pending upload.
-    const [pending] = await couple.first.as.mutation(api.media.create_pending_media_upload, {
-      ...op(),
-      p_reserved_parent_kind: "story",
-      p_reserved_parent_id: storyId,
-      p_upload_purpose: "story_photo",
-      p_media_type: "image",
-      p_file_extension: "jpg",
-      p_couple_id: couple.coupleId,
-    });
+    const [pending] = await couple.first.as.mutation(api.media.create_pending_media_upload, await sealedReservation(
+      couple.first, couple.coupleId,
+      { p_reserved_parent_kind: "story", p_reserved_parent_id: storyId, p_upload_purpose: "story_photo" },
+    ));
     expect((await send(couple.first, pending.media_asset_id)).code).toBe("23514");
     expect(await storyRows(t)).toHaveLength(0);
   });
 
-  test("posts a video of up to a minute, and the partner reads its kind and length", async () => {
+  test("posts a video, and the partner reads its kind and only that, since the file is sealed", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const postVideo = async (durationMs: number) => {
-      const storyId = newUuid();
-      const up = await uploadAsset(t, couple.first, { ...video(couple.coupleId, "story", "story_photo"), parentId: storyId, durationMs });
-      return couple.first.as.mutation(api.stories.post_story, { p_story_id: storyId, p_media_asset_id: up.assetId, ...op() });
-    };
-
-    expect(await failure(postVideo(60_001))).toEqual({ code: "23514", message: "story video is too long" });
-    const posted = await postVideo(60_000);
+    const couple = await newCouple(t);
+    const storyId = newUuid();
+    const up = await uploadAsset(t, couple.first, { ...video(couple.coupleId, "story", "story_photo"), parentId: storyId });
+    const posted = await couple.first.as.mutation(api.stories.post_story, {
+      p_story_id: storyId, p_media_asset_id: up.assetId, ...op(),
+    });
     const [seen] = (await getStories(couple.second)).stories;
     expect(seen).toMatchObject({
       id: posted!.id,
       media_type: "video",
-      mime_type: "video/mp4",
-      width: 720,
-      height: 1280,
-      duration_ms: 60_000,
+      mime_type: "application/octet-stream",
+      width: null,
+      height: null,
+      duration_ms: null,
+      encrypted_media: expect.objectContaining({ id: up.assetId }),
     });
     expect(await storyRows(t)).toHaveLength(1);
   });
@@ -245,13 +282,13 @@ describe("post_story and get_stories", () => {
     const single = await createSignedInUser(t);
     expect((await failure(getStories(single))).code).toBe("42501");
 
-    const lapsed = await createCouple(t, { entitled: false });
+    const lapsed = await newCouple(t, { entitled: false });
     expect((await failure(getStories(lapsed.first))).code).toBe("42501");
   });
 
   test("a non-member cannot post or read", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const stranger = await createSignedInUser(t);
     expect((await failure(stranger.as.mutation(api.stories.post_story, {
       p_story_id: newUuid(),
@@ -264,7 +301,7 @@ describe("post_story and get_stories", () => {
 
   test("the rate limit refuses the 31st post in an hour", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const attempts = [];
     for (let i = 0; i < 31; i += 1) attempts.push(await post(t, couple));
     for (const attempt of attempts.slice(0, 30)) await attempt.run();
@@ -276,7 +313,7 @@ describe("post_story and get_stories", () => {
 describe("story photo access", () => {
   test("the partner can sign the photo, and a non-member and a deleted story cannot", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const stranger = await createSignedInUser(t);
     const story = await post(t, couple);
     await story.run();
@@ -296,7 +333,7 @@ describe("story photo access", () => {
 
   test("the photo cannot be read before a story points at it", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const up = await storyPhoto(t, couple.first, couple.coupleId, newUuid());
     const error = await failure(
       couple.second.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: up.assetId }),
@@ -308,7 +345,7 @@ describe("story photo access", () => {
 describe("delete_story", () => {
   test("only the author deletes, the story leaves the list, and its photo is queued for deletion", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const story = await post(t, couple);
     await story.run();
 
@@ -328,7 +365,7 @@ describe("delete_story", () => {
 
   test("a missing or already deleted story is fine", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     expect(await remove(couple.first, newUuid())).toBeNull();
     const story = await post(t, couple);
     await story.run();
@@ -339,7 +376,7 @@ describe("delete_story", () => {
 
   test("a retry of the post after the delete does not bring the story back", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const story = await post(t, couple);
     await story.run();
     await remove(couple.first, story.storyId);
@@ -351,7 +388,7 @@ describe("delete_story", () => {
 describe("get_stories pages", () => {
   test("after the phone's cursor it sends only stories that changed: seen, described or deleted", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const kept = await post(t, couple);
     await kept.run();
     const gone = await post(t, couple);
@@ -364,13 +401,15 @@ describe("get_stories pages", () => {
     await markSeen(couple.second, kept.storyId);
     expect((await readStoryPage(couple.second, cursor)).stories.map((story) => story.id)).toEqual([kept.storyId]);
     tick();
+    const described = op();
     await couple.first.as.mutation(api.media.update_accessibility_text, {
-      ...op(), p_target: { kind: "story", story_id: kept.storyId }, p_text: "A dog on a beach",
+      ...described, p_target: { kind: "story", story_id: kept.storyId },
+      p_text: await couple.first.seal("media_description", kept.storyId, described.p_client_operation_id, "A dog on a beach", "g"),
     });
     tick();
     await remove(couple.first, gone.storyId);
     const changes = (await storyPages(couple.second, cursor)).flatMap((page) => page.stories);
-    expect(changes.map((story) => [story.id, story.accessibility_text, story.deleted_at !== null])).toEqual([
+    expect(changes.map((story) => [story.id, shown(story).accessibility_text, story.deleted_at !== null])).toEqual([
       [kept.storyId, "A dog on a beach", false],
       [gone.storyId, null, true],
     ]);
@@ -381,7 +420,7 @@ describe("get_stories pages", () => {
   // checks the cursor `get_stories` pages by, which must move whenever what it returns changes.
   test("hiding and restoring a story's photo moves the story's cursor", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const story = await post(t, couple);
     await story.run();
     const updatedAt = async () => (await storyRows(t)).find((row) => row.id === story.storyId)!.updated_at;
@@ -405,7 +444,7 @@ describe("get_stories pages", () => {
 
   test("a couple with thousands of stories reads them in bounded pages", async () => {
     const t = newTest({ enforceLimits: true });
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const count = 4_200;
     await t.run(async (ctx) => {
       for (let i = 0; i < count; i += 1) {
@@ -426,7 +465,7 @@ describe("get_stories pages", () => {
 describe("mark_story_seen", () => {
   test("the partner's first view is kept, and the author's own view changes nothing", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const story = await post(t, couple);
     await story.run();
 
@@ -444,8 +483,8 @@ describe("mark_story_seen", () => {
 
   test("a missing or deleted story is a no-op, and another couple's story is refused", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const other = await createCouple(t);
+    const couple = await newCouple(t);
+    const other = await newCouple(t);
     expect(await markSeen(couple.second, newUuid())).toBeNull();
 
     const story = await post(t, couple);
@@ -460,7 +499,7 @@ describe("mark_story_seen", () => {
 describe("story_posted push", () => {
   test("queues one alert per partner device and never carries the caption", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId, { locale: "en", token: "a" });
     await addDevice(t, couple.second.userId, { locale: "nb-NO", token: "b" });
     await addDevice(t, couple.first.userId, { locale: "en", token: "c" });
@@ -487,7 +526,7 @@ describe("story_posted push", () => {
 
   test("follows the memories preference", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId);
     await t.run(async (ctx) => {
       const preference = await ctx.db.query("notification_preferences").withIndex("by_user_id", (q) => q.eq("user_id", couple.second.userId)).unique();
@@ -502,8 +541,8 @@ describe("story_posted push", () => {
 describe("cleanup", () => {
   test("cleanup soft-deletes the couple's stories and purge removes them, sparing other couples", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const other = await createCouple(t);
+    const couple = await newCouple(t);
+    const other = await newCouple(t);
     await (await post(t, couple)).run();
     await (await post(t, couple, { user: couple.second })).run();
     const spared = await post(t, other);
@@ -521,46 +560,59 @@ describe("cleanup", () => {
 });
 
 describe("set_note", () => {
-  const setNote = (user: TestUser, text: string | null, operation = op()) =>
-    user.as.mutation(api.stories.set_note, { p_text: text, ...operation });
+  const setNote = async (user: Member, text: string | null, operation = op()) => {
+    const row = await user.as.mutation(api.stories.set_note, {
+      p_text: text === null ? null : await sealOnce(user, "note", user.userId, operation, text), ...operation,
+    });
+    return row && { ...row, text: row.text === null ? null : unsealed(row.text), text_revision: undefined };
+  };
+  /** The notes a phone reads, unsealed. */
+  const notesSeenBy = async (user: Member) =>
+    (await getStories(user)).notes.map((note) => ({ ...note, text: note.text === null ? null : unsealed(note.text), text_revision: undefined }));
 
   test("both partners see each note, and a new note replaces the old one", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const timestamp = await transactionClock(t);
-    expect(await setNote(couple.first, "  miss you  ")).toEqual({ user_id: couple.first.userId, text: "miss you", created_at: timestamp(NOW) });
+    expect(await setNote(couple.first, "miss you")).toEqual({ user_id: couple.first.userId, text: "miss you", created_at: timestamp(NOW), text_revision: undefined });
     tick();
     const later = new Date(Date.now()).toISOString();
     await setNote(couple.first, "coffee later?");
     await setNote(couple.second, "on my way");
 
-    const notes = (await getStories(couple.second)).notes;
+    const notes = await notesSeenBy(couple.second);
     expect(notes).toHaveLength(2);
-    expect(notes).toContainEqual({ user_id: couple.first.userId, text: "coffee later?", created_at: later });
-    expect(notes).toContainEqual({ user_id: couple.second.userId, text: "on my way", created_at: later });
+    expect(notes).toContainEqual({ user_id: couple.first.userId, text: "coffee later?", created_at: later, text_revision: undefined });
+    expect(notes).toContainEqual({ user_id: couple.second.userId, text: "on my way", created_at: later, text_revision: undefined });
   });
 
-  test("null or blank removes the note", async () => {
+  test("null removes the note", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await setNote(couple.first, "hi");
-    expect(await setNote(couple.first, "   ")).toBeNull();
+    expect(await setNote(couple.first, null)).toBeNull();
     expect((await getStories(couple.first)).notes).toEqual([]);
     await setNote(couple.first, "hi again");
     expect(await setNote(couple.first, null)).toBeNull();
     expect((await getStories(couple.first)).notes).toEqual([]);
   });
 
-  test("caps the length", async () => {
+  test("refuses a note that is not sealed as this user's note for this write", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    expect((await failure(setNote(couple.first, "a".repeat(121)))).code).toBe("23514");
-    expect((await setNote(couple.first, "😀".repeat(120)))?.text).toBe("😀".repeat(120));
+    const couple = await newCouple(t);
+    const operation = op();
+    const attempt = (text: string) => failure(couple.first.as.mutation(api.stories.set_note, { p_text: text, ...operation }));
+    expect((await attempt("hi")).code).toBe("42501");
+    // Another user's note, another write, or a caption.
+    expect((await attempt(await couple.first.seal("note", couple.second.userId, operation.p_client_operation_id, "hi"))).code).toBe("42501");
+    expect((await attempt(await couple.first.seal("note", couple.first.userId, newUuid(), "hi"))).code).toBe("42501");
+    expect((await attempt(await couple.first.seal("story_caption", couple.first.userId, operation.p_client_operation_id, "hi"))).code).toBe("42501");
+    expect(await t.run((ctx) => ctx.db.query("couple_notes").collect())).toEqual([]);
   });
 
   test("a late retry does not bring back an older note", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const first = op();
     const second = op();
     await setNote(couple.first, "newer", second);
@@ -570,28 +622,33 @@ describe("set_note", () => {
   test("needs an entitled couple", async () => {
     const t = newTest();
     const single = await createSignedInUser(t, { name: "Solo" });
-    expect((await failure(setNote(single, "hi"))).code).toBe("42501");
+    expect((await failure(single.as.mutation(api.stories.set_note, { p_text: "hi", ...op() }))).code).toBe("42501");
   });
 
   test("cleanup and purge delete the couple's notes", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const other = await createCouple(t);
+    const couple = await newCouple(t);
+    const other = await newCouple(t);
     await setNote(couple.first, "hi");
     await setNote(other.first, "stays");
     const row = await t.run(async (ctx) => (await ctx.db.query("couples").collect()).find((c) => c.id === couple.coupleId)!);
     await t.run((ctx) => cleanupCoupleContent(ctx, row, NOW));
     const notes = await t.run((ctx) => ctx.db.query("couple_notes").collect());
-    expect(notes.map((note) => note.text)).toEqual(["stays"]);
+    expect(notes.map((note) => unsealed(note.text!))).toEqual(["stays"]);
   });
 });
 
 describe("delete_expired_notes", () => {
-  const setNote = (user: TestUser, text: string) => user.as.mutation(api.stories.set_note, { p_text: text, ...op() });
+  const setNote = async (user: Member, text: string) => {
+    const operation = op();
+    return user.as.mutation(api.stories.set_note, { p_text: await sealOnce(user, "note", user.userId, operation, text), ...operation });
+  };
+  const noteTexts = async (user: Member) =>
+    (await getStories(user)).notes.map((note) => unsealed(note.text!));
 
   test("deletes notes older than 24 hours and keeps newer notes and every story", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const old = await setNote(couple.first, "old");
     const story = await post(t, couple);
     await story.run();
@@ -600,36 +657,36 @@ describe("delete_expired_notes", () => {
     vi.setSystemTime(new Date(Date.parse(old!.created_at) + 24 * 3600_000));
 
     expect(await t.mutation(internal.stories.delete_expired_notes, {})).toEqual({ deleted: 1 });
-    const notes = (await getStories(couple.first)).notes;
-    expect(notes.map((note) => note.text)).toEqual(["new"]);
+    expect(await noteTexts(couple.first)).toEqual(["new"]);
     expect((await getStories(couple.first)).stories.map((row) => row.id)).toEqual([story.storyId]);
   });
 
   test("a note set again restarts its 24 hours", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await setNote(couple.first, "first");
     tick(20 * 3600);
     await setNote(couple.first, "again");
     tick(5 * 3600);
 
     expect(await t.mutation(internal.stories.delete_expired_notes, {})).toEqual({ deleted: 0 });
-    expect((await getStories(couple.first)).notes.map((note) => note.text)).toEqual(["again"]);
+    expect(await noteTexts(couple.first)).toEqual(["again"]);
   });
 });
 
 test("story descriptions come from the private asset and outsiders cannot read them", async () => {
   const t = newTest();
-  const couple = await createCouple(t);
+  const couple = await newCouple(t);
   const outsider = await createSignedInUser(t);
-  const story = await post(t, couple, { caption: "Good morning" });
+  const story = await post(t, couple, { caption: "Good morning", description: "Sunlight on two mugs" });
+  expect(shown((await story.run())!).accessibility_text).toBe("Sunlight on two mugs");
+  const read = await getStories(couple.second);
+  expect(shown(read.stories[0])).toMatchObject({ caption: "Good morning", accessibility_text: "Sunlight on two mugs" });
+  // A description that was never sealed reads as none.
   await t.run(async (ctx) => {
     const asset = await ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", story.up.assetId)).unique();
-    if (!asset) throw new Error("missing photo");
-    await ctx.db.patch(asset._id, { accessibility_text: "Sunlight on two mugs" });
+    await ctx.db.patch(asset!._id, { accessibility_text: "plain words" });
   });
-  expect((await story.run())?.accessibility_text).toBe("Sunlight on two mugs");
-  const read = await getStories(couple.second);
-  expect(read.stories[0]).toMatchObject({ caption: "Good morning", accessibility_text: "Sunlight on two mugs" });
+  expect((await getStories(couple.second)).stories[0].accessibility_text).toBeNull();
   expect((await failure(getStories(outsider))).code).toBe("42501");
 });

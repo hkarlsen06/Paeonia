@@ -35,3 +35,27 @@ export async function attachProtectedFile(
   });
   return { id, descriptor };
 }
+
+/**
+ * The answer payload the app sends for the plain `payload`: the text, the pick and the photo description
+ * sealed for this answer and this operation, and the proof of the attached files. `target` is the
+ * instance (a daily question) or the question (a topic) the answer is for.
+ */
+export async function sealedAnswerPayload(user: Member, target: string, payload: Record<string, unknown>, revision: string) {
+  const answerId = typeof payload.answer_id === "string" ? payload.answer_id : newUuid();
+  const object = `${answerId.toLowerCase()}:${target}`;
+  const sealed: Record<string, unknown> = { ...payload, answer_id: answerId };
+  if (typeof payload.text === "string") sealed.text = await user.seal("daily_text", object, revision, payload.text, "g");
+  if (typeof payload.partner_choice_user_id === "string") {
+    sealed.partner_choice_user_id = await user.seal("daily_partner", object, revision, payload.partner_choice_user_id.toLowerCase(), "g");
+  }
+  if (typeof payload.option_choice === "string") sealed.option_choice = await user.seal("daily_option", object, revision, payload.option_choice, "g");
+  if (typeof payload.media_accessibility_text === "string") {
+    sealed.media_accessibility_text = await user.seal("media_description", answerId.toLowerCase(), revision, payload.media_accessibility_text, "g");
+  }
+  const media = Array.isArray(payload.media_asset_ids) ? (payload.media_asset_ids as string[]).map((id) => id.toLowerCase()) : [];
+  if (media.length > 0) {
+    sealed.media_proof = await user.seal("daily_media", object, `${revision}:${await sha256Hex(media.join(":"))}`, "1", "g");
+  }
+  return sealed;
+}

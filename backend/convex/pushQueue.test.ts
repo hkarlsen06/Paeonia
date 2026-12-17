@@ -92,7 +92,8 @@ describe("prepareNotification", () => {
       apns_collapse_id: null,
       // The title is written again for the recipient when the send is prepared.
       title: expect.stringMatching(/^(?!Alex$)./),
-      body: "Open Paeonia to see it.",
+      body: "See it in your memories.",
+      generic: true,
       payload: { type: "memory_created", route: "memories" },
       deliver_quietly: false,
       badge: null,
@@ -113,7 +114,7 @@ describe("prepareNotification", () => {
     await queue(t, user, device, { dedupe: "quiet" });
     expect(await prepare(t, "quiet")).toMatchObject({
       apns_push_type: "alert",
-      body: "Open Paeonia to see it.",
+      body: "See it in your memories.",
       payload: { type: "memory_created", route: "memories" },
       deliver_quietly: true,
     });
@@ -328,9 +329,10 @@ describe("prepareWidgetPush", () => {
       target_widget_device_id: device.id,
       widget_push_token: "widget-token-1",
       apns_environment: "production",
-      apns_collapse_id: "widget:1",
+      apns_collapse_id: null,
       payload: { type: "widget_updated" },
     });
+    expect((await widgetRows(t))[0].apns_collapse_id).toBeUndefined();
 
     await t.run((ctx) => ctx.db.patch(device._id, { disabled_at: EARLIER }));
     expect(await t.run((ctx) => prepareWidgetPush(ctx, outboxId))).toBeNull();

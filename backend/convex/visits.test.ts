@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { newUuid } from "./lib/ids";
 import { cleanupCoupleContent } from "./lib/relationshipCleanup";
+import { enrollPair, unsealed } from "./encryption.testHelpers";
 import { createCouple, createSignedInUser, newTest, type TestConvex, type TestCouple } from "./test.setup";
 
 const NOW = "2026-10-10T12:00:00.000Z";
@@ -23,32 +24,72 @@ const op = () => ({
   p_local_created_at: NOW,
 });
 
-type Member = TestCouple["first"];
+/** A couple whose partners have keys, so a place and a list title can be sealed. */
+async function newCouple(t: TestConvex, options?: Parameters<typeof createCouple>[1]) {
+  const couple = await createCouple(t, options);
+  const pair = await enrollPair(t, couple);
+  return { ...couple, first: pair.alice, second: pair.bob };
+}
+type Member = Awaited<ReturnType<typeof newCouple>>["first"];
+/** Someone without keys can still try, and is refused for lack of access before anything is read. */
+type Writer = Pick<Member, "as" | "userId"> & Partial<Pick<Member, "seal">>;
 type Place = { name: string; latitude: number; longitude: number; city?: string | null; country_code?: string | null };
 
 const bergen: Place = { name: "Bryggen", latitude: 60.397, longitude: 5.324, city: "Bergen", country_code: "NO" };
 
-const saveVisit = (user: Member, id: string, start: string, end: string, place: Place | null = null, operation = op()) =>
-  user.as.mutation(api.visits.save_visit, {
+/** A retry sends the very envelope the first send did. */
+const sent = new Map<string, string>();
+async function sealOnce(user: Writer, kind: string, object: string, revision: string, text: string) {
+  if (!user.seal) return text;
+  const key = [user.userId, kind, object, revision, text].join("|");
+  if (!sent.has(key)) sent.set(key, await user.seal(kind, object, revision, text));
+  return sent.get(key)!;
+}
+const sealedPlace = async (user: Writer, id: string, place: Place | null | undefined, operation: { p_client_operation_id: string }) =>
+  place ? await sealOnce(user, "visit_place", id, operation.p_client_operation_id, JSON.stringify(place)) : place;
+const sealedItem = (user: Writer, id: string, title: string) => sealOnce(user, "together_item", id, id, title);
+
+type Visit = { place: unknown; sealed_place?: string };
+/** The place as the phone would open it. */
+const shownVisit = <T extends Visit>(visit: T | null) =>
+  visit && { ...visit, place: visit.sealed_place === undefined ? null : JSON.parse(unsealed(visit.sealed_place)) };
+const shownItem = <T extends { title: string } | null>(item: T): T => (item ? { ...item, title: unsealed(item.title) } : item);
+
+const saveVisit = async (user: Writer, id: string, start: string, end: string, place: Place | null = null, operation = op()) =>
+  shownVisit(await user.as.mutation(api.visits.save_visit, {
     p_visit_id: id,
     p_start_date: start,
     p_end_date: end,
-    p_place: place,
+    p_place: await sealedPlace(user, id, place, operation),
     ...operation,
-  });
-const editVisit = (
-  user: Member,
+  }));
+const editVisit = async (
+  user: Writer,
   id: string,
   fields: { p_start_date?: string; p_end_date?: string; p_place?: Place | null },
-) => user.as.mutation(api.visits.save_visit, { p_visit_id: id, ...fields, ...op() });
-const deleteVisit = (user: Member, id: string) => user.as.mutation(api.visits.delete_visit, { p_visit_id: id, ...op() });
-const saveItem = (user: Member, id: string, title: string, operation = op()) =>
-  user.as.mutation(api.visits.save_together_item, { p_item_id: id, p_title: title, ...operation });
-const setDone = (user: Member, id: string, done: boolean, operation = op(), title = "Ice skating") =>
-  user.as.mutation(api.visits.set_together_item_done, { p_item_id: id, p_title: title, p_done: done, ...operation });
-const deleteItem = (user: Member, id: string) =>
+) => {
+  const operation = op();
+  const { p_place, ...dates } = fields;
+  return shownVisit(await user.as.mutation(api.visits.save_visit, {
+    p_visit_id: id,
+    ...dates,
+    ...(p_place === undefined ? {} : { p_place: await sealedPlace(user, id, p_place, operation) }),
+    ...operation,
+  }));
+};
+const deleteVisit = (user: Writer, id: string) => user.as.mutation(api.visits.delete_visit, { p_visit_id: id, ...op() });
+const saveItem = async (user: Writer, id: string, title: string, operation = op()) =>
+  shownItem(await user.as.mutation(api.visits.save_together_item, { p_item_id: id, p_title: await sealedItem(user, id, title), ...operation }));
+const setDone = async (user: Writer, id: string, done: boolean, operation = op(), title = "Ice skating") =>
+  shownItem(await user.as.mutation(api.visits.set_together_item_done, {
+    p_item_id: id, p_title: await sealedItem(user, id, title), p_done: done, ...operation,
+  }));
+const deleteItem = (user: Writer, id: string) =>
   user.as.mutation(api.visits.delete_together_item, { p_item_id: id, ...op() });
-const read = (user: Member) => user.as.query(api.visits.get_visits, {});
+const read = async (user: Writer) => {
+  const result = await user.as.query(api.visits.get_visits, {});
+  return { ...result, visits: result.visits.map((visit) => shownVisit(visit)!), items: result.items.map(shownItem) };
+};
 
 async function failure(promise: Promise<unknown>) {
   const error = (await promise.then(
@@ -61,7 +102,7 @@ async function failure(promise: Promise<unknown>) {
 /** A couple, someone without a couple, and a couple whose access ended. */
 async function outsiders(t: TestConvex) {
   return {
-    stranger: await createCouple(t),
+    stranger: await newCouple(t),
     loner: await createSignedInUser(t, { name: "Loner" }),
     unentitled: await createCouple(t, { entitled: false }),
   };
@@ -70,7 +111,7 @@ async function outsiders(t: TestConvex) {
 describe("get_visits", () => {
   test("both partners see the visits earliest first and the list oldest first", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const later = newUuid();
     const sooner = newUuid();
     await saveVisit(couple.first, later, "2026-12-20", "2026-12-27");
@@ -78,7 +119,7 @@ describe("get_visits", () => {
     const first = newUuid();
     await saveItem(couple.second, first, "Ice skating");
     vi.setSystemTime(new Date("2026-10-10T12:01:00.000Z"));
-    await saveItem(couple.first, newUuid(), "  Cook ramen ");
+    await saveItem(couple.first, newUuid(), "Cook ramen");
 
     const seen = await read(couple.first);
     expect(seen.couple_id).toBe(couple.coupleId);
@@ -96,7 +137,7 @@ describe("get_visits", () => {
 
   test("sends every visit that is not over and the 10 that ended last, without a bound on the couple's history", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const ended = [];
     for (let day = 1; day <= 15; day += 1) {
       const date = `2026-09-${String(day).padStart(2, "0")}`;
@@ -113,7 +154,7 @@ describe("get_visits", () => {
 
   test("refuses someone outside the couple and someone without access", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await saveVisit(couple.first, newUuid(), "2026-11-20", "2026-11-23");
     const { stranger, loner, unentitled } = await outsiders(t);
 
@@ -126,7 +167,7 @@ describe("get_visits", () => {
 describe("save_visit", () => {
   test("either partner edits a visit, and a visit in the past is fine", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     expect(await saveVisit(couple.first, id.toUpperCase(), "2026-09-01", "2026-09-03")).toMatchObject({
       id,
@@ -142,15 +183,24 @@ describe("save_visit", () => {
     expect(await saveVisit(couple.first, id, "2026-11-20", "2026-11-22")).toMatchObject({ place: null });
   });
 
-  test("refuses a last day before the first day, and a bad place", async () => {
+  test("refuses a last day before the first day, and a place that is not sealed for this visit and save", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     expect(await failure(saveVisit(couple.first, newUuid(), "2026-11-20", "2026-11-19"))).toMatchObject({
       code: "23514",
     });
-    expect(
-      await failure(saveVisit(couple.first, newUuid(), "2026-11-20", "2026-11-21", { ...bergen, latitude: 91 })),
-    ).toMatchObject({ code: "23514" });
+    const refused = { code: "42501", message: "verified encryption required" };
+    const id = newUuid();
+    const operation = op();
+    const dates = { p_visit_id: id, p_start_date: "2026-11-20", p_end_date: "2026-11-21", ...operation };
+    const save = (place: string) => couple.first.as.mutation(api.visits.save_visit, { ...dates, p_place: place });
+    expect(await failure(save(JSON.stringify(bergen)))).toEqual(refused);
+    const elsewhere = await couple.first.seal("visit_place", newUuid(), operation.p_client_operation_id, JSON.stringify(bergen));
+    expect(await failure(save(elsewhere))).toEqual(refused);
+    const earlier = await couple.first.seal("visit_place", id, newUuid(), JSON.stringify(bergen));
+    expect(await failure(save(earlier))).toEqual(refused);
+    const huge = await couple.first.seal("visit_place", id, operation.p_client_operation_id, "x".repeat(1_025));
+    expect(await failure(save(huge))).toEqual(refused);
     expect(await failure(saveVisit(couple.first, newUuid(), "2026-11-31", "2026-12-01"))).toMatchObject({
       code: "22007",
     });
@@ -159,7 +209,7 @@ describe("save_visit", () => {
 
   test("refuses a date before 2000 or after 2100, and a visit longer than 366 days", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const range = { code: "23514", message: expect.stringContaining("2000-01-01 to 2100-12-31, 366 days at most") };
     expect(await failure(saveVisit(couple.first, newUuid(), "1999-12-31", "2000-01-02"))).toMatchObject(range);
     expect(await failure(saveVisit(couple.first, newUuid(), "2100-12-30", "2101-01-01"))).toMatchObject(range);
@@ -171,7 +221,7 @@ describe("save_visit", () => {
 
   test("an edit keeps the fields it leaves out, so both partners keep their change", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await saveVisit(couple.first, id, "2026-11-20", "2026-11-23", bergen);
 
@@ -198,7 +248,7 @@ describe("save_visit", () => {
 
   test("a late retry does not overwrite a newer edit, and a deleted visit stays deleted", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     const older = op();
     const newer = op();
@@ -213,7 +263,7 @@ describe("save_visit", () => {
 
   test("caps a couple at 20 visits that may not be over on some phone, and visits that ended never count", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     for (let index = 0; index < 25; index += 1) await saveVisit(couple.first, newUuid(), "2026-09-01", "2026-09-03");
     const ids = Array.from({ length: 19 }, () => newUuid());
     for (const id of ids) await saveVisit(couple.first, id, "2026-11-20", "2026-11-21");
@@ -238,7 +288,7 @@ describe("save_visit", () => {
 
   test("a visit stops counting once its last day is over on every phone", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     for (let index = 0; index < 19; index += 1) await saveVisit(couple.first, newUuid(), "2026-11-20", "2026-11-21");
     await saveVisit(couple.first, newUuid(), "2026-10-08", "2026-10-09");
     const full = { code: "23514", message: expect.stringContaining("at most 20 visits") };
@@ -264,7 +314,7 @@ describe("save_visit", () => {
   }) => {
     vi.setSystemTime(new Date(now));
     const t = newTest();
-    const couple = await createCouple(t, { timeZones: [behind, ahead] });
+    const couple = await newCouple(t, { timeZones: [behind, ahead] });
     const [late, early] = [couple.first, couple.second];
     const aheadYesterday = "2026-10-10";
     // These are over for the partner ahead and not for the one behind.
@@ -293,7 +343,7 @@ describe("save_visit", () => {
     // 05:00 UTC is 07:00 on 10 October in Oslo and 22:00 on 9 October in Los Angeles.
     vi.setSystemTime(new Date("2026-10-10T05:00:00.000Z"));
     const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "America/Los_Angeles"] });
+    const couple = await newCouple(t, { timeZones: ["Europe/Oslo", "America/Los_Angeles"] });
     for (let index = 0; index < 19; index += 1) await saveVisit(couple.first, newUuid(), "2026-12-01", "2026-12-02");
     await saveVisit(couple.second, newUuid(), "2026-10-08", "2026-10-09");
 
@@ -306,7 +356,7 @@ describe("save_visit", () => {
 
   test("refuses someone outside the couple and someone without access", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await saveVisit(couple.first, id, "2026-11-20", "2026-11-23");
     const { stranger, loner, unentitled } = await outsiders(t);
@@ -323,7 +373,7 @@ describe("save_visit", () => {
 describe("delete_visit", () => {
   test("hides the visit for both partners and keeps the list", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await saveVisit(couple.first, id, "2026-11-20", "2026-11-23");
     await saveItem(couple.first, newUuid(), "Ice skating");
@@ -336,7 +386,7 @@ describe("delete_visit", () => {
 
   test("refuses someone outside the couple and someone without access", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await saveVisit(couple.first, id, "2026-11-20", "2026-11-23");
     const { stranger, loner, unentitled } = await outsiders(t);
@@ -349,12 +399,12 @@ describe("delete_visit", () => {
 });
 
 describe("dismiss_visit_memory_prompt", () => {
-  const dismiss = (user: Member, id: string, operation = op()) =>
+  const dismiss = (user: Pick<Member, "as">, id: string, operation = op()) =>
     user.as.mutation(api.visits.dismiss_visit_memory_prompt, { p_visit_id: id, ...operation });
 
   test("hides the photo card for the caller only, and a repeat is fine", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await saveVisit(couple.first, id, "2026-10-01", "2026-10-05");
     const operation = op();
@@ -367,7 +417,7 @@ describe("dismiss_visit_memory_prompt", () => {
 
   test("a later visit edit still lands after a dismissal from the same phone", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await saveVisit(couple.first, id, "2026-10-01", "2026-10-05");
     const edit = op();
@@ -378,7 +428,7 @@ describe("dismiss_visit_memory_prompt", () => {
 
   test("a deleted or unknown visit returns null", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await saveVisit(couple.first, id, "2026-10-01", "2026-10-05");
     await deleteVisit(couple.second, id);
@@ -388,7 +438,7 @@ describe("dismiss_visit_memory_prompt", () => {
 
   test("refuses someone outside the couple and someone without access", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await saveVisit(couple.first, id, "2026-10-01", "2026-10-05");
     const { stranger, loner, unentitled } = await outsiders(t);
@@ -403,9 +453,9 @@ describe("dismiss_visit_memory_prompt", () => {
 describe("save_together_item", () => {
   test("adds an item once, keeps its title, and caps the list at 100", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
-    expect(await saveItem(couple.first, id, " Ice skating ")).toMatchObject({ id, title: "Ice skating" });
+    expect(await saveItem(couple.first, id, "Ice skating")).toMatchObject({ id, title: "Ice skating" });
     expect(await saveItem(couple.second, id, "Ice skating at Frogner")).toMatchObject({
       title: "Ice skating",
       added_by_user_id: couple.first.userId,
@@ -417,22 +467,29 @@ describe("save_together_item", () => {
     await saveItem(couple.first, newUuid(), "One more");
   });
 
-  test("a title counts code points after trimming, as the app does, so a long emoji uses up several", async () => {
+  test("refuses a plain title, a title sealed for another item, and one over the 80 code points a title may have", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    // Eight code points each, so ten of them are the 80 a title may have.
-    const full = "👩‍❤️‍💋‍👨".repeat(10);
-    expect(await saveItem(couple.first, newUuid(), ` ${full} `)).toMatchObject({ title: full });
-    for (const title of ["   ", `${full}x`]) {
-      expect(await failure(saveItem(couple.first, newUuid(), title))).toMatchObject({ code: "23514" });
+    const couple = await newCouple(t);
+    const refused = { code: "42501", message: "verified encryption required" };
+    const id = newUuid();
+    const add = (title: string) => couple.first.as.mutation(api.visits.save_together_item, { p_item_id: id, p_title: title, ...op() });
+    const tick = (title: string) =>
+      couple.first.as.mutation(api.visits.set_together_item_done, { p_item_id: id, p_title: title, p_done: true, ...op() });
+    // The server counts bytes of a sealed title: four per code point at most.
+    const full = "x".repeat(320);
+    const over = await couple.first.seal("together_item", id, id, `${full}x`);
+    const another = await couple.first.seal("together_item", newUuid(), id, "Ice skating");
+    for (const title of ["Ice skating", over, another]) {
+      expect(await failure(add(title))).toEqual(refused);
+      expect(await failure(tick(title))).toEqual(refused);
     }
-    expect(await failure(setDone(couple.first, newUuid(), true, op(), `${full}x`))).toMatchObject({ code: "23514" });
+    expect(await saveItem(couple.first, newUuid(), full)).toMatchObject({ title: full });
     expect((await read(couple.first)).items).toHaveLength(1);
   });
 
   test("a deleted item stays deleted", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await saveItem(couple.first, id, "Ice skating");
     await deleteItem(couple.second, id);
@@ -442,7 +499,7 @@ describe("save_together_item", () => {
 
   test("refuses someone outside the couple and someone without access", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await saveItem(couple.first, id, "Ice skating");
     const { stranger, loner, unentitled } = await outsiders(t);
@@ -457,7 +514,7 @@ describe("save_together_item", () => {
 describe("set_together_item_done", () => {
   test("a tick shows for both partners with who ticked it, and an untick clears it", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await saveItem(couple.first, id, "Ice skating");
     const ticked = await setDone(couple.second, id, true);
@@ -473,7 +530,7 @@ describe("set_together_item_done", () => {
 
   test("a late retry does not undo a newer tick from the same phone", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await saveItem(couple.first, id, "Ice skating");
     const older = op();
@@ -484,7 +541,7 @@ describe("set_together_item_done", () => {
 
   test("refuses someone outside the couple and someone without access", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await saveItem(couple.first, id, "Ice skating");
     const { stranger, loner, unentitled } = await outsiders(t);
@@ -499,7 +556,7 @@ describe("set_together_item_done", () => {
 describe("delete_together_item", () => {
   test("hides the item for both partners, and a repeat is fine", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await saveItem(couple.first, id, "Ice skating");
     expect(await deleteItem(couple.second, id)).toBeNull();
@@ -509,7 +566,7 @@ describe("delete_together_item", () => {
 
   test("refuses someone outside the couple and someone without access", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await saveItem(couple.first, id, "Ice skating");
     const { stranger, loner, unentitled } = await outsiders(t);
@@ -524,7 +581,7 @@ describe("delete_together_item", () => {
 describe("writes that arrive in another order than the phone made them", () => {
   test("a tick that arrives before its add adds the item ticked, and the late add changes nothing", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     const add = op();
     const tick = op();
@@ -535,7 +592,7 @@ describe("writes that arrive in another order than the phone made them", () => {
 
   test("an add, a tick and an untick sent last to first end unticked", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     const [add, tick, untick] = [op(), op(), op()];
     await setDone(couple.first, id, false, untick);
@@ -546,7 +603,7 @@ describe("writes that arrive in another order than the phone made them", () => {
 
   test("a delete that arrives first keeps the item deleted when its add and tick come later", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     const [add, tick] = [op(), op()];
     expect(await deleteItem(couple.first, id)).toBeNull();
@@ -557,7 +614,7 @@ describe("writes that arrive in another order than the phone made them", () => {
 
   test("a visit edit that arrives before the visit's create wins, and a delete that arrives first wins", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const edited = newUuid();
     const [create, edit] = [op(), op()];
     await saveVisit(couple.first, edited, "2026-11-21", "2026-11-25", bergen, edit);
@@ -577,8 +634,8 @@ describe("writes that arrive in another order than the phone made them", () => {
 describe("cleanup", () => {
   test("the relationship cleanup deletes the couple's visits and list, and spares other couples", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const other = await createCouple(t);
+    const couple = await newCouple(t);
+    const other = await newCouple(t);
     await saveVisit(couple.first, newUuid(), "2026-11-20", "2026-11-23");
     await saveItem(couple.first, newUuid(), "Ice skating");
     await saveVisit(other.first, newUuid(), "2026-11-20", "2026-11-23");
@@ -608,18 +665,13 @@ describe("cleanup", () => {
 });
 
 describe("Lock Screen", () => {
-  test("reads at most 20 visits and still sends the next one", async () => {
+  test("the Lock Screen state carries no visit dates, however many visits there are", async () => {
     const t = newTest();
     const couple = await createCouple(t);
     await insertVisits(t, couple, 200, "2026-10-10");
-    const next = newUuid();
-    await t.run(async (ctx) => {
-      await ctx.db.patch((await ctx.db.query("visits").first())!._id, { id: next, end_date: "2026-11-02" });
-    });
 
     const state = await couple.first.as.query(api.widget.get_lock_screen_state, { p_now: NOW });
-    expect(state!.dates.visits).toHaveLength(20);
-    expect(state!.dates.visits.map((visit) => visit.id)).toContain(next);
+    expect(state!.dates).toEqual({ countdowns: [], birthdays: [], visits: [] });
   });
 });
 

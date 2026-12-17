@@ -4,6 +4,7 @@ import type { Id } from "./_generated/dataModel";
 import { newUuid } from "./lib/ids";
 import { queueMemoryMediaAssetsIfOrphaned } from "./lib/mediaOrphans";
 import { tombstoneReportTargets } from "./lib/reports";
+import { enqueueReportSnapshotAssets } from "./lib/reportTargets";
 import { makeAsset, makeChatMessage, makeDailyAnswer, makeMemory, operation } from "./reports.fixtures";
 import { createCouple, newTest, transactionIso, type TestConvex, type TestCouple } from "./test.setup";
 
@@ -20,8 +21,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/**
+ * Files a report. The server no longer copies files by itself when a report is filed, because
+ * every file of a hosted account is sealed. The copy worker is still in the source, so these tests
+ * queue its jobs by hand, as the report did for a plain file.
+ */
 async function report(t: TestConvex, couple: TestCouple, kind: string, targetId: string, extra: Record<string, unknown> = {}) {
-  return await couple.second.as.mutation(api.reports.submit_leave_and_report, {
+  const reportId = await couple.second.as.mutation(api.reports.submit_leave_and_report, {
     p_reason: "privacy",
     p_note: null,
     p_target_kind: kind,
@@ -31,6 +37,14 @@ async function report(t: TestConvex, couple: TestCouple, kind: string, targetId:
     ...operation(),
     ...extra,
   });
+  await t.run(async (ctx) => {
+    const row = await ctx.db.query("content_reports").filter((q) => q.eq(q.field("id"), reportId)).unique();
+    const snapshot = await ctx.db.query("report_snapshots").withIndex("by_report_id", (q) => q.eq("report_id", reportId)).unique();
+    if (!row || !snapshot) return;
+    const target = (snapshot.snapshot as { target?: Record<string, unknown> }).target ?? {};
+    await enqueueReportSnapshotAssets(ctx, reportId, row.reported_user_id, target);
+  });
+  return reportId;
 }
 
 const act = (t: TestConvex, reportId: string, action: string, extra: Record<string, unknown> = {}) =>

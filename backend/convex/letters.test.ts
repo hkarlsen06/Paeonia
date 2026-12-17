@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import { enrollPair, unsealed } from "./encryption.testHelpers";
+import { sha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import { cleanupCoupleContent, purgeCoupleContent } from "./lib/relationshipCleanup";
 import { resolveContentReportTarget } from "./lib/reportTargets";
@@ -10,6 +12,7 @@ import {
   createCouple,
   createSignedInUser,
   newTest,
+  setLocationSharing,
   transactionClock,
   type TestConvex,
   type TestCouple,
@@ -27,6 +30,61 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
+
+async function newCouple(t: TestConvex, options?: Parameters<typeof createCouple>[1]) {
+  const couple = await createCouple(t, options);
+  const pair = await enrollPair(t, couple);
+  return { ...couple, first: pair.alice, second: pair.bob };
+}
+type Member = Awaited<ReturnType<typeof newCouple>>["first"];
+
+type LetterArgs = ReturnType<typeof op> & {
+  p_letter_id: string; p_delivery_kind: string; p_deliver_at?: string; p_media_asset_id?: string;
+  p_template_key: string; p_body: string; p_delivery_proof?: string;
+};
+
+/** What a retry of the same write sends: the very envelopes the first send did. */
+const written = new Map<string, LetterArgs>();
+
+/**
+ * The arguments of a letter write as the app sends them: the card, the words and the delivery
+ * proof sealed for this letter, this write and this photo.
+ */
+async function sealedLetter(user: Member | TestUser, letterId: string, options: {
+  body?: string; template?: string; delivery?: "now" | "at" | "morning" | "together"; deliverAt?: string;
+  assetId?: string | null; edit?: boolean; operation?: ReturnType<typeof op>;
+}): Promise<LetterArgs> {
+  const operation = options.operation ?? op();
+  const revision = operation.p_client_operation_id;
+  const delivery = options.delivery ?? "now";
+  // A user without keys sends what it has, to see which door refuses it first.
+  if (!("seal" in user)) {
+    return {
+      ...operation, p_letter_id: letterId, p_delivery_kind: delivery, p_template_key: options.template ?? "good_morning",
+      p_body: options.body ?? SECRET, ...(options.deliverAt ? { p_deliver_at: options.deliverAt } : {}),
+      ...(options.assetId ? { p_media_asset_id: options.assetId } : {}),
+    };
+  }
+  const key = JSON.stringify([user.userId, letterId, options.body, options.template, delivery, options.deliverAt, options.assetId, options.edit, revision]);
+  if (!written.has(key)) {
+    const intent = [letterId, options.edit ? "edit" : "send", delivery, options.deliverAt ? Date.parse(options.deliverAt) : "-", options.assetId ?? "-"].join(":");
+    written.set(key, {
+      ...operation,
+      p_letter_id: letterId,
+      p_delivery_kind: delivery,
+      ...(options.deliverAt ? { p_deliver_at: options.deliverAt } : {}),
+      ...(options.assetId ? { p_media_asset_id: options.assetId } : {}),
+      p_template_key: await (user as Member).seal("letter_template", letterId, revision, (options.template ?? "good_morning").padEnd(16), "g"),
+      p_body: await (user as Member).seal("letter_body", letterId, revision, options.body ?? SECRET, "g"),
+      p_delivery_proof: await (user as Member).seal("letter_delivery", intent, revision, "1", "g"),
+    });
+  }
+  return written.get(key)!;
+}
+
+/** A letter as the app shows it: the card and the words unsealed. */
+const shown = <T extends { body: string | null; template_key: string | null } | null>(letter: T): T =>
+  letter && { ...letter, body: unsealed(letter.body), template_key: letter.template_key === null ? null : unsealed(letter.template_key).trim() };
 
 type SendOptions = {
   user?: TestUser;
@@ -46,28 +104,32 @@ async function send(t: TestConvex, couple: TestCouple, options: SendOptions = {}
   const image = options.withImage
     ? await uploadAsset(t, user, { ...photo(couple.coupleId, "letter", "letter_image"), parentId: letterId })
     : null;
-  const letter = await user.as.mutation(api.letters.send_letter, {
-    p_letter_id: letterId,
-    p_template_key: options.template ?? "good_morning",
-    p_body: options.body ?? SECRET,
-    ...(image ? { p_media_asset_id: image.assetId } : {}),
-    p_delivery_kind: options.delivery ?? "now",
-    ...(options.deliverAt ? { p_deliver_at: options.deliverAt } : {}),
-    ...(options.operation ?? op()),
-  });
-  return { letterId, imageId: image?.assetId ?? null, letter };
+  const letter = await user.as.mutation(api.letters.send_letter, await sealedLetter(user, letterId, {
+    ...options, assetId: image?.assetId,
+  }));
+  return { letterId, imageId: image?.assetId ?? null, letter: letter && shown(letter) };
 }
 
-const getLetters = (user: TestUser) => user.as.query(api.letters.get_letters, {});
-const olderLetters = (user: TestUser, list: "received" | "sent", before: { at: string; id: string }, limit = 50) =>
-  user.as.query(api.letters.get_older_letters, { p_list: list, p_before_at: before.at, p_before_id: before.id, p_limit: limit });
+async function getLetters(user: TestUser) {
+  const mail = await user.as.query(api.letters.get_letters, {});
+  return {
+    ...mail,
+    waiting: mail.waiting.map(shown),
+    received: { ...mail.received, letters: mail.received.letters.map(shown) },
+    sent: { ...mail.sent, letters: mail.sent.letters.map(shown) },
+  };
+}
+const olderLetters = async (user: TestUser, list: "received" | "sent", before: { at: string; id: string }, limit = 50) => {
+  const page = await user.as.query(api.letters.get_older_letters, { p_list: list, p_before_at: before.at, p_before_id: before.id, p_limit: limit });
+  return { ...page, letters: page.letters.map(shown) };
+};
 /** Every letter `get_letters` gives `user`, once each. */
 async function lettersFor(user: TestUser) {
   const mail = await getLetters(user);
   const all = [...mail.waiting, ...mail.received.letters, ...mail.sent.letters];
   return all.filter((letter, index) => all.findIndex((other) => other.id === letter.id) === index);
 }
-const open = (user: TestUser, id: string) => user.as.mutation(api.letters.open_letter, { p_letter_id: id });
+const open = async (user: TestUser, id: string) => shown(await user.as.mutation(api.letters.open_letter, { p_letter_id: id }));
 const remove = (user: TestUser, id: string) => user.as.mutation(api.letters.delete_letter, { p_letter_id: id, ...op() });
 const signImage = (user: TestUser, id: string) => user.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: id });
 const letterRows = (t: TestConvex) => t.run((ctx) => ctx.db.query("letters").collect());
@@ -79,14 +141,37 @@ async function runDueJobs(t: TestConvex) {
 }
 const deliveryOptions = (user: TestUser) =>
   user.as.query(api.letters.get_letter_delivery_options, { p_now: new Date().toISOString() });
-async function share(user: TestUser, couple: TestCouple, pausedUntil?: string) {
-  await user.as.mutation(api.location.update_location_sharing_preference, {
+/** Turns the user's location sharing on, or on and paused, as the consent flow leaves it. */
+const share = (t: TestConvex, user: TestUser, couple: TestCouple, pausedUntil?: string) =>
+  setLocationSharing(t, couple.coupleId, user.userId, pausedUntil ? "paused" : "on");
+
+/** The user's phone reports its position, sealed the way the app seals it. */
+async function locate(user: Member, couple: TestCouple) {
+  const operation = op();
+  const capturedAt = new Date().toISOString();
+  const fix = await user.seal(
+    "location_fix", user.userId, `${operation.p_client_operation_id}:${Date.parse(capturedAt)}`,
+    JSON.stringify({ latitude: 59.9, longitude: 10.75, accuracy_m: 7 }).padEnd(192),
+  );
+  await user.as.mutation(api.location.update_latest_partner_location, {
+    p_couple_id: couple.coupleId, p_sealed_fix: fix, p_captured_at: capturedAt, ...operation,
+  });
+  return fix;
+}
+
+/** The partner's phone and then the author's report positions, and the author's phone signs that they are together. */
+async function meet(couple: TestCouple) {
+  // A meeting brings on the letters that were written before the author's fix was taken.
+  await vi.advanceTimersByTimeAsync(1000);
+  const first = couple.first as Member;
+  const other = await locate(couple.second as Member, couple);
+  const own = await locate(first, couple);
+  const hash = await sha256Hex(own + "\n" + other);
+  const confirmedAt = new Date().toISOString();
+  await first.as.mutation(api.location.confirm_meeting, {
     p_couple_id: couple.coupleId,
-    p_is_enabled: true,
-    p_consent_version: "test-v1",
-    p_source: "settings_toggle",
-    ...(pausedUntil ? { p_paused_until: pausedUntil } : {}),
-    ...op(),
+    p_confirmed_at: confirmedAt,
+    p_assertion: await first.seal("location_meeting", first.userId, `${hash}:${Date.parse(confirmedAt)}`, ""),
   });
 }
 const scheduledDeliveries = (t: TestConvex) =>
@@ -97,10 +182,10 @@ const scheduledDeliveries = (t: TestConvex) =>
 describe("access", () => {
   test("someone outside the couple and a couple without a subscription are refused by every function", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const { letterId } = await send(t, couple);
     const stranger = await createSignedInUser(t);
-    const lapsed = await createCouple(t, { entitled: false });
+    const lapsed = await newCouple(t, { entitled: false });
 
     for (const user of [stranger, lapsed.first]) {
       expect((await failure(getLetters(user))).code).toBe("42501");
@@ -121,8 +206,8 @@ describe("access", () => {
 
   test("another couple cannot open, delete or reuse a letter's id", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const other = await createCouple(t);
+    const couple = await newCouple(t);
+    const other = await newCouple(t);
     const { letterId } = await send(t, couple);
     expect((await failure(open(other.second, letterId))).code).toBe("42501");
     expect((await failure(remove(other.first, letterId))).code).toBe("42501");
@@ -134,13 +219,14 @@ describe("access", () => {
 describe("send_letter", () => {
   test("a letter for now is delivered at once, and the author sees all of it", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const timestamp = await transactionClock(t);
     const { letterId, imageId, letter } = await send(t, couple, { withImage: true });
     expect(letter).toEqual({
       id: letterId,
       author_user_id: couple.first.userId,
       recipient_user_id: couple.second.userId,
+      content_revision: expect.any(String),
       template_key: "good_morning",
       body: SECRET,
       media_asset_id: imageId,
@@ -158,17 +244,24 @@ describe("send_letter", () => {
     });
   });
 
-  test("trims the note, refuses an empty or too long one, and refuses an unknown template or delivery", async () => {
+  test("keeps the note as it was sealed, whatever it holds, and refuses an unsealed or mismatched write", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    expect((await send(t, couple, { body: "  hello  " })).letter?.body).toBe("hello");
+    const couple = await newCouple(t);
+    expect((await send(t, couple, { body: "  hello  " })).letter?.body).toBe("  hello  ");
     expect((await send(t, couple, { body: "😀".repeat(2000) })).letter?.body).toBe("😀".repeat(2000));
-    expect((await failure(send(t, couple, { body: "   " }))).code).toBe("23514");
-    expect((await failure(send(t, couple, { body: "\uFEFF" }))).code).toBe("23514");
-    expect((await failure(send(t, couple, { body: "a".repeat(2001) }))).code).toBe("22001");
-    expect((await failure(send(t, couple, { body: "❤️".repeat(1001) }))).code).toBe("22001");
     expect((await send(t, couple, { body: "\u0085" })).letter?.body).toBe("\u0085");
-    expect((await failure(send(t, couple, { template: "secret_admirer" }))).code).toBe("23514");
+    const refused = (args: Record<string, unknown>) =>
+      failure(couple.first.as.mutation(api.letters.send_letter, args as never));
+    const letterId = newUuid();
+    const sealed = await sealedLetter(couple.first, letterId, {});
+    expect((await refused({ ...sealed, p_body: SECRET })).code).toBe("42501");
+    expect((await refused({ ...sealed, p_template_key: "blank" })).code).toBe("42501");
+    expect((await refused({ ...sealed, p_delivery_proof: undefined })).code).toBe("42501");
+    expect((await refused({ ...sealed, p_delivery_kind: "morning" })).code).toBe("42501");
+    expect((await refused({ ...sealed, p_letter_id: newUuid() })).code).toBe("42501");
+    expect((await refused({ ...sealed, p_client_operation_id: newUuid() })).code).toBe("42501");
+    expect((await refused({ ...(await sealedLetter(couple.first, letterId, { body: "" })) })).code).toBe("42501");
+    expect((await refused({ ...(await sealedLetter(couple.first, letterId, { body: "😀".repeat(2001) })) })).code).toBe("42501");
     expect((await failure(send(t, couple, { delivery: "at" }))).code).toBe("23514");
     expect((await failure(send(t, couple, { delivery: "at", deliverAt: "2027-11-12T20:00:00.000Z" }))).code).toBe("23514");
     expect(await letterRows(t)).toHaveLength(3);
@@ -176,7 +269,7 @@ describe("send_letter", () => {
 
   test("a replay returns the letter as it is now and queues nothing twice", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId);
     const letterId = newUuid();
     const operation = op();
@@ -194,17 +287,10 @@ describe("send_letter", () => {
 
   test("refuses an image that does not fit the contract", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const letterId = newUuid();
-    const sendWith = (user: TestUser, assetId: string) =>
-      failure(user.as.mutation(api.letters.send_letter, {
-        p_letter_id: letterId,
-        p_template_key: "blank",
-        p_body: "hi",
-        p_media_asset_id: assetId,
-        p_delivery_kind: "now",
-        ...op(),
-      }));
+    const sendWith = async (user: Member, assetId: string) =>
+      failure(user.as.mutation(api.letters.send_letter, await sealedLetter(user, letterId, { template: "blank", body: "hi", assetId })));
     const partners = await uploadAsset(t, couple.second, { ...photo(couple.coupleId, "letter", "letter_image"), parentId: letterId });
     expect((await sendWith(couple.first, partners.assetId)).code).toBe("42501");
     const otherLetter = await uploadAsset(t, couple.first, { ...photo(couple.coupleId, "letter", "letter_image"), parentId: newUuid() });
@@ -216,7 +302,7 @@ describe("send_letter", () => {
 
   test("the 31st letter in an hour is refused", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     for (let i = 0; i < 30; i += 1) await send(t, couple, { body: `letter ${i}` });
     expect((await failure(send(t, couple))).code).toBe("53300");
   });
@@ -225,7 +311,7 @@ describe("send_letter", () => {
 describe("sealed letters stay off the recipient's phone", () => {
   test("a letter for a set time does not exist for the recipient until it is delivered, then it arrives without its words", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId, { locale: "en" });
     const deliverAt = "2026-11-10T20:02:00.000Z";
     const { letterId, imageId, letter } = await send(t, couple, { delivery: "at", deliverAt, withImage: true });
@@ -271,7 +357,7 @@ describe("sealed letters stay off the recipient's phone", () => {
 
     await runDueJobs(t);
     const [push] = await deliverDuePushes(t);
-    expect(push.title).toContain("First Partner");
+    expect(push.title).toBe("Your partner sent you a letter");
     expect(push.payload).toEqual({
       type: "letter_arrived",
       couple_id: couple.coupleId,
@@ -286,7 +372,7 @@ describe("sealed letters stay off the recipient's phone", () => {
 
   test("opening shows the note and the image, and tells the author once", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.first.userId, { locale: "nb-NO" });
     const { letterId, imageId } = await send(t, couple, { withImage: true });
     const timestamp = await transactionClock(t);
@@ -303,14 +389,14 @@ describe("sealed letters stay off the recipient's phone", () => {
     await runDueJobs(t);
     const pushes = await deliverDuePushes(t);
     expect(pushes.map((push) => push.payload.type)).toEqual(["letter_opened"]);
-    expect(pushes[0].title).toContain("Second Partner");
+    expect(pushes[0].title).toBe("Partneren din åpnet brevet ditt");
     expect((await failure(open(couple.first, letterId))).code).toBe("42501");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
   test("the author can read the image from the start, and nobody before the letter names it", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const letterId = newUuid();
     const image = await uploadAsset(t, couple.first, { ...photo(couple.coupleId, "letter", "letter_image"), parentId: letterId });
     expect((await failure(signImage(couple.first, image.assetId))).code).toBe("42501");
@@ -325,7 +411,7 @@ describe("sealed letters stay off the recipient's phone", () => {
 describe("morning delivery", () => {
   test("arrives at 08:00 on the recipient's clock, worked out at the send", async () => {
     const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Asia/Tokyo"] });
+    const couple = await newCouple(t, { timeZones: ["Europe/Oslo", "Asia/Tokyo"] });
     const partnerZone = async () => ({ partner_time_zone_id: (await deliveryOptions(couple.first)).partner_time_zone_id });
     const sent = await send(t, couple, { delivery: "morning" });
     expect((await letterRows(t))[0].deliver_at).toBe("2026-11-10T23:00:00.000Z");
@@ -338,7 +424,7 @@ describe("morning delivery", () => {
     expect(await lettersFor(couple.first)).toEqual([expect.objectContaining({ state: "delivered", deliver_at: null, delivered_at: null })]);
     expect((await lettersFor(couple.second))[0].delivered_at).toEqual(expect.any(String));
 
-    await share(couple.second, couple);
+    await share(t, couple.second, couple);
     expect(await partnerZone()).toEqual({ partner_time_zone_id: "Asia/Tokyo" });
     expect(await lettersFor(couple.first)).toEqual([
       expect.objectContaining({ deliver_at: "2026-11-10T23:00:00.000Z", delivered_at: expect.any(String) }),
@@ -354,7 +440,7 @@ describe("morning delivery", () => {
 describe("delete_letter", () => {
   test("unsending a sealed letter means the scheduled delivery writes nothing", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId);
     const { letterId, imageId } = await send(t, couple, { delivery: "at", deliverAt: "2026-11-11T20:00:00.000Z", withImage: true });
     expect(await remove(couple.first, letterId)).toBeNull();
@@ -367,7 +453,7 @@ describe("delete_letter", () => {
     expect(row.state).toBe("sealed");
     expect(row.delivered_at).toBeUndefined();
     // The tombstone keeps none of what was written.
-    expect([row.template_key, row.body, row.media_asset_id]).toEqual([undefined, undefined, undefined]);
+    expect([row.sealed_template, row.body, row.media_asset_id]).toEqual([undefined, undefined, undefined]);
     expect(await lettersFor(couple.second)).toEqual([]);
     expect(await outbox(t)).toEqual([]);
     const asset = await t.run((ctx) => ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", imageId!)).unique());
@@ -376,7 +462,7 @@ describe("delete_letter", () => {
 
   test("only the author deletes, a delivered letter leaves both lists, and its unsent push is dropped", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId);
     const { letterId } = await send(t, couple);
     expect((await failure(remove(couple.second, letterId))).code).toBe("42501");
@@ -395,7 +481,7 @@ describe("delete_letter", () => {
 describe("pushes and badges", () => {
   test("letter pushes follow the letters switch", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId);
     await couple.second.as.mutation(api.identity.set_notification_preference, { p_column: "letters_enabled", p_enabled: false });
     await send(t, couple);
@@ -405,7 +491,7 @@ describe("pushes and badges", () => {
 
   test("a delivered letter counts on the Us tab and the icon until it is opened", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const badges = (user: TestUser) => user.as.query(api.badges.get_badges, {});
     const sealed = await send(t, couple, { delivery: "morning" });
     expect(await badges(couple.second)).toMatchObject({ us: 0, icon: 0 });
@@ -424,7 +510,7 @@ describe("pushes and badges", () => {
 describe("reports", () => {
   test("the recipient can report a letter they opened, and nothing they have not read", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const { letterId } = await send(t, couple, { withImage: true });
     const resolve = (userId: string) =>
       t.run((ctx) => resolveContentReportTarget(ctx, userId, "letter", letterId, undefined));
@@ -432,7 +518,8 @@ describe("reports", () => {
     await open(couple.second, letterId);
     const target = await resolve(couple.second.userId);
     expect(target).toMatchObject({ reported_user_id: couple.first.userId, couple_id: couple.coupleId });
-    expect(target?.snapshot).toMatchObject({ letter_id: letterId, body: SECRET });
+    expect(target?.snapshot).toMatchObject({ letter_id: letterId });
+    expect(JSON.stringify(target?.snapshot)).not.toContain(SECRET);
     expect(await resolve(couple.first.userId)).toBeNull();
   });
 });
@@ -440,8 +527,8 @@ describe("reports", () => {
 describe("cleanup", () => {
   test("cleanup soft-deletes the couple's letters and purge removes them, sparing other couples", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const other = await createCouple(t);
+    const couple = await newCouple(t);
+    const other = await newCouple(t);
     await send(t, couple);
     await send(t, couple, { user: couple.second, delivery: "morning" });
     const spared = await send(t, other);
@@ -469,7 +556,7 @@ describe("delivery that cannot be lost", () => {
 
   test("a letter whose scheduled delivery was lost, as after a restore, arrives with the sweep once", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId);
     const deliverAt = "2026-11-10T21:00:00.000Z";
     const { letterId } = await send(t, couple, { delivery: "at", deliverAt });
@@ -493,7 +580,7 @@ describe("delivery that cannot be lost", () => {
 
   test("the sweep pages through more due letters than one page holds", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await t.run(async (ctx) => {
       for (let i = 0; i < 120; i += 1) {
         await ctx.db.insert("letters", {
@@ -501,7 +588,7 @@ describe("delivery that cannot be lost", () => {
           couple_id: couple.coupleId,
           author_user_id: couple.first.userId,
           recipient_user_id: couple.second.userId,
-          template_key: "blank",
+          sealed_template: "blank".padEnd(16),
           body: `letter ${i}`,
           delivery_kind: "at",
           deliver_at: new Date(Date.parse(NOW) + i * 1000).toISOString(),
@@ -527,7 +614,7 @@ describe("a relationship that ended", () => {
     ["the author deletes their account", (couple: TestCouple) => couple.first.as.mutation(api.identity.request_account_deletion, {})],
   ])("a sealed letter is never delivered after %s", async (_, end) => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId);
     const deliverAt = "2026-11-11T08:00:00.000Z";
     const { letterId } = await send(t, couple, { delivery: "at", deliverAt });
@@ -563,7 +650,7 @@ describe("bounded reads", () => {
           couple_id: couple.coupleId,
           author_user_id: row.author.userId,
           recipient_user_id: row.recipient.userId,
-          template_key: "miss_you",
+          sealed_template: "miss_you".padEnd(16),
           body: SECRET,
           delivery_kind: "at",
           deliver_at: row.at,
@@ -591,7 +678,7 @@ describe("bounded reads", () => {
 
   test("the received and sent lists page through every letter once, also when many arrived in the same millisecond", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const { first, second } = couple;
     const minute = (i: number) => new Date(Date.parse("2026-11-01T00:00:00.000Z") + i * 60_000).toISOString();
     const rows: Row[] = [
@@ -625,7 +712,7 @@ describe("bounded reads", () => {
 
   test("a page and its cursor hold only letters the reader is shown", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const { first, second } = couple;
     const minute = (i: number) => new Date(Date.parse("2026-11-01T00:00:00.000Z") + i * 60_000).toISOString();
     const rows: Row[] = Array.from({ length: 60 }, (_, i): Row => ({
@@ -659,7 +746,7 @@ describe("bounded reads", () => {
 
   test("the waiting letters and the badge stop at 50, and deleted letters are not counted", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const at = (i: number) => new Date(Date.parse("2026-11-01T00:00:00.000Z") + i * 1000).toISOString();
     await insertLetters(t, couple, [
       ...Array.from({ length: 20 }, (_, i): Row => ({ id: newUuid(), author: couple.first, recipient: couple.second, state: "delivered", at: at(i), deleted: true })),
@@ -673,19 +760,6 @@ describe("bounded reads", () => {
 });
 
 describe("letters for the next meeting", () => {
-  const HOME = { latitude: 59.9, longitude: 10.75 };
-  const AWAY = { latitude: 60.9, longitude: 10.75 };
-
-  const moveTo = (user: TestUser, couple: TestCouple, at: typeof HOME) =>
-    user.as.mutation(api.location.update_latest_partner_location, {
-      p_couple_id: couple.coupleId,
-      p_latitude: at.latitude,
-      p_longitude: at.longitude,
-      p_accuracy_m: 20,
-      p_captured_at: new Date(Date.now() - 60_000).toISOString(),
-      p_source: "foreground_open",
-      ...op(),
-    });
   const saveVisit = (user: TestUser, id: string, start: string, end: string) =>
     user.as.mutation(api.visits.save_visit, { p_visit_id: id, p_start_date: start, p_end_date: end, p_place: null, ...op() });
   const deleteVisit = (user: TestUser, id: string) => user.as.mutation(api.visits.delete_visit, { p_visit_id: id, ...op() });
@@ -703,18 +777,16 @@ describe("letters for the next meeting", () => {
   const arrivedPushes = async (t: TestConvex) => (await outbox(t)).filter((row) => row.kind === "letter_arrived");
 
   async function sharingCouple(t = newTest()) {
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+    const couple = await newCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
     await addDevice(t, couple.second.userId, { locale: "en" });
-    await share(couple.first, couple);
-    await share(couple.second, couple);
-    await moveTo(couple.first, couple, AWAY);
-    await moveTo(couple.second, couple, HOME);
+    await share(t, couple.first, couple);
+    await share(t, couple.second, couple);
     return { t, couple };
   }
   /** A couple in Oslo with a visit planned from `start` to `end`, saved now. */
   async function visitingCouple(start = "2026-11-14", end = "2026-11-16") {
     const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+    const couple = await newCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
     const visitId = newUuid();
     await saveVisit(couple.first, visitId, start, end);
     return { t, couple, visitId };
@@ -740,10 +812,10 @@ describe("letters for the next meeting", () => {
     const { t, couple } = await sharingCouple();
     const { letterId } = await send(t, couple, { delivery: "together" });
 
-    await moveTo(couple.first, couple, HOME);
+    await meet(couple);
     expect(await stateOf(t, letterId)).toBe("delivered");
     expect((await getLetters(couple.second)).waiting.map((letter) => letter.id)).toEqual([letterId]);
-    await moveTo(couple.first, couple, HOME);
+    await meet(couple);
     await runDueJobs(t);
     const pushes = await deliverDuePushes(t);
     expect(pushes.filter((push) => push.payload.type === "letter_arrived")).toHaveLength(1);
@@ -755,12 +827,14 @@ describe("letters for the next meeting", () => {
     const { t, couple } = await sharingCouple();
     const { letterId } = await send(t, couple, { delivery: "together" });
 
-    await moveTo(couple.second, couple, AWAY);
+    await locate(couple.second, couple);
     expect(await stateOf(t, letterId)).toBe("sealed");
     expect(await lettersFor(couple.second)).toEqual([]);
 
-    // The author's next fix there is the meeting, though today is already a together day.
-    await moveTo(couple.first, couple, AWAY);
+    // The author's own fix is not the meeting either. Their phone's signature on both fixes is.
+    await locate(couple.first, couple);
+    expect(await stateOf(t, letterId)).toBe("sealed");
+    await meet(couple);
     expect(await stateOf(t, letterId)).toBe("delivered");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
@@ -769,39 +843,36 @@ describe("letters for the next meeting", () => {
     const { t, couple } = await sharingCouple();
     const { letterId } = await send(t, couple, { delivery: "together" });
     await remove(couple.first, letterId);
-    await moveTo(couple.first, couple, HOME);
+    await meet(couple);
     expect(await stateOf(t, letterId)).toBe("sealed");
     expect(await lettersFor(couple.second)).toEqual([]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await arrivedPushes(t)).toEqual([]);
   });
 
-  test("a partner's pause changes nothing the author is offered, sends or sees", async () => {
+  test("a partner's pause changes nothing the author is offered or sees of a letter waiting for the meeting", async () => {
     // Two couples alike, but in one the recipient paused sharing after their last fix.
     const authorView = async (paused: boolean) => {
       vi.setSystemTime(new Date(NOW));
       const { t, couple } = await sharingCouple();
       const sentRows = async () =>
-        (await getLetters(couple.first)).sent.letters.map(({ id, author_user_id, recipient_user_id, ...rest }) => rest);
-      if (paused) await share(couple.second, couple, new Date(Date.now() + 4 * 3_600_000).toISOString());
+        (await getLetters(couple.first)).sent.letters.map(({ id, author_user_id, recipient_user_id, content_revision, ...rest }) => rest);
+      if (paused) await share(t, couple.second, couple, new Date(Date.now() + 4 * 3_600_000).toISOString());
       const offered = await deliveryOptions(couple.first);
       await send(t, couple, { delivery: "together" });
       const waiting = await sentRows();
-      await moveTo(couple.first, couple, HOME);
-      const met = await deliveryOptions(couple.first);
-      const sent = await sentRows();
       await t.finishAllScheduledFunctions(vi.runAllTimers);
-      return { offered, waiting, met, sent };
+      return { offered, waiting };
     };
     const silent = await authorView(false);
     expect(silent.offered).toMatchObject({ together_now: false, both_share_location: true });
-    expect(silent.sent[0]).toMatchObject({ state: "delivered" });
+    expect(silent.waiting[0]).toMatchObject({ state: "sealed" });
     expect(await authorView(true)).toEqual(silent);
   });
 
   test("arrives at 20:00 on the recipient's clock on the first day of a visit planned before it, once", async () => {
     const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Asia/Tokyo"] });
+    const couple = await newCouple(t, { timeZones: ["Europe/Oslo", "Asia/Tokyo"] });
     await addDevice(t, couple.first.userId);
     await addDevice(t, couple.second.userId);
     await saveVisit(couple.second, newUuid(), "2026-11-14", "2026-11-16");
@@ -865,19 +936,18 @@ describe("letters for the next meeting", () => {
     expect(await stateOf(t, letterId)).toBe("sealed");
     expect(await lettersFor(couple.second)).toEqual([]);
 
-    await moveTo(couple.second, couple, HOME);
-    await moveTo(couple.first, couple, HOME);
+    await meet(couple);
     expect(await stateOf(t, letterId)).toBe("delivered");
   });
 
   /** A couple whose `first` writes from `authorZone` and whose `second` receives in `recipientZone`, sharing location. */
   async function farApartCouple(authorZone: string, recipientZone: string) {
     const t = newTest();
-    const couple = await createCouple(t, { timeZones: [authorZone, recipientZone] });
+    const couple = await newCouple(t, { timeZones: [authorZone, recipientZone] });
     await addDevice(t, couple.first.userId, { timeZone: authorZone });
     await addDevice(t, couple.second.userId, { timeZone: recipientZone });
-    await share(couple.first, couple);
-    await share(couple.second, couple);
+    await share(t, couple.first, couple);
+    await share(t, couple.second, couple);
     return { t, couple };
   }
 
@@ -957,7 +1027,7 @@ describe("letters for the next meeting", () => {
 
   test("a letter the composer took on the last minute of the day before the visit, 12 hours behind UTC, arrives that evening", async () => {
     const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Etc/GMT+12", "Etc/GMT+12"] });
+    const couple = await newCouple(t, { timeZones: ["Etc/GMT+12", "Etc/GMT+12"] });
     await addDevice(t, couple.second.userId, { timeZone: "Etc/GMT+12" });
     await saveVisit(couple.second, newUuid(), "2026-11-19", "2026-11-20");
     // 23:59 on 18 November in UTC-12.
@@ -975,10 +1045,11 @@ describe("letters for the next meeting", () => {
     const { letterId } = await send(t, couple, { delivery: "together" });
     vi.setSystemTime(new Date("2026-11-14T09:00:00.000Z"));
     await saveVisit(couple.second, visitId, "2026-11-14", "2026-11-16");
+    const placing = op();
     await couple.second.as.mutation(api.visits.save_visit, {
       p_visit_id: visitId,
-      p_place: { name: "Bergen", latitude: 60.39, longitude: 5.32 },
-      ...op(),
+      p_place: await couple.second.seal("visit_place", visitId, placing.p_client_operation_id, JSON.stringify({ name: "Bergen", latitude: 60.39, longitude: 5.32 })),
+      ...placing,
     });
     await sweepAt(t, "2026-11-14T19:00:00.000Z");
     expect(await stateOf(t, letterId)).toBe("delivered");
@@ -1022,11 +1093,11 @@ describe("letters for the next meeting", () => {
 
   test("send refuses one the composer would not offer, and stores nothing", async () => {
     const t = newTest();
-    const apart = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+    const apart = await newCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
     expect(await deliveryOptions(apart.first)).toMatchObject({ next_visit_start_date: null, both_share_location: false });
     expect((await failure(send(t, apart, { delivery: "together" }))).code).toBe("55000");
 
-    const visiting = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+    const visiting = await newCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
     await saveVisit(visiting.first, newUuid(), "2026-11-09", "2026-11-12");
     expect(await deliveryOptions(visiting.first)).toMatchObject({ together_now: true });
     expect((await failure(send(t, visiting, { delivery: "together" }))).code).toBe("55000");
@@ -1047,9 +1118,9 @@ describe("letters for the next meeting", () => {
     await saveVisit(couple.second, newUuid(), "2026-11-14", "2026-11-15");
     expect(await deliveryOptions(couple.first)).toMatchObject({ together_now: false, next_visit_start_date: "2026-11-14" });
 
-    await moveTo(couple.first, couple, HOME);
+    await saveVisit(couple.second, newUuid(), "2026-11-10", "2026-11-12");
     expect(await deliveryOptions(couple.first)).toMatchObject({ together_now: true });
-    const apart = await createCouple(t);
+    const apart = await newCouple(t);
     expect(await deliveryOptions(apart.first)).toMatchObject({ together_now: false, both_share_location: false });
   });
 
@@ -1085,16 +1156,13 @@ type EditOptions = {
 };
 
 /** Changes the letter `letterId` as the app does, with every part of it given again. */
-const edit = (couple: TestCouple, letterId: string, options: EditOptions = {}) =>
-  (options.user ?? couple.first).as.mutation(api.letters.edit_letter, {
-    p_letter_id: letterId,
-    p_template_key: options.template ?? "good_morning",
-    p_body: options.body ?? SECRET,
-    ...(options.imageId ? { p_media_asset_id: options.imageId } : {}),
-    p_delivery_kind: options.delivery ?? "at",
-    ...(options.deliverAt ? { p_deliver_at: options.deliverAt } : {}),
-    ...(options.operation ?? op()),
-  });
+const edit = async (couple: TestCouple, letterId: string, options: EditOptions = {}) => {
+  const user = options.user ?? couple.first;
+  const letter = await user.as.mutation(api.letters.edit_letter, await sealedLetter(user, letterId, {
+    ...options, delivery: options.delivery ?? "at", assetId: options.imageId, edit: true,
+  }));
+  return letter && shown(letter);
+};
 /** Moves the clock to `iso` and runs the jobs that came due on the way, as the scheduler does. */
 async function runJobsUntil(t: TestConvex, iso: string) {
   await vi.advanceTimersByTimeAsync(Date.parse(iso) - Date.now());
@@ -1110,10 +1178,10 @@ describe("edit_letter", () => {
 
   test("only the author changes a letter, and only while it is sealed", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const other = await createCouple(t);
+    const couple = await newCouple(t);
+    const other = await newCouple(t);
     const stranger = await createSignedInUser(t);
-    const lapsed = await createCouple(t, { entitled: false });
+    const lapsed = await newCouple(t, { entitled: false });
     const { letterId } = await send(t, couple, { delivery: "at", deliverAt: LATER });
     const changed = { body: NEW_WORDS, deliverAt: LATER };
 
@@ -1129,13 +1197,13 @@ describe("edit_letter", () => {
     expect((await failure(edit(couple, letterId, changed))).code).toBe("P0002");
 
     // The deleted letter lost its words to the delete, not to a refused edit.
-    expect((await letterRows(t)).map((row) => row.body)).toEqual([undefined, SECRET]);
+    expect((await letterRows(t)).map((row) => unsealed(row.body))).toEqual([undefined, SECRET]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
   test("a letter moved later arrives once, with the new words, at the new time, and the partner sees nothing before", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId, { locale: "en" });
     const badges = (user: TestUser) => user.as.query(api.badges.get_badges, {});
     const { letterId, imageId } = await send(t, couple, { delivery: "at", deliverAt: LATER, withImage: true });
@@ -1164,15 +1232,15 @@ describe("edit_letter", () => {
     await runJobsUntil(t, movedTo);
     await runDueJobs(t);
     const [row] = await letterRows(t);
-    expect(row).toMatchObject({ state: "delivered", body: NEW_WORDS, delivered_at: expect.stringMatching(/^2026-11-12T09:30/) });
+    expect(row).toMatchObject({ state: "delivered", delivered_at: expect.stringMatching(/^2026-11-12T09:30/) });
+    expect(unsealed(row.body)).toBe(NEW_WORDS);
     expect((await outbox(t)).filter((push) => push.kind === "letter_arrived")).toHaveLength(1);
     const opened = await open(couple.second, letterId);
     expect(opened).toMatchObject({ body: NEW_WORDS, template_key: "miss_you", media_asset_id: newer.assetId });
     expect(JSON.stringify(await getLetters(couple.second))).not.toContain(SECRET);
 
-    const replay = await couple.first.as.mutation(api.letters.edit_letter, {
-      p_letter_id: letterId, p_template_key: "miss_you", p_body: NEW_WORDS, p_media_asset_id: newer.assetId,
-      p_delivery_kind: "at", p_deliver_at: movedTo, ...operation,
+    const replay = await edit(couple, letterId, {
+      template: "miss_you", body: NEW_WORDS, imageId: newer.assetId, deliverAt: movedTo, operation,
     });
     expect(replay).toMatchObject({ id: letterId, state: "opened", body: NEW_WORDS });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -1180,7 +1248,7 @@ describe("edit_letter", () => {
 
   test("a letter moved earlier arrives at the new time and the old job writes nothing", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId);
     const { letterId } = await send(t, couple, { delivery: "at", deliverAt: LATER });
     const earlier = "2026-11-10T22:00:00.000Z";
@@ -1199,7 +1267,7 @@ describe("edit_letter", () => {
 
   test("every change of the time cancels the delivery it replaces, so one stays scheduled", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const { letterId } = await send(t, couple, { delivery: "at", deliverAt: LATER });
     for (const deliverAt of ["2026-11-12T09:30:00.000Z", "2026-11-13T09:30:00.000Z", "2026-11-14T09:30:00.000Z"]) {
       await edit(couple, letterId, { body: NEW_WORDS, deliverAt });
@@ -1212,7 +1280,7 @@ describe("edit_letter", () => {
 
   test("changing to now delivers at once, and removing the image queues it for deletion", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const { letterId, imageId } = await send(t, couple, { delivery: "morning", withImage: true });
     const changed = await edit(couple, letterId, { body: NEW_WORDS, delivery: "now" });
     expect(changed).toMatchObject({ state: "delivered", media_asset_id: null, body: NEW_WORDS });
@@ -1224,8 +1292,8 @@ describe("edit_letter", () => {
 
   test("new words for a morning letter whose 08:00 came before its job ran keep that morning, and it arrives at once", async () => {
     const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
-    await share(couple.second, couple);
+    const couple = await newCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+    await share(t, couple.second, couple);
     const { letterId, letter } = await send(t, couple, { delivery: "morning" });
     expect(letter?.deliver_at).toBe("2026-11-11T07:00:00.000Z");
 
@@ -1239,7 +1307,7 @@ describe("edit_letter", () => {
 
   test("keeping the image keeps it, and a borrowed image is refused", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const { letterId, imageId } = await send(t, couple, { delivery: "at", deliverAt: LATER, withImage: true });
     const other = await send(t, couple, { delivery: "at", deliverAt: LATER, withImage: true });
     expect(await edit(couple, letterId, { body: NEW_WORDS, deliverAt: LATER, imageId })).toMatchObject({ media_asset_id: imageId });
@@ -1252,11 +1320,11 @@ describe("edit_letter", () => {
 describe("a birthday card", () => {
   test("the composer reads the partner's saved birthday with their time zone", async () => {
     const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Pacific/Kiritimati"] });
+    const couple = await newCouple(t, { timeZones: ["Europe/Oslo", "Pacific/Kiritimati"] });
     await couple.first.as.mutation(api.countdowns.set_birthday, {
       p_user_id: couple.second.userId, p_birthday: "1999-02-28", ...op(),
     });
-    await share(couple.second, couple);
+    await share(t, couple.second, couple);
     expect(await deliveryOptions(couple.first)).toMatchObject({
       partner_time_zone_id: "Pacific/Kiritimati", partner_birthday: "1999-02-28",
     });
@@ -1266,7 +1334,7 @@ describe("a birthday card", () => {
   test("the latest birthday morning the app can pick fits the year a letter may wait", async () => {
     vi.setSystemTime(new Date("2027-03-01T10:00:00.000Z"));
     const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Pacific/Pago_Pago", "Pacific/Kiritimati"] });
+    const couple = await newCouple(t, { timeZones: ["Pacific/Pago_Pago", "Pacific/Kiritimati"] });
     const nextBirthday = "2028-02-29T18:00:00.000Z";
     const { letter } = await send(t, couple, { template: "birthday", delivery: "at", deliverAt: nextBirthday });
     expect(letter).toMatchObject({ state: "sealed", deliver_at: nextBirthday });
@@ -1276,20 +1344,9 @@ describe("a birthday card", () => {
 });
 
 describe("changing a letter for the next meeting", () => {
-  const HOME = { latitude: 59.9, longitude: 10.75 };
-  const AWAY = { latitude: 60.9, longitude: 10.75 };
   const EVENING = "2026-11-14T19:00:00.000Z";
   const NEW_WORDS = "The train gets in at six";
 
-  const share = (user: TestUser, couple: TestCouple) =>
-    user.as.mutation(api.location.update_location_sharing_preference, {
-      p_couple_id: couple.coupleId, p_is_enabled: true, p_consent_version: "test-v1", p_source: "settings_toggle", ...op(),
-    });
-  const moveTo = (user: TestUser, couple: TestCouple, at: typeof HOME) =>
-    user.as.mutation(api.location.update_latest_partner_location, {
-      p_couple_id: couple.coupleId, p_latitude: at.latitude, p_longitude: at.longitude, p_accuracy_m: 20,
-      p_captured_at: new Date(Date.now() - 60_000).toISOString(), p_source: "foreground_open", ...op(),
-    });
   const saveVisit = (user: TestUser, start: string, end: string) =>
     user.as.mutation(api.visits.save_visit, { p_visit_id: newUuid(), p_start_date: start, p_end_date: end, p_place: null, ...op() });
   const sweepAt = async (t: TestConvex, at: string) => {
@@ -1307,7 +1364,7 @@ describe("changing a letter for the next meeting", () => {
   /** A couple in Oslo with a visit from 14 to 16 November planned now, so its evening is `EVENING`. */
   async function visitingCouple() {
     const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+    const couple = await newCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
     await addDevice(t, couple.second.userId, { locale: "en" });
     await saveVisit(couple.first, "2026-11-14", "2026-11-16");
     return { t, couple };
@@ -1315,24 +1372,22 @@ describe("changing a letter for the next meeting", () => {
   /** A couple apart who both share their location, with no visit planned. */
   async function sharingCouple() {
     const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+    const couple = await newCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
     await addDevice(t, couple.second.userId, { locale: "en" });
-    await share(couple.first, couple);
-    await share(couple.second, couple);
-    await moveTo(couple.first, couple, AWAY);
-    await moveTo(couple.second, couple, HOME);
+    await share(t, couple.first, couple);
+    await share(t, couple.second, couple);
     return { t, couple };
   }
 
   test("only the author changes it, as with any sealed letter", async () => {
     const { t, couple } = await visitingCouple();
-    const other = await createCouple(t);
+    const other = await newCouple(t);
     const stranger = await createSignedInUser(t);
     const { letterId } = await send(t, couple, { delivery: "together" });
     for (const user of [stranger, other.first, couple.second]) {
       expect((await failure(edit(couple, letterId, { user, body: NEW_WORDS, delivery: "together" }))).code).toBe("42501");
     }
-    expect((await rowOf(t, letterId)).body).toBe(SECRET);
+    expect(unsealed((await rowOf(t, letterId)).body)).toBe(SECRET);
   });
 
   test("new words keep it waiting, with no time and no job, and it arrives with them at the meeting", async () => {
@@ -1357,7 +1412,7 @@ describe("changing a letter for the next meeting", () => {
 
   test("a letter for a set time moves to the next meeting only when the composer would offer it", async () => {
     const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+    const couple = await newCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
     const { letterId } = await send(t, couple, { delivery: "at", deliverAt: "2026-11-12T09:00:00.000Z" });
     expect((await failure(edit(couple, letterId, { delivery: "together" }))).code).toBe("55000");
     expect(await rowOf(t, letterId)).toMatchObject({ delivery_kind: "at", deliver_at: "2026-11-12T09:00:00.000Z" });
@@ -1383,7 +1438,7 @@ describe("changing a letter for the next meeting", () => {
 
   test("moved to the next meeting after a visit's evening, it waits for the next meeting, not the one that passed", async () => {
     const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+    const couple = await newCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
     await saveVisit(couple.first, "2026-11-14", "2026-11-14");
     const { letterId } = await send(t, couple, { delivery: "at", deliverAt: "2026-11-20T09:00:00.000Z" });
 
@@ -1405,7 +1460,7 @@ describe("changing a letter for the next meeting", () => {
     const at = "2026-11-11T09:00:00.000Z";
     expect(await edit(couple, letterId, { deliverAt: at })).toMatchObject({ delivery_kind: "at", deliver_at: at });
 
-    await moveTo(couple.first, couple, HOME);
+    await meet(couple);
     expect((await rowOf(t, letterId)).state).toBe("sealed");
     await runJobsUntil(t, at);
     expect((await rowOf(t, letterId)).state).toBe("delivered");
@@ -1428,12 +1483,12 @@ describe("changing a letter for the next meeting", () => {
     expect((await rowOf(t, letterId)).state).toBe("sealed");
 
     // The partner's phone reports where she is now, then the author's phone shows them together.
-    await moveTo(couple.second, couple, HOME);
+    await locate(couple.second, couple);
     expect((await rowOf(t, letterId)).state).toBe("sealed");
-    await moveTo(couple.first, couple, HOME);
+    await meet(couple);
     const delivered = (await rowOf(t, letterId)).delivered_at;
     expect(delivered).toBeDefined();
-    await moveTo(couple.first, couple, HOME);
+    await meet(couple);
     await t.mutation(internal.letters.deliver_due_letters, {});
     await t.mutation(internal.letters.sweep_letters_for_visits, {});
     await t.mutation(internal.letters.deliver_letter, { letter_id: letterId });
@@ -1452,8 +1507,7 @@ describe("changing a letter for the next meeting", () => {
     await runJobsUntil(t, "2026-11-11T09:01:00.000Z");
     await t.mutation(internal.letters.deliver_due_letters, {});
     expect((await rowOf(t, letterId)).state).toBe("sealed");
-    await moveTo(couple.second, couple, HOME);
-    await moveTo(couple.first, couple, HOME);
+    await meet(couple);
     expect((await rowOf(t, letterId)).state).toBe("delivered");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await arrivedPushes(t)).toHaveLength(1);

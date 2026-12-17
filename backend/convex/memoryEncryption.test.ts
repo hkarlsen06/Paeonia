@@ -89,7 +89,6 @@ describe("encrypted memories", () => {
     const stored = await everything(t);
     expect(stored[0]).toHaveLength(1);
     expect(stored[1]).toHaveLength(1);
-    expect(stored[0][0].place).toBeUndefined();
     expect(JSON.stringify([row, stored])).not.toContain(marker);
   });
 

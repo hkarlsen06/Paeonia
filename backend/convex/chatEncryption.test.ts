@@ -66,7 +66,6 @@ describe("encrypted chat", () => {
     ]));
     expect(stored[0]).toHaveLength(1);
     expect(stored[0][0]).toMatchObject({ id, sealed_body: body, body_revision: id });
-    expect(stored[0][0].body).toBeUndefined();
     const auth = stored[0][0].message_auth;
     expect(auth).toMatchObject({
       proof: expect.any(String), original: await sha256Hex(body), links: await sha256Hex("||0"), route: `couple:${pair.coupleId}`,
@@ -139,7 +138,7 @@ describe("encrypted chat", () => {
     const row = await t.run(ctx => getByUuid(ctx, "thread_messages", id));
     expect(row?.deleted_at).toBeDefined();
     expect(row?.message_auth).toBeUndefined();
-    expect([row?.body, row?.sealed_body, row?.body_revision]).toEqual([undefined, undefined, undefined]);
+    expect([row?.sealed_body, row?.body_revision]).toEqual([undefined, undefined]);
     expect(await t.run(ctx => ctx.db.query("reactions").collect())).toEqual([]);
     expect((await read()).messages).toEqual(expect.arrayContaining([
       expect.objectContaining({ message_id: id, body: null, reactions: [] }),
@@ -180,7 +179,6 @@ describe("encrypted chat", () => {
     expect(await send(proof)).toEqual(posted);
     const row = await t.run(ctx => getByUuid(ctx, "thread_messages", id));
     expect(row).toMatchObject({ sealed_body: body, body_revision: id, reply_to_message_id: callId });
-    expect(row?.body).toBeUndefined();
     await revoke(pair);
     await expect(send(proof)).rejects.toThrow();
   });

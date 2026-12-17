@@ -19,7 +19,6 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-13T12:00:00Z"));
   vi.stubEnv("INVITE_CODE_PEPPER", "synthetic-drawing-recovery");
-  vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
 });
 afterEach(() => {
   vi.useRealTimers();

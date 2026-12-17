@@ -104,15 +104,13 @@ test("withholds every wrapped answer field in every view until both answer, and 
   expect(card.item?.question?.partner_answer.text).toBe(args.p_payload.text);
 
   const stored = await t.run((ctx) => Promise.all([
-    ctx.db.query("daily_question_answers").collect(), ctx.db.query("daily_answer_text").collect(),
-    ctx.db.query("daily_answer_partner_choice").collect(), ctx.db.query("daily_answer_option_choice").collect(),
+    ctx.db.query("daily_question_answers").collect(),
     ctx.db.query("client_operations").collect(), ctx.db.query("notification_outbox").collect(),
     ctx.db.system.query("_scheduled_functions").collect(),
   ]));
   expect(stored[0]).toHaveLength(2);
-  expect(stored.slice(1, 4)).toEqual([[], [], []]);
   expect(JSON.stringify(stored)).not.toContain(marker);
-  expect(JSON.stringify(stored.slice(4))).not.toContain("p1.");
+  expect(JSON.stringify(stored.slice(1))).not.toContain("p1.");
   await t.run(async (ctx) => {
     await ctx.db.patch((await getByUuid(ctx, "daily_question_answers", replyId))!._id, { moderation_status: "hidden" });
     await ctx.db.patch((await getByUuid(ctx, "encryption_devices", alice.deviceId))!._id, { revoked_at: nowIso() });

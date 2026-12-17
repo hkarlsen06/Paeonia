@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
+import { enrollPair } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { insertNotificationOutbox } from "./lib/notifications";
-import { failure, op } from "./media.testing";
+import { failure } from "./media.testing";
+import { makeMemory } from "./reports.fixtures";
+import { sealedSend } from "./sealedChat.testHelpers";
 import { addDevice, createCouple, createSignedInUser, newTest } from "./test.setup";
 import { prepareNotification } from "./pushQueue";
 
@@ -12,7 +15,9 @@ afterEach(() => { vi.useRealTimers(); });
 
 async function setup() {
   const t = newTest();
-  const couple = await createCouple(t);
+  const plain = await createCouple(t);
+  const pair = await enrollPair(t, plain);
+  const couple = { ...plain, first: pair.alice, second: pair.bob };
   const device = await addDevice(t, couple.second.userId);
   const obsolete = (ids: string[], now = NOW) => couple.second.as.query(api.notificationState.get_obsolete_notifications, {
     p_notification_ids: ids, p_now: now,
@@ -43,12 +48,9 @@ test("a stranger, the partner and a signed-out caller cannot inspect another per
 
 test("reading a real chat makes both its queued and delivered alerts obsolete", async () => {
   const s = await setup();
-  const memory = newUuid();
-  await s.couple.first.as.mutation(api.memories.create_memory, {
-    ...op(), p_memory_id: memory, p_title: "A day together", p_memory_date: "2026-10-10", p_note_body: "A memory",
-  });
+  const { id: memory } = await makeMemory(s.t, s.couple);
   const [message] = await s.couple.first.as.mutation(api.threads.create_memory_thread_with_message, {
-    ...op(), p_memory_id: memory, p_body: "Hello",
+    ...(await sealedSend(s.couple.first, `memory:${memory}`, "Hello")), p_memory_id: memory,
   });
   const row = (await s.t.run(ctx => ctx.db.query("notification_outbox").collect()))
     .find(row => row.kind === "thread_message_sent")!;
@@ -63,11 +65,8 @@ test("reading a real chat makes both its queued and delivered alerts obsolete", 
 
 test("deleted memories and deleted, seen or expired stories no longer send or remain delivered", async () => {
   const s = await setup();
-  const memory = newUuid();
-  await s.couple.first.as.mutation(api.memories.create_memory, {
-    ...op(), p_memory_id: memory, p_title: "A day together", p_memory_date: "2026-10-10", p_note_body: "A memory",
-  });
-  const memoryAlert = (await s.t.run(ctx => ctx.db.query("notification_outbox").collect()))[0].id;
+  const { id: memory } = await makeMemory(s.t, s.couple);
+  const memoryAlert = await s.queue("memory_created", { memory_id: memory });
   expect(await s.obsolete([memoryAlert])).toEqual([]);
   await s.t.run(async ctx => {
     const row = await ctx.db.query("memories").withIndex("by_uuid", q => q.eq("id", memory)).unique();
@@ -96,7 +95,9 @@ test("game invites stop being valid after acceptance or 15 minutes, and games co
     await s.couple.first.as.mutation(api.games.send_game_invite, { p_kind: kind });
   }
   const rows = await s.t.run(ctx => ctx.db.query("notification_outbox").collect());
-  expect(new Set(rows.map(row => row.apns_collapse_id)).size).toBe(2);
+  expect(rows).toHaveLength(2);
+  // An invite names no collapse id, which would carry the game and the couple to Apple.
+  expect(rows.map(row => row.apns_collapse_id)).toEqual([undefined, undefined]);
   const ludo = rows.find(row => row.payload.game_kind === "ludo")!;
   const meld = rows.find(row => row.payload.game_kind === "mind_meld")!;
   expect(await s.obsolete([ludo.id, meld.id])).toEqual([]);
@@ -119,15 +120,12 @@ test("delivered reminders expire even when their backing row remains", async () 
 
 test("reading an earlier message in the same millisecond keeps the later alert", async () => {
   const s = await setup();
-  const memory = newUuid();
-  await s.couple.first.as.mutation(api.memories.create_memory, {
-    ...op(), p_memory_id: memory, p_title: "Together", p_memory_date: "2026-10-10", p_note_body: "A memory",
-  });
+  const { id: memory } = await makeMemory(s.t, s.couple);
   const [first] = await s.couple.first.as.mutation(api.threads.create_memory_thread_with_message, {
-    ...op(), p_memory_id: memory, p_body: "One",
+    ...(await sealedSend(s.couple.first, `memory:${memory}`, "One")), p_memory_id: memory,
   });
   const [second] = await s.couple.first.as.mutation(api.threads.send_thread_message, {
-    ...op(), p_thread_id: first.thread_id, p_body: "Two",
+    ...(await sealedSend(s.couple.first, `thread:${first.thread_id}`, "Two")), p_thread_id: first.thread_id,
   });
   const [older, newer] = [first.message_id, second.message_id].sort();
   const alert = await s.queue("thread_message_sent", { message_id: newer });

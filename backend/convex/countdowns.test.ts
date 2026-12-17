@@ -3,7 +3,8 @@ import { api } from "./_generated/api";
 import { newUuid } from "./lib/ids";
 import type { CountdownRepeat } from "./lib/validators";
 import { cleanupCoupleContent, purgeCoupleContent } from "./lib/relationshipCleanup";
-import { createCouple, createSignedInUser, newTest, type TestCouple } from "./test.setup";
+import { enrollPair, unsealed } from "./encryption.testHelpers";
+import { createCouple, createSignedInUser, newTest, type TestConvex } from "./test.setup";
 
 const NOW = "2026-10-10T12:00:00.000Z";
 
@@ -24,21 +25,40 @@ const op = (clientId = CLIENT_ID) => ({
   p_local_created_at: NOW,
 });
 
-type Member = TestCouple["first"];
+/** A couple whose partners have keys, so a title can be sealed for the countdown. */
+async function newCouple(t: TestConvex, options?: Parameters<typeof createCouple>[1]) {
+  const couple = await createCouple(t, options);
+  const pair = await enrollPair(t, couple);
+  return { ...couple, first: pair.alice, second: pair.bob };
+}
+type Member = Awaited<ReturnType<typeof newCouple>>["first"];
 
-const save = (user: Member, id: string, title: string, date: string, operation = op(), repeats: CountdownRepeat | null = null) =>
-  user.as.mutation(api.countdowns.save_countdown, {
+const shown = <T extends { title: string } | null>(row: T): T => (row ? { ...row, title: unsealed(row.title) } : row);
+
+/** A retry sends the very envelope the first send did. */
+const sent = new Map<string, string>();
+const sealedTitle = async (user: Member, id: string, title: string, operationId: string) => {
+  const key = [user.userId, id, title, operationId].join("|");
+  if (!sent.has(key)) sent.set(key, await user.seal("countdown_title", id, operationId, title));
+  return sent.get(key)!;
+};
+
+const save = async (user: Member, id: string, title: string, date: string, operation = op(), repeats: CountdownRepeat | null = null) =>
+  shown(await user.as.mutation(api.countdowns.save_countdown, {
     p_countdown_id: id,
-    p_title: title,
+    p_title: await sealedTitle(user, id, title, operation.p_client_operation_id),
     p_target_date: date,
     p_repeats: repeats,
     ...operation,
-  });
-const remove = (user: Member, id: string, operation = op()) =>
+  }));
+const remove = (user: Pick<Member, "as">, id: string, operation = op()) =>
   user.as.mutation(api.countdowns.delete_countdown, { p_countdown_id: id, ...operation });
-const setBirthday = (user: Member, userId: string, birthday: string | null, operation = op()) =>
+const setBirthday = (user: Pick<Member, "as">, userId: string, birthday: string | null, operation = op()) =>
   user.as.mutation(api.countdowns.set_birthday, { p_user_id: userId, p_birthday: birthday, ...operation });
-const read = (user: Member) => user.as.query(api.countdowns.get_countdowns, {});
+const read = async (user: Pick<Member, "as">) => {
+  const result = await user.as.query(api.countdowns.get_countdowns, {});
+  return { ...result, countdowns: result.countdowns.map(shown) };
+};
 
 async function failure(promise: Promise<unknown>) {
   const error = (await promise.then(
@@ -51,11 +71,11 @@ async function failure(promise: Promise<unknown>) {
 describe("save_countdown", () => {
   test("creates and edits a countdown both partners see, soonest first", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const trip = newUuid();
     const concert = newUuid();
 
-    const saved = await save(couple.first, trip, "  Trip to Bergen ", "2026-12-20");
+    const saved = await save(couple.first, trip, "Trip to Bergen", "2026-12-20");
     expect(saved).toMatchObject({ id: trip, title: "Trip to Bergen", target_date: "2026-12-20" });
     await save(couple.second, concert, "Concert", "2026-11-02");
 
@@ -74,7 +94,7 @@ describe("save_countdown", () => {
 
   test("a countdown can repeat, and an edit can change or turn that off", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
 
     expect(await save(couple.first, id, "The day we met", "2023-06-12", op(), "yearly")).toMatchObject({
@@ -91,26 +111,32 @@ describe("save_countdown", () => {
 
   test("accepts an uppercase id from the phone and stores it lowercase", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await save(couple.first, id.toUpperCase(), "Trip", "2026-12-20");
     expect((await read(couple.first)).countdowns.map((row) => row.id)).toEqual([id]);
   });
 
-  test("rejects an empty or long title and an invalid date", async () => {
+  test("refuses a plain title, a title sealed for another countdown or operation, and a long one", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    expect(await failure(save(couple.first, newUuid(), "   ", "2026-12-20"))).toMatchObject({ code: "23514" });
-    expect(await failure(save(couple.first, newUuid(), "x".repeat(41), "2026-12-20"))).toMatchObject({ code: "23514" });
-    // Code points count, as on the phone: this emoji is one character made of eight.
-    expect(await failure(save(couple.first, newUuid(), "👩‍❤️‍💋‍👨".repeat(6), "2026-12-20"))).toMatchObject({ code: "23514" });
+    const couple = await newCouple(t);
+    const id = newUuid();
+    const operation = op();
+    const args = { p_countdown_id: id, p_target_date: "2026-12-20", p_repeats: null, ...operation };
+    const refused = { code: "42501", message: "verified encryption required" };
+    expect(await failure(couple.first.as.mutation(api.countdowns.save_countdown, { ...args, p_title: "Trip" }))).toEqual(refused);
+    const other = await couple.first.seal("countdown_title", newUuid(), operation.p_client_operation_id, "Trip");
+    expect(await failure(couple.first.as.mutation(api.countdowns.save_countdown, { ...args, p_title: other }))).toEqual(refused);
+    const stale = await couple.first.seal("countdown_title", id, newUuid(), "Trip");
+    expect(await failure(couple.first.as.mutation(api.countdowns.save_countdown, { ...args, p_title: stale }))).toEqual(refused);
+    expect(await failure(save(couple.first, newUuid(), "x".repeat(161), "2026-12-20"))).toEqual(refused);
     expect(await failure(save(couple.first, newUuid(), "Trip", "2026-02-30"))).toMatchObject({ code: "22007" });
     expect((await read(couple.first)).countdowns).toEqual([]);
   });
 
   test("a late retry does not overwrite a newer edit from the same phone", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await save(couple.first, id, "Trip", "2026-12-20");
     const older = op();
@@ -122,7 +148,7 @@ describe("save_countdown", () => {
 
   test("a create whose first send failed stays deleted after the delete behind it went through", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     const create = op();
     // The create never reached the server. The delete queued after it did.
@@ -133,7 +159,7 @@ describe("save_countdown", () => {
 
   test("a replay returns the countdown as it is now, not the stored answer", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     const create = op();
     await save(couple.first, id, "Trip", "2026-12-20", create);
@@ -145,7 +171,7 @@ describe("save_countdown", () => {
 
   test("a save after a delete does not bring the countdown back", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await save(couple.first, id, "Trip", "2026-12-20");
     await remove(couple.second, id);
@@ -155,7 +181,7 @@ describe("save_countdown", () => {
 
   test("caps a couple at 50 countdowns", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     for (let index = 0; index < 50; index += 1) await save(couple.first, newUuid(), `Day ${index}`, "2026-12-20");
     expect(await failure(save(couple.first, newUuid(), "One more", "2026-12-20"))).toMatchObject({ code: "23514" });
     // A deleted one frees a place.
@@ -166,13 +192,15 @@ describe("save_countdown", () => {
 
   test("needs an entitled couple and never reaches another couple's countdown", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const other = await createCouple(t);
+    const couple = await newCouple(t);
+    const other = await newCouple(t);
     const loner = await createSignedInUser(t, { name: "Loner" });
     const id = newUuid();
     await save(couple.first, id, "Trip", "2026-12-20");
 
-    expect(await failure(save(loner, newUuid(), "Trip", "2026-12-20"))).toMatchObject({ code: "42501" });
+    expect(await failure(loner.as.mutation(api.countdowns.save_countdown, {
+      p_countdown_id: newUuid(), p_title: "Trip", p_target_date: "2026-12-20", p_repeats: null, ...op(),
+    }))).toMatchObject({ code: "42501" });
     expect(await failure(read(loner))).toMatchObject({ code: "42501" });
     const unentitled = await createCouple(t, { entitled: false });
     expect(await failure(read(unentitled.first))).toMatchObject({ code: "42501" });
@@ -187,7 +215,7 @@ describe("save_countdown", () => {
 describe("delete_countdown", () => {
   test("hides the countdown for both partners, and a repeat is fine", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = newUuid();
     await save(couple.first, id, "Trip", "2026-12-20");
     expect(await remove(couple.second, id)).toBeNull();
@@ -200,7 +228,7 @@ describe("delete_countdown", () => {
 describe("set_birthday", () => {
   test("either partner sets either birthday, and removing one clears it", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     expect(await setBirthday(couple.first, couple.first.userId, "2000-03-14")).toEqual({
       user_id: couple.first.userId,
       birthday: "2000-03-14",
@@ -225,7 +253,7 @@ describe("set_birthday", () => {
 
   test("refuses a future birthday and someone outside the relationship", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const stranger = await createSignedInUser(t, { name: "Stranger" });
     // Tomorrow in UTC passes, so a phone ahead of UTC can pick its today.
     await setBirthday(couple.first, couple.first.userId, "2026-10-11");
@@ -236,7 +264,7 @@ describe("set_birthday", () => {
 
   test("a late retry does not overwrite a newer birthday from the same phone", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const older = op();
     const newer = op();
     await setBirthday(couple.first, couple.second.userId, "2001-07-02", newer);
@@ -250,8 +278,8 @@ describe("set_birthday", () => {
 describe("cleanup", () => {
   test("cleanup and purge delete the couple's countdowns and birthdays, and spare other couples", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const other = await createCouple(t);
+    const couple = await newCouple(t);
+    const other = await newCouple(t);
     await save(couple.first, newUuid(), "Trip", "2026-12-20");
     await setBirthday(couple.first, couple.first.userId, "2000-03-14");
     await save(other.first, newUuid(), "Other trip", "2026-12-20");

@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import { enrollPair, unsealed } from "./encryption.testHelpers";
+import { sha256Hex } from "./lib/crypto";
 import { answerDetails, currentQuestionFor, dailyQuestionsFor, insertAnswerAsset, seedCatalog, textQuestions } from "./daily.setup";
 import { buildAppApsPayload } from "./lib/apns";
 import { updateDailyAnswerText } from "./lib/dailyAnswers";
+import { attachProtectedFile, sealedAnswerPayload } from "./dailyEncryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { deliverDuePushes } from "./push.testing";
 import { addDevice, createCouple, createSignedInUser, newTest, setTimeZone, transactionClock, type TestConvex, type TestUser } from "./test.setup";
@@ -36,20 +39,68 @@ const shuffle = (user: TestUser, args = op()) =>
 const today = (user: TestUser) =>
   user.as.query(api.daily.get_today_daily_challenge_snapshot, {}).then(([snapshot]) => snapshot.questions);
 
-function submit(user: TestUser, instanceId: string, payload: Record<string, unknown>, at?: string, args = op(at)) {
-  return user.as.mutation(api.daily.submit_daily_answer, { p_instance_id: instanceId, p_payload: payload, ...args });
+async function newCouple(t: TestConvex, options?: Parameters<typeof createCouple>[1]) {
+  const couple = await createCouple(t, options);
+  const pair = await enrollPair(t, couple);
+  return { ...couple, first: pair.alice, second: pair.bob, pair };
+}
+type Member = Awaited<ReturnType<typeof newCouple>>["first"];
+
+/**
+ * The answer payload the app sends for the plain `payload`: the text, the pick and the photo
+ * description sealed for this answer and this operation, and the proof of the attached files.
+ * A user without keys sends the payload as it is, to see which door refuses it first.
+ */
+const sealedPayloads = new Map<string, Record<string, unknown>>();
+/** A retry of the same write sends the very envelopes the first send did. */
+async function sealedPayload(user: TestUser | Member, instanceId: string, payload: Record<string, unknown>, revision: string) {
+  if (!("seal" in user)) return payload;
+  const key = JSON.stringify([user.userId, instanceId, payload, revision]);
+  if (!sealedPayloads.has(key)) sealedPayloads.set(key, await sealPayload(user, instanceId, payload, revision));
+  return sealedPayloads.get(key)!;
 }
 
+const sealPayload = sealedAnswerPayload;
+
+async function submit(user: TestUser | Member, instanceId: string, payload: Record<string, unknown>, at?: string, args = op(at)) {
+  return user.as.mutation(api.daily.submit_daily_answer, {
+    p_instance_id: instanceId,
+    p_payload: await sealedPayload(user, instanceId, payload, args.p_client_operation_id),
+    ...args,
+  });
+}
+
+/** The answer rows with the text, the pick and the photo description unsealed. */
+const unsealedRow = <Row extends { text_body: string | null; selected_user_id?: string | null; media_accessibility_text?: string | null }>(row: Row): Row => ({
+  ...row,
+  text_body: unsealed(row.text_body),
+  ...("selected_user_id" in row ? { selected_user_id: unsealed(row.selected_user_id ?? null) } : {}),
+  ...("media_accessibility_text" in row ? { media_accessibility_text: unsealed(row.media_accessibility_text ?? null) } : {}),
+});
+const details = async (t: TestConvex, user: TestUser, day: string) => (await answerDetails(t, user, day)).map(unsealedRow);
+
 /** The text edit that `firstDay:save_first_day_answer` runs when the answer already exists. */
-function editText(t: TestConvex, user: TestUser, instanceId: string, text: string | null) {
-  const { p_client_operation_id, p_client_id, p_client_sequence, p_local_created_at } = op();
+async function editText(t: TestConvex, user: Member | TestUser, instanceId: string, text: string | null) {
+  const operation = op();
+  const own = await t.run((ctx) =>
+    ctx.db.query("daily_question_answers").withIndex("by_instance_id_user_id", (q) => q.eq("instance_id", instanceId).eq("user_id", user.userId)).unique());
+  const answerId = own?.id ?? newUuid();
+  const previous = own?.answer_revision ?? newUuid();
+  const revision = operation.p_client_operation_id;
+  const object = `${answerId}:${instanceId}`;
+  const sealed = "seal" in user
+    ? {
+        text: await user.seal("daily_text", object, revision, text ?? "", "g"),
+        proof: await user.seal("first_day_edit", object, `${revision}:${previous}`, "1", "g"),
+      }
+    : { text: text ?? "", proof: "" };
   return t.run((ctx) =>
-    updateDailyAnswerText(ctx, user.userId, instanceId, text, {
-      clientOperationId: p_client_operation_id,
-      clientId: p_client_id,
-      clientSequence: p_client_sequence,
-      localCreatedAt: p_local_created_at,
-    }),
+    updateDailyAnswerText(ctx, user.userId, instanceId, sealed.text, {
+      clientOperationId: operation.p_client_operation_id,
+      clientId: operation.p_client_id,
+      clientSequence: operation.p_client_sequence,
+      localCreatedAt: operation.p_local_created_at,
+    }, { answerId, previous, proof: sealed.proof }),
   );
 }
 
@@ -58,7 +109,7 @@ async function readyCouple(
 ) {
   const t = newTest({ enforceLimits: options.enforceLimits });
   await seedCatalog(t, options.questions ?? textQuestions(12));
-  const couple = await createCouple(t, { timeZones: options.timeZones ?? OSLO });
+  const couple = await newCouple(t, { timeZones: options.timeZones ?? OSLO });
   await start(couple.first);
   const question = await currentQuestionFor(t, couple.first.userId);
   return { t, couple, a: couple.first, b: couple.second, question };
@@ -170,7 +221,7 @@ describe("start_daily_challenge_snapshot", () => {
   test("fails with a clear error when no question is eligible", async () => {
     const t = newTest();
     await seedCatalog(t, []);
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await expect(start(couple.first)).rejects.toThrow(/22023.*no eligible daily questions are available/);
   });
 });
@@ -187,7 +238,7 @@ describe("answers and the reveal rule", () => {
 
     const dayId = bRows[0].couple_day_id;
     const reads = [
-      await answerDetails(t, b, dayId),
+      await details(t, b, dayId),
       (await b.as.query(api.daily.get_daily_answer_history_details, {})).rows,
       (await b.as.query(api.daily.get_daily_questions_history, {})).rows,
       await b.as.query(api.daily.get_today_daily_challenge_snapshot, {}),
@@ -198,14 +249,14 @@ describe("answers and the reveal rule", () => {
     expect(reads[2]).toEqual([]);
 
     // The author sees their own text, the outsider sees nothing at all.
-    const own = await answerDetails(t, a, dayId);
+    const own = await details(t, a, dayId);
     expect(own[0]).toMatchObject({ can_view_answer: true, is_own_answer: true, text_body: secret });
-    const outsider = await createCouple(t);
-    expect(await answerDetails(t, outsider.first, dayId)).toEqual([]);
+    const outsider = await newCouple(t);
+    expect(await details(t, outsider.first, dayId)).toEqual([]);
 
     // The partner answers, and now both sides see both answers.
     await submit(b, question.id, { text: "reply" });
-    const afterB = await answerDetails(t, b, dayId);
+    const afterB = await details(t, b, dayId);
     expect(afterB.map((item) => [item.text_body, item.can_view_answer]).sort()).toEqual([
       [secret, true],
       ["reply", true],
@@ -220,7 +271,7 @@ describe("answers and the reveal rule", () => {
     await expect(submit(b, question.id, { text: "me first" })).resolves.toEqual(expect.any(String));
     await expect(submit(a, question.id, { text: "then me" })).resolves.toEqual(expect.any(String));
 
-    const outsider = await createCouple(t);
+    const outsider = await newCouple(t);
     await expect(submit(outsider.first, question.id, { text: "not mine" })).rejects.toThrow(
       /42501.*active entitled couple access is required/,
     );
@@ -230,14 +281,18 @@ describe("answers and the reveal rule", () => {
 
   test("submitting twice with one client operation stores one answer", async () => {
     const { t, a, question } = await readyCouple();
-    const args = { p_instance_id: question.id, p_payload: { text: "once", answer_id: newUuid().toUpperCase() }, ...op() };
-    const answerId = await a.as.mutation(api.daily.submit_daily_answer, args);
-    expect(await a.as.mutation(api.daily.submit_daily_answer, args)).toBe(answerId);
-    expect(answerId).toBe(args.p_payload.answer_id.toLowerCase());
+    const operation = op();
+    const answerId = newUuid().toUpperCase();
+    const args = {
+      p_instance_id: question.id, p_payload: await sealedPayload(a, question.id, { text: "once", answer_id: answerId }, operation.p_client_operation_id), ...operation,
+    };
+    const stored = await a.as.mutation(api.daily.submit_daily_answer, args);
+    expect(await a.as.mutation(api.daily.submit_daily_answer, args)).toBe(stored);
+    expect(stored).toBe(answerId.toLowerCase());
     expect(await t.run((ctx) => ctx.db.query("daily_question_answers").collect())).toHaveLength(1);
-    expect(await t.run((ctx) => ctx.db.query("daily_answer_text").collect())).toHaveLength(1);
+    const changed = await sealedPayload(a, question.id, { text: "changed", answer_id: answerId }, operation.p_client_operation_id);
     await expect(
-      a.as.mutation(api.daily.submit_daily_answer, { ...args, p_payload: { text: "changed", answer_id: args.p_payload.answer_id } }),
+      a.as.mutation(api.daily.submit_daily_answer, { ...args, p_payload: changed }),
     ).rejects.toThrow(/23505.*client operation replay hash mismatch/);
     // A second operation for the same question hits the one-answer-per-person rule.
     await expect(submit(a, question.id, { text: "again" })).rejects.toThrow(
@@ -245,26 +300,33 @@ describe("answers and the reveal rule", () => {
     );
   });
 
-  test("validates the payload and the answer kinds", async () => {
-    const { a, couple, question } = await readyCouple();
+  test("refuses a payload that is not sealed for this answer, and checks the answer kinds", async () => {
+    const { t, a, couple, question } = await readyCouple();
+    const refused = /42501.*verified encryption required/;
     const send = (payload: unknown) =>
       a.as.mutation(api.daily.submit_daily_answer, { p_instance_id: question.id, p_payload: payload, ...op() });
     await expect(send([])).rejects.toThrow(/23514.*answer payload must be an object/);
-    await expect(send({})).rejects.toThrow(/23514.*answer payload must include at least one answer kind/);
-    await expect(send({ text: "   " })).rejects.toThrow(/answer payload must include at least one answer kind/);
-    await expect(send({ text: "x".repeat(2001) })).rejects.toThrow(/23514.*answer text is too long/);
-    await expect(send({ text: "hi", extra: "x".repeat(20_000) })).rejects.toThrow(/23514.*answer payload is too large/);
-    await expect(send({ partner_choice_user_id: couple.second.userId })).rejects.toThrow(
+    await expect(send({})).rejects.toThrow(refused);
+    await expect(send({ text: "plain words" })).rejects.toThrow(refused);
+    await expect(send({ answer_id: newUuid(), text: "plain words" })).rejects.toThrow(refused);
+    await expect(send({ answer_id: newUuid(), text: "hi", extra: "x".repeat(20_000) })).rejects.toThrow(/23514.*answer payload is too large/);
+    await expect(send({ answer_id: newUuid(), text: "hi", extra: "x" })).rejects.toThrow(refused);
+    await expect(send({ answer_id: newUuid(), media_asset_ids: "nope" })).rejects.toThrow(refused);
+    const operation = op();
+    const sealed = await sealPayload(a, question.id, { text: "hi" }, operation.p_client_operation_id);
+    const other = await sealPayload(a, question.id, { text: "hi" }, newUuid());
+    await expect(a.as.mutation(api.daily.submit_daily_answer, {
+      p_instance_id: question.id, p_payload: { ...sealed, text: other.text }, ...operation,
+    })).rejects.toThrow(refused);
+    await expect(a.as.mutation(api.daily.submit_daily_answer, {
+      p_instance_id: question.id, p_payload: { ...sealed, media_asset_ids: [newUuid()] }, ...operation,
+    })).rejects.toThrow(refused);
+    // Sealed, a pick the question does not offer is refused for its kind.
+    await expect(submit(a, question.id, { partner_choice_user_id: couple.second.userId })).rejects.toThrow(
       /23514.*answer kind is not allowed for this question/,
     );
-    await expect(send({ text: "hi", media_asset_ids: "nope" })).rejects.toThrow(/23514.*media_asset_ids must be an array/);
-    await expect(send({ text: "hi", media_asset_ids: [newUuid()] })).rejects.toThrow(
-      /23514.*daily answer media asset is not usable/,
-    );
-    await expect(send({ text: "hi", partner_choice_user_id: "not-a-uuid" })).rejects.toThrow(/22P02/);
-    await expect(
-      a.as.mutation(api.daily.submit_daily_answer, { p_instance_id: newUuid(), p_payload: { text: "x" }, ...op() }),
-    ).rejects.toThrow(/22023.*daily question instance was not found/);
+    await expect(submit(a, newUuid(), { text: "x" })).rejects.toThrow(/22023.*daily question instance was not found/);
+    expect(await t.run((ctx) => ctx.db.query("daily_question_answers").collect())).toEqual([]);
   });
 
   test("authored transcripts survive storage and reveal only with their recording", async () => {
@@ -272,34 +334,35 @@ describe("answers and the reveal rule", () => {
       questions: textQuestions(12).map((item) => ({ ...item, kinds: ["text", "voice"] })),
     });
     const answerId = newUuid();
-    const asset = await insertAnswerAsset(t, { ownerUserId: a.userId, coupleId: couple.coupleId, answerId, mediaType: "voice" });
+    const { id: asset } = await attachProtectedFile(couple.pair, answerId, "voice_note");
     const transcript = "Jeg savner deg. Fugler synger.";
     const payload = { answer_id: answerId, media_asset_ids: [asset], media_accessibility_text: transcript };
     const outsider = await createCouple(t);
     await expect(submit(outsider.first, question.id, payload)).rejects.toThrow(/42501/);
     await expect(t.mutation(api.daily.submit_daily_answer, { p_instance_id: question.id, p_payload: payload, ...op() })).rejects.toThrow(/42501/);
     await submit(a, question.id, payload);
-    expect(await t.run((ctx) => ctx.db.query("daily_question_answers").withIndex("by_uuid", (q) => q.eq("id", answerId)).unique()))
-      .toMatchObject({ media_accessibility_text: transcript });
+    const stored = await t.run((ctx) => ctx.db.query("daily_question_answers").withIndex("by_uuid", (q) => q.eq("id", answerId)).unique());
+    expect(unsealed(stored!.media_accessibility_text)).toBe(transcript);
+    expect(stored!.media_accessibility_text).not.toContain(transcript);
     const day = question.couple_day_id!;
     const hidden = [
-      await answerDetails(t, b, day),
+      await details(t, b, day),
       (await b.as.query(api.daily.get_daily_answer_history_details, {})).rows,
       await b.as.query(api.daily.get_today_daily_challenge_snapshot, {}),
       await b.as.query(api.dailyQuestionChat.get_daily_question_chat, { p_couple_id: couple.coupleId, p_question_id: question.question_id }),
     ];
     expect(JSON.stringify(hidden)).not.toContain(transcript);
-    expect(await answerDetails(t, outsider.first, day)).toEqual([]);
+    expect(await details(t, outsider.first, day)).toEqual([]);
     await expect(outsider.first.as.query(api.dailyQuestionChat.get_daily_question_chat, { p_couple_id: couple.coupleId, p_question_id: question.question_id })).rejects.toThrow(/42501/);
     await submit(b, question.id, { text: "Me too" });
-    const revealed = await answerDetails(t, b, day);
+    const revealed = await details(t, b, day);
     expect(revealed.find((row) => row.answer_id === answerId)).toMatchObject({ media_accessibility_text: transcript, media_asset_ids: [asset] });
   });
 
   test("refuses descriptions without an attachment, over the limit, or of a non-text type", async () => {
     const { a, question } = await readyCouple();
     for (const value of ["not attached", "x".repeat(2001), { description: "x" }]) {
-      await expect(submit(a, question.id, { text: "answer", media_accessibility_text: value })).rejects.toThrow(/23514/);
+      await expect(submit(a, question.id, { text: "answer", media_accessibility_text: value })).rejects.toThrow(/42501.*verified encryption required/);
     }
   });
 
@@ -308,39 +371,35 @@ describe("answers and the reveal rule", () => {
       questions: textQuestions(12).map((item) => ({ ...item, kinds: ["text", "photo"] as ("text" | "photo")[] })),
     });
     const answerId = newUuid();
-    const assetId = await insertAnswerAsset(t, { ownerUserId: a.userId, coupleId: couple.coupleId, answerId });
+    const { id: assetId } = await attachProtectedFile(couple.pair, answerId, "daily_answer_media");
     await submit(a, question.id, { text: "caption", answer_id: answerId, media_asset_ids: [assetId.toUpperCase()], media_accessibility_text: "Two people beside a lake" });
     const day = question.couple_day_id!;
-    const mine = await answerDetails(t, a, day);
+    const mine = await details(t, a, day);
     expect(mine[0]).toMatchObject({ text_body: "caption", media_asset_ids: [assetId], media_accessibility_text: "Two people beside a lake", can_view_answer: true });
-    const theirs = await answerDetails(t, b, day);
+    const theirs = await details(t, b, day);
     expect(theirs[0]).toMatchObject({ text_body: null, media_asset_ids: [], media_accessibility_text: null, can_view_answer: false });
     // The asset has to be reserved for this answer, so tomorrow's question cannot reuse it.
     await nextDay(a, "11");
     const tomorrow = await currentQuestionFor(t, a.userId);
     await expect(submit(a, tomorrow.id, { text: "x", media_asset_ids: [assetId] })).rejects.toThrow(
-      /23514.*daily answer media asset is not usable for this answer/,
+      /42501.*verified encryption required/,
     );
     // A hidden asset drops out of the list.
     await t.run(async (ctx) => {
       const asset = (await ctx.db.query("media_assets").collect())[0];
       await ctx.db.patch(asset._id, { moderation_status: "hidden" });
     });
-    const hidden = await answerDetails(t, a, day);
+    const hidden = await details(t, a, day);
     expect(hidden[0].media_asset_ids).toEqual([]);
   });
 
-  test("partner choice answers pick an active member", async () => {
+  test("a partner choice answer keeps the pick sealed, and its author reads it back", async () => {
     const { t, a, question } = await readyCouple({
       questions: textQuestions(12).map((item) => ({ ...item, kinds: ["text", "partner_choice"] as ("text" | "partner_choice")[] })),
     });
-    const outsider = await createSignedInUser(t);
-    await expect(submit(a, question.id, { partner_choice_user_id: outsider.userId })).rejects.toThrow(
-      /23514.*partner choice must select an active couple member/,
-    );
     await submit(a, question.id, { partner_choice_user_id: a.userId.toUpperCase(), text: "me" });
     const day = question.couple_day_id!;
-    expect((await answerDetails(t, a, day))[0].selected_user_id).toBe(a.userId);
+    expect((await details(t, a, day))[0].selected_user_id).toBe(a.userId);
   });
 
   test("editing text moves the answered time and locks once the partner answers", async () => {
@@ -348,12 +407,13 @@ describe("answers and the reveal rule", () => {
     const answerId = await submit(a, question.id, { text: "draft" });
     vi.setSystemTime(new Date("2026-10-10T10:30:00.000Z"));
     const edit = (user: TestUser, text: string | null) => editText(t, user, question.id, text);
-    expect(await edit(a, "  better  ")).toBe(answerId);
-    const [detail] = await answerDetails(t, a, question.couple_day_id!);
+    expect(await edit(a, "better")).toBe(answerId);
+    const [detail] = await details(t, a, question.couple_day_id!);
     expect(detail).toMatchObject({ text_body: "better", answered_at: "2026-10-10T10:30:00.000Z" });
-    await expect(edit(a, "   ")).rejects.toThrow(/23514.*answer text is required/);
-    await expect(edit(a, null)).rejects.toThrow(/23514.*answer text is required/);
-    await expect(edit(a, "y".repeat(2001))).rejects.toThrow(/23514.*answer text is too long/);
+    await expect(edit(a, null)).rejects.toThrow(/42501.*verified encryption required/);
+    await expect(t.run((ctx) => updateDailyAnswerText(ctx, a.userId, question.id, "plain words", {
+      clientOperationId: newUuid(), clientId: CLIENT_ID, clientSequence: 1, localCreatedAt: new Date().toISOString(),
+    }, { answerId, previous: newUuid(), proof: "plain" }))).rejects.toThrow(/42501.*verified encryption required/);
     await expect(edit(b, "x")).rejects.toThrow(/22023.*there is no answer to edit/);
     await submit(b, question.id, { text: "my turn" });
     await expect(edit(a, "too late")).rejects.toThrow(/23514.*answers cannot be edited after your partner has answered/);
@@ -380,7 +440,7 @@ describe("partner pushes", () => {
     // The push waits a little, so a quick answer from the partner can change it.
     expect(await deliverDuePushes(t)).toEqual([]);
     const [toB] = await pushesDue(t);
-    expect(toB).toMatchObject({ title: "First Partner answered today's question" });
+    expect(toB).toMatchObject({ title: "Your partner answered today's question" });
     expect(toB.payload).toMatchObject({
       type: "daily_challenge_completed",
       instance_ids: [question.id],
@@ -391,7 +451,7 @@ describe("partner pushes", () => {
     await submit(b, question.id, { text: "hi" });
     expect((await outboxFor(t, a)).map((row) => row.kind)).toEqual(["partner_answered"]);
     const [toA] = await pushesDue(t, "2026-10-10T11:00:10.000Z");
-    expect(toA).toMatchObject({ title: "Second Partner answered too" });
+    expect(toA).toMatchObject({ title: "Your partner answered too" });
     expect(toA.payload).toMatchObject({
       type: "partner_answered",
       instance_ids: [question.id],
@@ -451,7 +511,7 @@ describe("partner pushes", () => {
     await submit(a, question.id, { text: "hello" });
     await submit(b, question.id, { text: "sent before seeing it" });
     const [push] = await pushesDue(t);
-    expect(push).toMatchObject({ title: "First Partner answered too" });
+    expect(push).toMatchObject({ title: "Your partner answered too" });
     expect(push.payload).toMatchObject({
       type: "partner_answered",
       deeplink: `paeonia://daily/reveal?instanceId=${question.id}&coupleDayId=${question.couple_day_id}`,
@@ -501,7 +561,7 @@ describe("partner pushes", () => {
     await submit(a, question.id, { text: "hello" });
     expect(await pushesDue(t, "2026-10-10T10:00:09.999Z")).toEqual([]);
     const [push] = await pushesDue(t, "2026-10-10T10:00:10.000Z");
-    expect(push).toMatchObject({ title: "First Partner answered today's question", deliver_quietly: false });
+    expect(push).toMatchObject({ title: "Your partner answered today's question", deliver_quietly: false });
     expect(buildAppApsPayload(push).aps).toMatchObject({ sound: "default" });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
@@ -515,7 +575,7 @@ describe("partner pushes", () => {
     vi.setSystemTime(new Date("2026-10-10T10:00:05.000Z"));
     await submit(b, question.id, { text: "together" });
     const [push] = await pushesDue(t, firstAnswerClock("2026-10-10T10:00:10.000Z"));
-    expect(push).toMatchObject({ title: "First Partner answered too" });
+    expect(push).toMatchObject({ title: "Your partner answered too" });
     expect(push.payload).toMatchObject({ type: "partner_answered", question_count: 1 });
     expect((await outboxFor(t, b)).map((row) => row.kind)).toEqual(["partner_answered"]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -550,7 +610,7 @@ describe("partner pushes", () => {
     expect(await outboxFor(t, b)).toHaveLength(2);
     const [update] = await pushesDue(t, "2026-10-11T10:03:10.000Z");
     expect(update).toMatchObject({
-      title: "First Partner answered too",
+      title: "Your partner answered too",
       apns_collapse_id: first.apns_collapse_id,
       deliver_quietly: true,
     });
@@ -693,7 +753,7 @@ describe("skipping while a partner is writing", () => {
 
   test("only the couple can report a draft on its question", async () => {
     const { t, question } = await readyCouple();
-    const outsider = await createCouple(t);
+    const outsider = await newCouple(t);
     await expect(setDraft(outsider.first, question.id, true)).rejects.toThrow(/42501.*active entitled couple access is required/);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
@@ -726,7 +786,7 @@ describe("time zones and day boundaries", () => {
   test("the couple day follows the westmost partner and bounds a first answer", async () => {
     const t = newTest();
     await seedCatalog(t, textQuestions(12));
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "America/Los_Angeles"] });
+    const couple = await newCouple(t, { timeZones: ["Europe/Oslo", "America/Los_Angeles"] });
     const at = "2026-10-10T23:30:00.000Z";
     vi.setSystemTime(new Date(at));
     const rows = await start(couple.first, op(at));
@@ -819,8 +879,8 @@ describe("time zones and day boundaries", () => {
   test("a start at the same instant lands on different couple days for different zones", async () => {
     const t = newTest();
     await seedCatalog(t, textQuestions(12));
-    const oslo = await createCouple(t, { timeZones: OSLO });
-    const auckland = await createCouple(t, { timeZones: ["Pacific/Auckland", "Pacific/Auckland"] });
+    const oslo = await newCouple(t, { timeZones: OSLO });
+    const auckland = await newCouple(t, { timeZones: ["Pacific/Auckland", "Pacific/Auckland"] });
     const at = "2026-10-10T20:00:00.000Z";
     vi.setSystemTime(new Date(at));
     const [osloRow] = await start(oslo.first, op(at));
@@ -874,7 +934,7 @@ describe("history", () => {
       [first.id, "2026-10-11", true, false],
     ]);
     const details = (await a.as.query(api.daily.get_daily_answer_history_details, {})).rows;
-    expect(details.map((row) => row.text_body)).toEqual(["three", "one", "reply"]);
+    expect(details.map((row) => unsealed(row.text_body))).toEqual(["three", "one", "reply"]);
   });
 
   test("pages by the viewer's own answers, so a long answer history reads in bounded pages", async () => {
@@ -952,7 +1012,7 @@ describe("questions the couple had before", () => {
         }
       });
     await activate(["first"]);
-    const { first: a, second: b } = await createCouple(t, { timeZones: OSLO });
+    const { first: a, second: b } = await newCouple(t, { timeZones: OSLO });
     expect(currentOf(await start(a)).question_key).toBe("first");
     await activate(["first", "second"]);
     expect(currentOf(await nextDay(a, "11")).question_key).toBe("second");
@@ -1039,7 +1099,7 @@ describe("get_daily_challenge_snapshot", () => {
     await submit(b, question, { text: "reply" });
     const revealed = await read(b);
     expect(revealed.questions[0].can_view_partner_answer).toBe(true);
-    expect(revealed.answer_details.find((row) => !row.is_own_answer)!.text_body).toBe("hello");
+    expect(unsealed(revealed.answer_details.find((row) => !row.is_own_answer)!.text_body)).toBe("hello");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
@@ -1128,7 +1188,7 @@ describe("the streak", () => {
     const todays = await currentQuestionFor(t, b.userId);
     await submit(b, question.id, { text: "clock set back" }, "2026-10-10T12:00:00.000Z");
     expect(await streakDayOf(b)).toBe(todays.couple_day_id);
-    const answers = await answerDetails(t, b, question.couple_day_id!);
+    const answers = await details(t, b, question.couple_day_id!);
     expect(answers.map((row) => row.answer_user_id).sort()).toEqual([a.userId, b.userId].sort());
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
@@ -1159,14 +1219,12 @@ describe("reset_daily_challenge_for_testing", () => {
     expect(reset).toBe(1);
     const state = await t.run(async (ctx) => ({
       answers: await ctx.db.query("daily_question_answers").collect(),
-      texts: await ctx.db.query("daily_answer_text").collect(),
       shuffles: await ctx.db.query("daily_question_shuffles").collect(),
       instances: await ctx.db.query("daily_question_instances").collect(),
       seen: await ctx.db.query("daily_answer_seen_states").collect(),
     }));
     expect(state.answers).toEqual([]);
     expect(state.seen).toEqual([]);
-    expect(state.texts).toEqual([]);
     expect(state.shuffles).toEqual([]);
     expect(state.instances).toHaveLength(1);
     expect(state.instances[0].status).toBe("active");

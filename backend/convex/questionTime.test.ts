@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { currentQuestionFor, seedCatalog, textQuestions } from "./daily.setup";
+import { sealedAnswerPayload } from "./dailyEncryption.testHelpers";
+import { enrollPair } from "./encryption.testHelpers";
 import { buildAppRequest } from "./lib/apns";
 import { newUuid } from "./lib/ids";
 import { questionTimeDue } from "./lib/questionTime";
@@ -97,9 +99,10 @@ async function questionCouple(options: { entitled?: boolean } = {}) {
   const t = newTest();
   await seedCatalog(t, textQuestions(12));
   const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"], entitled: options.entitled });
+  const pair = await enrollPair(t, couple);
   await addDevice(t, couple.first.userId, { timeZone: "Europe/Oslo", locale: "en" });
   await addDevice(t, couple.second.userId, { timeZone: "Europe/Oslo", locale: "nb" });
-  return { t, a: couple.first, b: couple.second };
+  return { t, a: pair.alice, b: pair.bob };
 }
 
 const enable = (user: TestUser, minutes = 1200) =>
@@ -112,11 +115,13 @@ const outbox = (t: TestConvex) =>
     (await ctx.db.query("notification_outbox").collect()).filter((row) => row.kind === "question_time_reminder"),
   );
 
-async function answer(t: TestConvex, user: TestUser) {
+async function answer(t: TestConvex, user: Awaited<ReturnType<typeof questionCouple>>["a"]) {
+  const operation = op();
+  const instanceId = (await currentQuestionFor(t, user.userId)).id;
   await user.as.mutation(api.daily.submit_daily_answer, {
-    p_instance_id: (await currentQuestionFor(t, user.userId)).id,
-    p_payload: { text: "ok" },
-    ...op(),
+    p_instance_id: instanceId,
+    p_payload: await sealedAnswerPayload(user, instanceId, { text: "ok" }, operation.p_client_operation_id),
+    ...operation,
   });
 }
 

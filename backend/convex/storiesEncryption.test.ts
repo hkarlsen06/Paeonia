@@ -6,7 +6,7 @@ import { newUuid } from "./lib/ids";
 import { nowIso } from "./lib/time";
 import { op, photo, setMediaEnv, uploadAsset } from "./media.testing";
 import { protectedUpload } from "./mediaEncryption.testing";
-import { createCouple, newTest, type TestConvex } from "./test.setup";
+import type { TestConvex } from "./test.setup";
 
 beforeEach(() => {
   setMediaEnv();
@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
-test("story descriptions stay in the reader's format on both sides of an upgrade", async () => {
+test("a story description reads only when it is sealed", async () => {
   const pair = await encryptedPair();
   const { alice, bob } = pair;
   const upload = await protectedUpload(pair, { description: "First description" });
@@ -27,23 +27,12 @@ test("story descriptions stay in the reader's format on both sides of an upgrade
   expect(await read()).toBe(upload.reserve.p_accessibility_text);
   await pair.t.run(async ctx => {
     const file = (await getByUuid(ctx, "media_assets", upload.assetId))!;
-    await ctx.db.patch(file._id, { accessibility_text: "legacy description" });
+    await ctx.db.patch(file._id, { accessibility_text: "plain description" });
   });
   expect(await read()).toBeNull();
-
-  const t = newTest();
-  const { first, second, coupleId } = await createCouple(t);
-  const storyId = newUuid();
-  const old = await uploadAsset(t, first, { ...photo(coupleId, "story", "story_photo"), parentId: storyId });
-  await first.as.mutation(api.stories.post_story, { ...op(), p_story_id: storyId, p_media_asset_id: old.assetId });
-  await t.run(async ctx => {
-    const file = (await getByUuid(ctx, "media_assets", old.assetId))!;
-    await ctx.db.patch(file._id, { accessibility_text: upload.reserve.p_accessibility_text });
-  });
-  expect((await second.as.query(api.stories.get_stories, {})).stories[0].accessibility_text).toBeNull();
 });
 
-/** Stores rows the way an earlier server or a migration import could have left them. */
+/** Stores rows the way an earlier server or a migration import could have left them, to see that none of them reads. */
 async function storeRows(
   t: TestConvex,
   coupleId: string,
@@ -66,10 +55,8 @@ async function storeRows(
   return storyId;
 }
 
-test("a legacy couple never stores a caption or note that looks sealed", async () => {
-  const t = newTest();
-  const couple = await createCouple(t);
-  const { first: author, coupleId } = couple;
+test("a caption or note that only looks sealed is refused", async () => {
+  const { t, alice: author, coupleId } = await encryptedPair();
   const fake = `p1.s.${newUuid()}.x`;
   const post = async (caption: string) => {
     const storyId = newUuid();
@@ -84,24 +71,9 @@ test("a legacy couple never stores a caption or note that looks sealed", async (
   await expect(author.as.mutation(api.stories.set_note, { ...op(), p_text: " " + fake })).rejects.toThrow(/42501/);
   expect(await t.run((ctx) => Promise.all([ctx.db.query("stories").collect(), ctx.db.query("couple_notes").collect()])))
     .toEqual([[], []]);
-
-  expect(await post("  hello  ")).toMatchObject({ caption: "hello" });
-  expect(await author.as.mutation(api.stories.set_note, { ...op(), p_text: "  hi  " })).toMatchObject({ text: "hi" });
 });
 
-test("a legacy reader never gets stored text that looks sealed", async () => {
-  const t = newTest();
-  const { first, second, coupleId } = await createCouple(t);
-  const sealedLooking = `p1.s.${newUuid()}.canary`;
-  const storyId = await storeRows(t, coupleId, first.userId, { caption: sealedLooking, note: sealedLooking });
-  const page = await second.as.query(api.stories.get_stories, {});
-  expect(page.stories).toEqual([expect.objectContaining({ id: storyId, caption: null })]);
-  expect(page.stories[0]).not.toHaveProperty("caption_revision");
-  expect(page.notes).toEqual([]);
-  expect(JSON.stringify(page)).not.toContain("canary");
-});
-
-test("an enrolled reader gets no legacy plaintext and keeps the valid rows", async () => {
+test("a reader gets no stored plaintext and keeps the valid rows", async () => {
   const { t, alice, bob, coupleId } = await encryptedPair();
   const marker = `legacy-canary-${newUuid()}`;
   const revision = newUuid();

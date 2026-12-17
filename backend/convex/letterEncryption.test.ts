@@ -108,7 +108,6 @@ test("keeps protected bytes and image keys out of every recipient list, job and 
     ctx.db.query("notification_outbox").collect(), ctx.db.system.query("_scheduled_functions").collect(),
   ]));
   expect(letters).toMatchObject([{ body: edit.p_body, sealed_template: edit.p_template_key }]);
-  expect(letters[0].template_key).toBeUndefined();
   expect(JSON.stringify([letters, operations, outbox, jobs])).not.toMatch(/miss_you|letter test marker/);
   expect(JSON.stringify([operations, outbox, jobs])).not.toContain("p1.");
   await alice.as.mutation(api.letters.delete_letter, { ...op(), p_letter_id: id });

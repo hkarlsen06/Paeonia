@@ -93,12 +93,8 @@ describe("sending", () => {
     const otherReport = await uploadAsset(t, user, screenshot(newUuid()));
     expect((await failure(sendAs(user, reportId, [otherReport.assetId]))).code).toBe("42501");
 
-    const profilePhoto = await uploadAsset(t, user, {
-      ...screenshot(user.userId),
-      kind: "profile_photo",
-      purpose: "profile_photo",
-    });
-    expect((await failure(sendAs(user, reportId, [profilePhoto.assetId]))).code).toBe("42501");
+    // A profile photo is never stored unsealed, so there is none to attach.
+    expect((await failure(uploadAsset(t, user, { ...screenshot(user.userId), kind: "profile_photo", purpose: "profile_photo" }))).code).toBe("42501");
     expect((await failure(sendAs(user, reportId, [], "   "))).code).toBe("23514");
     expect(await listOf(user)).toEqual([]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -169,7 +165,6 @@ describe("the developer's side", () => {
     const t = newTest();
     const admin = await createSignedInUser(t, { subject: ADMIN_SUBJECT, name: "Admin" });
     const { reportId, assetId } = await report(t, await createSignedInUser(t, {}));
-    vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
     const [screenshot] = await admin.as.mutation(api.admin.get_problem_report_screenshots, { p_report_id: reportId });
     const url = new URL(screenshot.signed_url);
     const read = () => t.fetch(url.pathname + url.search);
@@ -213,7 +208,6 @@ describe("the developer's side", () => {
     expect(pushes).toEqual([
       expect.objectContaining({
         recipient_user_id: couple.first.userId,
-        title: "Du har fått svar på rapporten din",
         payload: expect.objectContaining({ deeplink: "paeonia://settings/problem-reports", report_id: reportId }),
       }),
     ]);

@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
-import { encryptedPair } from "./encryption.testHelpers";
+import { sealedAnswerPayload } from "./dailyEncryption.testHelpers";
+import { encryptedPair, enrollPair, unsealed } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { nowIso } from "./lib/time";
 import { rebuildTopicCatalogs } from "./lib/topicCatalog";
 import { failure, op, setMediaEnv } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
+import { sealedReaction, sealedSend } from "./sealedChat.testHelpers";
 import { purgeCoupleContent } from "./lib/relationshipCleanup";
 import { addDevice, createCouple, createSignedInUser, newTest, type TestConvex, type TestUser } from "./test.setup";
 
@@ -102,16 +104,32 @@ async function seedTopic(
   });
 }
 
-const answer = (user: TestUser, questionId: string, text = "an answer", instanceId = newUuid()) =>
-  user.as.mutation(api.topics.submit_topic_answer, {
-    ...op(),
+type Member = Awaited<ReturnType<typeof setup>>["a"];
+
+/** A topic answer as the app sends it, the text and the pick sealed for this answer. */
+async function submitAnswer(user: Member | TestUser, questionId: string, payload: Record<string, unknown>, instanceId = newUuid()) {
+  const operation = op();
+  return user.as.mutation(api.topics.submit_topic_answer, {
+    ...operation,
     p_question_id: questionId,
     p_instance_id: instanceId,
-    p_payload: { text },
+    p_payload: "seal" in user ? await sealedAnswerPayload(user, questionId, payload, operation.p_client_operation_id) : payload,
   });
+}
+const answer = (user: Member | TestUser, questionId: string, text = "an answer", instanceId = newUuid()) =>
+  submitAnswer(user, questionId, { text }, instanceId);
 
 const overview = (user: TestUser) => user.as.query(api.topics.get_topics_overview, {});
-const topicOf = (user: TestUser, key: string) => user.as.query(api.topics.get_topic, { p_topic_key: key });
+/** The topic with its answers' text and pick unsealed. */
+async function topicOf(user: TestUser, key: string) {
+  const topic = await user.as.query(api.topics.get_topic, { p_topic_key: key });
+  return {
+    ...topic,
+    answer_details: topic.answer_details.map((row) => ({
+      ...row, text_body: unsealed(row.text_body), selected_option: unsealed(row.selected_option),
+    })),
+  };
+}
 const consent = (user: TestUser, consents = true) =>
   user.as.mutation(api.topics.set_private_topics_consent, { p_consents: consents, p_notice: "2026-11-18" });
 const skip = (user: TestUser, questionId: string, skipped = true) =>
@@ -119,7 +137,9 @@ const skip = (user: TestUser, questionId: string, skipped = true) =>
 
 async function setup() {
   const t = newTest();
-  const couple = await createCouple(t);
+  const plain = await createCouple(t);
+  const pair = await enrollPair(t, plain);
+  const couple = { ...plain, first: pair.alice, second: pair.bob };
   return { t, couple, a: couple.first, b: couple.second };
 }
 
@@ -131,7 +151,7 @@ describe("overview", () => {
     await answer(a, topic.questionIds[0], "My answer", instanceId);
     await answer(b, topic.questionIds[0], "Their answer", instanceId);
     await b.as.mutation(api.threads.create_daily_question_thread_with_message, {
-      ...op(), p_couple_id: couple.coupleId, p_question_id: topic.questionIds[0], p_body: "A reply",
+      ...(await sealedSend(b, `daily:${topic.questionIds[0]}`, "A reply")), p_couple_id: couple.coupleId, p_question_id: topic.questionIds[0],
     });
     expect(await a.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 1 });
     await a.as.mutation(api.chatPresence.mark_daily_answer_seen, { p_instance_id: instanceId });
@@ -223,7 +243,7 @@ describe("answering", () => {
     expect(reply.instance_id).toBe(sent.instance_id);
     const { answer_details } = await topicOf(bob, topic.key);
     expect(answer_details.find((row) => row.answer_id === sent.answer_id)).toMatchObject({
-      selected_option: first.p_payload.option_choice, text_body: first.p_payload.text, answer_topic_id: question,
+      selected_option: "a", text_body: "topic-canary", answer_topic_id: question,
     });
     await bob.as.mutation(api.favorites.set_favorite, {
       p_kind: "daily_answer", p_target_id: sent.answer_id, p_favorited: true,
@@ -237,7 +257,6 @@ describe("answering", () => {
     });
     const rows = await t.run((ctx) => ctx.db.query("daily_question_answers").collect());
     expect(JSON.stringify(rows)).not.toContain("topic-canary");
-    expect(await t.run((ctx) => ctx.db.query("daily_answer_option_choice").collect())).toEqual([]);
     await consent(bob, false);
     expect(JSON.stringify(await topicOf(bob, topic.key))).not.toContain("p1.");
     expect(await t.run((ctx) => ctx.db.query("daily_question_answers").collect())).toHaveLength(1);
@@ -307,7 +326,12 @@ describe("answering", () => {
     const { instance_id } = await answer(a, topic.questionIds[0]);
     expect(
       await failure(
-        a.as.mutation(api.daily.submit_daily_answer, { ...op(), p_instance_id: instance_id, p_payload: { text: "x" } }),
+        (async () => {
+          const operation = op();
+          return a.as.mutation(api.daily.submit_daily_answer, {
+            ...operation, p_instance_id: instance_id, p_payload: await sealedAnswerPayload(a, instance_id, { text: "x" }, operation.p_client_operation_id),
+          });
+        })(),
       ),
     ).toMatchObject({ code: "23514" });
   });
@@ -374,10 +398,9 @@ describe("pushes", () => {
     });
 
     await a.as.mutation(api.threads.create_daily_question_thread_with_message, {
-      ...op(),
+      ...(await sealedSend(a, `daily:${flirt.questionIds[0]}`, "Very flirty words")),
       p_couple_id: couple.coupleId,
       p_question_id: flirt.questionIds[0],
-      p_body: "Very flirty words",
     });
     const rows = await t.run((ctx) => ctx.db.query("notification_outbox").collect());
     expect(rows).toHaveLength(1);
@@ -468,22 +491,21 @@ describe("private topics", () => {
     await answer(a, travel.questionIds[0], "a travels");
     for (const [user, body] of [[a, "a writes"], [b, "b writes"]] as const) {
       await user.as.mutation(api.threads.create_daily_question_thread_with_message, {
-        ...op(), p_couple_id: couple.coupleId, p_question_id: flirt.questionIds[0], p_body: body,
+        ...(await sealedSend(user, `daily:${flirt.questionIds[0]}`, body)), p_couple_id: couple.coupleId, p_question_id: flirt.questionIds[0],
       });
     }
     await b.as.mutation(api.chatPresence.mark_daily_answer_seen, { p_instance_id: shared });
-    await b.as.mutation(api.reactions.set_reaction, { p_kind: "daily_answer", p_target_id: own.answer_id, p_emoji: "❤️" });
+    await b.as.mutation(api.reactions.set_reaction, await sealedReaction(b, "daily_answer", own.answer_id, "❤️"));
     // What `a` did to the partner's things goes with what `a` wrote.
     const partnersMessage = (await t.run((ctx) => ctx.db.query("thread_messages").collect())).find((row) => row.sender_user_id === b.userId)!;
-    await a.as.mutation(api.reactions.set_reaction, { p_kind: "daily_answer", p_target_id: partners.answer_id, p_emoji: "🔥" });
-    await a.as.mutation(api.reactions.set_reaction, { p_kind: "thread_message", p_target_id: partnersMessage.id, p_emoji: "😘" });
+    await a.as.mutation(api.reactions.set_reaction, await sealedReaction(a, "daily_answer", partners.answer_id, "🔥"));
+    await a.as.mutation(api.reactions.set_reaction, await sealedReaction(a, "thread_message", partnersMessage.id, "😘"));
     await a.as.mutation(api.favorites.set_favorite, { p_kind: "daily_answer", p_target_id: partners.answer_id, p_favorited: true });
     await a.as.mutation(api.favorites.set_favorite, { p_kind: "daily_question", p_target_id: flirt.questionIds[0], p_favorited: true });
 
     expect(await consent(a, false)).toEqual({ private_topics_consented: false });
 
     const stored = await t.run(async (ctx) => ({
-      texts: (await ctx.db.query("daily_answer_text").collect()).map((row) => row.body).sort(),
       answers: await ctx.db.query("daily_question_answers").collect(),
       instances: (await ctx.db.query("daily_question_instances").collect()).map((row) => row.question_id).sort(),
       messages: await ctx.db.query("thread_messages").collect(),
@@ -492,14 +514,14 @@ describe("private topics", () => {
       favorites: await ctx.db.query("favorites").collect(),
       profile: (await ctx.db.query("profiles").collect()).find((row) => row.user_id === a.userId),
     }));
-    expect(stored.texts).toEqual(["a travels", "b flirts"]);
+    expect(stored.answers.map((row) => unsealed(row.sealed_text)).sort()).toEqual(["a travels", "b flirts"]);
     expect(stored.answers.map((row) => row.user_id).sort()).toEqual([a.userId, b.userId].sort());
     // The question only `a` had answered is no longer started.
     expect(stored.instances).toEqual([flirt.questionIds[0], travel.questionIds[0]].sort());
     const messageOf = (user: TestUser) => stored.messages.find((row) => row.sender_user_id === user.userId)!;
-    expect(messageOf(a).body).toBeUndefined();
+    expect(messageOf(a).sealed_body).toBeUndefined();
     expect(messageOf(a).deleted_at).toBeDefined();
-    expect(messageOf(b)).toMatchObject({ body: "b writes" });
+    expect(unsealed(messageOf(b).sealed_body)).toBe("b writes");
     expect(messageOf(b).deleted_at).toBeUndefined();
     expect(stored.seen).toEqual([]);
     expect(stored.reactions).toEqual([]);
@@ -562,13 +584,7 @@ describe("topic push spacing", () => {
 });
 
 describe("pick one of two", () => {
-  const pick = (user: TestUser, questionId: string, payload: Record<string, unknown>) =>
-    user.as.mutation(api.topics.submit_topic_answer, {
-      ...op(),
-      p_question_id: questionId,
-      p_instance_id: newUuid(),
-      p_payload: payload,
-    });
+  const pick = (user: Member, questionId: string, payload: Record<string, unknown>) => submitAnswer(user, questionId, payload);
 
   test("rows carry the labels, and the pick is stored and shows only after the viewer answers", async () => {
     const { t, a, b } = await setup();
@@ -585,7 +601,9 @@ describe("pick one of two", () => {
     expect((await topicOf(b, "plain")).questions[0]).toMatchObject({ option_a_en: null, option_b_nb: null });
 
     await pick(a, topic.questionIds[0], { option_choice: "a", text: "waves" });
-    expect(await t.run((ctx) => ctx.db.query("daily_answer_option_choice").collect())).toMatchObject([{ option: "a" }]);
+    expect(await t.run((ctx) => ctx.db.query("daily_question_answers").collect())).toMatchObject([
+      { sealed_option_choice: expect.stringMatching(/^p1\./) },
+    ]);
 
     const hidden = await topicOf(b, "wyr");
     expect(hidden.questions[0].row).toMatchObject({ option_a_en: "Sea en", option_b_nb: "Mountains nb" });
@@ -598,7 +616,7 @@ describe("pick one of two", () => {
     expect(byUser[b.userId]).toMatchObject({ selected_option: "b", text_body: null });
   });
 
-  test("the pick is required, must be a or b, and is refused where the question has no options", async () => {
+  test("the pick is required, and is refused where the question has no options", async () => {
     const { t, a } = await setup();
     const topic = await seedTopic(t, "wyr", { kinds: ["either_or", "text"], count: 2 });
     const plain = await seedTopic(t, "plain", { sortOrder: 2 });
@@ -607,11 +625,10 @@ describe("pick one of two", () => {
       code: "23514",
       message: "option choice is required",
     });
-    expect(await failure(pick(a, topic.questionIds[0], { option_choice: "c" }))).toEqual({
-      code: "23514",
-      message: "option choice must be a or b",
-    });
-    expect(await failure(pick(a, topic.questionIds[0], { option_choice: 1 }))).toMatchObject({ code: "23514" });
+    // The pick is sealed, so the server cannot tell "a" or "b" from another letter. One that is not sealed is refused.
+    expect(await failure(a.as.mutation(api.topics.submit_topic_answer, {
+      ...op(), p_question_id: topic.questionIds[0], p_instance_id: newUuid(), p_payload: { answer_id: newUuid(), option_choice: "a" },
+    }))).toMatchObject({ code: "42501" });
     expect(await failure(pick(a, plain.questionIds[0], { option_choice: "a", text: "x" }))).toEqual({
       code: "23514",
       message: "answer kind is not allowed for this question",
@@ -619,18 +636,17 @@ describe("pick one of two", () => {
     await pick(a, topic.questionIds[1], { option_choice: "b" });
   });
 
-  test("purging the couple deletes the picks", async () => {
+  test("purging the couple deletes the answers with their picks", async () => {
     const { t, couple, a, b } = await setup();
     const topic = await seedTopic(t, "wyr", { kinds: ["either_or"] });
     await pick(a, topic.questionIds[0], { option_choice: "a" });
     await pick(b, topic.questionIds[0], { option_choice: "b" });
-    expect(await t.run((ctx) => ctx.db.query("daily_answer_option_choice").collect())).toHaveLength(2);
+    expect(await t.run((ctx) => ctx.db.query("daily_question_answers").collect())).toHaveLength(2);
 
     await t.run(async (ctx) => {
       const row = (await ctx.db.query("couples").collect()).find((item) => item.id === couple.coupleId)!;
       await purgeCoupleContent(ctx, row);
     });
-    expect(await t.run((ctx) => ctx.db.query("daily_answer_option_choice").collect())).toEqual([]);
     expect(await t.run((ctx) => ctx.db.query("daily_question_answers").collect())).toEqual([]);
   });
 });

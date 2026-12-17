@@ -311,6 +311,8 @@ export async function uploadAsset(t: TestConvex, user: TestUser, spec: UploadSpe
   const parentId = spec.parentId ?? newUuid();
   const bytes = spec.bytes ?? new TextEncoder().encode(`bytes-${newUuid()}`);
   const reserveOperationId = newUuid();
+  // A problem report screenshot is the one upload sent unsealed, and only with the person's disclosure.
+  const disclosure = spec.purpose === "problem_report_screenshot" ? { p_support_disclosure: true } : {};
   const [reservation] = await user.as.mutation(api.media.create_pending_media_upload, {
     ...op(reserveOperationId),
     p_reserved_parent_kind: spec.kind,
@@ -318,6 +320,7 @@ export async function uploadAsset(t: TestConvex, user: TestUser, spec: UploadSpe
     p_upload_purpose: spec.purpose,
     p_media_type: spec.mediaType,
     p_file_extension: spec.extension,
+    ...disclosure,
     ...(spec.accessibilityText !== undefined ? { p_accessibility_text: spec.accessibilityText } : {}),
     ...(spec.coupleId ? { p_couple_id: spec.coupleId } : {}),
     ...(spec.canvasId ? { p_path_context: { canvas_id: spec.canvasId } } : {}),
@@ -340,6 +343,7 @@ export async function uploadAsset(t: TestConvex, user: TestUser, spec: UploadSpe
     p_mime_type: spec.mime,
     p_byte_size: bytes.length,
     p_sha256_hex: sha256,
+    ...disclosure,
     ...(spec.mediaType === "image" ? { p_width: 100, p_height: 80 } : {}),
     ...(spec.mediaType === "voice" ? { p_duration_ms: 1500 } : {}),
     ...(spec.mediaType === "video" ? { p_width: 720, p_height: 1280, p_duration_ms: spec.durationMs ?? 4000 } : {}),

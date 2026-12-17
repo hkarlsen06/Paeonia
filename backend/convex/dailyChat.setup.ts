@@ -13,13 +13,13 @@ export async function seedQuestion(t: TestConvex, key = `q_${newUuid().slice(0, 
 
 /**
  * One round of a question: a live instance on the couple day containing `at`, with a
- * visible answer from each listed user. `texts` gives a user's answer text.
+ * visible answer from each listed user.
  */
 export async function answeredRound(
   t: TestConvex,
   couple: TestCouple,
   question: SeededQuestion,
-  options: { answeredBy?: TestUser[]; at?: string; texts?: Record<string, string> } = {},
+  options: { answeredBy?: TestUser[]; at?: string } = {},
 ): Promise<string> {
   const instanceId = newUuid();
   const at = options.at ?? new Date().toISOString();
@@ -44,8 +44,6 @@ export async function answeredRound(
         created_at: at,
         updated_at: at,
       });
-      const text = options.texts?.[user.userId];
-      if (text !== undefined) await ctx.db.insert("daily_answer_text", { answer_id: answerId, couple_id: couple.coupleId, body: text });
     }
   });
   return instanceId;

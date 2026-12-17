@@ -79,7 +79,7 @@ async function addCountdown(t: TestConvex, couple: TestCouple, date: string, rep
 }
 
 describe("enqueue_date_reminders", () => {
-  test("a birthday: the partner hears on the day in English or Norwegian, and the birthday child gets a warm line", async () => {
+  test("a birthday: the partner and the birthday child each hear on the day, with a push that names nobody", async () => {
     const { t, couple, a, b } = await osloCouple();
     await setBirthday(t, couple, b, "2000-10-21");
     // 09:00 in Oslo on 2026-10-21 is 07:00Z.
@@ -87,37 +87,33 @@ describe("enqueue_date_reminders", () => {
     expect(await run(t, "2026-10-21T07:00:00Z")).toBe(2);
 
     const rows = await outbox(t);
-    const forPartner = rows.find((row) => row.recipient_user_id === a.userId)!;
-    expect(forPartner).toMatchObject({
-      title: "Second Partner has a birthday today",
-      body: "Wish them a happy birthday.",
-      payload: {
+    expect(rows.map((row) => row.recipient_user_id).sort()).toEqual([a.userId, b.userId].sort());
+    // Neither the kind of date nor whose it is leaves the server: one generic reminder for the day.
+    for (const row of rows) {
+      expect(row.payload).toEqual({
         type: "date_reminder",
-        reminder: "partner_birthday_today",
-        actor_user_id: b.userId,
+        couple_id: couple.coupleId,
         route: "dates",
         deeplink: "paeonia://dates",
         expires_at: "2026-10-21T22:00:00.000Z",
-      },
-    });
-    const forChild = rows.find((row) => row.recipient_user_id === b.userId)!;
-    expect(forChild).toMatchObject({ title: "Gratulerer med dagen!", body: "Håper du får en fin dag." });
-    // The birthday child's push names nobody.
-    expect(forChild.payload).not.toHaveProperty("actor_user_id");
+      });
+      expect([row.title, row.body]).toEqual([undefined, undefined]);
+      expect(row.apns_collapse_id).toBe("date-reminder");
+    }
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  test("a birthday push names the partner by the recipient's nickname, also when the nickname changes before it is sent", async () => {
+  test("the reminder reaches the phone in its language, and names nobody and nothing", async () => {
     const { t, couple, a, b } = await osloCouple();
     await setBirthday(t, couple, b, "2000-10-21");
-    await a.as.mutation(api.partnerNickname.set_partner_nickname, { p_nickname: "Babe" });
     expect(await run(t, "2026-10-21T07:00:00Z")).toBe(2);
-    const forPartner = (await outbox(t)).find((row) => row.recipient_user_id === a.userId)!;
-    expect(forPartner.title).toBe("Babe has a birthday today");
-
-    await a.as.mutation(api.partnerNickname.set_partner_nickname, { p_nickname: "Honey" });
-    const prepared = await t.run((ctx) => prepareNotification(ctx, forPartner.id));
-    expect(prepared!.title).toBe("Honey has a birthday today");
+    const forEnglish = (await outbox(t)).find((row) => row.recipient_user_id === a.userId)!;
+    const forNorwegian = (await outbox(t)).find((row) => row.recipient_user_id === b.userId)!;
+    const english = await t.run((ctx) => prepareNotification(ctx, forEnglish.id));
+    const norwegian = await t.run((ctx) => prepareNotification(ctx, forNorwegian.id));
+    expect(english!.title).toBe("Something to look forward to");
+    expect(norwegian!.title).toBe("Noe å glede seg til");
+    expect(JSON.stringify([english, norwegian])).not.toMatch(/birthday|bursdag|Second Partner/);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
@@ -126,11 +122,8 @@ describe("enqueue_date_reminders", () => {
     await setBirthday(t, couple, b, "2000-10-28");
     expect(await run(t, "2026-10-21T07:00:00Z")).toBe(1);
     const [row] = await outbox(t);
-    expect(row).toMatchObject({
-      recipient_user_id: a.userId,
-      title: "Second Partner has a birthday in a week",
-      body: "Still time to plan.",
-    });
+    expect(row.recipient_user_id).toBe(a.userId);
+    expect(row.payload).toMatchObject({ type: "date_reminder", expires_at: "2026-10-21T22:00:00.000Z" });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
@@ -183,13 +176,12 @@ describe("enqueue_date_reminders", () => {
     await addCountdown(t, couple, "2026-10-21");
     await addCountdown(t, couple, "2026-10-22");
     expect(await run(t, "2026-10-21T07:00:00Z")).toBe(2);
-    const row = (await outbox(t)).find((r) => r.recipient_user_id === a.userId)!;
-    expect(row).toMatchObject({
-      title: "Today's the day",
-      body: "2 dates you've been counting down to are here.",
-      payload: { reminder: "countdown", count: 2 },
+    const rows = (await outbox(t)).filter((r) => r.recipient_user_id === a.userId);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].payload).toEqual({
+      type: "date_reminder", couple_id: couple.coupleId, route: "dates", deeplink: "paeonia://dates", expires_at: "2026-10-21T22:00:00.000Z",
     });
-    expect(JSON.stringify(row)).not.toContain("Secret trip");
+    expect(JSON.stringify(rows)).not.toContain("Secret trip");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
@@ -202,20 +194,20 @@ describe("enqueue_date_reminders", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  test("the anniversary: a week ahead and on the day, with the number of years", async () => {
+  test("the anniversary: a week ahead and on the day are each their own push", async () => {
     const { t, couple, a } = await osloCouple();
     await setStartedOn(t, couple, "2023-10-21");
     expect(await run(t, "2026-10-14T07:00:00Z")).toBe(2);
-    expect((await outbox(t)).find((r) => r.recipient_user_id === a.userId)).toMatchObject({
-      title: "Your anniversary is in a week",
-    });
     expect(await run(t, "2026-10-21T07:00:00Z")).toBe(2);
-    const today = (await outbox(t)).filter((r) => r.recipient_user_id === a.userId).map((r) => r.title);
-    expect(today).toContain("3 years together today");
+    const rows = (await outbox(t)).filter((r) => r.recipient_user_id === a.userId);
+    expect(rows.map((r) => (r.payload as { expires_at: string }).expires_at).sort()).toEqual([
+      "2026-10-14T22:00:00.000Z", "2026-10-21T22:00:00.000Z",
+    ]);
+    expect(JSON.stringify(rows)).not.toMatch(/anniversary|years/);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  test("the anniversary builds the year's recap once, apart from the reminder, and its push opens the recap", async () => {
+  test("the anniversary builds the year's recap once, apart from the reminder, and its push stays the generic reminder", async () => {
     const { t, couple, a, b } = await osloCouple();
     await setStartedOn(t, couple, "2025-10-21");
     await t.run(async (ctx) => {
@@ -228,7 +220,7 @@ describe("enqueue_date_reminders", () => {
     expect(await recapRows()).toEqual([]);
     for (const user of [a, b]) {
       const row = (await outbox(t)).find((r) => r.recipient_user_id === user.userId)!;
-      expect(row.payload).toMatchObject({ route: "recap", deeplink: "paeonia://recap/2026-10-21" });
+      expect(row.payload).toMatchObject({ route: "dates", deeplink: "paeonia://dates" });
     }
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await run(t, "2026-10-21T07:15:00Z")).toBe(0);
@@ -237,12 +229,13 @@ describe("enqueue_date_reminders", () => {
     expect(recaps.map((recap) => [recap.anniversary_date, recap.counting])).toEqual([["2026-10-21", undefined]]);
   });
 
-  test("a milestone uses the reader's language and number format", async () => {
+  test("a milestone day is a reminder too, and says nothing of the number", async () => {
     const { t, couple, b } = await osloCouple();
     await setStartedOn(t, couple, "2024-01-25");
     expect(await run(t, "2026-10-21T07:00:00Z")).toBe(2);
     const row = (await outbox(t)).find((r) => r.recipient_user_id === b.userId)!;
-    expect(row.title).toMatch(/^1\s000 dager sammen i dag$/);
+    expect([row.title, row.body]).toEqual([undefined, undefined]);
+    expect(JSON.stringify(row.payload)).not.toMatch(/1\s?000|milestone/);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 

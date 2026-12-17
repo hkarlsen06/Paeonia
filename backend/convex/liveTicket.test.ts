@@ -46,24 +46,10 @@ describe("live relay tickets", () => {
     }
   });
 
-  test("an isolated legacy account outside encryption keeps its plaintext ticket", async () => {
+  test("an account that is not enrolled is refused a ticket rather than handed a plaintext room", async () => {
     const t = newTest();
     const { first } = await createCouple(t);
-    const claims = claimsOf(await widgetTicket(first));
-    expect(claims.ep).toBeUndefined();
-  });
-
-  test("an encrypted account never gets a ticket without an epoch, even outside the legacy mode", async () => {
-    const t = newTest();
-    const { first } = await createCouple(t);
-    const legacy = process.env.PAEONIA_LEGACY_UNENROLLED;
-    delete process.env.PAEONIA_LEGACY_UNENROLLED;
-    try {
-      // Not enrolled and no epoch: refused rather than handed a plaintext room.
-      expect((await failure(widgetTicket(first))).code).toBe("42501");
-    } finally {
-      process.env.PAEONIA_LEGACY_UNENROLLED = legacy;
-    }
+    expect((await failure(widgetTicket(first))).code).toBe("42501");
   });
 
   test("a pending epoch, an ended one, or a reset archive gets no ticket", async () => {

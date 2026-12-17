@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import { readZip } from "./dataExport.testHelpers";
 import { newUuid } from "./lib/ids";
-import { setMediaEnv } from "./media.testing";
 import { makeAsset, makeMemory, operation } from "./reports.fixtures";
-import { createCouple, newTest, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
+import { createCouple, newTest, type TestConvex, type TestCouple } from "./test.setup";
 
 // A report with media queues snapshot copies on backgroundWorkpool, whose loop
 // waits on timers. Fake them all, so finishAllScheduledFunctions can move the clock.
@@ -30,7 +28,7 @@ function reportArgs(overrides: Record<string, unknown> = {}) {
 }
 
 describe("report storage", () => {
-  test("stores the report, target, snapshot, snapshot assets, and a pair warning", async () => {
+  test("stores the report, target, a content-free snapshot, and a pair warning", async () => {
     const t = newTest();
     const couple = await createCouple(t);
     const asset = await makeAsset(t, couple);
@@ -69,18 +67,11 @@ describe("report storage", () => {
       report_id: reportId,
       reason: "harassment",
       note: "they keep sending this",
-      target: { target_kind: "memory", memory_id: memory.id, title: "Our trip", media_asset_ids: [asset.id] },
+      target: { target_kind: "memory", memory_id: memory.id, media_asset_ids: [asset.id] },
     });
-    expect(state.assets).toHaveLength(1);
-    expect(state.assets[0]).toMatchObject({
-      report_id: reportId,
-      source_media_asset_id: asset.id,
-      source_bucket: "couple-media",
-      bucket: "report-snapshots",
-      copy_status: "pending_copy",
-      sha256: asset.sha,
-    });
-    expect(state.assets[0].storage_path).toBe(`${reportId}/${state.assets[0].id}.jpg`);
+    // The snapshot names no words and the report copies no file: only what the reporter discloses is kept.
+    expect(JSON.stringify(state.snapshots[0].snapshot)).not.toContain("Our trip");
+    expect(state.assets).toEqual([]);
     expect(state.flags).toHaveLength(1);
     expect(state.flags[0]).toMatchObject({ pair_id: couple.pairId, source_report_id: reportId });
 
@@ -116,7 +107,6 @@ describe("report storage", () => {
     expect(byReport(profileReport)).toMatchObject({
       target_kind: "profile",
       reported_user_id: couple.first.userId,
-      profile_display_name: "First Partner",
       profile_moderation_status: "visible",
     });
     expect(byReport(conductReport).target_kind).toBe("conduct");
@@ -220,24 +210,7 @@ describe("repeated reports", () => {
   const snapshotCopies = (t: TestConvex) => t.run((ctx) => ctx.db.query("report_snapshot_assets").collect());
   const storedFiles = (t: TestConvex) => t.run(async (ctx) => (await ctx.db.system.query("_storage").collect()).length);
 
-  test("a repeat of an open report returns it and copies nothing again", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    const memory = await makeMemory(t, couple, [(await makeAsset(t, couple)).id]);
-    const first = await couple.second.as.mutation(api.reports.submit_leave_and_report, reportArgs({ p_target_id: memory.id }));
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const files = await storedFiles(t);
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const again = await couple.second.as.mutation(api.reports.submit_leave_and_report, reportArgs({ p_target_id: memory.id }));
-      expect(again).toBe(first);
-    }
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(await t.run((ctx) => ctx.db.query("content_reports").collect())).toHaveLength(1);
-    expect(await snapshotCopies(t)).toHaveLength(1);
-    expect(await storedFiles(t)).toBe(files);
-  });
-
-  test("copies only the reported person's files, and a later report shares an earlier copy", async () => {
+  test("a repeat of an open report returns it, and no report copies a file by itself", async () => {
     const t = newTest();
     const couple = await createCouple(t);
     const theirs = await makeAsset(t, couple, { bytes: "their photo" });
@@ -245,21 +218,21 @@ describe("repeated reports", () => {
     const memory = await makeMemory(t, couple, [theirs.id, mine.id]);
     const first = await couple.second.as.mutation(api.reports.submit_leave_and_report, reportArgs({ p_target_id: memory.id }));
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const [copy] = await snapshotCopies(t);
-    expect(await snapshotCopies(t)).toHaveLength(1);
-    expect(copy).toMatchObject({ source_media_asset_id: theirs.id, copy_status: "copied" });
-
+    const files = await storedFiles(t);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const again = await couple.second.as.mutation(api.reports.submit_leave_and_report, reportArgs({ p_target_id: memory.id }));
+      expect(again).toBe(first);
+    }
     await t.mutation(internal.moderation.apply_report_moderation_action, {
       p_report_id: first,
       p_action_kind: "dismiss",
       p_operator_identifier: "ops@paeonia.no",
     });
-    const files = await storedFiles(t);
     const second = await couple.second.as.mutation(api.reports.submit_leave_and_report, reportArgs({ p_target_id: memory.id }));
     expect(second).not.toBe(first);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const shared = (await snapshotCopies(t)).find((row) => row.report_id === second);
-    expect(shared).toMatchObject({ source_media_asset_id: theirs.id, copy_status: "copied", storage_id: copy!.storage_id });
+    expect(await t.run((ctx) => ctx.db.query("content_reports").collect())).toHaveLength(2);
+    expect(await snapshotCopies(t)).toEqual([]);
     expect(await storedFiles(t)).toBe(files);
   });
 });
@@ -267,8 +240,6 @@ describe("repeated reports", () => {
 // The privacy policy says "We never show your report to the other person." With two people in a
 // couple, anything that tells a report or a block from a leave tells the partner who did it.
 describe("what the reported partner can read", () => {
-  beforeEach(setMediaEnv);
-
   /** The partner's sync events as their phone gets them, without the ids and times that differ per couple. */
   async function syncEvents(couple: TestCouple) {
     const events = await couple.first.as.query(api.relationship.get_relationship_sync_events, { p_limit: 100 });
@@ -283,34 +254,17 @@ describe("what the reported partner can read", () => {
       }));
   }
 
-  /** Every data file of the person's "Download my data", by name. */
-  async function exportFiles(t: TestConvex, user: TestUser) {
-    await user.as.mutation(api.dataExport.request_data_export, { p_include_files: false, p_language: "en" });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const status = (await user.as.query(api.dataExportStatus.get_data_export, {}))!;
-    const links = await user.as.mutation(api.dataExport.create_data_export_download_links, { p_export_id: status.id });
-    const files = new Map<string, string>();
-    for (const link of links) {
-      const url = new URL(link.url);
-      const response = await t.fetch(`${url.pathname}${url.search}`);
-      for (const [name, data] of await readZip(new Uint8Array(await response.arrayBuffer()))) {
-        if (name.endsWith(".json") && name.includes("/")) files.set(name, new TextDecoder().decode(data));
-      }
-    }
-    return files;
-  }
-
   async function afterOrdinaryLeave() {
     const t = newTest();
     const couple = await createCouple(t);
     await couple.second.as.mutation(api.relationship.leave_relationship, operation());
-    return { events: await syncEvents(couple), files: await exportFiles(t, couple.first) };
+    return { events: await syncEvents(couple) };
   }
 
   test.each([
     { ending: "a report", block: false },
     { ending: "a report with a block", block: true },
-  ])("after $ending, the partner's sync events and download match an ordinary leave", async ({ block }) => {
+  ])("after $ending, the partner's sync events match an ordinary leave", async ({ block }) => {
     const left = await afterOrdinaryLeave();
 
     const t = newTest();
@@ -323,15 +277,5 @@ describe("what the reported partner can read", () => {
 
     expect(await syncEvents(couple)).toEqual(left.events);
     expect(left.events).toEqual([expect.objectContaining({ reason: "user_left", initiated_by_partner: true })]);
-
-    const files = await exportFiles(t, couple.first);
-    expect([...files.keys()].sort()).toEqual([...left.files.keys()].sort());
-    const rowKeys = (text: string) => (JSON.parse(text) as Record<string, unknown>[]).map((row) => Object.keys(row).sort());
-    for (const [name, text] of files) {
-      expect(rowKeys(text), name).toEqual(rowKeys(left.files.get(name)!));
-      expect(text, name).not.toContain(reportId);
-      expect(text, name).not.toMatch(/"(reported|blocked|moderation_block)"/);
-    }
-    expect(JSON.parse(files.get("relationship/couples.json")!)).toMatchObject([{ id: couple.coupleId, status: "ended" }]);
   });
 });

@@ -4,11 +4,14 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { ApnsSendRequest, ApnsSendResult } from "./lib/apns";
 import { currentQuestionFor, seedCatalog, textQuestions } from "./daily.setup";
+import { enrollPair, unsealed } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { cleanupCoupleContent, purgeCoupleContent } from "./lib/relationshipCleanup";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
-import { failure, uploadAsset } from "./media.testing";
+import { failure, sealedMemory, uploadAsset } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
+import { sealedSend } from "./sealedChat.testHelpers";
+import { sealedAnswerPayload } from "./dailyEncryption.testHelpers";
 import { addDevice, createCouple, createSignedInUser, newTest, setLocationSharing, type TestConvex, type TestCouple } from "./test.setup";
 
 const START = Date.parse("2026-10-10T12:00:00.000Z");
@@ -52,13 +55,26 @@ async function call(couple: TestCouple, device = newUuid()): Promise<string> {
   return callId;
 }
 
+/** A couple whose members seal like the app: replies, messages, answers and memories are refused otherwise. */
 async function setup() {
   const t = newTest();
-  const couple = await createCouple(t);
+  const plain = await createCouple(t);
+  const pair = await enrollPair(t, plain);
+  const couple = { ...plain, first: pair.alice, second: pair.bob };
   await addDevice(t, couple.first.userId);
   await addDevice(t, couple.second.userId);
   return { t, couple };
 }
+type Member = Awaited<ReturnType<typeof setup>>["couple"]["first"];
+
+/** A message the app would send on `route`, from `user` as the operation `operationId`. */
+const sent = new Map<string, ReturnType<typeof sealedSend>>();
+const sealed = (user: Member, route: string, text: string, operationId = newUuid(), reply = "") => {
+  // A retry of the same operation sends the very envelope the first call did.
+  const key = [user.userId, route, text, operationId, reply].join("|");
+  if (!sent.has(key)) sent.set(key, sealedSend(user, route, text, reply, { ...op(), p_client_operation_id: operationId }));
+  return sent.get(key)!;
+};
 
 describe("access", () => {
   test("someone outside the couple can reach none of a call", async () => {
@@ -449,7 +465,6 @@ describe("call states", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(await liveCalls(t)).toEqual([]);
     expect(await callRows(t)).toMatchObject([{ id: callId, sender_user_id: couple.first.userId, call: { outcome: "missed" } }]);
-    expect((await callRows(t))[0].body).toBeUndefined();
     const late = await failure(couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() }));
     expect(late).toEqual({ code: "P0002", message: "call_not_ringing" });
     // The sweep after the timeout finds nothing more to end.
@@ -461,7 +476,7 @@ describe("call states", () => {
     expect(pushes[0]).toMatchObject({ recipient_user_id: couple.second.userId, apns_push_type: "alert" });
     expect(pushes[0].payload).toMatchObject({ type: "missed_call", message_id: callId, route: "chat", deeplink: "paeonia://chat" });
     const delivered = await deliverDuePushes(t);
-    expect(delivered.find((push) => push.payload.type === "missed_call")).toMatchObject({ title: "Missed call from First Partner", badge: 1 });
+    expect(delivered.find((push) => push.payload.type === "missed_call")).toMatchObject({ title: "Missed call from Your partner", badge: 1 });
   });
 
   test("a late retry of an ended call never rings again", async () => {
@@ -489,11 +504,19 @@ describe("call states", () => {
 
   describe("declining with a reply", () => {
     const chatRows = (t: TestConvex) =>
-      t.run(async (ctx) => (await ctx.db.query("thread_messages").collect()).sort((a, b) => a.created_at.localeCompare(b.created_at)));
+      t.run(async (ctx) => (await ctx.db.query("thread_messages").collect())
+        .sort((a, b) => a.created_at.localeCompare(b.created_at))
+        .map((row) => ({ ...row, body: row.sealed_body === undefined ? undefined : unsealed(row.sealed_body) })));
     const replyPushes = (t: TestConvex) =>
       t.run(async (ctx) => (await ctx.db.query("notification_outbox").collect()).filter((row) => row.kind === "thread_message_sent"));
-    const decline = (user: TestCouple["first"], callId: string, operationId: string, reply = "I'll call you in 10 min") =>
-      user.as.mutation(api.calls.decline_call, { p_call_id: callId, p_reply: reply, p_client_operation_id: operationId });
+    const decline = async (user: TestCouple["first"] | Member, callId: string, operationId: string, reply = "I'll call you in 10 min") => {
+      // Someone without keys declines with what they have, to see which door refuses them first.
+      if (!("seal" in user)) return user.as.mutation(api.calls.decline_call, { p_call_id: callId, p_reply: reply, p_client_operation_id: operationId });
+      const { p_body, p_message_auth, p_client_id, p_client_sequence, p_local_created_at } = await sealed(user, `call:${callId}`, reply, operationId);
+      return user.as.mutation(api.calls.decline_call, {
+        p_call_id: callId, p_reply: p_body, p_message_auth, p_client_operation_id: operationId, p_client_id, p_client_sequence, p_local_created_at,
+      });
+    };
 
     test("ends the ring and writes the reply right under the call's row, once", async () => {
       const { t, couple } = await setup();
@@ -718,7 +741,9 @@ describe("call states", () => {
 
   test("a completed call after an unread message keeps the chat unread for the person who has not read it", async () => {
     const { couple } = await setup();
-    await couple.second.as.mutation(api.threads.create_couple_thread_with_message, { ...op(), p_couple_id: couple.coupleId, p_body: "call me?" });
+    await couple.second.as.mutation(api.threads.create_couple_thread_with_message, {
+      ...await sealedSend(couple.second, `couple:${couple.coupleId}`, "call me?"), p_couple_id: couple.coupleId,
+    });
     tick(5);
     const callId = await call(couple);
     await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
@@ -738,36 +763,35 @@ describe("call states", () => {
 
   test("only the couple can reply to a call's row", async () => {
     const { t, couple } = await setup();
-    const strangerCouple = await createCouple(t);
+    const strangerPlain = await createCouple(t);
+    const strangerPair = await enrollPair(t, strangerPlain);
+    const strangerCouple = { ...strangerPlain, first: strangerPair.alice, second: strangerPair.bob };
     const callId = await call(couple);
     await couple.first.as.mutation(api.calls.end_call, { p_call_id: callId });
     const threadId = (await t.run((ctx) => ctx.db.query("conversation_threads").first()))!.id;
     // The person called answers it from the missed-call push, and the caller with a voice message after no answer.
     for (const user of [couple.second, couple.first]) {
       const [sent] = await user.as.mutation(api.threads.send_thread_message, {
+        ...await sealedSend(user, `thread:${threadId}`, "sorry", `message:${callId}`),
         p_thread_id: threadId,
-        p_body: "sorry",
         p_reply_to_message_id: callId,
-        ...op(),
       });
       const page = await user.as.query(api.threads.get_thread_messages, { p_thread_id: threadId, p_limit: 10 });
       expect(page.messages.find((row) => row.message_id === sent.message_id)).toMatchObject({ reply_to_message_id: callId });
     }
     expect((await failure(strangerCouple.first.as.mutation(api.threads.send_thread_message, {
+      ...await sealedSend(strangerCouple.first, `thread:${threadId}`, "hi", `message:${callId}`),
       p_thread_id: threadId,
-      p_body: "hi",
       p_reply_to_message_id: callId,
-      ...op(),
     }))).code).toBe("42501");
     // Another couple's chat cannot point at it either.
     await addDevice(t, strangerCouple.second.userId);
     await strangerCouple.first.as.mutation(api.calls.end_call, { p_call_id: await call(strangerCouple) });
     const [strangerThread] = await strangerCouple.first.as.query(api.threads.get_conversation_threads, {});
     expect(await failure(strangerCouple.first.as.mutation(api.threads.send_thread_message, {
+      ...await sealedSend(strangerCouple.first, `thread:${strangerThread.thread_id}`, "hi", `message:${callId}`),
       p_thread_id: strangerThread.thread_id,
-      p_body: "hi",
       p_reply_to_message_id: callId,
-      ...op(),
     }))).toEqual({ code: "23514", message: "reply target must be in the same thread" });
   });
 
@@ -937,7 +961,6 @@ describe("ringing", () => {
     const { t, couple } = await setup();
     const phone = await addDevice(t, couple.second.userId);
     await t.run((ctx) => ctx.db.patch(phone._id, { voip_push_token: "voip-token" }));
-    await couple.second.as.mutation(api.partnerNickname.set_partner_nickname, { p_nickname: "Bunny" });
     const callId = await call(couple);
     const rings = await t.query(internal.calls.prepare_call_ring, { call_id: callId });
     expect(rings).toEqual([
@@ -947,8 +970,8 @@ describe("ringing", () => {
         apns_environment: "sandbox",
         call_id: callId,
         caller_user_id: couple.first.userId,
-        // The callee's own name for the caller.
-        caller_name: "Bunny",
+        // The server holds no readable name, so the phone shows the callee's own name for the caller.
+        caller_name: null,
         ring_expires_at: (await liveCalls(t))[0].ring_expires_at,
         is_video: false,
       },
@@ -1425,30 +1448,23 @@ describe("call card", () => {
     await playBoardTurn(couple, "dots_and_boxes", 0);
     await playBoardTurn(couple, "dots_and_boxes", 1);
     const question = await currentQuestionFor(t, couple.first.userId);
-    await couple.first.as.mutation(api.daily.submit_daily_answer, {
-      ...op(),
-      p_instance_id: question.id,
-      p_payload: { text: "Walking home" },
-    });
-    await couple.second.as.mutation(api.daily.submit_daily_answer, {
-      ...op(),
-      p_instance_id: question.id,
-      p_payload: { text: "Dinner together" },
-    });
+    for (const [user, text] of [[couple.first, "Walking home"], [couple.second, "Dinner together"]] as const) {
+      const operation = op();
+      await user.as.mutation(api.daily.submit_daily_answer, {
+        ...operation,
+        p_instance_id: question.id,
+        p_payload: await sealedAnswerPayload(user, question.id, { text }, operation.p_client_operation_id),
+      });
+    }
 
     // Save 4 photos during the call (first via create_memory, 3 more via attach_memory_media with p_call_id).
     const p1 = await uploadMemoryPhoto(t, couple.first, couple.coupleId);
     const p2 = await uploadMemoryPhoto(t, couple.second, couple.coupleId);
     const p3 = await uploadMemoryPhoto(t, couple.first, couple.coupleId);
     const p4 = await uploadMemoryPhoto(t, couple.second, couple.coupleId);
-    const memoryId = await couple.first.as.mutation(api.memories.create_memory, {
-      ...op(),
-      p_memory_id: newUuid(),
-      p_title: "Video call",
-      p_memory_date: "2026-10-10",
-      p_media_asset_ids: [p1.assetId],
-      p_call_id: callId,
-    });
+    const created = await sealedMemory(couple.first, { p_media_asset_ids: [p1.assetId], p_call_id: callId }, "Video call", "2026-10-10");
+    const { p_note_body: _note, ...photosOnly } = created.args;
+    const memoryId = await couple.first.as.mutation(api.memories.create_memory, photosOnly);
     tick(1);
     await couple.second.as.mutation(api.memories.attach_memory_media, {
       ...op(),

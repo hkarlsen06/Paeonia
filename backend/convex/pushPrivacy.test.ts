@@ -68,7 +68,7 @@ describe("encrypted notifications", () => {
     expect(JSON.stringify(await t.run((ctx) => ctx.db.query("notification_outbox").collect()))).not.toContain(marker);
   });
 
-  test("a private reaction never enters the outbox or a retry, even as ciphertext", async () => {
+  test("a private reaction never enters the outbox or a retry, even as ciphertext, and a payload that carries it is refused", async () => {
     const { t, alice, bob, coupleId } = await setup();
     const target = newUuid();
     const emoji = await alice.seal("reaction", target, newUuid(), marker);
@@ -77,23 +77,30 @@ describe("encrypted notifications", () => {
         couple_id: coupleId, target_kind: "story", target_id: target, user_id: alice.userId, emoji,
         created_at: nowIso(), updated_at: nowIso(),
       });
-      await enqueueNotificationForUser(ctx, {
-        recipient_user_id: bob.userId, kind: "reaction_added",
-        payload: {
-          type: "reaction_added", actor_user_id: alice.userId, couple_id: coupleId,
-          target_kind: "story", target_id: target, emoji, route: "us", deeplink: `paeonia://stories/story?storyId=${target}`,
-        },
-      });
     });
+    const payload = {
+      type: "reaction_added", actor_user_id: alice.userId, couple_id: coupleId,
+      target_kind: "story", target_id: target, route: "us", deeplink: `paeonia://stories/story?storyId=${target}`,
+    };
+    await expect(t.run((ctx) => enqueueNotificationForUser(ctx, {
+      recipient_user_id: bob.userId, kind: "reaction_added", payload: { ...payload, emoji },
+    }))).rejects.toThrow("notification payload contains sensitive or unsupported fields");
+    expect(await t.run((ctx) => ctx.db.query("notification_outbox").collect())).toEqual([]);
+    await t.run((ctx) => enqueueNotificationForUser(ctx, { recipient_user_id: bob.userId, kind: "reaction_added", payload }));
     const row = await t.run((ctx) => ctx.db.query("notification_outbox").unique());
     expect(row).not.toBeNull();
     expect(JSON.stringify(row)).not.toContain(emoji);
-    await t.run((ctx) => ctx.db.patch(row!._id, { payload: { ...row!.payload, emoji: marker } }));
     const push = await t.run((ctx) => prepareNotification(ctx, row!.id));
     const sent = JSON.parse(buildAppRequest(push!, bundle).body);
     expect(sent.aps.alert.title).toBe("Your partner reacted");
     expect(sent).not.toHaveProperty("emoji");
     expect(JSON.stringify(sent)).not.toContain(marker);
+    // A row that was given the emoji afterwards is dropped at the send, not delivered with it.
+    await t.run((ctx) => ctx.db.patch(row!._id, { payload: { ...row!.payload, emoji: marker } }));
+    expect(await t.run((ctx) => prepareNotification(ctx, row!.id))).toBeNull();
+    expect(await t.run((ctx) => ctx.db.query("notification_outbox").unique())).toMatchObject({
+      last_error: "notification payload contains sensitive or unsupported fields",
+    });
   });
 
   test("a stale device registration cannot deliver an old couple's notification to another account", async () => {

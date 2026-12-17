@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
+import { enrollPair, unsealed } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { REACTION_TARGET_KINDS } from "./lib/validators";
 import { cleanupCoupleContent, purgeCoupleContent } from "./lib/relationshipCleanup";
 import { coupleReactionsChangedAfter, type ReactionTargetKind } from "./lib/reactions";
 import { endCouple, failure, op } from "./media.testing";
 import { makeMemory } from "./reports.fixtures";
+import { sealedReaction, sealedSend } from "./sealedChat.testHelpers";
 import { addDevice, createCouple, createSignedInUser, newTest, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
 
 const NOW = "2026-10-10T12:00:00.000Z";
@@ -81,7 +83,6 @@ const makers: Record<FeedKind, Maker> = {
         guesser_user_id: couple.second.userId,
         state: "solved",
         difficulty: "easy",
-        word: "cat",
         points: 1,
         drawing_media_asset_id: newUuid(),
         started_at: NOW,
@@ -171,15 +172,35 @@ const breakers: Record<FeedKind, (t: TestConvex, id: string) => Promise<void>> =
   },
 };
 
-const react = (user: TestUser, kind: ReactionTargetKind, id: string, emoji: string | null) =>
-  user.as.mutation(api.reactions.set_reaction, { p_kind: kind, p_target_id: id, p_emoji: emoji });
+async function newCouple(t: TestConvex, options?: Parameters<typeof createCouple>[1]) {
+  const couple = await createCouple(t, options);
+  const pair = await enrollPair(t, couple);
+  return { ...couple, first: pair.alice, second: pair.bob };
+}
+type Member = Awaited<ReturnType<typeof newCouple>>["first"];
+
+/** A keyless user reacts with what it has, to see which door refuses it first. */
+const react = async (user: TestUser | Member, kind: ReactionTargetKind, id: string, emoji: string | null) =>
+  user.as.mutation(
+    api.reactions.set_reaction,
+    "seal" in user ? await sealedReaction(user, kind, id, emoji) : { p_kind: kind, p_target_id: id, p_emoji: emoji, p_operation: op() },
+  );
 type FeedRow = { target_kind: string; target_id: string; user_id: string; emoji: string | null };
+
+/** `get_reactions` with the emoji unsealed and the revision of each reaction left out. */
+async function readReactions(user: TestUser, args: { p_after?: string | null } = {}) {
+  const page = await user.as.query(api.reactions.get_reactions, args);
+  return {
+    ...page,
+    reactions: page.reactions.map(({ emoji_revision: _revision, ...row }) => ({ ...row, emoji: row.emoji === null ? null : unsealed(row.emoji) })),
+  };
+}
 
 /** Follows `get_reactions` from `after` to the end, as the app does, and returns every page read. */
 async function reactionPages(user: TestUser, after: string | null = null) {
   const pages: { reactions: FeedRow[]; next_cursor: string | null }[] = [];
   for (;;) {
-    const page = await user.as.query(api.reactions.get_reactions, { p_after: after });
+    const page = await readReactions(user, { p_after: after });
     pages.push(page);
     if (page.next_cursor === null) return pages;
     after = page.next_cursor;
@@ -207,7 +228,7 @@ const DENIED = { code: "42501", message: "active entitled couple access is requi
 describe.each(FEED_KINDS)("set_reaction on %s", (kind) => {
   test("a partner reacts, changes the emoji and takes it back, and both read it", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = await makers[kind](t, couple);
 
     await react(couple.second, kind, id.toUpperCase(), "❤️");
@@ -215,7 +236,7 @@ describe.each(FEED_KINDS)("set_reaction on %s", (kind) => {
     expect(await reactionsSeenBy(couple.first)).toEqual([reaction]);
     expect(await reactionsSeenBy(couple.second)).toEqual([reaction]);
 
-    await react(couple.second, kind, id, " 👍🏽 ");
+    await react(couple.second, kind, id, "👍🏽");
     expect(await reactionsSeenBy(couple.first)).toEqual([{ ...reaction, emoji: "👍🏽" }]);
     await react(couple.first, kind, id, "😂");
     expect((await reactionsSeenBy(couple.second)).map((row) => row.emoji).sort()).toEqual(["👍🏽", "😂"].sort());
@@ -229,7 +250,7 @@ describe.each(FEED_KINDS)("set_reaction on %s", (kind) => {
 
   test("strangers, former partners and unknown ids are refused", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = await makers[kind](t, couple);
     const stranger = await createSignedInUser(t);
     expect(await failure(react(stranger, kind, id, "❤️"))).toEqual(DENIED);
@@ -241,7 +262,7 @@ describe.each(FEED_KINDS)("set_reaction on %s", (kind) => {
 
   test("a thing that is gone or not finished takes no reaction", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = await makers[kind](t, couple);
     await breakers[kind](t, id);
     expect(await failure(react(couple.second, kind, id, "❤️"))).toEqual({
@@ -251,24 +272,26 @@ describe.each(FEED_KINDS)("set_reaction on %s", (kind) => {
     expect(await rows(t)).toEqual([]);
   });
 
-  test("anything but one emoji is refused", async () => {
+  test("a plain emoji, a missing operation and an emoji sealed for another thing are refused", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = await makers[kind](t, couple);
-    for (const emoji of ["love", "1", "❤️👍", "  ", ""]) {
-      expect(await failure(react(couple.second, kind, id, emoji))).toEqual({
-        code: "23514",
-        message: "reaction must be one emoji",
-      });
-    }
+    const refused = { code: "42501", message: "verified encryption required" };
+    const mutate = (args: Record<string, unknown>) =>
+      failure(couple.second.as.mutation(api.reactions.set_reaction, { p_kind: kind, p_target_id: id, ...args } as never));
+    expect(await mutate({ p_emoji: "❤️", p_operation: op() })).toEqual(refused);
+    expect(await mutate({ p_emoji: null })).toEqual(refused);
+    const sealed = await sealedReaction(couple.second, kind, newUuid(), "❤️");
+    expect(await mutate({ p_emoji: sealed.p_emoji, p_operation: sealed.p_operation })).toEqual(refused);
+    expect(await rows(t)).toEqual([]);
   });
 });
 
 describe("get_reactions", () => {
   test("holds the couple's reactions only, and nothing from the question chat", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const other = await createCouple(t);
+    const couple = await newCouple(t);
+    const other = await newCouple(t);
     const story = await makers.story(t, couple);
     await react(couple.second, "story", story, "❤️");
     await react(other.second, "story", await makers.story(t, other), "😂");
@@ -291,17 +314,17 @@ describe("get_reactions", () => {
 
   test("sends only what changed after the phone's cursor, a taken back reaction with no emoji", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const story = await makers.story(t, couple);
     await react(couple.second, "story", story, "❤️");
     const [first] = await reactionPages(couple.first);
     expect(first.reactions).toHaveLength(1);
     const cursor = first.next_cursor;
-    expect((await couple.first.as.query(api.reactions.get_reactions, { p_after: cursor })).reactions).toEqual([]);
+    expect((await readReactions(couple.first, { p_after: cursor })).reactions).toEqual([]);
 
     tick();
     await react(couple.second, "story", story, null);
-    expect((await couple.first.as.query(api.reactions.get_reactions, { p_after: cursor })).reactions).toEqual([
+    expect((await readReactions(couple.first, { p_after: cursor })).reactions).toEqual([
       { target_kind: "story", target_id: story, user_id: couple.second.userId, emoji: null },
     ]);
     expect(await reactionsSeenBy(couple.first)).toEqual([]);
@@ -317,7 +340,7 @@ describe("get_reactions", () => {
 
   test("reads a couple with thousands of reactions in bounded pages, every one of them", async () => {
     const t = newTest({ enforceLimits: true });
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const count = 2_500;
     await t.run(async (ctx) => {
       for (let i = 0; i < count; i += 1) {
@@ -336,7 +359,7 @@ describe("get_reactions", () => {
 
   test("is refused to someone without a couple and to a former partner", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const stranger = await createSignedInUser(t);
     expect((await failure(stranger.as.query(api.reactions.get_reactions, {}))).code).toBe("42501");
     await endCouple(t, couple.coupleId, couple.first.userId);
@@ -349,7 +372,7 @@ describe("get_reactions", () => {
 describe("the push for a first reaction", () => {
   test("tells the author of a story once, whatever the person does with the reaction afterwards", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.first.userId, { locale: "en" });
     await addDevice(t, couple.second.userId);
     const story = await makers.story(t, couple);
@@ -360,15 +383,16 @@ describe("the push for a first reaction", () => {
     expect(row).toMatchObject({
       kind: "reaction_added",
       recipient_user_id: couple.first.userId,
-      title: expect.stringContaining("Second Partner"),
+      redaction_level: "generic",
       apns_collapse_id: `reaction_added:${couple.coupleId}`,
     });
+    expect(row.title).toBeUndefined();
+    expect(JSON.stringify(row)).not.toContain("❤️");
     expect(row.payload).toEqual({
       type: "reaction_added",
       couple_id: couple.coupleId,
       target_kind: "story",
       target_id: story,
-      emoji: "❤️",
       actor_user_id: couple.second.userId,
       route: "us",
       deeplink: `paeonia://stories/story?storyId=${story}`,
@@ -383,7 +407,7 @@ describe("the push for a first reaction", () => {
 
   test("stays quiet on your own things", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.first.userId);
     await addDevice(t, couple.second.userId);
     await react(couple.first, "story", await makers.story(t, couple), "❤️");
@@ -394,7 +418,7 @@ describe("the push for a first reaction", () => {
 
   test("goes to the other partner for a game creation both made", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.first.userId);
     await addDevice(t, couple.second.userId);
     await react(couple.first, "exquisite_corpse_figure", await makers.exquisite_corpse_figure(t, couple), "😂");
@@ -416,7 +440,7 @@ describe("the push for a first reaction", () => {
     ["draw_and_guess_round", "games_enabled"],
   ] as const)("a %s reaction follows the %s setting", async (kind, column) => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.first.userId);
     await t.run(async (ctx) => {
       const preference = await ctx.db
@@ -437,7 +461,7 @@ describe("the push for a first reaction", () => {
 describe("deleting reactions", () => {
   test("deleting a story or hiding a memory takes its reactions with it", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const story = await makers.story(t, couple);
     const memory = await makers.memory(t, couple);
     const kept = await makers.story(t, couple);
@@ -453,19 +477,11 @@ describe("deleting reactions", () => {
 
   test("hiding a memory takes the reactions on its comments with it", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const memoryId = newUuid();
-    await couple.first.as.mutation(api.memories.create_memory, {
-      ...op(),
-      p_memory_id: memoryId,
-      p_title: "Our trip",
-      p_memory_date: "2026-10-01",
-      p_note_body: "note",
-    });
+    const couple = await newCouple(t);
+    const { id: memoryId } = await makeMemory(t, couple);
     const [comment] = await couple.first.as.mutation(api.threads.create_memory_thread_with_message, {
-      ...op(),
+      ...(await sealedSend(couple.first, `memory:${memoryId}`, "hello")),
       p_memory_id: memoryId,
-      p_body: "hello",
     });
     await react(couple.second, "thread_message", comment.message_id, "❤️");
     expect(await rows(t)).toHaveLength(1);
@@ -478,8 +494,8 @@ describe("deleting reactions", () => {
 
   test("the relationship purge deletes the couple's reactions and spares other couples", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const other = await createCouple(t);
+    const couple = await newCouple(t);
+    const other = await newCouple(t);
     await react(couple.second, "story", await makers.story(t, couple), "❤️");
     await react(couple.first, "exquisite_corpse_figure", await makers.exquisite_corpse_figure(t, couple), "❤️");
     const spared = await makers.story(t, other);
@@ -493,7 +509,7 @@ describe("deleting reactions", () => {
 
   test("reactions on a story and a memory that share an id and a time are both read across a page end", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const targetId = newUuid();
     await t.run(async (ctx) => {
       for (const target_kind of ["story", "memory"] as const) {

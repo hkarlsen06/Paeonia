@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import { enrollPair, unsealed } from "./encryption.testHelpers";
+import { sha256Hex } from "./lib/crypto";
+import { getByUuid } from "./lib/db";
+import { makeMemory } from "./reports.fixtures";
+import { sealedReaction } from "./sealedChat.testHelpers";
 import { deleteAnswer } from "./lib/dailyAnswers";
 import { refreshThreadSummary } from "./lib/threadSummary";
 import { answeredRound, answerIdOf, seedQuestion } from "./dailyChat.setup";
@@ -21,26 +26,75 @@ afterEach(() => {
 const tick = (seconds = 60) => vi.setSystemTime(new Date(Date.now() + seconds * 1000));
 const outbox = (t: TestConvex) => t.run((ctx) => ctx.db.query("notification_outbox").collect());
 
-async function createMemory(user: TestUser) {
-  const memoryId = newUuid();
-  await user.as.mutation(api.memories.create_memory, {
-    ...op(),
-    p_memory_id: memoryId,
-    p_title: "Private memory title",
-    p_memory_date: "2026-10-01",
-    p_note_body: "note",
-  });
-  return memoryId;
+async function newCouple(t: TestConvex, options?: Parameters<typeof createCouple>[1]) {
+  const couple = await createCouple(t, options);
+  const pair = await enrollPair(t, couple);
+  return { ...couple, first: pair.alice, second: pair.bob };
+}
+type Member = Awaited<ReturnType<typeof newCouple>>["first"];
+
+/** A memory the first partner wrote, with the sender and the memory both inside the couple. */
+const createMemory = (t: TestConvex, couple: TestCouple) => makeMemory(t, couple).then(({ id }) => id);
+
+/**
+ * The arguments of a message the app would send: `p_body` (text, or null for a message of media only)
+ * sealed for this send, and the placement proof for `route`. Everything else passes through.
+ * A sender without keys sends what it has, to see which door refuses it first.
+ */
+type SendArgs = ReturnType<typeof op> & { p_body?: string; p_message_auth?: string; [other: string]: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
+async function sealedArgs(user: TestUser | Member, route: string, args: Record<string, unknown> = {}): Promise<SendArgs> {
+  const { p_body: text = null, ...rest } = args;
+  const operation = op(rest.p_client_operation_id as string | undefined);
+  if (!("seal" in user)) return { ...operation, ...(text === null ? {} : { p_body: text as string }), ...rest };
+  const revision = operation.p_client_operation_id;
+  const media = ((rest.p_media_asset_ids as string[] | null | undefined) ?? []).map((id) => id.toLowerCase());
+  const parent = media.length
+    ? await user.as.run(async (ctx) => (await getByUuid(ctx, "media_assets", media[0]))?.reserved_parent_id)
+    : undefined;
+  const id = parent ?? revision;
+  const reply = rest.p_reply_to_message_id ? `message:${(rest.p_reply_to_message_id as string).toLowerCase()}`
+    : rest.p_reply_to_answer_id ? `answer:${(rest.p_reply_to_answer_id as string).toLowerCase()}` : "";
+  const body = text === null ? undefined : await user.seal("thread_body", id, revision, text as string);
+  const links = await sha256Hex([reply, media.join(","), rest.p_view_once ? "1" : "0"].join("|"));
+  const digest = await sha256Hex([route, id, links, body ? await sha256Hex(body) : "-"].join("|"));
+  return {
+    ...operation, ...rest, ...(body === undefined ? {} : { p_body: body }),
+    p_message_auth: await user.seal("thread_send", digest, revision, "1"),
+  };
 }
 
 type Result = { thread_id: string; message_id: string }[];
 
-const messagePage = (user: TestUser, threadId: string, args: { p_limit?: number; p_before_created_at?: string; p_before_message_id?: string } = {}) =>
-  user.as.query(api.threads.get_thread_messages, { p_thread_id: threadId, p_limit: 50, ...args });
+/** The rows with their text unsealed. */
+const withText = <T extends { body: string | null }>(rows: T[]) => rows.map((row) => ({ ...row, body: unsealed(row.body) }));
+/** The arguments of an edit: the new text sealed for a new revision, and the proof for the one it replaces. */
+async function sealedEdit(t: TestConvex, user: Member, messageId: string, text: string) {
+  const id = messageId.toLowerCase();
+  const message = (await t.run((ctx) => getByUuid(ctx, "thread_messages", id)))!;
+  const revision = newUuid();
+  const body = await user.seal("thread_body", id, revision, text);
+  const object = `${id}:${message.body_revision}:${await sha256Hex(body)}`;
+  return {
+    p_message_id: messageId,
+    p_body: body,
+    p_body_revision: revision,
+    p_expected_revision: message.body_revision,
+    p_message_auth: await user.seal("thread_edit", object, revision, "1"),
+  };
+}
+
+/** The chat list with the last message's text unsealed. */
+const chatList = async (user: TestUser, args: Record<string, unknown> = {}) =>
+  (await user.as.query(api.threads.get_conversation_threads, args)).map((row) => ({ ...row, last_message_body: unsealed(row.last_message_body) }));
+const messagePage = async (user: TestUser, threadId: string, args: { p_limit?: number; p_before_created_at?: string; p_before_message_id?: string } = {}) => {
+  const page = await user.as.query(api.threads.get_thread_messages, { p_thread_id: threadId, p_limit: 50, ...args });
+  return { ...page, messages: withText(page.messages) };
+};
 const messagesOf = async (user: TestUser, threadId: string) => (await messagePage(user, threadId)).messages;
 
-async function memoryThread(user: TestUser, memoryId: string, body = "Secret message text one"): Promise<Result> {
-  return await user.as.mutation(api.threads.create_memory_thread_with_message, { ...op(), p_memory_id: memoryId, p_body: body });
+async function memoryThread(user: Member, memoryId: string, body = "Secret message text one"): Promise<Result> {
+  const args = await sealedArgs(user, `memory:${memoryId}`, { p_body: body });
+  return await user.as.mutation(api.threads.create_memory_thread_with_message, { ...args, p_memory_id: memoryId });
 }
 
 /** A round of a daily question that both partners answered (or only the listed users). */
@@ -56,22 +110,33 @@ async function dailyInstance(
   return { instanceId, questionId: seeded.id };
 }
 
-const dailyThread = (user: TestUser, coupleId: string, questionId: string, body = "Secret message text two") =>
+const dailyThread = async (user: TestUser | Member, coupleId: string, questionId: string, body = "Secret message text two", extra: Record<string, unknown> = {}) =>
   user.as.mutation(api.threads.create_daily_question_thread_with_message, {
-    ...op(),
+    ...(await sealedArgs(user, `daily:${questionId}`, { p_body: body, ...extra })),
     p_couple_id: coupleId,
     p_question_id: questionId,
-    p_body: body,
   });
 
-const send = (user: TestUser, threadId: string, args: Record<string, unknown> = {}) =>
-  user.as.mutation(api.threads.send_thread_message, { ...op(), p_thread_id: threadId, p_body: "hi", ...args });
+/** A keyless user reacts with what it has, to see which door refuses it first. */
+const react = async (user: TestUser | Member, messageId: string, emoji: string | null) =>
+  user.as.mutation(
+    api.reactions.set_reaction,
+    "seal" in user
+      ? await sealedReaction(user, "thread_message", messageId, emoji)
+      : { p_kind: "thread_message" as const, p_target_id: messageId, p_emoji: emoji, p_operation: op() },
+  );
+
+const send = async (user: TestUser | Member, threadId: string, args: Record<string, unknown> = {}) =>
+  user.as.mutation(api.threads.send_thread_message, {
+    ...(await sealedArgs(user, `thread:${threadId.toLowerCase()}`, { p_body: "hi", ...args })),
+    p_thread_id: threadId,
+  });
 
 describe("memory threads", () => {
   test("the first message creates the thread and later messages reuse it", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const memoryId = await createMemory(couple.first);
+    const couple = await newCouple(t);
+    const memoryId = await createMemory(t, couple);
     const [first] = await memoryThread(couple.first, memoryId);
     expect(await t.run((ctx) => ctx.db.query("memory_threads").collect())).toMatchObject([
       { memory_id: memoryId, thread_id: first.thread_id },
@@ -87,23 +152,24 @@ describe("memory threads", () => {
 
   test("a replay returns the first result without another message", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const memoryId = await createMemory(couple.first);
-    const args = { ...op(), p_memory_id: memoryId, p_body: "once" };
+    const couple = await newCouple(t);
+    const memoryId = await createMemory(t, couple);
+    const args = { ...(await sealedArgs(couple.first, `memory:${memoryId}`, { p_body: "once" })), p_memory_id: memoryId };
     const first = await couple.first.as.mutation(api.threads.create_memory_thread_with_message, args);
     expect(await couple.first.as.mutation(api.threads.create_memory_thread_with_message, args)).toEqual(first);
     expect(await t.run((ctx) => ctx.db.query("thread_messages").collect())).toHaveLength(1);
+    const other = await sealedArgs(couple.first, `memory:${memoryId}`, { p_body: "other", p_client_operation_id: args.p_client_operation_id });
     expect(
-      await failure(couple.first.as.mutation(api.threads.create_memory_thread_with_message, { ...args, p_body: "other" })),
+      await failure(couple.first.as.mutation(api.threads.create_memory_thread_with_message, { ...other, p_memory_id: memoryId })),
     ).toEqual({ code: "23505", message: "client operation replay hash mismatch" });
   });
 
   test("queues a generic alert and records the streak activity", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId, { locale: "en", token: "b" });
     await addDevice(t, couple.first.userId, { locale: "en", token: "a" });
-    const memoryId = await createMemory(couple.first);
+    const memoryId = await createMemory(t, couple);
     await t.run(async (ctx) => {
       for (const row of await ctx.db.query("notification_outbox").collect()) await ctx.db.delete(row._id);
     });
@@ -124,7 +190,8 @@ describe("memory threads", () => {
       memory_id: memoryId,
     });
     expect(row.apns_collapse_id).toBe(`thread:${result.thread_id}`);
-    expect(row.title).toBe("First Partner");
+    expect(row.redaction_level).toBe("generic");
+    expect([row.title, row.body]).toEqual([undefined, undefined]);
     expect(JSON.stringify(rows)).not.toContain("Secret message");
 
     const events = await t.run((ctx) => ctx.db.query("couple_activity_events").collect());
@@ -134,11 +201,11 @@ describe("memory threads", () => {
 
   test("a disabled messages preference suppresses the alert but not the activity", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId);
-    const memoryId = await createMemory(couple.first);
+    const memoryId = await createMemory(t, couple);
     const [{ thread_id }] = await memoryThread(couple.first, memoryId);
-    expect(await outbox(t)).toHaveLength(2);
+    expect(await outbox(t)).toHaveLength(1);
     await t.run(async (ctx) => {
       const preference = await ctx.db.query("notification_preferences").withIndex("by_user_id", (q) => q.eq("user_id", couple.second.userId)).unique();
       await ctx.db.patch(preference!._id, { messages_enabled: false });
@@ -152,10 +219,10 @@ describe("memory threads", () => {
 
   test("a missing or hidden memory is refused", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const denied = { code: "42501", message: "active entitled memory access is required" };
     expect(await failure(memoryThread(couple.first, newUuid()))).toEqual(denied);
-    const memoryId = await createMemory(couple.first);
+    const memoryId = await createMemory(t, couple);
     await couple.first.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: memoryId, p_expected_revision: 1 });
     expect(await failure(memoryThread(couple.first, memoryId))).toEqual(denied);
   });
@@ -164,7 +231,7 @@ describe("memory threads", () => {
 describe("daily question threads", () => {
   test("starts a thread once both partners answered and uses the daily payload", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId, { locale: "en" });
     const { questionId } = await dailyInstance(t, couple);
     const [result] = await dailyThread(couple.first, couple.coupleId, questionId);
@@ -190,7 +257,7 @@ describe("daily question threads", () => {
 
   test("a question that comes back keeps one chat for every round", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const question = await seedQuestion(t);
     await dailyInstance(t, couple, undefined, question, "2026-03-03T12:00:00.000Z");
     const [first] = await dailyThread(couple.first, couple.coupleId, question.id);
@@ -204,7 +271,7 @@ describe("daily question threads", () => {
 
   test("another question gets its own chat", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const a = await dailyInstance(t, couple);
     const b = await dailyInstance(t, couple);
     const [first] = await dailyThread(couple.first, couple.coupleId, a.questionId);
@@ -214,7 +281,7 @@ describe("daily question threads", () => {
 
   test("needs the caller's answer and the partner's answer", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const onlyPartner = await dailyInstance(t, couple, [couple.second]);
     expect(await failure(dailyThread(couple.first, couple.coupleId, onlyPartner.questionId))).toEqual({
       code: "42501",
@@ -230,7 +297,7 @@ describe("daily question threads", () => {
 
   test("answers from two different rounds do not start a chat", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const question = await seedQuestion(t);
     await dailyInstance(t, couple, [couple.first], question, "2026-03-03T12:00:00.000Z");
     await dailyInstance(t, couple, [couple.second], question, "2026-10-09T12:00:00.000Z");
@@ -242,7 +309,7 @@ describe("daily question threads", () => {
 
   test("refuses unknown questions and rounds that were shuffled away", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     expect(await failure(dailyThread(couple.first, couple.coupleId, newUuid()))).toEqual({
       code: "22023",
       message: "daily question was not found",
@@ -260,9 +327,9 @@ describe("daily question threads", () => {
 
   test("a message queued for one couple is refused once the user is in another", async () => {
     const t = newTest();
-    const first = await createCouple(t);
+    const first = await newCouple(t);
     const { questionId } = await dailyInstance(t, first);
-    const second = await createCouple(t);
+    const second = await newCouple(t);
     const denied = { code: "42501", message: "active entitled couple access is required" };
     // The user of the first couple names the other couple, or the couple they have left.
     expect(await failure(dailyThread(first.first, second.coupleId, questionId))).toEqual(denied);
@@ -273,13 +340,13 @@ describe("daily question threads", () => {
 
   test("strangers, former partners, and unentitled couples are refused", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const { questionId } = await dailyInstance(t, couple);
     const stranger = await createSignedInUser(t);
     const denied = { code: "42501", message: "active entitled couple access is required" };
     expect(await failure(dailyThread(stranger, couple.coupleId, questionId))).toEqual(denied);
 
-    const unentitled = await createCouple(t, { entitled: false });
+    const unentitled = await newCouple(t, { entitled: false });
     expect(await failure(dailyThread(unentitled.first, unentitled.coupleId, (await dailyInstance(t, unentitled)).questionId))).toEqual(denied);
 
     await endCouple(t, couple.coupleId, couple.first.userId);
@@ -294,17 +361,11 @@ describe("replies to answers", () => {
 
   test("the first message and later ones can reply to an answer on the page", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const { instanceId, questionId } = await dailyInstance(t, couple);
     const partnerAnswer = await answerIdOf(t, instanceId, couple.second);
     const ownAnswer = await answerIdOf(t, instanceId, couple.first);
-    const [first] = await couple.first.as.mutation(api.threads.create_daily_question_thread_with_message, {
-      ...op(),
-      p_couple_id: couple.coupleId,
-      p_question_id: questionId,
-      p_body: "so true",
-      p_reply_to_answer_id: partnerAnswer.toUpperCase(),
-    });
+    const [first] = await dailyThread(couple.first, couple.coupleId, questionId, "so true", { p_reply_to_answer_id: partnerAnswer.toUpperCase() });
     expect(await replyRow(couple.second, first.thread_id, first.message_id)).toMatchObject({
       reply_to_answer_id: partnerAnswer,
       reply_to_message_id: null,
@@ -315,7 +376,7 @@ describe("replies to answers", () => {
 
   test("an answer the sender can't read, from another question, or hidden is refused", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const question = await seedQuestion(t);
     await dailyInstance(t, couple, undefined, question, "2026-03-03T12:00:00.000Z");
     const [{ thread_id: threadId }] = await dailyThread(couple.first, couple.coupleId, question.id);
@@ -358,10 +419,10 @@ describe("replies to answers", () => {
 
   test("a memory chat has no answers to reply to, and a message replies to one thing", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const { instanceId, questionId } = await dailyInstance(t, couple);
     const answerId = await answerIdOf(t, instanceId, couple.second);
-    const [{ thread_id: memoryThreadId }] = await memoryThread(couple.first, await createMemory(couple.first));
+    const [{ thread_id: memoryThreadId }] = await memoryThread(couple.first, await createMemory(t, couple));
     expect(await failure(send(couple.first, memoryThreadId, { p_reply_to_answer_id: answerId }))).toEqual({
       code: "23514",
       message: "reply target must be in the same thread",
@@ -374,7 +435,7 @@ describe("replies to answers", () => {
 
   test("strangers and former partners cannot reply to an answer", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const { instanceId, questionId } = await dailyInstance(t, couple);
     const answerId = await answerIdOf(t, instanceId, couple.second);
     const [first] = await dailyThread(couple.first, couple.coupleId, questionId);
@@ -387,13 +448,13 @@ describe("replies to answers", () => {
 });
 
 describe("reactions on messages", () => {
-  const react = (user: TestUser, messageId: string, emoji: string | null) =>
-    user.as.mutation(api.reactions.set_reaction, { p_kind: "thread_message", p_target_id: messageId, p_emoji: emoji });
   const reactionsOn = async (user: TestUser, threadId: string, messageId: string) =>
-    (await messagesOf(user, threadId)).find((row: { message_id: string }) => row.message_id === messageId)!.reactions;
+    (await messagesOf(user, threadId))
+      .find((row: { message_id: string }) => row.message_id === messageId)!
+      .reactions.map((reaction: { user_id: string; emoji: string }) => ({ user_id: reaction.user_id, emoji: unsealed(reaction.emoji) }));
 
   async function sentMessage(t: TestConvex) {
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const { questionId } = await dailyInstance(t, couple);
     const [first] = await dailyThread(couple.first, couple.coupleId, questionId);
     return { couple, threadId: first.thread_id, messageId: first.message_id };
@@ -410,7 +471,7 @@ describe("reactions on messages", () => {
         { user_id: couple.first.userId, emoji: "😂" },
       ]),
     );
-    await react(couple.second, messageId, " 🔥 ");
+    await react(couple.second, messageId, "🔥");
     await react(couple.first, messageId, null);
     expect(await reactionsOn(couple.second, threadId, messageId)).toEqual([{ user_id: couple.second.userId, emoji: "🔥" }]);
     expect(await t.run((ctx) => ctx.db.query("reactions").collect())).toHaveLength(1);
@@ -431,12 +492,17 @@ describe("reactions on messages", () => {
     });
   });
 
-  test("anything but one emoji is refused", async () => {
+  test("a plain emoji, a missing operation and an emoji sealed for another message are refused", async () => {
     const t = newTest();
     const { couple, messageId } = await sentMessage(t);
-    for (const emoji of ["ok", "7", "❤️❤️", ""]) {
-      expect(await failure(react(couple.second, messageId, emoji))).toEqual({ code: "23514", message: "reaction must be one emoji" });
-    }
+    const refused = { code: "42501", message: "verified encryption required" };
+    const mutate = (args: Record<string, unknown>) =>
+      failure(couple.second.as.mutation(api.reactions.set_reaction, { p_kind: "thread_message", p_target_id: messageId, ...args } as never));
+    expect(await mutate({ p_emoji: "❤️", p_operation: op() })).toEqual(refused);
+    expect(await mutate({ p_emoji: null })).toEqual(refused);
+    const sealed = await sealedReaction(couple.second, "thread_message", newUuid(), "❤️");
+    expect(await mutate({ p_emoji: sealed.p_emoji, p_operation: sealed.p_operation })).toEqual(refused);
+    expect(await t.run((ctx) => ctx.db.query("reactions").collect())).toEqual([]);
   });
 
   test("strangers, former partners, and unknown messages are refused", async () => {
@@ -454,51 +520,66 @@ describe("reactions on messages", () => {
 
 describe("send_thread_message", () => {
   async function thread(t: TestConvex) {
-    const couple = await createCouple(t);
-    const memoryId = await createMemory(couple.first);
+    const couple = await newCouple(t);
+    const memoryId = await createMemory(t, couple);
     const [{ thread_id }] = await memoryThread(couple.first, memoryId);
     return { couple, threadId: thread_id, memoryId };
   }
 
-  test("returns the thread and message ids and trims the body", async () => {
+  test("returns the thread and message ids and keeps only the sealed text", async () => {
     const t = newTest();
     const { couple, threadId } = await thread(t);
-    const [row] = await send(couple.second, threadId.toUpperCase(), { p_body: "  hello  " });
+    const [row] = await send(couple.second, threadId.toUpperCase(), { p_body: "hello" });
     expect(row.thread_id).toBe(threadId);
     const message = await t.run((ctx) => ctx.db.query("thread_messages").withIndex("by_uuid", (q) => q.eq("id", row.message_id)).unique());
-    expect(message).toMatchObject({ body: "hello", sender_user_id: couple.second.userId, thread_id: threadId });
+    expect(message).toMatchObject({ sender_user_id: couple.second.userId, thread_id: threadId, body_revision: row.message_id });
+    expect(message!.sealed_body).not.toContain("hello");
+    expect(unsealed(message!.sealed_body)).toBe("hello");
   });
 
   test("a replay does not send twice", async () => {
     const t = newTest();
     const { couple, threadId } = await thread(t);
-    const args = { ...op(), p_thread_id: threadId, p_body: "once", p_media_asset_ids: null };
+    const args = { ...(await sealedArgs(couple.first, `thread:${threadId}`, { p_body: "once" })), p_thread_id: threadId, p_media_asset_ids: null };
     const first = await couple.first.as.mutation(api.threads.send_thread_message, args);
     expect(await couple.first.as.mutation(api.threads.send_thread_message, args)).toEqual(first);
     expect(await t.run((ctx) => ctx.db.query("thread_messages").collect())).toHaveLength(2);
   });
 
-  test.each([
-    ["an empty message", { p_body: "  " }, "thread message must include text or media"],
-    ["a long message", { p_body: "x".repeat(4001) }, "thread message body is too long"],
-    ["more than 10 media assets", { p_media_asset_ids: Array.from({ length: 11 }, () => newUuid()) }, "thread messages can include at most 10 media assets"],
-  ])("rejects %s", async (_name, args, message) => {
+  test("refuses a message that is not sealed for this send", async () => {
     const t = newTest();
     const { couple, threadId } = await thread(t);
-    expect(await failure(send(couple.first, threadId, args))).toEqual({ code: "23514", message });
+    const refused = { code: "42501", message: "verified encryption required" };
+    const call = (args: Record<string, unknown>) =>
+      failure(couple.first.as.mutation(api.threads.send_thread_message, { ...op(), p_thread_id: threadId, ...args }));
+    const sealed = await sealedArgs(couple.first, `thread:${threadId}`, { p_body: "hello" });
+    expect(await call({ p_body: "hello" })).toEqual(refused);
+    expect(await call({ p_body: "hello", p_message_auth: sealed.p_message_auth })).toEqual(refused);
+    expect(await call({ ...sealed, p_client_operation_id: newUuid() })).toEqual(refused);
+    expect(await call({ ...sealed, p_thread_id: newUuid() })).toEqual({ code: "42501", message: "active entitled thread access is required" });
+    expect(await call({ ...sealed, p_body: await couple.first.seal("thread_body", sealed.p_client_operation_id, sealed.p_client_operation_id, "") })).toEqual(refused);
+    expect(await call({ ...(await sealedArgs(couple.first, `thread:${newUuid()}`, { p_body: "hello" })) })).toEqual(refused);
+    expect(await call({ ...sealed, p_media_asset_ids: Array.from({ length: 11 }, () => newUuid()) })).toEqual(refused);
+    expect(await t.run((ctx) => ctx.db.query("thread_messages").collect())).toHaveLength(1);
+  });
+
+  test("a message needs text or media", async () => {
+    const t = newTest();
+    const { couple, threadId } = await thread(t);
+    expect(await failure(send(couple.first, threadId, { p_body: null }))).toEqual({ code: "42501", message: "verified encryption required" });
   });
 
   test("rejects repeated media ids and unusable media", async () => {
     const t = newTest();
     const { couple, threadId } = await thread(t);
-    const id = newUuid();
-    expect(await failure(send(couple.first, threadId, { p_media_asset_ids: [id, id] }))).toEqual({
+    const own = await uploadAsset(t, couple.first, photo(couple.coupleId, "thread_message_media", "thread_media"));
+    expect(await failure(send(couple.first, threadId, { p_media_asset_ids: [own.assetId, own.assetId] }))).toEqual({
       code: "23514",
       message: "thread message media asset ids must be unique",
     });
-    expect(await failure(send(couple.first, threadId, { p_media_asset_ids: [id] }))).toEqual({
-      code: "23514",
-      message: "thread message media asset is not usable",
+    expect(await failure(send(couple.first, threadId, { p_media_asset_ids: [newUuid()] }))).toEqual({
+      code: "42501",
+      message: "verified encryption required",
     });
     const partnerPhoto = await uploadAsset(t, couple.second, photo(couple.coupleId, "thread_message_media", "thread_media"));
     expect(await failure(send(couple.first, threadId, { p_media_asset_ids: [partnerPhoto.assetId] }))).toEqual({
@@ -522,7 +603,16 @@ describe("send_thread_message", () => {
     const message = messages.find((item: { message_id: string }) => item.message_id === a.parentId);
     expect(message).toMatchObject({ body: null, media_asset_ids: [a.assetId] });
     expect(message!.media).toEqual([
-      { media_asset_id: a.assetId, media_type: "image", mime_type: "image/jpeg", width: expect.anything(), height: expect.anything(), duration_ms: null, accessibility_text: "A red boat" },
+      {
+        media_asset_id: a.assetId,
+        media_type: "image",
+        mime_type: "application/octet-stream",
+        width: null,
+        height: null,
+        duration_ms: null,
+        accessibility_text: "A red boat",
+        encrypted_media: expect.objectContaining({ id: a.assetId, reserved_parent_id: a.parentId, upload_purpose: "thread_media" }),
+      },
     ]);
     expect(message!.media_states).toEqual([
       {
@@ -551,7 +641,7 @@ describe("send_thread_message", () => {
   test("a reply to another thread's message or a removed message is refused", async () => {
     const t = newTest();
     const { couple, threadId } = await thread(t);
-    const otherMemory = await createMemory(couple.first);
+    const otherMemory = await createMemory(t, couple);
     const [{ message_id: elsewhere }] = await memoryThread(couple.first, otherMemory);
     expect(await failure(send(couple.first, threadId, { p_reply_to_message_id: elsewhere }))).toEqual({
       code: "23514",
@@ -605,58 +695,69 @@ describe("send_thread_message", () => {
 
 describe("edit_thread_message", () => {
   async function sent(t: TestConvex) {
-    const couple = await createCouple(t);
-    const memoryId = await createMemory(couple.first);
+    const couple = await newCouple(t);
+    const memoryId = await createMemory(t, couple);
     const [{ thread_id, message_id }] = await memoryThread(couple.first, memoryId, "frist try");
     return { couple, threadId: thread_id, messageId: message_id };
   }
-  const edit = (user: TestUser, messageId: string, body: string) =>
-    user.as.mutation(api.threads.edit_thread_message, { p_message_id: messageId, p_body: body });
   const row = (t: TestConvex, messageId: string) =>
-    t.run((ctx) => ctx.db.query("thread_messages").withIndex("by_uuid", (q) => q.eq("id", messageId)).unique());
+    t.run((ctx) => ctx.db.query("thread_messages").withIndex("by_uuid", (q) => q.eq("id", messageId.toLowerCase())).unique());
+  const edit = async (t: TestConvex, user: Member, messageId: string, text: string) =>
+    user.as.mutation(api.threads.edit_thread_message, await sealedEdit(t, user, messageId, text));
+  const text = async (t: TestConvex, messageId: string) => unsealed((await row(t, messageId))?.sealed_body);
 
   test("the sender changes the text and both partners read the edit", async () => {
     const t = newTest();
     const { couple, threadId, messageId } = await sent(t);
     tick(4 * 60);
-    await edit(couple.first, messageId.toUpperCase(), "  first try  ");
-    expect(await row(t, messageId)).toMatchObject({ body: "first try", edited_at: new Date().toISOString() });
+    await edit(t, couple.first, messageId.toUpperCase(), "first try");
+    expect(await text(t, messageId)).toBe("first try");
+    expect(await row(t, messageId)).toMatchObject({ edited_at: new Date().toISOString() });
     const rows = await messagesOf(couple.second, threadId);
     expect(rows[0]).toMatchObject({ body: "first try", edited_at: new Date().toISOString() });
   });
 
-  test("saving the same text leaves the message unedited", async () => {
+  test("sending the same edit again leaves the first edit as it was", async () => {
     const t = newTest();
     const { couple, messageId } = await sent(t);
-    await edit(couple.first, messageId, " frist try ");
-    expect((await row(t, messageId))?.edited_at).toBeUndefined();
+    const args = await sealedEdit(t, couple.first, messageId, "first try");
+    await couple.first.as.mutation(api.threads.edit_thread_message, args);
+    const edited = (await row(t, messageId))!;
+    tick();
+    await couple.first.as.mutation(api.threads.edit_thread_message, args);
+    expect(await row(t, messageId)).toEqual(edited);
+  });
+
+  test("an edit that is not sealed for this message and revision is refused", async () => {
+    const t = newTest();
+    const { couple, messageId } = await sent(t);
+    const args = await sealedEdit(t, couple.first, messageId, "first try");
+    const refused = { code: "42501", message: "verified encryption required" };
+    expect(await failure(couple.first.as.mutation(api.threads.edit_thread_message, { ...args, p_body: "first try" }))).toEqual(refused);
+    expect(await failure(couple.first.as.mutation(api.threads.edit_thread_message, { p_message_id: messageId, p_body: "first try" }))).toEqual(refused);
+    expect(await failure(couple.first.as.mutation(api.threads.edit_thread_message, { ...args, p_expected_revision: newUuid() }))).toEqual(refused);
+    expect(await failure(couple.first.as.mutation(api.threads.edit_thread_message, { ...args, p_body_revision: newUuid() }))).toEqual(refused);
+    expect(await text(t, messageId)).toBe("frist try");
   });
 
   test("closes five minutes after sending", async () => {
     const t = newTest();
     const { couple, messageId } = await sent(t);
     tick(5 * 60 + 1);
-    expect(await failure(edit(couple.first, messageId, "late"))).toEqual({
+    expect(await failure(edit(t, couple.first, messageId, "late"))).toEqual({
       code: "23514",
       message: "messages can only be edited for 5 minutes after sending",
     });
   });
 
-  test("only the sender can edit, and only to some text", async () => {
+  test("only the sender can edit, and not to an empty text", async () => {
     const t = newTest();
     const { couple, messageId } = await sent(t);
-    expect(await failure(edit(couple.second, messageId, "mine now"))).toEqual({
+    expect(await failure(edit(t, couple.second, messageId, "mine now"))).toEqual({
       code: "42501",
       message: "only the sender can edit a message",
     });
-    expect(await failure(edit(couple.first, messageId, "   "))).toEqual({
-      code: "23514",
-      message: "an edited message must keep its text",
-    });
-    expect(await failure(edit(couple.first, messageId, "x".repeat(4001)))).toEqual({
-      code: "23514",
-      message: "thread message body is too long",
-    });
+    expect(await failure(edit(t, couple.first, messageId, ""))).toEqual({ code: "42501", message: "verified encryption required" });
   });
 
   test("a message without text or a hidden message can't be edited", async () => {
@@ -664,9 +765,9 @@ describe("edit_thread_message", () => {
     const { couple, messageId } = await sent(t);
     await t.run(async (ctx) => {
       const message = await ctx.db.query("thread_messages").withIndex("by_uuid", (q) => q.eq("id", messageId)).unique();
-      await ctx.db.patch(message!._id, { body: undefined });
+      await ctx.db.patch(message!._id, { sealed_body: undefined });
     });
-    expect(await failure(edit(couple.first, messageId, "words"))).toEqual({
+    expect(await failure(edit(t, couple.first, messageId, "words"))).toEqual({
       code: "23514",
       message: "only messages with text can be edited",
     });
@@ -674,7 +775,7 @@ describe("edit_thread_message", () => {
       const message = await ctx.db.query("thread_messages").withIndex("by_uuid", (q) => q.eq("id", messageId)).unique();
       await ctx.db.patch(message!._id, { moderation_status: "hidden" });
     });
-    expect(await failure(edit(couple.first, messageId, "words"))).toEqual({
+    expect(await failure(edit(t, couple.first, messageId, "words"))).toEqual({
       code: "23514",
       message: "message is not available",
     });
@@ -692,7 +793,7 @@ describe("edit_thread_message", () => {
       coupleId: couple.coupleId,
     });
     await send(couple.first, threadId, { p_body: "words", p_media_asset_ids: [voice.assetId] });
-    expect(await failure(edit(couple.first, voice.parentId, "other words"))).toEqual({
+    expect(await failure(edit(t, couple.first, voice.parentId, "other words"))).toEqual({
       code: "23514",
       message: "only messages with text can be edited",
     });
@@ -703,15 +804,15 @@ describe("edit_thread_message", () => {
     const { couple, threadId } = await sent(t);
     const a = await uploadAsset(t, couple.first, photo(couple.coupleId, "thread_message_media", "thread_media"));
     await send(couple.first, threadId, { p_body: "caption", p_media_asset_ids: [a.assetId] });
-    await edit(couple.first, a.parentId, "better caption");
-    expect((await row(t, a.parentId))?.body).toBe("better caption");
+    await edit(t, couple.first, a.parentId, "better caption");
+    expect(await text(t, a.parentId)).toBe("better caption");
   });
 
   test("a former partner can't edit", async () => {
     const t = newTest();
     const { couple, messageId } = await sent(t);
     await endCouple(t, couple.coupleId, couple.first.userId);
-    expect(await failure(edit(couple.first, messageId, "still mine"))).toEqual({
+    expect(await failure(edit(t, couple.first, messageId, "still mine"))).toEqual({
       code: "42501",
       message: "active entitled thread access is required",
     });
@@ -720,8 +821,8 @@ describe("edit_thread_message", () => {
 
 describe("delete_thread_message", () => {
   async function sent(t: TestConvex) {
-    const couple = await createCouple(t);
-    const memoryId = await createMemory(couple.first);
+    const couple = await newCouple(t);
+    const memoryId = await createMemory(t, couple);
     const [{ thread_id, message_id }] = await memoryThread(couple.first, memoryId, "regret this");
     return { couple, threadId: thread_id, messageId: message_id };
   }
@@ -733,11 +834,11 @@ describe("delete_thread_message", () => {
   test("the sender's message stays as a bare marker without its text or reactions", async () => {
     const t = newTest();
     const { couple, threadId, messageId } = await sent(t);
-    await couple.second.as.mutation(api.reactions.set_reaction, { p_kind: "thread_message", p_target_id: messageId, p_emoji: "❤️" });
+    await react(couple.second, messageId, "❤️");
     tick();
     await del(couple.first, messageId.toUpperCase());
     expect(await row(t, messageId)).toMatchObject({ deleted_at: new Date().toISOString() });
-    expect((await row(t, messageId))!.body).toBeUndefined();
+    expect((await row(t, messageId))!.sealed_body).toBeUndefined();
     expect(await t.run((ctx) => ctx.db.query("reactions").collect())).toEqual([]);
     for (const user of [couple.first, couple.second]) {
       expect((await messagesOf(user, threadId)).find((item: { message_id: string }) => item.message_id === messageId)).toMatchObject({
@@ -791,7 +892,7 @@ describe("delete_thread_message", () => {
       message: "active entitled thread access is required",
     });
     expect((await row(t, messageId))!.deleted_at).toBeUndefined();
-    expect((await row(t, messageId))!.body).toBe("regret this");
+    expect(unsealed((await row(t, messageId))!.sealed_body)).toBe("regret this");
   });
 
   test("a deleted message takes no reply, edit or reaction, and a reply sent earlier keeps its place", async () => {
@@ -807,9 +908,7 @@ describe("delete_thread_message", () => {
       await failure(couple.first.as.mutation(api.threads.edit_thread_message, { p_message_id: messageId, p_body: "new" })),
     ).toEqual({ code: "23514", message: "message is not available" });
     expect(
-      await failure(
-        couple.second.as.mutation(api.reactions.set_reaction, { p_kind: "thread_message", p_target_id: messageId, p_emoji: "😂" }),
-      ),
+      await failure(react(couple.second, messageId, "😂")),
     ).toEqual({ code: "23514", message: "reaction target is not available" });
     const quoting = (await messagesOf(couple.first, threadId)).find((item: { message_id: string }) => item.message_id === early.message_id);
     expect(quoting).toMatchObject({ reply_to_message_id: messageId });
@@ -817,9 +916,9 @@ describe("delete_thread_message", () => {
 
   test("a partner who has not read it gets a silent push that withdraws the alert", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId, { locale: "en", token: "b" });
-    const memoryId = await createMemory(couple.first);
+    const memoryId = await createMemory(t, couple);
     const [{ message_id: messageId }] = await memoryThread(couple.first, memoryId, "regret this");
     await del(couple.first, messageId);
     const pushes = (await outbox(t)).filter((row) => row.kind === "thread_message_deleted");
@@ -836,9 +935,9 @@ describe("delete_thread_message", () => {
 
   test("a message the partner already read sends no push", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId, { locale: "en", token: "b" });
-    const memoryId = await createMemory(couple.first);
+    const memoryId = await createMemory(t, couple);
     const [{ thread_id: threadId, message_id: messageId }] = await memoryThread(couple.first, memoryId, "regret this");
     await couple.second.as.mutation(api.chatPresence.mark_thread_read, { p_thread_id: threadId, p_message_id: messageId });
     await del(couple.first, messageId);
@@ -848,9 +947,9 @@ describe("delete_thread_message", () => {
 
   test("an alert still waiting to be sent is dropped", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId, { locale: "en", token: "b" });
-    const memoryId = await createMemory(couple.first);
+    const memoryId = await createMemory(t, couple);
     const [{ message_id: messageId }] = await memoryThread(couple.first, memoryId, "regret this");
     await del(couple.first, messageId);
     const delivered = await deliverDuePushes(t);
@@ -864,8 +963,8 @@ describe("delete_thread_message", () => {
 describe("reads", () => {
   test("conversation read cursors distinguish messages with the same timestamp", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const memoryId = await createMemory(couple.first);
+    const couple = await newCouple(t);
+    const memoryId = await createMemory(t, couple);
     const [first] = await memoryThread(couple.second, memoryId, "One");
     const [second] = await send(couple.second, first.thread_id, { p_body: "Two" });
     const [lower, higher] = [first.message_id, second.message_id].sort();
@@ -883,8 +982,8 @@ describe("reads", () => {
 
   test("get_conversation_threads lists every chat with its last message", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const memoryId = await createMemory(couple.first);
+    const couple = await newCouple(t);
+    const memoryId = await createMemory(t, couple);
     const [{ thread_id: memoryThreadId }] = await memoryThread(couple.first, memoryId, "memory hello");
     tick();
     const { questionId } = await dailyInstance(t, couple);
@@ -905,7 +1004,7 @@ describe("reads", () => {
       });
     });
 
-    const listed = await couple.second.as.query(api.threads.get_conversation_threads, {});
+    const listed = await chatList(couple.second);
     const rows = ["00000000-0000-4000-8000-0000000000aa", memoryThreadId, daily.thread_id]
       .map((id) => listed.find((row: { thread_id: string }) => row.thread_id === id)!);
     expect(listed).toHaveLength(3);
@@ -931,6 +1030,8 @@ describe("reads", () => {
       last_message_deleted_at: null,
       last_message_moderation_status: "visible",
       last_message_body: "latest",
+      last_message_body_revision: last.message_id,
+      last_message_auth: expect.objectContaining({ route: `thread:${memoryThreadId}` }),
       last_message_media_type: null,
       last_message_call: null,
       last_message_talk: null,
@@ -944,7 +1045,7 @@ describe("reads", () => {
 
   test("get_conversation_threads marks a question chat unavailable once no round has both answers", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const deleted = await dailyInstance(t, couple);
     await dailyThread(couple.second, couple.coupleId, deleted.questionId);
     const hidden = await dailyInstance(t, couple);
@@ -969,7 +1070,7 @@ describe("reads", () => {
 
   test("get_conversation_threads keeps a question chat while another round still has both answers", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const question = await seedQuestion(t);
     const early = await dailyInstance(t, couple, undefined, question, "2026-03-03T12:00:00.000Z");
     await dailyInstance(t, couple, undefined, question, "2026-10-09T12:00:00.000Z");
@@ -988,8 +1089,8 @@ describe("reads", () => {
 
   test("get_thread_messages pages from the newest message back", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const [{ thread_id }] = await memoryThread(couple.first, await createMemory(couple.first), "m1");
+    const couple = await newCouple(t);
+    const [{ thread_id }] = await memoryThread(couple.first, await createMemory(t, couple), "m1");
     const ids: string[] = [];
     for (const body of ["m2", "m3", "m4", "m5"]) {
       tick();
@@ -1018,8 +1119,8 @@ describe("reads", () => {
 
   test("get_thread_messages orders by time and hides the text of removed messages", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const memoryId = await createMemory(couple.first);
+    const couple = await newCouple(t);
+    const memoryId = await createMemory(t, couple);
     const [{ thread_id, message_id }] = await memoryThread(couple.first, memoryId, "first");
     tick();
     const [second] = await send(couple.second, thread_id, { p_body: "second" });
@@ -1034,6 +1135,8 @@ describe("reads", () => {
       message_id,
       sender_user_id: couple.first.userId,
       body: "first",
+      body_revision: message_id,
+      message_auth: expect.objectContaining({ route: `memory:${memoryId}` }),
       reply_to_message_id: null,
       reply_to_answer_id: null,
       reply_to_game_result_source: null,
@@ -1056,8 +1159,8 @@ describe("reads", () => {
 
   test("strangers and former partners get nothing", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const memoryId = await createMemory(couple.first);
+    const couple = await newCouple(t);
+    const memoryId = await createMemory(t, couple);
     const [{ thread_id }] = await memoryThread(couple.first, memoryId);
     const stranger = await createSignedInUser(t);
     const read = (user: TestUser) => messagesOf(user, thread_id);
@@ -1075,8 +1178,8 @@ describe("reads", () => {
 
   test("an unentitled couple gets nothing", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const memoryId = await createMemory(couple.first);
+    const couple = await newCouple(t);
+    const memoryId = await createMemory(t, couple);
     const [{ thread_id }] = await memoryThread(couple.first, memoryId);
     await t.run(async (ctx) => {
       for (const grant of await ctx.db.query("entitlement_grants").collect()) await ctx.db.delete(grant._id);
@@ -1089,7 +1192,7 @@ describe("reads", () => {
 describe("the chat list's kept state", () => {
   type Row = { thread_id: string; updated_at: string; has_unread: boolean; available: boolean; last_message_body: string | null; deleted_at: string | null };
   const page = (user: TestUser, after?: Row) =>
-    user.as.query(api.threads.get_conversation_threads, after ? { p_updated_after: after.updated_at, p_cursor_thread_id: after.thread_id } : {}) as Promise<Row[]>;
+    chatList(user, after ? { p_updated_after: after.updated_at, p_cursor_thread_id: after.thread_id } : {}) as Promise<Row[]>;
   /** Every page after `after`, as the app follows them. */
   async function changesAfter(user: TestUser, after?: Row) {
     const rows: Row[] = [];
@@ -1104,8 +1207,8 @@ describe("the chat list's kept state", () => {
 
   test("taking back the newest message keeps the chat unread while an older message waits", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const [first] = await memoryThread(couple.first, await createMemory(couple.first), "first");
+    const couple = await newCouple(t);
+    const [first] = await memoryThread(couple.first, await createMemory(t, couple), "first");
     tick(1);
     const [second] = await send(couple.first, first.thread_id, { p_body: "second" });
     tick(1);
@@ -1128,8 +1231,8 @@ describe("the chat list's kept state", () => {
 
   test("send, edit, read, delete and a closed question chat each send the chat again with the right state", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const memoryId = await createMemory(couple.first);
+    const couple = await newCouple(t);
+    const memoryId = await createMemory(t, couple);
     const [sent] = await memoryThread(couple.first, memoryId, "hello");
     let [cursor] = await changesAfter(couple.second);
     expect(cursor).toMatchObject({ thread_id: sent.thread_id, has_unread: true, last_message_body: "hello" });
@@ -1137,7 +1240,7 @@ describe("the chat list's kept state", () => {
     expect(await page(couple.second, cursor)).toEqual([]);
 
     tick(1);
-    await couple.first.as.mutation(api.threads.edit_thread_message, { p_message_id: sent.message_id, p_body: "hello again" });
+    await couple.first.as.mutation(api.threads.edit_thread_message, await sealedEdit(t, couple.first, sent.message_id, "hello again"));
     [cursor] = await changesAfter(couple.second, cursor);
     expect(cursor).toMatchObject({ last_message_body: "hello again", has_unread: true });
 
@@ -1178,9 +1281,9 @@ describe("the chat list's kept state", () => {
 
   test("a call that ended after the last message leaves the chat unread, and hiding the message clears it", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const [sent] = await couple.first.as.mutation(api.threads.create_couple_thread_with_message, {
-      ...op(), p_couple_id: couple.coupleId, p_body: "call me",
+      ...(await sealedArgs(couple.first, `couple:${couple.coupleId}`, { p_body: "call me" })), p_couple_id: couple.coupleId,
     });
     tick(1);
     await t.run(async (ctx) => {
@@ -1210,8 +1313,8 @@ describe("the chat list's kept state", () => {
 
   test("a memory hidden by moderation stops its chat waiting, and showing it again brings the wait back", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const memoryId = await createMemory(couple.first);
+    const couple = await newCouple(t);
+    const memoryId = await createMemory(t, couple);
     const [sent] = await memoryThread(couple.first, memoryId, "hello");
     const thread = () => t.run((ctx) => ctx.db.query("conversation_threads").withIndex("by_uuid", (q) => q.eq("id", sent.thread_id)).unique());
     expect((await thread())!.unread_for_user_id).toBe(couple.second.userId);
@@ -1248,7 +1351,7 @@ describe("the chat list's kept state", () => {
 
   test("over a thousand chats read in bounded pages, and the badge reads only the ones that wait", async () => {
     const t = newTest({ enforceLimits: true });
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const count = 1_200;
     // A few years of comments and replies. Reading them all at once, four or more index reads
     // each, passes Convex's 4,096 per call.
@@ -1268,7 +1371,7 @@ describe("the chat list's kept state", () => {
         await ctx.db.insert("memory_threads", { memory_id: memoryId, thread_id: id, created_at: at });
         await ctx.db.insert("thread_messages", {
           id: newUuid(), thread_id: id, couple_id: couple.coupleId, sender_user_id: couple.first.userId,
-          body: `message ${i}`, moderation_status: "visible", created_at: at, updated_at: at,
+          sealed_body: `message ${i}`, moderation_status: "visible", created_at: at, updated_at: at,
         });
         await refreshThreadSummary(ctx, id);
       }

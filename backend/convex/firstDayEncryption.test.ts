@@ -112,7 +112,6 @@ test("an offline inviter grants only the saved gift to the verified pair, even o
   expect(await pending()).toBeNull();
   expect(await alice.as.query(api.firstDay.get_first_day_draft, {})).toBeNull();
   expect(await stored()).toMatchObject([{ id, user_id: alice.userId, instance_id: instance, sealed_text: shared }]);
-  expect(await t.run((ctx) => ctx.db.query("daily_answer_text").collect())).toEqual([]);
   const snapshot = () => bob.as.query(api.daily.get_today_daily_challenge_snapshot, {});
   expect(JSON.stringify(await snapshot())).not.toContain("p1.");
   const operation = op();
@@ -179,7 +178,6 @@ test("an explicit save from a still-open first question can be signed after veri
   });
   expect((await snapshot())[0].answer_details.find(row => row.answer_id === answerId)?.text_body).toBe(second.p_text);
   expect((await failure(savePaired(await edit(second.p_client_operation_id)))).code).toBe("23514");
-  expect(await t.run(ctx => ctx.db.query("daily_answer_text").collect())).toEqual([]);
   const operations = await t.run(ctx => ctx.db.query("client_operations").collect());
   expect(JSON.stringify(operations)).not.toMatch(/Late answer|Edited after pairing|p1\./);
 });

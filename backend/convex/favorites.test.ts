@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { seedCatalog, textQuestions } from "./daily.setup";
 import { answeredRound, answerIdOf, seedQuestion } from "./dailyChat.setup";
+import { enrollPair, unsealed } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
-import { failure, op, setMediaEnv, uploadAsset } from "./media.testing";
+import { failure, op, setMediaEnv, uploadAsset, widgetPayloadArgs } from "./media.testing";
+import { sealedReaction } from "./sealedChat.testHelpers";
 import { createCouple, createSignedInUser, newTest, transactionClock, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
 
 beforeEach(() => {
@@ -19,6 +21,14 @@ const tick = (seconds = 60) => vi.setSystemTime(new Date(Date.now() + seconds * 
 
 type Kind = "daily_question" | "daily_answer" | "widget_drawing" | "game_round" | "corpse_figure" | "story_chain_story";
 
+/** A couple whose members seal like the app, for the reactions and drawings that are refused otherwise. */
+async function newCouple(t: TestConvex, options?: Parameters<typeof createCouple>[1]) {
+  const couple = await createCouple(t, options);
+  const pair = await enrollPair(t, couple);
+  return { ...couple, first: pair.alice, second: pair.bob };
+}
+type Couple = Awaited<ReturnType<typeof newCouple>>;
+
 const favorite = (user: TestUser, kind: Kind, targetId: string, favorited = true) =>
   user.as.mutation(api.favorites.set_favorite, { p_kind: kind, p_target_id: targetId, p_favorited: favorited });
 const list = (user: TestUser) => user.as.query(api.favorites.list_favorites, {});
@@ -28,7 +38,7 @@ const rows = (t: TestConvex) => t.run((ctx) => ctx.db.query("favorites").collect
 const denied = { code: "23514", message: "this item cannot be saved" };
 
 /** A widget drawing by `user`, through the same upload and submit calls the app makes. */
-async function drawing(t: TestConvex, user: TestUser, couple: TestCouple): Promise<string> {
+async function drawing(t: TestConvex, user: Couple["first"], couple: Couple): Promise<string> {
   const [canvas] = await user.as.mutation(api.widget.get_or_create_widget_canvas, {});
   const revisionId = newUuid();
   const up = await uploadAsset(t, user, {
@@ -44,18 +54,10 @@ async function drawing(t: TestConvex, user: TestUser, couple: TestCouple): Promi
   const [row] = await user.as.mutation(api.widget.submit_widget_drawing_revision, {
     ...op(),
     p_canvas_id: canvas.canvas_id,
-    p_payload_media_asset_id: up.assetId,
     p_parent_revision_id: null,
-    p_payload_bytes: up.bytes.length,
     p_uncompressed_bytes: up.bytes.length,
     p_compression: "none",
-    p_stroke_count: 3,
-    p_point_count: 40,
-    p_bounds: { x: 0, y: 0, width: 10, height: 10 },
-    p_sha256_hex: up.sha256,
-    p_client_decode_validated_at: new Date().toISOString(),
-    p_client_renderer_version: "r1",
-    p_client_validation_version: "v1",
+    ...await widgetPayloadArgs(user, up, couple.coupleId),
   });
   return row.revision_id;
 }
@@ -63,7 +65,7 @@ async function drawing(t: TestConvex, user: TestUser, couple: TestCouple): Promi
 describe("set_favorite", () => {
   test("saves a question, repeating a call changes nothing, and taking it back removes it", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const question = await seedQuestion(t);
     await answeredRound(t, couple, question);
 
@@ -82,7 +84,7 @@ describe("set_favorite", () => {
 
   test("a favorite is private: the partner has their own list", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const question = await seedQuestion(t);
     await answeredRound(t, couple, question);
 
@@ -97,7 +99,7 @@ describe("set_favorite", () => {
 
   test("saves an answer the caller can read, and refuses a partner's answer before the caller answered", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const question = await seedQuestion(t);
     const waiting = await answeredRound(t, couple, question, { answeredBy: [couple.first] });
     const firstAnswer = await answerIdOf(t, waiting, couple.first);
@@ -113,8 +115,8 @@ describe("set_favorite", () => {
 
   test("refuses outsiders, other couples and unknown items", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const other = await createCouple(t);
+    const couple = await newCouple(t);
+    const other = await newCouple(t);
     const question = await seedQuestion(t);
     const round = await answeredRound(t, couple, question);
     const answerId = await answerIdOf(t, round, couple.first);
@@ -139,13 +141,13 @@ describe("set_favorite", () => {
 
   test("refuses a couple without a subscription", async () => {
     const t = newTest();
-    const couple = await createCouple(t, { entitled: false });
+    const couple = await newCouple(t, { entitled: false });
     expect((await failure(favorite(couple.first, "daily_question", newUuid()))).code).toBe("42501");
   });
 
   test("saves a widget drawing, and a drawing that was removed cannot be saved or shown", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const revisionId = await drawing(t, couple.first, couple);
     await favorite(couple.second, "widget_drawing", revisionId);
     expect(await summaries(couple.second, [{ kind: "widget_drawing", target_id: revisionId }])).toMatchObject([
@@ -166,7 +168,7 @@ describe("set_favorite", () => {
 
   test("a pending account deletion blocks saving", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await t.run(async (ctx) => {
       await ctx.db.insert("account_deletion_jobs", {
         id: newUuid(),
@@ -186,7 +188,7 @@ describe("set_favorite", () => {
 describe("list_favorites", () => {
   test("lists the caller's favorites newest first and nothing for a user without a couple", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const one = await seedQuestion(t);
     const two = await seedQuestion(t);
     await answeredRound(t, couple, one);
@@ -207,10 +209,19 @@ describe("list_favorites", () => {
 describe("get_favorite_summaries", () => {
   test("describes a question and an answer, and skips items that are not saved", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const question = await seedQuestion(t);
-    const round = await answeredRound(t, couple, question, {
-      texts: { [couple.first.userId]: "Sunday pancakes", [couple.second.userId]: "Beach walks" },
+    const round = await answeredRound(t, couple, question);
+    const texts: Record<string, string> = { [couple.first.userId]: "Sunday pancakes", [couple.second.userId]: "Beach walks" };
+    await t.run(async (ctx) => {
+      for (const answer of await ctx.db.query("daily_question_answers").collect()) {
+        const author = answer.user_id === couple.first.userId ? couple.first : couple.second;
+        const revision = newUuid();
+        await ctx.db.patch(answer._id, {
+          answer_revision: revision,
+          sealed_text: await author.seal("daily_text", `${answer.id}:${answer.instance_id}`, revision, texts[answer.user_id], "g"),
+        });
+      }
     });
     const partnerAnswer = await answerIdOf(t, round, couple.second);
     const notSaved = await seedQuestion(t);
@@ -227,16 +238,17 @@ describe("get_favorite_summaries", () => {
     expect(result[0].summary).toMatchObject({
       question_id: question.id,
       author_user_id: couple.second.userId,
-      answer_text: "Beach walks",
+      answer_text: expect.any(String),
       prompt_en: expect.any(String),
       prompt_nb: expect.any(String),
     });
+    expect(unsealed((result[0].summary as { answer_text: string }).answer_text)).toBe("Beach walks");
     expect(result[1].summary).toMatchObject({ question_id: question.id, answer_text: null });
   });
 
   test("drops an answer that was deleted and refuses a read that is too large", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const question = await seedQuestion(t);
     const round = await answeredRound(t, couple, question);
     const answerId = await answerIdOf(t, round, couple.first);
@@ -259,7 +271,7 @@ describe("get_favorite_summaries", () => {
 describe("cleanup", () => {
   test("the day reset deletes the favorites of the answers and the question it removes", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     // The reset seeds new questions, so the catalog needs spare ones in the same collection.
     const [question] = await seedCatalog(t, textQuestions(12));
     const round = await answeredRound(t, couple, question);
@@ -274,12 +286,12 @@ describe("cleanup", () => {
 
   test("the day reset deletes the reactions on an answer together with its favorites", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const [question] = await seedCatalog(t, textQuestions(12));
     const round = await answeredRound(t, couple, question);
     const answerId = await answerIdOf(t, round, couple.first);
     await favorite(couple.second, "daily_answer", answerId);
-    await couple.second.as.mutation(api.reactions.set_reaction, { p_kind: "daily_answer", p_target_id: answerId, p_emoji: "❤️" });
+    await couple.second.as.mutation(api.reactions.set_reaction, await sealedReaction(couple.second, "daily_answer", answerId, "❤️"));
     expect(await rows(t)).toHaveLength(1);
     expect(await t.run((ctx) => ctx.db.query("reactions").collect())).toHaveLength(1);
 
@@ -290,12 +302,12 @@ describe("cleanup", () => {
 
   test("the couple cleanup deletes reactions and favorites in the same pass", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const question = await seedQuestion(t);
     const round = await answeredRound(t, couple, question);
     const answerId = await answerIdOf(t, round, couple.first);
     await favorite(couple.first, "daily_question", question.id);
-    await couple.second.as.mutation(api.reactions.set_reaction, { p_kind: "daily_answer", p_target_id: answerId, p_emoji: "😂" });
+    await couple.second.as.mutation(api.reactions.set_reaction, await sealedReaction(couple.second, "daily_answer", answerId, "😂"));
 
     await couple.first.as.mutation(api.relationship.leave_relationship, op());
     await t.mutation(internal.relationshipJobs.cleanup_expired_relationship_content, { p_now: "2027-01-01T00:00:00.000Z" });
@@ -305,8 +317,8 @@ describe("cleanup", () => {
 
   test("ending the relationship deletes the couple's favorites and keeps another couple's", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const keep = await createCouple(t);
+    const couple = await newCouple(t);
+    const keep = await newCouple(t);
     const question = await seedQuestion(t);
     await answeredRound(t, couple, question);
     await answeredRound(t, keep, question);

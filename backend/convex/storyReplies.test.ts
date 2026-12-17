@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
+import { enrollPair, unsealed } from "./encryption.testHelpers";
+import { sha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import { cleanupCoupleContent, purgeCoupleContent } from "./lib/relationshipCleanup";
 import { failure, op, photo, setMediaEnv, uploadAsset } from "./media.testing";
-import { addDevice, createCouple, createSignedInUser, newTest, transactionClock, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
+import { makeMemory } from "./reports.fixtures";
+import { sealedSend } from "./sealedChat.testHelpers";
+import { addDevice, createCouple, createSignedInUser, newTest, transactionClock, type TestConvex, type TestUser } from "./test.setup";
 
 // Replies to a story and comments on a memory are the chat that question chats use, with the story
 // or the memory as the subject. The thread rules shared by every kind are in threads.test.ts.
@@ -19,37 +23,54 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** A couple whose members seal like the app: stories and messages are refused otherwise. */
+async function newCouple(t: TestConvex) {
+  const couple = await createCouple(t);
+  const pair = await enrollPair(t, couple);
+  return { ...couple, first: pair.alice, second: pair.bob };
+}
+type Couple = Awaited<ReturnType<typeof newCouple>>;
+type Member = Couple["first"];
+
 const tick = (seconds = 60) => vi.setSystemTime(new Date(Date.now() + seconds * 1000));
 const outbox = (t: TestConvex) => t.run((ctx) => ctx.db.query("notification_outbox").collect());
 
 /** `author` posts a story, the way the app does: photo first, then the post. */
-async function postStory(t: TestConvex, couple: TestCouple, author: TestUser = couple.first) {
+async function postStory(t: TestConvex, couple: Couple, author: Member = couple.first) {
   const storyId = newUuid();
   const up = await uploadAsset(t, author, { ...photo(couple.coupleId, "story", "story_photo"), parentId: storyId });
+  const operation = op();
   await author.as.mutation(api.stories.post_story, {
     p_story_id: storyId,
     p_media_asset_id: up.assetId,
-    p_caption: "Thinking of you",
-    ...op(),
+    p_caption: await author.seal("story_caption", storyId, operation.p_client_operation_id, "Thinking of you"),
+    ...operation,
   });
   return storyId;
 }
 
-const reply = (user: TestUser, storyId: string, body = "Love this", extra: Record<string, unknown> = {}) =>
-  user.as.mutation(api.threads.create_story_thread_with_message, { ...op(), p_story_id: storyId, p_body: body, ...extra });
+/** A user without keys sends what it has, to see which door refuses it first. */
+const sealedOrPlain = async (user: TestUser | Member, route: string, body: string) =>
+  "seal" in user ? await sealedSend(user, route, body) : { ...op(), p_body: body };
 
-const send = (user: TestUser, threadId: string, body = "hi") =>
-  user.as.mutation(api.threads.send_thread_message, { ...op(), p_thread_id: threadId, p_body: body });
+const reply = async (user: TestUser | Member, storyId: string, body = "Love this") =>
+  user.as.mutation(api.threads.create_story_thread_with_message, {
+    ...await sealedOrPlain(user, `story:${storyId}`, body), p_story_id: storyId,
+  });
+
+const send = async (user: TestUser | Member, threadId: string, body = "hi") =>
+  user.as.mutation(api.threads.send_thread_message, { ...await sealedOrPlain(user, `thread:${threadId}`, body), p_thread_id: threadId });
 
 const messagesOf = async (user: TestUser, threadId: string) =>
-  (await user.as.query(api.threads.get_thread_messages, { p_thread_id: threadId, p_limit: 50 })).messages;
+  (await user.as.query(api.threads.get_thread_messages, { p_thread_id: threadId, p_limit: 50 })).messages
+    .map((message) => ({ ...message, body: unsealed(message.body) }));
 
 const deniedStory = { code: "42501", message: "active entitled story access is required" };
 
 describe("story replies", () => {
   test("the first reply starts the thread, and both partners write in it", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const storyId = await postStory(t, couple);
 
     const [first] = await reply(couple.second, storyId);
@@ -71,9 +92,9 @@ describe("story replies", () => {
 
   test("a replay returns the first result without another message", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const storyId = await postStory(t, couple);
-    const args = { ...op(), p_story_id: storyId, p_body: "once" };
+    const args = { ...await sealedSend(couple.second, `story:${storyId}`, "once"), p_story_id: storyId };
     const first = await couple.second.as.mutation(api.threads.create_story_thread_with_message, args);
     expect(await couple.second.as.mutation(api.threads.create_story_thread_with_message, args)).toEqual(first);
     expect(await t.run((ctx) => ctx.db.query("thread_messages").collect())).toHaveLength(1);
@@ -81,7 +102,7 @@ describe("story replies", () => {
 
   test("the partner gets a push that opens the replies and never holds the text", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.first.userId, { locale: "en", token: "author" });
     await addDevice(t, couple.second.userId, { locale: "en", token: "viewer" });
     const storyId = await postStory(t, couple);
@@ -109,7 +130,7 @@ describe("story replies", () => {
 
   test("the thread outlives the story's 24 hours", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const storyId = await postStory(t, couple);
     const [first] = await reply(couple.second, storyId);
 
@@ -122,16 +143,22 @@ describe("story replies", () => {
 
   test("deleting the story deletes the replies and frees their photos", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const storyId = await postStory(t, couple);
     const [first] = await reply(couple.second, storyId);
-    const replyPhoto = await uploadAsset(t, couple.first, photo(couple.coupleId, "thread_message_media", "thread_media"));
+    const messageId = newUuid();
+    const replyPhoto = await uploadAsset(t, couple.first, {
+      ...photo(couple.coupleId, "thread_message_media", "thread_media"), parentId: messageId,
+    });
     await send(couple.first, first.thread_id, "x");
+    const operation = op();
+    const links = await sha256Hex(["", replyPhoto.assetId, "0"].join("|"));
+    const digest = await sha256Hex([`thread:${first.thread_id}`, messageId, links, "-"].join("|"));
     await couple.first.as.mutation(api.threads.send_thread_message, {
-      ...op(),
+      ...operation,
       p_thread_id: first.thread_id,
-      p_body: null,
       p_media_asset_ids: [replyPhoto.assetId],
+      p_message_auth: await couple.first.seal("thread_send", digest, operation.p_client_operation_id, "1"),
     });
 
     await couple.first.as.mutation(api.stories.delete_story, { p_story_id: storyId, ...op() });
@@ -157,8 +184,8 @@ describe("story replies", () => {
 
   test("a missing story, a stranger and another couple's member are refused", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const other = await createCouple(t);
+    const couple = await newCouple(t);
+    const other = await newCouple(t);
     const stranger = await createSignedInUser(t);
     const storyId = await postStory(t, couple);
     const [first] = await reply(couple.second, storyId);
@@ -173,7 +200,7 @@ describe("story replies", () => {
 
   test("ending the relationship hides then purges the thread links", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const storyId = await postStory(t, couple);
     await reply(couple.second, storyId);
 
@@ -200,7 +227,7 @@ describe("chat presence by subject", () => {
 
   test("typing and read marks work in a story's replies before and after the thread exists", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const storyId = await postStory(t, couple);
 
     await typing(couple.second, couple.coupleId, "story", storyId);
@@ -218,16 +245,9 @@ describe("chat presence by subject", () => {
 
   test("a memory's comments have their own room, and a stranger or a missing subject is refused", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const stranger = await createSignedInUser(t);
-    const memoryId = newUuid();
-    await couple.first.as.mutation(api.memories.create_memory, {
-      ...op(),
-      p_memory_id: memoryId,
-      p_title: "Day one",
-      p_memory_date: "2026-10-01",
-      p_note_body: "note",
-    });
+    const { id: memoryId } = await makeMemory(t, couple);
 
     await typing(couple.first, couple.coupleId, "memory", memoryId);
     expect((await presence(couple.second, couple.coupleId, "memory", memoryId)).partner_typing).toBe(true);

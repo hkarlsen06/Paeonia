@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { getFunctionName, type FunctionReference } from "convex/server";
 import { api } from "./_generated/api";
-import { endCouple, failure, op, photo, setMediaEnv, uploadAsset, video } from "./media.testing";
+import { enrollPair, unsealed } from "./encryption.testHelpers";
+import { endCouple, failure, op, photo, sealedReservation, setMediaEnv, uploadAsset, video } from "./media.testing";
+import { sealedSend } from "./sealedChat.testHelpers";
 import { newUuid } from "./lib/ids";
 import { rateLimiter } from "./lib/rateLimits";
 import { addDevice, createCouple, createSignedInUser, newTest, rateLimitValue, transactionClock, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
@@ -15,6 +18,75 @@ afterEach(() => {
 });
 
 const tick = (seconds = 60) => vi.setSystemTime(new Date(Date.now() + seconds * 1000));
+
+type Sealer = Awaited<ReturnType<typeof enrollPair>>["alice"];
+const isPlain = (value: unknown): value is string => typeof value === "string" && !value.startsWith("p1.");
+
+/** A retry sends the very envelopes the first send did. */
+const sent = new Map<string, string>();
+
+/**
+ * A partner whose phone seals what the app seals: the title, note and place of a memory and the
+ * description of a photo. A call sends them as plain words and this puts each in its envelope, for
+ * the memory and this operation. Everything else goes through unchanged.
+ */
+function sealing(user: Sealer) {
+  const sealOnce = async (field: string, kind: string, object: string, revision: string, text: string, audience?: "g") => {
+    const key = [user.userId, field, kind, object, revision, text].join("|");
+    if (!sent.has(key)) sent.set(key, await user.seal(kind, object, revision, text, audience));
+    return sent.get(key)!;
+  };
+  const sealArgs = async (name: string, args: Record<string, unknown>) => {
+    const revision = args.p_client_operation_id as string | undefined;
+    const object = args.p_memory_id as string | undefined;
+    if (!revision || !object) return args;
+    const out = { ...args };
+    if (isPlain(args.p_title) && ["memories:create_memory", "memories:update_memory"].includes(name)) {
+      out.p_title = await sealOnce("title", "memory_title", object, revision, args.p_title);
+    }
+    if (isPlain(args.p_note_body) && name === "memories:create_memory") {
+      out.p_note_body = await sealOnce("note", "memory_note", object, revision, args.p_note_body);
+    }
+    if (isPlain(args.p_body) && name === "memories:upsert_memory_note") {
+      out.p_body = await sealOnce("note", "memory_note", object, revision, args.p_body);
+    }
+    if (args.p_place && typeof args.p_place === "object" && ["memories:create_memory", "memories:set_memory_place"].includes(name)) {
+      out.p_place = await sealOnce("place", "memory_place", object, revision, JSON.stringify(args.p_place));
+    }
+    if (Array.isArray(args.p_photo_descriptions) && name === "memories:update_memory") {
+      out.p_photo_descriptions = await Promise.all((args.p_photo_descriptions as { media_asset_id: string; text: string }[])
+        .map(async (item) => item.text === "" || !isPlain(item.text) ? item : {
+          ...item, text: await sealOnce(`photo:${item.media_asset_id}`, "media_description", item.media_asset_id, revision, item.text, "g"),
+        }));
+    }
+    return out;
+  };
+  const mutation = (fn: FunctionReference<"mutation">, args: Record<string, unknown>) =>
+    sealArgs(getFunctionName(fn), args).then((sealed) =>
+      (user.as.mutation as unknown as (fn: unknown, args: unknown) => Promise<unknown>)(fn, sealed));
+  return { ...user, as: { ...user.as, mutation } as unknown as Sealer["as"], rawAs: user.as };
+}
+
+
+/** A couple whose partners have keys, as every hosted account has. */
+async function newCouple(t: TestConvex, options?: Parameters<typeof createCouple>[1]) {
+  const couple = await createCouple(t, options);
+  const pair = await enrollPair(t, couple);
+  return { ...couple, first: sealing(pair.alice), second: sealing(pair.bob) };
+}
+
+/** A memory row as the phone opens it: the place and the words it sealed. */
+const shownMemory = <T extends { title?: unknown; sealed_place?: unknown; own_note_body?: unknown; partner_note_body?: unknown }>(row: T) => ({
+  ...row,
+  title: unsealed(row.title),
+  own_note_body: unsealed(row.own_note_body),
+  partner_note_body: unsealed(row.partner_note_body),
+  place: typeof row.sealed_place === "string" ? JSON.parse(unsealed(row.sealed_place)) : null,
+  ...("memory_media_states" in row && Array.isArray(row.memory_media_states) ? {
+    memory_media_states: (row.memory_media_states as { accessibility_text: string | null }[])
+      .map((state) => ({ ...state, accessibility_text: unsealed(state.accessibility_text) })),
+  } : {}),
+});
 
 function newMemory(user: TestUser, overrides: Record<string, unknown> = {}) {
   const memoryId = newUuid();
@@ -38,22 +110,25 @@ async function createMemory(user: TestUser, overrides: Record<string, unknown> =
   return memory.memoryId;
 }
 
-const getMemories = (user: TestUser, args: Record<string, unknown> = {}) => user.as.query(api.memories.get_memories, args);
-const memoryRow = async (t: TestConvex, id: string) =>
-  await t.run((ctx) => ctx.db.query("memories").withIndex("by_uuid", (q) => q.eq("id", id)).unique());
+const getMemories = async (user: TestUser, args: Record<string, unknown> = {}) =>
+  (await user.as.query(api.memories.get_memories, args)).map(shownMemory);
+const memoryRow = async (t: TestConvex, id: string) => {
+  const row = await t.run((ctx) => ctx.db.query("memories").withIndex("by_uuid", (q) => q.eq("id", id)).unique());
+  return row && { ...row, title: unsealed(row.title), place: row.sealed_place ? JSON.parse(unsealed(row.sealed_place)) : undefined };
+};
 const outbox = (t: TestConvex) => t.run((ctx) => ctx.db.query("notification_outbox").collect());
 
 describe("create_memory", () => {
   test("creates the memory and its note and returns the memory id", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = newUuid();
     const result = await couple.first.as.mutation(api.memories.create_memory, {
       ...op(),
       p_memory_id: memoryId.toUpperCase(),
-      p_title: "  Beach weekend  ",
+      p_title: "Beach weekend",
       p_memory_date: "2026-10-01",
-      p_note_body: "  Warm sand ",
+      p_note_body: "Warm sand",
       p_media_asset_ids: null,
     });
     expect(result).toBe(memoryId);
@@ -67,12 +142,14 @@ describe("create_memory", () => {
       moderation_status: "visible",
     });
     const notes = await t.run((ctx) => ctx.db.query("memory_notes").collect());
-    expect(notes).toMatchObject([{ memory_id: memoryId, user_id: couple.first.userId, body: "Warm sand", revision: 1 }]);
+    expect(notes.map((note) => ({ ...note, body: unsealed(note.body) }))).toMatchObject([
+      { memory_id: memoryId, user_id: couple.first.userId, body: "Warm sand", revision: 1 },
+    ]);
   });
 
   test("a replay returns the same id without creating anything twice", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memory = newMemory(couple.first);
     expect(await memory.call()).toBe(memory.memoryId);
     expect(await memory.call()).toBe(memory.memoryId);
@@ -88,22 +165,47 @@ describe("create_memory", () => {
 
   test("reusing a memory id under a new operation is a duplicate key error", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     const error = await failure(createMemory(couple.first, { p_memory_id: memoryId }));
     expect(error).toEqual({ code: "23505", message: 'duplicate key value violates unique constraint "memories_pkey"' });
   });
 
   test.each([
-    ["a blank title", { p_title: "   " }, "23514", "memory title is required"],
-    ["a long title", { p_title: "x".repeat(161) }, "23514", "memory title is too long"],
-    ["a long note", { p_note_body: "x".repeat(4001) }, "23514", "memory note body is too long"],
-    ["no note and no media", { p_note_body: "  " }, "23514", "memory must include a note or media"],
+    ["no note and no media", { p_note_body: null }, "23514", "memory must include a note or media"],
     ["a bad date", { p_memory_date: "2026-02-30" }, "22007", 'invalid input syntax for type date: "2026-02-30"'],
   ])("rejects %s", async (_name, overrides, code, message) => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     expect(await failure(newMemory(couple.first, overrides).call())).toEqual({ code, message });
+  });
+
+  test("refuses plain words, words sealed for another memory or operation, and words over the limit", async () => {
+    const t = newTest();
+    const couple = await newCouple(t);
+    const refused = { code: "42501", message: "verified encryption required" };
+    const memoryId = newUuid();
+    const operation = op();
+    const revision = operation.p_client_operation_id;
+    const seal = (kind: string, object: string, rev: string, text: string) => couple.first.seal(kind, object, rev, text);
+    // `rawAs` sends exactly these fields, where `as` would seal plain words for the memory.
+    const send = async (fields: Record<string, unknown>) =>
+      await failure(couple.first.rawAs.mutation(api.memories.create_memory, {
+        ...operation, p_memory_id: memoryId, p_memory_date: "2026-10-01",
+        p_title: await seal("memory_title", memoryId, revision, "Beach weekend"),
+        p_note_body: await seal("memory_note", memoryId, revision, "Warm sand"),
+        ...fields,
+      }));
+    expect(await send({ p_title: "Beach weekend" })).toEqual(refused);
+    expect(await send({ p_note_body: "Warm sand" })).toEqual(refused);
+    expect(await send({ p_title: await seal("memory_title", newUuid(), revision, "Beach weekend") })).toEqual(refused);
+    expect(await send({ p_title: await seal("memory_title", memoryId, newUuid(), "Beach weekend") })).toEqual(refused);
+    expect(await send({ p_title: await seal("memory_title", memoryId, revision, "x".repeat(641)) })).toEqual(refused);
+    expect(await send({ p_note_body: await seal("memory_note", memoryId, newUuid(), "Warm sand") })).toEqual(refused);
+    expect(await send({ p_note_body: await seal("memory_note", memoryId, revision, "x".repeat(16_001)) })).toEqual(refused);
+    expect(await send({ p_place: JSON.stringify(bryggen) })).toEqual(refused);
+    expect(await send({ p_place: await seal("memory_place", memoryId, newUuid(), JSON.stringify(bryggen)) })).toEqual(refused);
+    expect(await t.run((ctx) => ctx.db.query("memories").collect())).toEqual([]);
   });
 
   test("rejects a signed-out caller", async () => {
@@ -126,7 +228,7 @@ describe("create_memory", () => {
 describe("memory created notifications", () => {
   async function setup() {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId, { locale: "en", token: "a" });
     await addDevice(t, couple.second.userId, { locale: "nb-NO", token: "b" });
     await addDevice(t, couple.first.userId, { locale: "en", token: "c" });
@@ -139,16 +241,9 @@ describe("memory created notifications", () => {
     const rows = await outbox(t);
     expect(rows).toHaveLength(2);
     expect(new Set(rows.map((row) => row.recipient_user_id))).toEqual(new Set([couple.second.userId]));
-    expect(rows.every((row) => row.title?.includes("First Partner"))).toBe(true);
-    expect(rows[0].payload).toEqual({
-      type: "memory_created",
-      couple_id: couple.coupleId,
-      memory_id: memoryId,
-      actor_user_id: couple.first.userId,
-      route: "memories",
-      deeplink: `paeonia://memories/memory?memoryId=${memoryId}`,
-    });
-    expect(rows[0].apns_collapse_id).toBe(`memory:${memoryId}`);
+    // The stored row names nobody, and its payload only says where the push opens.
+    expect(rows.every((row) => row.redaction_level === "generic" && row.title === undefined && row.body === undefined)).toBe(true);
+    expect(rows[0].payload).toMatchObject({ type: "memory_created" });
     expect(rows.every((row) => row.dedupe_key?.startsWith(`memory_created:${memoryId}:`))).toBe(true);
     expect(JSON.stringify(rows)).not.toContain("Private");
     await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -180,7 +275,7 @@ describe("memory created notifications", () => {
 describe("memory media", () => {
   test("create_memory attaches uploaded media in order", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const a = await uploadAsset(t, couple.first, photo(couple.coupleId));
     const b = await uploadAsset(t, couple.first, photo(couple.coupleId));
     const memoryId = await createMemory(couple.first, { p_note_body: null, p_media_asset_ids: [a.assetId, b.assetId.toUpperCase()] });
@@ -207,7 +302,7 @@ describe("memory media", () => {
 
   test("attach_memory_media appends after existing media and returns the new ids", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const first = await uploadAsset(t, couple.first, photo(couple.coupleId));
     const memoryId = await createMemory(couple.first, { p_media_asset_ids: [first.assetId] });
     const second = await uploadAsset(t, couple.first, photo(couple.coupleId));
@@ -234,7 +329,7 @@ describe("memory media", () => {
 
   test("attach_memory_media is idempotent for a repeated operation", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     const photoAsset = await uploadAsset(t, couple.first, photo(couple.coupleId));
     const args = { ...op(), p_memory_id: memoryId, p_media_asset_ids: [photoAsset.assetId] };
@@ -245,7 +340,7 @@ describe("memory media", () => {
 
   test("checks the media ids and lets each partner add any number of photos", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     const attach = (ids: string[]) =>
       couple.first.as.mutation(api.memories.attach_memory_media, { ...op(), p_memory_id: memoryId, p_media_asset_ids: ids });
@@ -264,7 +359,7 @@ describe("memory media", () => {
 
   test("a memory carries videos, and each partner can add more than five photos and videos", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const clip = await uploadAsset(t, couple.first, video(couple.coupleId));
     const photos = [];
     for (let i = 0; i < 4; i += 1) photos.push((await uploadAsset(t, couple.first, photo(couple.coupleId))).assetId);
@@ -275,12 +370,8 @@ describe("memory media", () => {
     expect(row.memory_media_states[0]).toMatchObject({
       media_asset_id: clip.assetId,
       media_type: "video",
-      mime_type: "video/mp4",
-      width: 720,
-      height: 1280,
-      duration_ms: 4000,
     });
-    expect(row.memory_media_states[1]).toMatchObject({ media_type: "image", mime_type: "image/jpeg", duration_ms: null });
+    expect(row.memory_media_states[1]).toMatchObject({ media_type: "image", duration_ms: null });
 
     const sixth = await uploadAsset(t, couple.first, video(couple.coupleId));
     await couple.first.as.mutation(api.memories.attach_memory_media, { ...op(), p_memory_id: memoryId, p_media_asset_ids: [sixth.assetId] });
@@ -294,19 +385,13 @@ describe("memory media", () => {
 
   test("rejects assets that are not the caller's finalized memory media", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     const partnerPhoto = await uploadAsset(t, couple.second, photo(couple.coupleId));
     const threadPhoto = await uploadAsset(t, couple.first, photo(couple.coupleId, "thread_message_media", "thread_media"));
-    const [pending] = await couple.first.as.mutation(api.media.create_pending_media_upload, {
-      ...op(),
-      p_reserved_parent_kind: "memory_media",
-      p_reserved_parent_id: newUuid(),
-      p_upload_purpose: "memory_photo",
-      p_media_type: "image",
-      p_file_extension: "jpg",
-      p_couple_id: couple.coupleId,
-    });
+    const [pending] = await couple.first.as.mutation(
+      api.media.create_pending_media_upload, await sealedReservation(couple.first, couple.coupleId),
+    );
     const unusable = { code: "23514", message: "memory media asset is not usable" };
     for (const id of [partnerPhoto.assetId, threadPhoto.assetId, pending.media_asset_id, newUuid()]) {
       expect(
@@ -319,7 +404,7 @@ describe("memory media", () => {
 
   test("remove_memory_media deletes the link and queues the file for deletion", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const up = await uploadAsset(t, couple.first, photo(couple.coupleId));
     await createMemory(couple.first, { p_media_asset_ids: [up.assetId] });
     const remove = (user: TestUser, id: string) =>
@@ -339,7 +424,7 @@ describe("memory media", () => {
 
   test("adding and removing photos again and again leaves only the shown ones", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const kept = await uploadAsset(t, couple.first, photo(couple.coupleId));
     const memoryId = await createMemory(couple.first, { p_media_asset_ids: [kept.assetId] });
     for (let i = 0; i < 3; i += 1) {
@@ -372,12 +457,12 @@ describe("Live Photos", () => {
     const url = new URL(signed.signed_url);
     const response = await t.fetch(`${url.pathname}${url.search}`);
     expect(response.status).toBe(200);
-    expect(response.headers.get("Content-Type")).toBe("video/mp4");
+    expect(response.headers.get("Content-Type")).toBe("application/octet-stream");
   };
 
   test("a memory keeps a photo's clip, and the partner reads and plays it", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const { still, motion } = await livePhoto(t, couple.first, couple.coupleId);
     await createMemory(couple.first, { p_media_asset_ids: [still.assetId], p_motion_asset_ids: [motion.assetId] });
     await expectPlayable(t, couple, still.assetId, motion.assetId);
@@ -385,7 +470,7 @@ describe("Live Photos", () => {
 
   test("attach_memory_media adds a Live Photo to a memory", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     const { still, motion } = await livePhoto(t, couple.first, couple.coupleId);
     const ids = await couple.first.as.mutation(api.memories.attach_memory_media, {
@@ -400,14 +485,24 @@ describe("Live Photos", () => {
 
   test("refuses a clip that is not this call's own clip of one of its photos, and writes nothing", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const stranger = await createCouple(t);
+    const couple = await newCouple(t);
+    const stranger = await newCouple(t);
     const clipFor = async (user: TestUser, parentId: string, spec = video(couple.coupleId)) =>
       (await uploadAsset(t, user, { ...spec, parentId })).assetId;
     const cases: [string, (still: string) => Promise<string[]>][] = [
       ["a clip for another row", async () => [await clipFor(couple.first, newUuid())]],
       ["a photo as the clip", async (still) => [await clipFor(couple.first, still, photo(couple.coupleId))]],
-      ["the partner's clip", async (still) => [await clipFor(couple.second, still)]],
+      [
+        "the partner's clip",
+        async (still) => {
+          const id = await clipFor(couple.first, still);
+          await t.run(async (ctx) => {
+            const asset = await ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", id)).unique();
+            await ctx.db.patch(asset!._id, { owner_user_id: couple.second.userId });
+          });
+          return [id];
+        },
+      ],
       [
         "another couple's clip",
         async (still) => {
@@ -430,7 +525,10 @@ describe("Live Photos", () => {
           p_motion_asset_ids: await motionIds(still.parentId),
         }),
       );
-      expect(error, name).toEqual({ code: "23514", message: "memory motion asset is not usable" });
+      // A clip sealed by someone else or for another couple is refused as a file the caller did not seal.
+      expect(error, name).toEqual(["the partner's clip", "another couple's clip"].includes(name)
+        ? { code: "42501", message: "verified encryption required" }
+        : { code: "23514", message: "memory motion asset is not usable" });
       expect(await t.run((ctx) => ctx.db.query("memories").collect()), name).toEqual([]);
       expect(await t.run((ctx) => ctx.db.query("memory_media").collect()), name).toEqual([]);
     }
@@ -438,8 +536,8 @@ describe("Live Photos", () => {
 
   test("only the couple reads a clip, and only while its photo shows", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const stranger = await createCouple(t);
+    const couple = await newCouple(t);
+    const stranger = await newCouple(t);
     const readClip = (user: TestUser, id: string) =>
       failure(user.as.mutation(api.media.get_media_signed_url, { p_media_asset_id: id }));
     const setStill = (assetId: string, patch: { moderation_status: "visible" | "hidden" }) =>
@@ -482,7 +580,7 @@ describe("Live Photos", () => {
 
   test("removing a Live Photo queues both files for deletion", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const { still, motion } = await livePhoto(t, couple.first, couple.coupleId);
     await createMemory(couple.first, { p_media_asset_ids: [still.assetId], p_motion_asset_ids: [motion.assetId] });
     await couple.first.as.mutation(api.memories.remove_memory_media, { ...op(), p_memory_media_id: still.parentId });
@@ -502,14 +600,14 @@ describe("Live Photos", () => {
 describe("update_memory", () => {
   test("changes the title and date and bumps the revision", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     tick();
     const rows = await couple.second.as.mutation(api.memories.update_memory, {
       ...op(),
       p_memory_id: memoryId,
       p_expected_revision: 1,
-      p_title: " New title ",
+      p_title: "New title",
       p_memory_date: "2026-09-30",
     });
     expect(rows).toEqual([{ memory_id: memoryId, revision: 2, updated_at: new Date().toISOString() }]);
@@ -523,7 +621,7 @@ describe("update_memory", () => {
 
   test("a stale revision is a conflict and changes nothing", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     const update = (revision: number, title: string) =>
       couple.first.as.mutation(api.memories.update_memory, {
@@ -542,7 +640,7 @@ describe("update_memory", () => {
 
   test("a replay returns the first answer even after more edits", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     const args = { ...op(), p_memory_id: memoryId, p_expected_revision: 1, p_title: "Edit", p_memory_date: "2026-10-01" };
     const first = await couple.first.as.mutation(api.memories.update_memory, args);
@@ -556,13 +654,12 @@ describe("update_memory", () => {
 describe("hide_memory", () => {
   test("soft deletes the memory and its thread and queues its media", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const up = await uploadAsset(t, couple.first, photo(couple.coupleId));
     const memoryId = await createMemory(couple.first, { p_media_asset_ids: [up.assetId] });
     await couple.first.as.mutation(api.threads.create_memory_thread_with_message, {
-      ...op(),
+      ...(await sealedSend(couple.first, `memory:${memoryId}`)),
       p_memory_id: memoryId,
-      p_body: "hello",
     });
     tick();
     const rows = await couple.second.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: memoryId, p_expected_revision: 1 });
@@ -583,7 +680,7 @@ describe("hide_memory", () => {
 
   test("a stale revision is a conflict", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     expect(
       await failure(couple.first.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: memoryId, p_expected_revision: 5 })),
@@ -598,9 +695,9 @@ describe("upsert_memory_note", () => {
 
   test("creates the note, then edits it with the current revision", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
-    const [created] = await upsert(couple.second, memoryId, null, " Me too ");
+    const [created] = await upsert(couple.second, memoryId, null, "Me too");
     const timestamp = await transactionClock(t);
     expect(created).toMatchObject({ revision: 1, updated_at: timestamp(new Date().toISOString()) });
     tick();
@@ -621,7 +718,7 @@ describe("upsert_memory_note", () => {
 
   test("reports revision conflicts", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     const conflict = { code: "40001", message: "memory note revision conflict" };
     expect(await failure(upsert(couple.first, memoryId, null, "no revision"))).toEqual(conflict);
@@ -633,13 +730,13 @@ describe("upsert_memory_note", () => {
 
   test("validates the body and refuses a hidden note", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
-    expect(await failure(upsert(couple.first, memoryId, 1, "   "))).toEqual({ code: "23514", message: "memory note body is required" });
-    expect(await failure(upsert(couple.first, memoryId, 1, "x".repeat(4001)))).toEqual({
-      code: "23514",
-      message: "memory note body is too long",
-    });
+    const refused = { code: "42501", message: "verified encryption required" };
+    const plain = { ...op(), p_memory_id: memoryId, p_expected_revision: 1, p_body: "plain words" };
+    expect(await failure(couple.first.rawAs.mutation(api.memories.upsert_memory_note, plain))).toEqual(refused);
+    const long = await couple.first.seal("memory_note", memoryId, plain.p_client_operation_id, "x".repeat(16_001));
+    expect(await failure(couple.first.rawAs.mutation(api.memories.upsert_memory_note, { ...plain, p_body: long }))).toEqual(refused);
     await t.run(async (ctx) => {
       const note = await ctx.db.query("memory_notes").first();
       await ctx.db.patch(note!._id, { moderation_status: "hidden" });
@@ -657,7 +754,7 @@ describe("delete_memory_note", () => {
 
   test("deletes only the caller's note, and they can write a new one later", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     await couple.second.as.mutation(api.memories.upsert_memory_note, {
       ...op(), p_memory_id: memoryId, p_expected_revision: 0, p_body: "Cold sea",
@@ -677,7 +774,7 @@ describe("delete_memory_note", () => {
 
   test("refuses a note edited since, and leaves a hidden note alone", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     expect(await failure(remove(couple.first, memoryId, 2))).toEqual({ code: "40001", message: "memory note revision conflict" });
     await t.run(async (ctx) => {
@@ -690,7 +787,7 @@ describe("delete_memory_note", () => {
 
   test("a report of the note keeps its copy and loses the live link", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     const noteId = await t.run(async (ctx) => (await ctx.db.query("memory_notes").first())!.id);
     await t.run((ctx) => ctx.db.insert("content_report_targets", {
@@ -708,7 +805,7 @@ describe("delete_memory_note", () => {
 describe("get_memories", () => {
   test("pages by sync time and memory id", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const ids = [];
     for (let i = 0; i < 3; i += 1) {
       ids.push(await createMemory(couple.first, { p_title: `Memory ${i}` }));
@@ -729,7 +826,7 @@ describe("get_memories", () => {
 
   test("memories with the same sync time page by id without repeats or gaps", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const ids = [];
     for (let i = 0; i < 5; i += 1) ids.push(await createMemory(couple.first));
     const seen: string[] = [];
@@ -747,7 +844,7 @@ describe("get_memories", () => {
 
   test("a note edit moves the memory in the sync order", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const first = await createMemory(couple.first);
     tick();
     const second = await createMemory(couple.first);
@@ -764,7 +861,7 @@ describe("get_memories", () => {
 
   test("a bare memory shows the creator's note as the partner's, and no place, media or thread", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const id = await createMemory(couple.first);
     const [row] = await getMemories(couple.second);
     expect(row).toMatchObject({
@@ -783,7 +880,7 @@ describe("get_memories", () => {
 
   test("memories with the most photos, the longest descriptions and the longest notes page within the read limits", async () => {
     const t = newTest({ enforceLimits: true });
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const description = "😀".repeat(2000);
     const note = "😀".repeat(4000);
     const ids: string[] = [];
@@ -839,7 +936,7 @@ describe("get_memories", () => {
 
   test("rejects a limit outside 1 to 200", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     for (const limit of [0, 201]) {
       expect(await failure(getMemories(couple.first, { p_limit: limit }))).toEqual({
         code: "23514",
@@ -850,12 +947,13 @@ describe("get_memories", () => {
 
   test("get_memory reads one memory of the couple and hides other couples' memories", async () => {
     const t = newTest();
-    const firstCouple = await createCouple(t);
-    const otherCouple = await createCouple(t);
+    const firstCouple = await newCouple(t);
+    const otherCouple = await newCouple(t);
     const memoryId = await createMemory(firstCouple.first, { p_title: "Train ride" });
 
     const found = await firstCouple.second.as.query(api.memories.get_memory, { p_memory_id: memoryId });
-    expect(found).toMatchObject({ memory_id: memoryId, title: "Train ride" });
+    expect(found).toMatchObject({ memory_id: memoryId });
+    expect(unsealed(found!.title)).toBe("Train ride");
 
     const foreign = await otherCouple.first.as.query(api.memories.get_memory, { p_memory_id: memoryId });
     expect(foreign).toBeNull();
@@ -867,31 +965,21 @@ const bryggen = { name: "Bryggen", latitude: 60.3975, longitude: 5.3245, city: "
 describe("memory places", () => {
   type Place = { name: string; latitude: number; longitude: number; city?: string | null; country_code?: string | null };
   const setPlace = (user: TestUser, memoryId: string, place: Place | null) =>
-    user.as.mutation(api.memories.set_memory_place, { ...op(), p_memory_id: memoryId, p_place: place });
+    user.as.mutation(api.memories.set_memory_place, { ...op(), p_memory_id: memoryId, p_place: place as never });
 
-  test("create_memory stores a trimmed place and get_memories returns it", async () => {
+  test("create_memory stores the sealed place and get_memories returns it", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const memoryId = await createMemory(couple.first, {
-      p_place: { ...bryggen, name: "  Bryggen ", city: " Bergen " },
-    });
+    const couple = await newCouple(t);
+    const memoryId = await createMemory(couple.first, { p_place: bryggen });
     expect((await memoryRow(t, memoryId))?.place).toEqual(bryggen);
+    expect((await memoryRow(t, memoryId))).toMatchObject({ place_revision: expect.any(String) });
     const [row] = await getMemories(couple.second);
     expect(row.place).toEqual(bryggen);
   });
 
-  test("blank city and country are left out", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    const memoryId = await createMemory(couple.first, {
-      p_place: { name: "Somewhere at sea", latitude: 59.1, longitude: 10.2, city: "  ", country_code: null },
-    });
-    expect((await memoryRow(t, memoryId))?.place).toEqual({ name: "Somewhere at sea", latitude: 59.1, longitude: 10.2 });
-  });
-
   test("either partner sets and clears the place without a revision bump", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     tick();
     const rows = await setPlace(couple.second, memoryId, bryggen);
@@ -913,7 +1001,7 @@ describe("memory places", () => {
 
   test("a place change does not conflict with a title edit", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     await setPlace(couple.second, memoryId, bryggen);
     await couple.first.as.mutation(api.memories.update_memory, {
@@ -928,36 +1016,36 @@ describe("memory places", () => {
 
   test("a replay with a different place is refused", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
-    const args = { ...op(), p_memory_id: memoryId, p_place: bryggen };
+    const args = { ...op(), p_memory_id: memoryId, p_place: bryggen as never };
     await couple.first.as.mutation(api.memories.set_memory_place, args);
     await couple.first.as.mutation(api.memories.set_memory_place, args);
     expect(
-      await failure(couple.first.as.mutation(api.memories.set_memory_place, { ...args, p_place: { ...bryggen, name: "Fløyen" } })),
+      await failure(couple.first.as.mutation(api.memories.set_memory_place, { ...args, p_place: { ...bryggen, name: "Fløyen" } as never })),
     ).toEqual({ code: "23505", message: "client operation replay hash mismatch" });
   });
 
-  test.each([
-    [{ ...bryggen, name: "   " }, "memory place name is required"],
-    [{ ...bryggen, name: "x".repeat(161) }, "memory place name is too long"],
-    [{ ...bryggen, latitude: 91 }, "memory place latitude is out of range"],
-    [{ ...bryggen, latitude: Number.NaN }, "memory place latitude is out of range"],
-    [{ ...bryggen, longitude: -180.5 }, "memory place longitude is out of range"],
-    [{ ...bryggen, city: "x".repeat(121) }, "memory place city is too long"],
-    [{ ...bryggen, country_code: "nor" }, "memory place country code is not valid"],
-    [{ ...bryggen, country_code: "no" }, "memory place country code is not valid"],
-  ])("refuses a bad place: %j", async (place, message) => {
+  test("refuses a plain place, and a place sealed for another memory, operation or size", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
-    expect(await failure(setPlace(couple.first, memoryId, place))).toEqual({ code: "23514", message });
-    expect(await failure(newMemory(couple.first, { p_place: place }).call())).toEqual({ code: "23514", message });
+    const refused = { code: "42501", message: "verified encryption required" };
+    const operation = op();
+    const revision = operation.p_client_operation_id;
+    const send = (p_place: string) =>
+      failure(couple.first.rawAs.mutation(api.memories.set_memory_place, { ...operation, p_memory_id: memoryId, p_place }));
+    const seal = (object: string, rev: string, text: string) => couple.first.seal("memory_place", object, rev, text);
+    expect(await send(JSON.stringify(bryggen))).toEqual(refused);
+    expect(await send(await seal(newUuid(), revision, JSON.stringify(bryggen)))).toEqual(refused);
+    expect(await send(await seal(memoryId, newUuid(), JSON.stringify(bryggen)))).toEqual(refused);
+    expect(await send(await seal(memoryId, revision, "x".repeat(1_025)))).toEqual(refused);
+    expect((await memoryRow(t, memoryId))?.place).toBeUndefined();
   });
 
   test("a deleted memory hides its place and refuses a new one", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first, { p_place: bryggen });
     await couple.first.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: memoryId, p_expected_revision: 1 });
     const [row] = await getMemories(couple.second);
@@ -991,21 +1079,23 @@ describe("access", () => {
 
   test.each(callers)("$name cannot read or change memories", async ({ user }) => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     const photoAsset = await uploadAsset(t, couple.first, photo(couple.coupleId));
     const caller = await user(couple, t);
     const memoryDenied = { code: "42501", message: "active entitled memory access is required" };
+    const denied = { code: "42501", message: "active entitled couple access is required" };
 
+    // What is sealed for the couple is refused before the memory is looked up.
     expect(
       await failure(caller.as.mutation(api.memories.update_memory, { ...op(), p_memory_id: memoryId, p_expected_revision: 1, p_title: "x", p_memory_date: "2026-10-01" })),
-    ).toEqual(memoryDenied);
+    ).toEqual(denied);
     expect(
       await failure(caller.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: memoryId, p_expected_revision: 1 })),
     ).toEqual(memoryDenied);
     expect(
       await failure(caller.as.mutation(api.memories.upsert_memory_note, { ...op(), p_memory_id: memoryId, p_expected_revision: null, p_body: "x" })),
-    ).toEqual(memoryDenied);
+    ).toEqual(denied);
     expect(
       await failure(caller.as.mutation(api.memories.delete_memory_note, { ...op(), p_memory_id: memoryId, p_expected_revision: 1 })),
     ).toEqual(memoryDenied);
@@ -1013,9 +1103,8 @@ describe("access", () => {
       await failure(caller.as.mutation(api.memories.attach_memory_media, { ...op(), p_memory_id: memoryId, p_media_asset_ids: [photoAsset.assetId] })),
     ).toEqual(memoryDenied);
     expect(
-      await failure(caller.as.mutation(api.memories.set_memory_place, { ...op(), p_memory_id: memoryId, p_place: bryggen })),
-    ).toEqual(memoryDenied);
-    const denied = { code: "42501", message: "active entitled couple access is required" };
+      await failure(caller.as.mutation(api.memories.set_memory_place, { ...op(), p_memory_id: memoryId, p_place: JSON.stringify(bryggen) })),
+    ).toEqual(denied);
     expect(await failure(getMemories(caller))).toEqual(denied);
     expect(await failure(newMemory(caller).call())).toEqual(denied);
     expect((await memoryRow(t, memoryId))?.revision).toBe(1);
@@ -1024,7 +1113,7 @@ describe("access", () => {
 
   test("an unentitled couple cannot use memories", async () => {
     const t = newTest();
-    const couple = await createCouple(t, { entitled: false });
+    const couple = await newCouple(t, { entitled: false });
     const denied = { code: "42501", message: "active entitled couple access is required" };
     expect(await failure(newMemory(couple.first).call())).toEqual(denied);
     expect(await failure(getMemories(couple.second))).toEqual(denied);
@@ -1053,7 +1142,7 @@ describe("access", () => {
 
   test("a hidden memory cannot be edited by anyone", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const memoryId = await createMemory(couple.first);
     await t.run(async (ctx) => {
       const memory = await ctx.db.query("memories").first();
@@ -1069,12 +1158,12 @@ describe("access", () => {
 
 test("photo descriptions persist, are separately readable, and only their author can edit", async () => {
   const t = newTest();
-  const couple = await createCouple(t);
+  const couple = await newCouple(t);
   const outsider = await createSignedInUser(t);
   const uploaded = await uploadAsset(t, couple.first, photo(couple.coupleId));
   const memoryId = await createMemory(couple.first, { p_media_asset_ids: [uploaded.assetId] });
   const change = { p_memory_id: memoryId, p_expected_revision: 1, p_title: "Beach weekend",
-    p_memory_date: "2026-10-01", p_photo_descriptions: [{ media_asset_id: uploaded.assetId, text: "  Two red mugs on sand  " }] };
+    p_memory_date: "2026-10-01", p_photo_descriptions: [{ media_asset_id: uploaded.assetId, text: "Two red mugs on sand" }] };
   for (const user of [couple.second, outsider]) {
     expect((await failure(user.as.mutation(api.memories.update_memory, { ...change, ...op() }))).code).toBe("42501");
   }
@@ -1092,7 +1181,7 @@ test("photo descriptions persist, are separately readable, and only their author
 
 test("photo descriptions must name each photo once and no more than a memory holds", async () => {
   const t = newTest();
-  const couple = await createCouple(t);
+  const couple = await newCouple(t);
   const uploaded = await uploadAsset(t, couple.first, photo(couple.coupleId));
   const memoryId = await createMemory(couple.first, { p_media_asset_ids: [uploaded.assetId] });
   const update = (descriptions: { media_asset_id: string; text: string }[]) =>
@@ -1131,7 +1220,7 @@ describe("memories of a call", () => {
 
   test("both partners' photos of a call make one memory, with no memory push", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     await addDevice(t, couple.second.userId);
     const callId = await startCall(couple);
     const memoryId = newUuid();
@@ -1151,7 +1240,7 @@ describe("memories of a call", () => {
 
   test("a call back within an hour keeps the earlier call's memory, and a call hours later makes its own", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const call = async (minutes: number) => {
       const callId = await startCall(couple);
       await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
@@ -1188,7 +1277,7 @@ describe("memories of a call", () => {
 
   test("a photo that reaches the server after its call back's joins the call back's memory", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const answered = async () => {
       const callId = await startCall(couple);
       await couple.second.as.mutation(api.calls.answer_call, { p_call_id: callId, p_device_id: newUuid() });
@@ -1211,7 +1300,7 @@ describe("memories of a call", () => {
 
   test("a call whose memory was deleted gets a new memory under a new id", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const callId = await startCall(couple);
     const memoryId = newUuid();
     await callPhoto(t, couple.first, couple.coupleId, memoryId, callId);
@@ -1224,11 +1313,11 @@ describe("memories of a call", () => {
 
   test("refuses a call of another couple, a note, and someone outside the couple or without access", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const callId = await startCall(couple);
-    const stranger = await createCouple(t);
+    const stranger = await newCouple(t);
     const loner = await createSignedInUser(t, { name: "Loner" });
-    const unentitled = await createCouple(t, { entitled: false });
+    const unentitled = await newCouple(t, { entitled: false });
 
     expect(await failure(newMemory(stranger.first, { p_call_id: callId }).call())).toMatchObject({ code: "22023" });
     expect(await failure(callPhoto(t, stranger.first, stranger.coupleId, newUuid(), callId))).toEqual({
@@ -1259,7 +1348,7 @@ describe("memories for a visit", () => {
 
   test("links the memory to the visit, and get_memories says which visit", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const visitId = await planVisit(couple);
     const memoryId = await createMemory(couple.first, { p_visit_id: visitId.toUpperCase() });
     const [row] = await getMemories(couple.second);
@@ -1270,11 +1359,11 @@ describe("memories for a visit", () => {
 
   test("refuses a visit of another couple, and someone outside the couple or without access", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const visitId = await planVisit(couple);
-    const stranger = await createCouple(t);
+    const stranger = await newCouple(t);
     const loner = await createSignedInUser(t, { name: "Loner" });
-    const unentitled = await createCouple(t, { entitled: false });
+    const unentitled = await newCouple(t, { entitled: false });
 
     expect(await failure(newMemory(stranger.first, { p_visit_id: visitId }).call())).toEqual({
       code: "42501",
@@ -1285,9 +1374,9 @@ describe("memories for a visit", () => {
     expect(await memories(t)).toEqual([]);
   });
 
-  test("a second memory for the visit joins the first, with the partner's photos, note and title", async () => {
+  test("a second memory for the visit joins the first with the partner's photos, and the phone reseals the words", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const visitId = await planVisit(couple);
     const mine = await photos(t, couple.first, couple.coupleId, 2);
     const theirs = await photos(t, couple.second, couple.coupleId, 2);
@@ -1303,23 +1392,23 @@ describe("memories for a visit", () => {
     expect(await second.call()).toBe(first);
     expect(await memories(t)).toHaveLength(1);
     const [row] = await getMemories(couple.first);
-    expect(row).toMatchObject({ memory_id: first, title: "Beach weekend", partner_note_body: "Oslo days\n\nBest ramen" });
-    expect(row.place).toMatchObject({ name: "Bryggen" });
+    // The server cannot read a sealed title or note, so it keeps the first memory's words and adds none.
+    expect(row).toMatchObject({ memory_id: first, title: "Beach weekend", partner_note_body: null, place: null });
     expect([...row.media_asset_ids].sort()).toEqual([...mine, ...theirs].sort());
   });
 
-  test("a partner who saves the same title keeps only their note", async () => {
+  test("a partner whose memory joins the first adds no note of their own, so the phone writes it for the joined memory", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const visitId = await planVisit(couple);
     const first = await createMemory(couple.first, { p_visit_id: visitId });
     expect(await newMemory(couple.second, { p_visit_id: visitId, p_note_body: "Cold sea" }).call()).toBe(first);
-    expect((await getMemories(couple.first))[0]).toMatchObject({ own_note_body: "Warm sand", partner_note_body: "Cold sea" });
+    expect((await getMemories(couple.first))[0]).toMatchObject({ own_note_body: "Warm sand", partner_note_body: null });
   });
 
   test("a second memory that doesn't fit is saved on its own for the visit", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const visitId = await planVisit(couple);
     const first = await createMemory(couple.first, { p_visit_id: visitId });
     const sameAuthor = newMemory(couple.first, { p_visit_id: visitId, p_note_body: "Another note" });
@@ -1337,7 +1426,7 @@ describe("memories for a visit", () => {
 
   test("a deleted visit, or one whose save hasn't arrived, still gets the memory", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const visitId = await planVisit(couple);
     await couple.second.as.mutation(api.visits.delete_visit, { ...op(), p_visit_id: visitId });
     const unsaved = newUuid();
@@ -1351,8 +1440,8 @@ describe("memories for a visit", () => {
 
   test("attach_memory_media stores p_call_id on memory_media and refuses another couple's call or outsider", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
-    const other = await createCouple(t);
+    const couple = await newCouple(t);
+    const other = await newCouple(t);
     const stranger = await createSignedInUser(t);
     const ownCall = newUuid();
     await couple.first.as.mutation(api.calls.start_call, { p_call_id: ownCall, p_device_id: newUuid(), p_video: true });
@@ -1419,7 +1508,7 @@ describe("memories for a visit", () => {
 
   test("edits to a memory share one hourly budget and an empty one changes nothing", async () => {
   const t = newTest();
-  const couple = await createCouple(t);
+  const couple = await newCouple(t);
   const memoryId = await createMemory(couple.first);
   await t.run(async (ctx) => {
     const key = { key: couple.first.userId };

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { answeredRound, seedQuestion } from "./dailyChat.setup";
+import { enrollPair } from "./encryption.testHelpers";
+import { sha256Hex } from "./lib/crypto";
+import { newUuid } from "./lib/ids";
 import { failure, op, photo, setMediaEnv, uploadAsset } from "./media.testing";
 import { createCouple, createSignedInUser, newTest, type TestConvex, type TestUser } from "./test.setup";
 
@@ -16,22 +19,56 @@ afterEach(() => {
 const minutes = (count: number) => vi.setSystemTime(new Date(Date.now() + count * 60_000));
 const days = (count: number) => vi.setSystemTime(new Date(Date.now() + count * 86_400_000));
 
+/** A couple whose members seal like the app: every message is refused otherwise. */
+async function newCouple(t: TestConvex) {
+  const couple = await createCouple(t);
+  const pair = await enrollPair(t, couple);
+  return { ...couple, first: pair.alice, second: pair.bob };
+}
+type Member = Awaited<ReturnType<typeof newCouple>>["first"];
+
+/**
+ * The arguments of a message the app would send on `route`: the text (when it has some) sealed for this
+ * send, and the proof of where it goes. A message with media is named for the parent of its first asset.
+ */
+async function sealedArgs(
+  user: Member, route: string,
+  options: { text?: string; media?: { assetId: string; parentId: string }[]; viewOnce?: boolean; reply?: string } = {},
+) {
+  const operation = op();
+  const revision = operation.p_client_operation_id;
+  const media = options.media ?? [];
+  const id = media[0]?.parentId ?? revision;
+  const body = options.text === undefined ? undefined : await user.seal("thread_body", id, revision, options.text);
+  const links = await sha256Hex([options.reply ?? "", media.map((m) => m.assetId).join(","), options.viewOnce ? "1" : "0"].join("|"));
+  const digest = await sha256Hex([route, id, links, body ? await sha256Hex(body) : "-"].join("|"));
+  return {
+    ...operation,
+    ...(body === undefined ? {} : { p_body: body }),
+    ...(media.length ? { p_media_asset_ids: media.map((m) => m.assetId) } : {}),
+    ...(options.viewOnce ? { p_view_once: true } : {}),
+    p_message_auth: await user.seal("thread_send", digest, revision, "1"),
+  };
+}
+
+const viewOncePhoto = async (t: TestConvex, user: Member, coupleId: string) => {
+  const upload = await uploadAsset(t, user, photo(coupleId, "thread_message_media", "thread_media"));
+  return { assetId: upload.assetId, parentId: upload.parentId };
+};
+
 /** The couple chat, with a view-once photo that `first` sent. */
 async function setup(t: TestConvex) {
-  const couple = await createCouple(t);
+  const couple = await newCouple(t);
   const [{ thread_id: threadId }] = await couple.first.as.mutation(api.threads.create_couple_thread_with_message, {
-    ...op(),
+    ...await sealedArgs(couple.first, `couple:${couple.coupleId}`, { text: "hello" }),
     p_couple_id: couple.coupleId,
-    p_body: "hello",
   });
-  const upload = await uploadAsset(t, couple.first, photo(couple.coupleId, "thread_message_media", "thread_media"));
+  const upload = await viewOncePhoto(t, couple.first, couple.coupleId);
   const [sent] = await couple.first.as.mutation(api.threads.send_thread_message, {
-    ...op(),
+    ...await sealedArgs(couple.first, `thread:${threadId}`, { media: [upload], viewOnce: true }),
     p_thread_id: threadId,
-    p_media_asset_ids: [upload.assetId],
-    p_view_once: true,
   });
-  return { couple, threadId, messageId: sent.message_id as string, assetId: upload.assetId };
+  return { couple, threadId, messageId: sent.message_id as string, assetId: upload.assetId, upload };
 }
 
 const act = (user: TestUser, messageId: string, action: "open" | "save" | "screenshot") =>
@@ -66,14 +103,32 @@ describe("sending a view-once message", () => {
   test("refuses text, a reply and two assets", async () => {
     const t = newTest();
     const { couple, threadId, messageId } = await setup(t);
-    const first = await uploadAsset(t, couple.first, photo(couple.coupleId, "thread_message_media", "thread_media"));
-    const second = await uploadAsset(t, couple.first, photo(couple.coupleId, "thread_message_media", "thread_media"));
+    const first = await viewOncePhoto(t, couple.first, couple.coupleId);
+    const second = await viewOncePhoto(t, couple.first, couple.coupleId);
+    const send = async (options: NonNullable<Parameters<typeof sealedArgs>[2]>) =>
+      couple.first.as.mutation(api.threads.send_thread_message, {
+        ...await sealedArgs(couple.first, `thread:${threadId}`, { viewOnce: true, ...options }), p_thread_id: threadId,
+        ...(options.reply ? { p_reply_to_message_id: messageId } : {}),
+      });
+    expect((await failure(send({ text: "look", media: [first] }))).code).toBe("23514");
+    expect((await failure(send({ media: [first, second] }))).code).toBe("23514");
+    expect((await failure(send({ media: [first], reply: `message:${messageId}` }))).code).toBe("23514");
+    expect((await failure(send({ text: "look" }))).code).toBe("23514");
+    expect(await t.run((ctx) => ctx.db.query("thread_messages").collect())).toHaveLength(2);
+  });
+
+  test("refuses a view-once message that is not sealed for this send", async () => {
+    const t = newTest();
+    const { couple, threadId } = await setup(t);
+    const photoFor = await viewOncePhoto(t, couple.first, couple.coupleId);
     const send = (args: Record<string, unknown>) =>
-      couple.first.as.mutation(api.threads.send_thread_message, { ...op(), p_thread_id: threadId, p_view_once: true, ...args });
-    expect((await failure(send({ p_body: "look", p_media_asset_ids: [first.assetId] }))).code).toBe("23514");
-    expect((await failure(send({ p_media_asset_ids: [first.assetId, second.assetId] }))).code).toBe("23514");
-    expect((await failure(send({ p_media_asset_ids: [first.assetId], p_reply_to_message_id: messageId }))).code).toBe("23514");
-    expect((await failure(send({ p_body: "look" }))).code).toBe("23514");
+      couple.first.as.mutation(api.threads.send_thread_message, { ...args, p_thread_id: threadId, p_view_once: true, p_media_asset_ids: [photoFor.assetId] } as never);
+    expect((await failure(send(op()))).code).toBe("42501");
+    // A proof for the same photo sent without the view-once mark, or to another chat.
+    const plain = await sealedArgs(couple.first, `thread:${threadId}`, { media: [photoFor] });
+    expect((await failure(send(plain))).code).toBe("42501");
+    const elsewhere = await sealedArgs(couple.first, `thread:${newUuid()}`, { media: [photoFor], viewOnce: true });
+    expect((await failure(send(elsewhere))).code).toBe("42501");
     expect(await t.run((ctx) => ctx.db.query("thread_messages").collect())).toHaveLength(2);
   });
 });
@@ -81,23 +136,22 @@ describe("sending a view-once message", () => {
 describe("starting a chat with a view-once message", () => {
   test("starts a question's chat once both answered, and refuses strangers and text", async () => {
     const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await newCouple(t);
     const question = await seedQuestion(t);
     await answeredRound(t, couple, question, { at: "2026-10-09T12:00:00.000Z" });
-    const upload = await uploadAsset(t, couple.first, photo(couple.coupleId, "thread_message_media", "thread_media"));
-    const start = (user: TestUser, args: Record<string, unknown> = {}) =>
+    const upload = await viewOncePhoto(t, couple.first, couple.coupleId);
+    const start = async (user: Member, options: Parameters<typeof sealedArgs>[2] = {}) =>
       user.as.mutation(api.threads.create_daily_question_thread_with_message, {
-        ...op(),
+        ...await sealedArgs(user, `daily:${question.id}`, { media: [upload], viewOnce: true, ...options }),
         p_couple_id: couple.coupleId,
         p_question_id: question.id,
-        p_media_asset_ids: [upload.assetId],
-        p_view_once: true,
-        ...args,
       });
 
     const stranger = await createSignedInUser(t);
-    expect((await failure(start(stranger))).code).toBe("42501");
-    expect((await failure(start(couple.first, { p_body: "look" }))).code).toBe("23514");
+    expect((await failure(stranger.as.mutation(api.threads.create_daily_question_thread_with_message, {
+      ...op(), p_couple_id: couple.coupleId, p_question_id: question.id, p_media_asset_ids: [upload.assetId], p_view_once: true,
+    }))).code).toBe("42501");
+    expect((await failure(start(couple.first, { text: "look" }))).code).toBe("23514");
 
     const [sent] = await start(couple.first);
     const row = await messageRow(couple.second, sent.thread_id, sent.message_id);
@@ -202,9 +256,8 @@ describe("act_on_view_once_message", () => {
     const { couple, threadId, messageId } = await setup(t);
     for (const user of [couple.first, couple.second]) {
       const reply = user.as.mutation(api.threads.send_thread_message, {
-        ...op(),
+        ...await sealedArgs(user, `thread:${threadId}`, { text: "wow", reply: `message:${messageId}` }),
         p_thread_id: threadId,
-        p_body: "wow",
         p_reply_to_message_id: messageId,
       });
       expect((await failure(reply)).code).toBe("23514");

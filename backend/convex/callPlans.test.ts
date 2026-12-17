@@ -2,8 +2,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // Planned calls: who may change them, what each partner reads, and the reminders.
 import { api } from "./_generated/api";
 import { newUuid } from "./lib/ids";
+import { enrollPair, unsealed } from "./encryption.testHelpers";
 import { failure } from "./media.testing";
 import { addDevice, createCouple, createSignedInUser, newTest, setLocationSharing, type TestConvex, type TestUser } from "./test.setup";
+import { notificationAlertBody } from "./lib/notificationCopy";
 import { prepareNotification } from "./pushQueue";
 
 // Friday 2026-11-20 12:00 in UTC.
@@ -25,8 +27,24 @@ const sundayCall = (planId = newUuid()) => ({
   p_time_zone_id: "Europe/Oslo",
   p_weekday: 0,
 });
-const save = (user: TestUser, args = sundayCall()) => user.as.mutation(api.callPlans.save_call_plan, args);
-const plansOf = (user: TestUser) => user.as.query(api.callPlans.get_call_plans, {});
+/** Partners with keys: a plan's title goes out sealed for the plan and this save. */
+type Member = TestUser & { seal?: Awaited<ReturnType<typeof enrollPair>>["alice"]["seal"] };
+async function newCouple(t: TestConvex, options?: Parameters<typeof createCouple>[1]) {
+  const couple = await createCouple(t, options);
+  const pair = await enrollPair(t, couple);
+  return { ...couple, first: pair.alice, second: pair.bob };
+}
+const save = async (user: Member, args = sundayCall()) => {
+  const revision = newUuid();
+  const sealed = user.seal ? {
+    ...args, p_title: await user.seal("call_plan_title", args.p_plan_id, revision, args.p_title), p_title_revision: revision,
+  } : args;
+  return await user.as.mutation(api.callPlans.save_call_plan, sealed);
+};
+const plansOf = async (user: Member) => {
+  const result = await user.as.query(api.callPlans.get_call_plans, {});
+  return { ...result, plans: result.plans.map((plan) => ({ ...plan, title: unsealed(plan.title) })) };
+};
 /** Runs the scheduled jobs due up to `iso`, one at a time. Weekly reminders schedule the next one for ever. */
 async function runUntil(t: TestConvex, iso: string) {
   vi.advanceTimersByTime(Date.parse(iso) - Date.now());
@@ -39,7 +57,7 @@ const prepare = (t: TestConvex, row: { id: string }) => t.run((ctx) => prepareNo
 
 async function setup() {
   const t = newTest();
-  const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "America/New_York"] });
+  const couple = await newCouple(t, { timeZones: ["Europe/Oslo", "America/New_York"] });
   await addDevice(t, couple.first.userId);
   await addDevice(t, couple.second.userId);
   return { t, couple };
@@ -50,7 +68,7 @@ describe("access", () => {
     const { t, couple } = await setup();
     const plan = await save(couple.first);
     const stranger = await createSignedInUser(t, {});
-    const other = await createCouple(t);
+    const other = await newCouple(t);
     const unpaid = await createCouple(t, { entitled: false });
     for (const outsider of [stranger, unpaid.first]) {
       expect((await failure(save(outsider))).code).toBe("42501");
@@ -82,6 +100,20 @@ describe("saving", () => {
     expect((await failure(save(couple.first, { ...sundayCall(), p_weekday: 7 }))).code).toBe("22023");
   });
 
+  test("refuses a plain title, and a sealed title without the revision it was sealed for", async () => {
+    const { couple } = await setup();
+    const refused = { code: "42501", message: "verified encryption required" };
+    expect((await failure(couple.first.as.mutation(api.callPlans.save_call_plan, sundayCall())))).toEqual(refused);
+    const planId = newUuid();
+    const revision = newUuid();
+    const title = await couple.first.seal("call_plan_title", planId, revision, "Sunday call");
+    expect(await failure(couple.first.as.mutation(api.callPlans.save_call_plan, { ...sundayCall(planId), p_title: title }))).toEqual(refused);
+    expect(await failure(couple.first.as.mutation(api.callPlans.save_call_plan, {
+      ...sundayCall(planId), p_title: title, p_title_revision: newUuid(),
+    }))).toEqual(refused);
+    expect((await plansOf(couple.first)).plans).toEqual([]);
+  });
+
   test("the partner reads the saver's time and zone only while the saver's zone is shown", async () => {
     const { t, couple } = await setup();
     await save(couple.first);
@@ -104,7 +136,11 @@ describe("reminders", () => {
     await runUntil(t, "2026-11-22T18:50:00.000Z");
     const sent = await reminders(t);
     expect(sent.map((row) => row.recipient_user_id).sort()).toEqual([couple.first.userId, couple.second.userId].sort());
-    expect(sent.find((row) => row.recipient_user_id === couple.first.userId)?.title).toBe("Time to call Second Partner");
+    // The stored row names nobody. What goes out says "your partner", whatever name the partner chose.
+    const mine = sent.find((row) => row.recipient_user_id === couple.first.userId)!;
+    expect(mine).toMatchObject({ redaction_level: "generic" });
+    expect(mine.title).toBeUndefined();
+    expect(await prepare(t, mine)).toMatchObject({ title: "Time to call your partner" });
     expect((await plansOf(couple.first)).plans[0]).toMatchObject({
       plan_id: plan.plan_id,
       last_occurrence_at: "2026-11-22T19:00:00.000Z",
@@ -211,7 +247,9 @@ describe("from an ask", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     const sent = await reminders(t);
     expect(sent).toHaveLength(2);
-    expect(sent[0].body).toBe("It's time for the call you planned.");
+    // The stored row holds no copy. The words come from the kind when the push goes out.
+    expect(sent[0]).toMatchObject({ redaction_level: "generic" });
+    expect(notificationAlertBody(sent[0].kind, sent[0].payload, "en")).toBe("It's time for the call you planned.");
     expect((await plansOf(couple.first)).plans).toEqual([]);
   });
 
