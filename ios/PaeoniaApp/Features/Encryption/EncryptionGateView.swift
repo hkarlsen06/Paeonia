@@ -20,6 +20,11 @@ struct EncryptionGateContent: View {
 
     @State private var isConfirmingSignOut = false
     @State private var isSigningOut = false
+    @State private var checkStalled = false
+
+    /// A check normally ends in a few seconds. Past this, the person gets Try again and
+    /// Sign out instead of a spinner, even if a stuck check never returns.
+    static let checkLimit: Duration = .seconds(15)
 
     var body: some View {
         PaeoniaScreenFrame {
@@ -30,6 +35,12 @@ struct EncryptionGateContent: View {
                 phaseScreen
                     .id(phaseID)
             }
+        }
+        .task(id: showsSpinner) {
+            checkStalled = false
+            guard showsSpinner else { return }
+            do { try await Task.sleep(for: Self.checkLimit) } catch { return }
+            checkStalled = true
         }
         .alert(Text(.encryptionSignOutConfirmTitle), isPresented: $isConfirmingSignOut) {
             Button(role: .destructive) {
@@ -54,12 +65,16 @@ struct EncryptionGateContent: View {
     private var phaseScreen: some View {
         switch model.state.phase {
         case .checking, .ready:
-            ProgressView()
-                .controlSize(.large)
-                .tint(.paeoniaTextSecondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .accessibilityLabel(Text(.encryptionCheckingLabel))
-                .accessibilityIdentifier("encryption.checking")
+            if checkStalled {
+                unavailable(stalled: true)
+            } else {
+                ProgressView()
+                    .controlSize(.large)
+                    .tint(.paeoniaTextSecondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityLabel(Text(.encryptionCheckingLabel))
+                    .accessibilityIdentifier("encryption.checking")
+            }
         case .setup:
             EncryptionSetupStep(model: model, signOut: signOutAction)
         case .renewDevices(let archive):
@@ -97,14 +112,18 @@ struct EncryptionGateContent: View {
             EncryptionWaitingStep(model: model, signOut: signOutAction)
         case .verify, .awaitingConfirmation:
             if case .verify = model.state.phase, model.state.comparison == nil {
-                unavailable
+                unavailable()
             } else {
                 EncryptionConnectionStep(model: model, signOut: signOutAction)
                     .id(model.state.verificationScope)
             }
         case .unavailable:
-            unavailable
+            unavailable()
         }
+    }
+
+    private var showsSpinner: Bool {
+        model.state.cloudRecoveryOffer == nil && phaseID == "checking"
     }
 
     /// A phase change discards unfinished comparisons and approval codes.
@@ -135,7 +154,8 @@ struct EncryptionGateContent: View {
         }
     }
 
-    private var unavailable: some View {
+    /// A stalled check keeps Sign out available while the check still runs.
+    private func unavailable(stalled: Bool = false) -> some View {
         PaeoniaScreenScroll {
             PaeoniaLoadFailureView(
                 failure: .other,
@@ -148,7 +168,9 @@ struct EncryptionGateContent: View {
                     } label: {
                         Text(.commonTryAgain)
                     }
-                    .buttonStyle(PaeoniaPrimaryButtonStyle(isLoading: model.activity == .refreshing))
+                    .buttonStyle(PaeoniaPrimaryButtonStyle(
+                        isLoading: model.activity == .refreshing || (stalled && model.isWorking)
+                    ))
                     .disabled(model.isWorking)
                     .accessibilityIdentifier("encryption.unavailable.retry")
 
@@ -158,7 +180,7 @@ struct EncryptionGateContent: View {
                         Text(.encryptionSignOutButton)
                     }
                     .buttonStyle(PaeoniaQuietButtonStyle(isLoading: isSigningOut))
-                    .disabled(model.isWorking)
+                    .disabled(model.isWorking && !stalled)
                     .accessibilityIdentifier("encryption.signOut")
                 }
             }
