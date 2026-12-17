@@ -122,6 +122,24 @@ private struct PairingQRImage: View {
     @Environment(\.isSceneCaptured) private var isSceneCaptured
 
     var body: some View {
+        // The square is reserved before the image is drawn, so the code below it
+        // does not move down when the image arrives.
+        Color.clear
+            .aspectRatio(1, contentMode: .fit)
+            .frame(maxWidth: 264)
+            .overlay { content }
+            .frame(maxWidth: .infinity)
+            .privacySensitive()
+            .task(id: qr) {
+                let rendered = await Self.render(qr)
+                guard !Task.isCancelled else { return }
+                image = rendered
+                renderedQR = qr
+                failed = rendered == nil
+            }
+    }
+
+    private var content: some View {
         Group {
             if let image, renderedQR == qr, scenePhase == .active, !isSceneCaptured, !AppLockModel.shared.isLocked {
                 Image(image, scale: 1, label: Text(label))
@@ -137,17 +155,6 @@ private struct PairingQRImage: View {
             } else {
                 ProgressView().accessibilityLabel(Text(.commonLoading))
             }
-        }
-        .frame(maxWidth: 264)
-        .aspectRatio(1, contentMode: .fit)
-        .frame(maxWidth: .infinity)
-        .privacySensitive()
-        .task(id: qr) {
-            let rendered = await Self.render(qr)
-            guard !Task.isCancelled else { return }
-            image = rendered
-            renderedQR = qr
-            failed = rendered == nil
         }
     }
 

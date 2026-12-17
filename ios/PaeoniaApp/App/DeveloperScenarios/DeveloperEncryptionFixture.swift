@@ -54,6 +54,14 @@
       return value
     }
 
+    /// Where Lost a device? leaves a pair that was checked before.
+    static func signedOutOthers() -> Self {
+      var value = Self(.awaitingConfirmation(code: pair.display))
+      value.state.automaticCheck = .continuity
+      value.state.change = .own
+      return value
+    }
+
     static func newPartnerCode() -> Self {
       var value = verifying(change: .partner)
       value.state.needsOnlyTheirCode = true

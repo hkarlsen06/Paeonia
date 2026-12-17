@@ -78,6 +78,9 @@
       encryptionScene("encryption-settings", "Approved couple", "Privacy, devices and recovery for a verified pair") {
         DeveloperEncryptionScreen(fixture: .init(.ready))
       },
+      encryptionScene("encryption-signed-out", "Signed out others", "After Lost a device?, waiting for the partner") {
+        DeveloperEncryptionScreen(fixture: .signedOutOthers())
+      },
       encryptionScene("encryption-lost-retry", "Lost device", "A save needs another attempt after removal") {
         DeveloperEncryptionScreen(fixture: .init(.ready, saveFailure: .cloudUnavailable))
       },
