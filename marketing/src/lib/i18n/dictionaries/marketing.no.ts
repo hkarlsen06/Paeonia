@@ -184,7 +184,7 @@ export const marketingNo = {
       },
       {
         title: 'Rekken deres',
-        description: 'Etter tre dager tåler rekken en pause på én dag hvis begge sjekker inn dagen etter.',
+        description: 'Etter tre dager tåler rekken én tapt dag per 30 dager hvis begge sjekker inn dagen etter.',
       },
       {
         title: 'Årsdagen deres',
@@ -234,7 +234,7 @@ export const marketingNo = {
         question: 'Hvordan vil ende-til-ende-kryptering (E2EE) fungere?',
         answers: [
           'Ved lansering vil enheten din kryptere meldinger, bilder, tegninger og svar før den sender dem. Bare enheter dere har godkjent, kan åpne dem.',
-          'Vi vil fortsatt se når meldinger kommer fram, poeng i spill og kopier dere legger ved i rapporter.',
+          'Vi vil fortsatt se noen detaljer, for eksempel hvem du er koblet til, når ting skjer, datoer som bursdager og trekk og poeng i spill. Vi kan lese det du sender oss, som en kopi du legger ved en rapport. Hele listen står i personvernerklæringen.',
         ],
       },
       {
@@ -243,7 +243,7 @@ export const marketingNo = {
       },
       {
         question: 'Hvordan kobler vi oss sammen?',
-        answers: ['Én lager rommet. Den andre åpner invitasjonslenken eller limer inn koden på 6 tegn.'],
+        answers: ['Én lager rommet. Den andre skanner QR-koden, åpner invitasjonslenken eller skriver inn begge gruppene på seks tegn.'],
       },
       {
         question: 'Finnes Paeonia for Android?',

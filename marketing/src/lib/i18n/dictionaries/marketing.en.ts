@@ -184,7 +184,7 @@ export const marketingEn = {
       },
       {
         title: 'Daily streak',
-        description: 'After three days, you can miss a day if you both check in the next day.',
+        description: 'After three days, you can miss one day every 30 days if you both check in the next day.',
       },
       {
         title: 'Your anniversary',
@@ -234,7 +234,7 @@ export const marketingEn = {
         question: 'How will end-to-end encryption (E2EE) work?',
         answers: [
           'At launch, your device will encrypt messages, photos, drawings, and answers before sending them. Only devices you and your partner approve can open them.',
-          "We'll still see delivery times, game scores, and any copies you include in reports.",
+          "We'll still see some details, such as who you're paired with, when things happen, dates like birthdays, and game moves and scores. We can read what you send us, like a copy you add to a report. The privacy policy lists everything.",
         ],
       },
       {
@@ -243,7 +243,7 @@ export const marketingEn = {
       },
       {
         question: 'How do we pair up?',
-        answers: ['Create a space. Your partner taps your invite link or pastes your 6-character code.'],
+        answers: ['Create a space. Your partner scans your QR code, opens your invite link, or types both groups of six characters.'],
       },
       {
         question: 'What about Android?',
