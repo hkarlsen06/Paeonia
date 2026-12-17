@@ -537,9 +537,9 @@ export async function notificationAlertTitle(
       // The notification service extension shows these as messages from the sender.
       return name;
     case "topics_waiting":
-      return nb ? `Nye svar fra ${name}` : `New answers from ${name}`;
+      return nb ? `Nye svar fra ${inSentence}` : `New answers from ${inSentence}`;
     case "missed_call":
-      return nb ? `Tapt anrop fra ${name}` : `Missed call from ${name}`;
+      return nb ? `Tapt anrop fra ${inSentence}` : `Missed call from ${inSentence}`;
     case "talk_asked":
       return nb ? `${name} vil prate` : `${name} wants to talk`;
     case "talk_answered":

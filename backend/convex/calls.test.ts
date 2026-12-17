@@ -476,7 +476,7 @@ describe("call states", () => {
     expect(pushes[0]).toMatchObject({ recipient_user_id: couple.second.userId, apns_push_type: "alert" });
     expect(pushes[0].payload).toMatchObject({ type: "missed_call", message_id: callId, route: "chat", deeplink: "paeonia://chat" });
     const delivered = await deliverDuePushes(t);
-    expect(delivered.find((push) => push.payload.type === "missed_call")).toMatchObject({ title: "Missed call from Your partner", badge: 1 });
+    expect(delivered.find((push) => push.payload.type === "missed_call")).toMatchObject({ title: "Missed call from your partner", badge: 1 });
   });
 
   test("a late retry of an ended call never rings again", async () => {
