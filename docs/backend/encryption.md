@@ -41,7 +41,11 @@ The [devices](../../ios/PaeoniaShared/Encryption/TypedInvitationExchange.swift) 
 
 Each side [reserves one attempt](../../ios/PaeoniaShared/Encryption/TypedInvitationStore.swift) in device-only storage before sending. One active guess against one uniformly generated group has a one in 1,073,741,824 chance of success. Reusing a code after losing local state, entering it on several installations or giving someone else the full invitation changes that risk. Retries replay the same signed packet. A changed peer packet cannot restart the exchange. Signing out removes the secrets. The attempt record applies across accounts on this installation. If verification fails, compare directly. Reporting a mismatch keeps this device on the manual path for this key change, even after a restart.
 
-The [pinned CPace implementation](../../scripts/pairing-crypto/README.md) uses draft 06. Cure53 audited the upstream 1Password library in 2022, at an earlier revision than the pinned one. Paeonia’s bridge, entropy hook, password limits and protocol have had only internal tests and automated or model reviews, with no outside review.
+The [pinned CPace implementation](../../scripts/pairing-crypto/README.md) uses draft 06. Cure53 audited the upstream 1Password library in 2022, at an earlier revision than the pinned one. No outside reviewer has checked Paeonia’s integration: the bridge, entropy hook, password limits and protocol. Three internal checks stand in for that review, and none of them proves the code correct.
+
+- A [ProVerif model](../../.agents/skills/typed-invitation-model/SKILL.md) of the exchange and the first proposal finds no offline guess, and no verified result without a partner that agrees on every bound value. It finds the expected attack in each broken variant. The skill has the command and lists what the model leaves out, including the guards it cannot see.
+- The `TypedInvitation*` suites play a [dishonest service](../../ios/PaeoniaAppTests/Encryption/TypedInvitationAttacker.swift) against the one-attempt rule and each failure path. [Random command sequences](../../backend/convex/typedInvites.transition.test.ts) do the same to the relay.
+- A [fuzz harness](../../scripts/pairing-crypto/fuzz/README.md) runs the bridge against an independent model under AddressSanitizer. `scripts/pairing-crypto/check` replays its corpus.
 
 ## A replacement phone
 
