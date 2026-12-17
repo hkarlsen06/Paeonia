@@ -181,7 +181,7 @@ nonisolated private struct DisableDeviceRequest: Encodable {
     }
 }
 
-nonisolated private struct RegisterDeviceRequest: Encodable {
+nonisolated struct RegisterDeviceRequest: Encodable {
     let platform = "ios"
     let pushToken: String
     let apnsEnvironment: String
@@ -198,5 +198,19 @@ nonisolated private struct RegisterDeviceRequest: Encodable {
         case timeZoneID = "p_time_zone_id"
         case appVersion = "p_app_version"
         case voipPushToken = "p_voip_push_token"
+    }
+
+    // The backend requires `p_voip_push_token` and accepts null, so a phone with no PushKit
+    // token sends an explicit null. The synthesized encoder would leave the key out, and Convex
+    // would reject the whole registration. The other optional fields may be left out.
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(platform, forKey: .platform)
+        try container.encode(pushToken, forKey: .pushToken)
+        try container.encode(apnsEnvironment, forKey: .apnsEnvironment)
+        try container.encodeIfPresent(locale, forKey: .locale)
+        try container.encodeIfPresent(timeZoneID, forKey: .timeZoneID)
+        try container.encodeIfPresent(appVersion, forKey: .appVersion)
+        try container.encode(voipPushToken, forKey: .voipPushToken)
     }
 }
