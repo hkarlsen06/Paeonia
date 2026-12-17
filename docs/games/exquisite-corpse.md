@@ -1,21 +1,13 @@
 # Odd Creatures (exquisite corpse)
 
-The partners draw a creature one part at a time, each seeing only a strip of the part above, and unfold it together at the end. Norwegian "Rare skapninger". The code calls it `exquisite_corpse`. It reuses the Draw & Guess canvas, replay and history. Shared rules are in the `paeonia-games` skill.
+Norwegian "Rare skapninger". The code calls it `exquisite_corpse`. It is the one game where the surprise is shared: neither partner knows the figure until the reveal.
 
-## Why this game
-
-- It is the one game where the surprise is shared. Neither partner knows what the figure looks like until the reveal, so both get the payoff.
-- It works across time zones, because a turn is one part drawn whenever there is time.
-
-## Decisions
-
-- **Four parts, two each.** The starter draws the head and the legs, the partner the body and the feet. The feet drawer keeps the turn and starts the next figure, so the roles swap every figure.
-- **The next drawer sees only a strip at the bottom of the part above** (`ExquisiteCorpseFold.stripFraction`). The legs and feet drawers see only the strip, not their own earlier part, as on paper.
-- **Live shows folded paper.** The watcher sees a soft glow behind the paper where the pen moves, at coarse positions, so it shows where the partner draws and never what. Strokes that reach the strip appear as they are drawn.
-- **Ideas are optional.** A button deals hand-written ideas in the couple's game language. The idea showing at Done is saved with the part, stays hidden from the partner, and becomes the part's caption at the reveal. The feet list is mostly feet and footwear.
-- **No points in either play style**, because a figure is always made together. The hub counts the couple's figures.
-- **Each sent part counts toward the streak.**
-- **The feet drawer names every creature**, after the reveal and before drawing the next head, so the name has one writer and nobody waits on it. The server does not refuse the next head while the creature is unnamed, because the phone queues the name and the head separately and the head can arrive first.
+- **The legs and feet drawers see only the strip**, not their own earlier part, as on paper.
+- **Live shows folded paper.** The watcher sees a soft glow at coarse positions, so it shows where the partner draws and never what. The live stream carries strip messages, never stroke messages, which would carry the hidden part (`scripts/check-repo-rules.mjs` enforces it).
+- **The idea showing at Done is saved with the part** and stays hidden from the partner until it becomes the caption at the reveal.
+- Each sent part counts toward the streak.
+- **No points in either play style**, because a figure is always made together.
+- **The feet drawer names every creature**, so the name has one writer and nobody waits on it. The server does not refuse the next head while the creature is unnamed, because the phone queues the name and the head separately and the head can arrive first.
 - **A creature's name is something the couple wrote**, so it never goes into a push or onto the lock screen.
-- **The reveal is the best ten seconds of the game.** It unfolds one fold at a time and replays each part, squeezed to about 2.5 seconds, then shows the whole figure. Watching the unfold does not start the next turn. Only Continue does.
-- **A guide outline sits behind the canvas** so lines meet at the neck, hips and ankles. It is never part of the drawing, so the strip, the live messages, the reveal and the history never show it.
+- **Watching the unfold does not start the next turn.** Only Continue does.
+- **The guide outline is never part of the drawing**, so the strip, the live messages, the reveal and the history never show it.
