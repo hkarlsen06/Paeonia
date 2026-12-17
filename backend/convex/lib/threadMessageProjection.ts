@@ -236,7 +236,7 @@ export async function projectThreadMessages(
         thread_id: thread.id,
         message_id: message.id,
         sender_user_id: message.sender_user_id,
-        body: messageVisible ? message.sealed_body ?? message.body ?? null : null,
+        body: messageVisible ? message.sealed_body ?? null : null,
         ...(messageVisible && message.body_revision ? { body_revision: message.body_revision } : {}),
         ...(messageVisible && !mediaGone && message.message_auth ? { message_auth: message.message_auth } : {}),
         reply_to_message_id: message.reply_to_message_id ?? null,

@@ -12,7 +12,6 @@ import {
 import type { WriterCtx } from "./lib/db";
 import { canAccessCoupleContent, findCurrentCouple } from "./lib/access";
 import { badgeCountForUser } from "./lib/badges";
-import { encryptionRequired } from "./lib/encryption";
 import { privateCollapseID, privatePushPayload, privateWidgetPayload, safeDeliveryError } from "./lib/notificationPrivacy";
 import { getByUuid, withTouch } from "./lib/db";
 import { dailyPartnerPushFollowsUp, isDailyPartnerPushKind, resolveDailyPartnerPush } from "./lib/dailyPartnerPush";
@@ -28,7 +27,6 @@ import {
   rescheduleNotification,
   UNSAFE_PAYLOAD_ERROR,
 } from "./lib/notifications";
-import { nameAndSourceForViewer } from "./lib/partnerNames";
 import { refreshStreakAfterDeviceTimeZoneChange } from "./lib/streaks";
 import { addMs, isValidTimeZone, nowIso } from "./lib/time";
 import { pushStatus } from "./lib/pushStatus";
@@ -200,11 +198,9 @@ async function heldByGameActivity(ctx: WriterCtx, row: Doc<"notification_outbox"
 }
 
 /**
- * The title an alert goes out with. The stored title was written when the row was queued, and it
- * may hold a name. A retry can run long after that, and the recipient may have changed or removed
- * their nickname for the partner since. So every alert with a title gets it written again for
- * the recipient now, whatever its kind. `sender_name` (lib/apns.ts) copies this title, so it stays
- * current too. A row without a title (a badge-only push) stays without one.
+ * The title an alert goes out with. An operator wrote a breach notice's title. Every other title
+ * is written when the push goes out, and names nobody. `sender_name` (lib/apns.ts) copies this
+ * title. A badge-only push has none.
  */
 async function freshTitle(
   ctx: WriterCtx,
@@ -212,12 +208,7 @@ async function freshTitle(
   device: Doc<"user_devices">,
 ): Promise<string | null> {
   if (row.apns_push_type !== "alert" || row.kind === "badge_update") return null;
-  if (row.redaction_level === "generic") {
-    return await notificationAlertTitle(ctx, device.user_id, row.kind, row.payload, device.locale, true);
-  }
-  if (row.title === undefined) return null;
-  // An operator wrote this title, and it holds no name that could have changed.
-  if (row.kind === "breach_notice") return row.title;
+  if (row.kind === "breach_notice") return row.title ?? null;
   return await notificationAlertTitle(ctx, device.user_id, row.kind, row.payload, device.locale);
 }
 
@@ -267,9 +258,8 @@ export async function prepareNotification(
   if (!device || device.disabled_at !== undefined || row.recipient_user_id !== device.user_id) {
     return await drop(ctx, row, TARGET_INELIGIBLE);
   }
-  // A retry may have been queued before enrollment. Never reuse its copy or reaction.
-  const generic = row.kind !== "breach_notice" &&
-    (row.redaction_level === "generic" || await encryptionRequired(ctx, device.user_id));
+  // Never send a row's copy or reaction, even one queued before the redaction rules were this strict.
+  const generic = row.kind !== "breach_notice";
   if (generic) {
     if (!notificationPayloadIsSafe(row.kind, row.payload)) return await drop(ctx, row, UNSAFE_PAYLOAD_ERROR);
     const payload = privatePushPayload(row.kind, row.payload);
@@ -281,7 +271,7 @@ export async function prepareNotification(
         apns_collapse_id: "date-reminder", dedupe_key: `date_reminder:retry:${row.id}`,
       } : {}),
     };
-    if (row.redaction_level !== "generic" || row.title || row.body || row.payload.emoji !== undefined
+    if (row.redaction_level !== "generic" || row.title || row.body
         || row.apns_collapse_id !== patch.apns_collapse_id) {
       await ctx.db.patch(row._id, patch);
     }
@@ -346,10 +336,9 @@ export async function prepareWidgetPush(ctx: WriterCtx, outboxId: string): Promi
   if (!device || device.disabled_at !== undefined || row.recipient_user_id !== device.user_id) {
     return await drop(ctx, row, TARGET_INELIGIBLE);
   }
-  const generic = await encryptionRequired(ctx, device.user_id);
-  const payload = generic ? privateWidgetPayload(row.payload) : row.payload;
-  const collapse = generic ? privateCollapseID(row.apns_collapse_id) : row.apns_collapse_id;
-  if (generic && (Object.keys(row.payload).length !== 1 || payload.type !== row.payload.type || collapse !== row.apns_collapse_id)) {
+  const payload = privateWidgetPayload(row.payload);
+  const collapse = privateCollapseID(row.apns_collapse_id);
+  if (Object.keys(row.payload).length !== 1 || payload.type !== row.payload.type || collapse !== row.apns_collapse_id) {
     await ctx.db.patch(row._id, { payload, apns_collapse_id: collapse });
   }
   return {
@@ -394,10 +383,10 @@ export async function prepareLiveActivityPush(ctx: WriterCtx, outboxId: string):
     }
     const alerts = row.delivery === "alert" || row.delivery === "ring";
     if (row.event === "start" || alerts) {
-      const partnerName = await shortPartnerName(ctx, token.user_id, activity.partner_user_id);
-      if (row.event === "start") start = { partner_name: partnerName ?? "" };
+      // The server holds no readable name, so the activity names nobody.
+      if (row.event === "start") start = { partner_name: "" };
       if (alerts) {
-        const words = liveActivityAlert(activity.game_kind, activity.turn, partnerName, notificationLocaleLanguage(token.locale));
+        const words = liveActivityAlert(activity.game_kind, activity.turn, null, notificationLocaleLanguage(token.locale));
         // A ring takes the place of the turn push, so it keeps that push's night rule.
         alert = { ...words, sound: row.delivery === "ring" && !(await isNightFor(ctx, token.user_id)) };
       }
@@ -416,13 +405,6 @@ export async function prepareLiveActivityPush(ctx: WriterCtx, outboxId: string):
     queued_at: row.created_at,
     start,
   };
-}
-
-/** What the viewer calls the partner, as short as the Dynamic Island needs: a nickname whole, an account name's first word. */
-async function shortPartnerName(ctx: WriterCtx, viewerUserId: string, partnerUserId: string): Promise<string | null> {
-  const { name, usesNickname } = await nameAndSourceForViewer(ctx, viewerUserId, partnerUserId);
-  if (name === null || usesNickname) return name;
-  return name.trim().split(/\s+/)[0] || null;
 }
 
 /** What the drain sends: one due row, checked at send time. */

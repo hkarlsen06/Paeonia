@@ -10,7 +10,7 @@ import { requireUserId } from "./lib/auth";
 import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArgs";
 import { runClientOperation } from "./lib/clientOperations";
 import { getByUuid, type ReaderCtx, type WriterCtx } from "./lib/db";
-import { encryptionRequired, refuseEncryption, requireSealed } from "./lib/encryption";
+import { refuseEncryption, requireSealed } from "./lib/encryption";
 import { fail } from "./lib/errors";
 import { optionalTimestampArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
 import { locationPreference, sharesLocationAsPartnerSees } from "./lib/locationPause";
@@ -18,19 +18,16 @@ import {
   deliverAtFor,
   DUE_LETTER_PAGE,
   LETTER_DELIVERY_KINDS,
-  LETTER_TEMPLATE_KEYS,
   MAILBOX_FIRST_PAGE,
   MAX_LETTER_BODY_CODE_POINTS,
   MAX_LETTER_WAIT_MS,
   MAX_OLDER_PAGE,
   MAX_WAITING_LETTERS,
   nextLetterState,
-  parseLetterBody,
   VISIT_SWEEP_DAYS,
   visitLettersWrittenBefore,
   visitLetterTime,
   type LetterDelivery,
-  type LetterTemplateKey,
 } from "./lib/letters";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
 import { requireMediaProtection } from "./lib/mediaEncryption";
@@ -78,7 +75,7 @@ function letterForViewer(row: Doc<"letters">, viewer: LetterViewer) {
     author_user_id: row.author_user_id,
     recipient_user_id: row.recipient_user_id,
     ...(showsContent && row.content_revision ? { content_revision: row.content_revision } : {}),
-    template_key: showsContent ? row.sealed_template ?? row.template_key ?? null : null,
+    template_key: showsContent ? row.sealed_template ?? null : null,
     body: showsContent ? row.body ?? null : null,
     media_asset_id: showsContent ? row.media_asset_id ?? null : null,
     delivery_kind: isAuthor ? row.delivery_kind : null,
@@ -258,10 +255,6 @@ export const get_letter_delivery_options = query({
   },
 });
 
-function parseTemplateKey(value: string): LetterTemplateKey {
-  return LETTER_TEMPLATE_KEYS.find((key) => key === value) ?? fail("23514", "letter template is not supported");
-}
-
 function parseDelivery(kind: string, deliverAt: string | null | undefined, nowMs: number): LetterDelivery {
   switch (LETTER_DELIVERY_KINDS.find((known) => known === kind)) {
     case "now":
@@ -316,30 +309,23 @@ async function letterWrite(ctx: ReaderCtx, userId: string, action: "send" | "edi
   const nowMs = Date.now();
   const delivery = parseDelivery(args.p_delivery_kind, args.p_deliver_at, nowMs);
   const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-  const encrypted = await encryptionRequired(ctx, userId);
   const revision = uuidArg(args.p_client_operation_id);
-  if (encrypted) {
-    if (!args.p_delivery_proof || (delivery.kind !== "at" && args.p_deliver_at != null)) return refuseEncryption();
-    const expected = { userId, coupleId, object: letterId, revision, audience: "g" as const };
-    const when = delivery.kind === "at" ? Date.parse(delivery.at) : "-";
-    const intent = [letterId, action, delivery.kind, when, assetId ?? "-"].join(":");
-    const [body, card, proof] = await Promise.all([
-      requireSealed(ctx, args.p_body, { ...expected, kind: "letter_body", maxBytes: MAX_LETTER_BODY_CODE_POINTS * 4 }),
-      requireSealed(ctx, args.p_template_key, { ...expected, kind: "letter_template", maxBytes: 16 }),
-      requireSealed(ctx, args.p_delivery_proof, { ...expected, kind: "letter_delivery", object: intent, maxBytes: 1 }),
-    ]);
-    // All cards occupy the same number of bytes so their lengths don't identify the template.
-    if (!body.size || card.size !== 16 || proof.size !== 1 ||
-        body.device !== card.device || body.device !== proof.device) return refuseEncryption();
-  } else if (args.p_delivery_proof !== undefined || args.p_body.trimStart().startsWith("p1.") ||
-             args.p_template_key.trimStart().startsWith("p1.")) {
-    return refuseEncryption();
-  }
+  if (!args.p_delivery_proof || (delivery.kind !== "at" && args.p_deliver_at != null)) return refuseEncryption();
+  const expected = { userId, coupleId, object: letterId, revision, audience: "g" as const };
+  const when = delivery.kind === "at" ? Date.parse(delivery.at) : "-";
+  const intent = [letterId, action, delivery.kind, when, assetId ?? "-"].join(":");
+  const [body, card, proof] = await Promise.all([
+    requireSealed(ctx, args.p_body, { ...expected, kind: "letter_body", maxBytes: MAX_LETTER_BODY_CODE_POINTS * 4 }),
+    requireSealed(ctx, args.p_template_key, { ...expected, kind: "letter_template", maxBytes: 16 }),
+    requireSealed(ctx, args.p_delivery_proof, { ...expected, kind: "letter_delivery", object: intent, maxBytes: 1 }),
+  ]);
+  // All cards occupy the same number of bytes so their lengths don't identify the template.
+  if (!body.size || card.size !== 16 || proof.size !== 1 ||
+      body.device !== card.device || body.device !== proof.device) return refuseEncryption();
   const content = {
-    template_key: encrypted ? undefined : parseTemplateKey(args.p_template_key),
-    sealed_template: encrypted ? args.p_template_key : undefined,
-    body: encrypted ? args.p_body : parseLetterBody(args.p_body),
-    content_revision: encrypted ? revision : undefined,
+    sealed_template: args.p_template_key,
+    body: args.p_body,
+    content_revision: revision,
   };
   const kind = `${action}_letter`;
   const input = toClientOperation(args, {
@@ -557,7 +543,7 @@ export const edit_letter = readerMutation("letters:edit_letter", {
       if (startsWaiting && !offersMeetingLetter(await meetingOptions(ctx, coupleId, letter.recipient_user_id, now))) {
         return fail("55000", "a letter for the next meeting needs a visit ahead or both sharing location, while apart");
       }
-      if (assetId !== undefined && (assetId !== letter.media_asset_id || content.content_revision)) {
+      if (assetId !== undefined) {
         await assertLetterImage(ctx, assetId, userId, coupleId, letterId);
       }
 
@@ -714,7 +700,7 @@ export const delete_letter = mutation({
       if (!existing || existing.deleted_at !== undefined) return null;
       await cancelDelivery(ctx, existing);
       await ctx.db.patch(existing._id, {
-        deleted_at: nowIso(), template_key: undefined, sealed_template: undefined,
+        deleted_at: nowIso(), sealed_template: undefined,
         body: undefined, content_revision: undefined, media_asset_id: undefined,
       });
       // After the patch above, so the image no longer counts as shown by this letter.

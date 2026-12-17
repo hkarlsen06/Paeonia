@@ -11,7 +11,7 @@ import { getByUuid, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
 import { insertDailyAnswer, parseAnswerPayload, submitDailyAnswer, updateDailyAnswerText } from "./lib/dailyAnswers";
 import { verifyAnswerProtection } from "./lib/dailyAnswerProtection";
-import { currentEncryptionEpoch, encryptionRequired, refuseEncryption, requireSealed } from "./lib/encryption";
+import { currentEncryptionEpoch, refuseEncryption, requireSealed } from "./lib/encryption";
 import {
   assertFirstDayDraftAllowed,
   ensureFirstDayDraft,
@@ -27,7 +27,6 @@ import {
 } from "./lib/firstDay";
 import { optionalDateArg, timestampArg, uuidArg } from "./lib/ids";
 import { queueOrphanedMediaAssetForDelete } from "./lib/mediaOrphans";
-import { btrim, charLength } from "./lib/text";
 import { nowIso } from "./lib/time";
 import {
   isUsableWidgetPayloadAsset,
@@ -56,7 +55,7 @@ export const start_first_day_draft = readerMutation("firstDay:start_first_day_dr
     await assertFirstDayDraftAllowed(ctx, userId, { entitled: false });
     const draft = await ensureFirstDayDraft(ctx, userId);
     if (draft.question_version_id !== undefined) return await firstDayDraftJson(ctx, draft);
-    if (draft.answer && await encryptionRequired(ctx, userId)) return refuseEncryption();
+    if (draft.answer) return refuseEncryption();
     await ctx.db.patch(draft._id, withUpdatedAt({ question_version_id: await pickFirstDayQuestionVersion(ctx) }));
     return await firstDayDraftJson(ctx, (await ctx.db.get(draft._id))!);
   },
@@ -130,25 +129,20 @@ export const save_first_day_answer = readerMutation("firstDay:save_first_day_ans
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const versionId = uuidArg(args.p_question_version_id);
-    const encrypted = await encryptionRequired(ctx, userId);
     const revision = uuidArg(args.p_client_operation_id);
-    const body = encrypted ? args.p_text : btrim(args.p_text);
+    const body = args.p_text;
     const signedPair = args.p_instance_id !== undefined || args.p_answer_id !== undefined ||
       args.p_previous_revision !== undefined || args.p_edit_proof !== undefined;
     if (signedPair) {
-      if (!encrypted || !args.p_instance_id || !args.p_answer_id ||
+      if (!args.p_instance_id || !args.p_answer_id ||
           (args.p_previous_revision === undefined) !== (args.p_edit_proof === undefined)) return refuseEncryption();
-    } else if (encrypted) {
+    } else {
       const header = await requireSealed(ctx, body, {
         userId, coupleId: null, kind: "first_day_answer", object: versionId, revision, audience: "p", maxBytes: 8_000,
       });
       if (header.size === 0) return refuseEncryption();
-    } else {
-      if (body.trimStart().startsWith("p1.")) return refuseEncryption();
-      if (body === "") fail("23514", "answer text is required");
-      if (charLength(body) > 2000) fail("23514", "answer text is too long");
     }
-    const pairedQuestion = !encrypted || signedPair ? await findPairedFirstDayQuestion(ctx, userId, versionId) : null;
+    const pairedQuestion = signedPair ? await findPairedFirstDayQuestion(ctx, userId, versionId) : null;
     if (signedPair && pairedQuestion?.id !== uuidArg(args.p_instance_id!)) return refuseEncryption();
     if (pairedQuestion) {
       await assertNoPendingAccountDeletion(ctx, userId);
@@ -158,31 +152,19 @@ export const save_first_day_answer = readerMutation("firstDay:save_first_day_ans
         clientSequence: args.p_client_sequence,
         localCreatedAt: timestampArg(args.p_local_created_at),
       };
-      if (signedPair) {
-        const answerId = uuidArg(args.p_answer_id!);
-        const draft = await pairedSaveDraft(ctx, userId, pairedQuestion.couple_id);
-        if (draft && (!hasProtectedFirstDayAnswer(draft) || draft.gift_instance_id !== pairedQuestion.id ||
-            draft.gift_answer_id !== answerId ||
-            draft.gift_couple_id !== pairedQuestion.couple_id)) return refuseEncryption();
-        if (args.p_previous_revision !== undefined) {
-          await updateDailyAnswerText(ctx, userId, pairedQuestion.id, body, operation, {
-            answerId, previous: uuidArg(args.p_previous_revision), proof: args.p_edit_proof!,
-          });
-        } else {
-          await submitDailyAnswer(ctx, userId, pairedQuestion.id, { answer_id: answerId, text: body }, operation);
-        }
-        if (draft) await ctx.db.delete(draft._id);
-        return null;
-      }
-      const ownAnswer = await ctx.db
-        .query("daily_question_answers")
-        .withIndex("by_instance_id_user_id", (q) => q.eq("instance_id", pairedQuestion.id).eq("user_id", userId))
-        .unique();
-      if (ownAnswer) {
-        await updateDailyAnswerText(ctx, userId, pairedQuestion.id, body, operation);
+      const answerId = uuidArg(args.p_answer_id!);
+      const draft = await pairedSaveDraft(ctx, userId, pairedQuestion.couple_id);
+      if (draft && (!hasProtectedFirstDayAnswer(draft) || draft.gift_instance_id !== pairedQuestion.id ||
+          draft.gift_answer_id !== answerId ||
+          draft.gift_couple_id !== pairedQuestion.couple_id)) return refuseEncryption();
+      if (args.p_previous_revision !== undefined) {
+        await updateDailyAnswerText(ctx, userId, pairedQuestion.id, body, operation, {
+          answerId, previous: uuidArg(args.p_previous_revision), proof: args.p_edit_proof!,
+        });
       } else {
-        await submitDailyAnswer(ctx, userId, pairedQuestion.id, { text: body }, operation);
+        await submitDailyAnswer(ctx, userId, pairedQuestion.id, { answer_id: answerId, text: body }, operation);
       }
+      if (draft) await ctx.db.delete(draft._id);
       return null;
     }
     const input = toClientOperation(args, {
@@ -197,9 +179,9 @@ export const save_first_day_answer = readerMutation("firstDay:save_first_day_ans
       if (!draft || draft.question_version_id !== versionId) {
         return fail("22023", "first day question was not found");
       }
-      if (draft.gift_couple_id || (encrypted && draft.answer && !hasProtectedFirstDayAnswer(draft))) return refuseEncryption();
+      if (draft.gift_couple_id || (draft.answer && !hasProtectedFirstDayAnswer(draft))) return refuseEncryption();
       await ctx.db.patch(draft._id, withUpdatedAt({
-        answer: { body, answered_at: nowIso() }, answer_revision: encrypted ? revision : undefined,
+        answer: { body, answered_at: nowIso() }, answer_revision: revision,
       }));
       return null;
     });
@@ -275,7 +257,7 @@ export const save_first_day_drawing = readerMutation("firstDay:save_first_day_dr
       await assertFirstDayDraftAllowed(ctx, userId, { entitled: true });
       const draft = await ensureFirstDayDraft(ctx, userId);
       const current = draft.drawing;
-      if (current && await encryptionRequired(ctx, userId) && !(await hasProtectedFirstDayDrawing(ctx, draft))) {
+      if (current && !(await hasProtectedFirstDayDrawing(ctx, draft))) {
         return refuseEncryption();
       }
       // Only automatic retries carry this precondition. A committed replay has already

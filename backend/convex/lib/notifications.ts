@@ -2,14 +2,12 @@ import type { Doc } from "../_generated/dataModel";
 import { listActiveMembers } from "./access";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { checkViolation, fail } from "./errors";
-import { encryptionRequired } from "./encryption";
 import { privateCollapseID, privatePushPayload, privateWidgetPayload } from "./notificationPrivacy";
 import { letterDeepLink, memoryDeepLink, storyDeepLink } from "./deepLinks";
 import { isJsonObject, jsonbByteLength } from "./json";
 import { lettersEnabled } from "./letters";
 import { newUuid } from "./ids";
-import { nameForViewer } from "./partnerNames";
-import { notificationAlertBody, notificationAlertTitle, notificationLocaleLanguage } from "./notificationCopy";
+import { notificationAlertBody, notificationLocaleLanguage } from "./notificationCopy";
 import { addMs, nowIso } from "./time";
 import { pushStatus } from "./pushStatus";
 import { wakePushDrain } from "./pushDrain";
@@ -92,7 +90,7 @@ const NOTIFICATION_PAYLOAD_FIELDS = {
   pairing_invite_reminder: ["type", "route", "deeplink", "invite_id"],
   topics_waiting: ["type", "couple_id", "actor_user_id", "route", "deeplink"],
   reaction_added: [
-    "type", "couple_id", "actor_user_id", "route", "deeplink", "target_kind", "target_id", "emoji", "game_kind",
+    "type", "couple_id", "actor_user_id", "route", "deeplink", "target_kind", "target_id", "game_kind",
   ],
   badge_update: ["type"],
   data_export_ready: ["type", "route", "deeplink", "export_id"],
@@ -166,8 +164,8 @@ export async function insertNotificationOutbox(
   row: NotificationOutboxInsert,
 ): Promise<boolean> {
   assertNotificationPayloadSafe(row.kind, row.payload);
-  if (row.kind !== "breach_notice" &&
-      (row.redaction_level === "generic" || await encryptionRequired(ctx, row.recipient_user_id))) {
+  // The server never sends readable content in a push, so every alert goes out redacted.
+  if (row.kind !== "breach_notice") {
     const payload = privatePushPayload(row.kind, row.payload);
     if (!payload) return fail("23514", UNSAFE_PAYLOAD_ERROR);
     row = {
@@ -354,7 +352,6 @@ export async function enqueueNotificationForUser(
   }
   const dedupeBase = (args.dedupe_key ?? "").trim();
   const collapseId = (args.apns_collapse_id ?? "").trim();
-  const generic = await encryptionRequired(ctx, args.recipient_user_id);
 
   let queued = 0;
   for (const device of await listActiveUserDevices(ctx, args.recipient_user_id)) {
@@ -367,13 +364,13 @@ export async function enqueueNotificationForUser(
       push_token_hash: device.push_token_hash,
       apns_environment: device.apns_environment,
       kind,
-      redaction_level: generic ? "generic" : "private",
+      redaction_level: "generic",
       payload: args.payload,
       dedupe_key: dedupeBase === "" ? null : `${dedupeBase}:${device.id}`,
       apns_push_type: pushType,
       apns_collapse_id: collapseId === "" ? null : collapseId,
-      title: pushType === "alert" && !generic ? await notificationAlertTitle(ctx, device.user_id, kind, args.payload, device.locale) : null,
-      body: pushType === "alert" && !generic ? notificationAlertBody(kind, args.payload, device.locale) : null,
+      title: null,
+      body: null,
       scheduled_for: args.scheduled_for ?? null,
     });
     if (inserted) queued += 1;
@@ -432,9 +429,7 @@ export async function insertWidgetPushOutbox(
   },
 ): Promise<boolean> {
   const table = "widget_push_outbox";
-  if (await encryptionRequired(ctx, row.recipient_user_id)) {
-    row = { ...row, payload: privateWidgetPayload(row.payload), apns_collapse_id: privateCollapseID(row.apns_collapse_id) };
-  }
+  row = { ...row, payload: privateWidgetPayload(row.payload), apns_collapse_id: privateCollapseID(row.apns_collapse_id) };
   if (!notificationPayloadIsSafe("widget_updated", row.payload) || jsonbByteLength(row.payload) > 2048) {
     checkViolation(table, "widget_push_outbox_payload_check");
   }
@@ -680,8 +675,6 @@ export async function enqueueWidgetUpdateAlert(
   );
   if (!recipient) return 0;
 
-  const authorName = await nameForViewer(ctx, recipient.user_id, args.author_user_id);
-
   const preference = await ctx.db
     .query("notification_preferences")
     .withIndex("by_user_id", (q) => q.eq("user_id", recipient.user_id))
@@ -710,7 +703,7 @@ export async function enqueueWidgetUpdateAlert(
       dedupe_key: `widget_updated_alert:${args.revision_id}:${device.id}`,
       apns_push_type: "alert",
       apns_collapse_id: `widget-alert:${args.couple_id}`,
-      title: authorName ?? (notificationLocaleLanguage(device.locale) === "nb" ? "Partneren din" : "Your partner"),
+      title: notificationLocaleLanguage(device.locale) === "nb" ? "Partneren din" : "Your partner",
       body: notificationAlertBody("widget_updated", {}, device.locale),
       scheduled_for: nowIso(),
     });

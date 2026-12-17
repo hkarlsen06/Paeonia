@@ -1,14 +1,13 @@
 import type { Doc } from "../_generated/dataModel";
 import { sha256Hex } from "./crypto";
 import { getByUuid, type ReaderCtx } from "./db";
-import { encryptionRequired, refuseEncryption, requireSealed } from "./encryption";
+import { refuseEncryption, requireSealed } from "./encryption";
 import type { GameChatSource } from "./gameChatSubjects";
 import { uuidArg } from "./ids";
 
-/** The text and the operation that authorized it. Never put sealed text in the legacy search field. */
+/** The sealed text and the operation that authorized it. */
 export type ThreadContent = {
   id?: string;
-  body?: string | null;
   sealed_body?: string;
   body_revision?: string;
   message_auth?: Doc<"thread_messages">["message_auth"];
@@ -49,9 +48,6 @@ export async function authorizeThreadSend(
   ctx: ReaderCtx, userId: string, coupleId: string, route: string, args: SendRequest, reply: Reply = {},
 ): Promise<ThreadContent> {
   const body = args.p_body;
-  if (args.p_message_auth === undefined && !body?.trimStart().startsWith("p1.") && !(await encryptionRequired(ctx, userId))) {
-    return { body };
-  }
   if (!args.p_message_auth || (args.p_media_asset_ids?.length ?? 0) > 10 || (body?.length ?? 0) > 24_000) {
     return refuseEncryption();
   }
@@ -79,8 +75,6 @@ export async function authorizeThreadSend(
 export async function authorizeThreadEdit(ctx: ReaderCtx, message: Doc<"thread_messages">, args: {
   p_body: string; p_message_auth?: string; p_expected_revision?: string; p_body_revision?: string;
 }) {
-  if (!message.sealed_body && !args.p_message_auth && !args.p_body.trimStart().startsWith("p1.") &&
-      !(await encryptionRequired(ctx, message.sender_user_id))) return null;
   if (!message.message_auth || !args.p_message_auth || !args.p_body_revision || !args.p_expected_revision || args.p_body.length > 24_000) {
     return refuseEncryption();
   }

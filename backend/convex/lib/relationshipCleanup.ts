@@ -511,15 +511,6 @@ const PURGE_STEPS: ((chunk: Chunk) => Promise<boolean>)[] = [
             (await deleteRows(chunk, (n) =>
               ctx.db.query("daily_answer_media").withIndex("by_answer_id_sort_order", (q) => q.eq("answer_id", answer.id)).take(n),
             )) &&
-            (await deleteRows(chunk, (n) =>
-              ctx.db.query("daily_answer_partner_choice").withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id)).take(n),
-            )) &&
-            (await deleteRows(chunk, (n) =>
-              ctx.db.query("daily_answer_option_choice").withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id)).take(n),
-            )) &&
-            (await deleteRows(chunk, (n) =>
-              ctx.db.query("daily_answer_text").withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id)).take(n),
-            )) &&
             (await tombstoned(chunk, "daily_answer")(answer)),
         ),
     );

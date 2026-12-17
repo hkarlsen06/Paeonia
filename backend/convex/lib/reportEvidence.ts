@@ -387,7 +387,7 @@ export function contentFreeSnapshot(snapshot: Record<string, unknown>): Record<s
   return Object.fromEntries(Object.entries(snapshot).filter(([key]) => METADATA_KEYS.has(key)));
 }
 
-/** A sealed value the reporter's phone can open, or nothing. Legacy plaintext is never offered. */
+/** A sealed value the reporter's phone can open, or nothing. Plaintext is never offered. */
 const sealed = (value: string | undefined) => (value !== undefined && value.startsWith("p1.") ? value : undefined);
 
 export type ReportEvidenceSource = {

@@ -11,14 +11,13 @@ import { clientOperationArgs, toClientOperation } from "./lib/clientOperationArg
 import { isSupersededClientOperation, runClientOperation } from "./lib/clientOperations";
 import { getByUuid, withUpdatedAt, type ReaderCtx } from "./lib/db";
 import { fail } from "./lib/errors";
-import { encryptionRequired, refuseEncryption, requireSealed } from "./lib/encryption";
+import { requireSealed } from "./lib/encryption";
 import { optionalTimestampArg, optionalUuidArg, uuidArg } from "./lib/ids";
 import { queueOrphanedMediaAssetForDelete } from "./lib/mediaOrphans";
 import { enqueueStoryPostedNotification } from "./lib/notifications";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { deleteReactionsOf } from "./lib/reactions";
 import { deleteThreadOfSubject } from "./lib/threadSubjects";
-import { charLength } from "./lib/text";
 import { addMs, nowIso } from "./lib/time";
 import { mediaReference, requireMediaProtection } from "./lib/mediaEncryption";
 import { isUsableMediaAsset } from "./lib/mediaAssetState";
@@ -27,8 +26,6 @@ import { isUsableMediaAsset } from "./lib/mediaAssetState";
 // "I thought about you" check-in. The phone shows it in a ring on Home for 24 hours after
 // `created_at`, then keeps it in the Stories archive. The server stores no expiry and runs no cron.
 
-/** A story video is at most a minute long. Chat and memory videos may run longer. */
-const MAX_STORY_VIDEO_DURATION_MS = 60_000;
 /** The app caps captions at 100 characters and at this many code points, which this counts. */
 const MAX_CAPTION_CODE_POINTS = 200;
 /** The app caps notes at 60 characters and at this many code points, which this counts. */
@@ -40,21 +37,14 @@ const EXPIRED_NOTES_PER_RUN = 100;
 
 const looksSealed = (value: string | undefined) => value?.trimStart().startsWith("p1.") ?? false;
 
-/**
- * Text as one reader may get it. An enrolled reader gets only text sealed for its revision, and
- * null for an old plaintext row, which only the explicit migration reads. A legacy reader never
- * gets text that looks sealed.
- */
-function readableText(text: string | undefined, revision: string | undefined, encrypted: boolean) {
+/** Text as a reader may get it: only text sealed for its revision. Anything else reads as null. */
+function readableText(text: string | undefined, revision: string | undefined) {
   if (text === undefined) return null;
-  if (encrypted) return revision && text.startsWith("p1.") ? { text, revision } : null;
-  return looksSealed(text) ? null : { text, revision: undefined };
+  return revision && text.startsWith("p1.") ? { text, revision } : null;
 }
 
-/** The note as this reader may get it, or null when a legacy reader must not see it at all. */
-function noteRow(row: Doc<"couple_notes">, encrypted: boolean) {
-  const readable = readableText(row.text, row.text_revision, encrypted);
-  if (!readable && !encrypted) return null;
+function noteRow(row: Doc<"couple_notes">) {
+  const readable = readableText(row.text, row.text_revision);
   return {
     user_id: row.user_id, text: readable?.text ?? null, created_at: row.created_at,
     ...(readable?.revision && { text_revision: readable.revision }),
@@ -68,10 +58,10 @@ async function coupleNote(ctx: ReaderCtx, coupleId: string, userId: string) {
     .unique();
 }
 
-async function storyRow(ctx: ReaderCtx, row: Doc<"stories">, encrypted: boolean) {
+async function storyRow(ctx: ReaderCtx, row: Doc<"stories">) {
   const deleted = row.deleted_at !== undefined;
   const asset = deleted ? null : await getByUuid(ctx, "media_assets", row.media_asset_id);
-  const caption = deleted ? null : readableText(row.caption, row.caption_revision, encrypted);
+  const caption = deleted ? null : readableText(row.caption, row.caption_revision);
   const usable = asset && isUsableMediaAsset(asset) && asset.owner_user_id === row.author_user_id &&
     asset.couple_id === row.couple_id && asset.reserved_parent_id === row.id && asset.upload_purpose === "story_photo";
   const description = usable ? asset.accessibility_text : undefined;
@@ -81,14 +71,14 @@ async function storyRow(ctx: ReaderCtx, row: Doc<"stories">, encrypted: boolean)
     media_asset_id: row.media_asset_id,
     caption: caption?.text ?? null,
     ...(caption?.revision && { caption_revision: caption.revision }),
-    ...(encrypted && usable && asset.encrypted_descriptor
+    ...(usable && asset.encrypted_descriptor
       ? { encrypted_media: mediaReference(asset, asset.encrypted_descriptor) } : {}),
     media_type: asset?.media_type ?? null,
     mime_type: asset?.mime_type ?? null,
     width: asset?.width ?? null,
     height: asset?.height ?? null,
     duration_ms: asset?.duration_ms ?? null,
-    accessibility_text: description && looksSealed(description) === encrypted ? description : null,
+    accessibility_text: description && looksSealed(description) ? description : null,
     created_at: row.created_at,
     updated_at: row.updated_at,
     seen_at: row.seen_at ?? null,
@@ -97,9 +87,9 @@ async function storyRow(ctx: ReaderCtx, row: Doc<"stories">, encrypted: boolean)
 }
 
 /** The story as stored now, or null when it is missing, deleted, or another couple's. */
-async function currentStory(ctx: ReaderCtx, storyId: string, coupleId: string, encrypted: boolean) {
+async function currentStory(ctx: ReaderCtx, storyId: string, coupleId: string) {
   const row = await getByUuid(ctx, "stories", storyId);
-  return row && row.couple_id === coupleId && row.deleted_at === undefined ? await storyRow(ctx, row, encrypted) : null;
+  return row && row.couple_id === coupleId && row.deleted_at === undefined ? await storyRow(ctx, row) : null;
 }
 
 /** Stories one `get_stories` page holds. Each costs a read of its photo's row. */
@@ -120,7 +110,6 @@ export const get_stories = readerQuery("stories:get_stories", {
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    const encrypted = await encryptionRequired(ctx, userId);
     const updatedAfter = optionalTimestampArg(args.p_updated_after);
     const cursorId = optionalUuidArg(args.p_cursor_story_id) ?? "";
     let rows: Doc<"stories">[];
@@ -148,17 +137,16 @@ export const get_stories = readerQuery("stories:get_stories", {
       .collect();
     return {
       couple_id: coupleId,
-      stories: await Promise.all(rows.map((row) => storyRow(ctx, row, encrypted))),
-      notes: notes.flatMap((row) => noteRow(row, encrypted) ?? []),
+      stories: await Promise.all(rows.map((row) => storyRow(ctx, row))),
+      notes: notes.map(noteRow),
     };
   },
 });
 
 /**
- * Posts the story `p_story_id` with the finalized photo or video `p_media_asset_id`, a video
- * of at most `MAX_STORY_VIDEO_DURATION_MS`. The phone picks
- * the id, so a post and its retries are the same write. The caption is trimmed, and an empty
- * one means none. Queues a push to the partner that never holds the caption. Returns the
+ * Posts the story `p_story_id` with the finalized photo or video `p_media_asset_id`. The phone
+ * picks the id, so a post and its retries are the same write. The caption is a sealed envelope,
+ * and no caption means none. Queues a push to the partner that never holds the caption. Returns the
  * story as stored now, also on a replay, or null when its author deleted it since.
  */
 export const post_story = mutation({
@@ -173,18 +161,13 @@ export const post_story = mutation({
     const storyId = uuidArg(args.p_story_id);
     const assetId = uuidArg(args.p_media_asset_id);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    const encrypted = await encryptionRequired(ctx, userId);
-    const caption = encrypted ? args.p_caption ?? undefined : args.p_caption?.trim() || undefined;
+    const caption = args.p_caption ?? undefined;
     const revision = uuidArg(args.p_client_operation_id);
-    if (encrypted && caption !== undefined) {
+    if (caption !== undefined) {
       await requireSealed(ctx, caption, {
         userId, coupleId, kind: "story_caption", object: storyId, revision, audience: "s",
         maxBytes: MAX_CAPTION_CODE_POINTS * 4,
       });
-    } else if (looksSealed(caption)) {
-      return refuseEncryption();
-    } else if (caption !== undefined && charLength(caption) > MAX_CAPTION_CODE_POINTS) {
-      fail("23514", `story caption must be at most ${MAX_CAPTION_CODE_POINTS} characters`);
     }
 
     const input = toClientOperation(args, {
@@ -218,11 +201,7 @@ export const post_story = mutation({
         return fail("23514", "story media is not usable");
       }
       await requireMediaProtection(ctx, userId, asset);
-      // Only legacy videos expose duration. The encrypted reader checks both
-      // the signed duration and the decoded movie against the limit.
-      if (!encrypted && asset.media_type === "video" && (asset.duration_ms ?? 0) > MAX_STORY_VIDEO_DURATION_MS) {
-        return fail("23514", "story video is too long");
-      }
+      // The reader checks both the signed duration and the decoded movie against the limit.
 
       const now = nowIso();
       const docId = await ctx.db.insert("stories", {
@@ -231,7 +210,7 @@ export const post_story = mutation({
         author_user_id: userId,
         media_asset_id: assetId,
         caption,
-        caption_revision: encrypted && caption ? revision : undefined,
+        caption_revision: caption ? revision : undefined,
         created_at: now,
         updated_at: now,
       });
@@ -240,7 +219,7 @@ export const post_story = mutation({
     });
     // Read after the operation, so a replay returns today's row (with `seen_at`) and not the
     // answer the first call stored.
-    return await currentStory(ctx, storyId, coupleId, encrypted);
+    return await currentStory(ctx, storyId, coupleId);
   },
 });
 
@@ -306,17 +285,12 @@ export const set_note = mutation({
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    const encrypted = await encryptionRequired(ctx, userId);
-    const text = encrypted ? args.p_text : args.p_text?.trim() || null;
+    const text = args.p_text;
     const revision = uuidArg(args.p_client_operation_id);
-    if (encrypted && text !== null) {
+    if (text !== null) {
       await requireSealed(ctx, text, {
         userId, coupleId, kind: "note", object: userId, revision, audience: "s", maxBytes: MAX_NOTE_CODE_POINTS * 4,
       });
-    } else if (looksSealed(text ?? undefined)) {
-      return refuseEncryption();
-    } else if (text !== null && charLength(text) > MAX_NOTE_CODE_POINTS) {
-      fail("23514", `note must be at most ${MAX_NOTE_CODE_POINTS} characters`);
     }
 
     const input = toClientOperation(args, {
@@ -332,14 +306,14 @@ export const set_note = mutation({
       if (text === null) {
         if (existing) await ctx.db.delete(existing._id);
       } else if (existing) {
-        await ctx.db.patch(existing._id, { text, text_revision: encrypted ? revision : undefined, created_at: nowIso() });
+        await ctx.db.patch(existing._id, { text, text_revision: revision, created_at: nowIso() });
       } else {
-        await ctx.db.insert("couple_notes", { couple_id: coupleId, user_id: userId, text, text_revision: encrypted ? revision : undefined, created_at: nowIso() });
+        await ctx.db.insert("couple_notes", { couple_id: coupleId, user_id: userId, text, text_revision: revision, created_at: nowIso() });
       }
       return null;
     });
     const current = await coupleNote(ctx, coupleId, userId);
-    return current ? noteRow(current, encrypted) : null;
+    return current ? noteRow(current) : null;
   },
 });
 

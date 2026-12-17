@@ -2,7 +2,6 @@ import type { Doc } from "../_generated/dataModel";
 import { canAccessCoupleContent, findCurrentCouple, listActiveMembers, userHasDirectEntitlement } from "./access";
 import { assertNoPendingAccountDeletion } from "./accountDeletion";
 import { findCoupleDayAt, getOrCreateCoupleDayAt, resolveCoupleDayAnchorAt } from "./coupleDays";
-import { insertDailyAnswer } from "./dailyAnswers";
 import {
   QuestionContentReader,
   activeInstanceOfDay,
@@ -13,7 +12,7 @@ import {
 } from "./dailyQuestions";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid, withUpdatedAt } from "./db";
-import { currentEncryptionEpoch, encryptionAccount, encryptionRequired, refuseEncryption, sealedHeader } from "./encryption";
+import { currentEncryptionEpoch, encryptionAccount, refuseEncryption, sealedHeader } from "./encryption";
 import { fail } from "./errors";
 import { newUuid } from "./ids";
 import { isJsonObject } from "./json";
@@ -41,7 +40,7 @@ import {
 type Draft = Doc<"first_day_drafts">;
 type DraftDrawing = NonNullable<Draft["drawing"]>;
 
-// Writes and imports verify signatures. A stored personal field can outlive
+// Writes verify signatures. A stored personal field can outlive
 // the signing installation, but it must still belong to this owner and object.
 function personalField(value: unknown, owner: string, kind: string, object: string, revision?: string) {
   if (typeof value !== "string" || !value.startsWith("p1.") || value.length > 12_000) return null;
@@ -303,9 +302,8 @@ export async function pickFirstDayQuestionVersion(ctx: ReaderCtx): Promise<strin
 export async function firstDayDraftJson(ctx: ReaderCtx, draft: Draft, drawingOnly = false) {
   const content = !drawingOnly && draft.question_version_id
     ? await new QuestionContentReader(ctx).get(draft.question_version_id) : null;
-  const gated = (draft.answer || draft.drawing) && await encryptionRequired(ctx, draft.user_id);
-  const answer = !gated || hasProtectedFirstDayAnswer(draft) ? draft.answer : undefined;
-  const drawing = !gated || await hasProtectedFirstDayDrawing(ctx, draft) ? draft.drawing : undefined;
+  const answer = hasProtectedFirstDayAnswer(draft) ? draft.answer : undefined;
+  const drawing = await hasProtectedFirstDayDrawing(ctx, draft) ? draft.drawing : undefined;
   return {
     started_on: drawingOnly ? null : draft.started_on ?? null,
     question: content
@@ -436,13 +434,10 @@ export async function materializeFirstDayDrafts(
   const drafts = [creatorDraft, partnerDraft].filter((draft): draft is Draft => draft !== null);
   if (drafts.length === 0) return;
   // Guard both owners before resolving the pinned question or moving a file.
-  // An error rolls back invite acceptance, leaving the original draft for import.
-  const gated = await encryptionRequired(ctx, input.creatorUserId) || await encryptionRequired(ctx, input.partnerUserId);
-  if (gated) {
-    for (const draft of drafts) {
-      if (draft.answer && !hasProtectedFirstDayAnswer(draft)) return refuseEncryption();
-      if (draft.drawing && !(await hasProtectedFirstDayDrawing(ctx, draft))) return refuseEncryption();
-    }
+  // An error rolls back invite acceptance.
+  for (const draft of drafts) {
+    if (draft.answer && !hasProtectedFirstDayAnswer(draft)) return refuseEncryption();
+    if (draft.drawing && !(await hasProtectedFirstDayDrawing(ctx, draft))) return refuseEncryption();
   }
   const now = nowIso();
 
@@ -487,20 +482,8 @@ export async function materializeFirstDayDrafts(
         pending.set(draft.user_id, instance.id);
         continue;
       }
-      if (draft.answer.body.trimStart().startsWith("p1.") || gated) {
-        return refuseEncryption();
-      }
-      await insertDailyAnswer(ctx, {
-        userId: draft.user_id,
-        instance,
-        answerId: newUuid(),
-        textBody: draft.answer.body,
-        selectedPartnerUserId: null,
-        selectedOption: null,
-        mediaAssetIds: [],
-        notifyPartner: false,
-        answeredAt: now,
-      });
+      // A saved answer without a signed revision is not sealed for the pair.
+      return refuseEncryption();
     }
   }
 
@@ -508,7 +491,7 @@ export async function materializeFirstDayDrafts(
     const used = draft.drawing
       ? await materializeDrawing(ctx, input.coupleId, draft, draft.drawing, draft.user_id === input.partnerUserId)
       : false;
-    if (gated && draft.drawing && !used) return refuseEncryption();
+    if (draft.drawing && !used) return refuseEncryption();
     const instanceId = pending.get(draft.user_id);
     if (instanceId) {
       await ctx.db.patch(draft._id, withUpdatedAt({

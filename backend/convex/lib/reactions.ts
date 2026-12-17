@@ -6,7 +6,7 @@ import { isLive, isVisibleAnswer, visibleAnswersOf } from "./dailyQuestions";
 import type { ReaderCtx, WriterCtx } from "./db";
 import { getByUuid, withUpdatedAt } from "./db";
 import { memoryDeepLink, storyDeepLink } from "./deepLinks";
-import { encryptionRequired, refuseEncryption, requireSealed } from "./encryption";
+import { refuseEncryption, requireSealed } from "./encryption";
 import { fail } from "./errors";
 import { gameDeepLink, type GameKind } from "./games";
 import { timestampArg, uuidArg } from "./ids";
@@ -27,24 +27,6 @@ export type ReactionTargetKind = (typeof REACTION_TARGET_KINDS)[number];
 
 /** Longest reaction accepted, in UTF-16 units. A family or flag emoji fits. */
 const MAX_REACTION_LENGTH = 32;
-
-/** One emoji, such as ❤️, 👍🏽 or 🇳🇴. Letters, digits and words are refused. */
-export function isReactionEmoji(value: string): boolean {
-  if (value.length === 0 || value.length > MAX_REACTION_LENGTH) return false;
-  if (!/^[\p{Extended_Pictographic}\p{Emoji_Component}‍️⃣]+$/u.test(value)) return false;
-  if (!/[\p{Extended_Pictographic}\p{Regional_Indicator}]/u.test(value)) return false;
-  // Two emoji side by side pass the checks above. A runtime without Segmenter allows them.
-  if (typeof Intl.Segmenter !== "function") return true;
-  return [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value)].length === 1;
-}
-
-/** The reaction a caller asked for, trimmed, or null to take it back. Fails on anything but one emoji. */
-export function reactionArg(value: string | null): string | null {
-  if (value === null) return null;
-  const emoji = value.trim();
-  if (!isReactionEmoji(emoji)) fail("23514", "reaction must be one emoji");
-  return emoji;
-}
 
 // --- What can get a reaction ---------------------------------------------------
 
@@ -192,9 +174,6 @@ export async function setReaction(
 ): Promise<void> {
   const targetId = uuidArg(targetIdArg);
   const target = await REACTION_TARGETS[kind].resolve(ctx, userId, targetId);
-  if (!operation && !emojiArg?.trimStart().startsWith("p1.") && !(await encryptionRequired(ctx, userId))) {
-    return await writeReaction(ctx, userId, kind, targetId, target, reactionArg(emojiArg));
-  }
   if (emojiArg === null || !operation) return refuseEncryption();
   const object = `${kind}:${targetId}`;
   const revision = uuidArg(operation.p_client_operation_id);
@@ -214,7 +193,7 @@ export async function setReaction(
 
 async function writeReaction(
   ctx: WriterCtx, userId: string, kind: ReactionTargetKind, targetId: string, target: ResolvedTarget,
-  emoji: string | null, revision?: string,
+  emoji: string | null, revision: string,
 ) {
   const existing = await ctx.db
     .query("reactions")
@@ -247,14 +226,14 @@ async function writeReaction(
     created_at: now,
     updated_at: now,
   });
-  await notifyOfReaction(ctx, userId, kind, targetId, target, revision ? undefined : emoji);
+  await notifyOfReaction(ctx, userId, kind, targetId, target);
 }
 
 /**
  * The gentle push for a first reaction: "Robin reacted ❤️", "to your story". It follows the
  * notification setting of the feature the thing belongs to (memories, drawings or games). The key
  * names the person and the thing, so taking the reaction back and putting it on again stays quiet.
- * Only a legacy alert carries an emoji. Protected reactions never reach the notification queue.
+ * The alert never carries the emoji: a reaction is sealed, so it never reaches the notification queue.
  */
 async function notifyOfReaction(
   ctx: WriterCtx,
@@ -262,7 +241,6 @@ async function notifyOfReaction(
   kind: ReactionTargetKind,
   targetId: string,
   target: ResolvedTarget,
-  emoji?: string,
 ): Promise<void> {
   if (target.notify.to === "none") return;
   const recipientUserId =
@@ -278,7 +256,6 @@ async function notifyOfReaction(
       couple_id: target.coupleId,
       target_kind: kind,
       target_id: targetId,
-      ...(emoji ? { emoji } : {}),
       ...(gameKind ? { game_kind: gameKind } : {}),
       actor_user_id: actorUserId,
       route,

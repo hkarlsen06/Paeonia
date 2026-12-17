@@ -23,7 +23,7 @@ import { newUuid, optionalTimestampArg, optionalUuidArg, timestampArg, uuidArg }
 import { enqueueNotificationForUser, enqueuePartnerNotification } from "./lib/notifications";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { applyCoupleActivity } from "./lib/streaks";
-import { btrimToNull, charLength } from "./lib/text";
+import { btrimToNull } from "./lib/text";
 import { nowIso } from "./lib/time";
 import {
   isChatSubjectAvailable,
@@ -298,11 +298,7 @@ export async function insertThreadMessage(
   const mediaIds = (mediaAssetIds ?? []).map(uuidArg);
   if (mediaIds.length > 10) fail("23514", "thread messages can include at most 10 media assets");
   if (new Set(mediaIds).size !== mediaIds.length) fail("23514", "thread message media asset ids must be unique");
-  const normalizedBody = btrimToNull(content.body);
-  if (normalizedBody !== null && charLength(normalizedBody) > 4000) {
-    fail("23514", "thread message body is too long");
-  }
-  if (normalizedBody === null && !content.sealed_body && mediaIds.length === 0) fail("23514", "thread message must include text or media");
+  if (!content.sealed_body && mediaIds.length === 0) fail("23514", "thread message must include text or media");
 
   let messageId = content.id ?? fixed.id ?? newUuid();
   if (mediaIds.length > 0) {
@@ -316,7 +312,7 @@ export async function insertThreadMessage(
   }
   if (viewOnce) {
     const hasReply = [reply.messageId, reply.answerId, reply.gameResultSource].some(target => target !== undefined);
-    if (normalizedBody !== null || content.sealed_body || mediaIds.length !== 1 || hasReply) {
+    if (content.sealed_body || mediaIds.length !== 1 || hasReply) {
       fail("23514", "a view-once message is one photo or video, with no text and no reply");
     }
   }
@@ -340,7 +336,6 @@ export async function insertThreadMessage(
     thread_id: thread.id,
     couple_id: thread.couple_id,
     sender_user_id: userId,
-    body: normalizedBody ?? undefined,
     sealed_body: content.sealed_body,
     message_auth: content.message_auth,
     body_revision: content.body_revision,
@@ -481,7 +476,7 @@ export const edit_thread_message = mutation({
     if (Date.now() - Date.parse(message.created_at) > MESSAGE_EDIT_WINDOW_MS) {
       fail("23514", "messages can only be edited for 5 minutes after sending");
     }
-    if (message.body === undefined && message.sealed_body === undefined) fail("23514", "only messages with text can be edited");
+    if (message.sealed_body === undefined) fail("23514", "only messages with text can be edited");
     // A photo's or a video's caption can change. A voice message has nothing to read, so it can't.
     for (const link of await ctx.db
       .query("thread_message_media")
@@ -491,20 +486,12 @@ export const edit_thread_message = mutation({
         fail("23514", "only messages with text can be edited");
       }
     }
-    const encrypted = await authorizeThreadEdit(ctx, message, args);
-    let body: string | undefined;
-    if (encrypted) {
-      if (encrypted.sealed_body === message.sealed_body) return null;
-    } else {
-      body = btrimToNull(args.p_body) ?? undefined;
-      if (body === undefined) fail("23514", "an edited message must keep its text");
-      if (charLength(body) > 4000) fail("23514", "thread message body is too long");
-      if (body === message.body) return null;
-    }
+    const edit = await authorizeThreadEdit(ctx, message, args);
+    if (edit.sealed_body === message.sealed_body) return null;
 
     await consumeRateLimit(ctx, "threadMessage", userId);
     const now = nowIso();
-    await ctx.db.patch(message._id, { body, ...encrypted, edited_at: now, updated_at: now });
+    await ctx.db.patch(message._id, { ...edit, edited_at: now, updated_at: now });
     await refreshThreadSummary(ctx, message.thread_id);
     return null;
   },
@@ -1084,7 +1071,7 @@ export const get_conversation_threads = readerQuery("threads:get_conversation_th
           last_message_sender_user_id: last?.sender_user_id ?? null,
           last_message_deleted_at: last?.deleted_at ?? null,
           last_message_moderation_status: last?.moderation_status ?? null,
-          last_message_body: visible ? last.sealed_body ?? last.body ?? null : null,
+          last_message_body: visible ? last.sealed_body ?? null : null,
           ...(visible && last.body_revision ? { last_message_body_revision: last.body_revision } : {}),
           ...(visible && last.message_auth ? { last_message_auth: last.message_auth } : {}),
           last_message_media_type: lastMediaAsset?.media_type ?? null,

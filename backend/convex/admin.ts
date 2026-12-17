@@ -22,7 +22,6 @@ import {
   queueProblemReportReplyPush,
 } from "./lib/problemReports";
 import { nowIso } from "./lib/time";
-import { namesProtected } from "./lib/profileNames";
 
 // The admin area. `lib/admins.ts` says who is an admin. Every function here checks it on
 // each call. The app only reads it to show the Admin row.
@@ -43,21 +42,11 @@ async function requireAdmin(ctx: QueryCtx): Promise<string> {
   return user.id;
 }
 
-async function displayName(ctx: QueryCtx, userId: string | undefined): Promise<string | null> {
-  if (!userId) return null;
-  const profile = await ctx.db
-    .query("profiles")
-    .withIndex("by_user_id", (q) => q.eq("user_id", userId))
-    .unique();
-  // Operators never see an encrypted account's name, sealed or left over from before enrollment.
-  return profile && !await namesProtected(ctx, userId) ? profile.display_name ?? null : null;
-}
-
 /** One row of the user list. */
-async function userRow(ctx: QueryCtx, user: Doc<"users">) {
+function userRow(user: Doc<"users">) {
   return {
     user_id: user.id,
-    display_name: await displayName(ctx, user.id),
+    display_name: null,
     auth_provider: user.auth_provider,
     created_at: user.created_at,
     is_admin: isAdminUser(user),
@@ -130,21 +119,12 @@ export const search_users = query({
       const user = await getByUuid(ctx, "users", text.toLowerCase());
       users = user ? [user] : [];
     } else if (text !== "") {
-      const profiles = await ctx.db
-        .query("profiles")
-        .withSearchIndex("search_display_name", (q) => q.search("display_name", text))
-        .take(SEARCH_LIMIT);
+      // Names are sealed, so only an id finds a user.
       users = [];
-      for (const profile of profiles) {
-        // A name left from before enrollment must not find an encrypted account.
-        if (await namesProtected(ctx, profile.user_id)) continue;
-        const user = await getByUuid(ctx, "users", profile.user_id);
-        if (user) users.push(user);
-      }
     } else {
       users = await ctx.db.query("users").order("desc").take(SEARCH_LIMIT);
     }
-    return await Promise.all(users.map((user) => userRow(ctx, user)));
+    return users.map(userRow);
   },
 });
 
@@ -178,17 +158,17 @@ export const get_user = query({
       .withIndex("by_reporter_user_id_created_at", (q) => q.eq("reporter_user_id", user.id))
       .collect();
     return {
-      ...(await userRow(ctx, user)),
+      ...userRow(user),
       is_self: user.id === adminUserId,
       ban_reason: user.ban_reason ?? null,
-      banned_by_display_name: await displayName(ctx, user.banned_by_user_id),
+      banned_by_display_name: null,
       onboarding_completed_at: profile?.onboarding_completed_at ?? null,
       time_zone_id: profile?.time_zone_id ?? null,
       is_entitled: entitlement.is_entitled,
       couple_id: couple?.id ?? null,
       paired_since: couple?.started_on ?? couple?.created_at ?? null,
       partner_user_id: partnerUserId,
-      partner_display_name: await displayName(ctx, partnerUserId ?? undefined),
+      partner_display_name: null,
       reports_against_count: reportsAgainst.length,
       reports_by_count: reportsBy.length,
     };
@@ -245,10 +225,10 @@ export const get_audit_log = query({
         id: entry.id,
         action: entry.action,
         admin_user_id: entry.admin_user_id ?? null,
-        admin_display_name: await displayName(ctx, entry.admin_user_id),
+        admin_display_name: null,
         operator_identifier: entry.operator_identifier ?? null,
         target_user_id: entry.target_user_id,
-        target_display_name: await displayName(ctx, entry.target_user_id),
+        target_display_name: null,
         case_id: entry.case_id ?? null,
         reason: entry.reason ?? null,
         created_at: entry.created_at,
@@ -283,9 +263,9 @@ export const list_open_reports = query({
         reason: report.reason,
         note: report.note ?? null,
         reporter_user_id: report.reporter_user_id,
-        reporter_display_name: await displayName(ctx, report.reporter_user_id),
+        reporter_display_name: null,
         reported_user_id: report.reported_user_id,
-        reported_display_name: await displayName(ctx, report.reported_user_id),
+        reported_display_name: null,
         created_at: report.created_at,
       })),
     );
@@ -315,7 +295,7 @@ export const list_open_correction_requests = query({
         id: request.id,
         status: request.status,
         user_id: request.user_id,
-        user_display_name: await displayName(ctx, request.user_id),
+        user_display_name: null,
         requester_note: request.requester_note ?? null,
         requested_at: request.requested_at,
       })),
@@ -433,7 +413,7 @@ export const list_open_problem_reports = query({
         diagnostics: report.diagnostics,
         reply: report.reply ?? null,
         user_id: report.user_id,
-        user_display_name: await displayName(ctx, report.user_id),
+        user_display_name: null,
         screenshot_count: (await problemReportScreenshots(ctx, report.id)).length,
         created_at: report.created_at,
       })),

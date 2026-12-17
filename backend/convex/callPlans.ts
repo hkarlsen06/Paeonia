@@ -19,7 +19,7 @@ import {
 import type { ReaderCtx } from "./lib/db";
 import { getByUuid } from "./lib/db";
 import { coupleChatDeepLink } from "./lib/deepLinks";
-import { encryptionRequired, refuseEncryption } from "./lib/encryption";
+import { refuseEncryption } from "./lib/encryption";
 import { fail } from "./lib/errors";
 import { mutation } from "./lib/functions";
 import { dateArg, optionalUuidArg, timestampArg, uuidArg } from "./lib/ids";
@@ -27,7 +27,6 @@ import { shownPartnerTimeZone } from "./lib/locationPause";
 import { enqueueNotificationForUser } from "./lib/notifications";
 import { protectedText } from "./lib/planProtection";
 import { consumeRateLimit } from "./lib/rateLimits";
-import { charLength } from "./lib/text";
 import { addMs, isValidTimeZone, nowIso } from "./lib/time";
 
 // Planned calls (docs/features/calling.md). Either partner saves, skips or deletes a couple's plan. A
@@ -110,14 +109,6 @@ function timingOf(args: PlanArgs): PlanTiming {
   };
 }
 
-function cleanTitle(title: string | null | undefined): string | undefined {
-  const text = (title ?? "").trim();
-  if (text === "") return undefined;
-  if (text.startsWith("p1.")) return refuseEncryption();
-  if (charLength(text) > MAX_TITLE_LENGTH) return fail("23514", "call plan title is too long");
-  return text;
-}
-
 const sameTiming = (a: PlanTiming, b: PlanTiming) =>
   a.repeat === b.repeat && a.local_time === b.local_time && a.time_zone_id === b.time_zone_id &&
   a.weekday === b.weekday && a.date === b.date;
@@ -149,14 +140,12 @@ export const save_call_plan = readerMutation("callPlans:save_call_plan", {
     const planId = uuidArg(args.p_plan_id);
     const timing = timingOf(args);
     // The time stays readable, because the server sends the reminder. The title never goes into it.
-    const encrypted = await encryptionRequired(ctx, userId);
-    const sealedTitle = encrypted && args.p_title != null ? args.p_title : undefined;
+    const sealedTitle = args.p_title ?? undefined;
     const titleRevision = optionalUuidArg(args.p_title_revision);
     if ((sealedTitle === undefined) !== (titleRevision === undefined)) return refuseEncryption();
-    const title = sealedTitle === undefined ? cleanTitle(args.p_title) : await protectedText(
-      ctx, { encrypted, userId, coupleId }, sealedTitle,
+    const title = sealedTitle === undefined ? undefined : await protectedText(
+      ctx, { userId, coupleId }, sealedTitle,
       { kind: "call_plan_title", object: planId, revision: titleRevision!, maxCodePoints: MAX_TITLE_LENGTH },
-      (value) => value,
     );
     const now = nowIso();
     const existing = await getByUuid(ctx, "call_plans", planId);

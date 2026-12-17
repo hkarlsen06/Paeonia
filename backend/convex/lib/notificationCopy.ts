@@ -1,7 +1,6 @@
 import type { ReaderCtx } from "./db";
 import type { GameKind } from "./games";
 import type { GameTurn } from "./liveActivities";
-import { nameForViewer } from "./partnerNames";
 import { knownMemberTimeZone } from "./streakDeadlines";
 import { parseDate } from "./time";
 
@@ -235,29 +234,6 @@ function gamePushStep(payload: Record<string, unknown>, language: "en" | "nb") {
 }
 
 const GAME_PUSH_KINDS: readonly string[] = ["game_turn_ready", "game_result", "game_invite", "game_turn_reminder"];
-
-/**
- * Port of `internal.notification_actor_display_name`. What `viewerUserId`, who receives the push,
- * calls the person who caused it: their nickname for the partner when they set one, otherwise the
- * partner's own name. Returns null when the payload names nobody or the name is unusable.
- */
-export async function notificationActorDisplayName(
-  ctx: ReaderCtx,
-  viewerUserId: string,
-  payload: Record<string, unknown>,
-): Promise<string | null> {
-  const candidates = [payload.actor_user_id, payload.sender_user_id].map((value) =>
-    value === undefined || value === null ? "" : String(value).trim(),
-  );
-  const actorIdText = candidates.find((value) => value !== "");
-  if (!actorIdText) {
-    return null;
-  }
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(actorIdText)) {
-    return null;
-  }
-  return await nameForViewer(ctx, viewerUserId, actorIdText.toLowerCase());
-}
 
 /** What a reaction was on, as the second line of its push: "to your story". Names no content. */
 const REACTION_PUSH_TARGET: Record<string, Record<"en" | "nb", string>> = {
@@ -521,8 +497,8 @@ async function talkAnsweredTitle(
 }
 
 /**
- * Port of `internal.notification_alert_title`. `recipientUserId` is who receives the push, so a name
- * in the title is what that person calls the partner (see `nameForViewer`).
+ * Port of `internal.notification_alert_title`. `recipientUserId` is who receives the push. The
+ * server holds no readable name, so every title says "your partner".
  */
 export async function notificationAlertTitle(
   ctx: ReaderCtx,
@@ -530,13 +506,11 @@ export async function notificationAlertTitle(
   kind: string,
   payload: Record<string, unknown>,
   locale: string | null | undefined,
-  generic = false,
 ): Promise<string> {
   const nb = notificationLocaleLanguage(locale) === "nb";
-  const actorName = generic ? null : await notificationActorDisplayName(ctx, recipientUserId, payload);
-  // `name` starts a title. `inSentence` goes later in one, so a missing name reads "your partner".
-  const name = actorName ?? (nb ? "Partneren din" : "Your partner");
-  const inSentence = actorName ?? (nb ? "partneren din" : "your partner");
+  // `name` starts a title. `inSentence` goes later in one.
+  const name = nb ? "Partneren din" : "Your partner";
+  const inSentence = nb ? "partneren din" : "your partner";
   // For a push whose game or kind has no copy. iOS already shows the app name, so the title never repeats it.
   const fallback = nb ? `Noe nytt fra ${inSentence}` : `Something new from ${inSentence}`;
   const step = GAME_PUSH_KINDS.includes(kind) ? gamePushStep(payload, nb ? "nb" : "en") : null;
@@ -572,10 +546,8 @@ export async function notificationAlertTitle(
       return await talkAnsweredTitle(ctx, recipientUserId, payload, name, nb);
     case "call_plan_reminder":
       return nb ? `På tide å ringe ${inSentence}` : `Time to call ${inSentence}`;
-    case "reaction_added": {
-      const emoji = !generic && typeof payload.emoji === "string" ? ` ${payload.emoji}` : "";
-      return nb ? `${name} reagerte${emoji}` : `${name} reacted${emoji}`;
-    }
+    case "reaction_added":
+      return nb ? `${name} reagerte` : `${name} reacted`;
     case "game_turn_ready":
     case "game_turn_reminder": {
       const game = gamePushCopy(payload, nb ? "nb" : "en");

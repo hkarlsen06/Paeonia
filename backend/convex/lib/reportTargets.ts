@@ -134,10 +134,6 @@ export async function resolveContentReportTarget(
           .unique();
         if (!own || own.deleted_at !== undefined || own.moderation_status !== "visible") return null;
       }
-      const text = await ctx.db
-        .query("daily_answer_text")
-        .withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id))
-        .unique();
       const links = await ctx.db
         .query("daily_answer_media")
         .withIndex("by_answer_id_sort_order", (q) => q.eq("answer_id", answer.id))
@@ -153,7 +149,6 @@ export async function resolveContentReportTarget(
           answer_user_id: answer.user_id,
           created_at: answer.created_at,
           moderation_status: answer.moderation_status,
-          text_body: text?.body,
           answer_revision: answer.answer_revision,
           media_asset_ids: await reportableMediaIds(ctx, links),
         }),
@@ -268,7 +263,6 @@ export async function resolveContentReportTarget(
           message_id: message.id,
           thread_id: message.thread_id,
           sender_user_id: message.sender_user_id,
-          body: message.body ?? null,
           ...(message.body_revision === undefined ? {} : { body_revision: message.body_revision }),
           moderation_status: message.moderation_status,
           media_asset_ids: await reportableMediaIds(ctx, links),
@@ -346,7 +340,6 @@ export async function resolveContentReportTarget(
           target_kind: targetKind,
           letter_id: letter.id,
           author_user_id: letter.author_user_id,
-          template_key: letter.template_key,
           body: letter.body,
           content_revision: letter.content_revision,
           created_at: letter.created_at,
@@ -398,7 +391,6 @@ export async function resolveContentReportTarget(
         snapshot: stripNulls({
           target_kind: targetKind,
           reported_user_id: targetId,
-          profile_display_name: profile?.display_name,
           profile_photo_asset_id: profile?.profile_photo_asset_id,
           profile_moderation_status: profile?.moderation_status,
         }),

@@ -1,23 +1,8 @@
 import type { Doc } from "../_generated/dataModel";
-import { fail } from "./errors";
-import { charLength } from "./text";
 import { addDaysToDate, localDateOf, zonedLocalToUtcMs } from "./time";
 
 // A letter stays sealed until it is delivered, then the recipient opens it. Only `nextLetterState`
 // moves a letter between states, and only `deliverAtFor` decides when it arrives.
-
-/** The templates a letter starts from. The app holds their names, first lines and art (`LetterTemplate.swift`). */
-export const LETTER_TEMPLATE_KEYS = [
-  "blank",
-  "good_morning",
-  "good_night",
-  "birthday",
-  "anniversary",
-  "miss_you",
-  "good_luck",
-  "thank_you",
-] as const;
-export type LetterTemplateKey = (typeof LETTER_TEMPLATE_KEYS)[number];
 
 /**
  * When a letter arrives. A new kind joins this list and gets its case in `deliverAtFor`. A
@@ -48,21 +33,6 @@ export function lettersEnabled(preference: Pick<Doc<"notification_preferences">,
 
 /** Letters count code points, so "❤️" is two, the heart and the sign that makes it red. */
 export const MAX_LETTER_BODY_CODE_POINTS = 2000;
-
-/**
- * The note as it is stored, without the white space JavaScript's `trim` removes at either end.
- * That includes U+FEFF and leaves U+0085. Fails with `23514` when it is empty and with `22001`
- * when it is longer than the limit, which the app tells the author in its own words. The app
- * applies the same rule before it sends (`LetterBody.swift`), so change the two together.
- */
-export function parseLetterBody(raw: string): string {
-  const body = raw.trim();
-  if (body === "") fail("23514", "letter is empty");
-  if (charLength(body) > MAX_LETTER_BODY_CODE_POINTS) {
-    fail("22001", `letter is longer than ${MAX_LETTER_BODY_CODE_POINTS} characters`);
-  }
-  return body;
-}
 
 /** The most letters waiting to be opened that a read returns or a badge counts. */
 export const MAX_WAITING_LETTERS = 50;

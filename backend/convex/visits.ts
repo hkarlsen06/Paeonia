@@ -9,14 +9,12 @@ import { isSupersededClientOperation, runClientOperation } from "./lib/clientOpe
 import { consumeRateLimit } from "./lib/rateLimits";
 import { daysBetweenDates } from "./lib/coupleDates";
 import { getByUuid, withUpdatedAt, type ReaderCtx, type WriterCtx } from "./lib/db";
-import { encryptionRequired } from "./lib/encryption";
 import { fail } from "./lib/errors";
 import { dateArg, uuidArg } from "./lib/ids";
 import { enqueueLockScreenRefreshForPartner, LOCK_SCREEN_REFRESH_DELAY_SECONDS } from "./lib/notifications";
 import { NO_PLACE, placeArg, placeView, protectedPlace } from "./lib/places";
 import { protectedText } from "./lib/planProtection";
 import { detectStreakBreak } from "./lib/streaks";
-import { requireTitle } from "./lib/text";
 import { nowIso } from "./lib/time";
 import { keepVisitDays, todayOnStreakClock } from "./lib/together";
 import {
@@ -144,10 +142,8 @@ export const save_visit = readerMutation("visits:save_visit", {
     const endDate = args.p_end_date === undefined ? undefined : dateArg(args.p_end_date);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     // The days stay readable for the countdown, reminders and next-meeting letters. The place does not.
-    const encrypted = await encryptionRequired(ctx, userId);
     const place = args.p_place === undefined ? undefined : await protectedPlace(ctx, args.p_place, {
-      encrypted, owner: "visit", userId, coupleId, kind: "visit_place", object: visitId,
-      revision: encrypted ? uuidArg(args.p_client_operation_id) : "",
+      userId, coupleId, kind: "visit_place", object: visitId, revision: uuidArg(args.p_client_operation_id),
     });
 
     const input = toClientOperation(args, {
@@ -178,7 +174,7 @@ export const save_visit = readerMutation("visits:save_visit", {
           return fail("23514", `a couple can have at most ${MAX_OPEN_VISITS_PER_COUPLE} visits that are not over`);
         }
       }
-      const kept = existing && { place: existing.place, sealed_place: existing.sealed_place, place_revision: existing.place_revision };
+      const kept = existing && { sealed_place: existing.sealed_place, place_revision: existing.place_revision };
       const fields = {
         start_date: start,
         end_date: end,
@@ -289,11 +285,9 @@ export const delete_visit = mutation({
  * bind the title to the item id, each with its own retryable envelope.
  */
 async function itemTitle(ctx: ReaderCtx, userId: string, coupleId: string, itemId: string, title: string) {
-  const encrypted = await encryptionRequired(ctx, userId);
   return await protectedText(
-    ctx, { encrypted, userId, coupleId }, title,
+    ctx, { userId, coupleId }, title,
     { kind: "together_item", object: itemId, revision: itemId, maxCodePoints: MAX_TOGETHER_ITEM_TITLE_CODE_POINTS },
-    (value) => requireTitle(value, MAX_TOGETHER_ITEM_TITLE_CODE_POINTS, "list item title"),
   );
 }
 

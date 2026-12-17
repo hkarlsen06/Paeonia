@@ -5,7 +5,6 @@ import { type MutationCtx, type QueryCtx } from "./_generated/server";
 import { alertAdminsOfNewCase } from "./lib/adminAlerts";
 import { requireUserId } from "./lib/auth";
 import { runClientOperation } from "./lib/clientOperations";
-import { encryptionRequired } from "./lib/encryption";
 import { fail } from "./lib/errors";
 import { newUuid, optionalTimestampArg, optionalUuidArg, uuidArg } from "./lib/ids";
 import { consumeRateLimit } from "./lib/rateLimits";
@@ -22,7 +21,6 @@ import {
 } from "./lib/reportEvidence";
 import {
   canReportRelationshipContent,
-  enqueueReportSnapshotAssets,
   openReportOnTarget,
   resolveContentReportTarget,
   type ResolvedReportTarget,
@@ -125,11 +123,8 @@ async function submitContentReport(ctx: MutationCtx, args: ReportArgs, leaveRela
 
       const now = nowIso();
       const reportId = newUuid();
-      // An enrolled account's content is sealed. The server keeps what it knows about the target and
-      // the evidence the reporter chose, and never a copy of the content it cannot read.
-      const sealed = hasEvidence || target.evidence_revision !== null ||
-        Object.values(target.snapshot).some((value) => typeof value === "string" && value.startsWith("p1.")) ||
-        await encryptionRequired(ctx, userId) || await encryptionRequired(ctx, target.reported_user_id);
+      // Content is sealed. The server keeps what it knows about the target and the evidence the
+      // reporter chose, and never a copy of the content it cannot read.
       const disclosed = await storeReportEvidence(ctx, {
         reporterUserId: userId, reportId, target, evidence, targetId, targetAuxId, operationId,
       });
@@ -170,7 +165,7 @@ async function submitContentReport(ctx: MutationCtx, args: ReportArgs, leaveRela
         snapshot: {
           schema_version: 1,
           report_id: reportId,
-          target: sealed ? contentFreeSnapshot(target.snapshot) : target.snapshot,
+          target: contentFreeSnapshot(target.snapshot),
           ...(disclosed ? { reporter_evidence: disclosed } : {}),
           reporter_user_id: userId,
           reported_user_id: target.reported_user_id,
@@ -182,7 +177,6 @@ async function submitContentReport(ctx: MutationCtx, args: ReportArgs, leaveRela
         },
         created_at: now,
       });
-      if (!sealed) await enqueueReportSnapshotAssets(ctx, reportId, target.reported_user_id, target.snapshot);
       await addPairSafetyWarningFlag(ctx, target.pair_id, reportId);
       await alertAdminsOfNewCase(ctx, "content_report");
 

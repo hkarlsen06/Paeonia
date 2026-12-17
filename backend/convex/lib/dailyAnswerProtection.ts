@@ -1,7 +1,7 @@
 import { getCurrentEntitledCoupleId } from "./access";
 import { sha256Hex } from "./crypto";
 import { getByUuid, type ReaderCtx } from "./db";
-import { encryptionRequired, refuseEncryption, requireSealed, sealedHeader } from "./encryption";
+import { refuseEncryption, requireSealed, sealedHeader } from "./encryption";
 import { mediaDescription, requireMediaProtection } from "./mediaEncryption";
 
 export type ProtectedAnswer = {
@@ -17,7 +17,7 @@ const fields = new Set([
   "media_asset_ids", "media_accessibility_text", "media_proof",
 ]);
 
-// Never pass arbitrary content from v.any() to the legacy UUID parser, which echoes its input.
+// Never pass arbitrary content from v.any() to the UUID parser, which echoes its input.
 function identifier(value: unknown): string {
   if (typeof value !== "string" || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value)) {
     return refuseEncryption();
@@ -32,14 +32,7 @@ function identifier(value: unknown): string {
 export async function verifyAnswerProtection(
   ctx: ReaderCtx, userId: string, body: Record<string, unknown>, revision: string,
   target: { instanceId: string } | { questionId: string },
-): Promise<ProtectedAnswer | undefined> {
-  if (!(await encryptionRequired(ctx, userId))) {
-    if (body.media_proof !== undefined ||
-        Object.values(body).some((value) => typeof value === "string" && value.trimStart().startsWith("p1."))) {
-      return refuseEncryption();
-    }
-    return undefined;
-  }
+): Promise<ProtectedAnswer> {
   if (Object.keys(body).some((key) => !fields.has(key))) return refuseEncryption();
   const answerId = identifier(body.answer_id);
   const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
@@ -65,7 +58,7 @@ export async function verifyAnswerProtection(
   if (new Set(ids).size !== ids.length) return refuseEncryption();
   if (body.media_accessibility_text !== undefined) {
     if (ids.length !== 1 || typeof body.media_accessibility_text !== "string") return refuseEncryption();
-    await mediaDescription(ctx, body.media_accessibility_text, { userId, coupleId, object: answerId, revision, encrypted: true });
+    await mediaDescription(ctx, body.media_accessibility_text, { userId, coupleId, object: answerId, revision });
     signers.add(sealedHeader(body.media_accessibility_text).device);
   }
   if (ids.length > 0) {

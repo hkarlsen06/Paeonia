@@ -9,11 +9,9 @@ import { isSupersededClientOperation, runClientOperation } from "./lib/clientOpe
 import { consumeRateLimit } from "./lib/rateLimits";
 import { getByUuid, withUpdatedAt, type ReaderCtx, type WriterCtx } from "./lib/db";
 import { fail } from "./lib/errors";
-import { encryptionRequired } from "./lib/encryption";
 import { dateArg, uuidArg } from "./lib/ids";
 import { enqueueLockScreenRefreshForPartner, LOCK_SCREEN_REFRESH_DELAY_SECONDS } from "./lib/notifications";
 import { protectedText } from "./lib/planProtection";
-import { requireTitle } from "./lib/text";
 import { addDaysToDate, nowIso } from "./lib/time";
 import { countdownRepeat } from "./lib/validators";
 
@@ -101,12 +99,10 @@ export const save_countdown = readerMutation("countdowns:save_countdown", {
     const targetDate = dateArg(args.p_target_date);
     const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
     // The date and how it repeats stay readable: the morning reminder counts the countdowns of a day.
-    const encrypted = await encryptionRequired(ctx, userId);
-    const titleRevision = encrypted ? uuidArg(args.p_client_operation_id) : undefined;
+    const titleRevision = uuidArg(args.p_client_operation_id);
     const title = await protectedText(
-      ctx, { encrypted, userId, coupleId }, args.p_title,
-      { kind: "countdown_title", object: countdownId, revision: titleRevision ?? "", maxCodePoints: MAX_TITLE_CODE_POINTS },
-      (value) => requireTitle(value, MAX_TITLE_CODE_POINTS, "countdown title"),
+      ctx, { userId, coupleId }, args.p_title,
+      { kind: "countdown_title", object: countdownId, revision: titleRevision, maxCodePoints: MAX_TITLE_CODE_POINTS },
     );
 
     const input = toClientOperation(args, {

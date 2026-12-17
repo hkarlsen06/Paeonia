@@ -10,7 +10,7 @@ import { deleteFavoritesOfTarget } from "./favoriteRows";
 import { jsonbByteLength, jsonbText } from "./json";
 import { enqueueDailyPartnerPush } from "./dailyPartnerPush";
 import { verifyAnswerProtection, type ProtectedAnswer } from "./dailyAnswerProtection";
-import { encryptionRequired, refuseEncryption, requireSealed } from "./encryption";
+import { refuseEncryption, requireSealed } from "./encryption";
 import { deleteReactionsOf } from "./reactions";
 import { tombstoneReportTargets } from "./reports";
 import { applyCoupleActivity } from "./streaks";
@@ -27,7 +27,7 @@ import {
   type HistoryPage,
   type LoadedDailyQuestion,
 } from "./dailyQuestions";
-import { isUsableMediaAsset, MEDIA_DESCRIPTION_MAX_LENGTH } from "./mediaAssetState";
+import { isUsableMediaAsset } from "./mediaAssetState";
 import { queueOldMediaAssetIfOrphaned } from "./mediaOrphans";
 
 /**
@@ -127,26 +127,6 @@ export async function detailRow(
     selectedUserId = answer.sealed_partner_choice ?? null;
     selectedOption = answer.sealed_option_choice ?? null;
     mediaAssetIds = await visibleMediaAssetIds(ctx, answer.id);
-  } else if (canView) {
-    const [text, choice, option, mediaIds] = await Promise.all([
-      ctx.db
-        .query("daily_answer_text")
-        .withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id))
-        .unique(),
-      ctx.db
-        .query("daily_answer_partner_choice")
-        .withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id))
-        .unique(),
-      ctx.db
-        .query("daily_answer_option_choice")
-        .withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id))
-        .unique(),
-      visibleMediaAssetIds(ctx, answer.id),
-    ]);
-    textBody = text?.body ?? null;
-    selectedUserId = choice?.selected_user_id ?? null;
-    selectedOption = option?.option ?? null;
-    mediaAssetIds = mediaIds;
   }
   return {
     couple_day_id: day.id,
@@ -290,15 +270,6 @@ export async function getDailyAnswerHistoryDetails(
 
 // ---- writes ----
 
-/** `btrim(x)`: removes spaces only, not other whitespace. */
-function btrim(value: string): string {
-  return value.replace(/^ +| +$/g, "");
-}
-
-function charLength(value: string): number {
-  return Array.from(value).length;
-}
-
 /** `payload ->> key` for a parsed jsonb value: missing and null give '' (after `coalesce`). */
 function payloadText(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -334,45 +305,6 @@ async function instanceContext(
   }
   const day = (await instanceDay(ctx, instance))!;
   return { instance, day };
-}
-
-/** Ports of the `assert_daily_answer_text_allowed` and `assert_daily_answer_partner_choice_allowed` triggers, then the insert. */
-async function upsertAnswerText(ctx: WriterCtx, answer: Doc<"daily_question_answers">, instance: Doc<"daily_question_instances">, body: string) {
-  if (!(await answerKindsOf(ctx, instance.question_version_id)).includes("text")) {
-    fail("23514", "text answers are not allowed for this question");
-  }
-  const existing = await ctx.db
-    .query("daily_answer_text")
-    .withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id))
-    .unique();
-  if (existing) {
-    await ctx.db.patch(existing._id, { body });
-  } else {
-    await ctx.db.insert("daily_answer_text", { answer_id: answer.id, couple_id: instance.couple_id, body });
-  }
-}
-
-async function upsertAnswerPartnerChoice(
-  ctx: WriterCtx,
-  answer: Doc<"daily_question_answers">,
-  instance: Doc<"daily_question_instances">,
-  selectedUserId: string,
-) {
-  if (!(await answerKindsOf(ctx, instance.question_version_id)).includes("partner_choice")) {
-    fail("23514", "partner choice answers are not allowed for this question");
-  }
-  if (!(await isActiveCoupleMember(ctx, selectedUserId, instance.couple_id))) {
-    fail("23514", "partner choice must select an active couple member");
-  }
-  const existing = await ctx.db
-    .query("daily_answer_partner_choice")
-    .withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id))
-    .unique();
-  if (existing) {
-    await ctx.db.patch(existing._id, { selected_user_id: selectedUserId });
-  } else {
-    await ctx.db.insert("daily_answer_partner_choice", { answer_id: answer.id, selected_user_id: selectedUserId });
-  }
 }
 
 /** Port of the `assert_daily_answer_media_allowed` trigger, then the insert. */
@@ -440,11 +372,8 @@ export function assertAnswerPayloadShape(payload: unknown): Record<string, unkno
 }
 
 export type ParsedAnswer = {
-  protection?: ProtectedAnswer;
+  protection: ProtectedAnswer;
   answerId: string;
-  textBody: string;
-  selectedPartnerUserId: string | null;
-  selectedOption: "a" | "b" | null;
   mediaAssetIds: string[];
   mediaAccessibilityText?: string;
 };
@@ -458,33 +387,14 @@ export async function parseAnswerPayload(
   userId: string,
   instance: Doc<"daily_question_instances">,
   body: Record<string, unknown>,
-  protection: ProtectedAnswer | undefined,
+  protection: ProtectedAnswer,
 ): Promise<ParsedAnswer> {
   const allowedKinds = await answerKindsOf(ctx, instance.question_version_id);
   const providedKinds: string[] = [];
 
-  const textBody = protection ? "" : btrim(payloadText(body.text));
-  if (textBody !== "" || protection?.sealed_text) {
-    if (charLength(textBody) > 2000) {
-      fail("23514", "answer text is too long");
-    }
-    providedKinds.push("text");
-  }
-
-  const partnerChoiceText = protection ? "" : payloadText(body.partner_choice_user_id);
-  const selectedPartnerUserId = partnerChoiceText === "" ? null : uuidArg(partnerChoiceText);
-  if (selectedPartnerUserId !== null || protection?.sealed_partner_choice) {
-    providedKinds.push("partner_choice");
-  }
-
-  const optionText = protection ? "" : payloadText(body.option_choice);
-  if (optionText !== "" && optionText !== "a" && optionText !== "b") {
-    fail("23514", "option choice must be a or b");
-  }
-  const selectedOption = optionText === "" ? null : (optionText as "a" | "b");
-  if (selectedOption !== null || protection?.sealed_option_choice) {
-    providedKinds.push("either_or");
-  }
+  if (protection.sealed_text) providedKinds.push("text");
+  if (protection.sealed_partner_choice) providedKinds.push("partner_choice");
+  if (protection.sealed_option_choice) providedKinds.push("either_or");
 
   if ("media_asset_ids" in body && !Array.isArray(body.media_asset_ids)) {
     fail("23514", "media_asset_ids must be an array");
@@ -527,10 +437,7 @@ export async function parseAnswerPayload(
   if (accessibility !== undefined && typeof accessibility !== "string") {
     fail("23514", "media accessibility text must be text");
   }
-  const mediaAccessibilityText = typeof accessibility === "string" ? (protection ? accessibility : accessibility.trim()) : undefined;
-  if (!protection && mediaAccessibilityText && (charLength(mediaAccessibilityText) > MEDIA_DESCRIPTION_MAX_LENGTH || mediaAssetIds.length !== 1)) {
-    fail("23514", `media accessibility text requires one attachment and at most ${MEDIA_DESCRIPTION_MAX_LENGTH} characters`);
-  }
+  const mediaAccessibilityText = typeof accessibility === "string" ? accessibility : undefined;
   const answerIdText = payloadText(body.answer_id);
   const answerId = answerIdText === "" ? newUuid() : uuidArg(answerIdText);
   if (await getByUuid(ctx, "daily_question_answers", answerId)) {
@@ -543,7 +450,7 @@ export async function parseAnswerPayload(
   if (existingOwn) {
     uniqueViolation("daily_question_answers_instance_user_unique");
   }
-  return { answerId, textBody, selectedPartnerUserId, selectedOption, mediaAssetIds, mediaAccessibilityText, protection };
+  return { answerId, mediaAssetIds, mediaAccessibilityText, protection };
 }
 
 /** Port of `internal.submit_daily_answer`. Returns the answer id. */
@@ -633,15 +540,6 @@ export async function insertDailyAnswer(
   });
   const answer = (await ctx.db.get(answerDocId))!;
 
-  if (input.textBody !== "") {
-    await upsertAnswerText(ctx, answer, instance, input.textBody);
-  }
-  if (input.selectedPartnerUserId !== null) {
-    await upsertAnswerPartnerChoice(ctx, answer, instance, input.selectedPartnerUserId);
-  }
-  if (input.selectedOption !== null) {
-    await ctx.db.insert("daily_answer_option_choice", { answer_id: answer.id, option: input.selectedOption });
-  }
   for (const [index, mediaAssetId] of input.mediaAssetIds.entries()) {
     await insertAnswerMedia(ctx, answer, instance, mediaAssetId, index + 1);
   }
@@ -669,23 +567,17 @@ export async function updateDailyAnswerText(
   instanceId: string,
   text: string | null | undefined,
   operation: ClientOperationArgs,
-  edit?: { answerId: string; previous: string; proof: string },
+  edit: { answerId: string; previous: string; proof: string },
 ): Promise<string> {
-  const body = edit ? text ?? "" : btrim(text ?? "");
-  if (edit) {
-    const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
-    const expected = { userId, coupleId, audience: "g" as const, object: `${edit.answerId}:${instanceId}` };
-    const revision = operation.clientOperationId;
-    const [message, proof] = await Promise.all([
-      requireSealed(ctx, body, { ...expected, kind: "daily_text", revision, maxBytes: 8_000 }),
-      requireSealed(ctx, edit.proof, { ...expected, kind: "first_day_edit", revision: `${revision}:${edit.previous}`, maxBytes: 1 }),
-    ]);
-    if (!message.size || proof.size !== 1 || proof.device !== message.device) return refuseEncryption();
-  } else {
-    if (body.trimStart().startsWith("p1.") || await encryptionRequired(ctx, userId)) return refuseEncryption();
-    if (body === "") fail("23514", "answer text is required");
-    if (charLength(body) > 2000) fail("23514", "answer text is too long");
-  }
+  const body = text ?? "";
+  const coupleId = await getCurrentEntitledCoupleId(ctx, userId);
+  const expected = { userId, coupleId, audience: "g" as const, object: `${edit.answerId}:${instanceId}` };
+  const revision = operation.clientOperationId;
+  const [message, proof] = await Promise.all([
+    requireSealed(ctx, body, { ...expected, kind: "daily_text", revision, maxBytes: 8_000 }),
+    requireSealed(ctx, edit.proof, { ...expected, kind: "first_day_edit", revision: `${revision}:${edit.previous}`, maxBytes: 1 }),
+  ]);
+  if (!message.size || proof.size !== 1 || proof.device !== message.device) return refuseEncryption();
   const result = await runClientOperation(
     ctx,
     userId,
@@ -696,7 +588,7 @@ export async function updateDailyAnswerText(
       local_created_at: operation.localCreatedAt,
       operation_kind: "update_daily_answer_text",
       idempotency_scope: "daily_challenges",
-      request: { kind: "update_daily_answer_text", instance_id: instanceId, text: body, ...(edit ? { edit } : {}) },
+      request: { kind: "update_daily_answer_text", instance_id: instanceId, text: body, edit },
     },
     async () => {
       const { instance, day } = await instanceContext(ctx, instanceId, "shuffled daily questions cannot be edited");
@@ -726,19 +618,14 @@ export async function updateDailyAnswerText(
       if (!kinds.includes("text")) {
         fail("23514", "answer kind is not allowed for this question");
       }
-      if (edit) {
-        if (kinds.length !== 1 || !isVisibleAnswer(own) || own.id !== edit.answerId || !own.sealed_text) {
-          return refuseEncryption();
-        }
-        if (own.answer_revision !== edit.previous) return fail("23505", "answer revision has changed");
-        await ctx.db.patch(own._id, withUpdatedAt({
-          sealed_text: body, answer_revision: operation.clientOperationId, created_at: nowIso(),
-        }));
-        return { answer_id: own.id };
+      if (kinds.length !== 1 || !isVisibleAnswer(own) || own.id !== edit.answerId || !own.sealed_text) {
+        return refuseEncryption();
       }
-      await upsertAnswerText(ctx, own, instance, body);
-      // Restate the answer's effective time so "answered at" follows the edit.
-      await ctx.db.patch(own._id, withUpdatedAt({ created_at: nowIso() }));
+      if (own.answer_revision !== edit.previous) return fail("23505", "answer revision has changed");
+      // The edit also restates the answer's effective time so "answered at" follows it.
+      await ctx.db.patch(own._id, withUpdatedAt({
+        sealed_text: body, answer_revision: operation.clientOperationId, created_at: nowIso(),
+      }));
       return { answer_id: own.id };
     },
   );
@@ -761,11 +648,6 @@ export async function deleteAnswer(
     .withIndex("by_answer_id_sort_order", (q) => q.eq("answer_id", answer.id))
     .collect();
   for (const link of media) await ctx.db.delete(link._id);
-  for (const table of ["daily_answer_text", "daily_answer_partner_choice", "daily_answer_option_choice"] as const) {
-    for (const row of await ctx.db.query(table).withIndex("by_answer_id", (q) => q.eq("answer_id", answer.id)).collect()) {
-      await ctx.db.delete(row._id);
-    }
-  }
   await deleteReactionsOf(ctx, "daily_answer", answer.id);
   await deleteFavoritesOfTarget(ctx, coupleId, "daily_answer", answer.id);
   await tombstoneReportTargets(ctx, "daily_answer", answer.id);

@@ -30,7 +30,6 @@ import { endCoupleGameActivities } from "./lib/liveActivities";
 import { signLiveTicket } from "./lib/liveTicket";
 import { answerOpenTalks } from "./lib/talk";
 import { isPaused, locationPreference, shownPartnerTimeZone } from "./lib/locationPause";
-import { nameForViewer } from "./lib/partnerNames";
 import { consumeRateLimit } from "./lib/rateLimits";
 import { btrimToNull, charLength } from "./lib/text";
 import { applyCoupleActivity } from "./lib/streaks";
@@ -788,7 +787,6 @@ export const prepare_call_ring = internalQuery({
   handler: async (ctx, args) => {
     const call = await getByUuid(ctx, "calls", args.call_id);
     if (call?.state !== "ringing") return [];
-    const callerName = await nameForViewer(ctx, call.callee_user_id, call.caller_user_id);
     const devices = await ctx.db
       .query("user_devices")
       .withIndex("by_user_id_disabled_at", (q) => q.eq("user_id", call.callee_user_id).eq("disabled_at", undefined))
@@ -809,7 +807,7 @@ export const prepare_call_ring = internalQuery({
       apns_environment: device.apns_environment,
       call_id: call.id,
       caller_user_id: call.caller_user_id,
-      caller_name: callerName,
+      caller_name: null,
       ring_expires_at: call.ring_expires_at,
       is_video: call.is_video,
     }));
