@@ -78,11 +78,48 @@ int main(void) {
         run(bad, other.packet, other.tag, 0);
         bad.password[4] = 'U'; /* Not in the invite alphabet. */
         run(bad, NULL, NULL, 0);
+        /* Every character outside the 32-symbol alphabet, including the
+         * look-alikes the editor folds, lowercase, NUL and high bytes. */
+        const uint8_t refused[] = {'I', 'L', 'O', 'U', 'a', 'z', '0' - 1, 'Z' + 1, 0, 0x80, 0xff};
+        for (size_t i = 0; i < sizeof(refused); i++) {
+            bad = me;
+            bad.password[0] = refused[i];
+            run(bad, NULL, NULL, 0);
+        }
+        bad = me;
+        bad.role = 0xff;
+        run(bad, other.packet, other.tag, 0);
+        /* A non-canonical encoding of the peer's own point (negative), and p itself. */
+        Output odd = other;
+        odd.packet[0] |= 1;
+        run(me, odd.packet, NULL, 0);
+        run(me, odd.packet, odd.tag, 0);
+        memset(odd.packet, 0xff, 32);
+        odd.packet[0] = 0xed;
+        odd.packet[31] = 0x7f;
+        run(me, odd.packet, NULL, 0);
+        run(me, zero.packet, other.tag, 0);
         other.tag[63] ^= 1;
         run(me, other.packet, other.tag, 0);
         memset(other.packet, 0xff, 32);
         run(me, other.packet, NULL, 0);
     }
+
+    /* NULL for a required buffer refuses without reading the others. A NULL
+     * output cannot be written, so only the status is observable. */
+    Output out;
+    memset(&out, 0x7F, sizeof(out));
+    const uint8_t *buffers[4] = {join.context, join.password, join.session, join.random};
+    for (int missing = 0; missing < 4; missing++) {
+        const uint8_t *in[4];
+        memcpy(in, buffers, sizeof(in));
+        in[missing] = NULL;
+        memset(&out, 0x7F, sizeof(out));
+        assert(paeonia_cpace_v1(0, in[0], in[1], in[2], in[3], b.packet, b.tag, (uint8_t *)&out) == 0);
+        assert(!memcmp(&out, &zero, sizeof(out)));
+    }
+    uint8_t *volatile nowhere = NULL; /* The header forbids this; the bridge still refuses it. */
+    assert(paeonia_cpace_v1(0, join.context, join.password, join.session, join.random, b.packet, b.tag, nowhere) == 0);
     puts("C bridge passed both roles, confirmations, replays and refusal cases");
     return 0;
 }
