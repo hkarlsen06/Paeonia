@@ -28,8 +28,9 @@ struct WidgetDrawingActions: View {
                 clearButton
             }
         } else {
+            // Clear keeps its own width, so a long send label stays on one line.
             HStack(spacing: PaeoniaSpacing.space8) {
-                clearButton
+                clearButton.fixedSize(horizontal: true, vertical: false)
                 sendButton
             }
         }
