@@ -1,6 +1,6 @@
 # Mind Meld
 
-Norwegian "Tenk likt".
+Both partners type a word without seeing the other's. When the words differ, both try to name one word that connects them, until they say the same word. Norwegian "Tenk likt".
 
 - **Always together.** It is cooperative, so it ignores the play style.
 - **Near misses are the couple's call**, and either partner can tap "Count it" alone, because both win together. The stemming also pairs a few unrelated words, such as "number" and "numbing", which is why it asks instead of deciding.
