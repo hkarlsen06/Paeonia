@@ -4,26 +4,6 @@ import Testing
 @testable import PaeoniaApp
 
 struct WidgetMediaRecoveryTests {
-    @Test func aWithheldDrawingCarriesOnlyTheUnavailableCursor() throws {
-        let history = History()
-        let revision = UUID().encryptionID
-        let row: Row = [
-            "revision_id": revision, "couple_id": history.pair.couple.encryptionID,
-            "created_at": "2026-10-01", "payload_media_asset_id": NSNull(), "legacy_withheld": true
-        ]
-        let drawing = try #require(history.revisions([row]).first)
-        #expect(drawing["revision_id"] as? String == revision)
-        #expect(drawing["legacy_withheld"] == nil && drawing["unreadable"] as? Bool == true)
-        for (field, value): (String, Any) in [
-            ("bounds", "private"), ("active_revision_author_name", "name"), ("payload_media_asset_id", revision),
-            ("legacy_withheld", 1), ("legacy_withheld", false), ("legacy_withheld", "true")
-        ] {
-            var invalid = row
-            invalid[field] = value
-            #expect(throws: ContentProtectionError.wrongContext) { try history.revisions([invalid]) }
-        }
-    }
-
     @Test func preservesTheCanvasPointerAndHistoryCursorWithoutDrawingOrPreviewData() throws {
         let history = History()
         let old = try Drawing(history.partner)

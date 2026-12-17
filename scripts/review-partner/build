@@ -36,7 +36,7 @@ for file in scripts/review-partner/*.swift scripts/encryption-proof/{Adapters,Lo
     ios/PaeoniaApp/Features/Games/BoardGames/{Shared/BoardGameRules,ConnectFour/ConnectFourBoard}.swift \
     $(scripts/encryption-proof/client-sources); do
     case "${file##*/}" in
-        DataExport*|Legacy*|EncryptionKeychain.swift) continue ;;
+        DataExport*|EncryptionKeychain.swift) continue ;;
     esac
     if [[ "${1:-}" == --linux ]]; then
         case "${file##*/}" in

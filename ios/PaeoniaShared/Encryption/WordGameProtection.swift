@@ -189,22 +189,6 @@ nonisolated enum WordGameProtection {
             guard var game = value as? Row, let rounds = game["rounds"] as? [Row] else {
                 throw ContentProtectionError.malformed
             }
-            if let withheld = try WithheldGame(game, read.encryption, keeping: [
-                "game_number", "state", "end_reason", "ended_by_user_id", "ended_at", "max_rounds",
-                "my_end_seen_at", "meld_number", "is_record", "created_by_user_id", "created_at", "updated_at",
-                "version", "rounds",
-            ], clearing: []) {
-                guard ["melded", "ended"].contains(game["state"] as? String ?? "") else {
-                    throw ContentProtectionError.wrongContext
-                }
-                for round in rounds {
-                    try withheld.check(round, keeping: [
-                        "round_number", "state", "outcome", "counted_by_user_id", "my_locked_at", "partner_locked",
-                        "partner_locked_at", "revealed_at", "my_reveal_seen_at",
-                    ], clearing: ["my_word", "partner_word"])
-                }
-                return nil
-            }
             game["rounds"] = try rounds.map(mindMeldRound)
             return game
         }
@@ -215,7 +199,6 @@ nonisolated enum WordGameProtection {
         /// that straddles a key change, can only score lower than the words.
         func mindMeldRound(_ source: Row) throws -> Row {
             var row = source
-            guard row["legacy_withheld"] == nil else { throw ContentProtectionError.wrongContext }
             let round = try id(row["id"]).encryptionID
             let revealed = row["state"] == nil ? true : row["state"] as? String == "revealed"
             if !revealed, row["partner_word"] is String { throw ContentProtectionError.wrongContext }

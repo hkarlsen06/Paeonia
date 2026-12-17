@@ -69,7 +69,7 @@ nonisolated extension SecretGameProtection {
         args.removeValue(forKey: "p_note")
     }
 
-    /// One line of up to 60 characters, the same rule the server applied to legacy notes. Empty is no note.
+    /// One line of up to 60 characters, Empty is no note.
     private static func piccanteNote(_ raw: Any?) throws -> String {
         guard !absent(raw) else { return "" }
         guard let text = raw as? String else { throw ContentProtectionError.malformed }
@@ -102,8 +102,7 @@ nonisolated extension SecretGameProtection {
     ) throws -> Any {
         guard let raw, !(raw is NSNull) else { return NSNull() }
         var game = try row(raw)
-        if try withheldResult(game, encryption) { return NSNull() }
-        // A legacy server field never stands in for an envelope.
+        // A plain server field never stands in for an envelope.
         guard absent(game["my_chili"]), absent(game["my_note"]), absent(game["my_sniff"]),
               (game["chilis"] as? [Any])?.isEmpty == true else { throw ContentProtectionError.malformed }
         // Only a round with nothing hidden yet reaches an encrypted account without envelopes.
@@ -116,29 +115,6 @@ nonisolated extension SecretGameProtection {
         try reader.reveal(into: &game)
         let finished = historical || game["phase"] as? String == "finished"
         return try reader.read.result(game, finished: finished) ?? NSNull()
-    }
-
-    private static func withheldResult(_ game: Row, _ encryption: PaeoniaEncryption) throws -> Bool {
-        guard let hidden = try WithheldGame(game, encryption, keeping: [
-            "game_number", "version", "starter_user_id", "turn_user_id", "phase", "size", "partner_hidden",
-            "bites", "chilis", "winner_user_id", "loser_user_id", "my_wins", "partner_wins", "games_finished",
-            "started_at", "finished_at",
-        ], clearing: ["my_chili", "my_note", "my_sniff"]) else { return false }
-        guard game["finished_at"] is String, absent(game["turn_user_id"]), game["starter_user_id"] is String,
-              (game["chilis"] as? [Any])?.isEmpty == true, let bites = game["bites"] as? [Row] else {
-            throw ContentProtectionError.wrongContext
-        }
-        if game["phase"] as? String == "finished" {
-            try hidden.requireOpponents(game["winner_user_id"], game["loser_user_id"])
-        } else {
-            // A masked result still has a finish time, with no turn or disclosed winner.
-            guard game["phase"] as? String == "biting", absent(game["winner_user_id"]),
-                  absent(game["loser_user_id"]) else { throw ContentProtectionError.wrongContext }
-        }
-        for bite in bites {
-            try hidden.check(bite, keeping: ["tile", "user_id", "play_at"], clearing: [], id: nil)
-        }
-        return true
     }
 }
 

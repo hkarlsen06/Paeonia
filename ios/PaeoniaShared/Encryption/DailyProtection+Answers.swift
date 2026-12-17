@@ -108,7 +108,7 @@ nonisolated extension DailyProtection {
             let own = author == identity.userID
             let instance = try id(row["instance_id"])
             guard row["unreadable"] == nil, row["is_own_answer"] as? Bool == own,
-                  let visible = row["can_view_answer"] as? Bool, visible || row["legacy_withheld"] == nil else {
+                  let visible = row["can_view_answer"] as? Bool else {
                 throw ContentProtectionError.wrongContext
             }
             let ids = try mediaIDs(row["media_asset_ids"])
@@ -117,12 +117,6 @@ nonisolated extension DailyProtection {
                 return row
             }
             guard answered.contains(instance) else { throw ContentProtectionError.wrongContext }
-            if let placeholder = try withheldAnswer(
-                row, textField: "text_body", absent: ["answer_revision", "answer_topic_id"]
-            ) {
-                _ = try id(row["answer_id"])
-                return placeholder
-            }
             let key = try AnswerKey(id: id(row["answer_id"]), target: id(row["answer_topic_id"] ?? row["instance_id"]),
                                     revision: id(row["answer_revision"]))
             return try openAnswer(row, key: key, author: author, textField: "text_body", encryption, media: ids)
@@ -139,20 +133,6 @@ nonisolated extension DailyProtection {
         guard !own, media.isEmpty, fields.allSatisfy({ row[$0] == nil || row[$0] is NSNull }) else {
             throw ContentProtectionError.wrongContext
         }
-    }
-
-    /// The answer opens with nothing, so every content field must already be empty.
-    static func withheldAnswer(_ row: Row, textField: String, absent: [String]) throws -> Row? {
-        let empty = [
-            textField, "selected_user_id", "selected_option", "media_accessibility_text", "media_kind",
-            "option_en", "option_nb",
-        ]
-        guard let output = try withheld(row, empty: empty, absent: absent + ["option_labels"]) else { return nil }
-        guard try mediaIDs(row["media_asset_ids"] ?? [String]()).isEmpty,
-              ["has_photo", "has_voice"].allSatisfy({ row[$0] == nil || flag(row[$0]) == false }) else {
-            throw ContentProtectionError.wrongContext
-        }
-        return output
     }
 
     static func openAnswer(

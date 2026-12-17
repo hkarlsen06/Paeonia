@@ -246,11 +246,27 @@ nonisolated extension GameHistoryRecoveryTests {
 }
 
 nonisolated extension GameHistoryRecoveryTests {
+    @Test func aBoardWithoutAStakeAndAnEmptyDrawingRecordUsePlainNullWhileTheScoresSurvive() throws {
+        let reset = Reset()
+        let row: Row = ["game_number": 8, "stake": NSNull(), "stake_revision": NSNull(), "moves": [1, 4, 9]]
+        let path = "boardGames:get_board_game_history"
+        let result = try #require(open(path, ["games": [row]], reset.reader) as? Row)
+        #expect((result["games"] as? [Row])?.first?["moves"] as? [Int] == [1, 4, 9])
+        var board = reset.screen
+        board["mine"] = NSNull()
+        board["partner"] = NSNull()
+        let empty = try #require(open("boardGames:get_board_game_marks", board, reset.reader) as? Row)
+        #expect(empty["mine"] is NSNull && empty["partner"] is NSNull)
+        let stats: Row = ["fastest_solve_word": NSNull(), "solves": 5]
+        let records = try #require(open("drawAndGuess:get_draw_and_guess_records", ["partners": [stats]],
+                                        reset.reader) as? Row)
+        #expect((records["partners"] as? [Row])?.first?["solves"] as? Int == 5)
+    }
+
     @Test func liveGatewayFollowsTheServerCursorAcrossLostDrawingsAndKeepsTheStarredFilter() async throws {
         let reset = Reset()
         let host = "draw-\(UUID().encryptionID).test"
-        let hidden: Row = ["rounds": [hiddenDrawing(reset, number: 10)], "next_before_round_number": 10]
-        let withheld = try JSONSerialization.data(withJSONObject: ["status": "success", "value": hidden])
+        let lost = try page(try drawing(reset.bob, word: "lost"), number: 10, next: 10)
         let first = try page(try drawing(reset.bob, word: "old"), number: 9, next: 9)
         let second = try page(try drawing(reset.reader, word: "new"), number: 8, next: 8)
         MediaStubURLProtocol.register(host: host) { request in
@@ -259,7 +275,7 @@ nonisolated extension GameHistoryRecoveryTests {
                   body["path"] as? String == "drawAndGuess:get_draw_and_guess_history",
                   let args = body["args"] as? Row, args["p_starred_only"] as? Bool == true,
                   args["p_limit"] as? Int == 1 else { return nil }
-            if args["p_before_round_number"] == nil { return withheld }
+            if args["p_before_round_number"] == nil { return lost }
             if args["p_before_round_number"] as? Int == 10 { return first }
             return args["p_before_round_number"] as? Int == 9 ? second : nil
         }

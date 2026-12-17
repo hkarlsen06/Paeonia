@@ -101,16 +101,11 @@ nonisolated extension DailyProtection {
         }
         if !isAuthor && state != "opened" {
             let hidden = ["template_key", "body", "media_asset_id", "created_at", "content_revision"]
-            guard state == "delivered", row["legacy_withheld"] == nil,
+            guard state == "delivered",
                   hidden.allSatisfy({ row[$0] == nil || row[$0] is NSNull }) else {
                 throw ContentProtectionError.wrongContext
             }
             return row
-        }
-        if var placeholder = try withheld(row, empty: letterContent, absent: ["content_revision"]) {
-            guard allowMissing else { throw ContentProtectionError.wrongContext }
-            for field in letterContent { placeholder[field] = NSNull() }
-            return placeholder
         }
         return try openLetter(row, author: author, encryption, allowMissing: allowMissing)
     }

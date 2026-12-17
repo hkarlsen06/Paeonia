@@ -92,14 +92,13 @@ nonisolated enum DrawGuessProtection {
         let read = GameHistoryRead(encryption)
         let roundID = try id(row["id"])
         let (drawer, guesser) = try players(row, encryption)
-        if try withheld(row, list: "guesses", encryption) { return nil }
         guard row["word"] is NSNull, let guesses = row["guesses"] as? [Any], guesses.isEmpty else {
             throw ContentProtectionError.wrongContext
         }
         var output = row
         output["word"] = try openWord(output.removeValue(forKey: "sealed_word"), roundID: roundID, drawer: drawer, read)
         output["guesses"] = try rows(output.removeValue(forKey: "sealed_guesses")).compactMap { guess in
-            guard guess["legacy_withheld"] == nil, guess["text"] is NSNull else {
+            guard guess["text"] is NSNull else {
                 throw ContentProtectionError.wrongContext
             }
             return try openGuess(guess["sealed_text"], roundID: roundID, guessID: id(guess["id"]), guesser: guesser,
@@ -193,7 +192,7 @@ nonisolated extension DrawGuessProtection {
         state["recent_rounds"] = recent
 
         let offer = state.removeValue(forKey: "word_offer")
-        // Choices from the server belong to legacy accounts. Picking one would tell it the word.
+        // Only the phone deals the choices. One from the server would tell it the word.
         guard state["choices"] == nil || state["choices"] is NSNull else { throw ContentProtectionError.wrongContext }
         guard let offer, !(offer is NSNull) else { return state }
         let picks = try offering(row(offer), state: state, recentWords: words, encryption)
@@ -244,12 +243,11 @@ nonisolated extension DrawGuessProtection {
         let read = GameHistoryRead(encryption)
         let roundID = try id(row["id"])
         let (drawer, guesser) = try players(row, encryption)
-        if try withheld(row, list: "attempts", encryption) { return nil }
         guard row["word"] is NSNull else { throw ContentProtectionError.wrongContext }
         var output = row
         output["word"] = try openWord(output.removeValue(forKey: "sealed_word"), roundID: roundID, drawer: drawer, read)
         output["attempts"] = try rows(row["attempts"]).map { attempt in
-            guard attempt["legacy_withheld"] == nil, attempt["text"] is NSNull,
+            guard attempt["text"] is NSNull,
                   try id(attempt["user_id"]) == guesser else {
                 throw ContentProtectionError.wrongContext
             }
@@ -264,19 +262,8 @@ nonisolated extension DrawGuessProtection {
         return try read.result(output, finished: finished)
     }
 
-    private static func withheld(_ row: Row, list: String, _ encryption: PaeoniaEncryption) throws -> Bool {
-        guard try WithheldGame(row, encryption, keeping: [
-            "drawer_user_id", "guesser_user_id", "round_number", "state", "difficulty", "points", "attempt_count",
-            "solve_ms", "speed_bonus", "first_try_bonus", "hints_used", "personal_best", "started_at", "ended_at",
-            "drawing_submitted_at", "guesser_first_seen_at", "drawer_result_seen_at", "guesser_result_seen_at", list,
-        ], clearing: ["word", "drawing_media_asset_id", "drawing_accessibility_text"]) != nil else { return false }
-        guard ["solved", "missed"].contains(row["state"] as? String ?? ""), row["word"] is NSNull,
-              (row[list] as? [Any])?.isEmpty == true else { throw ContentProtectionError.wrongContext }
-        return true
-    }
-
     private static func picked(_ row: Row, _ encryption: PaeoniaEncryption) throws -> Row {
-        guard row["legacy_withheld"] == nil, row["word"] is NSNull else { throw ContentProtectionError.wrongContext }
+        guard row["word"] is NSNull else { throw ContentProtectionError.wrongContext }
         var output = row
         output["word"] = try openWord(output.removeValue(forKey: "sealed_word"), roundID: id(row["round_id"]),
                                       drawer: encryption.requireIdentity().userID, encryption: encryption)
@@ -284,7 +271,7 @@ nonisolated extension DrawGuessProtection {
     }
 
     private static func partnerRecords(_ row: Row, _ encryption: PaeoniaEncryption) throws -> Row {
-        guard row["legacy_withheld"] == nil, row["fastest_solve_word"] is NSNull else {
+        guard row["fastest_solve_word"] is NSNull else {
             throw ContentProtectionError.wrongContext
         }
         var output = row
@@ -303,7 +290,6 @@ nonisolated extension DrawGuessProtection {
     private static func favorite(_ row: Row, _ encryption: PaeoniaEncryption) throws -> Row {
         guard row["kind"] as? String == "game_round" else { return row }
         var summary = try self.row(row["summary"])
-        if let hidden = try WithheldGame.favorite(row, summary: summary, encryption) { return hidden }
         guard summary["title"] is NSNull, summary["unreadable"] == nil else {
             throw ContentProtectionError.wrongContext
         }

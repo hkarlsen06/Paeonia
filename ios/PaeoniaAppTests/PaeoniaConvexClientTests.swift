@@ -267,7 +267,7 @@ struct PaeoniaConvexClientTests {
 // In an extension so the suite's struct stays a readable length. The tests still
 // run one at a time with the rest of the suite, because they share the stub.
 extension PaeoniaConvexClientTests {
-    @Test func acceptingAPrivateInviteAddsOnlyItsPublicIDToTheLegacyRequest() async throws {
+    @Test func acceptingAPrivateInviteAddsOnlyItsPublicIDToTheRequest() async throws {
         let recorder = RequestRecorder()
         StubURLProtocol.handler = { request in
             recorder.record(request)

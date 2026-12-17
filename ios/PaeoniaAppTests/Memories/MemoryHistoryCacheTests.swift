@@ -190,10 +190,6 @@ extension MemoryHistoryCacheTests {
         await #expect(throws: ContentProtectionError.wrongContext) {
             try await refresh.serverRow(memoryID: UUID(), gateway: gateway)
         }
-        let placeholder = try lookup(MemoryLegacyReadTests.withheldMemory(wire), reader: reader)
-        await #expect(throws: ContentProtectionError.missingKey) {
-            try await refresh.serverRow(memoryID: memory, gateway: placeholder)
-        }
         wire["title"] = "Plaintext"
         let invalid = try lookup(wire, reader: reader)
         await #expect(throws: ContentProtectionError.malformed) {

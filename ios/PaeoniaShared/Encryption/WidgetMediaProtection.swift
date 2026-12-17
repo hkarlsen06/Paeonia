@@ -139,16 +139,6 @@ nonisolated enum WidgetMediaProtection {
         if let couple = row["couple_id"], try id(couple) != encryption.requireIdentity().coupleID {
             throw ContentProtectionError.wrongContext
         }
-        if let marker = row["legacy_withheld"] {
-            let hidden = unavailableRevision(row)
-            guard CFGetTypeID(marker as CFTypeRef) == CFBooleanGetTypeID(), marker as? Bool == true,
-                  row["payload_media_asset_id"] is NSNull,
-                  row.keys.allSatisfy({ $0 == "legacy_withheld" || hidden[$0] != nil }) else {
-                throw ContentProtectionError.wrongContext
-            }
-            _ = try id(row[active ? "active_revision_id" : "revision_id"])
-            return hidden
-        }
         guard let asset = row["payload_media_asset_id"], !(asset is NSNull) else {
             // A hidden or missing drawing carries no geometry or accessible description.
             return row.filter { $0.key != "bounds" }

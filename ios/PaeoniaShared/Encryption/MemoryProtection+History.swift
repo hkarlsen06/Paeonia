@@ -20,9 +20,7 @@ nonisolated extension MemoryProtection {
     }
 
     /// How a row reads when its key is missing: each private field gets its placeholder and each of
-    /// its revisions goes. The server sends a legacy row its import has not reached in the same
-    /// shape, marked `legacy_withheld: true`. Only that exact shape reads as unavailable. A marker
-    /// that is not `true`, or a withheld row that still carries a private field, fails the read.
+    /// its revisions goes.
     struct Unavailable: Sendable {
         enum Placeholder: Sendable {
             case null, blank, list
@@ -33,12 +31,6 @@ nonisolated extension MemoryProtection {
                 case .blank: ""
                 case .list: [Any]()
                 }
-            }
-
-            /// What the server sends for a withheld field: nothing, null, or an empty list.
-            func isCleared(_ value: Any?) -> Bool {
-                guard let value else { return true }
-                return self == .list ? (value as? [Any])?.isEmpty == true : value is NSNull
             }
         }
 
@@ -65,29 +57,14 @@ nonisolated extension MemoryProtection {
 
         func redact(_ row: inout Row) {
             row["unreadable"] = true
-            row["legacy_withheld"] = nil
             for (key, placeholder) in placeholders { row[key] = placeholder.value }
             for key in revisions { row[key] = nil }
-        }
-
-        /// The local unavailable row for a withheld one, or nil when the server did not withhold it.
-        func withheld(_ row: Row) throws -> Row? {
-            guard let marker = row["legacy_withheld"] else { return nil }
-            guard let flag = marker as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID(), flag.boolValue,
-                  row["unreadable"] == nil, revisions.allSatisfy({ row[$0] == nil }),
-                  placeholders.allSatisfy({ $0.value.isCleared(row[$0.key]) }) else {
-                throw ContentProtectionError.wrongContext
-            }
-            var output = row
-            redact(&output)
-            return output
         }
     }
 
     static func memory(_ row: Row, _ encryption: PaeoniaEncryption) throws -> Row {
         try requireCouple(row, encryption)
         let memoryID = try id(row, "memory_id")
-        if let withheld = try Unavailable.memory.withheld(row) { return withheld }
         var read = try HistoryRead(row)
         var output = row
         try read.verify { try openTitle(&output, memory: memoryID, encryption) }
@@ -162,10 +139,6 @@ nonisolated extension MemoryProtection {
         guard let memory = item["memory"], !(memory is NSNull) else { return item }
         guard var output = memory as? Row else { throw ContentProtectionError.malformed }
         let memoryID = try id(output, "memory_id")
-        if let withheld = try Unavailable.lookBackMemory.withheld(output) {
-            item["memory"] = withheld
-            return item
-        }
         guard output["title_revision"] is String else { throw ContentProtectionError.wrongContext }
         var read = try HistoryRead(output)
         try read.verify { try openTitle(&output, memory: memoryID, encryption) }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// Encrypted games check the text and dare on the phone before queuing the move.
-/// The legacy server mirrors these rules in `backend/convex/lib/storyChain.ts`.
+/// The server mirrors these rules in `backend/convex/lib/storyChain.ts`.
 /// Lengths count Unicode code points (`unicodeScalars`).
 nonisolated enum StoryChainRules {
     /// A line is 2 to 240 code points after normalizing.

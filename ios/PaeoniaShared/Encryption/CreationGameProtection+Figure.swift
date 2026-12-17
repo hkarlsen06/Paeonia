@@ -36,7 +36,6 @@ nonisolated extension CreationGameProtection {
         case .figures:
             row["figures"] = try finishedFigures(row["figures"], encryption)
         case .seen:
-            guard row["legacy_withheld"] == nil else { throw ContentProtectionError.wrongContext }
             if present(row, "name") {
                 row["name"] = try name(row, figure: id(row, "figure_id"), encryption: encryption)
             }
@@ -77,10 +76,6 @@ nonisolated extension CreationGameProtection {
               finished ? parts.count == 4 : parts.count < 4 else {
             throw ContentProtectionError.wrongContext
         }
-        let withheld = try WithheldGame(row, encryption, keeping: [
-            "number", "starter_user_id", "created_at", "finished_at", "named_by_user_id", "my_reveal_seen_at", "parts",
-        ], clearing: ["name"])
-        if withheld != nil, !finished || !(row["finished_at"] is String) { throw ContentProtectionError.wrongContext }
         if present(row, "name") || present(row, "named_by_user_id") {
             guard finished, try id(row, "named_by_user_id") == id(parts[3], "drawer_user_id") else {
                 throw ContentProtectionError.wrongContext
@@ -91,19 +86,12 @@ nonisolated extension CreationGameProtection {
             result["name"] = try name(row, figure: figure, encryption: encryption, read: read)
         }
         result["parts"] = try parts.enumerated().map { index, part in
-            guard part["legacy_withheld"] == nil, part["part_index"] as? Int == index,
+            guard part["part_index"] as? Int == index,
                   try (id(part, "drawer_user_id") == starter) == index.isMultiple(of: 2) else {
                 throw ContentProtectionError.wrongContext
             }
-            if let withheld {
-                try withheld.check(part, keeping: ["part_index", "drawer_user_id", "created_at"], clearing: [
-                    "strip_media_asset_id", "drawing_media_asset_id", "drawing_accessibility_text", "idea",
-                ])
-                return part
-            }
             return try readPart(part, figure: figure, index: index, finished: finished, read: read)
         }
-        if withheld != nil { return nil }
         return try read.result(result, finished: finished)
     }
 

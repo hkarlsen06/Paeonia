@@ -41,8 +41,7 @@ nonisolated extension CreationGameProtection {
         var row = source
         switch Route(rawValue: path) {
         case .title:
-            guard row["legacy_withheld"] == nil,
-                  try id(row, "titled_by_user_id") == encryption.requireIdentity().userID else {
+            guard try id(row, "titled_by_user_id") == encryption.requireIdentity().userID else {
                 throw ContentProtectionError.wrongContext
             }
             row["title"] = try title(row, story: id(row, "story_id"), encryption: encryption)
@@ -72,11 +71,6 @@ nonisolated extension CreationGameProtection {
         let read = GameHistoryRead(encryption)
         let story = try id(row, "id")
         let starter = try id(row, "starter_user_id")
-        let withheld = try WithheldGame(row, encryption, keeping: [
-            "story_number", "starter_user_id", "state", "lines", "last_line_user_id", "titled_by_user_id",
-            "finished_at", "seen_by_me", "created_at", "updated_at",
-        ], clearing: ["opening_id", "opening_text", "title"])
-        if withheld != nil, row["state"] as? String != "finished" { throw ContentProtectionError.wrongContext }
         var result = row
         if ["opening_id", "opening_text", "opening_revision"].contains(where: { present(row, $0) }) {
             let item = try Item(
@@ -93,14 +87,8 @@ nonisolated extension CreationGameProtection {
                   try (id(line, "author_user_id") == starter) == index.isMultiple(of: 2) else {
                 throw ContentProtectionError.wrongContext
             }
-            if let withheld {
-                try withheld.check(line, keeping: ["number", "author_user_id", "created_at"],
-                                   clearing: ["text", "dare_word"])
-                return line
-            }
             return try readLine(line, story: story, read: read)
         }
-        if withheld != nil { return nil }
         if row["state"] as? String == "finished" || present(row, "title") || present(row, "title_revision") {
             result["title"] = try title(row, story: story, encryption: encryption, read: read)
         }
@@ -108,7 +96,6 @@ nonisolated extension CreationGameProtection {
     }
 
     private static func readLine(_ row: Row, story: UUID, read: GameHistoryRead) throws -> Row {
-        guard row["legacy_withheld"] == nil else { throw ContentProtectionError.wrongContext }
         let author = try id(row, "author_user_id")
         let item = try Item(
             object: story.encryptionID + ":" + id(row, "id").encryptionID,
@@ -134,8 +121,6 @@ nonisolated extension CreationGameProtection {
     private static func readSummary(_ row: Row, _ encryption: PaeoniaEncryption) throws -> Row? {
         let read = GameHistoryRead(encryption)
         let story = try id(row, "id")
-        if try WithheldGame(row, encryption, keeping: ["story_number", "line_count", "finished_at"],
-                            clearing: ["title", "first_line"]) != nil { return nil }
         let line = present(row, "first_line_id") ? try id(row, "first_line_id") : nil
         let item = try Item(
             object: story.encryptionID + (line.map { ":" + $0.encryptionID } ?? ""),

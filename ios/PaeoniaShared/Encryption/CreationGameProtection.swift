@@ -58,7 +58,6 @@ nonisolated enum CreationGameProtection {
         let kind = row["kind"] as? String
         guard kind == "story_chain_story" || kind == "corpse_figure" else { return row }
         guard var summary = row["summary"] as? Row else { throw ContentProtectionError.malformed }
-        if let hidden = try WithheldGame.favorite(row, summary: summary, encryption) { return hidden }
         guard summary["unreadable"] == nil else { throw ContentProtectionError.wrongContext }
         if kind == "corpse_figure", !present(summary, "title") {
             guard !present(summary, "title_author") else { throw ContentProtectionError.malformed }

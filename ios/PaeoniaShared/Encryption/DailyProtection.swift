@@ -119,20 +119,6 @@ nonisolated enum DailyProtection {
         return value as? Bool
     }
 
-    /// An older record its author has not yet sealed on a trusted phone. It reads as unavailable,
-    /// like a missing key, so it must carry no content and nothing that would let it be opened.
-    static func withheld(_ row: Row, empty: [String], absent: [String]) throws -> Row? {
-        guard let marker = row["legacy_withheld"] else { return nil }
-        guard flag(marker) == true, row["unreadable"] == nil, absent.allSatisfy({ row[$0] == nil }),
-              empty.allSatisfy({ row[$0] == nil || row[$0] is NSNull }) else {
-            throw ContentProtectionError.wrongContext
-        }
-        var output = row
-        output["legacy_withheld"] = nil
-        output["unreadable"] = true
-        return output
-    }
-
     static func open(
         _ value: Any?, binding: ContentBinding, author: UUID, encryption: PaeoniaEncryption
     ) throws -> String {

@@ -39,11 +39,6 @@ nonisolated extension DailyProtection {
         guard var question = source["question"] as? Row else { return source }
         guard question["unreadable"] == nil else { throw ContentProtectionError.wrongContext }
         var result = source
-        if var placeholder = try withheld(question, empty: ["answer_text"], absent: ["answer_revision"]) {
-            placeholder["answer_text"] = NSNull()
-            result["question"] = placeholder
-            return result
-        }
         guard let value = try optionalString(question["answer_text"]) else { return source }
         let binding = try draftBinding(
             version: id(question["question_version_id"]), revision: id(question["answer_revision"])

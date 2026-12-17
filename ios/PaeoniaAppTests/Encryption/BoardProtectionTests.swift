@@ -120,15 +120,15 @@ nonisolated struct BoardProtectionTests {
         #expect(throws: (any Error).self) { try BoardProtection.revealHistoryGame(&moved, encryption: pair.bob) }
     }
 
-    @Test func legacyStakesAreDroppedAndBadStakesNeverLeave() throws {
+    @Test func plaintextStakesAreDroppedAndBadStakesNeverLeave() throws {
         let pair = try EncryptionFixture.makePair()
         let alice = try pair.alice.requireIdentity().userID.uuidString
-        let legacy: Row = [
-            "id": UUID().uuidString, "game_number": 1, "first_user_id": alice, "stake": "Old plaintext",
+        let plain: Row = [
+            "id": UUID().uuidString, "game_number": 1, "first_user_id": alice, "stake": "Plaintext stake",
             "stake_revision": NSNull(), "previous": NSNull(),
         ]
-        #expect(try reveal(.move, legacy, pair.bob)["stake"] is NSNull)
-        let entry: Row = ["game_id": NSNull(), "game_number": 1, "first_user_id": alice, "stake": "Old plaintext"]
+        #expect(try reveal(.move, plain, pair.bob)["stake"] is NSNull)
+        let entry: Row = ["game_id": NSNull(), "game_number": 1, "first_user_id": alice, "stake": "Plaintext stake"]
         #expect((try reveal(.history, ["games": [entry]], pair.bob)["games"] as? [Row])?.first?["stake"] is NSNull)
 
         let base: Row = [
@@ -188,9 +188,9 @@ nonisolated struct BoardProtectionTests {
         #expect(throws: ContentProtectionError.wrongContext) {
             try reveal(.marks, ["user_id": alice, "mine": NSNull(), "partner": NSNull()], pair.bob)
         }
-        let legacy: Row = ["drawing": drawing.base64EncodedString(), "updated_at": "2026-12-14T12:00:00.000Z"]
-        let oldMarks: Row = ["user_id": bob.userID.uuidString, "mine": NSNull(), "partner": legacy]
-        #expect(try reveal(.marks, oldMarks, pair.bob)["partner"] is NSNull)
+        let plain: Row = ["drawing": drawing.base64EncodedString(), "updated_at": "2026-12-14T12:00:00.000Z"]
+        let plainMarks: Row = ["user_id": bob.userID.uuidString, "mine": NSNull(), "partner": plain]
+        #expect(try reveal(.marks, plainMarks, pair.bob)["partner"] is NSNull)
 
         #expect(throws: ContentProtectionError.malformed) {
             try protect(.setMark, ["p_drawing": "not base64!", "p_revision": UUID().uuidString], pair.alice)

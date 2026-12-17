@@ -100,21 +100,14 @@ nonisolated extension WordGameProtection.Reader {
     /// the spot from the placer only once guessed for the guesser, and the guess
     /// from the guesser. The server's distance and points must match them.
     func consensioRound(_ value: Any?) throws -> Row? {
-        let legacy = ["topic_id", "language", "subject", "left_end", "right_end", "spot", "guess"]
-        guard var row = value as? Row, legacy.allSatisfy({ row[$0] is NSNull }) else {
+        let plain = ["topic_id", "language", "subject", "left_end", "right_end", "spot", "guess"]
+        guard var row = value as? Row, plain.allSatisfy({ row[$0] is NSNull }) else {
             throw ContentProtectionError.malformed
         }
         let round = try WordGameProtection.id(row["id"]).encryptionID
         let placer = try WordGameProtection.id(row["placer_user_id"])
         let guesser = try WordGameProtection.id(row["guesser_user_id"])
         guard Set([placer, guesser]) == Set([me, partner]) else { throw ContentProtectionError.wrongContext }
-        if try WithheldGame(row, read.encryption, keeping: [
-            "round_number", "placer_user_id", "guesser_user_id", "placed_at", "distance", "points", "guessed_at",
-            "my_reveal_seen_at",
-        ], clearing: Set(legacy)) != nil {
-            guard row["guessed_at"] is String else { throw ContentProtectionError.wrongContext }
-            return nil
-        }
         guard row["sealed_topic"] is String else { throw ContentProtectionError.malformed }
         let revision = try WordGameProtection.id(row.removeValue(forKey: "content_revision")).encryptionID
         let guessed = row["guessed_at"] is String

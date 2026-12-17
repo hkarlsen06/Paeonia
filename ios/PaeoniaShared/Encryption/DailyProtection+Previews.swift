@@ -24,18 +24,11 @@ nonisolated extension DailyProtection {
         let summary = try self.row(row["summary"])
         let author = try member(summary["author_user_id"], encryption.requireIdentity())
         let answer = try id(row["target_id"])
-        var opened: Row
-        if let placeholder = try withheldAnswer(
-            summary, textField: "answer_text", absent: ["answer_revision", "answer_topic_id", "instance_id"]
-        ) {
-            opened = placeholder
-        } else {
-            let key = try AnswerKey(
-                id: answer, target: id(summary["answer_topic_id"] ?? summary["instance_id"]),
-                revision: id(summary["answer_revision"])
-            )
-            opened = try openAnswer(summary, key: key, author: author, textField: "answer_text", encryption)
-        }
+        let key = try AnswerKey(
+            id: answer, target: id(summary["answer_topic_id"] ?? summary["instance_id"]),
+            revision: id(summary["answer_revision"])
+        )
+        var opened = try openAnswer(summary, key: key, author: author, textField: "answer_text", encryption)
         guard try optionalString(summary["option_en"]) == nil, try optionalString(summary["option_nb"]) == nil else {
             throw ContentProtectionError.wrongContext
         }
@@ -62,12 +55,6 @@ nonisolated extension DailyProtection {
             let author = try id(summary["user_id"])
             guard author == (field == "own_answer" ? identity.userID : identity.partnerID) else {
                 throw ContentProtectionError.wrongContext
-            }
-            // An older summary has no answer id.
-            if let placeholder = try withheldAnswer(summary, textField: "text", absent: ["answer_revision"]) {
-                _ = try summary["answer_id"].map { try id($0) }
-                question[field] = placeholder
-                continue
             }
             let key = try AnswerKey(
                 id: id(summary["answer_id"]), target: target, revision: id(summary["answer_revision"])

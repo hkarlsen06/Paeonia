@@ -82,24 +82,22 @@ nonisolated extension MemoryProtection {
         guard let row = value as? Row, row["unreadable"] == nil else { throw ContentProtectionError.malformed }
         switch path {
         case "countdowns:save_countdown":
-            value = try Unavailable.title.withheld(row) ?? countdown(row, encryption)
+            value = try countdown(row, encryption)
         case "visits:save_visit":
-            value = try Unavailable.place.withheld(row) ?? visit(row, encryption)
+            value = try visit(row, encryption)
         case "visits:save_together_item", "visits:set_together_item_done":
-            value = try Unavailable.title.withheld(row) ?? item(row, encryption)
+            value = try item(row, encryption)
         case "callPlans:save_call_plan", "callPlans:skip_call_plan":
-            value = try Unavailable.title.withheld(row) ?? plan(row, encryption)
+            value = try plan(row, encryption)
         default: throw ContentProtectionError.wrongContext
         }
     }
 
-    /// Each of these rows has just one private field. Only reads may miss a key. A write may still
-    /// answer with a legacy row the server withholds.
+    /// Each of these rows has just one private field. Only reads may miss a key.
     private static func historyRow(
         _ row: Row, _ encryption: PaeoniaEncryption, _ unavailable: Unavailable,
         open: (Row, PaeoniaEncryption) throws -> Row
     ) throws -> Row {
-        if let withheld = try unavailable.withheld(row) { return withheld }
         var read = try HistoryRead(row)
         var output = row
         try read.verify { output = try open(row, encryption) }

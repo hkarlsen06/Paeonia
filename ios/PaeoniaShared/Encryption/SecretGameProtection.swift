@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /// Piccante and Guess my spot keep hidden choices, places and guesses sealed on the wire, and
-/// hand the game screens the same rows a legacy server sent.
+/// hand the game screens plain rows.
 nonisolated enum SecretGameProtection {
     typealias Row = [String: Any]
 

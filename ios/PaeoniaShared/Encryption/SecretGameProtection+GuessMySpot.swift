@@ -73,7 +73,7 @@ nonisolated extension SecretGameProtection {
         args.removeValue(forKey: "p_longitude")
     }
 
-    /// The coordinate rounded to 6 decimals, as the server stored legacy ones.
+    /// The coordinate rounded to 6 decimals.
     private static func coordinate(_ values: Row, prefix: String) throws -> Row {
         func degrees(_ name: String, _ limit: Double) throws -> Double {
             guard let numeric = values[prefix + name] as? NSNumber, CFGetTypeID(numeric) != CFBooleanGetTypeID(),
@@ -85,7 +85,7 @@ nonisolated extension SecretGameProtection {
         return ["latitude": try degrees("latitude", 90), "longitude": try degrees("longitude", 180)]
     }
 
-    /// Trimmed with each run of whitespace as one space, as the server normalized legacy names.
+    /// Trimmed with each run of whitespace as one space.
     private static func place(_ raw: Any?, max: Int) throws -> Any {
         guard !absent(raw) else { return NSNull() }
         guard let text = raw as? String else { throw ContentProtectionError.malformed }
@@ -122,8 +122,8 @@ nonisolated extension SecretGameProtection {
 
     // MARK: Reads
 
-    /// Opens a round into the legacy fields. `score_pending` marks a guessed round the server has not
-    /// scored yet, so the gateway reports the distance this phone can now measure.
+    /// Opens a round into the plain fields the game screens read. `score_pending` marks a guessed round the
+    /// server has not scored yet, so the gateway reports the distance this phone can now measure.
     static func round(_ raw: Any?, _ encryption: PaeoniaEncryption, receipt: Bool = false) throws -> Any {
         guard let raw, !(raw is NSNull) else { return NSNull() }
         var round = try row(raw)
@@ -132,17 +132,6 @@ nonisolated extension SecretGameProtection {
         let sender = try id(round["sender_user_id"])
         let guesser = try id(round["guesser_user_id"])
         guard Set([sender, guesser]) == Set([me, partner]) else { throw ContentProtectionError.wrongContext }
-        if try WithheldGame(round, encryption, keeping: [
-            "round_number", "sender_user_id", "guesser_user_id", "sent_at", "distance_m", "points", "guessed_at",
-            "my_reveal_seen_at", "can_delete",
-        ], clearing: [
-            "photo_media_asset_id", "photo_width", "photo_height", "photo_accessibility_text", "spot_latitude",
-            "spot_longitude", "place_name", "place_city", "place_country_code", "taken_on", "guess_latitude",
-            "guess_longitude",
-        ]) != nil {
-            guard !receipt, round["guessed_at"] is String else { throw ContentProtectionError.wrongContext }
-            return NSNull()
-        }
         let guessed = try verifyRelease(round, isSender: sender == me)
         let read = GameHistoryRead(encryption)
         try openSpot(&round, id: roundID, sender: sender, read)
@@ -158,8 +147,8 @@ nonisolated extension SecretGameProtection {
 
     private static func verifyRelease(_ row: Row, isSender: Bool) throws -> Bool {
         let guessed = row["sealed_guess"] is String
-        let legacy = spotFields + ["guess_latitude", "guess_longitude", "score_pending"]
-        guard legacy.allSatisfy({ absent(row[$0]) }),
+        let plain = spotFields + ["guess_latitude", "guess_longitude", "score_pending"]
+        guard plain.allSatisfy({ absent(row[$0]) }),
               row["guessed_at"] == nil || guessed == (row["guessed_at"] is String) else {
             throw ContentProtectionError.malformed
         }
