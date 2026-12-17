@@ -4,7 +4,7 @@
 Start it, then run only EncryptedReviewJourneyTests/twoInstallationsPairOnTheHostedService
 on a simulator. Two enrolled installations pair through a typed invitation
 (typedInvites:register and :exchange) and relay one repeat-check choice through
-partnerChecks. Then two unenrolled accounts pair with the legacy invite code.
+partnerChecks. Then an unenrolled account, as the 1.0 app makes, is refused a plaintext name.
 
 Every account is a new production Clerk user marked paeonia_hosted_check, and each
 inviter gets a one-hour test grant. Every account is deleted through
@@ -21,6 +21,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -93,17 +94,33 @@ class Hosted:
         return subprocess.check_output(["npx", "convex", *args], cwd=ROOT / "backend", env=env, text=True,
                                        stderr=subprocess.DEVNULL)
 
-    def call(self, token, kind, path, args):
+    @staticmethod
+    def request(token, kind, path, args):
         body = json.dumps({"path": path, "args": args, "format": "json"}).encode()
-        request = urllib.request.Request(f"{HOSTED}/api/{kind}", data=body, method="POST", headers={
+        return urllib.request.Request(f"{HOSTED}/api/{kind}", data=body, method="POST", headers={
             **HELPERS["USER_AGENT"], "Content-Type": "application/json", "Authorization": f"Bearer {token}"})
+
+    def call(self, token, kind, path, args):
         try:
-            with urllib.request.urlopen(request, timeout=60) as response:
+            with urllib.request.urlopen(self.request(token, kind, path, args), timeout=60) as response:
                 result = json.load(response)
         except (OSError, ValueError):
             raise Failed(path) from None
         require(result.get("status") == "success", path)
         return result["value"]
+
+    def refusal(self, token, kind, path, args):
+        """The response of a call that must fail. A success fails the check."""
+        try:
+            with urllib.request.urlopen(self.request(token, kind, path, args), timeout=60) as response:
+                text = response.read().decode()
+            status = json.loads(text).get("status")
+        except urllib.error.HTTPError as error:
+            return error.read().decode()
+        except (OSError, ValueError):
+            raise Failed(path) from None
+        require(status != "success", path + " succeeded")
+        return text
 
     def grant(self, user_id, reason):
         self.cli("run", "entitlementGrants:create_entitlement_grant", json.dumps({
@@ -147,20 +164,12 @@ class Accounts:
         return deleted, orphaned
 
 
-def legacy_pair(accounts):
-    inviter = accounts.new("Legacy inviter", private=False)
-    joiner = accounts.new("Legacy joiner", private=False)
-    accounts.hosted.grant(inviter["id"], "hosted legacy pairing check")
-    for person in (inviter, joiner):
-        accounts.hosted.call(person["token"], "mutation", "identity:complete_profile_onboarding",
-                             {"p_time_zone_id": "Europe/Oslo"})
-    invite = accounts.hosted.call(inviter["token"], "mutation", "pairing:create_pairing_invite",
-                                  HELPERS["operation"](3))
-    accounts.hosted.call(joiner["token"], "mutation", "pairing:accept_pairing_invite",
-                         {"p_invite_code": invite["invite_code"], **HELPERS["operation"](4)})
-    for person in (inviter, joiner):
-        [access] = accounts.hosted.call(person["token"], "query", "access:get_access_snapshot", {})
-        require(access["relationship_state"] is not None, "legacy pair")
+def unenrolled_refused(accounts):
+    """The 1.0 app never enrolls. Without the legacy flag the service must refuse its plaintext name."""
+    person = accounts.new("Unenrolled", private=False)
+    refusal = accounts.hosted.refusal(person["token"], "mutation", "identity:update_own_profile",
+                                      {"p_display_name": "Plaintext", "p_profile_photo_asset_id": None})
+    require("42501" in refusal, "unenrolled name refused")
 
 
 def hosted_handoff(prepare):
@@ -195,7 +204,7 @@ def main():
     signal.signal(signal.SIGALRM, stop)
     signal.signal(signal.SIGTERM, stop)
     hosted = Hosted()
-    require(hosted.env_get("PAEONIA_LEGACY_UNENROLLED") == "1", "legacy flag")
+    require(hosted.env_get("PAEONIA_LEGACY_UNENROLLED") == "", "legacy flag is off")
     clerk = Clerk(hosted.env_get("CLERK_SECRET_KEY"), hosted.env_get("CLERK_JWT_ISSUER_DOMAIN"))
     accounts = Accounts(clerk, hosted)
     passed = []
@@ -210,8 +219,8 @@ def main():
 
         hosted_handoff(prepare)
         passed.append("two enrolled installations paired with a typed invitation and relayed a repeat-check choice")
-        legacy_pair(accounts)
-        passed.append("two unenrolled accounts paired with the legacy invite code")
+        unenrolled_refused(accounts)
+        passed.append("an unenrolled account was refused a plaintext name")
     except (Failed, TimeoutError) as error:
         print(f"Stopped at: {error or 'timeout'}")
     except SystemExit as error:
