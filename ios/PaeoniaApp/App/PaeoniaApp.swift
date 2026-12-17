@@ -22,6 +22,10 @@ struct PaeoniaApp: App {
     #endif
 
     init() {
+        // First, so a stall anywhere in a launch shows in the log with the main thread's stack.
+        if !Self.isHostingUnitTests {
+            MainThreadWatchdog.start()
+        }
         // Clerk must be configured before anything reads `Clerk.shared`. An empty
         // publishable key leaves it unconfigured and auth reports itself unavailable.
         // The view models below read it, so they are created after this call.
