@@ -117,6 +117,14 @@ export async function addDevice(
   });
 }
 
+/** Sets whether `userId` shares their battery, as the profile row holds it. A missing choice means private. */
+export async function setSharesBattery(t: TestConvex, userId: string, shares: boolean) {
+  await t.run(async (ctx) => {
+    const profile = await ctx.db.query("profiles").withIndex("by_user_id", (q) => q.eq("user_id", userId)).unique();
+    await ctx.db.patch(profile!._id, { shares_battery: shares });
+  });
+}
+
 /** Sets how `userId` shares their location in the couple: off, on, or on and paused for an hour. */
 export async function setLocationSharing(t: TestConvex, coupleId: string, userId: string, state: "off" | "on" | "paused") {
   await t.run(async (ctx) => {

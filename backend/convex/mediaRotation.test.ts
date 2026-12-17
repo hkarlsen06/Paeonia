@@ -15,7 +15,6 @@ beforeEach(() => {
   vi.stubEnv("INVITE_CODE_PEPPER", "synthetic-rotation-fixture");
   vi.stubEnv("PAEONIA_MEDIA_URL_SECRET", "synthetic-media-fixture");
   vi.stubEnv("CONVEX_SITE_URL", "https://actions.example.test");
-  vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
 });
 afterEach(() => {
   vi.useRealTimers();

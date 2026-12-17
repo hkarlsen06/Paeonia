@@ -13,7 +13,6 @@ import {
   readTogetherDays,
   restSpan,
   streakClock,
-  togetherCaptureAt,
   type TogetherDays,
 } from "./together";
 
@@ -38,35 +37,6 @@ function operation() {
   };
 }
 
-const HOME = { latitude: 59.9, longitude: 10.75 };
-/** 999 m north of HOME once stored with six decimals. */
-const JUST_INSIDE = { latitude: 59.908988, longitude: 10.75 };
-/** 1000 m north of HOME once stored with six decimals. */
-const JUST_OUTSIDE = { latitude: 59.908994, longitude: 10.75 };
-
-async function share(user: TestUser, coupleId: string, sharing: { enabled?: boolean; pausedUntil?: string } = {}) {
-  await user.as.mutation(api.location.update_location_sharing_preference, {
-    p_couple_id: coupleId,
-    p_is_enabled: sharing.enabled ?? true,
-    p_consent_version: "test-v1",
-    p_source: "settings_toggle",
-    p_paused_until: sharing.pausedUntil,
-    ...operation(),
-  });
-}
-
-async function moveTo(user: TestUser, coupleId: string, at: { latitude: number; longitude: number }) {
-  await user.as.mutation(api.location.update_latest_partner_location, {
-    p_couple_id: coupleId,
-    p_latitude: at.latitude,
-    p_longitude: at.longitude,
-    p_accuracy_m: 20,
-    p_captured_at: new Date(Date.now() - 60_000).toISOString(),
-    p_source: "foreground_open",
-    ...operation(),
-  });
-}
-
 const togetherDays = (t: TestConvex, couple: TestCouple) =>
   t.run(async (ctx) =>
     (
@@ -77,51 +47,28 @@ const togetherDays = (t: TestConvex, couple: TestCouple) =>
     ).map((row) => `${row.start_date}..${row.end_date}`),
   );
 
-async function sharingCouple() {
+async function osloCouple() {
   const t = newTest();
   const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
-  await share(couple.first, couple.coupleId);
-  await share(couple.second, couple.coupleId);
   return { t, couple };
 }
 
 describe("location together days", () => {
-  test("partners under 1000 m apart record the day once, and 1000 m apart is not together", async () => {
-    const { t, couple } = await sharingCouple();
-    await moveTo(couple.first, couple.coupleId, HOME);
-    await moveTo(couple.second, couple.coupleId, JUST_OUTSIDE);
+  test("a plaintext position is refused and marks no together day", async () => {
+    const { t, couple } = await osloCouple();
+    for (const user of [couple.first, couple.second]) {
+      await expect(user.as.mutation(api.location.update_latest_partner_location, {
+        p_couple_id: couple.coupleId,
+        p_latitude: 59.9,
+        p_longitude: 10.75,
+        p_accuracy_m: 20,
+        p_captured_at: new Date(Date.now() - 60_000).toISOString(),
+        p_source: "foreground_open",
+        ...operation(),
+      })).rejects.toThrow(/42501/);
+    }
     expect(await togetherDays(t, couple)).toEqual([]);
-
-    await moveTo(couple.second, couple.coupleId, JUST_INSIDE);
-    await moveTo(couple.first, couple.coupleId, HOME);
-    expect(await togetherDays(t, couple)).toEqual(["2026-06-28..2026-06-28"]);
-  });
-
-  test("the partner's position may be up to 12 hours old, since a phone at rest sends nothing", async () => {
-    const { t, couple } = await sharingCouple();
-    await moveTo(couple.first, couple.coupleId, HOME);
-    vi.setSystemTime(new Date("2026-06-29T00:35:00.000Z"));
-    await moveTo(couple.second, couple.coupleId, HOME);
-    expect(await togetherDays(t, couple)).toEqual([]);
-    vi.setSystemTime(new Date("2026-06-29T12:20:00.000Z"));
-    await moveTo(couple.first, couple.coupleId, HOME);
-    expect(await togetherDays(t, couple)).toEqual(["2026-06-29..2026-06-29"]);
-  });
-
-  test("a partner's pause counts as a phone that sent nothing new, since the partner is not told of it", async () => {
-    const { t, couple } = await sharingCouple();
-    await moveTo(couple.first, couple.coupleId, HOME);
-    await share(couple.first, couple.coupleId, { pausedUntil: "2026-06-28T20:00:00.000Z" });
-    await moveTo(couple.second, couple.coupleId, HOME);
-    expect(await togetherDays(t, couple)).toEqual(["2026-06-28..2026-06-28"]);
-  });
-
-  test("a partner who turned sharing off does not count", async () => {
-    const { t, couple } = await sharingCouple();
-    await moveTo(couple.first, couple.coupleId, HOME);
-    await share(couple.first, couple.coupleId, { enabled: false });
-    await moveTo(couple.second, couple.coupleId, HOME);
-    expect(await togetherDays(t, couple)).toEqual([]);
+    expect(await t.run((ctx) => ctx.db.query("latest_partner_locations").collect())).toEqual([]);
   });
 });
 
@@ -159,7 +106,7 @@ describe("whether the couple is together on a day", () => {
     t.run((ctx) => isCoupleTogetherAt(ctx, couple.coupleId, at));
 
   test("a visit that holds today counts, and one that ended yesterday, starts tomorrow or was deleted does not", async () => {
-    const { t, couple } = await sharingCouple();
+    const { t, couple } = await osloCouple();
     await saveVisit(couple.first, couple.coupleId, "2026-06-25", "2026-06-27");
     await saveVisit(couple.first, couple.coupleId, "2026-06-29", "2026-07-01");
     const deleted = await saveVisit(couple.first, couple.coupleId, "2026-06-28", "2026-06-28");
@@ -171,14 +118,17 @@ describe("whether the couple is together on a day", () => {
   });
 
   test("a day location showed them together counts", async () => {
-    const { t, couple } = await sharingCouple();
-    await moveTo(couple.first, couple.coupleId, HOME);
-    await moveTo(couple.second, couple.coupleId, HOME);
+    const { t, couple } = await osloCouple();
+    expect(await together(t, couple)).toBe(false);
+    await t.run((ctx) => ctx.db.insert("together_days", {
+      couple_id: couple.coupleId, start_date: "2026-06-28", end_date: "2026-06-28", source: "location",
+      created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    }));
     expect(await together(t, couple)).toBe(true);
   });
 
   test("a visit of one day holds that day on the couple's clock, and not a minute either side", async () => {
-    const { t, couple } = await sharingCouple();
+    const { t, couple } = await osloCouple();
     await saveVisit(couple.first, couple.coupleId, "2026-06-28", "2026-06-28");
     // Oslo is UTC+2 in June.
     expect(await together(t, couple, "2026-06-27T21:59:00.000Z")).toBe(false);
@@ -188,7 +138,7 @@ describe("whether the couple is together on a day", () => {
   });
 
   test("a long visit holds today around shorter visits inside it that ended or have not started", async () => {
-    const { t, couple } = await sharingCouple();
+    const { t, couple } = await osloCouple();
     await saveVisit(couple.first, couple.coupleId, "2026-06-26", "2026-06-26");
     await saveVisit(couple.first, couple.coupleId, "2026-06-30", "2026-07-02");
     expect(await together(t, couple)).toBe(false);
@@ -283,7 +233,7 @@ describe("whether the couple is together on a day", () => {
   }
 
   test("reads the visits that are not over and the days from yesterday on, never the couple's history", async () => {
-    const { t, couple } = await sharingCouple();
+    const { t, couple } = await osloCouple();
     // 10 visits that are over, 20 to come, and 45 days in a row from location up to yesterday.
     for (let index = 0; index < 10; index += 1) {
       const day = addDaysToDate("2026-06-01", 2 * index);
@@ -308,7 +258,7 @@ describe("whether the couple is together on a day", () => {
   });
 
   test("reads at most 10 documents for a couple with 3 visits to come and one that holds today", async () => {
-    const { t, couple } = await sharingCouple();
+    const { t, couple } = await osloCouple();
     for (const start of ["2026-07-05", "2026-08-01", "2026-09-10"]) {
       await saveVisit(couple.first, couple.coupleId, start, addDaysToDate(start, 2));
     }
@@ -394,30 +344,5 @@ describe("the 14-day pause", () => {
     expect(nextNeededDay(across, day(-4))).toBe(day(0));
     expect(restSpan(across, day(-4), day(-2))).toEqual({ from: day(-3), until: day(-1) });
     expect(restSpan(across, day(-1), day(0))).toBeNull();
-  });
-});
-
-describe("togetherCaptureAt", () => {
-  const NOW = "2026-10-10T12:00:00.000Z";
-  const fix = (capturedAt: string, accuracy: number | null = 20, at = HOME) => ({
-    ...at,
-    accuracy_m: accuracy ?? undefined,
-    captured_at: capturedAt,
-  });
-
-  test("dates the day by the later capture, for a fresh fix and a partner's fix up to 12 hours old", () => {
-    expect(togetherCaptureAt(fix("2026-10-10T11:30:00.000Z"), fix("2026-10-10T00:30:00.000Z"), NOW)).toBe(
-      "2026-10-10T11:30:00.000Z",
-    );
-    expect(togetherCaptureAt(fix("2026-10-10T10:59:00.000Z"), fix("2026-10-10T11:50:00.000Z"), NOW)).toBeNull();
-    expect(togetherCaptureAt(fix("2026-10-10T11:30:00.000Z"), fix("2026-09-09T23:59:00.000Z"), NOW)).toBeNull();
-  });
-
-  test("needs both accuracies known and no worse than 500 m, and less than 1000 m between them", () => {
-    const fresh = "2026-10-10T11:30:00.000Z";
-    expect(togetherCaptureAt(fix(fresh, null), fix(fresh), NOW)).toBeNull();
-    expect(togetherCaptureAt(fix(fresh), fix(fresh, 501), NOW)).toBeNull();
-    expect(togetherCaptureAt(fix(fresh, 500), fix(fresh, 500, JUST_INSIDE), NOW)).toBe(fresh);
-    expect(togetherCaptureAt(fix(fresh), fix(fresh, 20, JUST_OUTSIDE), NOW)).toBeNull();
   });
 });

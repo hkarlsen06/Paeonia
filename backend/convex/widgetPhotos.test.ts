@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { cleanupCoupleContent } from "./lib/relationshipCleanup";
-import { failure, op, photo, setMediaEnv, uploadAsset } from "./media.testing";
-import { addDevice, createCouple, createSignedInUser, newTest, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
+import { failure, op, photo, sealedCouple, setMediaEnv, uploadAsset } from "./media.testing";
+import { addDevice, createCouple, createSignedInUser, type TestConvex, type TestUser } from "./test.setup";
+
+type Couple = Awaited<ReturnType<typeof sealedCouple>>;
 
 beforeEach(() => {
   setMediaEnv();
@@ -14,7 +16,7 @@ afterEach(() => {
 });
 
 /** Uploads a widget photo and puts it on the partner's widget, like the app. */
-async function send(t: TestConvex, couple: TestCouple, user: TestUser = couple.first) {
+async function send(t: TestConvex, couple: Couple, user: Couple["first"] = couple.first) {
   const upload = await uploadAsset(t, user, photo(couple.coupleId, "widget_photo", "widget_photo"));
   const sent = await user.as.mutation(api.widgetPhotos.send_widget_photo, { p_media_asset_id: upload.assetId, ...op() });
   return { assetId: upload.assetId, sent };
@@ -28,8 +30,8 @@ const asset = (t: TestConvex, assetId: string) =>
 
 describe("access", () => {
   test("someone outside the couple and a couple without a subscription are refused by every function", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const { assetId } = await send(t, couple);
     const stranger = await createSignedInUser(t);
     const lapsed = await createCouple(t, { entitled: false });
@@ -45,8 +47,8 @@ describe("access", () => {
   });
 
   test("only the couple reads the photo, and nobody can send the partner's or another couple's upload", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const other = await createCouple(t);
     const { assetId } = await send(t, couple);
     expect(await signedURL(couple.first, assetId)).toHaveLength(1);
@@ -60,8 +62,8 @@ describe("access", () => {
   });
 
   test("an upload for something else cannot go on the widget", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const upload = await uploadAsset(t, couple.first, photo(couple.coupleId, "letter", "letter_image"));
     const result = await failure(couple.first.as.mutation(api.widgetPhotos.send_widget_photo, { p_media_asset_id: upload.assetId, ...op() }));
     expect(result).toEqual({ code: "23514", message: "widget photo is not usable" });
@@ -70,13 +72,13 @@ describe("access", () => {
 
 describe("send and remove", () => {
   test("a send shows on both phones, and a new one replaces it and queues the old file for deletion", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const first = await send(t, couple);
     const mine = await photosOf(couple.first);
     expect(mine.from_partner).toBeNull();
-    expect(mine.from_me).toMatchObject({ media_asset_id: first.assetId, sender_name: "First Partner" });
-    expect((await photosOf(couple.second)).from_partner).toMatchObject({ id: mine.from_me!.id, sender_name: "First Partner" });
+    expect(mine.from_me).toMatchObject({ media_asset_id: first.assetId, sender_name: null });
+    expect((await photosOf(couple.second)).from_partner).toMatchObject({ id: mine.from_me!.id, sender_name: null });
 
     const second = await send(t, couple);
     const theirs = await photosOf(couple.second);
@@ -88,8 +90,8 @@ describe("send and remove", () => {
   });
 
   test("each partner has their own photo", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const fromFirst = await send(t, couple, couple.first);
     const fromSecond = await send(t, couple, couple.second);
     const view = await photosOf(couple.first);
@@ -99,8 +101,8 @@ describe("send and remove", () => {
   });
 
   test("taking the photo off clears it for both and queues its file, and taking off nothing is fine", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const { assetId } = await send(t, couple);
     expect(await couple.first.as.mutation(api.widgetPhotos.remove_widget_photo, { ...op() })).toEqual({ removed: true });
     expect(await photosOf(couple.first)).toEqual({ from_partner: null, from_me: null });
@@ -111,8 +113,8 @@ describe("send and remove", () => {
   });
 
   test("a send pushes the partner's widget and app, and alerts only when their Drawings setting is on", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     await addDevice(t, couple.second.userId);
     await couple.second.as.mutation(api.widget.register_widget_push_device, {
       p_widget_kind: "PaeoniaWidget",
@@ -123,7 +125,7 @@ describe("send and remove", () => {
     const outbox = await t.run((ctx) => ctx.db.query("notification_outbox").collect());
     expect(outbox.map((row) => [row.kind, row.apns_push_type, row.recipient_user_id, row.title ?? null])).toEqual([
       ["widget_photo_updated", "background", couple.second.userId, null],
-      ["widget_photo_updated", "alert", couple.second.userId, "First Partner put a photo on your widget"],
+      ["widget_photo_updated", "alert", couple.second.userId, null],
     ]);
     expect(outbox[1].payload).toEqual({
       type: "widget_photo_updated",
@@ -148,8 +150,8 @@ describe("send and remove", () => {
 
 describe("cleanup", () => {
   test("the couple cleanup deletes the photos and queues their files", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const { assetId } = await send(t, couple);
     await t.run(async (ctx) => {
       const row = await ctx.db.query("couples").withIndex("by_uuid", (q) => q.eq("id", couple.coupleId)).unique();

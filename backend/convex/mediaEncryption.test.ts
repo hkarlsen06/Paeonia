@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { encryptedPair } from "./encryption.testHelpers";
-import { prepareMigration } from "./legacyMedia.testing";
 import { sha256Hex } from "./lib/crypto";
 import { PART_MAX_FILES } from "./lib/dataExportPlan";
 import { getByUuid } from "./lib/db";
@@ -10,7 +9,7 @@ import { newUuid } from "./lib/ids";
 import { validEncryptedMediaLength } from "./lib/mediaEncryption";
 import { nowIso } from "./lib/time";
 import { sweepOrphanStorage } from "./media";
-import { endCouple, op, setMediaEnv, storeBlob, uploadAsset } from "./media.testing";
+import { endCouple, op, sealedCouple, setMediaEnv, storeBlob, uploadAsset } from "./media.testing";
 import { protectedUpload } from "./mediaEncryption.testing";
 import { createSignedInUser, newTest, type TestUser } from "./test.setup";
 
@@ -293,21 +292,6 @@ test.each([true, false])("a missed sweep still catches only the abandoned screen
   expect(await t.run(ctx => ctx.db.system.get(request.p_storage_id as never))).not.toBeNull();
 });
 
-test("the first scan removes an old unclaimed upload and leaves both sides of a staged import intact", async () => {
-  const { t, stage, ticket, stored, storageId } = await prepareMigration();
-  await stage();
-  const abandoned = await storeBlob(t, new TextEncoder().encode("interrupted before upgrade"), "image/jpeg");
-  // The ticket expiry job was delayed along with the sweep.
-  vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
-  await t.mutation(internal.media.sweep_orphan_storage, {});
-  expect(await t.run(ctx => ctx.db.system.get(abandoned as never))).toBeNull();
-  expect(await t.run(ctx => ctx.db.system.get(stored))).not.toBeNull();
-  expect(await t.run(ctx => ctx.db.system.get(storageId))).not.toBeNull();
-  await t.mutation(internal.legacyMedia.expire, { ticket });
-  expect(await t.run(ctx => ctx.db.system.get(storageId))).toBeNull();
-  expect(await t.run(ctx => ctx.db.system.get(stored))).not.toBeNull();
-});
-
 test("finishing a pre-upgrade 24-hour page cannot mark earlier uploads as checked", async () => {
   const t = newTest();
   const upload = () => t.run(ctx => ctx.storage.store(new Blob(["same bytes"])));
@@ -361,11 +345,10 @@ test("a lost blob page is retried across missed windows without skipping uploads
 });
 
 test("a backlog of due assets and interrupted uploads drains within the same sweep", async () => {
-  const t = newTest({ enforceLimits: true });
-  const user = await createSignedInUser(t);
+  const { t, first: user } = await sealedCouple();
   const photo = await uploadAsset(t, user, {
     kind: "profile_photo", purpose: "profile_photo", parentId: user.userId,
-    mediaType: "image", extension: "jpg", mime: "image/jpeg",
+    mediaType: "image", extension: "bin", mime: "application/octet-stream",
   });
   const { _id, _creationTime, ...asset } = (await t.run(ctx => getByUuid(ctx, "media_assets", photo.assetId)))!;
   // The same bytes may have succeeded once and been retried without finalizing.
@@ -375,7 +358,7 @@ test("a backlog of due assets and interrupted uploads drains within the same swe
       if (i >= 200) return;
       const id = newUuid();
       await ctx.db.insert("media_assets", {
-        ...asset, id, storage_id, storage_path: `${user.userId}/${id}.jpg`, reserved_by_client_operation_id: newUuid(),
+        ...asset, id, storage_id, storage_path: `${user.userId}/${id}.bin`, reserved_by_client_operation_id: newUuid(),
       });
     });
   }

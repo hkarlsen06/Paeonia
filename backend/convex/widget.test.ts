@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { currentQuestionFor, seedCatalog, textQuestions } from "./daily.setup";
+import { enrollPair } from "./encryption.testHelpers";
 import { hmacSha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import type { CountdownRepeat } from "./lib/validators";
-import { endCouple, failure, op, setMediaEnv, uploadAsset } from "./media.testing";
+import { endCouple, failure, op, sealedCouple, setMediaEnv, uploadAsset, sealedFix, sealedSharingChoice, widgetPayloadArgs, type SealingUser } from "./media.testing";
 import { addDevice, createCouple, createSignedInUser, newTest, setLocationSharing, transactionClock, transactionIso, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
 
 beforeEach(() => {
@@ -20,76 +21,54 @@ const tick = (seconds = 60) => vi.setSystemTime(new Date(Date.now() + seconds * 
 const canvasOf = async (user: TestUser) => (await user.as.mutation(api.widget.get_or_create_widget_canvas, {}))[0];
 
 type Submitted = { canvas_id: string; revision_id: string; active_revision_id: string; payload_media_asset_id: string; created_at: string; updated_at: string };
+type SealedCouple = Awaited<ReturnType<typeof sealedCouple>>;
+type Base = Record<string, unknown> & { p_bounds: Record<string, unknown> };
+/** Overrides are either fields to replace or a function of the sealed arguments, for fields that build on them. */
+type Overrides = Record<string, unknown> | ((base: Base) => Record<string, unknown>);
+
+/** Uploads a sealed drawing payload and describes it the way the phone does. */
+async function prepared(t: TestConvex, user: SealingUser, couple: SealedCouple, canvasId: string, parent: string | null = null, options: { revisionId?: string; write?: ReturnType<typeof op>; bounds?: Record<string, unknown> } = {}) {
+  const revisionId = options.revisionId ?? newUuid();
+  const up = await uploadAsset(t, user, {
+    kind: "widget_drawing_revision",
+    purpose: "widget_drawing_payload",
+    mediaType: "drawing_payload",
+    extension: "bin",
+    mime: "application/octet-stream",
+    parentId: revisionId,
+    coupleId: couple.coupleId,
+    canvasId,
+  });
+  const payload = await widgetPayloadArgs(user, up, couple.coupleId);
+  const args = {
+    p_canvas_id: canvasId,
+    p_parent_revision_id: parent,
+    ...payload,
+    p_bounds: { ...payload.p_bounds, ...options.bounds },
+    p_uncompressed_bytes: up.bytes.length,
+    p_compression: "none",
+  };
+  const write = options.write;
+  const submit = (overrides: Overrides = {}) =>
+    user.as.mutation(api.widget.submit_widget_drawing_revision, {
+      ...(write ?? op()), ...args, ...(typeof overrides === "function" ? overrides(args as Base) : overrides),
+    });
+  return { up, revisionId, args, submit };
+}
 
 /** Uploads a drawing payload and submits it as the next revision. */
 async function submitDrawing(
   t: TestConvex,
-  user: TestUser,
-  couple: TestCouple,
+  user: SealingUser,
+  couple: SealedCouple,
   canvasId: string,
   parent: string | null,
-  overrides: Record<string, unknown> = {},
+  overrides: Overrides = {},
+  options: { revisionId?: string; write?: ReturnType<typeof op>; bounds?: Record<string, unknown> } = {},
 ): Promise<{ row: Submitted; revisionId: string; assetId: string }> {
-  const revisionId = newUuid();
-  const up = await uploadAsset(t, user, {
-    kind: "widget_drawing_revision",
-    purpose: "widget_drawing_payload",
-    mediaType: "drawing_payload",
-    extension: "pkdrawing",
-    mime: "application/octet-stream",
-    parentId: revisionId,
-    coupleId: couple.coupleId,
-    canvasId,
-  });
-  const [row] = await user.as.mutation(api.widget.submit_widget_drawing_revision, {
-    ...op(),
-    p_canvas_id: canvasId,
-    p_payload_media_asset_id: up.assetId,
-    p_parent_revision_id: parent,
-    p_payload_bytes: up.bytes.length,
-    p_uncompressed_bytes: up.bytes.length,
-    p_compression: "none",
-    p_stroke_count: 3,
-    p_point_count: 40,
-    p_bounds: { x: 0, y: 0, width: 10, height: 10 },
-    p_sha256_hex: up.sha256,
-    p_client_decode_validated_at: new Date().toISOString(),
-    p_client_renderer_version: "r1",
-    p_client_validation_version: "v1",
-    ...overrides,
-  });
-  return { row, revisionId, assetId: up.assetId };
-}
-
-/** Submit arguments for an asset that is already uploaded. */
-async function prepared(t: TestConvex, user: TestUser, couple: TestCouple, canvasId: string, parent: string | null = null) {
-  const revisionId = newUuid();
-  const up = await uploadAsset(t, user, {
-    kind: "widget_drawing_revision",
-    purpose: "widget_drawing_payload",
-    mediaType: "drawing_payload",
-    extension: "pkdrawing",
-    mime: "application/octet-stream",
-    parentId: revisionId,
-    coupleId: couple.coupleId,
-    canvasId,
-  });
-  const args = {
-    p_canvas_id: canvasId,
-    p_payload_media_asset_id: up.assetId,
-    p_parent_revision_id: parent,
-    p_payload_bytes: up.bytes.length,
-    p_uncompressed_bytes: up.bytes.length,
-    p_compression: "none",
-    p_stroke_count: 3,
-    p_point_count: 40,
-    p_bounds: { x: 0, y: 0 },
-    p_sha256_hex: up.sha256,
-    p_client_decode_validated_at: new Date().toISOString(),
-    p_client_renderer_version: "r1",
-    p_client_validation_version: "v1",
-  };
-  return { up, revisionId, submit: (overrides: Record<string, unknown> = {}) => user.as.mutation(api.widget.submit_widget_drawing_revision, { ...op(), ...args, ...overrides }) };
+  const drawing = await prepared(t, user, couple, canvasId, parent, options);
+  const [row] = await drawing.submit(overrides);
+  return { row, revisionId: drawing.revisionId, assetId: drawing.up.assetId };
 }
 
 describe("get_or_create_widget_canvas", () => {
@@ -131,34 +110,51 @@ describe("get_or_create_widget_canvas", () => {
 
 describe("submit_widget_drawing_revision", () => {
   test("keeps authored descriptions in visible canvas and history and refuses outsiders", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const canvas = await canvasOf(couple.first);
-    const bounds = { x: 0, y: 0, width: 10, height: 10, canvasSide: 300, accessibilityText: "Two circles holding hands" };
-    await submitDrawing(t, couple.first, couple, canvas.canvas_id, null, { p_bounds: bounds });
+    const revisionId = newUuid();
+    const write = op();
+    const accessibilityText = await couple.first.seal("media_description", revisionId, write.p_client_operation_id, "Two circles holding hands", "g");
+    await submitDrawing(t, couple.first, couple, canvas.canvas_id, null, {}, { revisionId, write, bounds: { accessibilityText } });
+    const stored = await t.run((ctx) => ctx.db.query("widget_drawing_revisions").first());
+    expect(stored?.bounds).toEqual({ sealed: expect.any(String), accessibilityText });
     const [shown] = await couple.second.as.query(api.widget.get_widget_canvas, {});
-    expect(shown.bounds).toEqual(bounds);
+    expect(shown.bounds).toEqual(stored?.bounds);
     const history = await couple.second.as.query(api.widget.get_widget_drawing_revisions, { p_canvas_id: canvas.canvas_id });
-    expect(history[0].bounds).toEqual(bounds);
+    expect(history[0].bounds).toEqual(stored?.bounds);
     const stranger = await createSignedInUser(t);
     expect((await failure(stranger.as.query(api.widget.get_widget_drawing_revisions, { p_canvas_id: canvas.canvas_id }))).code).toBe("42501");
     expect((await failure(stranger.as.query(api.widget.get_widget_canvas, { p_couple_id: couple.coupleId }))).code).toBe("42501");
   });
 
-  test("rejects malformed and oversized descriptions", async () => {
-    for (const accessibilityText of [12, "x".repeat(501)]) {
-      const t = newTest();
-      const couple = await createCouple(t);
-      const canvas = await canvasOf(couple.first);
-      expect((await failure(submitDrawing(t, couple.first, couple, canvas.canvas_id, null, {
-        p_bounds: { accessibilityText },
-      }))).code).toBe("23514");
+  test("refuses a plaintext, foreign or oversized description, and a stroke or point count", async () => {
+    const couple = await sealedCouple();
+    const { t } = couple;
+    const canvas = await canvasOf(couple.first);
+    const drawing = await prepared(t, couple.first, couple, canvas.canvas_id);
+    const withText = (accessibilityText: unknown) => (base: Base) => ({ p_bounds: { ...base.p_bounds, accessibilityText } });
+    const sealedFor = (object: string, revision: string, text: string) => couple.first.seal("media_description", object, revision, text, "g");
+    const refused = { code: "42501", message: "verified encryption required" };
+    for (const overrides of [
+      withText("Two circles holding hands"),
+      withText(12),
+      withText(await sealedFor(drawing.revisionId, newUuid(), "Not this write")),
+      withText(await sealedFor(newUuid(), newUuid(), "Not this drawing")),
+      { p_bounds: { x: 0, y: 0, width: 10, height: 10 } },
+      { p_bounds: { ...drawing.args.p_bounds, canvasSide: 300 } },
+      { p_stroke_count: 3 },
+      { p_point_count: 40 },
+      { p_compression: "gzip", p_uncompressed_bytes: drawing.up.bytes.length + 1 },
+    ] as Overrides[]) {
+      expect(await failure(drawing.submit(overrides))).toEqual(refused);
     }
+    expect(await t.run((ctx) => ctx.db.query("widget_drawing_revisions").collect())).toHaveLength(0);
   });
 
   test("saves the revision and makes it the canvas's active revision", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const canvas = await canvasOf(couple.first);
     tick();
     const { row, revisionId, assetId } = await submitDrawing(t, couple.first, couple, canvas.canvas_id, null);
@@ -176,10 +172,8 @@ describe("submit_widget_drawing_revision", () => {
       id: revisionId,
       author_user_id: couple.first.userId,
       compression: "none",
-      stroke_count: 3,
-      point_count: 40,
-      bounds: { x: 0, y: 0, width: 10, height: 10 },
-      client_renderer_version: "r1",
+      bounds: { sealed: expect.any(String) },
+      client_renderer_version: "1",
       moderation_status: "visible",
     });
     expect(revision?.parent_revision_id).toBeUndefined();
@@ -187,8 +181,8 @@ describe("submit_widget_drawing_revision", () => {
   });
 
   test("a stale parent is a conflict, and the next revision chains to the latest", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const canvas = await canvasOf(couple.first);
     const first = await submitDrawing(t, couple.first, couple, canvas.canvas_id, null);
     const stale = await prepared(t, couple.second, couple, canvas.canvas_id, null);
@@ -207,8 +201,8 @@ describe("submit_widget_drawing_revision", () => {
   });
 
   test("a replay returns the first answer and the same drawing is not saved twice", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const canvas = await canvasOf(couple.first);
     const drawing = await prepared(t, couple.first, couple, canvas.canvas_id);
     const args = { ...op() };
@@ -229,8 +223,8 @@ describe("submit_widget_drawing_revision", () => {
   });
 
   test("records activity and queues the widget push, the silent refresh, and the alert", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     await addDevice(t, couple.second.userId, { locale: "nb-NO", token: "p" });
     await addDevice(t, couple.first.userId, { token: "a" });
     await couple.second.as.mutation(api.widget.register_widget_push_device, {
@@ -261,20 +255,22 @@ describe("submit_widget_drawing_revision", () => {
     const outbox = await t.run((ctx) => ctx.db.query("notification_outbox").collect());
     expect(outbox.map((row) => [row.apns_push_type, row.recipient_user_id, row.title ?? null])).toEqual([
       ["background", couple.second.userId, null],
-      ["alert", couple.second.userId, "First Partner"],
+      // Names are sealed, so the alert cannot carry one.
+      ["alert", couple.second.userId, null],
     ]);
     expect(outbox[0].payload).toEqual(payload);
     expect(outbox[0].apns_collapse_id).toBe(`widget:${couple.coupleId}`);
 
     const pushes = (await t.run((ctx) => ctx.db.query("widget_push_outbox").collect())).filter((row) => row.payload.type === "widget_updated");
     expect(pushes).toHaveLength(1);
-    expect(pushes[0]).toMatchObject({ recipient_user_id: couple.second.userId, payload, apns_collapse_id: `widget:${couple.coupleId}` });
+    // The push is only a wake-up: the widget fetches its state itself.
+    expect(pushes[0]).toMatchObject({ recipient_user_id: couple.second.userId, payload: { type: "widget_updated" } });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
   test("the alert respects the partner's widget toggle but the silent refresh does not", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     await addDevice(t, couple.second.userId);
     await t.run(async (ctx) => {
       const preference = await ctx.db.query("notification_preferences").withIndex("by_user_id", (q) => q.eq("user_id", couple.second.userId)).unique();
@@ -293,19 +289,20 @@ describe("submit_widget_drawing_revision", () => {
     ["a payload over 2 MiB", { p_payload_bytes: 2_097_153 }, "23514", "widget drawing payload bytes are out of range"],
     ["an uncompressed size over 2 MiB", { p_uncompressed_bytes: 2_097_153 }, "23514", "widget drawing uncompressed bytes are out of range"],
     ["uncompressed bytes that differ without compression", { p_uncompressed_bytes: 99 }, "23514", "widget drawing compression metadata is invalid"],
-    ["gzip that grows smaller", { p_compression: "gzip", p_uncompressed_bytes: 1 }, "23514", "widget drawing compression metadata is invalid"],
+    ["gzip that grows smaller", (base: Base) => ({ p_compression: "gzip", p_uncompressed_bytes: (base.p_payload_bytes as number) - 1 }), "23514", "widget drawing compression metadata is invalid"],
     ["too many strokes", { p_stroke_count: 5001 }, "23514", "widget drawing stroke count is out of range"],
     ["too many points", { p_point_count: 200_001 }, "23514", "widget drawing point count is out of range"],
-    ["bounds that are not an object", { p_bounds: [1] }, "23514", "widget drawing bounds metadata is invalid"],
-    ["a canvas too large to draw", { p_bounds: { canvasSide: 100_000 } }, "23514", "widget drawing canvas size is invalid"],
-    ["a canvas size that is not a number", { p_bounds: { canvasSide: "300" } }, "23514", "widget drawing canvas size is invalid"],
+    ["bounds that are not an object", { p_bounds: [1] }, "42501", "verified encryption required"],
+    ["bounds with no sealed geometry", { p_bounds: { x: 0, y: 0 } }, "42501", "verified encryption required"],
+    ["a canvas too large to draw", (base: Base) => ({ p_bounds: { ...base.p_bounds, canvasSide: 100_000 } }), "23514", "widget drawing canvas size is invalid"],
+    ["a canvas size that is not a number", (base: Base) => ({ p_bounds: { ...base.p_bounds, canvasSide: "300" } }), "23514", "widget drawing canvas size is invalid"],
     ["a short checksum", { p_sha256_hex: "abc" }, "22023", "widget drawing sha256 must be a 64 character hex string"],
     ["a blank renderer version", { p_client_renderer_version: "  " }, "23514", "widget drawing client validation metadata is invalid"],
     ["a long validation version", { p_client_validation_version: "v".repeat(81) }, "23514", "widget drawing client validation metadata is invalid"],
     ["a validation time in the future", { p_client_decode_validated_at: "2026-10-10T12:06:00.000Z" }, "23514", "widget drawing client decode validation timestamp is invalid"],
   ])("rejects %s", async (_name, overrides, code, message) => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const canvas = await canvasOf(couple.first);
     const drawing = await prepared(t, couple.first, couple, canvas.canvas_id);
     expect(await failure(drawing.submit(overrides))).toEqual({ code, message });
@@ -313,20 +310,17 @@ describe("submit_widget_drawing_revision", () => {
   });
 
   test("rejects payloads the caller does not own or that do not match", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const canvas = await canvasOf(couple.first);
     const mine = await prepared(t, couple.first, couple, canvas.canvas_id);
-    const unusable = { code: "23514", message: "widget drawing payload asset is not usable" };
+    const refused = { code: "42501", message: "verified encryption required" };
 
-    expect(await failure(mine.submit({ p_payload_media_asset_id: newUuid() }))).toEqual({
-      code: "22023",
-      message: "widget drawing payload asset was not found",
-    });
-    expect(await failure(mine.submit({ p_sha256_hex: "1".repeat(64) }))).toEqual(unusable);
-    expect(await failure(mine.submit({ p_payload_bytes: mine.up.bytes.length + 1, p_uncompressed_bytes: mine.up.bytes.length + 1 }))).toEqual(unusable);
+    expect(await failure(mine.submit({ p_payload_media_asset_id: newUuid() }))).toEqual(refused);
+    expect(await failure(mine.submit({ p_sha256_hex: "1".repeat(64) }))).toEqual(refused);
+    expect(await failure(mine.submit({ p_payload_bytes: mine.up.bytes.length + 1, p_uncompressed_bytes: mine.up.bytes.length + 1 }))).toEqual(refused);
     const theirs = await prepared(t, couple.second, couple, canvas.canvas_id);
-    expect(await failure(mine.submit({ p_payload_media_asset_id: theirs.up.assetId, p_sha256_hex: theirs.up.sha256 }))).toEqual(unusable);
+    expect(await failure(mine.submit({ p_payload_media_asset_id: theirs.up.assetId, p_sha256_hex: theirs.up.sha256 }))).toEqual(refused);
 
     await mine.submit();
     const again = await failure(mine.submit({ p_parent_revision_id: mine.revisionId }));
@@ -335,26 +329,17 @@ describe("submit_widget_drawing_revision", () => {
   });
 
   test("refuses strangers, former partners, and unentitled couples", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const canvas = await canvasOf(couple.first);
     const drawing = await prepared(t, couple.first, couple, canvas.canvas_id);
     const stranger = await createSignedInUser(t);
     const denied = { code: "42501", message: "active entitled widget canvas access is required" };
-    const asStranger = (overrides: Record<string, unknown> = {}) =>
-      stranger.as.mutation(api.widget.submit_widget_drawing_revision, {
-        ...op(),
-        p_canvas_id: canvas.canvas_id,
-        p_payload_media_asset_id: drawing.up.assetId,
-        p_parent_revision_id: null,
-        p_payload_bytes: drawing.up.bytes.length,
-        p_sha256_hex: drawing.up.sha256,
-        p_client_decode_validated_at: new Date().toISOString(),
-        p_client_renderer_version: "r1",
-        p_client_validation_version: "v1",
-        ...overrides,
-      });
-    expect(await failure(asStranger())).toEqual(denied);
+    // A stranger cannot present the author's upload, so the write is refused before the canvas is looked at.
+    expect(await failure(stranger.as.mutation(api.widget.submit_widget_drawing_revision, { ...op(), ...drawing.args }))).toEqual({
+      code: "42501",
+      message: "verified encryption required",
+    });
     expect(await failure(drawing.submit({ p_canvas_id: newUuid() }))).toEqual(denied);
 
     await t.run(async (ctx) => {
@@ -368,7 +353,8 @@ describe("submit_widget_drawing_revision", () => {
       });
     });
     await endCouple(t, couple.coupleId, couple.first.userId);
-    expect(await failure(drawing.submit())).toEqual(denied);
+    // The couple's keys are gone with the couple, so the upload no longer proves anything.
+    expect(await failure(drawing.submit())).toEqual({ code: "42501", message: "verified encryption required" });
     expect(await t.run((ctx) => ctx.db.query("widget_drawing_revisions").collect())).toHaveLength(0);
   });
 });
@@ -401,8 +387,8 @@ describe("reads", () => {
   });
 
   test("get_widget_canvas returns the active payload, and hides it when the revision is hidden", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const canvas = await canvasOf(couple.first);
     tick();
     const { revisionId, assetId } = await submitDrawing(t, couple.first, couple, canvas.canvas_id, null);
@@ -416,7 +402,7 @@ describe("reads", () => {
       active_revision_moderation_status: "visible",
       active_revision_deleted_at: null,
       active_revision_author_user_id: couple.first.userId,
-      active_revision_author_name: "First Partner",
+      active_revision_author_name: null,
       payload_media_asset_id: assetId,
       payload_bucket: "widget-drawings",
       payload_storage_path: asset?.storage_path,
@@ -424,15 +410,15 @@ describe("reads", () => {
       payload_bytes: asset?.byte_size,
       uncompressed_bytes: asset?.byte_size,
       compression: "none",
-      stroke_count: 3,
-      point_count: 40,
-      bounds: { x: 0, y: 0, width: 10, height: 10 },
+      stroke_count: null,
+      point_count: null,
+      bounds: { sealed: expect.any(String) },
       format: "pkdrawing",
       format_version: 1,
       renderer_version: 1,
       client_decode_validated_at: expect.any(String),
-      client_renderer_version: "r1",
-      client_validation_version: "v1",
+      client_renderer_version: "1",
+      client_validation_version: "1",
       revision_created_at: expect.any(String),
       revision_description_version: Date.parse(row.revision_created_at!),
       canvas_created_at: timestamp("2026-10-10T12:00:00.000Z"),
@@ -455,27 +441,9 @@ describe("reads", () => {
     });
   });
 
-  test("get_widget_canvas names the author the way the caller does, so a widget can relabel a drawing", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    const canvas = await canvasOf(couple.first);
-    tick();
-    await submitDrawing(t, couple.first, couple, canvas.canvas_id, null);
-    const authorNameFor = async (user: TestUser) =>
-      (await user.as.query(api.widget.get_widget_canvas, {}))[0].active_revision_author_name;
-
-    await couple.second.as.mutation(api.partnerNickname.set_partner_nickname, { p_nickname: "Babe" });
-    expect(await authorNameFor(couple.second)).toBe("Babe");
-    // The author sees their own name, and the nickname stays private.
-    expect(await authorNameFor(couple.first)).toBe("First Partner");
-
-    await couple.second.as.mutation(api.partnerNickname.set_partner_nickname, { p_nickname: null });
-    expect(await authorNameFor(couple.second)).toBe("First Partner");
-  });
-
   test("get_widget_drawing_revisions pages the history newest first", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const canvas = await canvasOf(couple.first);
     const ids: string[] = [];
     let parent: string | null = null;
@@ -557,15 +525,26 @@ describe("create_widget_live_ticket", () => {
   test("signs the couple and user into a one-minute ticket", async () => {
     process.env.PAEONIA_LIVE_RELAY_URL = "wss://relay.example.test/canvas";
     process.env.PAEONIA_LIVE_RELAY_SECRET = "test-relay-secret";
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
+    const { t } = couple;
     const result = await couple.second.as.mutation(api.widget.create_widget_live_ticket, { p_couple_id: couple.coupleId.toUpperCase() });
     const timestamp = await transactionClock(t);
     expect(result).toEqual({ url: "wss://relay.example.test/canvas", ticket: expect.any(String), expires_at: timestamp("2026-10-10T12:01:00.000Z") });
     const [payload, signature] = result!.ticket.split(".");
     expect(signature).toBe(await hmacSha256Hex("test-relay-secret", payload));
     const claims = JSON.parse(atob(payload.replace(/-/g, "+").replace(/_/g, "/")));
-    expect(claims).toEqual({ c: couple.coupleId, u: couple.second.userId, e: Date.parse(timestamp("2026-10-10T12:01:00.000Z")) });
+    expect(claims).toEqual({ c: couple.coupleId, u: couple.second.userId, e: Date.parse(timestamp("2026-10-10T12:01:00.000Z")), ep: couple.epoch });
+  });
+
+  test("is refused to a couple without an accepted key epoch, so nobody gets a plaintext room", async () => {
+    process.env.PAEONIA_LIVE_RELAY_URL = "wss://relay.example.test/canvas";
+    process.env.PAEONIA_LIVE_RELAY_SECRET = "test-relay-secret";
+    const t = newTest();
+    const couple = await createCouple(t);
+    expect(await failure(couple.first.as.mutation(api.widget.create_widget_live_ticket, {}))).toEqual({
+      code: "42501",
+      message: "verified encryption required",
+    });
   });
 
   test("refuses strangers, former partners, and unentitled couples", async () => {
@@ -714,7 +693,8 @@ describe("get_lock_screen_state", () => {
     const couple = await createCouple(t, { timeZones: ["America/New_York", "Europe/Oslo"] });
     expect(await stateOf(couple.first)).toEqual({
       generated_at: "2026-10-10T12:00:00.000Z",
-      partner: { name: "Second Partner", uses_nickname: false, time_zone_id: null },
+      couple_id: couple.coupleId,
+      partner: null,
       started_on: null,
       dates: { countdowns: [], birthdays: [], visits: [] },
       distance: null,
@@ -732,220 +712,80 @@ describe("get_lock_screen_state", () => {
       daily_question: null,
       games: { my_turn_count: 0, first_my_turn_kind: null },
     });
-    expect((await stateOf(couple.second))!.partner).toEqual({ name: "First Partner", uses_nickname: false, time_zone_id: null });
+    expect((await stateOf(couple.second))!.partner).toBeNull();
   });
 
-  test("gives the partner's zone only while they share their location, as the call screen does", async () => {
-    const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "America/New_York"] });
-    const zone = async () => (await stateOf(couple.first))!.partner!.time_zone_id;
-    expect(await zone()).toBeNull();
-    await setLocationSharing(t, couple.coupleId, couple.second.userId, "on");
-    expect(await zone()).toBe("America/New_York");
-    await addDevice(t, couple.second.userId, { timeZone: "Asia/Tokyo" });
-    expect(await zone()).toBe("Asia/Tokyo");
-    await setLocationSharing(t, couple.coupleId, couple.second.userId, "paused");
-    expect(await zone()).toBeNull();
-    await setLocationSharing(t, couple.coupleId, couple.second.userId, "off");
-    expect(await zone()).toBeNull();
-    // The viewer's own sharing does not show the partner's zone.
-    await setLocationSharing(t, couple.coupleId, couple.first.userId, "on");
-    expect(await zone()).toBeNull();
-  });
-
-  test("returns the start date and the live countdowns, soonest first, with the day they were made", async () => {
-    const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
-    const [past, yesterday, soon, later, last, gone] = [newUuid(), newUuid(), newUuid(), newUuid(), newUuid(), newUuid()];
-    await couple.first.as.mutation(api.relationship.set_couple_started_on, { p_started_on: "2025-01-02", ...op() });
-    await countdown(couple.first, last, "Last", "2027-01-01");
-    await countdown(couple.second, later, "Later", "2026-12-24");
-    await countdown(couple.first, soon, "Soon", "2026-10-10");
-    await countdown(couple.first, yesterday, "Yesterday", "2026-10-09");
-    await countdown(couple.first, past, "Past", "2026-10-08");
-    await countdown(couple.first, gone, "Gone", "2026-10-11");
-    await couple.second.as.mutation(api.countdowns.delete_countdown, { p_countdown_id: gone, ...op() });
-
-    const state = (await stateOf(couple.second))!;
-    expect(state.started_on).toBe("2025-01-02");
-    // Yesterday stays so a phone that is a day behind can still drop it by its own clock.
-    const timestamp = await transactionClock(t);
-    expect(state.dates.countdowns).toEqual(
-      [
-        [yesterday, "Yesterday", "2026-10-09"],
-        [soon, "Soon", "2026-10-10"],
-        [later, "Later", "2026-12-24"],
-        [last, "Last", "2027-01-01"],
-      ].map(([id, title, target_date]) => ({
-        id,
-        title,
-        target_date,
-        repeats: null,
-        created_at: timestamp("2026-10-10T12:00:00.000Z"),
-      })),
-    );
-  });
-
-  test("a repeating countdown keeps its first date and is still listed the day after it", async () => {
-    const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
-    const met = newUuid();
-    await couple.first.as.mutation(api.countdowns.save_countdown, {
-      p_countdown_id: met,
-      p_title: "We met",
-      p_target_date: "2023-10-09",
-      p_repeats: "yearly",
-      ...op(),
-    });
-
-    // The date was yesterday for this snapshot. The phone moves it to next year, so the server must not drop it.
-    const timestamp = await transactionClock(t);
-    expect((await stateOf(couple.second))!.dates.countdowns).toEqual([
-      { id: met, title: "We met", target_date: "2023-10-09", repeats: "yearly", created_at: timestamp("2026-10-10T12:00:00.000Z") },
-    ]);
-    // Still listed long after its date, with the date it was made for.
-    const later = await couple.second.as.query(api.widget.get_lock_screen_state, { p_now: "2026-10-20T12:00:00.000Z" });
-    expect(later!.dates.countdowns.map((row) => row.id)).toEqual([met]);
-  });
-
-  test("lists every countdown still worth showing and both birthdays for the Home Screen widget", async () => {
-    const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
-    const [over, yearly, one, two, three, four, gone] = Array.from({ length: 7 }, () => newUuid());
-    const save = (user: TestUser, id: string, title: string, date: string, repeats: CountdownRepeat | null) =>
-      user.as.mutation(api.countdowns.save_countdown, {
-        p_countdown_id: id,
-        p_title: title,
-        p_target_date: date,
-        p_repeats: repeats,
-        ...op(),
+  test("carries no dates: not the start date, countdowns, birthdays or visits", async () => {
+    const couple = await sealedCouple();
+    const { t } = couple;
+    const sealedCountdown = async (user: SealingUser, id: string, title: string, date: string, repeats: CountdownRepeat | null = null) => {
+      const write = op();
+      await user.as.mutation(api.countdowns.save_countdown, {
+        p_countdown_id: id, p_title: await user.seal("countdown_title", id, write.p_client_operation_id, title),
+        p_target_date: date, p_repeats: repeats, ...write,
       });
-    await save(couple.first, over, "Over", "2026-10-01", null);
-    // A repeating countdown keeps its first date, which is long past, and always has a next day.
-    await save(couple.first, yearly, "We met", "2023-06-12", "yearly");
-    await save(couple.second, one, "One", "2026-10-11", null);
-    await save(couple.first, two, "Two", "2026-11-01", null);
-    await save(couple.first, three, "Three", "2026-12-01", null);
-    await save(couple.first, four, "Four", "2027-01-01", null);
-    await save(couple.first, gone, "Gone", "2026-12-24", null);
-    await couple.second.as.mutation(api.countdowns.delete_countdown, { p_countdown_id: gone, ...op() });
+    };
+    await couple.first.as.mutation(api.relationship.set_couple_started_on, { p_started_on: "2025-01-02", ...op() });
+    await sealedCountdown(couple.first, newUuid(), "Soon", "2026-10-10");
+    await sealedCountdown(couple.second, newUuid(), "We met", "2023-06-12", "yearly");
     await couple.first.as.mutation(api.countdowns.set_birthday, { p_user_id: couple.first.userId, p_birthday: "2000-03-14", ...op() });
-    await couple.first.as.mutation(api.countdowns.set_birthday, { p_user_id: couple.second.userId, p_birthday: "2001-07-01", ...op() });
+    await couple.first.as.mutation(api.visits.save_visit, { p_visit_id: newUuid(), p_start_date: "2026-10-09", p_end_date: "2026-10-12", p_place: null, ...op() });
 
-    const dates = (await stateOf(couple.second))!.dates;
-    const now = await transactionIso(t);
-    // Past one-off countdowns and deleted ones are left out. The list is not capped.
-    expect(dates.countdowns).toEqual([
-      { id: yearly, title: "We met", target_date: "2023-06-12", repeats: "yearly", created_at: now },
-      { id: one, title: "One", target_date: "2026-10-11", repeats: null, created_at: now },
-      { id: two, title: "Two", target_date: "2026-11-01", repeats: null, created_at: now },
-      { id: three, title: "Three", target_date: "2026-12-01", repeats: null, created_at: now },
-      { id: four, title: "Four", target_date: "2027-01-01", repeats: null, created_at: now },
-    ]);
-    // "is_mine" is from the reader's side, and no user ids are sent.
-    expect(dates.birthdays).toHaveLength(2);
-    expect(dates.birthdays).toEqual(
-      expect.arrayContaining([
-        { is_mine: false, birthday: "2000-03-14" },
-        { is_mine: true, birthday: "2001-07-01" },
-      ]),
-    );
+    for (const user of [couple.first, couple.second]) {
+      const state = (await stateOf(user))!;
+      expect(state.started_on).toBeNull();
+      expect(state.dates).toEqual({ countdowns: [], birthdays: [], visits: [] });
+      expect(JSON.stringify(state)).not.toMatch(/Soon|We met|2000-03-14|2025-01-02/);
+    }
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  describe("distance", () => {
-    async function share(t: TestConvex, coupleId: string, user: TestUser, enabled: boolean, longitude: number, capturedAt: string) {
-      await t.run(async (ctx) => {
-        const now = new Date().toISOString();
-        await ctx.db.insert("location_sharing_preferences", {
-          couple_id: coupleId,
+  test("has no distance, even when both partners share and both have a stored fix", async () => {
+    const t = newTest();
+    const couple = await createCouple(t);
+    for (const user of [couple.first, couple.second]) {
+      await setLocationSharing(t, couple.coupleId, user.userId, "on");
+      await t.run((ctx) =>
+        ctx.db.insert("latest_partner_locations", {
+          couple_id: couple.coupleId,
           user_id: user.userId,
-          is_enabled: enabled,
-          source: "settings_toggle",
-          updates_while_closed: false,
-          created_at: now,
-          updated_at: now,
-        });
-        await ctx.db.insert("latest_partner_locations", {
-          couple_id: coupleId,
-          user_id: user.userId,
-          latitude: 0,
-          longitude,
-          captured_at: capturedAt,
-          received_at: now,
-          updated_at: now,
+          sealed_fix: "fixture",
+          captured_at: "2026-10-10T11:00:00.000Z",
+          received_at: "2026-10-10T11:00:00.000Z",
+          updated_at: "2026-10-10T11:00:00.000Z",
           source: "foreground_open",
           client_operation_id: newUuid(),
           client_id: newUuid(),
           client_sequence: 1,
-        });
-      });
+        }),
+      );
     }
-
-    test("is the haversine distance in whole meters, as of the older fix, and never has coordinates", async () => {
-      const t = newTest();
-      const couple = await createCouple(t);
-      await share(t, couple.coupleId, couple.first, true, 0, "2026-10-10T11:00:00.000Z");
-      await share(t, couple.coupleId, couple.second, true, 1, "2026-10-10T11:30:00.000Z");
-      for (const user of [couple.first, couple.second]) {
-        const state = (await stateOf(user))!;
-        // One degree of longitude on the equator, with an Earth radius of 6371 km.
-        expect(state.distance).toEqual({ meters: 111195, as_of: "2026-10-10T11:00:00.000Z" });
-        expect(JSON.stringify(state)).not.toMatch(/latitude|longitude/);
-      }
-    });
-
-    test("is null unless both partners share and both have a stored fix", async () => {
-      const t = newTest();
-      const couple = await createCouple(t);
-      await share(t, couple.coupleId, couple.first, true, 0, "2026-10-10T11:00:00.000Z");
-      await share(t, couple.coupleId, couple.second, false, 1, "2026-10-10T11:30:00.000Z");
-      expect((await stateOf(couple.first))!.distance).toBeNull();
-      expect((await stateOf(couple.second))!.distance).toBeNull();
-
-      await t.run(async (ctx) => {
-        const preference = await ctx.db.query("location_sharing_preferences").filter((q) => q.eq(q.field("user_id"), couple.second.userId)).unique();
-        await ctx.db.patch(preference!._id, { is_enabled: true });
-      });
-      expect((await stateOf(couple.first))!.distance).not.toBeNull();
-
-      await t.run(async (ctx) => {
-        const location = await ctx.db.query("latest_partner_locations").filter((q) => q.eq(q.field("user_id"), couple.second.userId)).unique();
-        await ctx.db.delete(location!._id);
-      });
-      expect((await stateOf(couple.first))!.distance).toBeNull();
-    });
-
-    test("is null on the paused person's own Lock Screen, while the partner keeps the last distance", async () => {
-      const t = newTest();
-      const couple = await createCouple(t);
-      await share(t, couple.coupleId, couple.first, true, 0, "2026-10-10T11:00:00.000Z");
-      await share(t, couple.coupleId, couple.second, true, 1, "2026-10-10T11:30:00.000Z");
-      const setPause = (pausedUntil: string | undefined) =>
-        t.run(async (ctx) => {
-          const preference = await ctx.db.query("location_sharing_preferences").filter((q) => q.eq(q.field("user_id"), couple.second.userId)).unique();
-          await ctx.db.patch(preference!._id, { paused_until: pausedUntil });
-        });
-      const before = (await stateOf(couple.first))!.distance;
-      await setPause("2026-10-10T13:00:00.000Z");
-      expect((await stateOf(couple.first))!.distance).toEqual(before);
-      expect((await stateOf(couple.second))!.distance).toBeNull();
-      await setPause(undefined);
-      expect((await stateOf(couple.second))!.distance).not.toBeNull();
-    });
+    for (const user of [couple.first, couple.second]) {
+      const state = (await stateOf(user))!;
+      expect(state.distance).toBeNull();
+      expect(JSON.stringify(state)).not.toMatch(/latitude|longitude|fixture/);
+    }
   });
 
   test("tracks the daily question and the streak halves for each partner", async () => {
     const t = newTest();
     await seedCatalog(t, textQuestions(12));
-    const couple = await createCouple(t);
-    const { first, second } = couple;
+    const couple = await enrollPair(t, await createCouple(t));
+    const first = couple.alice;
+    const second = couple.bob;
     expect((await stateOf(first))!.daily_question).toBeNull();
     await first.as.mutation(api.daily.start_daily_challenge_snapshot, op());
     expect((await stateOf(first))!.daily_question).toEqual({ me_answered: false, partner_answered: false });
 
-    const answer = async (user: TestUser) => {
+    const answer = async (user: SealingUser) => {
       const instance = await currentQuestionFor(t, user.userId);
-      await user.as.mutation(api.daily.submit_daily_answer, { p_instance_id: instance.id, p_payload: { text: "secret" }, ...op() });
+      const write = op();
+      const id = newUuid();
+      await user.as.mutation(api.daily.submit_daily_answer, {
+        ...write,
+        p_instance_id: instance.id,
+        p_payload: { answer_id: id, text: await user.seal("daily_text", `${id}:${instance.id}`, write.p_client_operation_id, "secret", "g") },
+      });
     };
     await answer(first);
     expect((await stateOf(first))!.daily_question).toEqual({ me_answered: true, partner_answered: false });
@@ -981,8 +821,7 @@ describe("get_lock_screen_state", () => {
 
 describe("Lock Screen pushes to the partner", () => {
   async function pairWithWidgets() {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const couple = await sealedCouple();
     for (const [user, token] of [[couple.first, "a"], [couple.second, "b"]] as const) {
       await user.as.mutation(api.widget.register_widget_push_device, {
         p_widget_kind: "PaeoniaWidget",
@@ -990,12 +829,17 @@ describe("Lock Screen pushes to the partner", () => {
         p_apns_environment: "sandbox",
       });
     }
-    return { t, ...couple };
+    return couple;
   }
   const lockScreenPushes = async (t: TestConvex) =>
     (await t.run((ctx) => ctx.db.query("widget_push_outbox").collect())).filter((row) => row.payload.type === "lock_screen_updated");
-  const save = (user: TestUser, id: string, title = "Trip") =>
-    user.as.mutation(api.countdowns.save_countdown, { p_countdown_id: id, p_title: title, p_target_date: "2026-12-24", p_repeats: null, ...op() });
+  const save = async (user: SealingUser, id: string, title = "Trip") => {
+    const write = op();
+    return user.as.mutation(api.countdowns.save_countdown, {
+      p_countdown_id: id, p_title: await user.seal("countdown_title", id, write.p_client_operation_id, title),
+      p_target_date: "2026-12-24", p_repeats: null, ...write,
+    });
+  };
 
   test("leaving the relationship pushes the partner at once, so their widgets clear", async () => {
     const { t, first, second } = await pairWithWidgets();
@@ -1017,8 +861,7 @@ describe("Lock Screen pushes to the partner", () => {
     const timestamp = await transactionClock(t);
     expect(push).toMatchObject({
       recipient_user_id: second.userId,
-      payload: { type: "lock_screen_updated", couple_id: coupleId },
-      apns_collapse_id: `lockscreen:${coupleId}`,
+      payload: { type: "lock_screen_updated" },
       scheduled_for: timestamp("2026-10-10T12:00:20.000Z"),
     });
 
@@ -1095,51 +938,24 @@ describe("Lock Screen pushes to the partner", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
-  test("a new display name queues a push for the partner", async () => {
-    const { t, first, second } = await pairWithWidgets();
-    await second.as.mutation(api.identity.update_own_profile, { p_display_name: "Nora" });
-    expect((await lockScreenPushes(t)).map((row) => row.recipient_user_id)).toEqual([first.userId]);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
-  test("location updates wait half an hour and join one push without holding back the fast ones", async () => {
-    const { t, coupleId, first, second } = await pairWithWidgets();
-    for (const user of [first, second]) {
-      await user.as.mutation(api.location.update_location_sharing_preference, {
-        p_couple_id: coupleId,
-        p_is_enabled: true,
-        p_consent_version: "test-v1",
-        p_source: "settings_toggle",
-        ...op(),
-      });
-    }
+  test("location updates queue no Lock Screen push, and a countdown still gets its quick one", async () => {
+    const couple = await pairWithWidgets();
+    const { t, coupleId, first, second } = couple;
+    for (const user of [first, second]) await sealedSharingChoice(couple, user);
     // Turning sharing on is a quick refresh for the partner, one each.
     const timestamp = await transactionClock(t);
     expect((await lockScreenPushes(t)).map((row) => row.scheduled_for)).toEqual([timestamp("2026-10-10T12:00:20.000Z"), timestamp("2026-10-10T12:00:20.000Z")]);
     for (const row of await lockScreenPushes(t)) await t.run((ctx) => ctx.db.patch(row._id, { sent_at: "2026-10-10T12:00:21.000Z" }));
 
-    const update = (user: TestUser, capturedAt: string) =>
-      user.as.mutation(api.location.update_latest_partner_location, {
-        p_couple_id: coupleId,
-        p_latitude: 1,
-        p_longitude: 2,
-        p_accuracy_m: 4,
-        p_captured_at: capturedAt,
-        p_source: "foreground_open",
-        ...op(),
-      });
+    const update = async (user: SealingUser, capturedAt: string) =>
+      user.as.mutation(api.location.update_latest_partner_location, await sealedFix(coupleId, user, capturedAt));
     await update(first, "2026-10-10T11:59:00.000Z");
     await update(first, "2026-10-10T11:59:30.000Z");
-    // A stale fix changes nothing.
-    await update(first, "2026-10-10T11:50:00.000Z");
-    const slow = (await lockScreenPushes(t)).filter((row) => row.dedupe_key?.endsWith(":location"));
-    expect(slow).toHaveLength(1);
-    expect(slow[0]).toMatchObject({ recipient_user_id: second.userId, scheduled_for: timestamp("2026-10-10T12:30:00.000Z") });
+    // The Lock Screen shows no distance, so a position gives it nothing to refresh.
+    expect((await lockScreenPushes(t)).filter((row) => row.sent_at === undefined)).toEqual([]);
 
-    // A countdown still gets its own quick push while the slow one waits.
     await save(first, newUuid());
-    const fast = (await lockScreenPushes(t)).filter((row) => row.sent_at === undefined && !row.dedupe_key?.endsWith(":location"));
-    expect(fast).toHaveLength(1);
+    expect((await lockScreenPushes(t)).filter((row) => row.sent_at === undefined)).toHaveLength(1);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 });

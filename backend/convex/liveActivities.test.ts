@@ -388,9 +388,9 @@ describe("the partner in a game", () => {
     expect(sent.aps).toMatchObject({
       event: "start",
       "attributes-type": "GameLiveActivityAttributes",
-      attributes: { activityID: activity.id, partnerName: "First" },
+      attributes: { activityID: activity.id, partnerName: "" },
       "content-state": { gameKind: "mind_meld", phase: "playing", turn: "none" },
-      alert: { title: expect.stringContaining("First") },
+      alert: { title: expect.stringContaining("Your partner") },
       "input-push-token": 1,
     });
 
@@ -582,7 +582,7 @@ describe("whose turn it is", () => {
     expect(sent.aps).toMatchObject({
       event: "start",
       "content-state": { gameKind: "connect_four", phase: "playing", turn: "yours" },
-      alert: { title: expect.stringContaining("First") },
+      alert: { title: expect.stringContaining("Your partner") },
     });
   });
 
@@ -688,28 +688,13 @@ describe("the couple is together", () => {
   const saveVisit = (user: TestUser, start: string, end: string) =>
     user.as.mutation(api.visits.save_visit, { p_visit_id: newUuid(), p_start_date: start, p_end_date: end, p_place: null, ...operation() });
 
-  /** Both partners share their location and send a fix from the same place, which notes today as a together day. */
-  async function meet(users: TestUser[], coupleId: string) {
-    for (const user of users) {
-      await user.as.mutation(api.location.update_location_sharing_preference, {
-        p_couple_id: coupleId,
-        p_is_enabled: true,
-        p_consent_version: "test-v1",
-        p_source: "settings_toggle",
-        ...operation(),
-      });
-    }
-    for (const user of users) {
-      await user.as.mutation(api.location.update_latest_partner_location, {
-        p_couple_id: coupleId,
-        p_latitude: 59.9,
-        p_longitude: 10.75,
-        p_accuracy_m: 20,
-        p_captured_at: new Date(Date.now() - 60_000).toISOString(),
-        p_source: "foreground_open",
-        ...operation(),
-      });
-    }
+  /** A day location showed them together, which the server no longer derives itself, so the row is stored directly. */
+  async function meet(t: TestConvex, coupleId: string) {
+    const today = new Date().toISOString().slice(0, 10);
+    await t.run((ctx) => ctx.db.insert("together_days", {
+      couple_id: coupleId, start_date: today, end_date: today, source: "location",
+      created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    }));
   }
 
   // Being together never holds the activity back: it shows that the partner opened a game and whose
@@ -724,7 +709,7 @@ describe("the couple is together", () => {
 
   test("starts on a day location showed them together", async () => {
     const { t, partner, viewer, coupleId } = await setup();
-    await meet([partner, viewer], coupleId);
+    await meet(t, coupleId);
     await presence(t, partner, "mind_meld", true);
     expect(await queued(t, "start")).toHaveLength(1);
     expect(await viewerRow(t, viewer)).toBeDefined();

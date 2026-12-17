@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 // "Want to talk?": who may ask and answer, what an ask leaves in the couple chat, its alert, its
 // expiry and the app icon.
 import { api } from "./_generated/api";
+import { enrollPair } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { failure, op } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
 import { addDevice, createCouple, createSignedInUser, newTest, type TestConvex, type TestUser } from "./test.setup";
+import type { SealingUser } from "./media.testing";
 
 const START = Date.parse("2026-11-22T12:00:00.000Z");
 
@@ -68,7 +70,7 @@ describe("asking", () => {
     expect((await ask(couple.first)).message_id).toBe(asked.message_id);
     const sent = await deliverDuePushes(t);
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ title: "First Partner wants to talk", payload: { type: "talk_asked", expires_at: asked.talk!.expires_at } });
+    expect(sent[0]).toMatchObject({ title: "Your partner wants to talk", payload: { type: "talk_asked", expires_at: asked.talk!.expires_at } });
     expect(await talkPushes(t)).toHaveLength(1);
     // The ask waits for the partner, so it counts on their icon and not on the asker's.
     expect(await iconOf(couple.second)).toBe(1);
@@ -77,17 +79,27 @@ describe("asking", () => {
   });
 
   test("reaches a partner who shows as busy without a sound, and one who is free time-sensitive", async () => {
-    const { t, couple } = await setup();
-    await couple.second.as.mutation(api.memberStatus.set_talk_status, {
-      p_busy: true, p_until: null, p_source: "focus", p_set_at: new Date().toISOString(),
-    });
-    await ask(couple.first);
+    const { t, couple: plain } = await setup();
+    const couple = await enrollPair(t, plain);
+    const setTalk = async (member: SealingUser, busy: boolean, previous: string | null) => {
+      const setAt = new Date().toISOString();
+      const quiet = busy ? new Date(Date.now() + 3_600_000).toISOString() : "1970-01-01T00:00:00.000Z";
+      await member.as.mutation(api.memberStatus.set_talk_status, {
+        p_set_at: setAt, p_quiet_through: quiet, p_expected_set_at: previous,
+        p_sealed_talk: await member.seal(
+          "member_talk", member.userId, `${Date.parse(setAt)}:${Date.parse(quiet)}`,
+          JSON.stringify({ busy, busy_until: busy ? quiet : null, source: "focus" }).padEnd(128),
+        ),
+      });
+      return setAt;
+    };
+    const busySince = await setTalk(couple.bob, true, null);
+    await ask(couple.alice);
     const [busy] = await deliverDuePushes(t);
     expect(busy.deliver_quietly).toBe(true);
-    await couple.second.as.mutation(api.memberStatus.set_talk_status, {
-      p_busy: false, p_source: "focus", p_set_at: new Date().toISOString(),
-    });
-    await ask(couple.second);
+    vi.setSystemTime(new Date(Date.now() + 1000));
+    await setTalk(couple.bob, false, busySince);
+    await ask(couple.bob);
     const [free] = await deliverDuePushes(t);
     expect(free.deliver_quietly).toBe(false);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
@@ -142,14 +154,14 @@ describe("answering", () => {
     await answer(couple.second, soon.message_id, "in_10_min");
     expect(await answeredPushes()).toMatchObject([{
       target_device_id: askerPhone.id,
-      title: "Second Partner kan prate om 10 min",
+      title: "Partneren din kan prate om 10 min",
       body: "Dere får begge en påminnelse når det er tid.",
       payload: { talk_answer: "in_10_min", message_id: soon.message_id },
     }]);
 
     const later = await ask(couple.first);
     await answer(couple.second, later.message_id, "tonight", "2026-11-22T21:00:00.000Z");
-    expect(await answeredPushes()).toMatchObject([{ target_device_id: askerPhone.id, title: "Second Partner kan prate klokka 22:00" }]);
+    expect(await answeredPushes()).toMatchObject([{ target_device_id: askerPhone.id, title: "Partneren din kan prate klokka 22:00" }]);
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 

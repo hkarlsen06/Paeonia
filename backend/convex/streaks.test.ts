@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { currentQuestionFor, seedCatalog, textQuestions } from "./daily.setup";
+import { enrollPair } from "./encryption.testHelpers";
+import type { SealingUser } from "./media.testing";
 import { getOrCreateCoupleDayAt } from "./lib/coupleDays";
 import { newUuid } from "./lib/ids";
 import { applyStreakRestore, detectStreakBreak } from "./lib/streaks";
@@ -34,20 +36,28 @@ function op() {
   };
 }
 
-async function answerAll(t: ReturnType<typeof newTest>, user: TestUser) {
+async function answerAll(t: ReturnType<typeof newTest>, user: SealingUser) {
+  const operation = op();
+  const id = newUuid();
+  const instance = (await currentQuestionFor(t, user.userId)).id;
   await user.as.mutation(api.daily.submit_daily_answer, {
-    p_instance_id: (await currentQuestionFor(t, user.userId)).id,
-    p_payload: { text: "ok" },
-    ...op(),
+    ...operation,
+    p_instance_id: instance,
+    p_payload: { answer_id: id, text: await user.seal("daily_text", `${id}:${instance}`, operation.p_client_operation_id, "ok", "g") },
   });
 }
 
 async function streakCouple() {
   const t = newTest();
   await seedCatalog(t, textQuestions(12));
-  const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+  const couple = await sealedCouple(t, ["Europe/Oslo", "Europe/Oslo"]);
   await couple.first.as.mutation(api.daily.start_daily_challenge_snapshot, op());
   return { t, a: couple.first, b: couple.second, couple };
+}
+
+async function sealedCouple(t: ReturnType<typeof newTest>, timeZones: [string, string]) {
+  const couple = await enrollPair(t, await createCouple(t, { timeZones }));
+  return { ...couple, first: couple.alice, second: couple.bob };
 }
 
 describe("get_couple_streak", () => {
@@ -502,7 +512,7 @@ describe("enqueue_due_streak_reminders", () => {
     // Before the fix the reminder read every event of the day, so 3,000 messages broke this limit.
     const t = newTest({ enforceLimits: { documentsRead: 2000 } });
     await seedCatalog(t, textQuestions(12));
-    const { first: a, second: b, coupleId } = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
+    const { first: a, second: b, coupleId } = await sealedCouple(t, ["Europe/Oslo", "Europe/Oslo"]);
     await a.as.mutation(api.daily.start_daily_challenge_snapshot, op());
     await addDevice(t, b.userId);
     await answerAll(t, a);
@@ -572,7 +582,7 @@ describe("enqueue_due_streak_reminders", () => {
       await answerAll(t, b);
       // Their deadline is a few hours after the Oslo couple's, so the old scan read them too.
       for (let index = 0; index < others; index += 1) {
-        const other = await createCouple(t, { timeZones: ["America/New_York", "America/New_York"] });
+        const other = await sealedCouple(t, ["America/New_York", "America/New_York"]);
         await other.first.as.mutation(api.daily.start_daily_challenge_snapshot, op());
         await answerAll(t, other.first);
         await answerAll(t, other.second);

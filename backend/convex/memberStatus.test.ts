@@ -1,20 +1,27 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api, internal } from "./_generated/api";
+import { api } from "./_generated/api";
+import { encryptedPair } from "./encryption.testHelpers";
+import { sha256Hex } from "./lib/crypto";
 import { newUuid } from "./lib/ids";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
-import { parseCurrentWeather } from "./lib/weatherKit";
+import { MAX_BUSY_MS, isBusyNow } from "./lib/talkStatus";
 import { failure } from "./media.testing";
 import {
   addDevice,
   createCouple,
   createSignedInUser,
   newTest,
+  setLocationSharing,
+  setSharesBattery,
   type TestConvex,
-  type TestCouple,
-  type TestUser,
 } from "./test.setup";
 
+type Pair = Awaited<ReturnType<typeof encryptedPair>>;
+type Member = Pair["alice"];
+
 const NOW = "2026-11-21T12:00:00.000Z";
+const FOREVER = "9999-12-31T23:59:59.999Z";
+const FREE = "1970-01-01T00:00:00.000Z";
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -24,90 +31,88 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const battery = (
-  user: TestUser,
-  level = 80,
-  reportedAt = "2026-11-21T11:59:00.000Z",
-  charging = false,
-  device: "phone" | "pad" = "phone",
-) =>
-  user.as.mutation(api.memberStatus.report_battery, {
-    p_level: level,
-    p_charging: charging,
-    p_reported_at: reportedAt,
-    p_device: device,
-  });
-/** Weather a lookup found for `user`, as `look_up_weather` stores it. */
-const weather = (
-  t: TestConvex,
-  couple: TestCouple,
-  user: TestUser,
-  temperature = 12.3,
-  reportedAt = "2026-11-21T11:55:00.000Z",
-) =>
-  t.mutation(internal.memberStatusWeather.store_weather, {
-    couple_id: couple.coupleId,
-    user_id: user.userId,
-    weather: { temperature_c: temperature, condition: "mostlyCloudy", symbol: "cloud", is_daylight: true, reported_at: reportedAt },
-  });
-const refresh = (user: TestUser) => user.as.mutation(api.memberStatus.refresh_partner_status, {});
+/** Two enrolled members. Both keep their battery private until `shareBattery` says otherwise, as a new profile does. */
+const pair = () => encryptedPair();
 
-/** Stores `user`'s last shared position without the lookup a phone's update would ask for. */
-async function position(t: TestConvex, couple: TestCouple, user: TestUser, capturedAt = NOW) {
-  await t.run(async (ctx) => {
-    await ctx.db.insert("latest_partner_locations", {
-      couple_id: couple.coupleId,
-      user_id: user.userId,
-      latitude: 59.9139,
-      longitude: 10.7522,
-      captured_at: capturedAt,
-      received_at: capturedAt,
-      updated_at: capturedAt,
-      source: "foreground_open",
-      client_operation_id: newUuid(),
-      client_id: newUuid(),
-      client_sequence: 1,
-    });
+/** What the phone sends for its battery: the level and charging state sealed to the couple, padded to 64 bytes. */
+async function batteryArgs(
+  user: Member, level = 80, reportedAt = "2026-11-21T11:59:00.000Z", charging = false, device: "phone" | "pad" = "phone",
+) {
+  return {
+    p_device: device,
+    p_reported_at: reportedAt,
+    p_sealed_battery: await user.seal(
+      "member_battery", user.userId, `${Date.parse(reportedAt)}:${device}`, JSON.stringify({ level, charging }).padEnd(64),
+    ),
+  };
+}
+const battery = async (user: Member, ...rest: Parameters<typeof batteryArgs> extends [unknown, ...infer R] ? R : never) =>
+  user.as.mutation(api.memberStatus.report_battery, await batteryArgs(user, ...rest));
+const refresh = (user: { as: Member["as"] }) => user.as.mutation(api.memberStatus.refresh_partner_status, {});
+const statusOf = (user: { as: Member["as"] }) => user.as.query(api.memberStatus.get_partner_status, {});
+const lockScreenOf = (user: Member) => user.as.query(api.widget.get_lock_screen_state, { p_now: NOW });
+const storedRows = (t: TestConvex) => t.run((ctx) => ctx.db.query("member_status").collect());
+const setShares = (user: Member, shares: boolean) =>
+  user.as.mutation(api.memberStatus.set_shares_battery, { p_shares: shares });
+
+/** Turning "Share my battery" on is signed over the choice time and the version the person saw. */
+async function shareBattery(user: Member) {
+  const { choice_at } = await user.as.query(api.memberStatus.get_battery_choice, {});
+  const choiceAt = new Date().toISOString();
+  const hash = await sha256Hex([Date.parse(choiceAt), choice_at ? Date.parse(choice_at) : "-"].join("\n"));
+  return user.as.mutation(api.memberStatus.set_shares_battery, {
+    p_shares: true, p_choice_at: choiceAt, p_expected_choice_at: choice_at,
+    p_approval: await user.seal("member_battery_consent", user.userId, hash, ""),
   });
 }
-const setShares = (user: TestUser, shares: boolean) =>
-  user.as.mutation(api.memberStatus.set_shares_battery, { p_shares: shares });
-const setBusy = (user: TestUser, busy: boolean, until: string | null = null, setAt = NOW, source: "manual" | "focus" = "manual") =>
-  user.as.mutation(api.memberStatus.set_talk_status, { p_busy: busy, p_until: until, p_source: source, p_set_at: setAt });
-const statusOf = (user: TestUser) => user.as.query(api.memberStatus.get_partner_status, {});
-const lockScreenOf = (user: TestUser) => user.as.query(api.widget.get_lock_screen_state, { p_now: NOW });
+
+/**
+ * The phone's busy or free, sealed with the time it was set. A busy with no end lasts until the
+ * far end of time, and free is the earliest instant, which is how the server tells them apart.
+ */
+async function setBusy(user: Member, busy: boolean, until: string | null = null, setAt = NOW, previous: string | null = null) {
+  const quiet = busy ? (until ?? FOREVER) : FREE;
+  return user.as.mutation(api.memberStatus.set_talk_status, {
+    p_set_at: setAt, p_quiet_through: quiet, p_expected_set_at: previous,
+    p_sealed_talk: await user.seal(
+      "member_talk", user.userId, `${Date.parse(setAt)}:${Date.parse(quiet)}`,
+      JSON.stringify({ busy, busy_until: busy ? until : null, source: "manual" }).padEnd(128),
+    ),
+  });
+}
 
 let sequence = 0;
-async function setSharing(user: TestUser, coupleId: string, enabled: boolean, pausedUntil?: string) {
+/** A sealed position the way the phone sends it. */
+async function sendFix(p: Pair, owner: Member, capturedAt: string) {
+  const operation = newUuid();
   sequence += 1;
-  await user.as.mutation(api.location.update_location_sharing_preference, {
-    p_couple_id: coupleId,
-    p_is_enabled: enabled,
-    p_consent_version: "test-v1",
-    p_source: "settings_toggle",
-    p_paused_until: pausedUntil ?? null,
-    p_client_operation_id: newUuid(),
+  const args = {
+    p_couple_id: p.coupleId,
+    p_captured_at: capturedAt,
+    p_client_operation_id: operation,
     p_client_id: newUuid(),
     p_client_sequence: sequence,
     p_local_created_at: NOW,
-  });
+    p_sealed_fix: await owner.seal(
+      "location_fix", owner.userId, `${operation}:${Date.parse(capturedAt)}`,
+      JSON.stringify({ latitude: 59.9139, longitude: 10.7522, accuracy_m: 20 }).padEnd(192),
+    ),
+  };
+  await owner.as.mutation(api.location.update_latest_partner_location, args);
+  return args;
 }
 
-async function sharingCouple(t: TestConvex) {
-  const couple = await createCouple(t);
-  await setSharing(couple.first, couple.coupleId, true);
-  await setSharing(couple.second, couple.coupleId, true);
-  await position(t, couple, couple.first);
-  await position(t, couple, couple.second);
-  return couple;
+const share = (p: Pair, user: Member, state: "off" | "on" | "paused") => setLocationSharing(p.t, p.coupleId, user.userId, state);
+
+/** Both share their location and each has sent a fresh position, as the weather lookup on the viewer's phone needs. */
+async function sharingPair() {
+  const p = await pair();
+  await share(p, p.alice, "on");
+  await share(p, p.bob, "on");
+  const aliceFix = await sendFix(p, p.alice, "2026-11-21T11:59:00.000Z");
+  await sendFix(p, p.bob, "2026-11-21T11:59:00.000Z");
+  return { ...p, aliceFix };
 }
-
-const scheduledLookups = (t: TestConvex) =>
-  t.run(async (ctx) =>
-    (await ctx.db.system.query("_scheduled_functions").collect()).filter((job) => job.name.includes("look_up_weather")),
-  );
-
-const storedRows = (t: TestConvex) => t.run((ctx) => ctx.db.query("member_status").collect());
 
 describe("access", () => {
   test("someone outside a couple, or without access, is refused by every function", async () => {
@@ -115,138 +120,145 @@ describe("access", () => {
     const stranger = await createSignedInUser(t);
     const unpaid = await createCouple(t, { entitled: false });
     for (const user of [stranger, unpaid.first]) {
-      expect((await failure(battery(user))).code).toBe("42501");
+      const unsealed = { p_device: "phone" as const, p_reported_at: NOW, p_sealed_battery: "p1.not-a-seal" };
+      expect((await failure(user.as.mutation(api.memberStatus.report_battery, unsealed))).code).toBe("42501");
       expect((await failure(refresh(user))).code).toBe("42501");
-      expect((await failure(setShares(user, false))).code).toBe("42501");
+      expect((await failure(user.as.mutation(api.memberStatus.set_shares_battery, { p_shares: false }))).code).toBe("42501");
       expect((await failure(statusOf(user))).code).toBe("42501");
-      expect((await failure(setBusy(user, true, "2026-11-21T13:00:00.000Z"))).code).toBe("42501");
+      expect((await failure(user.as.mutation(api.memberStatus.set_talk_status, {
+        p_sealed_talk: "p1.not-a-seal", p_quiet_through: FOREVER, p_set_at: NOW,
+      }))).code).toBe("42501");
     }
     expect(await storedRows(t)).toEqual([]);
   });
 
   test("a partner in another couple never sees this couple's status", async () => {
-    const t = newTest();
-    const couple = await sharingCouple(t);
-    const other = await createCouple(t);
-    await battery(couple.first);
-    expect(await statusOf(other.second)).toEqual({ shares_battery: true, talk_status: { busy: false, busy_until: null, source: null }, partner: { battery: null, weather: null, time_zone_id: null, talk_status: { busy: false, busy_until: null, source: null }, in_app: false, last_in_app_at: null } });
+    const p = await pair();
+    await setSharesBattery(p.t, p.alice.userId, true);
+    const reading = await batteryArgs(p.alice);
+    await p.alice.as.mutation(api.memberStatus.report_battery, reading);
+    const other = await createCouple(p.t);
+    const seen = await statusOf(other.second);
+    expect(seen.partner).toMatchObject({ sealed_battery: null, sealed_talk: null });
+    expect(JSON.stringify(seen)).not.toContain(reading.p_sealed_battery);
   });
 });
 
 describe("battery", () => {
-  test("the partner sees the newest report, and an older one changes nothing", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    expect(await statusOf(couple.second)).toEqual({ shares_battery: true, talk_status: { busy: false, busy_until: null, source: null }, partner: { battery: null, weather: null, time_zone_id: null, talk_status: { busy: false, busy_until: null, source: null }, in_app: false, last_in_app_at: null } });
+  test("a plaintext reading is refused, and so is a sealed one with a plaintext level beside it", async () => {
+    const p = await pair();
+    await setSharesBattery(p.t, p.alice.userId, true);
+    const sealed = await batteryArgs(p.alice);
+    const report = api.memberStatus.report_battery;
+    expect((await failure(p.alice.as.mutation(report, { p_level: 80, p_charging: false, p_reported_at: NOW, p_device: "phone" }))).code).toBe("42501");
+    expect((await failure(p.alice.as.mutation(report, { ...sealed, p_level: 80 }))).code).toBe("42501");
+    expect((await failure(p.alice.as.mutation(report, await batteryArgs(p.alice, 50, "2026-11-21T12:10:00.000Z")))).code).toBe("23514");
+    expect(await storedRows(p.t)).toEqual([]);
+  });
 
-    expect(await battery(couple.first, 80)).toEqual({ stored: true, shares_battery: true });
-    expect(await battery(couple.first, 90, "2026-11-21T11:00:00.000Z")).toEqual({ stored: false, shares_battery: true });
-    expect((await statusOf(couple.second)).partner?.battery).toEqual({
-      level: 80,
-      charging: false,
-      reported_at: "2026-11-21T11:59:00.000Z",
+  test("the partner sees the newest report, and an older one changes nothing", async () => {
+    const p = await pair();
+    await setSharesBattery(p.t, p.alice.userId, true);
+    expect((await statusOf(p.bob)).partner).toMatchObject({ sealed_battery: null, battery: null });
+
+    const newest = await batteryArgs(p.alice, 80);
+    expect(await p.alice.as.mutation(api.memberStatus.report_battery, newest)).toEqual({ stored: true, shares_battery: true });
+    expect(await battery(p.alice, 90, "2026-11-21T11:00:00.000Z")).toEqual({ stored: false, shares_battery: true });
+    expect((await statusOf(p.bob)).partner).toMatchObject({
+      battery: null,
+      sealed_battery: { value: newest.p_sealed_battery, reported_at: "2026-11-21T11:59:00.000Z", device: "phone" },
     });
     // The caller never sees their own battery as the partner's.
-    expect((await statusOf(couple.first)).partner?.battery).toBeNull();
+    expect((await statusOf(p.alice)).partner?.sealed_battery).toBeNull();
+  });
+
+  test("a missing choice keeps the battery private, as a new profile does", async () => {
+    const p = await pair();
+    expect(await battery(p.alice)).toEqual({ stored: false, shares_battery: false });
+    expect((await statusOf(p.alice)).shares_battery).toBe(false);
+    expect(await storedRows(p.t)).toEqual([]);
   });
 
   test("an iPad's reading waits while the phone's is from the last 12 hours", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const p = await pair();
+    await setSharesBattery(p.t, p.alice.userId, true);
+    const level = async (user: Member) => {
+      const sealed = (await statusOf(user)).partner?.sealed_battery;
+      return sealed ? { device: sealed.device, reported_at: sealed.reported_at } : null;
+    };
 
     // Someone with only an iPad shares its battery.
-    expect(await battery(couple.first, 40, "2026-11-20T20:00:00.000Z", false, "pad")).toEqual({ stored: true, shares_battery: true });
+    expect(await battery(p.alice, 40, "2026-11-20T20:00:00.000Z", false, "pad")).toEqual({ stored: true, shares_battery: true });
     // The phone wins over the iPad at once.
-    expect(await battery(couple.first, 70, "2026-11-20T21:00:00.000Z", false, "phone")).toEqual({ stored: true, shares_battery: true });
-    expect(await battery(couple.first, 35, "2026-11-21T08:00:00.000Z", false, "pad")).toEqual({ stored: false, shares_battery: true });
-    expect((await statusOf(couple.second)).partner?.battery?.level).toBe(70);
+    expect(await battery(p.alice, 70, "2026-11-20T21:00:00.000Z", false, "phone")).toEqual({ stored: true, shares_battery: true });
+    expect(await battery(p.alice, 35, "2026-11-21T08:00:00.000Z", false, "pad")).toEqual({ stored: false, shares_battery: true });
+    expect(await level(p.bob)).toEqual({ device: "phone", reported_at: "2026-11-20T21:00:00.000Z" });
     // Twelve hours after the phone's last reading, the iPad's counts again.
-    expect(await battery(couple.first, 30, "2026-11-21T09:00:00.000Z", false, "pad")).toEqual({ stored: true, shares_battery: true });
-    expect((await statusOf(couple.second)).partner?.battery).toEqual({
-      level: 30,
-      charging: false,
-      reported_at: "2026-11-21T09:00:00.000Z",
-    });
-  });
-
-  test("refuses a level outside 0 to 100, a fraction, and a time far ahead", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    for (const level of [-1, 101, 50.5]) {
-      expect((await failure(battery(couple.first, level))).code).toBe("23514");
-    }
-    expect((await failure(battery(couple.first, 50, "2026-11-21T12:10:00.000Z"))).code).toBe("23514");
-    expect(await storedRows(t)).toEqual([]);
+    expect(await battery(p.alice, 30, "2026-11-21T09:00:00.000Z", false, "pad")).toEqual({ stored: true, shares_battery: true });
+    expect(await level(p.bob)).toEqual({ device: "pad", reported_at: "2026-11-21T09:00:00.000Z" });
   });
 
   test("is hidden while the partner keeps it to themselves, and turning it off deletes it", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    await battery(couple.first, 40);
+    const p = await pair();
+    await setSharesBattery(p.t, p.alice.userId, true);
+    await battery(p.alice, 40);
 
-    expect(await setShares(couple.first, false)).toEqual({ shares_battery: false });
-    expect(await storedRows(t)).toEqual([]);
-    expect(await statusOf(couple.first)).toMatchObject({ shares_battery: false });
-    expect((await statusOf(couple.second)).partner?.battery).toBeNull();
+    expect(await setShares(p.alice, false)).toEqual({ shares_battery: false });
+    expect(await storedRows(p.t)).toEqual([]);
+    expect(await statusOf(p.alice)).toMatchObject({ shares_battery: false });
+    expect((await statusOf(p.bob)).partner?.sealed_battery).toBeNull();
     // A phone that has not heard of the change yet stores nothing.
-    expect(await battery(couple.first, 41, "2026-11-21T11:59:30.000Z")).toEqual({ stored: false, shares_battery: false });
-    expect(await storedRows(t)).toEqual([]);
+    expect(await battery(p.alice, 41, "2026-11-21T11:59:30.000Z")).toEqual({ stored: false, shares_battery: false });
+    expect(await storedRows(p.t)).toEqual([]);
 
-    await setShares(couple.first, true);
-    await battery(couple.first, 42, "2026-11-21T11:59:40.000Z");
-    expect((await statusOf(couple.second)).partner?.battery?.level).toBe(42);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    vi.setSystemTime(new Date("2026-11-21T12:01:00.000Z"));
+    expect(await shareBattery(p.alice)).toEqual({ shares_battery: true });
+    const again = await batteryArgs(p.alice, 42, "2026-11-21T12:02:00.000Z");
+    await p.alice.as.mutation(api.memberStatus.report_battery, again);
+    expect((await statusOf(p.bob)).partner?.sealed_battery).toMatchObject({ value: again.p_sealed_battery });
+  });
+
+  test("turning it on needs this choice's signed approval", async () => {
+    const p = await pair();
+    const toggle = api.memberStatus.set_shares_battery;
+    expect((await failure(p.alice.as.mutation(toggle, { p_shares: true }))).code).toBe("42501");
+    expect((await failure(p.alice.as.mutation(toggle, { p_shares: true, p_choice_at: NOW }))).code).toBe("42501");
+    expect((await failure(p.alice.as.mutation(toggle, { p_shares: false, p_approval: "p1.unneeded" }))).code).toBe("42501");
+    expect((await statusOf(p.alice)).shares_battery).toBe(false);
   });
 });
 
 describe("free or busy", () => {
-  test("the partner sees busy until it ends, and the time it ends clears it", async () => {
-    // The end is a scheduled job, which waits on every faked timer.
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(NOW));
-    const t = newTest();
-    const couple = await createCouple(t);
-    expect(await setBusy(couple.first, true, "2026-11-21T13:00:00.000Z")).toEqual({
-      busy: true,
-      busy_until: "2026-11-21T13:00:00.000Z",
-      source: "manual",
-    });
-    expect((await statusOf(couple.second)).partner?.talk_status).toMatchObject({ busy: true, busy_until: "2026-11-21T13:00:00.000Z" });
-    expect((await statusOf(couple.first)).talk_status.busy).toBe(true);
-    vi.setSystemTime(new Date("2026-11-21T13:00:00.000Z"));
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect((await statusOf(couple.second)).partner?.talk_status.busy).toBe(false);
-    // A change made before the busy time that ended arrives late.
-    expect(await setBusy(couple.first, true, null, "2026-11-21T11:30:00.000Z", "focus")).toMatchObject({ busy: false });
+  test("the partner holds the sealed status and its end, and the time it ends clears it", async () => {
+    const p = await pair();
+    const until = "2026-11-21T13:00:00.000Z";
+    const stored = await setBusy(p.alice, true, until);
+    expect(stored).toMatchObject({ user_id: p.alice.userId, sealed_talk: { set_at: NOW, quiet_through: until } });
+    expect((await statusOf(p.bob)).partner).toMatchObject({ talk_status: { busy: null }, sealed_talk: { quiet_through: until } });
+    expect(await p.t.run((ctx) => isBusyNow(ctx, p.alice.userId, "2026-11-21T12:30:00.000Z"))).toBe(true);
+    expect(await p.t.run((ctx) => isBusyNow(ctx, p.alice.userId, until))).toBe(false);
+    expect(await p.t.run((ctx) => isBusyNow(ctx, p.bob.userId, "2026-11-21T12:30:00.000Z"))).toBe(false);
   });
 
   test("a change made earlier on the phone than the stored one changes nothing", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    await setBusy(couple.first, true, null, "2026-11-21T11:58:00.000Z", "focus");
+    const p = await pair();
+    const first = await setBusy(p.alice, true, null, "2026-11-21T11:58:00.000Z");
     // The Focus ended at 11:50 but the phone sent it only now.
-    expect(await setBusy(couple.first, false, null, "2026-11-21T11:50:00.000Z", "focus")).toMatchObject({ busy: true });
-    expect(await setBusy(couple.first, false, null, "2026-11-21T11:59:00.000Z", "focus")).toMatchObject({ busy: false });
-    expect((await statusOf(couple.second)).partner?.talk_status.busy).toBe(false);
-    // The Focus started at 11:58 and ended at 11:59, and the end arrived first.
-    const other = await createCouple(t);
-    expect(await setBusy(other.first, false, null, "2026-11-21T11:59:00.000Z", "focus")).toMatchObject({ busy: false });
-    expect(await setBusy(other.first, true, null, "2026-11-21T11:58:00.000Z", "focus")).toMatchObject({ busy: false });
-    expect((await statusOf(other.second)).partner?.talk_status.busy).toBe(false);
-    expect((await failure(setBusy(couple.first, true, "2026-11-21T11:00:00.000Z"))).code).toBe("23514");
-    expect((await failure(setBusy(couple.first, true, "2026-11-24T11:00:00.000Z"))).code).toBe("23514");
+    expect(await setBusy(p.alice, false, null, "2026-11-21T11:50:00.000Z", "2026-11-21T11:58:00.000Z")).toEqual(first);
+    expect(await p.t.run((ctx) => isBusyNow(ctx, p.alice.userId, NOW))).toBe(true);
+    // A later change has to name the one it replaces.
+    expect((await failure(setBusy(p.alice, false, null, "2026-11-21T11:59:00.000Z", null))).code).toBe("40001");
+    await setBusy(p.alice, false, null, "2026-11-21T11:59:00.000Z", "2026-11-21T11:58:00.000Z");
+    expect(await p.t.run((ctx) => isBusyNow(ctx, p.alice.userId, NOW))).toBe(false);
   });
 
-  test("a busy set by hand stays through a Focus that starts and ends", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    await setBusy(couple.first, true, null, "2026-11-21T11:00:00.000Z");
-    expect(await setBusy(couple.first, true, null, "2026-11-21T11:30:00.000Z", "focus")).toMatchObject({ busy: true, source: "manual" });
-    expect(await setBusy(couple.first, false, null, "2026-11-21T11:59:00.000Z", "focus")).toMatchObject({ busy: true, source: "manual" });
-    expect((await statusOf(couple.second)).partner?.talk_status.busy).toBe(true);
-    // Free by hand ends it, and a Focus decides again.
-    expect(await setBusy(couple.first, false, null, "2026-11-21T11:59:30.000Z")).toMatchObject({ busy: false });
-    expect(await setBusy(couple.first, true, null, "2026-11-21T11:59:40.000Z", "focus")).toMatchObject({ busy: true, source: "focus" });
+  test("refuses an end that is already past or more than a day and two hours away, and a plain status", async () => {
+    const p = await pair();
+    expect((await failure(setBusy(p.alice, true, "2026-11-21T11:00:00.000Z"))).code).toBe("23514");
+    expect((await failure(setBusy(p.alice, true, new Date(Date.parse(NOW) + MAX_BUSY_MS + 1).toISOString()))).code).toBe("23514");
+    const plain = { p_sealed_talk: "busy", p_quiet_through: FOREVER, p_set_at: NOW };
+    expect((await failure(p.alice.as.mutation(api.memberStatus.set_talk_status, plain))).code).toBe("42501");
+    expect(await storedRows(p.t)).toEqual([]);
   });
 });
 
@@ -256,200 +268,151 @@ describe("time zone", () => {
     const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "America/New_York"] });
     const zone = async () => (await statusOf(couple.first)).partner?.time_zone_id;
     expect(await zone()).toBeNull();
-    await setSharing(couple.second, couple.coupleId, true);
+    await setLocationSharing(t, couple.coupleId, couple.second.userId, "on");
     expect(await zone()).toBe("America/New_York");
-    await setSharing(couple.second, couple.coupleId, true, "2026-11-21T13:00:00.000Z");
+    await setLocationSharing(t, couple.coupleId, couple.second.userId, "paused");
     expect(await zone()).toBeNull();
-    await setSharing(couple.second, couple.coupleId, false);
+    await setLocationSharing(t, couple.coupleId, couple.second.userId, "off");
     expect(await zone()).toBeNull();
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 });
 
 describe("weather", () => {
-  test("is stored only while both share, and shows to the partner", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    await setSharing(couple.first, couple.coupleId, true);
-    await position(t, couple, couple.first);
-    // The partner does not share, so nobody may see it.
-    expect(await weather(t, couple, couple.first)).toBe(false);
+  const fixId = async (p: Pair, viewer: Member) => (await statusOf(viewer)).partner?.weather_fix_id;
 
-    await setSharing(couple.second, couple.coupleId, true);
-    expect(await weather(t, couple, couple.first)).toBe(true);
-    expect((await statusOf(couple.second)).partner?.weather).toEqual({
-      temperature_c: 12.3,
-      condition: "mostlyCloudy",
-      symbol: "cloud",
-      is_daylight: true,
-      reported_at: "2026-11-21T11:55:00.000Z",
-    });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  test("the partner gets the position to look up only while both share, and no weather is ever stored", async () => {
+    const p = await pair();
+    await share(p, p.alice, "on");
+    const sent = await sendFix(p, p.alice, "2026-11-21T11:59:00.000Z");
+    // The partner does not share, so nobody may see it.
+    expect(await fixId(p, p.bob)).toBeNull();
+
+    await share(p, p.bob, "on");
+    expect(await fixId(p, p.bob)).toBe(sent.p_client_operation_id);
+    expect((await statusOf(p.bob)).partner).toMatchObject({ weather: null, battery: null });
+    expect(await storedRows(p.t)).toEqual([]);
   });
 
-  test("is not stored for a position too old to say where the person is", async () => {
-    const t = newTest();
-    const couple = await sharingCouple(t);
+  test("the viewer's phone is handed the signed position, and a stranger or a stale id gets nothing", async () => {
+    const p = await sharingPair();
+    const lookup = (viewer: Member, id: string) => viewer.as.mutation(api.memberStatus.weather_position, { p_fix_id: id });
+    expect(await lookup(p.bob, p.aliceFix.p_client_operation_id)).toMatchObject({ sealed_fix: p.aliceFix.p_sealed_fix });
+    expect(await lookup(p.bob, newUuid())).toBeNull();
+    // Another couple's member asks about their own partner, whose position is not this one.
+    const other = await createCouple(p.t);
+    expect(await other.second.as.mutation(api.memberStatus.weather_position, { p_fix_id: p.aliceFix.p_client_operation_id })).toBeNull();
+  });
+
+  test("is not offered for a position too old to say where the person is", async () => {
+    const p = await sharingPair();
+    const lookup = () => p.bob.as.mutation(api.memberStatus.weather_position, { p_fix_id: p.aliceFix.p_client_operation_id });
+    expect(await lookup()).not.toBeNull();
     vi.setSystemTime(new Date("2026-11-21T15:00:00.000Z"));
-    expect(await weather(t, couple, couple.first, 9, "2026-11-21T14:59:00.000Z")).toBe(false);
+    expect(await lookup()).toBeNull();
 
     // A phone that sends moves while Paeonia is closed would have sent a new position.
-    await t.run(async (ctx) => {
+    await p.t.run(async (ctx) => {
       const preference = await ctx.db
         .query("location_sharing_preferences")
-        .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", couple.coupleId).eq("user_id", couple.first.userId))
+        .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", p.coupleId).eq("user_id", p.alice.userId))
         .unique();
       await ctx.db.patch(preference!._id, { updates_while_closed: true });
     });
-    expect(await weather(t, couple, couple.first, 9, "2026-11-21T14:59:00.000Z")).toBe(true);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await lookup()).toMatchObject({ sealed_fix: p.aliceFix.p_sealed_fix });
   });
 
-  test("a pause deletes it and refuses new weather, and turning sharing off deletes it too", async () => {
-    const t = newTest();
-    const couple = await sharingCouple(t);
-    await weather(t, couple, couple.first);
-    await battery(couple.first);
+  test("a pause or turning sharing off withdraws the position, and the battery stays", async () => {
+    const p = await sharingPair();
+    await setSharesBattery(p.t, p.alice.userId, true);
+    await battery(p.alice);
+    const lookup = () => p.bob.as.mutation(api.memberStatus.weather_position, { p_fix_id: p.aliceFix.p_client_operation_id });
 
-    await setSharing(couple.first, couple.coupleId, true, "2026-11-21T18:00:00.000Z");
-    expect((await statusOf(couple.second)).partner).toMatchObject({ weather: null, battery: { level: 80 } });
-    // A lookup that was running when the pause began stores nothing.
-    expect(await weather(t, couple, couple.first, 13, "2026-11-21T11:58:00.000Z")).toBe(false);
-    expect((await storedRows(t))[0].weather).toBeUndefined();
+    await share(p, p.alice, "paused");
+    expect(await fixId(p, p.bob)).toBeNull();
+    expect(await lookup()).toBeNull();
+    expect((await statusOf(p.bob)).partner?.sealed_battery).not.toBeNull();
 
-    await setSharing(couple.first, couple.coupleId, true);
-    expect(await weather(t, couple, couple.first, 13, "2026-11-21T11:58:00.000Z")).toBe(true);
-    await setSharing(couple.first, couple.coupleId, false);
-    expect((await storedRows(t))[0].weather).toBeUndefined();
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await share(p, p.alice, "on");
+    expect(await lookup()).not.toBeNull();
+    await share(p, p.alice, "off");
+    expect(await fixId(p, p.bob)).toBeNull();
+    expect(await lookup()).toBeNull();
   });
 
-  test("a viewer on pause sees no weather of the partner", async () => {
-    const t = newTest();
-    const couple = await sharingCouple(t);
-    await weather(t, couple, couple.first);
-    await setSharing(couple.second, couple.coupleId, true, "2026-11-21T18:00:00.000Z");
-    expect((await statusOf(couple.second)).partner?.weather).toBeNull();
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-  });
-
-  test("WeatherKit's answer becomes the Swift condition and a symbol for the time of day", () => {
-    const answer = (conditionCode: unknown, temperature: unknown = 12.34, daylight: unknown = true) => ({
-      currentWeather: { temperature, conditionCode, daylight, asOf: "2026-11-21T11:55:00Z" },
-    });
-    expect(parseCurrentWeather(answer("PartlyCloudy", 12.34, false))).toEqual({
-      temperature_c: 12.3,
-      condition: "partlyCloudy",
-      symbol: "cloud.moon",
-      is_daylight: false,
-      reported_at: "2026-11-21T11:55:00.000Z",
-    });
-    expect(parseCurrentWeather(answer("Fog"))).toMatchObject({ condition: "foggy", symbol: "cloud.fog" });
-    // A code the table does not know keeps its name and shows a plain cloud.
-    expect(parseCurrentWeather(answer("Volcano"))).toMatchObject({ condition: "volcano", symbol: "cloud" });
-    for (const body of [answer("Clear", 61), answer("Clear", "12"), answer("Mostly cloudy"), {}, null]) {
-      expect(parseCurrentWeather(body)).toBeNull();
-    }
+  test("a viewer on pause is offered no position of the partner", async () => {
+    const p = await sharingPair();
+    await share(p, p.bob, "paused");
+    expect(await fixId(p, p.bob)).toBeNull();
+    expect(await p.bob.as.mutation(api.memberStatus.weather_position, { p_fix_id: p.aliceFix.p_client_operation_id })).toBeNull();
   });
 });
 
 describe("refresh", () => {
-  test("a battery half an hour old wakes the partner's phone, at most once per half hour", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    await addDevice(t, couple.first.userId);
-    await battery(couple.first, 80, "2026-11-21T11:40:00.000Z");
-    const wakes = () =>
-      t.run((ctx) => ctx.db.query("notification_outbox").collect()).then((rows) => rows.filter((row) => row.kind === "battery_wake"));
+  const wakes = (t: TestConvex) =>
+    t.run((ctx) => ctx.db.query("notification_outbox").collect()).then((rows) => rows.filter((row) => row.kind === "battery_wake"));
 
-    await refresh(couple.second);
-    expect(await wakes()).toEqual([]);
+  test("a battery half an hour old wakes the partner's phone, at most once per half hour", async () => {
+    const p = await pair();
+    await setSharesBattery(p.t, p.alice.userId, true);
+    await addDevice(p.t, p.alice.userId);
+    await battery(p.alice, 80, "2026-11-21T11:40:00.000Z");
+
+    await refresh(p.bob);
+    expect(await wakes(p.t)).toEqual([]);
 
     vi.setSystemTime(new Date("2026-11-21T12:10:00.000Z"));
-    await refresh(couple.second);
-    await refresh(couple.second);
-    expect(await wakes()).toMatchObject([
+    await refresh(p.bob);
+    await refresh(p.bob);
+    expect(await wakes(p.t)).toMatchObject([
       {
-        recipient_user_id: couple.first.userId,
+        recipient_user_id: p.alice.userId,
         apns_push_type: "background",
-        payload: { type: "battery_wake", couple_id: couple.coupleId, expires_at: "2026-11-21T12:20:00.000Z" },
+        payload: { type: "battery_wake", couple_id: p.coupleId, expires_at: "2026-11-21T12:20:00.000Z" },
       },
     ]);
 
     // Someone who keeps their battery to themselves is never woken for it.
-    await setShares(couple.first, false);
+    await setShares(p.alice, false);
     vi.setSystemTime(new Date("2026-11-21T13:30:00.000Z"));
-    await refresh(couple.second);
-    expect(await wakes()).toHaveLength(1);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await refresh(p.bob);
+    expect(await wakes(p.t)).toHaveLength(1);
   });
 
-  test("weather half an hour old is looked up once, and only while both share", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    await setSharing(couple.first, couple.coupleId, true);
-    await position(t, couple, couple.first);
-    await refresh(couple.second);
-    expect(await scheduledLookups(t)).toEqual([]);
-
-    await setSharing(couple.second, couple.coupleId, true);
-    await refresh(couple.second);
-    await refresh(couple.second);
-    expect(await scheduledLookups(t)).toMatchObject([{ args: [{ couple_id: couple.coupleId, user_id: couple.first.userId }] }]);
-    // Without a WeatherKit key the lookup stores nothing.
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect(await storedRows(t)).toEqual([]);
-  });
-
-  test("while the partner is in the app with the viewer, weather five minutes old is looked up and no wake goes out", async () => {
-    const t = newTest();
-    const couple = await sharingCouple(t);
-    await addDevice(t, couple.first.userId);
-    await battery(couple.first, 80, "2026-11-21T11:00:00.000Z");
-    await weather(t, couple, couple.first, 12.3, "2026-11-21T11:54:00.000Z");
-    const inApp = (user: TestUser, present: boolean) =>
+  test("while the partner is in the app with the viewer no wake goes out, and a viewer who hides their presence learns nothing from it", async () => {
+    const p = await pair();
+    await setSharesBattery(p.t, p.alice.userId, true);
+    await addDevice(p.t, p.alice.userId);
+    await battery(p.alice, 80, "2026-11-21T11:00:00.000Z");
+    const inApp = (user: Member, present: boolean) =>
       user.as.mutation(api.appPresence.set_app_presence, { p_present: present, p_drawing: false, p_memory_photo: null });
-    const wakes = () =>
-      t.run((ctx) => ctx.db.query("notification_outbox").collect()).then((rows) => rows.filter((row) => row.kind === "battery_wake"));
 
-    await inApp(couple.first, true);
-    await refresh(couple.second);
-    expect(await wakes()).toEqual([]);
-    expect(await scheduledLookups(t)).toMatchObject([{ args: [{ user_id: couple.first.userId }] }]);
+    await inApp(p.alice, true);
+    await refresh(p.bob);
+    expect(await wakes(p.t)).toEqual([]);
 
-    // A viewer who hides their presence learns nothing from how fresh the partner's status is.
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
     vi.setSystemTime(new Date("2026-11-21T12:20:00.000Z"));
-    await couple.second.as.mutation(api.appPresence.set_shows_presence, { p_shows: false });
-    await inApp(couple.first, true);
-    await weather(t, couple, couple.first, 12.3, "2026-11-21T12:10:00.000Z");
-    await refresh(couple.second);
-    expect(await wakes()).toHaveLength(1);
-    expect(await scheduledLookups(t)).toHaveLength(1);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await p.bob.as.mutation(api.appPresence.set_shows_presence, { p_shows: false });
+    await inApp(p.alice, true);
+    await refresh(p.bob);
+    expect(await wakes(p.t)).toHaveLength(1);
   });
 });
 
 describe("lock screen and cleanup", () => {
-  test("the Lock Screen state carries the partner's battery and weather", async () => {
-    const t = newTest();
-    const couple = await sharingCouple(t);
-    await battery(couple.first, 55, "2026-11-21T11:59:00.000Z", true);
-    await weather(t, couple, couple.first, -3.1);
-    const state = await lockScreenOf(couple.second);
-    expect(state?.battery).toEqual({ level: 55, charging: true, reported_at: "2026-11-21T11:59:00.000Z" });
-    expect(state?.weather).toMatchObject({ temperature_c: -3.1, symbol: "cloud" });
-    expect((await lockScreenOf(couple.first))?.battery).toBeNull();
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
+  test("the Lock Screen state carries nothing of the partner's battery or weather", async () => {
+    const p = await sharingPair();
+    await setSharesBattery(p.t, p.alice.userId, true);
+    await battery(p.alice, 55, "2026-11-21T11:59:00.000Z", true);
+    expect(await lockScreenOf(p.bob)).toMatchObject({ battery: null, weather: null, distance: null, partner: null });
   });
 
-  test("a report the partner would see queues one refresh of their widgets on the status lane", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    await t.run((ctx) =>
+  test("a report queues no widget refresh, because the Lock Screen carries no battery", async () => {
+    const p = await pair();
+    await setSharesBattery(p.t, p.alice.userId, true);
+    await p.t.run((ctx) =>
       ctx.db.insert("widget_push_devices", {
         id: newUuid(),
-        user_id: couple.second.userId,
+        user_id: p.bob.userId,
         widget_kind: "PaeoniaWidget",
         widget_push_token: "ab".repeat(32),
         widget_push_token_hash: "cd".repeat(32),
@@ -460,22 +423,21 @@ describe("lock screen and cleanup", () => {
         revision: 1,
       }),
     );
-    await battery(couple.first, 80, "2026-11-21T11:50:00.000Z");
-    await battery(couple.first, 72, "2026-11-21T11:51:00.000Z");
-    const pushes = await t.run((ctx) => ctx.db.query("widget_push_outbox").collect());
-    expect(pushes.map((push) => push.dedupe_key)).toEqual([`lockscreen:${couple.second.userId}:status`]);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    await battery(p.alice, 80, "2026-11-21T11:50:00.000Z");
+    await battery(p.alice, 72, "2026-11-21T11:51:00.000Z");
+    const pushes = await p.t.run((ctx) => ctx.db.query("widget_push_outbox").collect());
+    expect(pushes).toEqual([]);
+    await p.t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
   test("the rows end with the relationship", async () => {
-    const t = newTest();
-    const couple = await sharingCouple(t);
-    await battery(couple.first);
-    await battery(couple.second);
-    await weather(t, couple, couple.second);
-    expect(await storedRows(t)).toHaveLength(2);
-    await t.run((ctx) => endRelationshipForPair(ctx, couple.pairId, couple.first.userId, "user_left"));
-    expect(await storedRows(t)).toEqual([]);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const p = await pair();
+    for (const user of [p.alice, p.bob]) {
+      await setSharesBattery(p.t, user.userId, true);
+      await battery(user);
+    }
+    expect(await storedRows(p.t)).toHaveLength(2);
+    await p.t.run((ctx) => endRelationshipForPair(ctx, p.pairId, p.alice.userId, "user_left"));
+    expect(await storedRows(p.t)).toEqual([]);
   });
 });

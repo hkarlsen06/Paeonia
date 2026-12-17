@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
-import { seedCatalog, textQuestions } from "../daily.setup";
-import { op } from "../media.testing";
+import { currentQuestionFor, seedCatalog, textQuestions } from "../daily.setup";
+import { enrollPair } from "../encryption.testHelpers";
+import { op, sealedMemory } from "../media.testing";
 import { addDevice, createCouple, newTest, setTimeZone, type TestConvex } from "../test.setup";
 import { newUuid } from "./ids";
 import {
@@ -879,66 +880,64 @@ describe("what counts", () => {
   test("each partner's answer to the day's question counts, and two answers start the streak", async () => {
     const t = newTest();
     await seedCatalog(t, textQuestions(3));
-    const couple = await createCouple(t, { timeZones: ["UTC", "UTC"] });
-    const [snapshot] = await couple.first.as.mutation(api.daily.start_daily_challenge_snapshot, op());
-    const question = snapshot.questions[0].instance_id;
-    await couple.second.as.mutation(api.daily.submit_daily_answer, { p_instance_id: question, p_payload: { text: "first" }, ...op() });
+    const couple = await sealedPair(t);
+    await couple.first.as.mutation(api.daily.start_daily_challenge_snapshot, op());
+    const instance = (await currentQuestionFor(t, couple.first.userId)).id;
+    const answer = async (member: typeof couple.first, text: string) => {
+      const operation = op();
+      const id = newUuid();
+      await member.as.mutation(api.daily.submit_daily_answer, {
+        ...operation,
+        p_instance_id: instance,
+        p_payload: { answer_id: id, text: await member.seal("daily_text", `${id}:${instance}`, operation.p_client_operation_id, text, "g") },
+      });
+    };
+    await answer(couple.second, "first");
     expect(await activityOf(t)).toEqual([["daily_answer_submitted", couple.second.userId]]);
     expect(await streakState(t, couple.coupleId)).toBeNull();
-    await couple.first.as.mutation(api.daily.submit_daily_answer, { p_instance_id: question, p_payload: { text: "second" }, ...op() });
+    await answer(couple.first, "second");
     expect(await streakState(t, couple.coupleId)).toMatchObject({ current_count: 1, last_qualified_date: "2026-10-10" });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
   test("adding a memory counts", async () => {
     const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["UTC", "UTC"] });
-    const memoryArgs = () => ({
-      ...op(),
-      p_memory_id: newUuid(),
-      p_title: "Beach weekend",
-      p_memory_date: "2026-10-01",
-      p_note_body: "Warm sand",
-      p_media_asset_ids: [],
-    });
-    await couple.first.as.mutation(api.memories.create_memory, memoryArgs());
+    const couple = await sealedPair(t);
+    await couple.first.as.mutation(api.memories.create_memory, (await sealedMemory(couple.first, { p_media_asset_ids: [] })).args);
     expect(await activityOf(t)).toEqual([["memory_created", couple.first.userId]]);
-    await couple.second.as.mutation(api.memories.create_memory, memoryArgs());
+    await couple.second.as.mutation(api.memories.create_memory, (await sealedMemory(couple.second, { p_media_asset_ids: [] })).args);
     expect(await streakState(t, couple.coupleId)).toMatchObject({ current_count: 1, last_qualified_date: "2026-10-10" });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 
   test("editing a memory counts on a day with nothing else, and a replayed edit counts once", async () => {
     const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["UTC", "UTC"] });
-    const memoryId = newUuid();
-    const create = (as: typeof couple.first.as, id: string) =>
-      as.mutation(api.memories.create_memory, {
-        ...op(),
-        p_memory_id: id,
-        p_title: "Beach weekend",
-        p_memory_date: "2026-10-01",
-        p_note_body: "Warm sand",
-        p_media_asset_ids: [],
-      });
-    await create(couple.first.as, memoryId);
-    await create(couple.second.as, newUuid());
+    const couple = await sealedPair(t);
+    const first = await sealedMemory(couple.first, { p_media_asset_ids: [] });
+    await couple.first.as.mutation(api.memories.create_memory, first.args);
+    await couple.second.as.mutation(api.memories.create_memory, (await sealedMemory(couple.second, { p_media_asset_ids: [] })).args);
     expect(await streakState(t, couple.coupleId)).toMatchObject({ current_count: 1, last_qualified_date: "2026-10-10" });
 
     vi.setSystemTime(new Date("2026-10-11T12:00:00.000Z"));
+    const memoryId = first.memoryId;
+    const editOp = op();
     const edit = {
-      ...op(),
+      ...editOp,
       p_memory_id: memoryId,
       p_expected_revision: 1,
-      p_title: "Beach weekend in Lisbon",
+      p_title: await couple.first.seal("memory_title", memoryId, editOp.p_client_operation_id, "Beach weekend in Lisbon"),
       p_memory_date: "2026-10-01",
     };
     await couple.first.as.mutation(api.memories.update_memory, edit);
     await couple.first.as.mutation(api.memories.update_memory, edit);
+    const moveOp = op();
     await couple.second.as.mutation(api.memories.set_memory_place, {
-      ...op(),
+      ...moveOp,
       p_memory_id: memoryId,
-      p_place: { name: "Lisbon", latitude: 38.72, longitude: -9.14 },
+      p_place: await couple.second.seal(
+        "memory_place", memoryId, moveOp.p_client_operation_id,
+        JSON.stringify({ name: "Lisbon", latitude: 38.72, longitude: -9.14, city: "Lisbon", country_code: "PT" }),
+      ),
     });
 
     const edits = (await activityOf(t)).filter(([kind]) => kind === "memory_updated");
@@ -950,6 +949,12 @@ describe("what counts", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
   });
 });
+
+/** A UTC couple whose members seal like the app does. */
+async function sealedPair(t: TestConvex) {
+  const couple = await enrollPair(t, await createCouple(t, { timeZones: ["UTC", "UTC"] }));
+  return { ...couple, first: couple.alice, second: couple.bob };
+}
 
 describe("evening streak reminder time", () => {
   test.each([

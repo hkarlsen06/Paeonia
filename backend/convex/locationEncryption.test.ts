@@ -9,7 +9,7 @@ import { isBusyNow } from "./lib/talkStatus";
 import { addMs, nowIso } from "./lib/time";
 import { deliverDuePushes } from "./push.testing";
 import schema from "./schema";
-import { addDevice, createCouple, createSignedInUser, newTest, setLocationSharing, transactionIso, type TestConvex } from "./test.setup";
+import { addDevice, createCouple, createSignedInUser, newTest, setLocationSharing, setSharesBattery, transactionIso, type TestConvex } from "./test.setup";
 
 type Pair = Awaited<ReturnType<typeof encryptedPair>>;
 type Member = Pair["alice"];
@@ -25,13 +25,15 @@ beforeEach(() => {
   vi.setSystemTime(new Date(now));
 });
 afterEach(() => {
-  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
 async function pair() {
   const p = await encryptedPair();
-  for (const member of [p.alice, p.bob]) await setLocationSharing(p.t, p.coupleId, member.userId, "on");
+  for (const member of [p.alice, p.bob]) {
+    await setLocationSharing(p.t, p.coupleId, member.userId, "on");
+    await setSharesBattery(p.t, member.userId, true);
+  }
   return p;
 }
 
@@ -59,11 +61,10 @@ async function allStorage(t: TestConvex) {
 }
 
 describe("protected location", () => {
-  test("a default deployment rejects every plaintext write before either person enrolls", async () => {
+  test("every plaintext write is refused, enrolled or not", async () => {
     const t = newTest();
     const { first, coupleId } = await createCouple(t);
     await setLocationSharing(t, coupleId, first.userId, "on");
-    vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", "");
     await expect(first.as.mutation(api.location.update_latest_partner_location, {
       p_couple_id: coupleId, p_latitude: sample.latitude, p_longitude: sample.longitude, p_captured_at: now, ...operation(),
     })).rejects.toThrow(/42501/);
@@ -72,9 +73,6 @@ describe("protected location", () => {
     })).rejects.toThrow(/42501/);
     await expect(first.as.mutation(api.memberStatus.report_battery, {
       p_level: 47, p_charging: true, p_reported_at: now, p_device: "phone",
-    })).rejects.toThrow(/42501/);
-    await expect(first.as.mutation(api.memberStatus.set_talk_status, {
-      p_busy: true, p_set_at: now, p_source: "manual",
     })).rejects.toThrow(/42501/);
     await expect(first.as.mutation(api.memberStatus.set_shares_battery, { p_shares: true })).rejects.toThrow(/42501/);
     expect(await latest(t)).toHaveLength(0);
@@ -200,33 +198,18 @@ describe("protected location", () => {
     await expect(authorize(replacement.p_client_operation_id)).rejects.toThrow(/42501/);
   });
 
-  test("no fallback to pre-enrollment fixes, weather jobs, old status or widget distances", async () => {
+  test("the Lock Screen shows no partner, distance, battery or weather from a stored fix or reading", async () => {
     const p = await pair();
-    await p.t.run(async (ctx) => {
-      for (const { userId } of [p.alice, p.bob]) {
-        await ctx.db.insert("latest_partner_locations", {
-          user_id: userId, couple_id: p.coupleId, ...sample, received_at: now, captured_at: now, updated_at: now,
-          source: "background", client_operation_id: newUuid(), client_sequence: 1, client_id: newUuid(),
-        });
-        await ctx.db.insert("member_status", {
-          user_id: userId, couple_id: p.coupleId, updated_at: now,
-          battery: { level: 47, charging: true, reported_at: now, device: "phone" },
-          weather: { temperature_c: 38.7, condition: "marker", symbol: "marker", is_daylight: true, reported_at: now },
-        });
-      }
+    await move(p.alice, await fix(p, p.alice));
+    await move(p.bob, await fix(p, p.bob));
+    await p.alice.as.mutation(api.memberStatus.report_battery, {
+      p_device: "phone", p_reported_at: now,
+      p_sealed_battery: await p.alice.seal("member_battery", p.alice.userId, `${Date.parse(now)}:phone`,
+        '{"level":47,"charging":true}'.padEnd(64)),
     });
-    expect(JSON.stringify(await map(p, p.alice))).not.toContain(String(sample.latitude));
-    expect(JSON.stringify(await status(p.alice))).not.toContain("marker");
-    expect((await status(p.alice)).partner?.battery).toBeNull();
-    expect(await p.alice.as.query(api.widget.get_lock_screen_state, { p_now: now })).toMatchObject({
+    expect(await p.bob.as.query(api.widget.get_lock_screen_state, { p_now: now })).toMatchObject({
       distance: null, battery: null, weather: null, partner: null,
     });
-    const ids = { couple_id: p.coupleId, user_id: p.alice.userId };
-    expect(await p.t.query(internal.memberStatusWeather.weather_lookup_position, { ...ids, now })).toBeNull();
-    expect(await p.t.mutation(internal.memberStatusWeather.store_weather, { ...ids, weather: {
-      temperature_c: 21, condition: "marker", symbol: "marker", is_daylight: true, reported_at: addMs(now, minute),
-    } })).toBe(false);
-    await move(p.alice, await fix(p, p.alice, addMs(now, 1)));
     const current = (await latest(p.t)).find(row => row.user_id === p.alice.userId);
     expect(current).not.toHaveProperty("latitude");
     expect(current).not.toHaveProperty("longitude");
@@ -286,10 +269,7 @@ describe("protected status", () => {
         JSON.stringify({ busy: quiet === until, busy_until: quiet === until ? until : null, source: "manual" }).padEnd(128)),
     });
     const args = await report(now, until, null);
-    const old = { p_set_at: now, p_busy: true, p_until: until, p_source: "manual" as const };
     const busy = (at: string) => p.t.run(ctx => isBusyNow(ctx, p.alice.userId, at));
-    await expect(p.alice.as.mutation(api.memberStatus.set_talk_status, old)).rejects.toThrow(/42501/);
-    await expect(p.alice.as.mutation(api.memberStatus.set_talk_status, { ...old, ...args })).rejects.toThrow(/42501/);
     await expect(p.alice.as.mutation(api.memberStatus.set_talk_status, { ...args, p_quiet_through: now })).rejects.toThrow(/42501/);
     await p.alice.as.mutation(api.memberStatus.set_talk_status, args);
     expect(await p.alice.as.query(api.memberStatus.get_own_talk_status, {})).toMatchObject({

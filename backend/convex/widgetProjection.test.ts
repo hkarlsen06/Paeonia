@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { api } from "./_generated/api";
 import { acceptance, makePeriod, makeVault, paired, replacement } from "./encryptionTrust.testing";
-import { prepareMigration } from "./legacyMedia.testing";
 import { getByUuid } from "./lib/db";
 import { retireEpoch } from "./lib/encryptionTrust";
 import { reopenCouple } from "./lib/relationshipRestore";
@@ -12,7 +11,6 @@ import { endCouple, failure, op } from "./media.testing";
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv("INVITE_CODE_PEPPER", "synthetic-widget-approval");
-  vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
 });
 
 afterEach(() => {
@@ -140,21 +138,46 @@ test("a pending approval never overrides membership or entitlement loss", async 
 });
 
 test.each(["widget", "widgetPhoto"] as const)("a %s projection check returns only current visible identifiers", async kind => {
-  const f = await prepareMigration(kind);
-  await f.stage();
-  await f.commit(await f.readback());
-  const text = [
-    "widget1", f.bob.userId, f.bob.archiveId, f.bob.deviceId, f.coupleId, f.alice.userId, f.epoch, "widgetProjection:status",
-  ].join(".");
-  const p_proof = text + "." + await f.bob.device.sign(text);
-  const status = () => f.bob.as.query(api.widgetProjection.status, { p_proof });
+  const { t, alice, bob, coupleId, period } = await paired();
+  const id = newUuid();
+  const parent = newUuid();
+  const canvas = newUuid();
+  const date = nowIso();
+  const base = { created_at: date, updated_at: date, moderation_status: "visible" as const };
+  const widget = kind === "widget";
+  const row = await t.run(async ctx => {
+    widget
+      ? (await ctx.db.insert("widget_canvases", { id: canvas, couple_id: coupleId, active_revision_id: parent, created_at: date, updated_at: date }),
+        await ctx.db.insert("widget_drawing_revisions", {
+          id: parent, canvas_id: canvas, author_user_id: alice.userId, payload_media_asset_id: id, ...base,
+          format: "pkdrawing", format_version: 1, renderer_version: 1, compression: "none",
+          payload_bytes: 512, uncompressed_bytes: 512, bounds: { sealed: "fixture" },
+          client_decode_validated_at: date, client_renderer_version: "1", client_validation_version: "1",
+        }))
+      : await ctx.db.insert("widget_photos", {
+        id: newUuid(), sender_user_id: alice.userId, media_asset_id: id, couple_id: coupleId, sent_at: date, updated_at: date,
+      });
+    return await ctx.db.insert("media_assets", {
+      id, owner_user_id: alice.userId, couple_id: coupleId, ...base,
+      reserved_parent_id: widget ? parent : newUuid(), reserved_by_client_operation_id: newUuid(),
+      upload_purpose: widget ? "widget_drawing_payload" : "widget_photo",
+      reserved_parent_kind: widget ? "widget_drawing_revision" : "widget_photo",
+      bucket: widget ? "widget-drawings" : "couple-media", expected_bucket: widget ? "widget-drawings" : "couple-media",
+      media_type: widget ? "drawing_payload" : "image", expected_media_type: widget ? "drawing_payload" : "image",
+      storage_path: `${coupleId}/${id}.bin`, byte_size: 512, sha256: "0".repeat(64), mime_type: "application/octet-stream",
+      encrypted_descriptor: "fixture", upload_finalized_at: date, upload_status: "finalized", upload_expires_at: date,
+      storage_delete_status: "none", storage_delete_attempts: 0,
+    });
+  });
+  const p_proof = (await projection(bob, alice.userId, coupleId, period.epoch.id)).p_proof;
+  const status = () => bob.as.query(api.widgetProjection.status, { p_proof });
   const visible = {
-    active_revision_id: kind === "widget" ? f.parent : null,
-    partner_photo_asset_id: kind === "widgetPhoto" ? f.id : null,
+    active_revision_id: widget ? parent : null,
+    partner_photo_asset_id: widget ? null : id,
   };
   expect(await status()).toEqual({ status: "current", ...visible });
-  await f.t.run(ctx => retireEpoch(ctx, f.coupleId, nowIso()));
+  await t.run(ctx => retireEpoch(ctx, coupleId, nowIso()));
   expect(await status()).toEqual({ status: "approval_pending", ...visible });
-  await f.t.run(ctx => ctx.db.patch(f.row, { moderation_status: "hidden" }));
+  await t.run(ctx => ctx.db.patch(row, { moderation_status: "hidden" }));
   expect(await status()).toEqual({ status: "approval_pending", active_revision_id: null, partner_photo_asset_id: null });
 });

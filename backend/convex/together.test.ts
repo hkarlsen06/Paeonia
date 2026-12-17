@@ -93,46 +93,23 @@ async function movedEast() {
   return s;
 }
 
-async function shareLocation(couple: TestCouple) {
-  for (const user of [couple.first, couple.second]) {
-    await user.as.mutation(api.location.update_location_sharing_preference, {
-      p_couple_id: couple.coupleId,
-      p_is_enabled: true,
-      p_consent_version: "test-v1",
-      p_source: "settings_toggle",
-      ...op(),
-    });
-  }
-}
+/** A day the phones' location once showed the couple together, which the server no longer derives. */
+const markTogether = (t: TestConvex, coupleId: string, date: string) =>
+  t.run((ctx) => ctx.db.insert("together_days", {
+    couple_id: coupleId, start_date: date, end_date: date, source: "location",
+    created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+  }));
 
-async function sharing(timeZones: [string, string] = ["UTC", "UTC"]) {
-  const s = await newCouple(timeZones);
-  await shareLocation(s.couple);
-  return s;
-}
-
-const oslo = { latitude: 59.9139, longitude: 10.7522 };
-/** About 300 m north of `oslo`. */
-const nearby = { latitude: 59.9166, longitude: 10.7522 };
-/** About 5 km north of `oslo`. */
-const away = { latitude: 59.9589, longitude: 10.7522 };
-
-const send = (
-  user: TestUser,
-  coupleId: string,
-  where: { latitude: number; longitude: number },
-  capturedAt: string,
-  accuracy: number | null = 20,
-) =>
+const sendPlaintextPosition = (user: TestUser, coupleId: string, capturedAt: string) =>
   user.as.mutation(api.location.update_latest_partner_location, {
     p_couple_id: coupleId,
-    p_latitude: where.latitude,
-    p_longitude: where.longitude,
-    p_accuracy_m: accuracy,
+    p_latitude: 59.9139,
+    p_longitude: 10.7522,
+    p_accuracy_m: 20,
     p_captured_at: capturedAt,
     p_source: "foreground_open",
     ...op(),
-  });
+  } as never);
 
 const visitRow = (t: TestConvex, id: string) =>
   t.run((ctx) => ctx.db.query("visits").withIndex("by_uuid", (q) => q.eq("id", id)).unique());
@@ -313,15 +290,13 @@ describe("a couple with no together days keeps main's rules (I6)", () => {
 });
 
 describe("location (R2)", () => {
-  test("a visitor reaching a phone that sat still for hours rests the streak on that day only", async () => {
-    const { t, couple } = await sharing();
+  test("a day location showed them together rests the streak on that day only", async () => {
+    const { t, couple } = await newCouple();
     await addDevice(t, couple.first.userId);
     await addDevice(t, couple.second.userId);
     await streakThrough(t, couple, "2026-10-09", 10);
-    at("2026-10-10T01:00:00.000Z");
-    await send(couple.second, couple.coupleId, oslo, "2026-10-10T01:00:00.000Z");
     at("2026-10-10T12:30:00.000Z");
-    await send(couple.first, couple.coupleId, nearby, "2026-10-10T12:29:00.000Z");
+    await markTogether(t, couple.coupleId, "2026-10-10");
     expect(await togetherDates(t)).toEqual(["2026-10-10"]);
     expect(await streak(couple.first)).toMatchObject({
       current_count: 10,
@@ -337,39 +312,11 @@ describe("location (R2)", () => {
     expect(await t.mutation(internal.streaks.enqueue_evening_streak_reminders, { p_now: "2026-10-11T19:05:00.000Z" })).toBe(2);
   });
 
-  test("a fix apart, a pause or turning sharing off changes no stored day", async () => {
-    const { t, couple } = await sharing();
-    await streakThrough(t, couple, "2026-10-09", 10);
+  test("a plaintext position is refused and marks no day", async () => {
+    const { t, couple } = await newCouple();
     at("2026-10-10T12:00:00.000Z");
-    await send(couple.second, couple.coupleId, oslo, "2026-10-10T11:00:00.000Z");
-    await send(couple.first, couple.coupleId, nearby, "2026-10-10T11:59:00.000Z");
-    at("2026-10-10T15:00:00.000Z");
-    await send(couple.first, couple.coupleId, away, "2026-10-10T14:59:00.000Z");
-    await couple.second.as.mutation(api.location.update_location_sharing_preference, {
-      p_couple_id: couple.coupleId,
-      p_is_enabled: true,
-      p_consent_version: "test-v1",
-      p_source: "settings_toggle",
-      p_paused_until: "2026-10-11T06:00:00.000Z",
-      ...op(),
-    });
-    await couple.first.as.mutation(api.location.update_location_sharing_preference, {
-      p_couple_id: couple.coupleId,
-      p_is_enabled: false,
-      p_consent_version: "test-v1",
-      p_source: "settings_toggle",
-      ...op(),
-    });
-    expect(await togetherDates(t)).toEqual(["2026-10-10"]);
-    expect(await streak(couple.first)).toMatchObject({ current_count: 10, next_activity_deadline_at: "2026-10-12T00:00:00.000Z" });
-  });
-
-  test("a fix captured before midnight and sent after it marks no day", async () => {
-    const { t, couple } = await sharing();
-    at("2026-10-10T23:30:00.000Z");
-    await send(couple.second, couple.coupleId, oslo, "2026-10-10T23:30:00.000Z");
-    at("2026-10-11T00:10:00.000Z");
-    await send(couple.first, couple.coupleId, nearby, "2026-10-10T23:40:00.000Z");
+    await expect(sendPlaintextPosition(couple.second, couple.coupleId, "2026-10-10T11:00:00.000Z")).rejects.toThrow();
+    await expect(sendPlaintextPosition(couple.first, couple.coupleId, "2026-10-10T11:59:00.000Z")).rejects.toThrow();
     expect(await togetherDates(t)).toEqual([]);
   });
 });
@@ -472,10 +419,9 @@ describe("what together days keep", () => {
 
 describe("what together days keep when the relationship ends", () => {
   test.each(["leaving", "account deletion"])("the noted dates go at once on %s", async (how) => {
-    const { t, couple } = await sharing();
+    const { t, couple } = await newCouple();
     at("2026-10-10T12:00:00.000Z");
-    await send(couple.second, couple.coupleId, oslo, "2026-10-10T11:00:00.000Z");
-    await send(couple.first, couple.coupleId, nearby, "2026-10-10T11:59:00.000Z");
+    await markTogether(t, couple.coupleId, "2026-10-10");
     expect(await togetherDates(t)).toEqual(["2026-10-10"]);
 
     if (how === "leaving") await couple.first.as.mutation(api.relationship.leave_relationship, op());
@@ -528,21 +474,6 @@ describe("one clock: the streak deadline's zones say which day an instant is on 
     at("2026-10-24T12:00:00.000Z");
     await bothAct(t, couple, "2026-10-24");
     expect(await stored(t, couple.coupleId)).toMatchObject({ current_count: 31, saved_on: "2026-10-24" });
-  });
-
-  test("location fixes an hour after Oslo midnight mark the Oslo date, and the stored break stays", async () => {
-    const { t, couple } = await movedEast();
-    await shareLocation(couple);
-    await streakThrough(t, couple, "2026-10-09", 30, "2026-10-01T00:00:00.000Z");
-    at("2026-10-10T22:30:00.000Z");
-    await breakCron(t);
-    at("2026-10-10T23:00:00.000Z");
-    await send(couple.second, couple.coupleId, oslo, "2026-10-10T20:00:00.000Z");
-    await send(couple.first, couple.coupleId, nearby, "2026-10-10T23:00:00.000Z");
-    expect(await togetherDates(t)).toEqual(["2026-10-11"]);
-    at("2026-10-24T12:00:00.000Z");
-    await bothAct(t, couple, "2026-10-24");
-    expect(await stored(t, couple.coupleId)).toMatchObject({ current_count: 1, restorable_count: 0 });
   });
 });
 
@@ -854,7 +785,6 @@ describe("together days after rest retires", () => {
     const s = await newCouple(timeZones);
     await addDevice(s.t, s.couple.first.userId, { timeZone: timeZones[0] });
     await addDevice(s.t, s.couple.second.userId, { timeZone: timeZones[1] });
-    await shareLocation(s.couple);
     await streakThrough(s.t, s.couple, last, 30, `${day(5)}T00:00:00.000Z`);
     return s;
   }
@@ -864,16 +794,10 @@ describe("together days after rest retires", () => {
     "nothing": async () => {
       at(`${today}T09:00:00.000Z`);
     },
-    "phones nearby": async ({ t, couple }) => {
+    "a location together day stored for today": async ({ t, couple }) => {
       at(`${today}T09:00:00.000Z`);
-      await send(couple.second, couple.coupleId, oslo, `${today}T08:58:00.000Z`);
-      await send(couple.first, couple.coupleId, nearby, `${today}T08:59:00.000Z`);
+      await markTogether(t, couple.coupleId, today);
       expect(await togetherDates(t)).toEqual([today]);
-    },
-    "phones far apart": async ({ couple }) => {
-      at(`${today}T09:00:00.000Z`);
-      await send(couple.second, couple.coupleId, oslo, `${today}T08:58:00.000Z`);
-      await send(couple.first, couple.coupleId, away, `${today}T08:59:00.000Z`);
     },
     "a visit planned for today and the next days": async ({ couple }) => {
       at(`${last}T20:00:00.000Z`);
@@ -894,18 +818,6 @@ describe("together days after rest retires", () => {
       at(`${today}T09:00:00.000Z`);
       await deleteVisit(couple.second, visitId);
       expect(await togetherDates(t)).toEqual([]);
-    },
-    "location sharing off": async ({ couple }) => {
-      at(`${today}T09:00:00.000Z`);
-      await send(couple.second, couple.coupleId, oslo, `${today}T08:58:00.000Z`);
-      await couple.second.as.mutation(api.location.update_location_sharing_preference, {
-        p_couple_id: couple.coupleId,
-        p_is_enabled: false,
-        p_consent_version: "test-v1",
-        p_source: "settings_toggle",
-        ...op(),
-      });
-      await send(couple.first, couple.coupleId, nearby, `${today}T08:59:00.000Z`);
     },
   };
   const cases = Object.entries(inputs);
@@ -975,7 +887,7 @@ describe("together days after rest retires", () => {
     });
   });
 
-  test("Los Angeles and Oslo: a visit and nearby phones leave every read the same as for a couple apart", async () => {
+  test("Los Angeles and Oslo: a visit and a location together day leave every read the same as for a couple apart", async () => {
     const zones: [string, string] = ["America/Los_Angeles", "Europe/Oslo"];
     const apart = await streakCouple(zones);
     const together = await streakCouple(zones);
@@ -992,8 +904,7 @@ describe("together days after rest retires", () => {
     // 08:05 on the visit's first day in Oslo, and still the day before in Los Angeles.
     await readsMatch([`${today}T06:05:00.000Z`, `${today}T07:30:00.000Z`]);
     at(`${today}T09:00:00.000Z`);
-    await send(together.couple.second, together.couple.coupleId, oslo, `${today}T08:58:00.000Z`);
-    await send(together.couple.first, together.couple.coupleId, nearby, `${today}T08:59:00.000Z`);
+    await markTogether(together.t, together.couple.coupleId, today);
     expect(await togetherDates(together.t)).toEqual([today]);
     await readsMatch([`${today}T09:30:00.000Z`, `${today}T22:30:00.000Z`, `${day(12)}T07:30:00.000Z`, `${day(12)}T09:00:00.000Z`]);
     expect(await streak(together.couple.second)).toMatchObject({ current_count: 0, restorable_count: 30 });

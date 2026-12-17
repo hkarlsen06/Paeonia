@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../_generated/api";
+import { sealedCouple, sealedMemory, sealedReservation, sealedThreadSend } from "../media.testing";
 import { createCouple, createSignedInUser, drainRateLimit, grantLifetime, newTest } from "../test.setup";
 import { newUuid } from "./ids";
 import { consumeRateLimit, LIMITS, rateLimiter, type RateLimitName } from "./rateLimits";
@@ -73,60 +74,41 @@ describe("limited writes", () => {
   });
 
   test("create_pending_media_upload stores nothing when the bucket is empty", async () => {
-    const t = newTest();
-    const user = await createSignedInUser(t, {});
-    const reserve = (operation = op()) =>
-      user.as.mutation(api.media.create_pending_media_upload, {
-        ...operation,
-        p_reserved_parent_kind: "profile_photo",
-        p_reserved_parent_id: user.userId,
-        p_upload_purpose: "profile_photo",
-        p_media_type: "image",
-        p_file_extension: "jpg",
-      });
-    const stored = op();
+    const { t, first: user } = await sealedCouple();
+    const profileArgs = () => sealedReservation(user, undefined, {
+      p_reserved_parent_kind: "profile_photo",
+      p_reserved_parent_id: user.userId,
+      p_upload_purpose: "profile_photo",
+    });
+    const reserve = (args: Awaited<ReturnType<typeof profileArgs>>) =>
+      user.as.mutation(api.media.create_pending_media_upload, args);
+    const stored = await profileArgs();
     await reserve(stored);
     await drainRateLimit(t, "profilePhotoUpload", user.userId);
-    expect(await failure(reserve())).toEqual({ code: "53300", message: "too many requests: profilePhotoUpload" });
+    expect(await failure(reserve(await profileArgs()))).toEqual({ code: "53300", message: "too many requests: profilePhotoUpload" });
     expect(await t.run((ctx) => ctx.db.query("media_assets").collect())).toHaveLength(1);
     // A replay hands out a new upload URL, so it costs a token too.
     expect(await failure(reserve(stored))).toEqual({ code: "53300", message: "too many requests: profilePhotoUpload" });
   });
 
   test("create_memory and the thread writes store nothing when the bucket is empty", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    const userId = couple.first.userId;
-    const memoryId = newUuid();
-    await couple.first.as.mutation(api.memories.create_memory, {
-      ...op(),
-      p_memory_id: memoryId,
-      p_title: "Beach weekend",
-      p_memory_date: "2026-10-01",
-      p_note_body: "Warm sand",
-      p_media_asset_ids: null,
-    });
+    const { t, first } = await sealedCouple();
+    const userId = first.userId;
+    const { memoryId, args } = await sealedMemory(first);
+    await first.as.mutation(api.memories.create_memory, args);
 
     await drainRateLimit(t, "memoryCreate", userId);
     const memoryError = await failure(
-      couple.first.as.mutation(api.memories.create_memory, {
-        ...op(),
-        p_memory_id: newUuid(),
-        p_title: "Another",
-        p_memory_date: "2026-10-02",
-        p_note_body: "More",
-        p_media_asset_ids: null,
-      }),
+      first.as.mutation(api.memories.create_memory, (await sealedMemory(first, {}, "Another", "2026-10-02")).args),
     );
     expect(memoryError).toEqual({ code: "53300", message: "too many requests: memoryCreate" });
     expect(await t.run((ctx) => ctx.db.query("memories").collect())).toHaveLength(1);
 
     await drainRateLimit(t, "threadMessage", userId);
     const threadError = await failure(
-      couple.first.as.mutation(api.threads.create_memory_thread_with_message, {
-        ...op(),
+      first.as.mutation(api.threads.create_memory_thread_with_message, {
+        ...(await sealedThreadSend(first, `memory:${memoryId}`)),
         p_memory_id: memoryId,
-        p_body: "Hello",
         p_media_asset_ids: null,
       }),
     );

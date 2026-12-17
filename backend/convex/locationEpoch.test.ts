@@ -24,7 +24,6 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2027-02-14T12:00:00Z"));
   vi.stubEnv("INVITE_CODE_PEPPER", "synthetic-location-recovery");
-  vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -263,8 +262,7 @@ describe("location and availability after mutual re-verification", () => {
       await ctx.db.delete((await locationPreference(ctx, coupleId, alice.userId))!._id);
       const old = (await findMemberStatus(ctx, coupleId, alice.userId))!;
       await ctx.db.patch(old._id, {
-        left_app_at: at, battery: { level: 55, charging: true, reported_at: at, device: "phone" },
-        weather: { temperature_c: 8, condition: "clear", symbol: "sun.max", is_daylight: true, reported_at: at },
+        left_app_at: at, sealed_battery: { value: "fixture", reported_at: at, device: "phone" },
       });
     });
     advance();
@@ -285,7 +283,7 @@ describe("location and availability after mutual re-verification", () => {
     }
     const { status: presence } = await read(p, first);
     expect(presence?.left_app_at).toBe(at);
-    expect(presence?.weather ?? presence?.battery ?? presence?.sealed_talk ?? presence?.sealed_battery).toBeUndefined();
+    expect(presence?.sealed_talk ?? presence?.sealed_battery).toBeUndefined();
     expect((await read(p, second)).status).toBeNull();
   });
 });
