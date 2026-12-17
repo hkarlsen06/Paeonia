@@ -38,7 +38,8 @@ import sys
 import threading
 import time
 import urllib.parse
-from datetime import datetime, timezone
+from collections import deque
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -59,6 +60,14 @@ class Stopped(Exception):
 
 def now_ms():
     return int(time.time() * 1000)
+
+
+class Hosted(HP["Hosted"]):
+    def grant(self, user_id, reason):
+        """hosted-pairing's one-hour test grant, recorded as this script's."""
+        self.cli("run", "entitlementGrants:create_entitlement_grant", json.dumps({
+            "p_user_id": user_id, "p_grant_kind": "test", "p_reason": reason, "p_granted_by": "scripts/load-test/run",
+            "p_expires_at": HELPERS["iso"](datetime.now(timezone.utc) + timedelta(hours=1))}))
 
 
 class Clerk(HP["Clerk"]):
@@ -156,24 +165,28 @@ class Load:
     def __init__(self, args):
         self.args = args
         self.results = Results()
-        self.hosted = HP["Hosted"]()
+        self.hosted = Hosted()
         self.clerk = Clerk(self.hosted.env_get("CLERK_SECRET_KEY"), self.hosted.env_get("CLERK_JWT_ISSUER_DOMAIN"))
         self.broker = Broker(self.clerk)
         self.made = []  # Every Clerk user made, so each one is deleted whatever happens.
         self.couples = []
         self.children = []
         self.stop = threading.Event()
+        self.closing = threading.Event()  # set by cleanup, so no new couple process starts
         self.calls = [0, 0]  # calls made and failed in the run stage, for the ramp's stop rule
+        self.recent = deque()  # (time, failed) of every call in the last 30 s, for the setup's stop rule
         self.counting = threading.Lock()
         self.host_busy = []
 
     # Accounts
 
     def legacy_flag(self):
+        """The flag's value, or "absent". The names come from `env list`, so a failed read stops the run."""
         try:
-            return self.hosted.env_get("PAEONIA_LEGACY_UNENROLLED") or "absent"
+            names = {line.split("=", 1)[0] for line in self.hosted.cli("env", "list").splitlines()}
+            return self.hosted.env_get("PAEONIA_LEGACY_UNENROLLED") if "PAEONIA_LEGACY_UNENROLLED" in names else "absent"
         except subprocess.CalledProcessError:
-            return "absent"
+            raise Stopped("could not read the hosted environment") from None
 
     def person(self, couple, slot):
         account = self.clerk.create(f"Load {couple:02d}{'ab'[slot]}", self.made)
@@ -214,6 +227,8 @@ class Load:
                 **extra}
 
     def swift(self, couple, stage, **extra):
+        if self.closing.is_set():
+            return False
         process = subprocess.Popen([str(COUPLE)], cwd=couple["home"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=(self.results.dir / "couple-stderr.log").open("a"), text=True)
         self.children.append(process)
@@ -228,10 +243,12 @@ class Load:
             row.setdefault("c", couple["n"])
             row["stage"] = stage
             self.results.write("couple-events.jsonl", row)
-            if row.get("k") == "call" and stage == "run":
+            if row.get("k") == "call":
                 with self.counting:
-                    self.calls[0] += 1
-                    self.calls[1] += "err" in row
+                    if stage == "run":
+                        self.calls[0] += 1
+                        self.calls[1] += "err" in row
+                    self.recent.append((time.monotonic(), "err" in row))
             if row.get("k") == "paired":
                 couple["couple_id"] = row["couple_id"]
             if row.get("k") == "stage":
@@ -296,6 +313,9 @@ class Load:
                 if row.get("alarm"):
                     self.results.note("server alarm: " + row["alarm"])
                     self.stop.set()
+            if not self.closing.is_set():
+                self.results.note("server alarm: the down-south sampler ended, so the server is unwatched")
+                self.stop.set()
 
         threading.Thread(target=pump, daemon=True).start()
         louis = subprocess.Popen(["python3", str(ROOT / "scripts/load-test/sample.py"), str(self.args.sample), "--local"],
@@ -332,6 +352,17 @@ class Load:
         thread.start()
         return thread
 
+    def check_setup(self):
+        """Setup writes history in bursts, so it stops on an alarm or when 5% of the last 30 s of calls fail."""
+        if self.stop.is_set():
+            raise Stopped("server alarm during setup")
+        with self.counting:
+            while self.recent and self.recent[0][0] < time.monotonic() - 30:
+                self.recent.popleft()
+            made, failed = len(self.recent), sum(failed for _, failed in self.recent)
+        if made >= 40 and failed > made * MAX_FAILED:
+            raise Stopped(f"{failed} of {made} calls failed in 30 s of setup")
+
     def main(self):
         args = self.args
         flag = self.legacy_flag()
@@ -342,17 +373,18 @@ class Load:
         total = max(steps)
         self.sampler()
         self.results.note(f"preparing {total} couples")
-        with concurrent.futures.ThreadPoolExecutor(args.parallel) as pool:
+        pool = concurrent.futures.ThreadPoolExecutor(args.parallel)
+        try:
             futures = []
             for n in range(1, total + 1):
-                if self.stop.is_set():
-                    raise Stopped("server alarm during setup")
-                couple = self.prepare(n)
-                futures.append(pool.submit(self.ready, couple))
-            for future in futures:
-                couple = future.result()
-                if couple:
-                    self.couples.append(couple)
+                self.check_setup()
+                futures.append(pool.submit(self.ready, self.prepare(n)))
+            while not all(future.done() for future in futures):
+                self.check_setup()
+                time.sleep(5)
+            self.couples = [couple for couple in (future.result() for future in futures) if couple]
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
         self.results.note(f"{len(self.couples)} of {total} couples paired with history")
         if not self.couples:
             raise Stopped("no couple got ready")
@@ -364,7 +396,7 @@ class Load:
         threads, running = [], 0
         for index, target in enumerate(steps):
             target = min(target, len(self.couples))
-            remaining = (len(steps) - index) * args.step
+            remaining = (len(steps) - index) * (args.step + 20)
             for couple in self.couples[running:target]:
                 threads.append(self.start(couple, subscriber, remaining))
             running = target
@@ -410,8 +442,8 @@ def main():
     def stop(*_):
         raise Stopped("signal")
 
-    signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGINT, stop)
+    for name in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(name, stop)
     load = Load(args)
     failed = False
     try:
@@ -426,8 +458,9 @@ def main():
         load.results.note(f"stopped: {type(error).__name__}: {str(error)[:200]}")
         failed = True
     finally:
-        signal.signal(signal.SIGINT, signal.SIG_IGN)
-        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        load.closing.set()
+        for name in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+            signal.signal(name, signal.SIG_IGN)
         for child in load.children:
             if child.poll() is None:
                 child.terminate()

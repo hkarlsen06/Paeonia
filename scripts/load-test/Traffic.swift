@@ -9,9 +9,7 @@ extension Pair {
         try await open()
         let thread = try await coupleThread(devices[0])
         for device in devices { try await enableSharing(device) }
-        async let first: Int = chat(devices[0], thread: thread, count: plan.messages)
-        async let second: Int = chat(devices[1], thread: thread, count: plan.messages)
-        let failed = try await first + second
+        let failed = await conversation(thread: thread, each: plan.messages)
         for device in devices {
             for _ in 0..<plan.photos {
                 let story = try await postPhoto(device)
@@ -34,20 +32,29 @@ extension Pair {
                 }
             }
         }
-        guard failed * 10 <= plan.messages * 2 else { throw Couple.Stop(stage: "history chat failures") }
+        guard failed * 20 <= plan.messages * 2 else { throw Couple.Stop(stage: "history chat failures") }
         Log.event(["k": "history", "c": couple, "games": finished, "chat_failures": failed])
     }
 
-    private func chat(_ device: Device, thread: UUID, count: Int) async throws -> Int {
-        var failed = 0
+    /// A few messages from one partner, then a few from the other, one at a time as people type them.
+    /// Both sending at once would collide on the thread row, which a real conversation rarely does.
+    private func conversation(thread: UUID, each count: Int) async -> Int {
+        var failed = 0, sent = [0, 0], speaker = Int.random(in: 0...1)
         var last: UUID?
-        for index in 0..<count {
-            do {
-                let reply = index % 9 == 4 ? last : nil
-                last = try await sendMessage(device, thread: thread, reply: reply)
-            } catch {
-                failed += 1
+        while sent[0] < count || sent[1] < count {
+            if sent[speaker] >= count { speaker = 1 - speaker }
+            for _ in 0..<min(Int.random(in: 1...4), count - sent[speaker]) {
+                do {
+                    let reply = (sent[0] + sent[1]) % 9 == 4 ? last : nil
+                    last = try await sendMessage(devices[speaker], thread: thread, reply: reply)
+                } catch {
+                    failed += 1
+                }
+                sent[speaker] += 1
+                // Holds setup near 4 messages a second per couple, so writing history leaves down-south headroom.
+                try? await Task.sleep(for: .milliseconds(150))
             }
+            speaker = 1 - speaker
         }
         return failed
     }

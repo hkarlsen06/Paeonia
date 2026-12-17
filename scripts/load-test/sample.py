@@ -28,7 +28,11 @@ def emit(row):
 
 
 def sh(command):
-    return subprocess.run(command, shell=True, capture_output=True, text=True, timeout=20).stdout
+    """A command's output, or nothing when it takes over 20 s on a loaded host."""
+    try:
+        return subprocess.run(command, shell=True, capture_output=True, text=True, timeout=20).stdout
+    except subprocess.TimeoutExpired:
+        return ""
 
 
 def cpu():
@@ -257,6 +261,11 @@ def main():
                              **{k: round((p1["db"][k] - p0["db"][k]) / INTERVAL, 1) for k in p1["db"]},
                              "wal_kbs": round((p1["wal"] - p0["wal"]) / 1024 / INTERVAL, 1)}
             row["functions"] = log.take()
+            # The watchdog emails on both, so the load stops on them too.
+            stalled = sum(f["err"].get("timeout", 0) + f["err"].get("overloaded", 0)
+                          for f in row["functions"].values() if isinstance(f, dict) and "err" in f)
+            if stalled:
+                row["alarm"] = f"{stalled} function runs timed out or were turned away"
             row["log_read_errors"] = log.read_errors
             states = health()
             for name, state in states.items():
@@ -267,6 +276,8 @@ def main():
                 count = sh(f"sudo -n docker logs --since {int(time.time() - turned_away_since)}s convex-backend-1 2>&1"
                            " | grep -c -E 'Too many concurrent requests|SystemTimeout|Query execution time out'").strip()
                 row["turned_away"] = int(count or 0)
+                if row["turned_away"]:
+                    row["alarm"] = f"{row['turned_away']} requests turned away or timed out in the backend log"
                 turned_away_since = time.time()
             if time.time() - last_watch >= 60:
                 problems, security = watchdog(last_watch)
