@@ -31,7 +31,6 @@ Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scri
 ## Before launch
 
 - [ ] Verify the homepage's encryption summary and FAQ against the first public build. Update the privacy policy and terms in both languages before changing the launch copy to describe encryption as available.
-- [ ] Measure mixed traffic from several couples with realistic histories and devices on `down-south`, to set a capacity budget and find the next bottleneck.
 
 ## App Store Connect
 

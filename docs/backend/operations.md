@@ -61,6 +61,16 @@ Runtime upgrades and rollback use `/srv/convex-runtime/source` on the server, sh
 
 Paeonia stays self-hosted. Do not propose hosted Convex unless the developer raises it or the server costs more than about 5% of revenue. Hosted Convex in the EU bills every call, while the server is a fixed 124 kr a month with VAT. When traffic needs more, first make reads fewer and cheaper. The privacy policy (marketing legal dictionaries) and the export README (`lib/dataExportReadme.ts`) name the server's host and town (Gigahost, Sandefjord), the copy left on the old one.com server in Leipzig until it is wiped, the Cloudflare EU backup, and Clerk, Cloudflare and PostHog as the American providers. A move or a new provider updates both.
 
+### Capacity
+
+On 2026-12-17 down-south served **20 active couples** (both partners with the app open at once) at good latency: message delivery p95 0.64 s, every mutation p95 under 0.4 s, host CPU 52% on average and 81% at peak, no errors. At 25 couples the p95s doubled and CPU peaked at 100%. At 35 it stayed above 90%, and half the messages took over a second to arrive. No request failed at any step. Tidex was idle throughout.
+
+- Each active couple costs about 0.09 of a core in the backend and 0.015 in Postgres. Nothing else came close to a limit at 35 couples: backend memory 1.8 of 2.5 GB, at most 3 active Postgres connections, the disk under 2% busy, relay frames under 85 ms at p95.
+- The first bottleneck is backend CPU spent rerunning live queries, about four fifths of execution time. The two daily snapshot queries take a quarter of it. Every message, move or photo reruns them about 3.4 times, because each activity on a day that already counts rewrites the couple's `streak_states` row: `patchStreak` in `lib/streaks.ts` sets `updated_at` even when the deadline is unchanged. The thread list, chat presence and badges come next, about a tenth each.
+- Sends from both partners at once conflict on the thread row. While the test wrote history that way, 39% of sends were retried.
+
+To measure again, run [`scripts/load-test/build`](../../scripts/load-test/build) and then `scripts/load-test/run --steps 5,10,20,25,30,35 --step 180` on depressed-louis. Each couple gets 500 messages, 8 photos and 3 games of history, then uses the chat, Us and Games tabs at the app's own rates, with its live queries and relay sockets. The run stops after the first step that saturates down-south's CPU or fails 5% of calls, because Tidex shares the host. It deletes every account it made. Writing history for 50 couples holds the CPU near 100% for about 15 minutes.
+
 ### Backups
 
 `/srv/backup/paeonia-backup.sh` runs nightly at 03:25 UTC and hourly with `db-only`. `/srv/backup/README.md` on the server covers the details and the restore. Decisions behind it:
