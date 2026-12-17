@@ -22,13 +22,17 @@ for setting in \
   "SWIFT_VERSION = 6.0;" \
   "SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;" \
   "SWIFT_APPROACHABLE_CONCURRENCY = YES;" \
-  "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;" \
-  "IPHONEOS_DEPLOYMENT_TARGET = 27.0;"; do
+  "SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;"; do
   if ! grep -qF "$setting" "$PBXPROJ"; then
     echo "swift-typecheck: the project no longer has '$setting'. Update this script to match." >&2
     exit 2
   fi
 done
+DEPLOYMENT_TARGET="$(sed -n 's/.*IPHONEOS_DEPLOYMENT_TARGET = \([0-9.]*\);.*/\1/p' "$PBXPROJ" | sort -u)"
+if [ -z "$DEPLOYMENT_TARGET" ] || [ "$(printf '%s\n' "$DEPLOYMENT_TARGET" | wc -l)" -ne 1 ]; then
+  echo "swift-typecheck: the project needs exactly one IPHONEOS_DEPLOYMENT_TARGET, found: ${DEPLOYMENT_TARGET:-none}. Update this script to match." >&2
+  exit 2
+fi
 if grep -q "SWIFT_STRICT_CONCURRENCY\|OTHER_SWIFT_FLAGS" "$PBXPROJ"; then
   echo "swift-typecheck: the project sets SWIFT_STRICT_CONCURRENCY or OTHER_SWIFT_FLAGS. Update this script to match." >&2
   exit 2
@@ -42,6 +46,6 @@ exec xcrun swiftc -typecheck \
   -enable-upcoming-feature InferIsolatedConformances \
   -enable-upcoming-feature NonisolatedNonsendingByDefault \
   -enable-upcoming-feature MemberImportVisibility \
-  -target arm64-apple-ios27.0 \
+  -target "arm64-apple-ios$DEPLOYMENT_TARGET" \
   -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" \
   "$@"
