@@ -20,4 +20,10 @@ for platform in macosx iphoneos iphonesimulator; do
 done
 "$work/test-macosx"
 "$work/swift-macosx"
+
+# Replay the committed fuzz corpus through the C ABI. See fuzz/README.md.
+sdk=$(xcrun --sdk macosx --show-sdk-path)
+SDKROOT="$sdk" xcrun --sdk macosx clang -Wall -Wextra -Werror -DREPLAY_MAIN -isysroot "$sdk" -target arm64-apple-macosx15.0 \
+    -I "$apple/include" "$here/fuzz/replay.c" -L "$artifacts/macosx" -lPaeoniaCPace -o "$work/replay-macosx"
+find "$here/fuzz/corpus" -type f -print0 | xargs -0 "$work/replay-macosx"
 echo "Swift autolink and mutual confirmation passed"
