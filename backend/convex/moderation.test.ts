@@ -4,14 +4,12 @@ import type { Id } from "./_generated/dataModel";
 import { newUuid } from "./lib/ids";
 import { queueMemoryMediaAssetsIfOrphaned } from "./lib/mediaOrphans";
 import { tombstoneReportTargets } from "./lib/reports";
-import { enqueueReportSnapshotAssets } from "./lib/reportTargets";
 import { makeAsset, makeChatMessage, makeDailyAnswer, makeMemory, operation } from "./reports.fixtures";
 import { createCouple, newTest, transactionIso, type TestConvex, type TestCouple } from "./test.setup";
 
 const START = new Date("2026-10-10T12:00:00.000Z");
 
-// Snapshot copies run on backgroundWorkpool, whose loop waits on timers. Fake
-// them all, so finishAllScheduledFunctions can move the clock.
+// A report's scheduled work waits on timers. Fake them all, so finishAllScheduledFunctions can move the clock.
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(START);
@@ -21,13 +19,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/**
- * Files a report. The server no longer copies files by itself when a report is filed, because
- * every file of a hosted account is sealed. The copy worker is still in the source, so these tests
- * queue its jobs by hand, as the report did for a plain file.
- */
 async function report(t: TestConvex, couple: TestCouple, kind: string, targetId: string, extra: Record<string, unknown> = {}) {
-  const reportId = await couple.second.as.mutation(api.reports.submit_leave_and_report, {
+  return await couple.second.as.mutation(api.reports.submit_leave_and_report, {
     p_reason: "privacy",
     p_note: null,
     p_target_kind: kind,
@@ -37,14 +30,35 @@ async function report(t: TestConvex, couple: TestCouple, kind: string, targetId:
     ...operation(),
     ...extra,
   });
+}
+
+/**
+ * The file a reporter's phone sends with the report: a row of the report holding its own blob.
+ * The server copies nothing by itself, so the cleanup tests put this row in by hand.
+ */
+async function discloseFile(t: TestConvex, reportId: string, source: Awaited<ReturnType<typeof makeAsset>>) {
   await t.run(async (ctx) => {
-    const row = await ctx.db.query("content_reports").filter((q) => q.eq(q.field("id"), reportId)).unique();
-    const snapshot = await ctx.db.query("report_snapshots").withIndex("by_report_id", (q) => q.eq("report_id", reportId)).unique();
-    if (!row || !snapshot) return;
-    const target = (snapshot.snapshot as { target?: Record<string, unknown> }).target ?? {};
-    await enqueueReportSnapshotAssets(ctx, reportId, row.reported_user_id, target);
+    const id = newUuid();
+    const storageId = await ctx.storage.store(new Blob(["photo-bytes"]));
+    const now = new Date().toISOString();
+    await ctx.db.insert("report_snapshot_assets", {
+      id,
+      report_id: reportId,
+      provenance: "reporter_disclosed",
+      source_bucket: "couple-media",
+      source_storage_path: "disclosed",
+      bucket: "report-snapshots",
+      storage_path: `${reportId}/${id}.bin`,
+      media_type: "image",
+      byte_size: source.size,
+      sha256: source.sha,
+      storage_delete_status: "none",
+      storage_delete_attempts: 0,
+      storage_id: storageId,
+      created_at: now,
+      updated_at: now,
+    });
   });
-  return reportId;
 }
 
 const act = (t: TestConvex, reportId: string, action: string, extra: Record<string, unknown> = {}) =>
@@ -61,26 +75,12 @@ async function memorySetup() {
   const asset = await makeAsset(t, couple);
   const memory = await makeMemory(t, couple, [asset.id]);
   const reportId = await report(t, couple, "memory", memory.id);
-  // Finish the snapshot copy before applying moderation, keeping the worker clock monotonic.
-  await t.finishAllScheduledFunctions(vi.runAllTimers);
+  await discloseFile(t, reportId, asset);
   const memoryRow = () =>
     t.run((ctx) => ctx.db.query("memories").withIndex("by_uuid", (q) => q.eq("id", memory.id)).unique());
   const assetRow = () =>
     t.run((ctx) => ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", asset.id)).unique());
   return { t, couple, asset, memory, reportId, memoryRow, assetRow };
-}
-
-/** Puts the snapshot asset back to the state it has right after the report, before any copy. */
-async function resetCopy(t: TestConvex) {
-  await t.run(async (ctx) => {
-    for (const row of await ctx.db.query("report_snapshot_assets").collect()) {
-      await ctx.db.patch(row._id, {
-        copy_status: "pending_copy",
-        copy_completed_at: undefined,
-        storage_id: undefined,
-      });
-    }
-  });
 }
 
 describe("apply_report_moderation_action", () => {
@@ -249,227 +249,10 @@ describe("report snapshot assets", () => {
     return (await t.run((ctx) => ctx.db.query("report_snapshot_assets").collect()))[0];
   }
 
-  /** A reported memory with one photo, before the pool has copied it. */
-  async function queuedCopy() {
-    const t = newTest();
-    const couple = await createCouple(t);
-    const asset = await makeAsset(t, couple);
-    const memory = await makeMemory(t, couple, [asset.id]);
-    await report(t, couple, "memory", memory.id);
-    return { t, asset };
-  }
-
-  /** Fails the first checksum run over the photo bytes, as a storage hiccup would. */
-  function failPhotoChecksumOnce(size: number) {
-    const digest = crypto.subtle.digest.bind(crypto.subtle);
-    let failed = false;
-    vi.spyOn(crypto.subtle, "digest").mockImplementation(async (algorithm: AlgorithmIdentifier, data: BufferSource) => {
-      if (data.byteLength === size && !failed) {
-        failed = true;
-        throw new Error("storage hiccup");
-      }
-      return await digest(algorithm, data);
-    });
-  }
-
-  test("the pool copies each snapshot asset to a second blob with the same bytes", async () => {
-    const { t, asset } = await memorySetup();
-    const row = await snapshotAssetRow(t);
-    expect(row.copy_status).toBe("copied");
-    expect(row.copy_completed_at).toBeDefined();
-    expect(row.storage_id).toBeDefined();
-    expect(row.storage_id).not.toBe(asset.storageId);
-    const copy = await t.run(async (ctx) => await (await ctx.storage.get(row.storage_id!))!.text());
-    expect(copy).toBe("photo-bytes");
-    // A copied row has nothing left to copy.
-    expect(await t.action(internal.moderation.copy_report_snapshot_asset, { p_snapshot_asset_id: row.id })).toBe(false);
-
-    await resetCopy(t);
-    expect(await t.action(internal.moderation.copy_report_snapshot_asset, { p_snapshot_asset_id: row.id })).toBe(true);
-    expect(await snapshotAssetRow(t)).toMatchObject({ copy_status: "copied" });
-  });
-
-  test("a photo deleted while its report copy waits is queued once the copy is done", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    const asset = await makeAsset(t, couple);
-    const memory = await makeMemory(t, couple, [asset.id]);
-    await report(t, couple, "memory", memory.id);
-    const status = async () =>
-      (await t.run((ctx) => ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", asset.id)).unique()))
-        ?.storage_delete_status;
-    await t.run(async (ctx) => {
-      const row = await ctx.db.query("memories").withIndex("by_uuid", (q) => q.eq("id", memory.id)).unique();
-      await ctx.db.patch(row!._id, { deleted_at: new Date().toISOString() });
-      await queueMemoryMediaAssetsIfOrphaned(ctx, memory.id);
-    });
-    // The copy still needs the file.
-    expect(await status()).toBe("none");
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    expect((await snapshotAssetRow(t)).copy_status).toBe("copied");
-    expect(await status()).toBe("pending");
-  });
-
-  test("a portable restore can resume a retained copy once without changing its deadline", async () => {
-    const { t: original, asset } = await queuedCopy();
-    await act(original, (await snapshotAssetRow(original)).report_id, "dismiss");
-    // Restore the report records and the source file without the component's queued jobs.
-    const data = await original.run(async (ctx) => ({
-      report: (await ctx.db.query("content_reports").unique())!,
-      snapshot: (await ctx.db.query("report_snapshots").unique())!,
-      copy: (await ctx.db.query("report_snapshot_assets").unique())!,
-      source: (await ctx.db.query("media_assets").unique())!,
-      bytes: await (await ctx.storage.get(asset.storageId))!.arrayBuffer(),
-    }));
-    await original.finishAllScheduledFunctions(vi.runAllTimers);
-    const t = newTest();
-    const fields = <T extends { _id: string; _creationTime: number }>({ _id, _creationTime, ...doc }: T) => doc;
-    const sourceId = await t.run(async (ctx) => {
-      const storageId = await ctx.storage.store(new Blob([data.bytes]));
-      await ctx.db.insert("media_assets", { ...fields(data.source), storage_id: storageId });
-      await ctx.db.insert("content_reports", fields(data.report));
-      await ctx.db.insert("report_snapshots", fields(data.snapshot));
-      await ctx.db.insert("report_snapshot_assets", fields(data.copy));
-      return storageId;
-    });
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const before = await snapshotAssetRow(t);
-    expect(before.copy_status).toBe("pending_copy");
-    expect(before.delete_after).toBeDefined();
-    const resume = () => t.mutation(internal.moderation.requeue_snapshot_copies_after_restore, {});
-    expect(await resume()).toEqual({ queued: 1, skipped: 0, cursor: null });
-    // A second operator run may overlap the first. Only one result may be attached.
-    await resume();
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const after = await snapshotAssetRow(t);
-    expect(after.copy_status).toBe("copied");
-    expect(after.delete_after).toBe(before.delete_after);
-    expect(after.storage_id).not.toBe(sourceId);
-    expect(await t.run(async (ctx) => (await ctx.storage.get(after.storage_id!))?.text())).toBe("photo-bytes");
-    expect(await t.run((ctx) => ctx.db.system.query("_storage").collect())).toHaveLength(2);
-    expect(await resume()).toEqual({ queued: 0, skipped: 0, cursor: null });
-    expect(await snapshotAssetRow(t)).toEqual(after);
-  });
-
-  test("an empty page of expired copies does not hide a later pending copy", async () => {
-    const { t, asset } = await memorySetup();
-    await resetCopy(t);
-    const row = await snapshotAssetRow(t);
-    await t.run(async (ctx) => {
-      const { _id, _creationTime, ...copy } = row;
-      await ctx.db.patch(_id, { delete_after: START.toISOString() });
-      for (let index = 1; index < 50; index++) {
-        await ctx.db.insert("report_snapshot_assets", { ...copy, id: newUuid(), delete_after: START.toISOString() });
-      }
-      await ctx.db.insert("report_snapshot_assets", { ...copy, id: newUuid() });
-    });
-    let page = await t.mutation(internal.moderation.requeue_snapshot_copies_after_restore, {});
-    expect(page.queued).toBe(0);
-    expect(page.cursor).not.toBeNull();
-    let skipped = page.skipped;
-    while (page.cursor) {
-      const cursor = page.cursor;
-      page = await t.mutation(internal.moderation.requeue_snapshot_copies_after_restore, { cursor });
-      expect(page.cursor).not.toBe(cursor);
-      skipped += page.skipped;
-    }
-    expect(skipped).toBe(50);
-    expect(page.queued).toBe(1);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const rows = await t.run((ctx) => ctx.db.query("report_snapshot_assets").collect());
-    const copied = rows.filter(item => item.storage_id !== undefined);
-    expect(copied).toHaveLength(1);
-    expect(copied[0]).toMatchObject({ source_media_asset_id: asset.id, copy_status: "copied" });
-    expect(copied[0].delete_after).toBeUndefined();
-  });
-
-  test.each(["migrated", "shared", "different id", "different owner", "deleted", "no report", "no snapshot",
-    "outside snapshot", "disclosed", "expired", "missing deadline", "deleting evidence"])(
-    "both the restore scan and a delayed job refuse an invalid copy (%s)", async (state) => {
-      const { t, assetRow } = await memorySetup();
-      await resetCopy(t);
-      const row = await snapshotAssetRow(t);
-      const source = (await assetRow())!;
-      if (state === "missing deadline") await act(t, row.report_id, "dismiss");
-      await t.run(async (ctx) => {
-        switch (state) {
-          case "migrated": return ctx.db.patch(source._id, { encrypted_descriptor: "sealed" });
-          case "shared": return ctx.db.patch(source._id, { shared_encrypted_descriptor: "sealed" });
-          case "different id": return ctx.db.patch(source._id, { id: newUuid() });
-          case "different owner": return ctx.db.patch(source._id, { owner_user_id: newUuid() });
-          case "deleted": return ctx.db.patch(source._id, { storage_delete_status: "deleted" });
-          case "no report": return ctx.db.delete((await ctx.db.query("content_reports").first())!._id);
-          case "no snapshot": return ctx.db.delete((await ctx.db.query("report_snapshots").first())!._id);
-          case "outside snapshot": {
-            const snapshot = (await ctx.db.query("report_snapshots").first())!;
-            return ctx.db.patch(snapshot._id, { snapshot: { ...snapshot.snapshot, target: { media_asset_id: newUuid() } } });
-          }
-          case "disclosed": return ctx.db.patch(row._id, { provenance: "reporter_disclosed" });
-          case "expired": return ctx.db.patch(row._id, { delete_after: START.toISOString() });
-          case "missing deadline": {
-            await ctx.db.patch((await ctx.db.query("report_snapshots").first())!._id, { delete_after: undefined });
-            return ctx.db.patch(row._id, { delete_after: undefined });
-          }
-          case "deleting evidence": return ctx.db.patch(row._id, { storage_delete_status: "pending" });
-        }
-      });
-      expect(await t.action(internal.moderation.copy_report_snapshot_asset, { p_snapshot_asset_id: row.id })).toBe(false);
-      expect(await t.mutation(internal.moderation.requeue_snapshot_copies_after_restore, {}))
-        .toEqual({ queued: 0, skipped: 1, cursor: null });
-      await t.finishAllScheduledFunctions(vi.runAllTimers);
-      expect((await snapshotAssetRow(t)).storage_id).toBeUndefined();
-    },
-  );
-
-  test.each(["expired", "failed", "migrated", "wrong bytes"])(
-    "the commit rejects a stale or invalid worker result (%s)", async (state) => {
-      const { t, assetRow } = await memorySetup();
-      await resetCopy(t);
-      const row = await snapshotAssetRow(t);
-      const source = (await assetRow())!;
-      expect(await t.query(internal.moderation.get_report_snapshot_copy_source, { p_snapshot_asset_id: row.id }))
-        .not.toBeNull();
-      const copy = await t.run(async (ctx) => {
-        if (state === "expired") await ctx.db.patch(row._id, { delete_after: START.toISOString() });
-        if (state === "failed") await ctx.db.patch(row._id, { copy_status: "copy_failed" });
-        if (state === "migrated") await ctx.db.patch(source._id, { encrypted_descriptor: "sealed" });
-        return ctx.storage.store(new Blob([state === "wrong bytes" ? "other-bytes" : "photo-bytes"]));
-      });
-      expect(await t.mutation(internal.moderation.mark_report_snapshot_asset_copied, {
-        p_snapshot_asset_id: row.id, p_storage_id: copy,
-      })).toBe(false);
-      expect((await snapshotAssetRow(t)).storage_id).toBeUndefined();
-    },
-  );
-
-  test("a copy that fails once is tried again and succeeds", async () => {
-    const { t, asset } = await queuedCopy();
-    failPhotoChecksumOnce(asset.size);
-    await t.finishAllScheduledFunctions(vi.runAllTimers);
-    const row = await snapshotAssetRow(t);
-    expect(row.copy_status).toBe("copied");
-    expect(row.storage_id).toBeDefined();
-    expect(row.last_copy_error).toBeUndefined();
-  });
-
-  test("a changed source fails for good once the tries run out", async () => {
-    const { t } = await queuedCopy();
-    // The source file no longer matches the checksum recorded at report time.
-    await t.run(async (ctx) => {
-      const copy = (await ctx.db.query("report_snapshot_assets").collect())[0];
-      await ctx.db.patch(copy._id, { sha256: "f".repeat(64) });
-    });
-    await t.finishAllScheduledFunctions(vi.runAllTimers, 1000);
-    const row = await snapshotAssetRow(t);
-    expect(row.copy_status).toBe("copy_failed");
-    expect(row.last_copy_error).toContain("source file checksum changed");
-    expect(row.storage_id).toBeUndefined();
-  });
-
   test("expired copies are deleted from storage and then purged with their snapshot", async () => {
     const { t, reportId } = await memorySetup();
     const copied = await snapshotAssetRow(t);
-    expect(copied.copy_status).toBe("copied");
+    expect(copied.storage_id).toBeDefined();
 
     // Nothing expires before the first moderation action sets delete_after.
     expect(await t.mutation(internal.moderation.cleanup_report_snapshots, {})).toMatchObject({
@@ -518,15 +301,8 @@ describe("report snapshot assets", () => {
     expect(await t.run(async (ctx) => (await ctx.storage.get(copied.storage_id!)) === null)).toBe(true);
   });
 
-  test("purge also drops uncopied rows whose retention ended", async () => {
-    const { t, reportId } = await memorySetup();
-    await resetCopy(t);
-    await act(t, reportId, "hide");
-    vi.setSystemTime(new Date("2027-04-09T12:00:00.000Z"));
-    expect(await t.mutation(internal.moderation.purge_deleted_report_snapshots, {})).toEqual({
-      snapshot_asset_rows_deleted: 1,
-      snapshot_rows_deleted: 1,
-    });
+  test("purge refuses a limit out of range", async () => {
+    const { t } = await memorySetup();
     await expect(t.mutation(internal.moderation.purge_deleted_report_snapshots, { p_limit: 5000 })).rejects.toThrow(
       /23514.*report snapshot purge limit is out of range/,
     );
@@ -554,7 +330,7 @@ describe("storage of removed content", () => {
   const deleteQueued = (t: TestConvex) => t.mutation(internal.media.cleanup_media_storage, {});
 
   for (const [name, makeTarget] of Object.entries(targets)) {
-    test(`removing ${name} deletes its file once the report's copy is made`, async () => {
+    test(`removing ${name} deletes its file`, async () => {
       const t = newTest();
       const couple = await createCouple(t);
       const asset = await makeAsset(t, couple);
@@ -562,16 +338,8 @@ describe("storage of removed content", () => {
       const reportId = await report(t, couple, target.kind, target.id, { p_target_aux_id: target.aux ?? null });
       await act(t, reportId, "remove");
 
-      // The report's copy still needs the file.
-      await deleteQueued(t);
-      expect(await stored(t, asset.storageId)).toBe(true);
-
-      await t.finishAllScheduledFunctions(vi.runAllTimers);
-      const [copy] = await t.run((ctx) => ctx.db.query("report_snapshot_assets").collect());
-      expect(copy.copy_status).toBe("copied");
       await deleteQueued(t);
       expect(await stored(t, asset.storageId)).toBe(false);
-      expect(await stored(t, copy.storage_id!)).toBe(true);
     });
   }
 

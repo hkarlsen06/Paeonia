@@ -26,9 +26,6 @@ crons.interval("sweep-calls", { seconds: 15 }, internal.calls.sweep_calls, {});
 // (lib/pushDrain.ts), so this only starts one again after a drain died. See push.ts.
 crons.interval("revive-push-drain", { minutes: 1 }, internal.pushQueue.revive_push_drain, {});
 
-// Report snapshot copies have no cron. Each copy is a backgroundWorkpool job that retries
-// itself. See lib/reportTargets.ts.
-
 // New in Convex: replaces operator runs of claim_report_snapshot_storage_deletes
 // and purge_deleted_report_snapshots. Snapshots expire 180 days after the first moderation action.
 crons.interval("cleanup-report-snapshots", { hours: 1 }, internal.moderation.cleanup_report_snapshots, {});

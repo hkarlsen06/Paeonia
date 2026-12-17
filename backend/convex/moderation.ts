@@ -1,18 +1,15 @@
-import { vOnCompleteArgs } from "@convex-dev/workpool";
 import { v } from "convex/values";
 import type { Doc, Id, TableNames } from "./_generated/dataModel";
 import { internal } from "./_generated/api";
-import { internalAction, internalMutation, internalQuery } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server";
 import type { ReaderCtx, WriterCtx } from "./lib/db";
 import { getByUuid, withTouch, withUpdatedAt } from "./lib/db";
 import { fail } from "./lib/errors";
 import { newUuid, optionalTimestampArg, uuidArg } from "./lib/ids";
-import { storageSha256Hex } from "./lib/mediaAssets";
-import { queueOrphanedMediaAssetForDelete } from "./lib/mediaOrphans";
 import { memoryMediaAssetIds, touchMemoryForSync } from "./memories";
 import { addPairSafetyWarningFlag, upsertRelationshipBlock } from "./lib/relationshipBlock";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
-import { enqueueSnapshotCopy, snapshotDeleteAfter, snapshotMediaIds } from "./lib/reportTargets";
+import { snapshotDeleteAfter } from "./lib/reportTargets";
 import { addMs, nowIso } from "./lib/time";
 import { refreshThreadSummary, touchQuestionThread } from "./lib/threadSummary";
 
@@ -466,146 +463,6 @@ export const apply_report_moderation_action = internalMutation({
   },
 });
 
-// ---- Report snapshot asset pipeline ----
-
-/** A pending legacy report keeps its source alive after removal of the original
- * post. It never grants access to a replacement upload or a protected file. */
-async function snapshotCopySource(ctx: ReaderCtx, asset: Doc<"report_snapshot_assets"> | null) {
-  if (!asset || asset.copy_status !== "pending_copy" || asset.provenance !== undefined ||
-      asset.storage_delete_status !== "none" || asset.storage_deleted_at !== undefined ||
-      asset.storage_id !== undefined || asset.copy_completed_at !== undefined ||
-      !asset.source_media_asset_id || !asset.sha256 || !asset.byte_size ||
-      (asset.delete_after !== undefined && asset.delete_after <= nowIso())) {
-    return null;
-  }
-  const [source, report, snapshot] = await Promise.all([
-    getByUuid(ctx, "media_assets", asset.source_media_asset_id),
-    getByUuid(ctx, "content_reports", asset.report_id),
-    ctx.db.query("report_snapshots").withIndex("by_report_id", q => q.eq("report_id", asset.report_id)).unique(),
-  ]);
-  const evidence = snapshot?.snapshot;
-  if (!report || !snapshot || snapshot.delete_after !== asset.delete_after ||
-      (report.resolved_at !== undefined && (!asset.delete_after || asset.delete_after > snapshotDeleteAfter(report.resolved_at))) ||
-      !evidence?.target || evidence.reporter_evidence !== undefined ||
-      evidence.report_id !== report.id || evidence.reporter_user_id !== report.reporter_user_id ||
-      evidence.reported_user_id !== report.reported_user_id ||
-      !snapshotMediaIds(evidence.target).includes(asset.source_media_asset_id)) return null;
-  // Moderation may already have queued the source for deletion. A pending
-  // report still holds it in mediaAssetHasLiveReference until this job ends.
-  if (!source || source.owner_user_id !== report.reported_user_id ||
-      source.storage_path !== asset.source_storage_path || source.bucket !== asset.source_bucket ||
-      source.media_type !== asset.media_type || source.upload_status !== "finalized" || !source.upload_finalized_at ||
-      source.encrypted_descriptor !== undefined || source.shared_encrypted_descriptor !== undefined ||
-      source.storage_delete_status === "deleted" || source.storage_deleted_at !== undefined ||
-      (source.deleted_at !== undefined && source.storage_delete_status === "none")) return null;
-  const blob = source.storage_id ? await ctx.db.system.get(source.storage_id) : null;
-  if (!blob) return { error: "source file is missing" };
-  if (blob.size !== asset.byte_size || source.byte_size !== asset.byte_size) return { error: "source file size changed" };
-  if (source.sha256 !== asset.sha256 || storageSha256Hex(blob.sha256) !== asset.sha256) {
-    return { error: "source file checksum changed" };
-  }
-  return { source_storage_id: blob._id };
-}
-
-/** Portable exports omit workpool jobs. Follow the cursor even on pages with
- * nothing left to queue. The worker checks eligibility again at commit. */
-export const requeue_snapshot_copies_after_restore = internalMutation({
-  args: { cursor: v.optional(v.string()) },
-  handler: async (ctx, args) => {
-    const page = await ctx.db.query("report_snapshot_assets")
-      .withIndex("by_copy_status", q => q.eq("copy_status", "pending_copy"))
-      .paginate({ cursor: args.cursor ?? null, numItems: 24 });
-    let queued = 0;
-    for (const row of page.page) {
-      const source = await snapshotCopySource(ctx, row);
-      if (!source?.source_storage_id) continue;
-      await enqueueSnapshotCopy(ctx, row.id);
-      queued++;
-    }
-    return { queued, skipped: page.page.length - queued, cursor: page.isDone ? null : page.continueCursor };
-  },
-});
-
-export const get_report_snapshot_copy_source = internalQuery({
-  args: { p_snapshot_asset_id: v.string() },
-  handler: async (ctx, args) => {
-    const asset = await getByUuid(ctx, "report_snapshot_assets", uuidArg(args.p_snapshot_asset_id));
-    return snapshotCopySource(ctx, asset);
-  },
-});
-
-/** Port of `internal.mark_report_snapshot_asset_copied`, plus the stored blob id. */
-export const mark_report_snapshot_asset_copied = internalMutation({
-  args: { p_snapshot_asset_id: v.string(), p_storage_id: v.optional(v.id("_storage")) },
-  handler: async (ctx, args) => {
-    const asset = await getByUuid(ctx, "report_snapshot_assets", uuidArg(args.p_snapshot_asset_id));
-    if (!asset || !args.p_storage_id) return false;
-    const source = await snapshotCopySource(ctx, asset);
-    if (!source?.source_storage_id || args.p_storage_id === source.source_storage_id) return false;
-    const copy = await ctx.db.system.get(args.p_storage_id);
-    if (!copy || copy.size !== asset.byte_size || storageSha256Hex(copy.sha256) !== asset.sha256) return false;
-    await ctx.db.patch(asset._id, withUpdatedAt({
-      copy_status: "copied" as const,
-      copy_completed_at: nowIso(),
-      last_copy_error: undefined,
-      storage_id: args.p_storage_id,
-    }));
-    // A pending copy kept the source alive. The source may have lost its last other reference meanwhile.
-    await queueOrphanedMediaAssetForDelete(ctx, asset.source_media_asset_id);
-    return true;
-  },
-});
-
-/**
- * The `backgroundWorkpool` job that `enqueueReportSnapshotAssets` queues for
- * each snapshot asset. Reads the source blob from Convex storage, checks its
- * size and checksum, and stores a second copy. A throw makes the pool try again.
- * A blob stored by a try whose row update then failed has no row, and
- * `sweep_orphan_storage` removes it.
- */
-export const copy_report_snapshot_asset = internalAction({
-  args: { p_snapshot_asset_id: v.string() },
-  handler: async (ctx, args): Promise<boolean> => {
-    const asset = await ctx.runQuery(internal.moderation.get_report_snapshot_copy_source, args);
-    if (!asset) return false;
-    if (!asset.source_storage_id) throw new Error(asset.error);
-    const blob = await ctx.storage.get(asset.source_storage_id);
-    if (!blob) throw new Error("source file is missing");
-    const storageId = await ctx.storage.store(blob);
-    const attached = await ctx.runMutation(internal.moderation.mark_report_snapshot_asset_copied, {
-      p_snapshot_asset_id: args.p_snapshot_asset_id,
-      p_storage_id: storageId,
-    });
-    // A duplicate restore job can lose the race after it has already copied the file.
-    if (!attached && storageId !== asset.source_storage_id) await ctx.storage.delete(storageId);
-    return attached;
-  },
-});
-
-/**
- * The pool calls this when a copy job ends. A copy that failed every try, or whose job was
- * canceled, becomes `copy_failed`, because nothing else would pick it up again.
- */
-export const report_snapshot_copy_finished = internalMutation({
-  args: vOnCompleteArgs(v.object({ snapshot_asset_id: v.string() })),
-  handler: async (ctx, { context, result }) => {
-    if (result.kind === "success") return;
-    const asset = await getByUuid(ctx, "report_snapshot_assets", context.snapshot_asset_id);
-    if (!asset || asset.copy_status !== "pending_copy") return;
-    await ctx.db.patch(
-      asset._id,
-      withUpdatedAt({
-        copy_status: "copy_failed" as const,
-        last_copy_error:
-          result.kind === "failed"
-            ? Array.from(result.error.trim()).slice(0, 4000).join("") || undefined
-            : "copy was canceled",
-      }),
-    );
-    await queueOrphanedMediaAssetForDelete(ctx, asset.source_media_asset_id);
-  },
-});
-
 const STORAGE_DELETE_RETRY_MS = 15 * 60_000;
 const STORAGE_DELETE_MAX_ATTEMPTS = 5;
 /** A round of tries that ran out starts again this long after its last try. */
@@ -639,8 +496,7 @@ export const delete_expired_report_snapshot_storage = internalMutation({
     const newRoundBefore = addMs(now, -STORAGE_DELETE_ROUND_GAP_MS);
 
     // Only rows whose retention ended, oldest first, so the read stays one page however many
-    // snapshots wait for their 180 days. A row that never copied has no blob, and the purge below
-    // deletes it.
+    // snapshots wait for their 180 days.
     const due: Doc<"report_snapshot_assets">[] = [];
     for (const status of ["none", "pending", "retrying", "failed"] as const) {
       const rows = await ctx.db
@@ -652,7 +508,6 @@ export const delete_expired_report_snapshot_storage = internalMutation({
       due.push(
         ...rows.filter(
           (row) =>
-            row.copy_status === "copied" &&
             (status === "failed" || row.storage_delete_attempts < maxAttempts) &&
             (status !== "retrying" || row.updated_at <= retryBefore) &&
             (status !== "failed" || row.updated_at <= newRoundBefore),
@@ -727,17 +582,10 @@ export const purge_deleted_report_snapshots = internalMutation({
           q.eq("storage_delete_status", status).gt("delete_after", undefined).lte("delete_after", now),
         )
         .take(limit);
-    // A copy in "none" that did copy waits for `delete_expired_report_snapshot_storage`, which moves
-    // it out of the range, so the rows in front of a page clear.
-    const purgeable = [
-      ...(await due("deleted")),
-      ...(await due("none")).filter((asset) => asset.copy_status !== "copied"),
-    ].slice(0, limit);
+    // A row in "none" waits for `delete_expired_report_snapshot_storage`, which moves it out of the
+    // range, so the rows in front of a page clear.
+    const purgeable = await due("deleted");
     for (const asset of purgeable) await ctx.db.delete(asset._id);
-    // A copy that never finished kept its source alive until now.
-    for (const asset of purgeable) {
-      if (asset.copy_status === "pending_copy") await queueOrphanedMediaAssetForDelete(ctx, asset.source_media_asset_id);
-    }
 
     // The only copy of the chosen text, readable digests and file openings lives here. Keeping
     // expired snapshots for stuck uploads also blocks the next page of due snapshots.

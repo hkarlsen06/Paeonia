@@ -302,7 +302,6 @@ describe("an enrolled reporter", () => {
       source_media_asset_id: message.photo.id,
       bucket: "report-snapshots",
       storage_path: `${reportId}/${state.assets[0].id}.bin`,
-      copy_status: "copied",
       storage_id: file.storage_id,
       provenance: "reporter_disclosed",
       sha256: file.ciphertext_sha256,

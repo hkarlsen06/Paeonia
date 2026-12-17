@@ -27,7 +27,7 @@ const MAX_TEXT_CODE_POINTS = 4000;
 const MAX_TOTAL_TEXT_CODE_POINTS = 20_000;
 /** A disclosed file is uploaded just before the report. Older loose blobs belong to someone else's upload. */
 const MAX_UPLOAD_AGE_MS = 3 * 3_600_000;
-// The same ceiling as the server's own copies (`enqueueReportSnapshotAssets`).
+// A memory holds up to 10 files, so a report of one full of videos cannot keep gigabytes.
 const MAX_FILE_BYTES_PER_REPORT = 256 * 1024 * 1024;
 
 /** Readable fields a reporter can disclose, per target kind. Anything else is refused. */
@@ -276,8 +276,6 @@ export async function storeReportEvidence(
       media_type: source.media_type,
       byte_size: blob.size,
       sha256: file.ciphertext_sha256,
-      copy_status: "copied",
-      copy_completed_at: now,
       storage_delete_status: "none",
       storage_delete_attempts: 0,
       storage_id: storageId,

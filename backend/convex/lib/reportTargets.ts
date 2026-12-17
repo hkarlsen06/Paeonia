@@ -1,11 +1,9 @@
 import { internal } from "../_generated/api";
 import type { Doc } from "../_generated/dataModel";
-import { backgroundWorkpool } from "./backgroundWorkpool";
-import type { ReaderCtx, WriterCtx } from "./db";
+import type { ReaderCtx } from "./db";
 import { getByUuid } from "./db";
 import { canAccessCoupleContent, pairPartnerOf } from "./access";
 import { fail } from "./errors";
-import { newUuid } from "./ids";
 import { addMs, nowIso } from "./time";
 import { isUsableMediaAsset } from "./mediaAssetState";
 
@@ -80,7 +78,7 @@ function stripNulls(value: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== null && item !== undefined));
 }
 
-/** The conditions `resolve_content_report_target` and the snapshot copy put on a media asset. */
+/** The conditions `resolve_content_report_target` puts on a media asset. */
 function isReportableAsset(asset: Doc<"media_assets"> | null): asset is Doc<"media_assets"> {
   return (
     asset !== null &&
@@ -467,100 +465,6 @@ export function snapshotMediaIds(snapshot: Record<string, unknown>): string[] {
     if (typeof candidate === "string" && UUID_PATTERN.test(candidate)) ids.add(candidate.toLowerCase());
   }
   return [...ids].sort();
-}
-
-// What one report copies. A memory holds up to 10 files, so this keeps a few full videos and every
-// photo, and a report of a memory full of videos cannot make the server copy gigabytes.
-const SNAPSHOT_MAX_BYTES = 256 * 1024 * 1024;
-
-/**
- * Port of `internal.enqueue_report_snapshot_assets`. Queues a copy of every finalized, visible media
- * asset of the reported person that the snapshot references, one `backgroundWorkpool` job per copy.
- * The reporter's own files are no evidence, and they are left out. A file that an earlier report
- * already copied shares that copy, and the copies stop at `SNAPSHOT_MAX_BYTES`.
- */
-export async function enqueueReportSnapshotAssets(
-  ctx: WriterCtx,
-  reportId: string,
-  reportedUserId: string,
-  targetSnapshot: Record<string, unknown>,
-): Promise<void> {
-  let bytes = 0;
-  for (const assetId of snapshotMediaIds(targetSnapshot)) {
-    const asset = await getByUuid(ctx, "media_assets", assetId);
-    if (
-      !isReportableAsset(asset) ||
-      asset.owner_user_id !== reportedUserId ||
-      asset.encrypted_descriptor !== undefined ||
-      asset.shared_encrypted_descriptor !== undefined ||
-      asset.bucket === "report-snapshots" ||
-      asset.upload_finalized_at === undefined ||
-      asset.byte_size === undefined ||
-      asset.sha256 === undefined
-    ) {
-      continue;
-    }
-    const id = newUuid();
-    const extension = /\.[A-Za-z0-9]{1,16}$/.exec(asset.storage_path)?.[0].toLowerCase() ?? "";
-    const now = nowIso();
-    const copies = await ctx.db
-      .query("report_snapshot_assets")
-      .withIndex("by_source_media_asset_id", (q) => q.eq("source_media_asset_id", asset.id))
-      .collect();
-    const copy = copies.find((row) => row.provenance === undefined && row.copy_status === "copied" &&
-      row.storage_id !== undefined && row.sha256 === asset.sha256);
-    if (copy) {
-      await ctx.db.insert("report_snapshot_assets", {
-        id,
-        report_id: reportId,
-        source_media_asset_id: asset.id,
-        source_bucket: copy.source_bucket,
-        source_storage_path: copy.source_storage_path,
-        bucket: "report-snapshots",
-        storage_path: `${reportId}/${id}${extension}`,
-        media_type: copy.media_type,
-        byte_size: copy.byte_size,
-        sha256: copy.sha256,
-        copy_status: "copied",
-        copy_completed_at: now,
-        storage_delete_status: "none",
-        storage_delete_attempts: 0,
-        storage_id: copy.storage_id,
-        created_at: now,
-        updated_at: now,
-      });
-      continue;
-    }
-    if (bytes + asset.byte_size > SNAPSHOT_MAX_BYTES) continue;
-    bytes += asset.byte_size;
-    await ctx.db.insert("report_snapshot_assets", {
-      id,
-      report_id: reportId,
-      source_media_asset_id: asset.id,
-      source_bucket: asset.bucket as "profile-photos" | "couple-media" | "widget-drawings" | "game-drawings",
-      source_storage_path: asset.storage_path,
-      bucket: "report-snapshots",
-      storage_path: `${reportId}/${id}${extension}`,
-      media_type: asset.media_type,
-      byte_size: asset.byte_size,
-      sha256: asset.sha256,
-      copy_status: "pending_copy",
-      storage_delete_status: "none",
-      storage_delete_attempts: 0,
-      created_at: now,
-      updated_at: now,
-    });
-    await enqueueSnapshotCopy(ctx, id);
-  }
-}
-
-export async function enqueueSnapshotCopy(ctx: WriterCtx, id: string): Promise<void> {
-  await backgroundWorkpool.enqueueAction(
-    ctx,
-    internal.moderation.copy_report_snapshot_asset,
-    { p_snapshot_asset_id: id },
-    { onComplete: internal.moderation.report_snapshot_copy_finished, context: { snapshot_asset_id: id } },
-  );
 }
 
 /** Retention for snapshots after the first moderation action: 180 days. */

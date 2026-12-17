@@ -608,7 +608,7 @@
         "metadata": ["couple_id", "user_id", "created_at", "updated_at", "drawing_revision?"]
       },
       "mind_meld_words": {
-        "export": "yours:user_id hide:match_key,word_tags",
+        "export": "yours:user_id hide:word_tags",
         "gated": ["sealed_word?"],
         "derived": [
           "word_tags?.exact", "word_tags?.stem", "word_tags?.edit", "word_tags?.substitute[]",
@@ -989,12 +989,12 @@
       },
       "report_snapshot_assets": {
         "export": "excluded",
-        "derived": ["last_copy_error?", "last_storage_delete_error?"],
+        "derived": ["last_storage_delete_error?"],
         "support": ["storage_id?:id(_storage)"],
         "metadata": [
           "id", "report_id", "provenance?:literal", "source_media_asset_id?", "source_bucket:literal", "source_storage_path", "bucket:literal",
-          "storage_path", "media_type:literal", "byte_size?:number", "sha256?", "copy_status:literal",
-          "copy_completed_at?", "delete_after?", "storage_delete_status:literal", "storage_deleted_at?",
+          "storage_path", "media_type:literal", "byte_size?:number", "sha256?",
+          "delete_after?", "storage_delete_status:literal", "storage_deleted_at?",
           "storage_delete_attempts:number", "created_at", "updated_at"
         ]
       },

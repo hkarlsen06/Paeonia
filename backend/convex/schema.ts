@@ -390,9 +390,6 @@ export default defineSchema({
     media_type: mediaType,
     byte_size: v.optional(v.number()),
     sha256: optString,
-    copy_status: literals("pending_copy", "copied", "copy_failed"),
-    copy_completed_at: optTs,
-    last_copy_error: optString,
     delete_after: optTs,
     storage_delete_status: literals("none", "pending", "retrying", "deleted", "failed"),
     storage_deleted_at: optTs,
@@ -403,7 +400,6 @@ export default defineSchema({
     updated_at: ts,
   })
     .index("by_uuid", ["id"])
-    .index("by_copy_status", ["copy_status"])
     .index("by_report_id_source_media_asset_id", ["report_id", "source_media_asset_id"])
     .index("by_source_media_asset_id", ["source_media_asset_id"])
     .index("by_storage_id", ["storage_id"])

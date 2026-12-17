@@ -36,9 +36,8 @@ function showsMedia<Row extends { deleted_at?: string; moderation_status?: Doc<"
 }
 
 /**
- * Port of `internal.media_asset_has_live_reference`. A report's copy that is still to be made counts,
- * so a file deleted or removed right after the report stays until `copy_report_snapshot_asset` has
- * read it. Nothing else holds a file that moderation removed.
+ * Port of `internal.media_asset_has_live_reference`. A report's own copy of a file is no reference to
+ * the original: the reporter's phone made it. Nothing else holds a file that moderation removed.
  */
 export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string): Promise<boolean> {
   return mediaAssetHasReference(ctx, assetId, "live");
@@ -48,10 +47,8 @@ export async function mediaAssetHasLiveReference(ctx: ReaderCtx, assetId: string
  * historical link whose parent is gone protects that attachment's identity. */
 export async function mediaAssetHasReference(ctx: ReaderCtx, assetId: string, scope: "live" | "all"): Promise<boolean> {
   const all = scope === "all";
-  for await (const copy of ctx.db
-    .query("report_snapshot_assets")
-    .withIndex("by_source_media_asset_id", (q) => q.eq("source_media_asset_id", assetId))) {
-    if (all || copy.copy_status === "pending_copy") return true;
+  if (all && (await ctx.db.query("report_snapshot_assets").withIndex("by_source_media_asset_id", (q) => q.eq("source_media_asset_id", assetId)).first())) {
+    return true;
   }
   if (!all && (await getByUuid(ctx, "media_assets", assetId))?.moderation_status === "removed") return false;
   if (await profileShowsPhoto(ctx, assetId, scope)) return true;

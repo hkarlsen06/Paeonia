@@ -3,7 +3,7 @@ import workpool from "@convex-dev/workpool/convex.config.js";
 import { defineApp } from "convex/server";
 
 const app = defineApp();
-// Report snapshot copies, media blob deletes, and Clerk account deletes.
+// Clerk account deletes.
 app.use(workpool, { name: "backgroundWorkpool" });
 // PostHog deletes when someone stops sharing usage statistics. See analytics.ts.
 app.use(workpool, { name: "analyticsWorkpool" });
