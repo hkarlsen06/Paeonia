@@ -32,6 +32,17 @@ Start from a clean worktree with `main` pushed. Run `swiftlint --quiet`, `./scri
 
 - [ ] Verify the homepage's encryption summary and FAQ against the first public build. Update the privacy policy and terms in both languages before changing the launch copy to describe encryption as available.
 
+### Usability check and open decisions
+
+Usability check. Ask five couples, including people pairing at a distance and using VoiceOver or large text, to explain who can read a photo, identify an unexpected approval, recover without the old phone, and point out what support sees. Observe an incorrect code and a delayed Keychain result. Use synthetic content only. No one should approve the wrong request, send a code to support, or think a backup is confirmed. Require at least four of five couples to complete each normal flow unaided. Fix critical misunderstandings even if the rest finish. This is a proposed study. No participants have been contacted.
+
+Open decisions for Hjalmar:
+
+- Should the full line appear in introductory material? Test it beside the shorter “Built for two” outside the setup flow.
+- Can a couple find both the device list and **Report** quickly on You? Test both tasks without telling them which row to choose.
+- How often do couples need help checking the connection? Test a scan in person and reading the shared code aloud on a call to a known number.
+- What source and build evidence can be made public? I favor a scoped technical note and release records before offering a stronger verification claim.
+
 ## App Store Connect
 
 `ios/app-store/README.md` has the upload workflow.

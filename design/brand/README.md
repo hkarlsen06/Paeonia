@@ -10,3 +10,17 @@ Run `scripts/ensure-deps scripts/render && node scripts/render-brand.mjs` to ref
 Keep the wording in the empty couple chat (`dailyChat.coupleEmpty.title`), game hints, question prompts, the Flirt topic and the daily question caption. It refers to the partners in context. The privacy policy and terms describe who shares a space and how the service works.
 
 The app's paywall arrival moves the mark's two halves apart and turns them while apart. The assembled mark is still never stretched, rotated or recolored.
+
+## App icon
+
+Use `design/app-icon/source/concepts/paeonia-app-icon-mark-content-tight-square.svg` for Icon Composer if the non-square crop behaves awkwardly.
+
+Design constraints:
+
+- recognizable at small sizes
+- no literal flower illustration
+- no text
+- no initials unless the mark earns it
+- strong silhouette
+- works in light, dark, tinted, and clear icon appearances
+- emotional read: private, together, warm, resilient
