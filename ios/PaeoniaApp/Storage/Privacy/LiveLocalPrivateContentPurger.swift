@@ -223,7 +223,7 @@ extension LiveLocalPrivateContentPurger {
     }
 
     /// The owner is unchanged. Keep pending messages, uploads, withdrawals, edits and drafts.
-    /// LegacyRefresh redacts the three mixed outbox / history caches separately.
+    /// HistoryRefresh redacts the three mixed outbox / history caches separately.
     func forgetEarlierArchive(owner: UUID, couple: UUID, lostArchive: Bool = false) async throws {
         if lostArchive {
             await LocationUpdateController.shared.resetUpdatesWhileClosed(owner: owner, couple: couple)

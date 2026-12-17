@@ -10,7 +10,6 @@ struct EncryptionScreenModel {
     var lastChecked: Date?
     var needsConnection = false
     private let execute: @MainActor (EncryptionAction) async -> EncryptionAccessIssue?
-    var showImport: @MainActor () -> Void = {}
     var deferCloudRecovery: @MainActor (UUID) -> Void = { _ in }
     var keySavedHere: @MainActor (UUID) -> Bool? = { _ in nil }
     var recordMismatch: @MainActor (EncryptionAccessState.VerificationScope) -> Bool = { _ in true }
@@ -37,7 +36,6 @@ struct EncryptionScreenModel {
             guard session == access.generation else { return .unavailable }
             return await access.perform(action, userInitiated: true)
         }
-        showImport = { access.showImport() }
         deferCloudRecovery = { access.deferCloudRecovery(for: $0) }
         keySavedHere = { device in
             guard session == access.generation, access.activeIdentity?.deviceID == device else { return nil }

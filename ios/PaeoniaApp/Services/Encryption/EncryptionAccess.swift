@@ -17,11 +17,7 @@ final class EncryptionAccess {
     private(set) var userID: UUID?
     private(set) var activeIdentity: EncryptionIdentity?
     private(set) var offlineMembership: OfflineMembership?
-    private(set) var importProgress: LegacyImportProgress?
-    private(set) var incompleteImport = false
-    private var deferredImport: EncryptionIdentity?
     private var deferredRecoveryDevice: UUID?
-    @ObservationIgnored private var importing: Task<Void, Never>?
     @ObservationIgnored private var coordinator: EncryptionCoordinator?
     @ObservationIgnored private(set) var generation = UUID()
     @ObservationIgnored private var cloudSave = EncryptionCloudSave()
@@ -73,11 +69,6 @@ final class EncryptionAccess {
     func close() {
         lastChecked = nil
         needsConnection = false
-        importing?.cancel()
-        importing = nil
-        incompleteImport = false
-        importProgress = nil
-        deferredImport = nil
         deferredRecoveryDevice = nil
         generation = UUID()
         coordinator = nil
@@ -94,7 +85,7 @@ final class EncryptionAccess {
 
     func canOpen(user: UUID, couple: UUID?) -> Bool {
         guard userID == user, state.phase == .ready, state.cloudRecoveryOffer == nil,
-              !offersImport, offlineMembership == nil,
+              offlineMembership == nil,
               let identity = activeIdentity, identity.userID == user,
               (try? encryption.requireOnlineIdentity()) == identity else { return false }
         return couple == nil || identity.coupleID == couple
@@ -106,20 +97,8 @@ final class EncryptionAccess {
         return (try? encryption.requireIdentity()) == identity
     }
 
-    var offersImport: Bool {
-        state.phase == .ready && state.cloudRecoveryOffer == nil && state.earlierContent != nil &&
-            activeIdentity != nil && activeIdentity != deferredImport
-    }
-
-    func showImport() { deferredImport = nil }
-
-    func deferImport() {
-        guard !isWorking else { return }
-        deferredImport = activeIdentity
-    }
-
     /// Later is a local decision. Even a temporarily unavailable Keychain must
-    /// not prevent continuing to the actual pairing or import step.
+    /// not prevent continuing to the actual pairing step.
     func deferCloudRecovery(for device: UUID) {
         guard !isWorking, state.cloudRecoveryOffer == device, activeIdentity?.deviceID == device else { return }
         if !state.cloudSaveUnconfirmed {
@@ -127,44 +106,6 @@ final class EncryptionAccess {
             try? coordinator?.vault.deferCloudRecovery(for: device)
         }
         state.deferCloudRecovery(for: device)
-    }
-
-    func pauseImport() { importing?.cancel() }
-
-    func startImport() {
-        guard !isWorking, offersImport, let owner = activeIdentity else { return }
-        importProgress = .init()
-        activity = .importing
-        let token = generation
-        importing = Task { [weak self] in
-            guard let self else { return }
-            do {
-                let client = try PaeoniaConvexClientProvider.shared.client()
-                let remaining = try await client.importEarlierData(for: owner) { [weak self] value in
-                    guard let self, self.generation == token else { return }
-                    self.importProgress = value
-                }
-                guard generation == token, activeIdentity == owner else { throw ContentProtectionError.revoked }
-                incompleteImport = remaining > 0
-            } catch {
-                guard generation == token else { return }
-                if !error.isCancellation { issue = PaeoniaFailure(error) == .offline ? .offline : .unavailable }
-            }
-            await finishImport(token: token)
-        }
-    }
-
-    private func finishImport(token: UUID) async {
-        guard generation == token else { return }
-        importProgress = nil
-        importing = nil
-        activity = nil
-        needsRefresh = false
-        if Task.isCancelled {
-            Task { [weak self] in await self?.perform(.refresh) }
-        } else {
-            await perform(.refresh)
-        }
     }
 
     func open(
@@ -311,8 +252,6 @@ extension EncryptionAccess {
         guard let prepareHistory, result.state.phase == .ready, let next = result.session?.identity else { return }
         guard next.userID == user else { throw ContentProtectionError.wrongContext }
         guard activeIdentity != next || offlineMembership != nil ||
-                result.state.ownImportRevision != state.ownImportRevision ||
-                result.state.partnerImportRevision != state.partnerImportRevision ||
                 result.state.historyAccess != state.historyAccess else { return }
         do {
             try await prepareHistory(next, result.state)
@@ -327,7 +266,7 @@ extension EncryptionAccess {
         let checked = Date.now
         if let session = result.session {
             guard session.identity.userID == user else { throw ContentProtectionError.wrongContext }
-            if result.state.phase == .ready, session.identity.coupleID != nil, result.state.earlierContent == nil {
+            if result.state.phase == .ready, session.identity.coupleID != nil {
                 do {
                     try await approvals.save(result, checkedAt: checked, ifCurrent: ticket)
                 } catch {
@@ -400,7 +339,6 @@ extension EncryptionAccess {
 
     private func lock() {
         cloudSave.cancel()
-        importing?.cancel()
         state.rotationRecovery = nil
         deviceChange = nil
         activeIdentity = nil

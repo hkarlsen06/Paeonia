@@ -44,7 +44,7 @@ actor FileReactionsCache: ReactionsCaching {
         return stored.cursor
     }
 
-    func rewindAfterImport(owner: UUID, couple: UUID, historyChanged: Bool = false) throws {
+    func rewindAfterHistoryChange(owner: UUID, couple: UUID, historyChanged: Bool = false) throws {
         guard var updated = try loadEnvelope(ownerUserID: owner),
               historyChanged || (updated.coupleID == couple && updated.cursor != nil) else { return }
         if historyChanged { updated.rows = [] }

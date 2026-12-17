@@ -205,14 +205,14 @@ struct ChatHistoryCacheTests {
         let through = ThreadChatMessageCursor(createdAt: old.createdAt, messageID: old.id)
         _ = await store.cache.markRead(ownerUserID: owner, threadID: store.fixture.thread, through: through)
         #expect(await store.cache.summaryCursor(ownerUserID: owner) != nil)
-        try await store.cache.rewindAfterImport(owner: owner, couple: couple)
+        try await store.cache.rewindAfterHistoryChange(owner: owner, couple: couple)
         #expect(await store.cache.summaryCursor(ownerUserID: owner) == nil)
         #expect(await store.cache.messages(ownerUserID: owner, subjectID: subject) == [old, unsent])
 
         let cold = FileThreadChatCache(directoryURL: store.directory)
         let generation = await cold.purgeGeneration()
         let fetch = await cold.beginFetch()
-        try await cold.rewindAfterImport(owner: owner, couple: couple, historyChanged: true)
+        try await cold.rewindAfterHistoryChange(owner: owner, couple: couple, historyChanged: true)
         #expect(await !cold.mergeFetchedMessages([old], ownerUserID: owner, subjectID: subject, ticket: fetch))
         #expect(await !cold.saveLiveMessages(
             [old], ownerUserID: owner, subjectID: subject, unlessPurgedSince: generation
@@ -236,7 +236,7 @@ struct ChatHistoryCacheTests {
         try FileManager.default.createDirectory(at: path, withIntermediateDirectories: false)
         let cold = FileThreadChatCache(directoryURL: store.directory)
         await #expect(throws: (any Error).self) {
-            try await cold.rewindAfterImport(
+            try await cold.rewindAfterHistoryChange(
                 owner: store.owner, couple: store.fixture.pair.couple, historyChanged: true
             )
         }

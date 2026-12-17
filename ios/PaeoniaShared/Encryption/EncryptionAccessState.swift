@@ -171,9 +171,6 @@ nonisolated struct EncryptionAccessState: Equatable, Sendable {
         rotationRecovery = cloudSaveUnconfirmed ? nil : .later(device)
     }
 
-    var earlierContent: EarlierContent?
-    var ownImportRevision: UUID?
-    var partnerImportRevision: UUID?
     var historyAccess: HistoryAccess?
 
     struct HistoryAccess: Equatable, Sendable {
@@ -192,11 +189,6 @@ nonisolated struct EncryptionAccessState: Equatable, Sendable {
             guard let previous else { return true }
             return previous != archive && !priorArchives.contains(previous)
         }
-    }
-
-    enum EarlierContent: String, Sendable {
-        case offered
-        case active
     }
 }
 

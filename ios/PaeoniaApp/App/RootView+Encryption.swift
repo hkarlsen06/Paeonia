@@ -3,8 +3,6 @@ import SwiftUI
 extension RootView {
     private struct ProtectedSyncIdentity: Equatable {
         let device: EncryptionIdentity
-        let ownRevision: UUID?
-        let partnerRevision: UUID?
         let history: EncryptionAccessState.HistoryAccess?
     }
 
@@ -12,8 +10,7 @@ extension RootView {
         guard let device = unlockedIdentity else { return nil }
         let state = EncryptionAccess.shared.state
         return .init(
-            device: device, ownRevision: state.ownImportRevision,
-            partnerRevision: device.coupleID == nil ? nil : state.partnerImportRevision,
+            device: device,
             history: device.coupleID == nil ? nil : state.historyAccess
         )
     }
@@ -119,10 +116,7 @@ extension RootView {
                     throw ContentProtectionError.locked
                 }
                 try await model.syncService.prepareHistory(for: user) {
-                    try await LegacyRefresh.apply(
-                        owner: user, couple: device.coupleID, ownRevision: state.ownImportRevision,
-                        partnerRevision: state.partnerImportRevision, history: state.historyAccess
-                    )
+                    try await HistoryRefresh.apply(owner: user, couple: device.coupleID, history: state.historyAccess)
                 }
             }) { [weak model = viewModel] in
                 await model?.confirmedOfflineMembership()
@@ -297,7 +291,7 @@ extension RootView {
     private func resumeAfterUnlock(_ identity: EncryptionIdentity, user: UUID) async {
         guard !Task.isCancelled, encryptionUser == user,
               let client = try? PaeoniaConvexClientProvider.shared.client() else { return }
-        if EncryptionAccess.shared.state.earlierContent == nil, let name = viewModel.currentSession?.displayName {
+        if let name = viewModel.currentSession?.displayName {
             _ = try? await client.seedProfileNameIfAbsent(name)
         }
         if identity.coupleID != nil { try? await client.shareProfileNameIfNeeded() }

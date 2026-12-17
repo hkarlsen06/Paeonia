@@ -4,7 +4,7 @@ import Testing
 @testable import PaeoniaApp
 
 @MainActor
-struct LegacyRefreshTests {
+struct HistoryRefreshTests {
     private struct Fixture {
         let owner = UUID()
         let couple = UUID()
@@ -12,6 +12,7 @@ struct LegacyRefreshTests {
         let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         let container: ModelContainer
         let cursor = SyncCursor(updatedAt: Date(timeIntervalSince1970: 1_700_000_000), tieID: UUID())
+        let archive = UUID()
 
         init() throws {
             container = try PaeoniaLocalStore(inMemory: true).container
@@ -24,8 +25,8 @@ struct LegacyRefreshTests {
             FileStoriesCache(directoryURL: root.appending(path: "Stories"), mediaCache: nil)
         }
         var reactions: FileReactionsCache { FileReactionsCache(directoryURL: root.appending(path: "Reactions")) }
-        var service: LegacyRefresh {
-            LegacyRefresh(container: container, chats: chats, stories: stories, reactions: reactions)
+        var service: HistoryRefresh {
+            HistoryRefresh(container: container, chats: chats, stories: stories, reactions: reactions)
         }
 
         func seed(owner: UUID) async throws {
@@ -62,6 +63,11 @@ struct LegacyRefreshTests {
             )
         }
 
+        /// The same approved archive with a new verified change, so a refresh rewinds feeds without losing history.
+        func access(_ revision: UUID = UUID()) -> EncryptionAccessState.HistoryAccess {
+            .init(archive: archive, revision: revision)
+        }
+
         func clean() {
             try? FileManager.default.removeItem(at: root)
         }
@@ -73,6 +79,7 @@ struct LegacyRefreshTests {
         let owner = fixture.owner
         let other = UUID()
         let unrelated = SyncStreamScope(kind: .couple, id: UUID())
+        _ = try await fixture.service.refresh(owner: owner, couple: fixture.couple, history: fixture.access())
         try await fixture.seed(owner: owner)
         try await fixture.seed(owner: other)
         try await fixture.states.markSucceeded(
@@ -85,10 +92,8 @@ struct LegacyRefreshTests {
         ))
         try original.save()
 
-        let service = fixture.service
-        let revision = UUID()
-        let changed = try await service.refresh(
-            owner: owner, couple: fixture.couple, ownRevision: nil, partnerRevision: revision
+        let changed = try await fixture.service.refresh(
+            owner: owner, couple: fixture.couple, history: fixture.access()
         )
         #expect(changed)
         try await verifyPreservedWork(fixture, operation: operation)
@@ -124,19 +129,17 @@ struct LegacyRefreshTests {
         defer { fixture.clean() }
         let owner = fixture.owner
         let couple = fixture.couple
-        let own = UUID()
-        let partner = UUID()
+        let access = fixture.access()
         let service = fixture.service
-        #expect(try await !service.refresh(owner: owner, couple: couple, ownRevision: nil, partnerRevision: nil))
-        #expect(try await !service.refresh(owner: owner, couple: nil, ownRevision: nil, partnerRevision: partner))
-        #expect(try await service.refresh(owner: owner, couple: couple, ownRevision: own, partnerRevision: nil))
+        #expect(try await !service.refresh(owner: owner, couple: couple, history: nil))
+        #expect(try await !service.refresh(owner: owner, couple: nil, history: access))
+        #expect(try await service.refresh(owner: owner, couple: couple, history: access))
         try await fixture.seed(owner: owner)
         let reopened = fixture.service
-        #expect(try await !reopened.refresh(owner: owner, couple: couple, ownRevision: own, partnerRevision: nil))
+        #expect(try await !reopened.refresh(owner: owner, couple: couple, history: access))
         #expect(await fixture.chats.summaryCursor(ownerUserID: owner) != nil)
-        #expect(try await reopened.refresh(owner: owner, couple: couple, ownRevision: own, partnerRevision: partner))
+        #expect(try await reopened.refresh(owner: owner, couple: couple, history: fixture.access()))
         #expect(await fixture.chats.summaryCursor(ownerUserID: owner) == nil)
-        #expect(try await reopened.refresh(owner: owner, couple: couple, ownRevision: UUID(), partnerRevision: partner))
     }
 
     @Test func approvedHistoryRewindsAnExistingCursorOnlyWhenTheSetOfKeysChanges() async throws {
@@ -148,8 +151,7 @@ struct LegacyRefreshTests {
         let archive = UUID()
         func check(_ access: UUID) async throws -> Bool {
             try await fixture.service.refresh(
-                owner: owner, couple: couple, ownRevision: nil, partnerRevision: nil,
-                history: .init(archive: archive, revision: access)
+                owner: owner, couple: couple, history: .init(archive: archive, revision: access)
             )
         }
         #expect(try await check(keys))
@@ -166,14 +168,12 @@ struct LegacyRefreshTests {
         let owner = fixture.owner
         let other = UUID()
         _ = try await fixture.service.refresh(
-            owner: owner, couple: fixture.couple, ownRevision: nil, partnerRevision: nil,
-            history: .init(archive: UUID(), revision: UUID())
+            owner: owner, couple: fixture.couple, history: .init(archive: UUID(), revision: UUID())
         )
         try await fixture.seed(owner: owner)
         try await fixture.seed(owner: other)
         #expect(try await fixture.service.refresh(
-            owner: owner, couple: fixture.couple, ownRevision: nil, partnerRevision: nil,
-            history: .init(archive: UUID(), revision: UUID())
+            owner: owner, couple: fixture.couple, history: .init(archive: UUID(), revision: UUID())
         ))
         let hidden = await fixture.stories.snapshot(ownerUserID: owner)
         #expect(hidden.notes.isEmpty)
@@ -204,16 +204,15 @@ struct LegacyRefreshTests {
         let owner = fixture.owner
         let original = UUID()
         _ = try await fixture.service.refresh(
-            owner: owner, couple: fixture.couple, ownRevision: nil, partnerRevision: nil,
-            history: .init(archive: original, revision: UUID())
+            owner: owner, couple: fixture.couple, history: .init(archive: original, revision: UUID())
         )
         try await fixture.seed(owner: owner)
-        let blocked = LegacyRefresh(
+        let blocked = HistoryRefresh(
             container: fixture.container, chats: fixture.chats, stories: fixture.stories, reactions: fixture.reactions,
             reset: { _, _, _ in throw CocoaError(.fileWriteNoPermission) }
         )
         #expect(try await blocked.refresh(
-            owner: owner, couple: fixture.couple, ownRevision: nil, partnerRevision: nil,
+            owner: owner, couple: fixture.couple,
             history: .init(archive: UUID(), revision: UUID(), priorArchives: [original])
         ))
         #expect(await fixture.stories.snapshot(ownerUserID: owner).notes.count == 1)
@@ -221,42 +220,43 @@ struct LegacyRefreshTests {
         let lost = EncryptionAccessState.HistoryAccess(archive: UUID(), revision: UUID())
         await #expect(throws: CocoaError.self) {
             try await blocked.refresh(
-                owner: owner, couple: fixture.couple, ownRevision: nil, partnerRevision: nil, history: lost
+                owner: owner, couple: fixture.couple, history: lost
             )
         }
         #expect(try await fixture.service.refresh(
-            owner: owner, couple: fixture.couple, ownRevision: nil, partnerRevision: nil, history: lost
+            owner: owner, couple: fixture.couple, history: lost
         ))
         #expect(await fixture.stories.snapshot(ownerUserID: owner).notes.isEmpty)
     }
 }
 
-extension LegacyRefreshTests {
+extension HistoryRefreshTests {
     @Test func failedDiskWriteLeavesTheSameRevisionRetryable() async throws {
         let fixture = try Fixture()
         defer { fixture.clean() }
         let owner = fixture.owner
         let couple = fixture.couple
-        try await fixture.seed(owner: owner)
         let cache = fixture.stories
-        let previous = await cache.snapshot(ownerUserID: owner)
-        let service = LegacyRefresh(
+        let service = HistoryRefresh(
             container: fixture.container, chats: fixture.chats, stories: cache, reactions: fixture.reactions
         )
-        let revision = UUID()
+        _ = try await service.refresh(owner: owner, couple: couple, history: fixture.access())
+        try await fixture.seed(owner: owner)
+        let previous = await cache.snapshot(ownerUserID: owner)
+        let access = fixture.access()
         let path = fixture.root.appending(path: "Stories")
         let backup = fixture.root.appending(path: "Original")
         try FileManager.default.moveItem(at: path, to: backup)
         try Data().write(to: path)
         await #expect(throws: (any Error).self) {
-            _ = try await service.refresh(owner: owner, couple: couple, ownRevision: revision, partnerRevision: nil)
+            _ = try await service.refresh(owner: owner, couple: couple, history: access)
         }
         #expect(await cache.snapshot(ownerUserID: owner) == previous)
         let cursor = try await fixture.states.cursor(ownerUserID: owner, scope: fixture.scope, streamKey: .memories)
         #expect(cursor == fixture.cursor)
         try FileManager.default.removeItem(at: path)
         try FileManager.default.moveItem(at: backup, to: path)
-        #expect(try await service.refresh(owner: owner, couple: couple, ownRevision: revision, partnerRevision: nil))
+        #expect(try await service.refresh(owner: owner, couple: couple, history: access))
         #expect(await fixture.stories.snapshot(ownerUserID: owner).cursor == nil)
     }
 
@@ -265,19 +265,20 @@ extension LegacyRefreshTests {
         defer { fixture.clean() }
         let owner = fixture.owner
         let couple = fixture.couple
+        let service = fixture.service
+        _ = try await service.refresh(owner: owner, couple: couple, history: fixture.access())
         try await fixture.seed(owner: owner)
-        let revision = UUID()
+        let access = fixture.access()
         let file = fixture.root.appending(path: "Reactions").appending(path: owner.uuidString.lowercased() + ".json")
         let backup = fixture.root.appending(path: "Saved")
         try FileManager.default.moveItem(at: file, to: backup)
         try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
-        let service = fixture.service
         await #expect(throws: (any Error).self) {
-            _ = try await service.refresh(owner: owner, couple: couple, ownRevision: nil, partnerRevision: revision)
+            _ = try await service.refresh(owner: owner, couple: couple, history: access)
         }
         try FileManager.default.removeItem(at: file)
         try FileManager.default.moveItem(at: backup, to: file)
-        #expect(try await service.refresh(owner: owner, couple: couple, ownRevision: nil, partnerRevision: revision))
+        #expect(try await service.refresh(owner: owner, couple: couple, history: access))
         #expect(await fixture.reactions.cursor(ownerUserID: owner, coupleID: couple) == nil)
         #expect(await fixture.reactions.rows(ownerUserID: owner).count == 1)
     }
@@ -287,15 +288,18 @@ extension LegacyRefreshTests {
         defer { fixture.clean() }
         let owner = fixture.owner
         let couple = fixture.couple
-        let revision = UUID()
+        let elsewhere = UUID()
         let service = fixture.service
+        _ = try await service.refresh(owner: owner, couple: couple, history: fixture.access())
+        _ = try await service.refresh(owner: owner, couple: elsewhere, history: fixture.access())
         try await fixture.seed(owner: owner)
-        #expect(try await service.refresh(owner: owner, couple: UUID(), ownRevision: revision, partnerRevision: nil))
+        #expect(try await service.refresh(owner: owner, couple: elsewhere, history: fixture.access()))
         #expect(await fixture.chats.summaryCursor(ownerUserID: owner)?.coupleID == couple)
         #expect(await fixture.stories.snapshot(ownerUserID: owner).cursor?.coupleID == couple)
         #expect(await fixture.reactions.cursor(ownerUserID: owner, coupleID: couple) == "kept")
-        async let first = service.refresh(owner: owner, couple: couple, ownRevision: revision, partnerRevision: nil)
-        async let second = service.refresh(owner: owner, couple: couple, ownRevision: revision, partnerRevision: nil)
+        let access = fixture.access()
+        async let first = service.refresh(owner: owner, couple: couple, history: access)
+        async let second = service.refresh(owner: owner, couple: couple, history: access)
         let results = try await [first, second]
         #expect(results.filter { $0 }.count == 1)
         #expect(await fixture.chats.summaryCursor(ownerUserID: owner) == nil)
@@ -308,16 +312,17 @@ extension LegacyRefreshTests {
         defer { fixture.clean() }
         let owner = fixture.owner
         let couple = fixture.couple
-        let revision = UUID()
         let service = fixture.service
+        _ = try await service.refresh(owner: owner, couple: couple, history: fixture.access())
         try await fixture.seed(owner: owner)
+        let access = fixture.access()
         let cancelled = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            return try await service.refresh(owner: owner, couple: couple, ownRevision: revision, partnerRevision: nil)
+            return try await service.refresh(owner: owner, couple: couple, history: access)
         }
         await #expect(throws: CancellationError.self) { _ = try await cancelled.value }
         #expect(await fixture.chats.summaryCursor(ownerUserID: owner) != nil)
-        #expect(try await service.refresh(owner: owner, couple: couple, ownRevision: revision, partnerRevision: nil))
+        #expect(try await service.refresh(owner: owner, couple: couple, history: access))
         #expect(await fixture.chats.summaryCursor(ownerUserID: owner) == nil)
     }
 }

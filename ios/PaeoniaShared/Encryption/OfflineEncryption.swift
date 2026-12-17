@@ -34,7 +34,7 @@ nonisolated struct OfflineEncryption: Sendable {
     }
 
     static func seal(_ result: EncryptionResolution, checkedAt: Date) throws -> Data {
-        guard result.state.phase == .ready, result.state.earlierContent == nil,
+        guard result.state.phase == .ready,
               let directory = result.verifiedDirectory, let partner = directory.partner,
               let session = result.session, let couple = directory.coupleID,
               session.identity.coupleID == couple, session.identity.partnerID == partner.userID,

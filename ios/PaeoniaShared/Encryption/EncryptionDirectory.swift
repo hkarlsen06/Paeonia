@@ -5,8 +5,6 @@ nonisolated struct EncryptionPerson: Codable, Sendable {
     @EncryptionID var userID: UUID
     let accounts: [EncryptionAccount]
     let devices: [EncryptionDevice]
-    var importPhase: String?
-    var importRevision: UUID?
     var installation: VaultInstallation?
     var historyID: UUID?
     var historyUpdate: String?
@@ -14,8 +12,6 @@ nonisolated struct EncryptionPerson: Codable, Sendable {
     enum CodingKeys: String, CodingKey {
         case userID = "user_id"
         case accounts, devices, installation
-        case importPhase = "import_phase"
-        case importRevision = "import_revision"
         case historyUpdate = "history_update"
         case historyID = "history_id"
     }

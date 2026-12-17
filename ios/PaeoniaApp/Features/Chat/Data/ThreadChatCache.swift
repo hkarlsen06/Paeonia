@@ -243,7 +243,7 @@ actor FileThreadChatCache: ThreadChatCaching {
 
     /// A new grant only rewinds the feed. A replacement archive also closes
     /// every existing read and withholds old contents until revalidated.
-    func rewindAfterImport(owner: UUID, couple: UUID, historyChanged: Bool = false) throws {
+    func rewindAfterHistoryChange(owner: UUID, couple: UUID, historyChanged: Bool = false) throws {
         var pending = Set<UUID>()
         if historyChanged {
             generation += 1

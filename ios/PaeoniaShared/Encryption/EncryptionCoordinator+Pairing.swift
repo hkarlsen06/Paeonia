@@ -343,10 +343,7 @@ extension EncryptionCoordinator {
                       request.device.id != endpoint.keys.id else { return nil }
                 return .init(id: request.id, scope: request.scope, expires: expires)
             },
-            cloudRecoveryEnabled: endpoint.cloud,
-            earlierContent: directory.account.importPhase.flatMap(EncryptionAccessState.EarlierContent.init),
-            ownImportRevision: directory.account.importRevision,
-            partnerImportRevision: directory.partner?.importRevision
+            cloudRecoveryEnabled: endpoint.cloud
         )
     }
 }

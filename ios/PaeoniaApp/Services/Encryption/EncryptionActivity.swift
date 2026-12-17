@@ -4,7 +4,7 @@ import Foundation
 /// person used should look like it is submitting a decision.
 nonisolated enum EncryptionActivity: Equatable {
     case observing, refreshing, settingUp, removing, savingKey, approving, verifying, startingOver
-    case updatingRequest, importing
+    case updatingRequest
 
     init(_ action: EncryptionAction, userInitiated: Bool) {
         switch action {

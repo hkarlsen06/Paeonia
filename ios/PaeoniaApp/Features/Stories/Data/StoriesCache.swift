@@ -151,7 +151,7 @@ actor FileStoriesCache: StoriesCaching {
     }
 
     /// Refused posts and withdrawals belong to the outbox. Keep them even after key loss.
-    func rewindAfterImport(owner: UUID, couple: UUID, historyChanged: Bool = false) throws {
+    func rewindAfterHistoryChange(owner: UUID, couple: UUID, historyChanged: Bool = false) throws {
         if historyChanged { purgeGeneration &+= 1 }
         guard var updated = try loadSnapshot(ownerUserID: owner),
               historyChanged || updated.cursor?.coupleID == couple else { return }

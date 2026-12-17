@@ -98,8 +98,8 @@ nonisolated enum SyncStreamKey: String, Codable, CaseIterable, Sendable {
     case media
     case daily
     case memories
-    /// Local receipt for replaying historical pages once after an import. Never a remote feed.
-    case legacyImport = "legacy_import"
+    /// Local receipt for replaying historical pages once per verified history change. Never a remote feed.
+    case historyRefresh = "history_refresh"
     /// Last archive allowed to populate these caches. No key material is stored here.
     case approvedArchive = "approved_archive"
     case threads

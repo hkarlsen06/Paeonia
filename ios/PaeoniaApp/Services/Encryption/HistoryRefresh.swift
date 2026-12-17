@@ -2,10 +2,10 @@ import CryptoKit
 import Foundation
 import SwiftData
 
-/// Importing a row, approving its keys or adding its signer doesn't change the row's date.
+/// Approving keys or adding a signer doesn't change a row's date.
 /// Stop live feeds first and replay incremental history once per verified change.
-actor LegacyRefresh {
-    private static let shared = LegacyRefresh(
+actor HistoryRefresh {
+    private static let shared = HistoryRefresh(
         container: PaeoniaLocalStore.shared.container,
         chats: .shared, stories: .shared, reactions: .shared,
         reset: { owner, couple, lost in
@@ -36,23 +36,17 @@ actor LegacyRefresh {
 
     @discardableResult
     static func apply(
-        owner: UUID, couple: UUID?, ownRevision: UUID?, partnerRevision: UUID?,
-        history: EncryptionAccessState.HistoryAccess?
+        owner: UUID, couple: UUID?, history: EncryptionAccessState.HistoryAccess?
     ) async throws -> Bool {
-        try await shared.refresh(
-            owner: owner, couple: couple, ownRevision: ownRevision, partnerRevision: partnerRevision, history: history
-        )
+        try await shared.refresh(owner: owner, couple: couple, history: history)
     }
 
     func refresh(
-        owner: UUID, couple: UUID?, ownRevision: UUID?, partnerRevision: UUID?,
-        history: EncryptionAccessState.HistoryAccess? = nil
+        owner: UUID, couple: UUID?, history: EncryptionAccessState.HistoryAccess? = nil
     ) async throws -> Bool {
-        let partner = couple == nil ? nil : partnerRevision
-        let access = couple == nil ? nil : history
-        guard ownRevision != nil || partner != nil || access != nil else { return false }
+        guard couple != nil, let access = history else { return false }
         let token = LocalPrivacyWriteGuard.shared.token(ownerUserID: owner)
-        // An account observation and a partner completion can arrive during the same file write.
+        // Two account observations can arrive during the same file write.
         if running { await withCheckedContinuation { waiting.append($0) } }
         running = true
         defer {
@@ -60,14 +54,14 @@ actor LegacyRefresh {
         }
         try Task.checkCancellation()
         let scope = SyncStreamScope(kind: couple == nil ? .user : .couple, id: couple)
-        let revision = Self.revision(ownRevision, partner, access)
-        guard try state(.legacyImport, owner, scope, in: ModelContext(container))?.lastTieID != revision else {
+        let revision = Self.revision(access)
+        guard try state(.historyRefresh, owner, scope, in: ModelContext(container))?.lastTieID != revision else {
             return false
         }
         if let couple {
             try await rewind(owner: owner, couple: couple, scope: scope, access: access, token: token)
         }
-        // File writes are idempotent. A failure before this commit leaves the import retryable.
+        // File writes are idempotent. A failure before this commit leaves the refresh retryable.
         try Task.checkCancellation()
         try LocalPrivacyWriteGuard.shared.write(ownerUserID: owner, token: token) {
             let context = ModelContext(container)
@@ -75,26 +69,24 @@ actor LegacyRefresh {
                 memory.lastUpdatedAt = nil
                 memory.lastTieID = nil
             }
-            try stamp(.legacyImport, owner, scope, revision, in: context)
-            if let access {
-                try stamp(.approvedArchive, owner, scope, access.archive, in: context)
-            }
+            try stamp(.historyRefresh, owner, scope, revision, in: context)
+            try stamp(.approvedArchive, owner, scope, access.archive, in: context)
             try context.save()
         }
         return true
     }
 
     private func rewind(
-        owner: UUID, couple: UUID, scope: SyncStreamScope, access: EncryptionAccessState.HistoryAccess?,
+        owner: UUID, couple: UUID, scope: SyncStreamScope, access: EncryptionAccessState.HistoryAccess,
         token: LocalPrivacyWriteGuard.Token
     ) async throws {
         let previous = try state(.approvedArchive, owner, scope, in: ModelContext(container))?.lastTieID
-        let lost = access?.losesAccess(to: previous) ?? false
-        try await chats.rewindAfterImport(owner: owner, couple: couple, historyChanged: lost)
-        try await stories.rewindAfterImport(owner: owner, couple: couple, historyChanged: lost)
-        try await reactions.rewindAfterImport(owner: owner, couple: couple, historyChanged: lost)
+        let lost = access.losesAccess(to: previous)
+        try await chats.rewindAfterHistoryChange(owner: owner, couple: couple, historyChanged: lost)
+        try await stories.rewindAfterHistoryChange(owner: owner, couple: couple, historyChanged: lost)
+        try await reactions.rewindAfterHistoryChange(owner: owner, couple: couple, historyChanged: lost)
         if lost {
-            let lostArchive = access?.lostPersonalKey(after: previous) == true
+            let lostArchive = access.lostPersonalKey(after: previous)
             try await reset(owner, couple, lostArchive)
             try redact(owner: owner, couple: couple, lostArchive: lostArchive, token: token)
         }
@@ -139,11 +131,8 @@ actor LegacyRefresh {
         return try context.fetch(request).first
     }
 
-    private static func revision(
-        _ own: UUID?, _ partner: UUID?, _ access: EncryptionAccessState.HistoryAccess?
-    ) -> UUID {
-        let components = [own, partner, access?.archive, access?.revision]
-        let stamp = components.map { $0?.uuidString ?? "-" }.joined(separator: ":")
+    private static func revision(_ access: EncryptionAccessState.HistoryAccess) -> UUID {
+        let stamp = [access.archive, access.revision].map(\.uuidString).joined(separator: ":")
         return SHA256.hash(data: Data(stamp.utf8)).withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
     }
 }

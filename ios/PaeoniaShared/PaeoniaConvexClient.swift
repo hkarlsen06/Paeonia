@@ -129,42 +129,6 @@ nonisolated final class PaeoniaConvexClient: Sendable {
         }
     }
 
-    /// A legacy file is still readable. Only the configured action origin may
-    /// receive the authenticated request. A returned URL can never select it.
-    func legacyMediaDownloadRequest() async throws -> URLRequest {
-        let generation = encryption.accessGeneration
-        let identity = try encryption.requireOnlineIdentity()
-        let endpoint: URL?
-        if deploymentURL.scheme == "https", deploymentURL.host == "api.paeonia.no", deploymentURL.port == nil {
-            endpoint = URL(string: "https://actions.paeonia.no/legacy-media")
-        } else {
-            #if DEBUG
-            guard deploymentURL.scheme == "http", let host = deploymentURL.host,
-                  let port = deploymentURL.port, (1...65_534).contains(port) else {
-                throw ContentProtectionError.wrongContext
-            }
-            var site = URLComponents()
-            site.scheme = "http"
-            site.host = host
-            site.port = port + 1
-            site.path = "/legacy-media"
-            endpoint = site.url
-            #else
-            throw ContentProtectionError.wrongContext
-            #endif
-        }
-        guard let endpoint, let token = try await token(for: "legacyMedia:download"), !token.isEmpty else {
-            throw ContentProtectionError.locked
-        }
-        try checkAccess(generation: generation)
-        guard try encryption.requireOnlineIdentity() == identity else { throw ContentProtectionError.revoked }
-        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData)
-        request.httpMethod = "GET"
-        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
-        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
-        return request
-    }
-
     private func call<Result: Decodable>(
         kind: String,
         path: String,

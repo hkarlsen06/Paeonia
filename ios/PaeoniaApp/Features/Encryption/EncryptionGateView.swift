@@ -8,13 +8,7 @@ struct EncryptionGateView: View {
     let signOut: () async -> Void
 
     var body: some View {
-        Group {
-            if access.offersImport {
-                EncryptionImportStep(access: access)
-            } else {
-                EncryptionGateContent(model: EncryptionScreenModel(access: access), signOut: signOut)
-            }
-        }
+        EncryptionGateContent(model: EncryptionScreenModel(access: access), signOut: signOut)
         .encryptionIssueBanner(access)
     }
 }

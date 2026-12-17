@@ -59,7 +59,7 @@ struct EncryptionSettingsScreen: View {
     init(access: EncryptionAccess) {
         self.access = access
         _review = State(initialValue: EncryptionUnconfirmedReview(service: .live) {
-            guard access.state.phase == .ready, !access.offersImport,
+            guard access.state.phase == .ready,
                   let identity = access.activeIdentity, access.userID == identity.userID else { return nil }
             return identity
         })
@@ -141,26 +141,10 @@ struct EncryptionSettingsView: View {
 
     @ViewBuilder
     private var earlierSection: some View {
-        if model.state.earlierKey != nil || model.state.earlierContent != nil {
+        if let offer = model.state.earlierKey {
             Section {
-                if let offer = model.state.earlierKey {
-                    EncryptionEarlierKeyView(offer: offer, model: model)
-                        .encryptionRowPadding()
-                }
-                if model.state.earlierContent != nil {
-                    Button {
-                        model.showImport()
-                    } label: {
-                        EncryptionRowLabel(
-                            .encryptionEarlierRow,
-                            detail: .encryptionEarlierRowDetail,
-                            symbol: "tray.and.arrow.down",
-                            accessory: .chevron
-                        )
-                    }
-                    .disabled(model.isWorking)
-                    .accessibilityIdentifier("encryption.settings.earlier")
-                }
+                EncryptionEarlierKeyView(offer: offer, model: model)
+                    .encryptionRowPadding()
             } header: {
                 Text(.encryptionSettingsEarlierHeader)
             }

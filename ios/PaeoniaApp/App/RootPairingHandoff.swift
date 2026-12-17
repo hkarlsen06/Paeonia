@@ -62,7 +62,7 @@ enum RootPairingHandoff: Hashable {
     ) -> Self {
         guard let user, let device = access.activeIdentity, device.userID == user,
               access.userID == user, access.offlineMembership == nil,
-              access.state.cloudRecoveryOffer == nil, !access.offersImport else { return .idle }
+              access.state.cloudRecoveryOffer == nil else { return .idle }
         let session = access.generation
         // A saved launch preview has not committed a route. Do not flash the
         // check or announce a pairing while the launch answer is in flight.
