@@ -27,23 +27,14 @@ struct SimulatorProof: Decodable {
     let automaticInvite: AutomaticInvite?
     let typedHandoff: Bool?
     let frame: Data?
-    let upgrade: Upgrade?
     let first: Login
     let second: Login
 
     enum AutomaticInvite: String, Decodable { case link, typed }
 
-    struct Upgrade: Decodable {
-        let thread: UUID
-        let message: UUID
-        let story: UUID
-        let media: UUID
-    }
-
     enum Journey: String {
         case live = "app-live"
         case review = "app-review"
-        case upgrade = "app-upgrade"
         case hosted = "app-hosted"
 
         var directory: URL? {
