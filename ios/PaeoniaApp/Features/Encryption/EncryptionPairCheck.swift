@@ -4,6 +4,9 @@ import SwiftUI
 struct EncryptionKeyChange: View {
     let change: EncryptionAccessState.Change
 
+    /// The same icon column as the device rows, so the icon sits across both lines.
+    @ScaledMetric(relativeTo: .body) private var iconColumn: CGFloat = 28
+
     private var title: LocalizedStringResource {
         switch change {
         case .own: .encryptionSettingsYourKey
@@ -14,9 +17,11 @@ struct EncryptionKeyChange: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: PaeoniaSpacing.space12) {
+        HStack(spacing: PaeoniaSpacing.space12) {
             Image(systemName: "key")
+                .font(PaeoniaTypography.body)
                 .foregroundStyle(.paeoniaTextSecondary)
+                .frame(width: iconColumn)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: PaeoniaSpacing.space2) {
                 Text(title)

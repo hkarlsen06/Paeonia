@@ -78,6 +78,9 @@
       encryptionScene("encryption-settings", "Approved couple", "Privacy, devices and recovery for a verified pair") {
         DeveloperEncryptionScreen(fixture: .init(.ready))
       },
+      encryptionScene("encryption-key-changed", "Key changed", "Settings after this phone’s key was replaced") {
+        DeveloperEncryptionScreen(fixture: .init(.ready, change: .own))
+      },
       encryptionScene("encryption-signed-out", "Signed out others", "After Lost a device?, waiting for the partner") {
         DeveloperEncryptionScreen(fixture: .signedOutOthers())
       },
