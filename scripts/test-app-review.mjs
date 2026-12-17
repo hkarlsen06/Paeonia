@@ -82,11 +82,6 @@ test('plan, create, rotate and submit use one rehearsed attachment and keep secr
   assert.equal(sent.probes, rotated.probes + 2);
 });
 
-test('the held version is protected even with a later build and a complete rehearsal', t => {
-  const { run, remote } = setup(t, '1.0.0');
-  assert.equal(run(remote, submit, /held version/).writes, 0);
-});
-
 test('wrong versions, builds, access or rehearsal evidence fail before any write', t => {
   const { run, remote, access, save, record, report } = setup(t);
   for (const [changes, error] of [

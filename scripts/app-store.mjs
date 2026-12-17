@@ -116,7 +116,7 @@ async function main() {
     } else {
       await stageMetadata(temporary, version, locales, command === 'review-metadata');
       if (command === 'review-metadata' && flags.apply) {
-        throw new Error('Legacy review information is on hold. Use bun run app-store review DIRECTORY for the encrypted candidate.');
+        throw new Error('metadata/review-information.json belongs to the withdrawn build. Use bun run app-store review DIRECTORY for the encrypted candidate.');
       }
     }
     await withAsc(async asc => {

@@ -178,7 +178,6 @@ export async function appReview(directory, flags) {
     const video = join(temporary, 'review.mp4');
     await copyFile(source, video, constants.COPYFILE_FICLONE);
     const packet = await reviewPacket(directory, { video, privateDetailsBytes: Buffer.byteLength(access.footer) });
-    check(packet.version !== config.heldReviewVersion, 'The held version’s review information must stay untouched.');
     failure = 'Private ASC operation failed. Check the version, App Review Information, attachments and submission status before retrying.';
     await withAsc(asc => syncReview(asc, packet, access, flags), { readOnly: !flags.apply, sensitive: true });
   } catch (error) {
