@@ -1,0 +1,422 @@
+#!/usr/bin/env python3
+"""Mixed traffic from synthetic encrypted couples on api.paeonia.no, in steps of active couples.
+
+Run on depressed-louis, never on the Mac:
+
+  louis-run scripts/load-test/build
+  ssh depressed-louis, then from the louis-run copy:
+  scripts/load-test/run --couples 40 --steps 2,5,10,20,30,40 --step 300
+  scripts/load-test/report .build/load-test/results/<stamp>
+
+Each couple is two new production Clerk users marked paeonia_hosted_check and launched as private
+clients, the inviter with a one-hour test grant, as scripts/encryption-proof/hosted-pairing does.
+The couple client (Couple.swift, the app's own sealing code) enrolls both installations, pairs them
+with a private invitation and writes history. The ramp then adds couples step by step. Each phone
+follows a screen schedule (chat, us, games) and subscribe.mjs keeps the app's live queries open for
+it, while sample.py reads down-south. A one-hour grant bounds a couple's whole run, so keep setup and
+ramp under an hour.
+
+Every account is deleted through identity:delete_account afterwards, even after a failure, and the
+last line says how many. Clerk tokens and the admin key stay in memory. The children get short-lived
+Convex tokens from a broker on 127.0.0.1. Results go to .build/load-test/results/<stamp>/, without
+tokens or content. This writes to the hosted deployment, so run it only with the developer's go-ahead.
+"""
+import argparse
+import base64
+import concurrent.futures
+import http.server
+import json
+import os
+import random
+import runpy
+import secrets
+import signal
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.parse
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+HP = runpy.run_path(str(ROOT / "scripts/encryption-proof/hosted-pairing"))
+HELPERS = HP["HELPERS"]
+WORK = ROOT / ".build/load-test"
+COUPLE = WORK / "couple"
+PHOTOS = sorted(str(path) for path in (ROOT / "scripts/assets/app-store/photos").glob("*.jpg"))
+# Clerk's Frontend API allows five sign-ins per 10 s from one address.
+SIGN_IN_GAP = 2.2
+
+
+class Stopped(Exception):
+    pass
+
+
+def now_ms():
+    return int(time.time() * 1000)
+
+
+class Clerk(HP["Clerk"]):
+    def session(self, user_id):
+        """Signs a new user in once and returns the session, which mints tokens through the Backend API."""
+        for attempt in range(6):
+            try:
+                ticket = self.api("POST", "/sign_in_tokens", {"user_id": user_id, "expires_in_seconds": 300})["token"]
+                form = urllib.parse.urlencode({"strategy": "ticket", "ticket": ticket}).encode()
+                body, _ = HELPERS["http_json"](f"{self.frontend_api}/v1/client/sign_ins?_is_native=1", method="POST",
+                                               data=form, headers={"Content-Type": "application/x-www-form-urlencoded"})
+                return body["response"]["created_session_id"]
+            except SystemExit as error:  # A failed Clerk request exits with its endpoint and status.
+                if "429" not in str(error) or attempt == 5:
+                    raise
+                time.sleep(10)
+
+    def token(self, session_id):
+        jwt = self.api("POST", f"/sessions/{session_id}/tokens/convex")["jwt"]
+        payload = json.loads(base64.urlsafe_b64decode(jwt.split(".")[1] + "=="))
+        return jwt, payload["exp"]
+
+
+class Broker:
+    """Short-lived Convex tokens for the children, keyed by person index, on 127.0.0.1 only."""
+
+    def __init__(self, clerk):
+        self.clerk, self.key, self.sessions, self.cache = clerk, secrets.token_hex(24), {}, {}
+        self.lock = threading.Lock()
+        broker = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                if not secrets.compare_digest(self.headers.get("X-Load-Key", ""), broker.key):
+                    self.send_error(403)
+                    return
+                try:
+                    jwt, exp = broker.token(int(query["u"][0]))
+                except Exception:
+                    self.send_error(503)
+                    return
+                body = json.dumps({"jwt": jwt, "exp": exp}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.url = f"http://127.0.0.1:{self.server.server_address[1]}/token"
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+    def token(self, person):
+        with self.lock:
+            saved = self.cache.get(person)
+            if saved and saved[1] - time.time() > 180:
+                return saved
+            session = self.sessions[person]
+        fresh = self.clerk.token(session)
+        with self.lock:
+            self.cache[person] = fresh
+        return fresh
+
+
+class Results:
+    def __init__(self):
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        self.dir = WORK / "results" / stamp
+        self.dir.mkdir(parents=True)
+        self.lock = threading.Lock()
+        self.files = {}
+
+    def write(self, name, row):
+        with self.lock:
+            if name not in self.files:
+                self.files[name] = (self.dir / name).open("a")
+            self.files[name].write(json.dumps(row, separators=(",", ":")) + "\n")
+            self.files[name].flush()
+
+    def note(self, text):
+        print(f"[{datetime.now(timezone.utc):%H:%M:%S}] {text}", flush=True)
+        self.write("log.jsonl", {"t": now_ms(), "note": text})
+
+
+class Load:
+    def __init__(self, args):
+        self.args = args
+        self.results = Results()
+        self.hosted = HP["Hosted"]()
+        self.clerk = Clerk(self.hosted.env_get("CLERK_SECRET_KEY"), self.hosted.env_get("CLERK_JWT_ISSUER_DOMAIN"))
+        self.broker = Broker(self.clerk)
+        self.made = []  # Every Clerk user made, so each one is deleted whatever happens.
+        self.couples = []
+        self.children = []
+        self.stop = threading.Event()
+
+    # Accounts
+
+    def legacy_flag(self):
+        try:
+            return self.hosted.env_get("PAEONIA_LEGACY_UNENROLLED") or "absent"
+        except subprocess.CalledProcessError:
+            return "absent"
+
+    def person(self, couple, slot):
+        account = self.clerk.create(f"Load {couple:02d}{'ab'[slot]}", self.made)
+        account["index"] = len(self.made) - 1
+        account["session"] = self.clerk.session(account["clerk"])
+        self.broker.sessions[account["index"]] = account["session"]
+        time.sleep(SIGN_IN_GAP)
+        jwt, _ = self.broker.token(account["index"])
+        launch = self.hosted.call(jwt, "mutation", "identity:launch", {"p_private_client": True})
+        account["id"] = launch["profile"]["user_id"]
+        account["name"] = f"Load {couple:02d}{'ab'[slot]}"
+        return account
+
+    def delete_all(self):
+        deleted, orphaned = 0, 0
+        for account in self.made:
+            try:
+                jwt, _ = self.broker.token(account["index"])
+                self.hosted.call(jwt, "action", "identity:delete_account", {"appleAuthorizationCode": None})
+            except BaseException:
+                orphaned += "id" in account
+                self.clerk.remove(account["clerk"])
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            deleted = sum(self.clerk.gone(account["clerk"]) for account in self.made)
+            if deleted == len(self.made):
+                break
+            time.sleep(5)
+        return deleted, orphaned
+
+    # Children
+
+    def config(self, couple, stage, **extra):
+        return {"stage": stage, "host": HELPERS["HOSTED_URL"], "broker": self.broker.url, "key": self.broker.key,
+                "couple": couple["n"], "home": couple["home"].as_uri(), "photos": PHOTOS,
+                "people": [{"person": p["index"], "id": p["id"], "name": p["name"]} for p in couple["people"]],
+                **extra}
+
+    def swift(self, couple, stage, **extra):
+        process = subprocess.Popen([str(COUPLE)], cwd=couple["home"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=(self.results.dir / "couple-stderr.log").open("a"), text=True)
+        self.children.append(process)
+        process.stdin.write(json.dumps(self.config(couple, stage, **extra)))
+        process.stdin.close()
+        ok = False
+        for line in process.stdout:
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            row.setdefault("c", couple["n"])
+            row["stage"] = stage
+            self.results.write("couple-events.jsonl", row)
+            if row.get("k") == "paired":
+                couple["couple_id"] = row["couple_id"]
+            if row.get("k") == "stage":
+                ok = row.get("ok") is True
+                if not ok:
+                    self.results.note(f"couple {couple['n']} {stage} stopped: {row.get('err')}")
+        process.wait()
+        return ok and process.returncode == 0
+
+    def prepare(self, n):
+        """Accounts, grant, pairing and history for one couple. Returns it once ready to run."""
+        couple = {"n": n, "home": WORK / "state" / self.results.dir.name / f"c{n:02d}"}
+        couple["home"].mkdir(parents=True)
+        couple["people"] = [self.person(n, 0), self.person(n, 1)]
+        return couple
+
+    def ready(self, couple):
+        self.hosted.grant(couple["people"][0]["id"], "load test couple")
+        couple["granted"] = time.time()
+        if not self.swift(couple, "pair"):
+            return None
+        history = {"messages": self.args.messages, "photos": self.args.photos, "notes": 2,
+                   "games": self.args.games, "fixes": 10}
+        if not self.swift(couple, "history", history=history):
+            return None
+        return couple
+
+    def subscriber(self):
+        process = subprocess.Popen(["node", str(ROOT / "scripts/load-test/subscribe.mjs")], cwd=ROOT / "backend",
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                   stderr=(self.results.dir / "subscribe-stderr.log").open("a"), text=True)
+        self.children.append(process)
+        process.stdin.write(json.dumps({"host": HELPERS["HOSTED_URL"], "broker": self.broker.url,
+                                        "key": self.broker.key}) + "\n")
+        process.stdin.flush()
+
+        def pump():
+            for line in process.stdout:
+                try:
+                    self.results.write("subscribe-events.jsonl", json.loads(line))
+                except ValueError:
+                    pass
+
+        threading.Thread(target=pump, daemon=True).start()
+        return process
+
+    def sampler(self):
+        process = subprocess.Popen(["ssh", "down-south", "python3", "-", str(self.args.sample)],
+                                   stdin=(ROOT / "scripts/load-test/sample.py").open(), stdout=subprocess.PIPE,
+                                   stderr=(self.results.dir / "sample-stderr.log").open("a"), text=True)
+        self.children.append(process)
+
+        def pump():
+            for line in process.stdout:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                self.results.write("server.jsonl", row)
+                if row.get("alarm"):
+                    self.results.note("server alarm: " + row["alarm"])
+                    if self.args.stop_on_alarm:
+                        self.stop.set()
+
+        threading.Thread(target=pump, daemon=True).start()
+        louis = subprocess.Popen(["python3", str(ROOT / "scripts/load-test/sample.py"), str(self.args.sample), "--local"],
+                                 stdout=subprocess.PIPE, text=True)
+        self.children.append(louis)
+
+        def pump_local():
+            for line in louis.stdout:
+                try:
+                    self.results.write("louis.jsonl", json.loads(line))
+                except ValueError:
+                    pass
+
+        threading.Thread(target=pump_local, daemon=True).start()
+
+    def schedule(self, seconds):
+        """One screen sequence for the couple, which each phone follows with its own small delay."""
+        screens, at = [], 0.0
+        while at < seconds:
+            screen = random.choices(["chat", "us", "games"], weights=[5, 2, 3])[0]
+            screens.append([at, screen])
+            at += random.uniform(60, 180)
+        return [[[max(0.0, a + (random.uniform(0, 20) if slot else 0)), s] for a, s in screens] for slot in (0, 1)]
+
+    def start(self, couple, subscriber, seconds):
+        run = {"start": now_ms() + 20_000, "seconds": seconds, "schedule": self.schedule(seconds),
+               "chat_gap": self.args.chat_gap, "photo_every": self.args.photo_every, "note_every": 600}
+        subscriber.stdin.write(json.dumps({
+            "op": "start", "couple": couple["n"], "couple_id": couple["couple_id"], "start": run["start"],
+            "seconds": seconds, "schedule": run["schedule"],
+            "people": [{"person": p["index"], "id": p["id"]} for p in couple["people"]]}) + "\n")
+        subscriber.stdin.flush()
+        thread = threading.Thread(target=self.swift, args=(couple, "run"), kwargs={"run": run}, daemon=True)
+        thread.start()
+        return thread
+
+    def main(self):
+        args = self.args
+        flag = self.legacy_flag()
+        self.results.note(f"results in {self.results.dir}; PAEONIA_LEGACY_UNENROLLED is {flag}")
+        if flag != "absent":
+            raise Stopped("the legacy flag is set, so unenrolled plaintext would be accepted")
+        steps = [int(x) for x in args.steps.split(",")]
+        total = max(steps)
+        self.sampler()
+        self.results.note(f"preparing {total} couples")
+        with concurrent.futures.ThreadPoolExecutor(args.parallel) as pool:
+            futures = []
+            for n in range(1, total + 1):
+                if self.stop.is_set():
+                    raise Stopped("server alarm during setup")
+                couple = self.prepare(n)
+                futures.append(pool.submit(self.ready, couple))
+            for future in futures:
+                couple = future.result()
+                if couple:
+                    self.couples.append(couple)
+        self.results.note(f"{len(self.couples)} of {total} couples paired with history")
+        if not self.couples:
+            raise Stopped("no couple got ready")
+        oldest = min(c["granted"] for c in self.couples)
+        ramp = len(steps) * args.step + 60
+        if time.time() + ramp > oldest + 3540:
+            self.results.note(f"the ramp outlasts the first grant by {time.time() + ramp - oldest - 3540:.0f} s")
+        subscriber = self.subscriber()
+        threads, running = [], 0
+        for index, target in enumerate(steps):
+            target = min(target, len(self.couples))
+            remaining = (len(steps) - index) * args.step
+            for couple in self.couples[running:target]:
+                threads.append(self.start(couple, subscriber, remaining))
+            running = target
+            begin = now_ms() + 20_000
+            self.results.write("steps.jsonl", {"step": index, "couples": running, "start": begin,
+                                               "end": begin + args.step * 1000})
+            self.results.note(f"step {index}: {running} active couples for {args.step} s")
+            deadline = time.monotonic() + 20 + args.step
+            while time.monotonic() < deadline:
+                if self.stop.wait(5):
+                    raise Stopped("server alarm")
+        for thread in threads:
+            thread.join(timeout=120)
+        subscriber.stdin.close()
+        self.results.note("ramp finished")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--couples", type=int, help="ignored; the largest step sets the number of couples")
+    parser.add_argument("--steps", default="2,5,10,20", help="active couples per step")
+    parser.add_argument("--step", type=int, default=300, help="seconds per step")
+    parser.add_argument("--parallel", type=int, default=6, help="couples prepared at once")
+    parser.add_argument("--messages", type=int, default=250, help="history chat messages per person")
+    parser.add_argument("--photos", type=int, default=4, help="history photos per person")
+    parser.add_argument("--games", type=int, default=3, help="finished games in history")
+    parser.add_argument("--chat-gap", type=float, nargs=2, default=[15, 45], help="seconds between messages")
+    parser.add_argument("--photo-every", type=float, default=300)
+    parser.add_argument("--sample", type=int, default=5, help="seconds between server samples")
+    parser.add_argument("--stop-on-alarm", action="store_true", default=True)
+    args = parser.parse_args()
+    os.umask(0o077)
+    socket.setdefaulttimeout(60)
+
+    def stop(*_):
+        raise Stopped("signal")
+
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, stop)
+    load = Load(args)
+    failed = False
+    try:
+        load.main()
+    except Stopped as error:
+        load.results.note(f"stopped: {error}")
+        failed = True
+    except SystemExit as error:
+        load.results.note(f"stopped at a Clerk request: {str(error)[:160]}")
+        failed = True
+    except Exception as error:
+        load.results.note(f"stopped: {type(error).__name__}: {str(error)[:200]}")
+        failed = True
+    finally:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        for child in load.children:
+            if child.poll() is None:
+                child.terminate()
+        for child in load.children:
+            try:
+                child.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                child.kill()
+        deleted, orphaned = load.delete_all()
+        load.results.note(f"Deleted {deleted} of {len(load.made)} synthetic accounts, Clerk users included")
+        if orphaned:
+            load.results.note(f"{orphaned} app accounts lost their sign-in. Run accountDeletion:reconcile_deleted_clerk_users.")
+    sys.exit(1 if failed or deleted != len(load.made) or orphaned else 0)
+
+
+if __name__ == "__main__":
+    main()

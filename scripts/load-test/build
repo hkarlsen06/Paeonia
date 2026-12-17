@@ -1,0 +1,42 @@
+#!/bin/bash
+# Builds the load client (one process per couple) for Linux from the app's own encryption
+# and gateway sources, in the swift:6.3-noble image. Run it on depressed-louis through louis-run.
+# The binary links the Swift runtime statically and runs on the host.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+work="$PWD/.build/load-test"
+sources="$work/Sources/Couple"
+mkdir -p "$sources"
+find "$sources" -maxdepth 1 -name '*.swift' -delete
+cat > "$work/Package.swift" <<'SWIFT'
+// swift-tools-version: 6.2
+import PackageDescription
+
+let package = Package(
+    name: "Couple", platforms: [.macOS(.v15)],
+    dependencies: [.package(url: "https://github.com/apple/swift-crypto.git", exact: "4.5.2")],
+    targets: [
+        .executableTarget(
+            name: "Couple", dependencies: [.product(name: "Crypto", package: "swift-crypto")],
+            swiftSettings: [.defaultIsolation(MainActor.self)]
+        )
+    ]
+)
+SWIFT
+cp scripts/review-partner/Package.resolved "$work/"
+for file in scripts/load-test/*.swift \
+    scripts/encryption-proof/{Adapters,LocalStorage}.swift \
+    ios/PaeoniaApp/Features/Games/BoardGames/{Shared/BoardGameRules,ConnectFour/ConnectFourBoard}.swift \
+    $(scripts/encryption-proof/client-sources); do
+    case "${file##*/}" in
+        DataExport*|Legacy*|EncryptionKeychain.swift|EncryptedMediaMetadata.swift|EncryptedMediaPlayback.swift) continue ;;
+    esac
+    sed -e 's/^import CryptoKit$/import Crypto/' -e 's/^import CoreGraphics$/import Foundation/' \
+        -e 's/^import Foundation$/import CoreFoundation; import FoundationNetworking; import Foundation/' \
+        "$file" > "$sources/${file##*/}"
+done
+sudo -n docker run --rm --cpus=3 --memory=6g --user="$(id -u):$(id -g)" -e HOME=/build/.home \
+    -v "$work:/build" -w /build swift:6.3-noble bash -ec \
+    'mkdir -p .home && swift build -c release --static-swift-stdlib --disable-automatic-resolution --jobs 3'
+cp "$work/.build/release/Couple" "$work/couple"
+echo "Built $work/couple"

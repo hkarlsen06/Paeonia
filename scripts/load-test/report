@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Summarizes one load test run per step: client latency by function class, errors, message delivery
+through live queries, relay latency, server execution times and down-south's resources.
+
+  scripts/load-test/report .build/load-test/results/<stamp> [--paths]
+
+Each step's first 30 s are left out while new couples start. Client latency is measured on the load
+machine from the call to its verified result, so it includes the trip through Cloudflare and the
+tunnel. Server execution time comes from the Convex function log and excludes queueing and transport.
+"""
+import json
+import sys
+from collections import Counter, defaultdict
+from pathlib import Path
+
+WARMUP_MS = 30_000
+CLASSES = [
+    ("chat send", ["threads:send_thread_message"]),
+    ("chat presence", ["chatPresence:set_chat_open", "chatPresence:set_chat_typing", "chatPresence:mark_thread_read"]),
+    ("app presence", ["appPresence:set_app_presence"]),
+    ("location, battery", ["location:update_latest_partner_location", "memberStatus:report_battery"]),
+    ("photo upload", ["media:upload_photo"]),
+    ("photo post", ["stories:post_story"]),
+    ("photo open", ["media:get_media_signed_url"]),
+    ("photo download", ["media:download"]),
+    ("note", ["stories:set_note"]),
+    ("game move", ["boardGames:make_move", "boardGames:start_rematch"]),
+    ("game presence", ["games:set_game_presence"]),
+    ("relay ticket", ["appPresence:create_presence_live_ticket", "widget:create_widget_live_ticket"]),
+    ("reaction", ["reactions:set_reaction"]),
+    ("daily answer", ["daily:submit_daily_answer"]),
+    ("HTTP query", None),
+    ("key refresh", ["encryption:resolve"]),
+]
+
+
+def pct(values, p):
+    if not values:
+        return None
+    values = sorted(values)
+    return values[min(len(values) - 1, int(round(p / 100 * (len(values) - 1))))]
+
+
+def fmt(value):
+    return "-" if value is None else (f"{value:.0f}" if value >= 10 else f"{value:.1f}")
+
+
+def load(path):
+    try:
+        return [json.loads(line) for line in path.open()]
+    except FileNotFoundError:
+        return []
+
+
+def classify(path):
+    for name, paths in CLASSES:
+        if paths and path in paths:
+            return name
+    if ":get_" in path or path.endswith(("_state", "list_favorites")) or path.startswith("daily:get"):
+        return "HTTP query"
+    return "other write"
+
+
+def main():
+    folder = Path(sys.argv[1])
+    show_paths = "--paths" in sys.argv
+    steps = load(folder / "steps.jsonl")
+    calls = [r for r in load(folder / "couple-events.jsonl") if r.get("stage") == "run"]
+    subs = load(folder / "subscribe-events.jsonl")
+    server = load(folder / "server.jsonl")
+    louis = load(folder / "louis.jsonl")
+    sends = {r["id"]: r["t"] for r in calls if r.get("k") == "msg"}
+    sender = {r["id"]: (r["c"], r["d"]) for r in calls if r.get("k") == "msg"}
+    seen = defaultdict(dict)
+    for r in subs:
+        if r.get("k") == "seen":
+            seen[r["id"]].setdefault(r["d"], r["t"])
+    summary = []
+    for step in steps:
+        lo, hi = step["start"] + WARMUP_MS, step["end"]
+        seconds = (hi - lo) / 1000
+        inside = [r for r in calls if lo <= r["t"] < hi]
+        by_class, by_path, errors = defaultdict(list), defaultdict(list), Counter()
+        for r in inside:
+            if r.get("k") != "call":
+                continue
+            by_path[r["p"]].append(r)
+            by_class[classify(r["p"])].append(r)
+            if r.get("err"):
+                errors[f"{r['p']}: {r['err']}"] += 1
+        total = sum(len(v) for v in by_class.values())
+        failed = sum(errors.values())
+        print(f"\n## Step {step['step']}: {step['couples']} active couples, {seconds:.0f} s measured")
+        print(f"\nClient calls: {total / seconds:.1f}/s, {failed} failed ({100 * failed / max(total, 1):.2f}%)\n")
+        print("| Class | Calls/s | p50 ms | p95 ms | p99 ms | max ms | Errors |")
+        print("|---|---|---|---|---|---|---|")
+        for name, _ in CLASSES + [("other write", None)]:
+            rows = by_class.get(name, [])
+            if not rows:
+                continue
+            ms = [r["ms"] for r in rows if not r.get("err")]
+            print(f"| {name} | {len(rows) / seconds:.2f} | {fmt(pct(ms, 50))} | {fmt(pct(ms, 95))} | {fmt(pct(ms, 99))} "
+                  f"| {fmt(max(ms) if ms else None)} | {sum(1 for r in rows if r.get('err'))} |")
+        if show_paths:
+            print("\n| Path | Calls | p50 | p95 | p99 |\n|---|---|---|---|---|")
+            for path, rows in sorted(by_path.items()):
+                ms = [r["ms"] for r in rows if not r.get("err")]
+                print(f"| {path} | {len(rows)} | {fmt(pct(ms, 50))} | {fmt(pct(ms, 95))} | {fmt(pct(ms, 99))} |")
+        for text, count in errors.most_common(8):
+            print(f"- {count} × {text}")
+        delivery, missed = [], 0
+        for id, t in sends.items():
+            if not lo <= t < hi - 10_000:
+                continue
+            partner = 1 - sender[id][1]
+            if partner in seen.get(id, {}):
+                delivery.append(seen[id][partner] - t)
+            else:
+                missed += 1
+        relay = [r["ms"] for r in calls if r.get("k") == "relay" and lo <= r["t"] < hi]
+        print(f"\nMessage delivery (send started → partner's live query has it): p50 {fmt(pct(delivery, 50))} ms, "
+              f"p95 {fmt(pct(delivery, 95))} ms, p99 {fmt(pct(delivery, 99))} ms, {len(delivery)} seen, {missed} not seen")
+        print(f"Relay frame (sealed → partner opened): p50 {fmt(pct(relay, 50))} ms, p95 {fmt(pct(relay, 95))} ms, "
+              f"p99 {fmt(pct(relay, 99))} ms from {len(relay)} samples")
+        ticks = [r for r in subs if r.get("k") == "tick" and lo <= r["t"] < hi]
+        updates = sum(sum(t["updates"].values()) for t in ticks)
+        sub_errors = Counter()
+        for t in ticks:
+            sub_errors.update(t["errors"])
+        resubs = sum(t["subscribes"] for t in ticks)
+        print(f"Live queries: {updates / seconds:.1f} updates/s, {resubs / seconds:.2f} subscribes/s, "
+              f"errors {dict(sub_errors) or 0}")
+        samples = [r for r in server if lo <= r["t"] < hi]
+        if samples:
+            def avg(get):
+                values = [get(r) for r in samples]
+                values = [v for v in values if v is not None]
+                return sum(values) / len(values) if values else None
+
+            def peak(get):
+                values = [v for v in (get(r) for r in samples) if v is not None]
+                return max(values) if values else None
+
+            c = lambda name, key: (lambda r: r.get("containers", {}).get(name, {}).get(key))
+            busy = lambda r: 100 - r["cpu"]["idle"] - r["cpu"]["iowait"]
+            print(f"\ndown-south ({len(samples)} samples): host CPU busy {fmt(avg(busy))}% avg, {fmt(peak(busy))}% peak, "
+                  f"iowait {fmt(avg(lambda r: r['cpu']['iowait']))}%, steal {fmt(avg(lambda r: r['cpu']['steal']))}%, "
+                  f"load {fmt(avg(lambda r: r['load']))}")
+            print(f"- convex-backend: {fmt(avg(c('convex-backend-1', 'cpu_pct')))}% of a core avg, "
+                  f"{fmt(peak(c('convex-backend-1', 'cpu_pct')))}% peak, anon memory {fmt(peak(c('convex-backend-1', 'anon_mb')))} MB peak")
+            print(f"- postgres: {fmt(avg(c('convex-postgres-1', 'cpu_pct')))}% of a core avg, "
+                  f"{fmt(peak(c('convex-postgres-1', 'cpu_pct')))}% peak, memory {fmt(peak(c('convex-postgres-1', 'mem_mb')))} MB peak")
+            print(f"- other tenants (Tidex backend, Supabase db): {fmt(avg(c('tidex-convex-backend-1', 'cpu_pct')))}%, "
+                  f"{fmt(avg(c('supabase-db', 'cpu_pct')))}% of a core avg")
+            print(f"- disk: {fmt(avg(lambda r: r['disk']['w_iops']))} writes/s, {fmt(avg(lambda r: r['disk']['w_kbs']))} KB/s written, "
+                  f"util {fmt(avg(lambda r: r['disk']['util']))}% avg; network rx {fmt(avg(lambda r: r['net_kbs']['rx']))} KB/s, "
+                  f"tx {fmt(avg(lambda r: r['net_kbs']['tx']))} KB/s")
+            pg = [r["pg"] for r in samples if "pg" in r]
+            if pg:
+                mean = lambda key: sum(p.get(key, 0) for p in pg) / len(pg)
+                waits = Counter()
+                for p in pg:
+                    waits.update(p.get("waits") or {})
+                print(f"- Postgres: {mean('xact_commit'):.0f} commits/s, {mean('tup_inserted'):.0f} inserts/s, "
+                      f"{mean('tup_updated'):.0f} updates/s, {mean('tup_returned') / 1000:.0f}k rows returned/s, "
+                      f"{mean('blks_read'):.0f} blocks read/s, {mean('wal_kbs'):.0f} KB/s WAL, "
+                      f"{max(p['active'] for p in pg)} active of {max(p['conns'] for p in pg)} connections at most; "
+                      f"waits seen {dict(waits.most_common(4))}")
+            functions = defaultdict(lambda: {"ms": [], "err": Counter(), "cached": 0})
+            for r in samples:
+                for name, row in r.get("functions", {}).items():
+                    functions[name]["ms"] += row["ms"]
+                    functions[name]["err"].update(row["err"])
+                    functions[name]["cached"] += row.get("cached", 0)
+            kinds = defaultdict(list)
+            for name, row in functions.items():
+                kinds[name[0]] += row["ms"]
+            label = {"Q": "queries", "M": "mutations", "A": "actions", "H": "HTTP actions"}
+            print("- Server execution time: " + "; ".join(
+                f"{label.get(k, k)} {len(v) / seconds:.1f}/s p50 {fmt(pct(v, 50))} p95 {fmt(pct(v, 95))} p99 {fmt(pct(v, 99))} ms"
+                for k, v in sorted(kinds.items())))
+            heavy = sorted(functions.items(), key=lambda item: -sum(item[1]["ms"]))[:6]
+            print("- Most server time: " + ", ".join(
+                f"{name} {sum(row['ms']) / seconds / 10:.1f}% of a core ({len(row['ms'])} runs, p95 {fmt(pct(row['ms'], 95))} ms)"
+                for name, row in heavy))
+            failures = Counter()
+            for name, row in functions.items():
+                for kind, count in row["err"].items():
+                    failures[f"{name} {kind}"] += count
+            if failures:
+                print("- Server errors: " + ", ".join(f"{k} ×{v}" for k, v in failures.most_common(6)))
+            turned = sum(r.get("turned_away", 0) for r in samples)
+            print(f"- Turned away or timed out in the backend log: {turned}")
+        gen = [r for r in louis if lo <= r["t"] < hi]
+        if gen:
+            busy = [100 - r["cpu"]["idle"] - r["cpu"]["iowait"] for r in gen]
+            niced = [r["cpu"]["nice"] for r in gen]
+            ours = [r.get("generator_cores", 0) for r in gen]
+            print(f"\nLoad machine (depressed-louis): CPU busy {sum(busy) / len(busy):.0f}% avg, {max(busy):.0f}% peak;"
+                  f" niced jobs of others {sum(niced) / len(niced):.0f}% avg; the load test's own processes"
+                  f" {sum(ours) / len(ours):.2f} cores avg, {max(ours):.2f} peak of {gen[0].get('cores', '?')}")
+        summary.append({"step": step["step"], "couples": step["couples"], "calls_per_s": total / seconds,
+                        "failed": failed, "delivery_p95": pct(delivery, 95)})
+    (folder / "summary.json").write_text(json.dumps(summary, indent=1))
+
+
+if __name__ == "__main__":
+    main()
