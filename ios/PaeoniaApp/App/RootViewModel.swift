@@ -93,6 +93,10 @@ final class RootViewModel {
     /// Re-routes when the live access feed writes a new snapshot. One task per
     /// signed-in user, started with sync and stopped on sign-out.
     @ObservationIgnored var accessObservation: (userID: UUID, task: Task<Void, Never>)?
+    /// A launch found nobody signed in before the auth provider had read its
+    /// saved sign-in, so it could not tell whether the last session on this
+    /// phone ended. See `removeDataOfEndedSession`.
+    @ObservationIgnored var endedSessionAwaitsProvider = false
     @ObservationIgnored private var opensWidgetDrawingWhenPaired = false
     /// The session restore that `beginLaunch()` started. `refreshAuthRoute()`
     /// takes it, so a launch awaits the call that is already running.
@@ -196,8 +200,9 @@ final class RootViewModel {
     }
 
     /// Follows the auth provider's session for the life of the app. When it
-    /// ends on its own (expired, or ended on another device), the person goes
-    /// back to sign-in instead of seeing every save fail.
+    /// ends on its own (expired, refused, or ended on another device), the
+    /// person goes back to sign-in instead of seeing every save fail, and the
+    /// phone loses their data as on sign-out (`authSessionEnded`).
     private func watchAuthProviderSession() {
         guard authProviderWatch == nil, let isActive = authProviderSessionIsActive else {
             return
@@ -286,9 +291,7 @@ final class RootViewModel {
         switch authRoute {
         case .signedOut:
             if currentSession != nil {
-                // The session ended without a sign-out from this phone.
-                await endSession(purgingLocalData: false)
-                notice = .sessionEnded
+                await endSessionEndedElsewhere()
                 return
             }
             showSignedOut()

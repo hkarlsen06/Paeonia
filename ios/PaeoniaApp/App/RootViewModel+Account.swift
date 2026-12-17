@@ -101,26 +101,70 @@ extension RootViewModel {
         }
     }
 
-    /// The sign-in ended while the app ran: it expired, or was ended on another
-    /// device. Writes would now fail, so the person goes back to sign-in with a
-    /// banner. Data saved on this phone stays, including writes waiting to be
-    /// sent, so signing in again picks up where they left off. If someone else
-    /// signs in instead, `apply` clears it first. Only when the server says the
-    /// account was deleted, as from the person's other phone, does the data go.
+    /// The auth provider no longer has a session: it expired, its token was
+    /// refused, or another device ended it, as "Lost a device?" does. With a
+    /// session on screen, that session ends here (`endSessionEndedElsewhere`).
+    /// Without one, only a launch that could not tell yet whether the session
+    /// on this phone had ended acts on it.
     func authSessionEnded() async {
-        guard !isWorking, currentSession != nil else {
+        guard !isWorking else {
             return
         }
+        guard currentSession != nil else {
+            if endedSessionAwaitsProvider { await removeDataOfEndedSession() }
+            return
+        }
+        await endSessionEndedElsewhere()
+    }
 
+    /// The session ended without a sign-out from this phone. Its writes can no
+    /// longer go out, and a phone signed out from elsewhere must never send them
+    /// later, even when the same person signs in again. So the person goes back
+    /// to sign-in with a banner, and the phone loses their data, unsent writes
+    /// included, as a sign-out does. Sign-in waits until that is done.
+    func endSessionEndedElsewhere() async {
+        let wasWorking = isWorking
+        isWorking = true
         // Set before `endSession`, which switches to sign-in before its first
         // await, so the banner and the sign-in screen appear together.
         notice = .sessionEnded
-        await endSession(purgingLocalData: false)
-        let epoch = sessionEpoch
-        guard await authService.accountWasDeleted(), sessionEpoch == epoch, currentSession == nil, !isWorking else {
+        await endSession(purgingLocalData: true)
+        isWorking = wasWorking
+    }
+
+    /// Nobody is signed in, and the data of the person who last was is still on
+    /// the phone: their session ended while the app was closed, or before it had
+    /// a screen. It goes as a sign-out would have removed it, unsent writes
+    /// included, before anyone can sign in. A restore that finds no session
+    /// proves nothing while the phone is locked or the provider has not read its
+    /// saved sign-in, so then the provider's first answer decides
+    /// (`authSessionEnded`).
+    func removeDataOfEndedSession() async {
+        guard !isWorking, currentSession == nil,
+              let owner = deviceOwnerStore.ownerUserID.flatMap(UUID.init(uuidString:))
+        else {
             return
         }
-        await removeDeletedAccount()
+        // Tests and development sign-in have no provider to ask, so their restore's answer stands.
+        let providerHasSession: Bool? = if !storedSessionIsReadable() {
+            nil
+        } else if let isActive = authProviderSessionIsActive {
+            isActive()
+        } else {
+            false
+        }
+        guard let providerHasSession else {
+            endedSessionAwaitsProvider = true
+            return
+        }
+        guard !providerHasSession else { return }
+
+        endedSessionAwaitsProvider = false
+        isWorking = true
+        defer { isWorking = false }
+        welcomeFlow.sessionEnded()
+        await purgeLocalData(of: owner)
+        deviceOwnerStore.ownerUserID = nil
     }
 
     /// The server says this person's account was deleted somewhere else, such as on
@@ -206,7 +250,8 @@ extension RootViewModel {
     /// Shared tail of sign-out, account deletion, and a session that ended on
     /// its own. The route changes first so the welcome screen shows while sync
     /// shuts down. `purgingLocalData` removes everything this person had on the
-    /// phone; without it their data and queued writes stay for their return.
+    /// phone, queued writes included. Only a caller that removes it right after
+    /// (`removeDeletedAccount`) passes false.
     func endSession(purgingLocalData: Bool) async {
         let owner = localOwnerUserID
         if authService is ClerkAuthService { EncryptionAccess.shared.close() }
@@ -249,6 +294,7 @@ extension RootViewModel {
     /// phone (its widget drawing, partner photo, caches, and rows), exactly as
     /// signing out would have. The same person signing back in keeps it all.
     func clearDataFromAnotherAccount(before session: AuthSession) async {
+        endedSessionAwaitsProvider = false
         defer { deviceOwnerStore.ownerUserID = session.id }
         guard let previousOwner = localOwnerUserID,
               !AuthUserIdentity.matches(previousOwner.uuidString, session.id)

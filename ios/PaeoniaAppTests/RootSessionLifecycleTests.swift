@@ -16,9 +16,11 @@ struct RootSessionLifecycleTests {
         .test(id: userID.uuidString, profileStatus: .complete)
     }
 
-    @Test func sessionThatEndsWhileRunningReturnsToSignInAndKeepsData() async {
+    /// Expired, refused, or ended on another device: the phone loses the person's data,
+    /// unsent writes included, as on sign-out (`RootForcedSignOutTests`).
+    @Test func sessionThatEndsWhileRunningReturnsToSignInAndRemovesItsData() async {
         let provider = ProviderSessionFlag()
-        let syncService = TestPaeoniaSyncService()
+        let (syncService, ownerStore) = (TestPaeoniaSyncService(), InMemoryRootDeviceOwnerStore())
         let viewModel = RootViewModel(
             syncService: syncService,
             authService: FlowAuthService(restoredSession: completeSession),
@@ -27,6 +29,7 @@ struct RootSessionLifecycleTests {
             inviteStore: TestPairingInviteStore(),
             pairingCelebrationStore: TestPairingCelebrationStore(),
             systemSideEffects: NoOpRootSystemSideEffects(),
+            deviceOwnerStore: ownerStore,
             authProviderSessionIsActive: { provider.isActive }
         )
         await viewModel.start()
@@ -34,10 +37,10 @@ struct RootSessionLifecycleTests {
 
         provider.isActive = false
 
-        #expect(await waitUntil { @MainActor in viewModel.state == .unauthenticated })
+        #expect(await waitUntil { @MainActor in viewModel.state == .unauthenticated && !viewModel.isWorking })
         #expect(viewModel.notice == .sessionEnded)
-        // Nothing saved on the phone is removed for a session that only lapsed.
-        #expect(await syncService.resetCallCount == 0)
+        #expect(await syncService.resetCallCount == 1)
+        #expect(ownerStore.ownerUserID == nil)
     }
 
     @Test func providerStillLoadingIsNotTreatedAsASignOut() async throws {

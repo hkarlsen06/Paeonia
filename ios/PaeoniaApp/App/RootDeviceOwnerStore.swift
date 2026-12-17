@@ -1,9 +1,10 @@
 import Foundation
 
 /// Remembers whose data is on this phone. A session can end without an
-/// explicit sign-out (it expires, or is ended on another device). The data
-/// stays so that person loses nothing, but if someone else signs in next,
-/// the root clears it first, the same way a sign-out would.
+/// explicit sign-out (it expires, or is ended on another device) while the
+/// app is closed. The next launch finds nobody signed in and removes that
+/// person's data the way a sign-out would. If someone else's data is still
+/// here when a session starts, the root clears it first.
 protocol RootDeviceOwnerStoring: AnyObject {
     var ownerUserID: String? { get set }
 }

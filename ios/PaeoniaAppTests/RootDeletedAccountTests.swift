@@ -3,7 +3,7 @@ import Testing
 @testable import PaeoniaApp
 
 /// An account deleted somewhere else, such as on the person's other phone, leaves this
-/// phone the way an in-app deletion does. A session that only ends keeps its data
+/// phone the way an in-app deletion does. A session that only ends loses its data too
 /// (`RootSessionLifecycleTests`).
 @MainActor
 struct RootDeletedAccountTests {
