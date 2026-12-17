@@ -16,7 +16,6 @@ type Kind = "rotate" | "abandon" | "released";
 
 beforeEach(() => {
   vi.stubEnv("INVITE_CODE_PEPPER", "synthetic-profile-name-continuity");
-  vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
 });
 afterEach(() => vi.unstubAllEnvs());
 

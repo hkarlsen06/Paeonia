@@ -210,7 +210,6 @@ export async function deleteThreadOfSubject(
 export async function tombstoneThreadMessage(ctx: WriterCtx, message: Doc<"thread_messages">): Promise<void> {
   await ctx.db.patch(message._id, withUpdatedAt({
       deleted_at: nowIso(),
-      body: undefined,
       sealed_body: undefined,
       message_auth: undefined,
       body_revision: undefined,

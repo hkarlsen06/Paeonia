@@ -49,7 +49,7 @@ describe("admin access", () => {
     const user = await createSignedInUser(t, { name: "Someone" });
 
     const byId = await admin.as.query(api.admin.search_users, { p_query: user.userId.toUpperCase() });
-    expect(byId).toEqual([expect.objectContaining({ user_id: user.userId, display_name: "Someone", banned_at: null })]);
+    expect(byId).toEqual([expect.objectContaining({ user_id: user.userId, display_name: null, banned_at: null })]);
     expect((await admin.as.query(api.admin.search_users, {})).map((row) => row.user_id)).toEqual(
       expect.arrayContaining([admin.userId, user.userId]),
     );
@@ -93,7 +93,7 @@ describe("banning", () => {
     expect(disabledAt).toBe(timestamp(NOW));
 
     const detail = await admin.as.query(api.admin.get_user, { p_user_id: couple.first.userId });
-    expect(detail).toMatchObject({ banned_at: timestamp(NOW), ban_reason: "harassment", banned_by_display_name: "Admin" });
+    expect(detail).toMatchObject({ banned_at: timestamp(NOW), ban_reason: "harassment", banned_by_display_name: null });
     const log = await admin.as.query(api.admin.get_audit_log, { p_target_user_id: couple.first.userId });
     expect(log).toEqual([
       expect.objectContaining({ action: "user_banned", admin_user_id: admin.userId, reason: "harassment" }),

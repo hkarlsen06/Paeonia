@@ -583,11 +583,7 @@ describe("queue_subscription_trial_reminders", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     let rows = (await reminders(t)).filter((row) => row.recipient_user_id === one.userId);
     expect(rows).toHaveLength(2);
-    expect(rows.map((row) => row.title).sort()).toEqual(["Prøveperioden avsluttes snart", "Your free trial ends soon"]);
-    expect(rows.map((row) => row.body).sort()).toEqual([
-      "2 dager igjen. Se over abonnementet ditt i App Store.",
-      "2 days left. Review your subscription in the App Store.",
-    ]);
+    expect(rows.every((row) => row.redaction_level === "generic" && !row.title && !row.body)).toBe(true);
     expect(rows[0].payload).toMatchObject({
       deeplink: "paeonia://settings/subscription",
       subscription_id: one.id,

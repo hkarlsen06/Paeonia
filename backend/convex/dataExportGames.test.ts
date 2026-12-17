@@ -10,7 +10,7 @@ type Pair = Awaited<ReturnType<typeof encryptedPair>>;
 
 async function rows({ t, coupleId }: Pair, user_id: string, table: string) {
   return (await t.query(internal.dataExport.export_rows, {
-    table, user_id, device_assembly: true, cursor: null, scope_value: coupleId,
+    table, user_id, cursor: null, scope_value: coupleId,
   })).rows;
 }
 
@@ -28,16 +28,11 @@ test("Mind Meld exports one's own word without the match key, tags, or the other
     }));
     return sealed_word;
   }));
-  await t.run((ctx) => ctx.db.insert("mind_meld_words", {
-    round_id: newUuid(), game_id: game, couple_id: coupleId, user_id: alice.userId, locked_at: nowIso(),
-    word: "old secret", match_key: "oldsecret",
-  }));
   const result = await rows(pair, alice.userId, "mind_meld_words");
-  expect(result).toHaveLength(2);
+  expect(result).toHaveLength(1);
   const transport = JSON.stringify(result);
   expect(transport).toContain(words[0]);
-  expect(transport).toContain("unavailable_fields");
-  for (const hidden of [words[1], "old secret", "oldsecret", "match_key", "word_tags"]) expect(transport).not.toContain(hidden);
+  for (const hidden of [words[1], "match_key", "word_tags"]) expect(transport).not.toContain(hidden);
 });
 
 test("Consensio hides the gated spot until the guess and always excludes scoring tables", async () => {

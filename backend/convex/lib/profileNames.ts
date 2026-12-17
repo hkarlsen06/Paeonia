@@ -83,7 +83,7 @@ export async function sealedNamePatch(
     await requireShared(ctx, userId, input.shared, revision);
     shared = input.shared;
   }
-  return { display_name: undefined, sealed_display_name: input.name, name_revision: revision, shared_display_name: shared };
+  return { sealed_display_name: input.name, name_revision: revision, shared_display_name: shared };
 }
 
 /** Adds the partner copy of the owner's current name for the current couple and epoch. */

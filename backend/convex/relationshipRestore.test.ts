@@ -1,10 +1,11 @@
 import type { FunctionReturnType } from "convex/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
+import { encryptedPair } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { cleanupCoupleContent } from "./lib/relationshipCleanup";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
-import { failure, setMediaEnv, uploadAsset } from "./media.testing";
+import { failure, setMediaEnv } from "./media.testing";
 import { deliverDuePushes } from "./push.testing";
 import {
   addDevice,
@@ -85,7 +86,7 @@ async function memoryTitles(user: TestUser) {
 }
 
 /**
- * Alex invites Robin, they pair, write a memory, set a nickname and send hearts, and Alex leaves.
+ * Alex invites Robin, they pair, have a memory and a nickname and send hearts, and Alex leaves.
  * Alex then shares a new code.
  */
 async function leftCouple(t: TestConvex) {
@@ -94,15 +95,38 @@ async function leftCouple(t: TestConvex) {
   const robin = await createSignedInUser(t, { name: "Robin" });
   await invite(alex, "ABC123");
   const coupleId = (await join(robin, "ABC123"))!;
-  await robin.as.mutation(api.memories.create_memory, {
-    p_memory_id: newUuid(),
-    p_title: "Lake day",
-    p_memory_date: "2026-10-01",
-    p_note_body: "We swam until sunset.",
-    p_media_asset_ids: null,
-    ...operation(),
+  // Plain rows stand for sealed ones: the server returns a sealed title unchanged.
+  await t.run(async (ctx) => {
+    const memoryId = newUuid();
+    const stamp = new Date().toISOString();
+    await ctx.db.insert("memories", {
+      id: memoryId,
+      couple_id: coupleId,
+      title: "Lake day",
+      memory_date: "2026-10-01",
+      created_by_user_id: robin.userId,
+      last_edited_by_user_id: robin.userId,
+      revision: 1,
+      moderation_status: "visible",
+      created_at: stamp,
+      updated_at: stamp,
+    });
+    await ctx.db.insert("memory_notes", {
+      id: newUuid(),
+      memory_id: memoryId,
+      user_id: robin.userId,
+      body: "We swam until sunset.",
+      revision: 1,
+      moderation_status: "visible",
+      created_at: stamp,
+      updated_at: stamp,
+    });
+    const member = await ctx.db
+      .query("couple_members")
+      .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", alex.userId))
+      .unique();
+    await ctx.db.patch(member!._id, { partner_nickname: "Bean" });
   });
-  await alex.as.mutation(api.partnerNickname.set_partner_nickname, { p_nickname: "Bean" });
   await alex.as.mutation(api.hearts.send_hearts, { p_count: 3, ...operation() });
   expect(await t.run((ctx) => ctx.db.query("couple_hearts").collect())).not.toEqual([]);
   await alex.as.mutation(api.relationship.leave_relationship, operation());
@@ -154,7 +178,7 @@ describe("bringing an ended relationship back", () => {
     expect(snapshot.restore_request).toEqual({
       invite_id: inviteId,
       partner_user_id: robin.userId,
-      partner_name: "Robin",
+      partner_name: null,
       partner_profile_photo_asset_id: null,
       requested_at: expect.any(String),
     });
@@ -443,13 +467,22 @@ describe("bringing an ended relationship back", () => {
     const t = newTest();
     const { alex, robin } = await leftCouple(t);
     const stranger = await createSignedInUser(t, { name: "Sam" });
-    const photo = await uploadAsset(t, robin, {
-      kind: "profile_photo",
-      purpose: "profile_photo",
-      mediaType: "image",
-      extension: "jpg",
-      mime: "image/jpeg",
-      parentId: robin.userId,
+    const photo = { assetId: newUuid() };
+    // Only the descriptor's shape and a reader with encryption keys matter here, so a foreign pair seals it.
+    const descriptor = await (await encryptedPair()).alice.seal("media", photo.assetId, newUuid(), "descriptor");
+    await t.run(async (ctx) => {
+      await ctx.db.insert("encryption_accounts", {
+        user_id: alex.userId, archive_id: newUuid(), signing_key: "fixture", agreement_key: "fixture",
+        generation: 1, predecessor: "-", backup: "fixture", signature: "fixture", created_at: NOW,
+      });
+      await ctx.db.insert("media_assets", {
+        id: photo.assetId, encrypted_descriptor: descriptor, sha256: "a".repeat(64), owner_user_id: robin.userId, reserved_parent_kind: "profile_photo",
+        reserved_parent_id: robin.userId, reserved_by_client_operation_id: newUuid(), bucket: "profile-photos",
+        storage_path: `${robin.userId}/profile.jpg`, media_type: "image", upload_purpose: "profile_photo",
+        expected_media_type: "image", expected_bucket: "profile-photos", mime_type: "image/jpeg", byte_size: 100,
+        upload_status: "finalized", upload_expires_at: NOW, upload_finalized_at: NOW, moderation_status: "visible",
+        storage_delete_status: "none", storage_delete_attempts: 0, created_at: NOW, updated_at: NOW,
+      });
     });
     await t.run(async (ctx) => {
       const profile = await ctx.db.query("profiles").withIndex("by_user_id", (q) => q.eq("user_id", robin.userId)).unique();

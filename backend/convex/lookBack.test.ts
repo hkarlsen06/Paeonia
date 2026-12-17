@@ -243,9 +243,11 @@ async function insertRound(
         created_at: answered,
         updated_at: answered,
         moderation_status: "visible",
+        // The server returns a sealed answer as it is. The phone opens it, so any string will do here.
+        answer_revision: newUuid(),
+        ...(text === null ? {} : { sealed_text: text }),
         ...overrides,
       });
-      if (text !== null) await ctx.db.insert("daily_answer_text", { answer_id: answerId, couple_id: couple.coupleId, body: text });
     }
   });
   return instanceId;
@@ -430,7 +432,7 @@ describe("question rounds", () => {
         .withIndex("by_instance_id_user_id", (q) => q.eq("instance_id", instanceId).eq("user_id", couple.second.userId))
         .unique();
       await ctx.db.insert("daily_answer_media", { answer_id: answer!.id, media_asset_id: asset, sort_order: 1 });
-      await ctx.db.insert("daily_answer_partner_choice", { answer_id: answer!.id, selected_user_id: couple.first.userId });
+      await ctx.db.patch(answer!._id, { sealed_partner_choice: "sealed partner choice" });
     });
     const item = await lookBack(couple.second);
     expect(item).toMatchObject({
@@ -440,24 +442,22 @@ describe("question rounds", () => {
         instance_id: instanceId,
         short_prompt_en: "q_01 short en",
         short_prompt_nb: "q_01 short nb",
-        own_answer: { user_id: couple.second.userId, text: "The beach", has_photo: true, has_voice: false },
+        own_answer: { user_id: couple.second.userId, text: "The beach", has_photo: true, has_voice: false, answer_revision: expect.any(String) },
         partner_answer: { user_id: couple.first.userId, text: "Our first trip", has_photo: false },
       },
     });
     const first = await lookBack(couple.first);
     expect(first!.question!.partner_answer).toMatchObject({
       user_id: couple.second.userId,
-      selected_user_id: couple.first.userId,
+      selected_user_id: "sealed partner choice",
       has_photo: true,
     });
   });
 
-  test("cuts a long answer", async () => {
+  test("returns a long sealed answer whole, because the phone cuts it after opening it", async () => {
     const { t, couple, versionId } = await readyCouple();
     await insertRound(t, couple, "2026-09-01", versionId, { ownText: "x".repeat(500) });
-    const text = (await lookBack(couple.first))!.question!.own_answer.text!;
-    expect(text.length).toBeLessThan(500);
-    expect("x".repeat(500).startsWith(text)).toBe(true);
+    expect((await lookBack(couple.first))!.question!.own_answer.text).toBe("x".repeat(500));
   });
 
   test("skips a round the partner has not answered", async () => {

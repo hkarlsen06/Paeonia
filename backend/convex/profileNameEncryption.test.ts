@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import { api } from "./_generated/api";
 import { encryptedPair } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
-import { nameForViewer } from "./lib/partnerNames";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
 import { op } from "./media.testing";
 import { createSignedInUser, grantLifetime, relationshipStateOf } from "./test.setup";
@@ -95,7 +94,6 @@ describe("encrypted profile names", () => {
     await setName(pair, alice, "Ada Lovelace");
     await expect(share(pair, alice, "Ada", revision)).rejects.toThrow("profile name changed");
     expect(await relationshipStateOf(bob)).toMatchObject({ partner_account_name: null });
-    expect(await t.run((ctx) => nameForViewer(ctx, bob.userId, alice.userId))).toBeNull();
   });
 
   test("a name and its shared copy can be written together", async () => {
@@ -159,7 +157,6 @@ describe("encrypted profile names", () => {
       members: await ctx.db.query("couple_members").collect(),
     }));
     expect(rows.profile?.shared_display_name).toBeUndefined();
-    expect(rows.profile?.display_name).toBeUndefined();
     expect(rows.profile?.sealed_display_name).toMatch(/^p1\.p\./);
     expect(rows.members.every((member) => !member.partner_nickname && !member.nickname_revision)).toBe(true);
   });
@@ -169,26 +166,19 @@ describe("encrypted profile names", () => {
     const { alice, bob, t } = pair;
     const { revision } = await setName(pair, alice, "Ada");
     await share(pair, alice, "Ada", revision);
-    expect(await t.run((ctx) => nameForViewer(ctx, bob.userId, alice.userId))).toBeNull();
 
     // A later sign-in with a provider name must not copy it back.
     const again = t.withIdentity({ subject: alice.subject, issuer: "https://clerk.test", name: "Provider Name" });
     await again.mutation(api.identity.ensure_current_user, {});
     expect(await stored(pair)).not.toContain("Provider Name");
 
-    const legacy = process.env.PAEONIA_LEGACY_UNENROLLED;
-    delete process.env.PAEONIA_LEGACY_UNENROLLED;
-    try {
-      const fresh = await createSignedInUser(t, { name: "Brand New" });
-      const profile = await fresh.as.mutation(api.identity.ensure_current_user, {});
-      expect(profile).toMatchObject({ display_name: null });
-      expect(await stored(pair)).not.toContain("Brand New");
-    } finally {
-      process.env.PAEONIA_LEGACY_UNENROLLED = legacy;
-    }
+    const fresh = await createSignedInUser(t, { name: "Brand New" });
+    const profile = await fresh.as.mutation(api.identity.ensure_current_user, {});
+    expect(profile).toMatchObject({ display_name: null });
+    expect(await stored(pair)).not.toContain("Brand New");
   });
 
-  test("an invite preview names no encrypted inviter, and still names a legacy one", async () => {
+  test("an invite preview names no inviter, enrolled or not", async () => {
     const pair = await encryptedPair();
     const { t } = pair;
     process.env.INVITE_CODE_PEPPER = "test-pepper-value-for-pairing-invite-hashes";
@@ -210,7 +200,7 @@ describe("encrypted profile names", () => {
     };
     try {
       expect(await preview(true)).toBeNull();
-      expect(await preview(false)).toBe("Inviter Name");
+      expect(await preview(false)).toBeNull();
     } finally {
       delete process.env.INVITE_CODE_PEPPER;
     }

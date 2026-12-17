@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import { seedCatalog, textQuestions } from "./daily.setup";
+import { encryptedPair } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { op, photo, setMediaEnv, uploadAsset } from "./media.testing";
+import { makeMemory } from "./reports.fixtures";
+import { sealedSend } from "./sealedChat.testHelpers";
 import { addDevice, createCouple, createSignedInUser, newTest, type TestConvex, type TestCouple } from "./test.setup";
 
 const NOW = "2026-10-10T12:00:00.000Z";
@@ -16,6 +19,23 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** An encrypted couple, whose members seal what they write like the phone does. */
+async function sealedCouple() {
+  const pair = await encryptedPair();
+  const couple: TestCouple = { first: pair.alice, second: pair.bob, coupleId: pair.coupleId, pairId: pair.pairId };
+  return { ...pair, couple };
+}
+type Member = Awaited<ReturnType<typeof encryptedPair>>["alice"];
+
+async function answerDaily(user: Member, instanceId: string) {
+  const operation = op();
+  const answerId = newUuid();
+  const text = await user.seal("daily_text", `${answerId}:${instanceId}`, operation.p_client_operation_id, "An answer", "g");
+  await user.as.mutation(api.daily.submit_daily_answer, {
+    ...operation, p_instance_id: instanceId, p_payload: { answer_id: answerId, text },
+  });
+}
+
 const outbox = (t: TestConvex) => t.run((ctx) => ctx.db.query("notification_outbox").collect());
 
 /** The first partner posts a story, which waits for the second partner until they open it. */
@@ -27,19 +47,11 @@ async function postStory(t: TestConvex, couple: TestCouple): Promise<string> {
 }
 
 /** The first partner makes a memory and the second partner comments on it. */
-async function commentOnMemory(couple: TestCouple): Promise<{ memoryId: string; threadId: string; messageId: string }> {
-  const memoryId = newUuid();
-  await couple.first.as.mutation(api.memories.create_memory, {
-    ...op(),
-    p_memory_id: memoryId,
-    p_title: "Cabin weekend",
-    p_memory_date: "2026-10-01",
-    p_note_body: "note",
-  });
+async function commentOnMemory(t: TestConvex, couple: TestCouple): Promise<{ memoryId: string; threadId: string; messageId: string }> {
+  const { id: memoryId } = await makeMemory(t, couple);
   const [row] = await couple.second.as.mutation(api.threads.create_memory_thread_with_message, {
-    ...op(),
+    ...(await sealedSend(couple.second as Member, `memory:${memoryId}`, "Best weekend")),
     p_memory_id: memoryId,
-    p_body: "Best weekend",
   });
   return { memoryId, threadId: row.thread_id, messageId: row.message_id };
 }
@@ -62,18 +74,14 @@ describe("get_badges", () => {
     { messages: true, answers: false, icon: 1 },
     { messages: false, answers: false, icon: 0 },
   ])("counts one daily conversation with both an unseen answer and a message, switches $messages/$answers", async ({ messages, answers, icon }) => {
-    const t = newTest();
+    const { t, couple } = await sealedCouple();
     await seedCatalog(t, textQuestions(3));
-    const couple = await createCouple(t);
     const [snapshot] = await couple.first.as.mutation(api.daily.start_daily_challenge_snapshot, op());
     const question = snapshot.questions[0];
-    for (const user of [couple.first, couple.second]) {
-      await user.as.mutation(api.daily.submit_daily_answer, {
-        ...op(), p_instance_id: question.instance_id, p_payload: { text: "An answer" },
-      });
-    }
+    for (const user of [couple.first, couple.second]) await answerDaily(user as Member, question.instance_id);
     const [message] = await couple.second.as.mutation(api.threads.create_daily_question_thread_with_message, {
-      ...op(), p_couple_id: couple.coupleId, p_question_id: question.question_id, p_body: "A reply",
+      ...(await sealedSend(couple.second as Member, `daily:${question.question_id}`, "A reply")),
+      p_couple_id: couple.coupleId, p_question_id: question.question_id,
     });
     await couple.first.as.mutation(api.identity.set_notification_preference, {
       p_column: "messages_enabled", p_enabled: messages,
@@ -91,28 +99,23 @@ describe("get_badges", () => {
   });
 
   test("old unseen daily answers leave the badge but unread messages in their chat still count", async () => {
-    const t = newTest();
+    const { t, couple } = await sealedCouple();
     await seedCatalog(t, textQuestions(3));
-    const couple = await createCouple(t);
     const [snapshot] = await couple.first.as.mutation(api.daily.start_daily_challenge_snapshot, op());
     const question = snapshot.questions[0];
-    for (const user of [couple.first, couple.second]) {
-      await user.as.mutation(api.daily.submit_daily_answer, {
-        ...op(), p_instance_id: question.instance_id, p_payload: { text: "An answer" },
-      });
-    }
+    for (const user of [couple.first, couple.second]) await answerDaily(user as Member, question.instance_id);
     vi.setSystemTime(new Date("2026-10-11T12:00:00.000Z"));
     expect(await couple.first.as.query(api.badges.get_badges, { p_refresh_key: "next-day" }))
       .toMatchObject({ questions: 0 });
     await couple.second.as.mutation(api.threads.create_daily_question_thread_with_message, {
-      ...op(), p_couple_id: couple.coupleId, p_question_id: question.question_id, p_body: "A later reply",
+      ...(await sealedSend(couple.second as Member, `daily:${question.question_id}`, "A later reply")),
+      p_couple_id: couple.coupleId, p_question_id: question.question_id,
     });
     expect(await couple.first.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 1 });
   });
 
   test("counts the partner's unseen story for the partner only, until it is opened", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const { t, couple } = await sealedCouple();
     const storyId = await postStory(t, couple);
     expect(await couple.second.as.query(api.badges.get_badges, {})).toMatchObject({ us: 1, icon: 1 });
     expect(await couple.first.as.query(api.badges.get_badges, {})).toMatchObject({ us: 0, icon: 0 });
@@ -121,9 +124,8 @@ describe("get_badges", () => {
   });
 
   test("counts a memory comment on Questions until it is read", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    const { threadId, messageId } = await commentOnMemory(couple);
+    const { t, couple } = await sealedCouple();
+    const { threadId, messageId } = await commentOnMemory(t, couple);
     expect(await couple.first.as.query(api.badges.get_badges, {})).toEqual({
       questions: 1,
       games: 0,
@@ -138,29 +140,26 @@ describe("get_badges", () => {
   });
 
   test("a memory comment stops counting once the memory is deleted", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    const { memoryId } = await commentOnMemory(couple);
+    const { t, couple } = await sealedCouple();
+    const { memoryId } = await commentOnMemory(t, couple);
     await couple.second.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: memoryId, p_expected_revision: 1 });
     expect(await couple.first.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 0, icon: 0 });
   });
 
   test("chats of deleted memories never crowd a real unread chat out of the count", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const { t, couple } = await sealedCouple();
     for (let i = 0; i < 100; i += 1) {
       // Spread the writes out so the per-account limits never refuse one.
       vi.setSystemTime(new Date(Date.parse(NOW) + i * 60 * 60 * 1000));
-      const memoryId = newUuid();
-      await couple.second.as.mutation(api.memories.create_memory, {
-        ...op(), p_memory_id: memoryId, p_title: `Memory ${i}`, p_memory_date: "2026-10-01", p_note_body: "note",
-      });
+      const { id: memoryId } = await makeMemory(t, { ...couple, first: couple.second });
       await couple.second.as.mutation(api.threads.create_memory_thread_with_message, {
-        ...op(), p_memory_id: memoryId, p_body: "Look",
+        ...(await sealedSend(couple.second as Member, `memory:${memoryId}`, "Look")), p_memory_id: memoryId,
       });
       await couple.second.as.mutation(api.memories.hide_memory, { ...op(), p_memory_id: memoryId, p_expected_revision: 1 });
     }
-    await couple.second.as.mutation(api.threads.create_couple_thread_with_message, { ...op(), p_couple_id: couple.coupleId, p_body: "Hi" });
+    await couple.second.as.mutation(api.threads.create_couple_thread_with_message, {
+      ...(await sealedSend(couple.second as Member, `couple:${couple.coupleId}`, "Hi")), p_couple_id: couple.coupleId,
+    });
     expect(await couple.first.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 1 });
   });
 
@@ -201,13 +200,11 @@ describe("get_badges", () => {
   });
 
   test("counts a story reply on Questions for the story's author, not on Home, until it is read", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const { t, couple } = await sealedCouple();
     const storyId = await postStory(t, couple);
     const [row] = await couple.second.as.mutation(api.threads.create_story_thread_with_message, {
-      ...op(),
+      ...(await sealedSend(couple.second as Member, `story:${storyId}`, "Lovely")),
       p_story_id: storyId,
-      p_body: "Lovely",
     });
     expect(await couple.first.as.query(api.badges.get_badges, {})).toEqual({
       questions: 1,
@@ -225,9 +222,8 @@ describe("get_badges", () => {
   });
 
   test("follows the Messages switch for memory comments and story replies on the icon only", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    await commentOnMemory(couple);
+    const { t, couple } = await sealedCouple();
+    await commentOnMemory(t, couple);
     await couple.first.as.mutation(api.identity.set_notification_preference, {
       p_column: "messages_enabled",
       p_enabled: false,
@@ -236,8 +232,7 @@ describe("get_badges", () => {
   });
 
   test("leaves a kind the person switched off out of the icon, but not out of its tab", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const { t, couple } = await sealedCouple();
     await postStory(t, couple);
     await couple.second.as.mutation(api.identity.set_notification_preference, {
       p_column: "memories_enabled",
@@ -265,8 +260,7 @@ describe("get_badges over time", () => {
   }
 
   test("an unseen story counts until it leaves the Us tab a day later", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const { t, couple } = await sealedCouple();
     await postStory(t, couple);
     const { now, before, after } = await aroundNextChange(couple.second);
     expect(now).toMatchObject({ us: 1, next_change_in_ms: about(24 * 60 * 60 * 1000) });
@@ -285,13 +279,10 @@ describe("get_badges over time", () => {
   });
 
   test("an unseen answer counts until the couple day ends", async () => {
-    const t = newTest();
+    const { t, couple } = await sealedCouple();
     await seedCatalog(t, textQuestions(3));
-    const couple = await createCouple(t);
     const [snapshot] = await couple.first.as.mutation(api.daily.start_daily_challenge_snapshot, op());
-    await couple.second.as.mutation(api.daily.submit_daily_answer, {
-      ...op(), p_instance_id: snapshot.questions[0].instance_id, p_payload: { text: "An answer" },
-    });
+    await answerDaily(couple.second as Member, snapshot.questions[0].instance_id);
     const { now, before, after } = await aroundNextChange(couple.first);
     expect(now).toMatchObject({ questions: 1 });
     expect(before).toMatchObject({ questions: 1 });
@@ -299,8 +290,10 @@ describe("get_badges over time", () => {
   });
 
   test("everything stops counting when access ends", async () => {
-    const t = newTest();
-    const couple = await createCouple(t, { entitled: false });
+    const { t, couple } = await sealedCouple();
+    await t.run(async (ctx) => {
+      for (const grant of await ctx.db.query("entitlement_grants").collect()) await ctx.db.delete(grant._id);
+    });
     await t.mutation(internal.entitlementGrants.create_entitlement_grant, {
       p_user_id: couple.first.userId,
       p_grant_kind: "test",
@@ -308,7 +301,7 @@ describe("get_badges over time", () => {
       p_granted_by: "badges.test.ts",
       p_expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
     });
-    await commentOnMemory(couple);
+    await commentOnMemory(t, couple);
     const { now, before, after } = await aroundNextChange(couple.first);
     expect(now).toMatchObject({ questions: 1, next_change_in_ms: about(60 * 60 * 1000) });
     expect(before).toMatchObject({ questions: 1 });
@@ -316,9 +309,8 @@ describe("get_badges over time", () => {
   });
 
   test("the earliest change wins, and nothing that waits on a write alone sets one", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    await commentOnMemory(couple);
+    const { t, couple } = await sealedCouple();
+    await commentOnMemory(t, couple);
     expect(await couple.first.as.query(api.badges.get_badges, {})).toMatchObject({ questions: 1, next_change_in_ms: null });
     await postStory(t, couple);
     vi.setSystemTime(new Date(Date.now() + 60 * 60 * 1000));

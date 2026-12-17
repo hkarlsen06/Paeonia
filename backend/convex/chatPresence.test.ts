@@ -5,7 +5,9 @@ import { newUuid } from "./lib/ids";
 import { gameChatSubjectId } from "./lib/gameChatSubjects";
 import { chatOpenRoom, chatTypingRoom, removePresenceRooms, setPresent } from "./lib/presence";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
+import { encryptedPair } from "./encryption.testHelpers";
 import { failure, op } from "./media.testing";
+import { sealedSend } from "./sealedChat.testHelpers";
 import { createCouple, createSignedInUser, newTest, transactionClock, type TestConvex, type TestCouple } from "./test.setup";
 
 beforeEach(() => {
@@ -15,6 +17,12 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
+
+/** An encrypted couple, whose members seal what they write like the phone does. */
+async function sealedCouple() {
+  const pair = await encryptedPair();
+  return { t: pair.t, couple: { first: pair.alice, second: pair.bob, coupleId: pair.coupleId, pairId: pair.pairId } };
+}
 
 const tick = (seconds: number) => vi.setSystemTime(new Date(Date.now() + seconds * 1000));
 
@@ -225,20 +233,17 @@ describe("open chat", () => {
 
 describe("read receipts", () => {
   test("marking read moves forward only and the partner sees it", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const { t, couple } = await sealedCouple();
     const questionId = await answeredQuestion(t, couple);
     const [first] = await couple.first.as.mutation(api.threads.create_daily_question_thread_with_message, {
-      ...op(),
+      ...(await sealedSend(couple.first, `daily:${questionId}`, "one")),
       p_couple_id: couple.coupleId,
       p_question_id: questionId,
-      p_body: "one",
     });
     tick(5);
     const [second] = await couple.first.as.mutation(api.threads.send_thread_message, {
-      ...op(),
+      ...(await sealedSend(couple.first, `thread:${first.thread_id}`, "two")),
       p_thread_id: first.thread_id,
-      p_body: "two",
     });
 
     await couple.second.as.mutation(api.chatPresence.mark_thread_read, {
@@ -257,14 +262,12 @@ describe("read receipts", () => {
   });
 
   test("the thread list carries how far the caller has read", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const { t, couple } = await sealedCouple();
     const questionId = await answeredQuestion(t, couple);
     const [message] = await couple.first.as.mutation(api.threads.create_daily_question_thread_with_message, {
-      ...op(),
+      ...(await sealedSend(couple.first, `daily:${questionId}`, "hi")),
       p_couple_id: couple.coupleId,
       p_question_id: questionId,
-      p_body: "hi",
     });
     const readThrough = async (user: TestCouple["first"]) =>
       (await user.as.query(api.threads.get_conversation_threads, {}))[0].viewer_read_through_at;
@@ -281,19 +284,18 @@ describe("read receipts", () => {
   });
 
   test("a message from another thread is refused", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const { t, couple } = await sealedCouple();
+    const questionA = await answeredQuestion(t, couple);
     const [a] = await couple.first.as.mutation(api.threads.create_daily_question_thread_with_message, {
-      ...op(),
+      ...(await sealedSend(couple.first, `daily:${questionA}`, "a")),
       p_couple_id: couple.coupleId,
-      p_question_id: await answeredQuestion(t, couple),
-      p_body: "a",
+      p_question_id: questionA,
     });
+    const questionB = await answeredQuestion(t, couple);
     const [b] = await couple.first.as.mutation(api.threads.create_daily_question_thread_with_message, {
-      ...op(),
+      ...(await sealedSend(couple.first, `daily:${questionB}`, "b")),
       p_couple_id: couple.coupleId,
-      p_question_id: await answeredQuestion(t, couple),
-      p_body: "b",
+      p_question_id: questionB,
     });
     expect(
       await failure(couple.second.as.mutation(api.chatPresence.mark_thread_read, { p_thread_id: a.thread_id, p_message_id: b.message_id })),

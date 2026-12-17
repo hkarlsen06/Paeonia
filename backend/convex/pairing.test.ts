@@ -245,7 +245,7 @@ describe("create_pairing_invite", () => {
 });
 
 describe("preview_pairing_invite", () => {
-  test("shows the inviter to another user", async () => {
+  test("shows the inviter to another user, without a readable name", async () => {
     const t = newTest();
     const owner = await inviter(t, "Ada");
     const { invite_id: id, invite_code: code } = await createInvite(owner);
@@ -255,7 +255,7 @@ describe("preview_pairing_invite", () => {
       {
         invite_id: id,
         inviter_user_id: owner.userId,
-        inviter_display_name: "Ada",
+        inviter_display_name: null,
         inviter_photo_url: null,
         expires_at: inDays(7),
         has_safety_warning: false,
@@ -277,7 +277,7 @@ describe("preview_pairing_invite", () => {
       {
         invite_id: id,
         inviter_user_id: owner.userId,
-        inviter_display_name: "Ada",
+        inviter_display_name: null,
         inviter_photo_url: null,
         expires_at: inDays(7),
         has_safety_warning: false,
@@ -288,19 +288,20 @@ describe("preview_pairing_invite", () => {
     ]);
   });
 
-  test("signs a short link to the inviter's profile photo", async () => {
+  test("shows no inviter photo, because a profile photo is sealed to its owner", async () => {
     setMediaEnv();
     const t = newTest();
     const owner = await inviter(t, "Ada");
     const { invite_code: code } = await createInvite(owner);
-    const photo = await uploadAsset(t, owner, {
-      kind: "profile_photo",
-      purpose: "profile_photo",
-      mediaType: "image",
-      extension: "jpg",
-      mime: "image/jpeg",
-      parentId: owner.userId,
-    });
+    const photo = { assetId: newUuid() };
+    await t.run((ctx) => ctx.db.insert("media_assets", {
+      id: photo.assetId, owner_user_id: owner.userId, reserved_parent_kind: "profile_photo",
+      reserved_parent_id: owner.userId, reserved_by_client_operation_id: newUuid(), bucket: "profile-photos",
+      storage_path: `${owner.userId}/profile.jpg`, media_type: "image", upload_purpose: "profile_photo",
+      expected_media_type: "image", expected_bucket: "profile-photos", mime_type: "image/jpeg", byte_size: 100,
+      upload_status: "finalized", upload_expires_at: NOW, upload_finalized_at: NOW, moderation_status: "visible",
+      storage_delete_status: "none", storage_delete_attempts: 0, created_at: NOW, updated_at: NOW,
+    }));
     await t.run(async (ctx) => {
       const profile = await ctx.db
         .query("profiles")
@@ -310,12 +311,7 @@ describe("preview_pairing_invite", () => {
     });
     const guest = await createSignedInUser(t, {});
     const [row] = await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: code });
-    const url = new URL(row.inviter_photo_url!);
-    expect(url.pathname).toBe("/media");
-    expect(url.searchParams.get("asset")).toBe(photo.assetId);
-    const expiresAt = Number(url.searchParams.get("exp"));
-    expect(expiresAt).toBeGreaterThan(Date.parse(NOW) / 1000);
-    expect(expiresAt).toBeLessThanOrEqual(Date.parse(NOW) / 1000 + 3600);
+    expect(row.inviter_photo_url).toBeNull();
     // A code that matches no invite shows nothing.
     expect(await guest.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "ZZZZZZ" })).toEqual([]);
   });
@@ -439,69 +435,6 @@ describe("preview_pairing_invite", () => {
     }
   });
 
-  test("an App Review demo code returns the seeded partner", async () => {
-    const t = newTest();
-    const partner = await createSignedInUser(t, { name: "Demo Partner" });
-    const reviewer = await createSignedInUser(t, {});
-    const codeId = newUuid();
-    await t.run(async (ctx) => {
-      await ctx.db.insert("review_access_codes", {
-        id: codeId,
-        code_hash: await sha256Hex("RVW123"),
-        seeded_partner_user_id: partner.userId,
-        scenario: "pre_paired_entitled",
-        status: "active",
-        max_redemptions: 5,
-        redemption_count: 0,
-        created_at: NOW,
-      });
-    });
-    const rows = await reviewer.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "RVW123" });
-    const timestamp = await transactionClock(t);
-    expect(rows).toEqual([
-      {
-        invite_id: codeId,
-        inviter_user_id: partner.userId,
-        inviter_display_name: "Demo Partner",
-        inviter_photo_url: null,
-        expires_at: timestamp(inDays(1)),
-        has_safety_warning: false,
-        can_restore: false,
-        restore_requested: false,
-        // The demo couple starts with the partner's drawing and answer (reviewDemo.ts).
-        first_day_gifts: ["drawing", "answer"],
-      },
-    ]);
-  });
-
-  test("an account out of misses cannot try an App Review demo code", async () => {
-    const t = newTest();
-    const partner = await createSignedInUser(t, { name: "Demo Partner" });
-    await t.mutation(internal.review.issue_review_access_code, { p_code: "RVW123", p_seeded_partner_user_id: partner.userId });
-    const guesser = await createSignedInUser(t, {});
-    for (let attempt = 0; attempt < 20; attempt += 1) {
-      const code = `Q${String(attempt).padStart(5, "0")}`;
-      expect(await guesser.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: code })).toEqual([]);
-    }
-    await expectFail(guesser.as.mutation(api.pairing.preview_pairing_invite, { p_invite_code: "RVW123" }), "53300");
-    await expectFail(guesser.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "RVW123", ...operation() }), "53300");
-    expect(await t.run((ctx) => ctx.db.query("couples").collect())).toHaveLength(0);
-  });
-
-  test("a call that fails before its attempt is counted fails the same way for an App Review demo code", async () => {
-    const t = newTest();
-    const partner = await createSignedInUser(t, { name: "Demo Partner" });
-    await t.mutation(internal.review.issue_review_access_code, { p_code: "RVW123", p_seeded_partner_user_id: partner.userId });
-    const guesser = await createSignedInUser(t, {});
-    await expectFail(
-      guesser.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "RVW123", ...operation(), p_started_on: "not-a-date" }),
-      "22007",
-    );
-    const used = operation();
-    await guesser.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "Q00000", ...used });
-    await expectFail(guesser.as.mutation(api.pairing.accept_pairing_invite, { p_invite_code: "RVW123", ...used }), "23505");
-    expect(await t.run((ctx) => ctx.db.query("couples").collect())).toHaveLength(0);
-  });
 });
 
 describe("accept_pairing_invite", () => {

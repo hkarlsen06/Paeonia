@@ -104,7 +104,7 @@ test.each([1, 8])("sets aside a %i-line draft without scoring it or reviving an 
   const kept = await t.run(ctx => getByUuid(ctx, "story_chain_stories", draft.story));
   expect(kept?.lines).toHaveLength(length);
   const lines = async (user_id: string) => (await t.query(internal.dataExport.export_rows, {
-    user_id, table: "story_chain_stories", scope_value: coupleId, cursor: null, device_assembly: true,
+    user_id, table: "story_chain_stories", scope_value: coupleId, cursor: null,
   })).rows.find(row => row.id === draft.story)?.lines;
   expect(await lines(alice.userId)).toContainEqual(expect.objectContaining({ text: kept!.lines[0].text }));
   expect(await lines(bob.userId)).toContainEqual(expect.objectContaining({ text_included: false }));
@@ -184,7 +184,7 @@ test("detached figures never reveal a part and a fresh head can follow completed
   })).rejects.toThrow(/42501/);
   await expect(bob.as.mutation(api.exquisiteCorpse.submit_exquisite_corpse_part, part)).rejects.toThrow(/23514/);
   const exported = async (user_id: string) => (await t.query(internal.dataExport.export_rows, {
-    user_id, table: "exquisite_corpse_parts", scope_value: coupleId, cursor: null, device_assembly: true,
+    user_id, table: "exquisite_corpse_parts", scope_value: coupleId, cursor: null,
   })).rows.some(row => row.id === part.p_part_id);
   expect(await exported(bob.userId)).toBe(true);
   expect(await exported(alice.userId)).toBe(false);
@@ -246,7 +246,6 @@ async function released({ alice, bob }: Installed, next: Installed["alice"]) {
 
 test.each(["rotate", "abandon", "released"] as const)("public mutual approval after %s preserves playable turns", async kind => {
   vi.stubEnv("INVITE_CODE_PEPPER", "synthetic-creation-recovery");
-  vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
   const enrolled = await paired();
   const { t, alice, bob, coupleId, period } = enrolled;
   const pair = await players(enrolled);

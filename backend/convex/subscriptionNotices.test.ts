@@ -331,13 +331,11 @@ describe("the six-month notice", () => {
     vi.setSystemTime(firstBought + 185 * day);
     expect(await runCron()).toBe(0);
 
-    const renewsOn = new Date(renewsAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
     expect(await outbox(t, "subscription_running")).toEqual([
       expect.objectContaining({
         recipient_user_id: payer.userId,
         target_device_id: payerDevice.id,
-        title: "Your subscription is running",
-        body: `Paeonia renews on ${renewsOn}. You can cancel any time in Settings, under Subscriptions.`,
+        redaction_level: "generic",
         payload: expect.objectContaining({ deeplink: "paeonia://settings/subscription" }),
       }),
     ]);

@@ -20,8 +20,7 @@ describe("endRelationshipForPair", () => {
       ctx.db.insert("latest_partner_locations", {
         couple_id: couple.coupleId,
         user_id: couple.first.userId,
-        latitude: 59.9,
-        longitude: 10.7,
+        sealed_fix: "sealed fix",
         captured_at: "2026-10-10T11:59:00.000Z",
         received_at: "2026-10-10T11:59:00.000Z",
         updated_at: "2026-10-10T11:59:00.000Z",

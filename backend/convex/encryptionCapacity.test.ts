@@ -14,7 +14,6 @@ const directory = (user: TestUser) => user.as.query(api.encryption.directory_sta
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv("INVITE_CODE_PEPPER", "synthetic-encryption-capacity");
-  vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
 });
 afterEach(() => {
   vi.useRealTimers();

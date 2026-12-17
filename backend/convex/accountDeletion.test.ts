@@ -3,7 +3,8 @@ import type { WorkId } from "@convex-dev/workpool";
 import { api, internal } from "./_generated/api";
 import { newUuid } from "./lib/ids";
 import { rateLimiter } from "./lib/rateLimits";
-import { uploadAsset } from "./media.testing";
+import { sha256Hex } from "./lib/crypto";
+import { op, storeBlob } from "./media.testing";
 import schema from "./schema";
 import {
   addDevice,
@@ -38,6 +39,25 @@ afterEach(() => {
   delete process.env.APPLE_SIGN_IN_PRIVATE_KEY;
 });
 
+/** The one upload an account may make without sealing it: a screenshot the person chose to disclose to support. */
+async function uploadScreenshot(t: TestConvex, user: TestCouple["first"]) {
+  const reservation = {
+    ...op(), p_reserved_parent_kind: "problem_report", p_reserved_parent_id: newUuid(), p_media_type: "image",
+    p_upload_purpose: "problem_report_screenshot", p_file_extension: "jpg", p_support_disclosure: true,
+  } as const;
+  const [reserved] = await user.as.mutation(api.media.create_pending_media_upload, reservation);
+  const bytes = new TextEncoder().encode(`screenshot-${newUuid()}`);
+  const storageId = await storeBlob(t, bytes, "image/jpeg");
+  const { p_file_extension: _extension, ...finalize } = {
+    ...reservation, ...op(), p_media_asset_id: reserved.media_asset_id, p_width: 100, p_height: 100,
+    p_reserved_by_client_operation_id: reservation.p_client_operation_id, p_storage_id: storageId,
+    p_bucket: reserved.bucket, p_storage_path: reserved.storage_path, p_byte_size: bytes.length,
+    p_sha256_hex: await sha256Hex(bytes), p_mime_type: "image/jpeg",
+  };
+  await user.as.mutation(api.media.finalize_media_upload, finalize);
+  return { assetId: reserved.media_asset_id as string, storageId };
+}
+
 async function expectFail(promise: Promise<unknown>, code: string, message?: string) {
   const error = (await promise.then(
     () => null,
@@ -58,7 +78,7 @@ async function appleCoupleWithData(t: TestConvex): Promise<TestCouple & { photoI
       .query("users")
       .withIndex("by_uuid", (q) => q.eq("id", first.userId))
       .unique();
-    await ctx.db.patch(user!._id, { auth_provider: "apple", claim_display_name: "Deleting" });
+    await ctx.db.patch(user!._id, { auth_provider: "apple" });
     const profile = await ctx.db
       .query("profiles")
       .withIndex("by_user_id", (q) => q.eq("user_id", first.userId))
@@ -87,7 +107,6 @@ async function appleCoupleWithData(t: TestConvex): Promise<TestCouple & { photoI
       updated_at: NOW,
     });
     await ctx.db.patch(profile!._id, {
-      display_name: "Delete Me",
       profile_photo_asset_id: photoId,
       time_zone_id: "Europe/Oslo",
       time_zone_updated_at: NOW,
@@ -100,7 +119,6 @@ async function appleCoupleWithData(t: TestConvex): Promise<TestCouple & { photoI
       shares_battery: false,
       private_topics_consent_at: NOW,
       private_topics_consent_notice: "private-topics-v1",
-      talk_status: { busy: true, source: "manual", set_at: NOW },
     });
     await ctx.db.insert("widget_push_devices", {
       id: newUuid(),
@@ -128,8 +146,7 @@ async function appleCoupleWithData(t: TestConvex): Promise<TestCouple & { photoI
     await ctx.db.insert("latest_partner_locations", {
       couple_id: couple.coupleId,
       user_id: first.userId,
-      latitude: 59.91,
-      longitude: 10.75,
+      sealed_fix: "sealed fix",
       captured_at: NOW,
       received_at: NOW,
       updated_at: NOW,
@@ -153,11 +170,8 @@ describe("request_account_deletion", () => {
   test("deletion removes the person's uploaded screenshots even if the report was never sent", async () => {
     const t = newTest();
     const { first, second } = await createCouple(t);
-    const screenshot = {
-      kind: "problem_report", purpose: "problem_report_screenshot", mediaType: "image", extension: "jpg", mime: "image/jpeg",
-    } as const;
     // Put the unsent screenshot on a later page, behind old deleted files.
-    const earlier = await uploadAsset(t, first, screenshot);
+    const earlier = await uploadScreenshot(t, first);
     await t.run(async ctx => {
       const asset = await ctx.db.query("media_assets").withIndex("by_uuid", q => q.eq("id", earlier.assetId)).unique();
       const { _id, _creationTime, storage_id, ...base } = asset!;
@@ -168,8 +182,8 @@ describe("request_account_deletion", () => {
         });
       }
     });
-    const unsent = await uploadAsset(t, first, screenshot);
-    const other = await uploadAsset(t, second, screenshot);
+    const unsent = await uploadScreenshot(t, first);
+    const other = await uploadScreenshot(t, second);
     await first.as.mutation(api.identity.request_account_deletion, {});
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     await t.mutation(internal.media.cleanup_media_storage, {});
@@ -183,8 +197,13 @@ describe("request_account_deletion", () => {
     const t = newTest();
     const couple = await appleCoupleWithData(t);
     const { first, second } = couple;
-    await first.as.mutation(api.partnerNickname.set_partner_nickname, { p_nickname: "Babe" });
-    await second.as.mutation(api.partnerNickname.set_partner_nickname, { p_nickname: "Honey" });
+    await t.run(async (ctx) => {
+      for (const [member, nickname] of [[first, "Babe"], [second, "Honey"]] as const) {
+        const row = await ctx.db.query("couple_members")
+          .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", couple.coupleId).eq("user_id", member.userId)).unique();
+        await ctx.db.patch(row!._id, { partner_nickname: nickname });
+      }
+    });
 
     const [start] = await first.as.mutation(api.identity.request_account_deletion, {});
     expect(start).toMatchObject({
@@ -469,7 +488,6 @@ describe("job state machine", () => {
     expect(done.operations).toHaveLength(0);
     expect(done.tokens).toHaveLength(0);
     expect(done.user).toMatchObject({ clerk_user_id: first.subject });
-    expect(done.user!.claim_display_name).toBeUndefined();
 
     // The completed tombstone is still returned and still blocks an unexpired token.
     const [repeat] = await first.as.mutation(api.identity.request_account_deletion, {});

@@ -238,7 +238,7 @@ describe("relationship_state in get_access_snapshot", () => {
       member_status: "active",
       accepted_invite: false,
       partner_user_id: couple.second.userId,
-      partner_account_name: "Second Partner",
+      partner_account_name: null,
       partner_nickname: null,
       partner_profile_photo_asset_id: null,
       own_avatar_decoration: null,
@@ -410,7 +410,7 @@ async function endedCoupleWithContent(t: TestConvex): Promise<TestCouple & { ass
       thread_id: threadId,
       couple_id: couple.coupleId,
       sender_user_id: couple.first.userId,
-      body: "hi",
+      sealed_body: "sealed hi",
       ...moderation,
       ...times,
     });
@@ -436,10 +436,11 @@ async function endedCoupleWithContent(t: TestConvex): Promise<TestCouple & { ass
       id: answerId,
       instance_id: instanceId,
       user_id: couple.first.userId,
+      sealed_text: "sealed answer",
+      answer_revision: newUuid(),
       ...moderation,
       ...times,
     });
-    await ctx.db.insert("daily_answer_text", { answer_id: answerId, couple_id: couple.coupleId, body: "answer" });
     await ctx.db.insert("content_report_targets", {
       report_id: newUuid(),
       target_kind: "memory",
@@ -590,7 +591,7 @@ describe("relationship cleanup jobs", () => {
             thread_id: threadId,
             couple_id: couple.coupleId,
             sender_user_id: couple.first.userId,
-            body: "hi",
+            sealed_body: "sealed hi",
             moderation_status: "visible",
             created_at: NOW,
             updated_at: NOW,
@@ -668,7 +669,7 @@ describe("relationship cleanup jobs", () => {
           state: "solved",
           chat_result_available: false,
           difficulty: "easy",
-          word: "cat",
+          sealed_word: "sealed cat",
           points: 1,
           drawing_media_asset_id: assetId,
           started_at: NOW,
@@ -736,7 +737,7 @@ describe("relationship cleanup jobs", () => {
             move_id: newUuid(),
             couple_id: couple.coupleId,
             user_id: couple.second.userId,
-            text: "cat",
+            sealed_text: "sealed cat",
             correct: false,
             created_at: NOW,
           });
@@ -799,7 +800,7 @@ describe("relationship cleanup jobs", () => {
           thread_id: threadId,
           couple_id: couple.coupleId,
           sender_user_id: couple.first.userId,
-          body: "hi",
+          sealed_body: "sealed hi",
           moderation_status: "visible",
           created_at: NOW,
           updated_at: NOW,
@@ -868,7 +869,6 @@ describe("relationship content purge", () => {
       days: await ctx.db.query("couple_days").collect(),
       instances: await ctx.db.query("daily_question_instances").collect(),
       answers: await ctx.db.query("daily_question_answers").collect(),
-      texts: await ctx.db.query("daily_answer_text").collect(),
       assets: await ctx.db.query("media_assets").collect(),
       target: await ctx.db.query("content_report_targets").first(),
       couple: await ctx.db.query("couples").first(),
@@ -882,7 +882,6 @@ describe("relationship content purge", () => {
       remaining.days,
       remaining.instances,
       remaining.answers,
-      remaining.texts,
       remaining.assets,
     ]) {
       expect(rows).toHaveLength(0);

@@ -4,6 +4,7 @@ import { gameChatSubjectId } from "./lib/gameChatSubjects";
 import { newUuid } from "./lib/ids";
 import { appRoom, drawingRoom, type MemoryPhotoPlace, onlineUserIds } from "./lib/presence";
 import { endRelationshipForPair } from "./lib/relationshipEnd";
+import { encryptedPair } from "./encryption.testHelpers";
 import { failure } from "./media.testing";
 import { createCouple, createSignedInUser, newTest, type TestConvex, type TestUser } from "./test.setup";
 
@@ -59,8 +60,8 @@ describe("presence room ticket", () => {
   });
 
   test("is signed for the presence room only while both partners show their presence", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const { t, ...pair } = await encryptedPair();
+    const couple = { first: pair.alice, second: pair.bob, coupleId: pair.coupleId };
     const ticket = await presenceTicketOf(couple.first);
     const claims = JSON.parse(atob(ticket!.ticket.split(".")[0].replace(/-/g, "+").replace(/_/g, "/")));
     expect(claims).toMatchObject({ c: couple.coupleId, u: couple.first.userId, ch: "presence" });

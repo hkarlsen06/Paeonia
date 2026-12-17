@@ -5,7 +5,7 @@ import { acceptance, claim, installation, makePeriod, makeVault, provision, repl
 import { getByUuid } from "./lib/db";
 import { revokeEntitlementGrant } from "./lib/entitlements";
 import { newUuid } from "./lib/ids";
-import { pairingInviteCodeFor, unusedInviteId } from "./lib/inviteCodes";
+import { unusedInviteId } from "./lib/inviteCodes";
 import { deletePairingInvite } from "./lib/relationshipRecords";
 import { nowIso } from "./lib/time";
 import { failure, op } from "./media.testing";
@@ -14,7 +14,6 @@ import { drainRateLimit, grantLifetime, newTest, type TestUser } from "./test.se
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv("INVITE_CODE_PEPPER", "synthetic-typed-invites");
-  vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
 });
 
 afterEach(() => {
@@ -76,7 +75,7 @@ async function joined() {
   return { ...pair, addr, offer, reply, confirmation };
 }
 
-test("the code belongs to one installation and cannot shadow the original or App Review", async () => {
+test("the code belongs to one installation and cannot shadow the original", async () => {
   const { t, alice, bob, registrationArgs, invite, alias, expires } = await pending();
   const tablet = await extra(alice);
   const second = await tablet.as.mutation(api.typedInvites.register, await registration(tablet, invite.invite_id));
@@ -85,9 +84,6 @@ test("the code belongs to one installation and cannot shadow the original or App
   for (const { id, locator } of [alias, second]) {
     expect(await bob.as.mutation(preview, { p_invite_code: locator })).toMatchObject([{ invite_id: invite.invite_id, typed_id: id }]);
     expect((await bob.as.mutation(join, { ...op(), p_invite_code: locator })).couple_id).toBeNull();
-    const conflict = t.mutation(internal.review.issue_review_access_code,
-      { p_code: locator, p_seeded_partner_user_id: alice.userId });
-    expect(await failure(conflict)).toMatchObject({ code: "23505" });
   }
   const rows = await t.run(ctx => ctx.db.query("typed_invite_locators").collect());
   expect(rows).toHaveLength(2);
@@ -363,19 +359,14 @@ test("partial or mismatched credentials do not bring up a new pair as a regular 
   await denied(alice.as.mutation(api.typedInvites.register, registrationArgs));
 });
 
-test("future public codes skip both an existing device lookup and an App Review code", async () => {
-  const { t, alice, alias, invite } = await pending();
-  const review = crypto.randomUUID();
+test("future public codes skip an existing device lookup", async () => {
+  const { t, alias, invite } = await pending();
   const next = crypto.randomUUID();
-  await t.mutation(internal.review.issue_review_access_code, {
-    p_seeded_partner_user_id: alice.userId, p_code: await pairingInviteCodeFor(review),
-  });
   const result = await t.run(async ctx => {
     type Uuid = ReturnType<typeof crypto.randomUUID>;
     const ids = vi.spyOn(crypto, "randomUUID")
       .mockReturnValueOnce(alias.id as Uuid)
       .mockReturnValueOnce(invite.invite_id as Uuid)
-      .mockReturnValueOnce(review)
       .mockReturnValueOnce(next);
     try {
       return await unusedInviteId(ctx);

@@ -9,7 +9,8 @@ import { getByUuid } from "./lib/db";
 import { newUuid } from "./lib/ids";
 import { sharedNameRevision } from "./lib/profileNames";
 import { nowIso } from "./lib/time";
-import { op, photo, setMediaEnv, uploadAsset } from "./media.testing";
+import { op, photo, setMediaEnv, storeBlob, uploadAsset } from "./media.testing";
+import { sha256Hex } from "./lib/crypto";
 import { createCouple, newTest, type TestConvex } from "./test.setup";
 
 beforeEach(() => {
@@ -20,7 +21,7 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); });
 
 function page(t: TestConvex, user_id: string, table: string, scope_value?: string) {
-  return t.query(internal.dataExport.export_rows, { user_id, table, scope_value, cursor: null, device_assembly: true });
+  return t.query(internal.dataExport.export_rows, { user_id, table, scope_value, cursor: null });
 }
 
 test("partner fields require the exact object and version as well as current membership", async () => {
@@ -112,29 +113,6 @@ test("only the author's envelope is present, even before both people answer or a
   expect((await author()).rows).toEqual([]);
 });
 
-test("a device export never uses old searchable children or plaintext derivatives to fill gaps", async () => {
-  const t = newTest();
-  const couple = await createCouple(t);
-  const { first, second } = couple;
-  const marker = "not-transport-" + newUuid();
-  await answeredRound(t, couple, await seedQuestion(t), {
-    texts: { [first.userId]: marker, [second.userId]: "other-" + marker },
-  });
-  const [answer] = (await page(t, first.userId, "daily_question_answers")).rows;
-  const child = await t.query(internal.dataExport.export_children, {
-    table: "daily_answer_text", keys: [String(answer!.id)], user_id: first.userId, device_assembly: true,
-  });
-  expect(child).toMatchObject([{ answer_id: answer!.id, unavailable_fields: ["body"] }]);
-  expect(JSON.stringify(child)).not.toContain(marker);
-  await t.run(async (ctx) => {
-    const profile = await ctx.db.query("profiles").withIndex("by_user_id", (q) => q.eq("user_id", first.userId)).unique();
-    await ctx.db.patch(profile!._id, { display_name: marker });
-  });
-  const profile = await page(t, first.userId, "profiles");
-  expect(profile.rows[0]!.unavailable_fields).toContain("display_name");
-  expect(JSON.stringify(profile)).not.toContain(marker);
-});
-
 test("a misplaced partner envelope fails closed before transport, even inside the requester's own note", async () => {
   const { t, alice, bob, coupleId } = await encryptedPair();
   const revision = newUuid();
@@ -148,21 +126,21 @@ test("a misplaced partner envelope fails closed before transport, even inside th
   await expect(page(t, alice.userId, "couple_notes", coupleId)).rejects.toThrow();
 });
 
-test("an imported profile exports its personal name and revision once, without provider or partner copies", async () => {
+test("a profile exports its personal name and revision once, without the shared copy", async () => {
   const { t, alice, bob, epoch } = await encryptedPair();
   const name_revision = newUuid();
-  const sealed_display_name = await alice.seal("profile_name", alice.userId, name_revision, "My chosen name", "p", true);
+  const sealed_display_name = await alice.seal("profile_name", alice.userId, name_revision, "My chosen name", "p");
   const shared_display_name = await alice.seal("shared_profile_name", alice.userId, sharedNameRevision(name_revision, epoch), "My chosen name");
   await t.run(async (ctx) => {
     const profile = await ctx.db.query("profiles").withIndex("by_user_id", (q) => q.eq("user_id", alice.userId)).unique();
     await ctx.db.patch(profile!._id, {
-      display_name: "PROVIDER-NAME", sealed_display_name, shared_display_name, name_revision,
+      sealed_display_name, shared_display_name, name_revision,
     });
   });
   const { rows } = await page(t, alice.userId, "profiles");
   expect(rows).toMatchObject([{ user_id: alice.userId, display_name: sealed_display_name, name_revision }]);
   const wire = JSON.stringify(rows);
-  for (const hidden of ["PROVIDER-NAME", "sealed_display_name", "shared_display_name", shared_display_name]) {
+  for (const hidden of ["sealed_display_name", "shared_display_name", shared_display_name]) {
     expect(wire).not.toContain(hidden);
   }
   const partner = JSON.stringify((await page(t, bob.userId, "profiles")).rows);
@@ -180,7 +158,7 @@ test("only a live owner file gets a descriptor, the reserve operation and a medi
   });
   const assets = () => page(t, alice.userId, "media_assets");
   const paths = () => t.query(internal.dataExport.export_media_paths, {
-    user_id: alice.userId, asset_ids: [id], device_assembly: true,
+    user_id: alice.userId, asset_ids: [id],
   });
   const [mine] = (await assets()).rows;
   expect(mine).toMatchObject({ encrypted_descriptor: descriptor, reserved_by_client_operation_id: expect.any(String) });
@@ -258,20 +236,34 @@ test("the drawer alone gets an unfinished answer and the server's comparison tag
 });
 
 test("only an intentionally disclosed problem screenshot can be included without a media descriptor", async () => {
-  const t = newTest();
-  const { first, coupleId } = await createCouple(t);
-  const screenshot = await uploadAsset(t, first, {
-    kind: "problem_report", purpose: "problem_report_screenshot", mediaType: "image",
-    extension: "jpg", mime: "image/jpeg", parentId: newUuid(),
+  const { t, alice, coupleId } = await encryptedPair();
+  const reservation = {
+    ...op(), p_reserved_parent_kind: "problem_report", p_reserved_parent_id: newUuid(), p_media_type: "image",
+    p_upload_purpose: "problem_report_screenshot", p_file_extension: "jpg", p_support_disclosure: true,
+  };
+  const [reserved] = await alice.as.mutation(api.media.create_pending_media_upload, reservation);
+  const bytes = new TextEncoder().encode("selected synthetic screenshot");
+  const { p_file_extension: _extension, ...finalize } = {
+    ...reservation, ...op(), p_media_asset_id: reserved.media_asset_id, p_width: 100, p_height: 100,
+    p_reserved_by_client_operation_id: reservation.p_client_operation_id,
+    p_storage_id: await storeBlob(t, bytes, "image/jpeg"), p_bucket: reserved.bucket, p_storage_path: reserved.storage_path,
+    p_byte_size: bytes.length, p_sha256_hex: await sha256Hex(bytes), p_mime_type: "image/jpeg",
+  };
+  await alice.as.mutation(api.media.finalize_media_upload, finalize);
+  const screenshot = { assetId: reserved.media_asset_id as string };
+  // A finished upload that lost its descriptor is not a file the export can carry.
+  const image = await uploadAsset(t, alice, photo(coupleId));
+  await t.run(async (ctx) => {
+    const asset = await getByUuid(ctx, "media_assets", image.assetId);
+    await ctx.db.patch(asset!._id, { encrypted_descriptor: undefined });
   });
-  const image = await uploadAsset(t, first, photo(coupleId));
   const result = await t.query(internal.dataExport.export_media_page, {
-    user_id: first.userId, cursor: null, device_assembly: true,
+    user_id: alice.userId, cursor: null,
   });
   expect(result.files.map((file) => file.id)).toEqual([screenshot.assetId]);
   expect(JSON.stringify(result)).not.toContain(image.assetId);
   expect(result.skipped).toBe(1);
-  const assets = (await page(t, first.userId, "media_assets")).rows;
+  const assets = (await page(t, alice.userId, "media_assets")).rows;
   const picture = assets.find(asset => asset.id === image.assetId)!;
   const report = assets.find(asset => asset.id === screenshot.assetId)!;
   expect(picture.unavailable_fields).toContain("file_metadata");
@@ -317,7 +309,7 @@ test("a descriptor copied onto a different asset cannot enable file transfer", a
   });
   const rows = () => page(t, alice.userId, "media_assets");
   const paths = () => t.query(internal.dataExport.export_media_paths, {
-    user_id: alice.userId, asset_ids: [first.id], device_assembly: true,
+    user_id: alice.userId, asset_ids: [first.id],
   });
   await expect(paths()).rejects.toThrow();
   await expect(rows()).rejects.toThrow();
@@ -352,24 +344,19 @@ test("older notification previews, reaction payloads and provider errors cannot 
   expect(bytes).toContain("From Paeonia");
 });
 
-test("a retired Piccante hide never appears in the other player's export, before or after import", async () => {
+test("a retired Piccante hide never appears in the other player's export", async () => {
   const { t, alice, bob, coupleId } = await encryptedPair();
   const table = "piccante_retired_hides";
   const author = () => page(t, alice.userId, table, coupleId);
   const other = () => page(t, bob.userId, table, coupleId);
   const game = newUuid();
   const revision = newUuid();
+  const personal = await alice.seal("piccante_interrupted", game + ":2", revision, "hidden", "p");
   const key = await t.run(ctx => ctx.db.insert(table, {
     id: newUuid(), game_id: game, couple_id: coupleId, user_id: alice.userId, size: 4, game_number: 2,
-    retired_at: nowIso(), tile: 3, note: "not for the partner",
+    retired_at: nowIso(), revision, sealed_choice: personal,
   }));
   expect((await other()).rows).toEqual([]);
-  const legacy = (await author()).rows;
-  expect(legacy).toMatchObject([{ unavailable_fields: ["tile", "note"] }]);
-  expect(legacy[0]).not.toHaveProperty("tile");
-  expect(legacy[0]).not.toHaveProperty("note");
-  const personal = await alice.seal("piccante_interrupted", game + ":2", revision, "hidden", "p", true);
-  await t.run(ctx => ctx.db.patch(key, { tile: undefined, note: undefined, revision, sealed_choice: personal }));
   expect((await author()).rows).toMatchObject([{ sealed_choice: personal, revision }]);
   expect((await other()).rows).toEqual([]);
   const sealed_chili = await alice.seal("piccante_chili", game + ":2", revision, "salt", "g");

@@ -9,8 +9,15 @@ import {
 import { op, failure } from "./media.testing";
 import { chatTypingRoom, removePresenceRooms } from "./lib/presence";
 import { seedQuestion, answeredRound } from "./dailyChat.setup";
+import { encryptedPair } from "./encryption.testHelpers";
+import { sealedSend } from "./sealedChat.testHelpers";
 import { prepareNotification } from "./pushQueue";
 afterEach(() => vi.useRealTimers());
+/** An encrypted couple, whose members seal what they write like the phone does. */
+async function sealedCouple() {
+  const pair = await encryptedPair();
+  return { t: pair.t, c: { first: pair.alice, second: pair.bob, coupleId: pair.coupleId, pairId: pair.pairId } };
+}
 const start = () => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-10T12:00:00Z"));
@@ -72,18 +79,16 @@ test.each(["game_turn_ready", "game_result"])(
 );
 test("read receipts advance by message id within the same millisecond", async () => {
   start();
-  const t = newTest();
-  const c = await createCouple(t);
+  const { t, c } = await sealedCouple();
   const q = await seedQuestion(t);
   await answeredRound(t, c, q);
   const [a] = await c.first.as.mutation(
     api.threads.create_daily_question_thread_with_message,
-    { ...op(), p_couple_id: c.coupleId, p_question_id: q.id, p_body: "first" },
+    { ...(await sealedSend(c.first, `daily:${q.id}`, "first")), p_couple_id: c.coupleId, p_question_id: q.id },
   );
   const [b] = await c.first.as.mutation(api.threads.send_thread_message, {
-    ...op(),
+    ...(await sealedSend(c.first, `thread:${a.thread_id}`, "second")),
     p_thread_id: a.thread_id,
-    p_body: "second",
   });
   const [older, newer] = [a.message_id, b.message_id].sort();
   await c.second.as.mutation(api.chatPresence.mark_thread_read, {
@@ -150,17 +155,15 @@ test("cleanup drains more than 1000 offline rooms", async () => {
 }, 60_000);
 
 test("a stranger cannot advance a couple's read receipt", async () => {
-  const t = newTest();
-  const c = await createCouple(t);
+  const { t, c } = await sealedCouple();
   const q = await seedQuestion(t);
   await answeredRound(t, c, q);
   const [message] = await c.first.as.mutation(
     api.threads.create_daily_question_thread_with_message,
     {
-      ...op(),
+      ...(await sealedSend(c.first, `daily:${q.id}`, "Private")),
       p_couple_id: c.coupleId,
       p_question_id: q.id,
-      p_body: "Private",
     },
   );
   const stranger = await createSignedInUser(t);

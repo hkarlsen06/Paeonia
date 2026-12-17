@@ -22,7 +22,6 @@ type Evidence = Pick<Item, "sender_evidence" | "acceptance_evidence">;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv("INVITE_CODE_PEPPER", "synthetic-encryption-repair");
-  vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
 });
 afterEach(() => {
   vi.useRealTimers();

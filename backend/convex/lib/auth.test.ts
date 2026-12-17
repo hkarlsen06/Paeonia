@@ -33,7 +33,8 @@ describe("auth", () => {
       clerk_user_id: "user_ada",
       auth_provider: "apple",
     });
-    expect(rows.profile).toMatchObject({ user_id: user.userId, display_name: "Ada Lovelace", revision: 1 });
+    expect(rows.profile).toMatchObject({ user_id: user.userId, revision: 1 });
+    expect(JSON.stringify(rows)).not.toContain("Ada Lovelace");
     expect(rows.preferences).toMatchObject({ user_id: user.userId, lock_screen_detail_level: "private" });
     expect(await user.as.run((ctx) => requireUserId(ctx))).toBe(user.userId);
   });
@@ -45,42 +46,21 @@ describe("auth", () => {
     expect(await t.run(async (ctx) => (await ctx.db.query("profiles").collect()).length)).toBe(1);
   });
 
-  test("falls back to given and family name, and truncates to 80 characters", async () => {
+  test("keeps no copy of the provider name, however it arrives or changes", async () => {
     const t = newTest();
     const given = t.withIdentity({ subject: "user_given", givenName: "Grace", familyName: "Hopper" });
     await given.run((ctx) => ensureCurrentUser(ctx));
-    const long = t.withIdentity({ subject: "user_long", name: "x".repeat(120) });
-    await long.run((ctx) => ensureCurrentUser(ctx));
-    const names = await t.run(async (ctx) => (await ctx.db.query("profiles").collect()).map((p) => p.display_name));
-    expect(names).toContain("Grace Hopper");
-    expect(names).toContain("x".repeat(80));
-  });
-
-  test("a changed provider name overwrites the profile name and bumps the revision", async () => {
-    const t = newTest();
     const first = t.withIdentity({ subject: "user_rename", name: "Old Name" });
     const userId = await first.run((ctx) => ensureCurrentUser(ctx));
-    const renamed = t.withIdentity({ subject: "user_rename", name: "New Name" });
-    await renamed.run((ctx) => ensureCurrentUser(ctx));
+    await t.withIdentity({ subject: "user_rename", name: "New Name" }).run((ctx) => ensureCurrentUser(ctx));
     const profile = await t.run((ctx) =>
       ctx.db.query("profiles").withIndex("by_user_id", (q) => q.eq("user_id", userId)).unique(),
     );
-    expect(profile).toMatchObject({ display_name: "New Name", revision: 2 });
-  });
-
-  test("an unchanged provider name keeps a name the user edited", async () => {
-    const t = newTest();
-    const as = t.withIdentity({ subject: "user_edit", name: "Provider Name" });
-    const userId = await as.run((ctx) => ensureCurrentUser(ctx));
-    await t.run(async (ctx) => {
-      const profile = await ctx.db.query("profiles").withIndex("by_user_id", (q) => q.eq("user_id", userId)).unique();
-      await ctx.db.patch(profile!._id, { display_name: "Edited" });
-    });
-    await as.run((ctx) => ensureCurrentUser(ctx));
-    const profile = await t.run((ctx) =>
-      ctx.db.query("profiles").withIndex("by_user_id", (q) => q.eq("user_id", userId)).unique(),
-    );
-    expect(profile?.display_name).toBe("Edited");
+    expect(profile).toMatchObject({ revision: 1 });
+    const stored = JSON.stringify(await t.run(async (ctx) => [
+      await ctx.db.query("profiles").collect(), await ctx.db.query("users").collect(),
+    ]));
+    for (const name of ["Grace", "Hopper", "Old Name", "New Name"]) expect(stored).not.toContain(name);
   });
 
   test("provider comes from the auth_provider claim, then the picture URL, then unknown", async () => {

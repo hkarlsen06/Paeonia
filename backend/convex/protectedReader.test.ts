@@ -7,7 +7,6 @@ import { failure, op } from "./media.testing";
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv("INVITE_CODE_PEPPER", "synthetic-reader-approval");
-  vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
 });
 
 afterEach(() => {

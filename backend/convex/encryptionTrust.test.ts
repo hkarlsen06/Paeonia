@@ -19,7 +19,6 @@ async function denied(call: Promise<unknown>) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv("INVITE_CODE_PEPPER", "synthetic-encryption-pairing-pepper");
-  vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
 });
 
 afterEach(() => {
@@ -63,28 +62,6 @@ describe("vault and relationship trust", () => {
     await alice.as.mutation(api.encryption.create_vault, valid);
     await denied(alice.as.mutation(api.encryption.create_vault, competing));
     expect((await directory(alice)).account).toMatchObject({ accounts: [valid.account], devices: [valid.device] });
-  });
-
-  test("the first vault in an existing pair closes legacy writes and retries for both people", async () => {
-    vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", "1");
-    const t = newTest();
-    const alice = await makeVault(await createSignedInUser(t));
-    const bob = await makeVault(await createSignedInUser(t));
-    await grantLifetime(t, alice.userId);
-    const coupleId = await pair(alice, bob);
-    const legacy = { ...op(), p_text: "legacy note" };
-    expect(await bob.as.mutation(api.stories.set_note, legacy)).toMatchObject({ text: legacy.p_text });
-    await alice.as.mutation(api.encryption.create_vault, await creation(alice));
-    await denied(bob.as.mutation(api.stories.set_note, legacy));
-    for (const member of [alice, bob]) {
-      await denied(member.as.mutation(api.stories.set_note, { ...op(), p_text: "plain update" }));
-    }
-    const period = await makePeriod(alice, bob, coupleId);
-    await denied(alice.as.mutation(api.encryption.propose_epoch, { epoch: period.epoch }));
-    await bob.as.mutation(api.encryption.create_vault, await creation(bob));
-    await activate(alice, bob, period);
-    const write = await note(bob, period);
-    expect(await bob.as.mutation(api.stories.set_note, write)).toMatchObject({ text: write.p_text });
   });
 
   test("an invite exposes public identities but only the other member can countersign the exact proposal", async () => {

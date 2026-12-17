@@ -76,8 +76,9 @@ async function insertRound(
         created_at: answered,
         updated_at: answered,
         moderation_status: "visible",
+        answer_revision: newUuid(),
+        sealed_text: "sealed answer",
       });
-      await ctx.db.insert("daily_answer_text", { answer_id: answerId, couple_id: coupleId, body: "Our walk" });
     }
   });
   return instanceId;
@@ -159,8 +160,7 @@ async function insertLetter(
       couple_id: couple.coupleId,
       author_user_id: couple.second.userId,
       recipient_user_id: couple.first.userId,
-      template_key: "blank",
-      body: "{}",
+      body: "sealed letter",
       delivery_kind: "at",
       moderation_status: "visible",
       created_at: "2026-03-01T09:00:00.000Z",

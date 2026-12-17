@@ -39,10 +39,10 @@ describe("the export registry covers the schema", () => {
     }
   });
 
-  test("device trust material and import tickets stay outside the export", () => {
+  test("device trust material stays outside the export", () => {
     for (const table of [
       "encryption_accounts", "encryption_devices", "encryption_requests", "encryption_epochs",
-      "encryption_history_pages", "legacy_media_uploads",
+      "encryption_history_pages",
     ] as const) {
       expect(TABLE_EXPORTS[table].kind, table).toBe("excluded");
     }
@@ -183,7 +183,7 @@ describe("what a shared row shows", () => {
     const state = { phase: "finished", chilis: [{ user_id: partner, sealed: { note: "secret" } }], pending_bite: { tile: 2 } };
     const box = shapeRow(spec("piccante_results"), { state }, me);
     expect(box).toEqual({ state: { phase: "finished", chilis: [{ user_id: partner }] } });
-    const word = shapeRow(spec("mind_meld_words"), { sealed_word: "mine", word_tags: {}, match_key: "tag" }, me);
+    const word = shapeRow(spec("mind_meld_words"), { sealed_word: "mine", word_tags: {} }, me);
     expect(word).toEqual({ sealed_word: "mine" });
   });
 
@@ -311,18 +311,15 @@ describe("the README", () => {
     includeFiles: true,
     partNames: ["a.zip", "b.zip"],
     files: [{ path: "account/users.json", group: "account" as const, rows: 1, about: "Your account." }],
-    mediaCount: 3,
-    mediaSkippedCount: 1,
   };
 
-  test("device copies explain why an item was left out in both languages", () => {
+  test("the copy explains why an item was left out, in both languages", () => {
     for (const locale of ["en", "nb"] as const) {
-      const text = renderReadme({ ...input, locale, deviceAssembly: true });
+      const text = renderReadme({ ...input, locale });
       for (const token of ["unavailable.json", "unavailable_fields", "missing_key", "older_format", "verification_failed"]) {
         expect(text).toContain(`\`${token}\``);
       }
       expect(text).toContain(locale === "en" ? "could not confirm that it was unchanged" : "ikke kunne bekrefte at det var uendret");
-      expect(renderReadme({ ...input, locale })).not.toContain("verification_failed");
     }
   });
 

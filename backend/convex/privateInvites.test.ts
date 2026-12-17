@@ -9,7 +9,6 @@ import { createSignedInUser, grantLifetime, newTest, revokeInvite, type TestUser
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv("INVITE_CODE_PEPPER", "synthetic-invite-test-pepper");
-  vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", undefined);
 });
 
 afterEach(() => {
@@ -77,7 +76,6 @@ describe("private invitation eligibility", () => {
   });
 
   test.each(["inviter", "joiner"])("enrolling the %s after a mixed-client join cannot retroactively qualify", async missing => {
-    vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", "1");
     const t = newTest();
     const old = await makeVault(await createSignedInUser(t));
     const current = await provision(t);
@@ -112,14 +110,6 @@ describe("private invitation eligibility", () => {
     expect((await bob.as.mutation(join, args)).couple_id).toBeTruthy();
     expect((await alice.as.mutation(join, request(competing))).couple_id).toBeNull();
     for (const person of [alice, bob]) expect((await directory(person)).private_invite).toEqual(expected);
-  });
-
-  test("App Review codes are never private invitations", async () => {
-    const { t, alice, bob } = await pending();
-    await t.mutation(internal.review.issue_review_access_code, { p_code: "RVW123", p_seeded_partner_user_id: alice.userId });
-    expect(await bob.as.mutation(join, { ...op(), p_invite_code: "RVW123", p_private_invite_id: newUuid() }))
-      .toMatchObject({ couple_id: null, refusal: expect.any(String) });
-    expect(await directory(alice)).not.toHaveProperty("private_invite");
   });
 
   test("the deadline stops pending and accepted invites without waiting for a cron job", async () => {

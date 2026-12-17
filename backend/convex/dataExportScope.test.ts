@@ -127,13 +127,17 @@ describe("a copy cannot outlive the authority it was built with", () => {
     const request = { p_include_files: false, p_language: "en" };
     const job = await me.mutation(api.dataExport.request_data_export, request);
     await run(t);
-    const links = () => me.mutation(api.dataExport.create_data_export_download_links, { p_export_id: job.id });
+    const proof = "5a".repeat(32);
+    const links = async () => await me.mutation(api.dataExport.create_data_export_download_links, {
+      p_export_id: job.id, p_proof_hash: await sha256Hex(proof),
+    });
     const [first] = await links();
     const url = new URL(first!.url);
     const path = url.pathname + url.search;
-    expect((await t.fetch(path)).status).toBe(200);
+    const download = () => t.fetch(path, { headers: { "X-Paeonia-Export-Proof": proof } });
+    expect((await download()).status).toBe(200);
     await endRelationship(t, couple);
-    expect((await t.fetch(path)).status).toBe(404);
+    expect((await download()).status).toBe(404);
     expect((await failure(links())).code).toBe("42501");
     expect((await me.query(api.dataExportStatus.get_data_export, {}))?.status).toBe("expired");
     const next = await me.mutation(api.dataExport.request_data_export, request);
@@ -229,7 +233,7 @@ test("an enrolled account always gets a protected transport, its own note only, 
     await writer.as.mutation(api.stories.set_note, { ...args, p_text: note });
     return note;
   }));
-  // Omitting the assembly flag must not allow an old client to choose a legacy archive.
+  // Omitting the assembly flag still gives a protected transport.
   const request = await alice.as.mutation(api.dataExport.request_data_export, { p_include_files: true, p_language: "nb" });
   expect(request.device_assembly).toBe(true);
   await run(t);

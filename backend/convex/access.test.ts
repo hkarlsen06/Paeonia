@@ -201,7 +201,7 @@ describe("access snapshot", () => {
       member_status: "active",
       accepted_invite: true,
       partner_user_id: couple.first.userId,
-      partner_account_name: "First Partner",
+      partner_account_name: null,
       partner_nickname: null,
     });
     const [creatorRow] = await couple.first.as.query(api.access.get_access_snapshot, {});

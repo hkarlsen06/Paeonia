@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import { sha256Hex } from "./lib/crypto";
+import { encryptedPair } from "./encryption.testHelpers";
 import { newUuid } from "./lib/ids";
 import { TERMS_VERSION } from "./lib/terms";
+import { uploadAsset, type SealingUser } from "./media.testing";
 import { addDevice, createCouple, createSignedInUser, newTest, relationshipStateOf, transactionClock, type TestConvex } from "./test.setup";
 
 beforeEach(() => {
@@ -23,37 +24,33 @@ async function expectFail(promise: Promise<unknown>, code: string, message?: str
   if (message) expect(error?.data?.message).toContain(message);
 }
 
-async function addProfilePhoto(t: TestConvex, ownerId: string, name: string, overrides: Record<string, unknown> = {}) {
-  const id = newUuid();
-  const sha256 = await sha256Hex(name);
-  await t.run((ctx) =>
-    ctx.db.insert("media_assets", {
-      id,
-      owner_user_id: ownerId,
-      reserved_parent_kind: "profile_photo",
-      reserved_parent_id: ownerId,
-      reserved_by_client_operation_id: newUuid(),
-      bucket: "profile-photos",
-      storage_path: `${ownerId}/${name}.jpg`,
-      media_type: "image",
-      upload_purpose: "profile_photo",
-      expected_media_type: "image",
-      expected_bucket: "profile-photos",
-      mime_type: "image/jpeg",
-      byte_size: 100,
-      sha256,
-      upload_status: "finalized",
-      upload_expires_at: "2026-10-11T12:00:00.000Z",
-      upload_finalized_at: "2026-10-10T12:00:00.000Z",
-      moderation_status: "visible",
-      storage_delete_status: "none",
-      storage_delete_attempts: 0,
-      created_at: "2026-10-10T12:00:00.000Z",
-      updated_at: "2026-10-10T12:00:00.000Z",
-      ...overrides,
-    } as never),
-  );
-  return id;
+/** The arguments of a sealed own name, as the phone sends them. */
+async function sealedName(member: Awaited<ReturnType<typeof encryptedPair>>["alice"], name: string) {
+  const revision = newUuid();
+  return {
+    p_display_name: await member.seal("profile_name", member.userId, revision, name, "p"),
+    p_name_revision: revision,
+  };
+}
+
+/** A sealed profile photo of `owner`, uploaded the way the app does. `overrides` patch the stored row afterwards. */
+async function addProfilePhoto(t: TestConvex, owner: SealingUser, name: string, overrides: Record<string, unknown> = {}) {
+  const { assetId } = await uploadAsset(t, owner, {
+    kind: "profile_photo",
+    purpose: "profile_photo",
+    mediaType: "image",
+    extension: "jpg",
+    mime: "image/jpeg",
+    parentId: owner.userId,
+    bytes: new TextEncoder().encode(`${name}: a sealed profile photo, longer than the sealed header`),
+  });
+  if (Object.keys(overrides).length > 0) {
+    await t.run(async (ctx) => {
+      const row = await ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", assetId)).unique();
+      await ctx.db.patch(row!._id, overrides as never);
+    });
+  }
+  return assetId;
 }
 
 describe("profile", () => {
@@ -61,17 +58,14 @@ describe("profile", () => {
     const t = newTest();
     const as = t.withIdentity({ subject: "user_new", issuer: "https://clerk.test", name: "Ada" });
     const first = await as.mutation(api.identity.ensure_current_user, {});
-    expect(first).toMatchObject({ display_name: "Ada", revision: 1, moderation_status: "visible", deleted_at: null });
+    expect(first).toMatchObject({ revision: 1, moderation_status: "visible", deleted_at: null });
     const second = await as.mutation(api.identity.ensure_current_user, {});
     expect(second?.user_id).toBe(first?.user_id);
     const preferences = await as.query(api.identity.get_notification_preferences, {});
     expect(preferences.user_id).toBe(first?.user_id);
   });
 
-  test.each([
-    "1", undefined,
-  ])("a new account records the published terms only once, regardless of enrollment policy (legacy %s)", async (legacy) => {
-    vi.stubEnv("PAEONIA_LEGACY_UNENROLLED", legacy);
+  test("a new account records the published terms only once", async () => {
     const t = newTest();
     const usersRow = (subject: string) =>
       t.run((ctx) =>
@@ -114,7 +108,7 @@ describe("profile", () => {
     const t = newTest();
     const as = t.withIdentity({ subject: "user_new", issuer: "https://clerk.test", name: "Ada" });
     const first = await as.mutation(api.identity.launch, {});
-    expect(first.profile).toMatchObject({ display_name: "Ada", revision: 1 });
+    expect(first.profile).toMatchObject({ revision: 1 });
     expect(first.access).toEqual({
       account_status: "active",
       user_entitlement: expect.objectContaining({ is_entitled: false }),
@@ -155,9 +149,8 @@ describe("profile", () => {
   });
 
   test("complete_profile_onboarding stores the time zone and finishes onboarding", async () => {
-    const t = newTest();
-    const user = await createSignedInUser(t, { name: "Ada" });
-    const photo = await addProfilePhoto(t, user.userId, "custom");
+    const { t, alice: user } = await encryptedPair();
+    const photo = await addProfilePhoto(t, user, "custom");
     const profile = await user.as.mutation(api.identity.complete_profile_onboarding, {
       p_time_zone_id: "Europe/Oslo",
       p_profile_photo_asset_id: photo,
@@ -195,26 +188,18 @@ describe("profile", () => {
     });
   });
 
-  test("update_own_profile validates the name and clears the custom photo", async () => {
-    const t = newTest();
-    const user = await createSignedInUser(t, { name: "Ada" });
-    const custom = await addProfilePhoto(t, user.userId, "custom");
-    const provider = await addProfilePhoto(t, user.userId, "provider");
+  test("update_own_profile refuses a plain name and clears the custom photo", async () => {
+    const { t, alice: user } = await encryptedPair();
+    const custom = await addProfilePhoto(t, user, "custom");
+    const provider = await addProfilePhoto(t, user, "provider");
 
     await expectFail(
-      user.as.mutation(api.identity.update_own_profile, { p_display_name: "Anne Marie Hansen", p_profile_photo_asset_id: null }),
-      "23514",
-      "display name must be one or two names",
+      user.as.mutation(api.identity.update_own_profile, { p_display_name: "Ada", p_profile_photo_asset_id: null }),
+      "42501",
     );
-    const doubleName = await user.as.mutation(api.identity.update_own_profile, {
-      p_display_name: "  Anne   Marie ",
-      p_profile_photo_asset_id: null,
-    });
-    expect(doubleName[0]).toMatchObject({ display_name: "Anne Marie" });
-    await expectFail(
-      user.as.mutation(api.identity.update_own_profile, { p_display_name: "  ", p_profile_photo_asset_id: null }),
-      "23514",
-    );
+    const doubleName = await sealedName(user, "Anne Marie");
+    const renamed = await user.as.mutation(api.identity.update_own_profile, { ...doubleName, p_profile_photo_asset_id: null });
+    expect(renamed[0]).toMatchObject({ display_name: doubleName.p_display_name, name_revision: doubleName.p_name_revision });
 
     const linked = await user.as.mutation(api.identity.set_own_provider_profile_photo, {
       p_profile_photo_asset_id: provider,
@@ -222,17 +207,18 @@ describe("profile", () => {
     });
     expect(linked[0]).toMatchObject({ provider_profile_photo_asset_id: provider, provider_profile_photo_source: "google" });
     const withCustom = await user.as.mutation(api.identity.update_own_profile, {
-      p_display_name: " Grace ",
+      ...(await sealedName(user, "Grace")),
       p_profile_photo_asset_id: custom,
     });
-    expect(withCustom[0]).toMatchObject({ display_name: "Grace", profile_photo_asset_id: custom });
+    expect(withCustom[0]).toMatchObject({ profile_photo_asset_id: custom });
 
+    const removeName = await sealedName(user, "Renamed");
     const removed = await user.as.mutation(api.identity.update_own_profile, {
-      p_display_name: "Renamed",
+      ...removeName,
       p_profile_photo_asset_id: null,
     });
     expect(removed[0]).toMatchObject({
-      display_name: "Renamed",
+      display_name: removeName.p_display_name,
       profile_photo_asset_id: null,
       provider_profile_photo_asset_id: provider,
     });
@@ -243,16 +229,14 @@ describe("profile", () => {
   });
 
   test("provider photo import rejects other people's assets and bad input", async () => {
-    const t = newTest();
-    const owner = await createSignedInUser(t, { name: "Owner" });
-    const other = await createSignedInUser(t, { name: "Other" });
-    const foreign = await addProfilePhoto(t, other.userId, "foreign");
+    const { t, alice: owner, bob: other } = await encryptedPair();
+    const foreign = await addProfilePhoto(t, other, "foreign");
     await expectFail(
       owner.as.mutation(api.identity.set_own_provider_profile_photo, { p_profile_photo_asset_id: foreign, p_source: "google" }),
       "23514",
       "profile photo asset is not usable",
     );
-    const own = await addProfilePhoto(t, owner.userId, "own");
+    const own = await addProfilePhoto(t, owner, "own");
     await expectFail(
       owner.as.mutation(api.identity.set_own_provider_profile_photo, { p_profile_photo_asset_id: own, p_source: "apple" }),
       "23514",
@@ -262,35 +246,34 @@ describe("profile", () => {
       owner.as.mutation(api.identity.set_own_provider_profile_photo, { p_profile_photo_asset_id: null, p_source: "google" }),
       "23514",
     );
-    const pending = await addProfilePhoto(t, owner.userId, "pending", { storage_delete_status: "pending" });
+    const pending = await addProfilePhoto(t, owner, "pending", { storage_delete_status: "pending" });
     await expectFail(
-      owner.as.mutation(api.identity.update_own_profile, { p_display_name: "Owner", p_profile_photo_asset_id: pending }),
+      owner.as.mutation(api.identity.update_own_profile, { ...(await sealedName(owner, "Owner")), p_profile_photo_asset_id: pending }),
       "23514",
       "not usable",
     );
   });
 
   test("the partner sees the custom photo first and the provider fallback after it is removed", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    const { first, second } = couple;
-    const custom = await addProfilePhoto(t, first.userId, "custom");
-    const provider = await addProfilePhoto(t, first.userId, "provider");
+    const { t, alice: first, bob: second } = await encryptedPair();
+    const custom = await addProfilePhoto(t, first, "custom");
+    const provider = await addProfilePhoto(t, first, "provider");
     await first.as.mutation(api.identity.set_own_provider_profile_photo, { p_profile_photo_asset_id: provider, p_source: "google" });
-    await first.as.mutation(api.identity.update_own_profile, { p_display_name: "First", p_profile_photo_asset_id: custom });
+    const name = await sealedName(first, "First");
+    await first.as.mutation(api.identity.update_own_profile, { ...name, p_profile_photo_asset_id: custom });
     const before = await relationshipStateOf(second);
     expect(before!.partner_profile_photo_asset_id).toBe(custom);
-    await first.as.mutation(api.identity.update_own_profile, { p_display_name: "First", p_profile_photo_asset_id: null });
+    await first.as.mutation(api.identity.update_own_profile, { ...name, p_profile_photo_asset_id: null });
     const after = await relationshipStateOf(second);
     expect(after!.partner_profile_photo_asset_id).toBe(provider);
-    expect(after!.partner_account_name).toBe("First");
+    // The partner reads no name unless the phone shared a sealed copy of it.
+    expect(after!.partner_account_name).toBeNull();
   });
 
   test("a paired user can change their time zone during onboarding", async () => {
-    const t = newTest();
-    const couple = await createCouple(t, { timeZones: ["Europe/Oslo", "Europe/Oslo"] });
-    const photo = await addProfilePhoto(t, couple.first.userId, "custom");
-    const profile = await couple.first.as.mutation(api.identity.complete_profile_onboarding, {
+    const { t, alice } = await encryptedPair();
+    const photo = await addProfilePhoto(t, alice, "custom");
+    const profile = await alice.as.mutation(api.identity.complete_profile_onboarding, {
       p_time_zone_id: "Asia/Tokyo",
       p_profile_photo_asset_id: photo,
     });

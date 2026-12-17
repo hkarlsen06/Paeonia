@@ -1,4 +1,4 @@
-// A small ZIP reader for the data export tests. The two dots in the file name keep Convex from bundling it.
+// Readers for the data export tests: the transport a part is served as, and a ZIP file. The two dots in the file name keep Convex from bundling it.
 import { crc32 } from "./lib/zip";
 
 async function inflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
@@ -43,3 +43,26 @@ export const textOf = (files: Map<string, Uint8Array>, name: string): string => 
 };
 export const jsonOf = <T = Record<string, unknown>[]>(files: Map<string, Uint8Array>, name: string): T =>
   JSON.parse(textOf(files, name)) as T;
+
+/**
+ * Reads one served part: a four-byte index length, the JSON index, then each entry's bytes in order.
+ * Data files come back inflated, so the map is keyed and read like the files of the finished archive.
+ */
+export async function readTransport(bytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const headerLength = view.getUint32(0);
+  const index = JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + headerLength))) as {
+    entries: { path: string; bytes: number; size: number; kind: "rows" | "index" | "media" }[];
+  };
+  const files = new Map<string, Uint8Array>();
+  let offset = 4 + headerLength;
+  for (const entry of index.entries) {
+    const raw = bytes.subarray(offset, offset + entry.bytes);
+    offset += entry.bytes;
+    const data = entry.kind === "rows" ? await inflateRaw(raw) : new Uint8Array(raw);
+    if (data.length !== entry.size) throw new Error(`${entry.path} is damaged`);
+    files.set(entry.path, data);
+  }
+  if (offset !== bytes.length) throw new Error("part has trailing bytes");
+  return files;
+}

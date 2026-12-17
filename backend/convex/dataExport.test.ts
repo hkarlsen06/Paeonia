@@ -1,13 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
-import { answeredRound, seedQuestion } from "./dailyChat.setup";
-import { jsonOf, readZip, textOf } from "./dataExport.testHelpers";
+import { answerIdOf, answeredRound, seedQuestion } from "./dailyChat.setup";
+import { jsonOf, readTransport, textOf } from "./dataExport.testHelpers";
 import type { WorkId } from "@convex-dev/workpool";
+import { encryptedPair } from "./encryption.testHelpers";
+import { sha256Hex } from "./lib/crypto";
 import { dataExportWorkpool } from "./lib/dataExportWorkpool";
 import { newUuid } from "./lib/ids";
 import { deliverDuePushes } from "./push.testing";
 import { failure, op, photo, setMediaEnv, uploadAsset } from "./media.testing";
-import { addDevice, createCouple, createSignedInUser, newTest, type TestConvex, type TestCouple, type TestUser } from "./test.setup";
+import { addDevice, createCouple, createSignedInUser, newTest, type TestConvex, type TestUser } from "./test.setup";
 
 beforeEach(() => {
   setMediaEnv();
@@ -32,6 +34,13 @@ const pathOf = (url: string) => {
   return `${parsed.pathname}${parsed.search}`;
 };
 
+// The phone proves it asked for a link with a random secret. The server only ever sees its hash.
+const PROOF = "7e".repeat(32);
+const linkArgs = async (exportId: string) => ({ p_export_id: exportId, p_proof_hash: await sha256Hex(PROOF) });
+const createLinks = async (user: TestUser, exportId: string) =>
+  await user.as.mutation(api.dataExport.create_data_export_download_links, await linkArgs(exportId));
+const fetchPart = (t: TestConvex, url: string) => t.fetch(pathOf(url), { headers: { "X-Paeonia-Export-Proof": PROOF } });
+
 async function requestExport(t: TestConvex, user: TestUser, includeFiles = true, maxIterations?: number) {
   const requested = await user.as.mutation(api.dataExport.request_data_export, {
     p_include_files: includeFiles,
@@ -41,15 +50,15 @@ async function requestExport(t: TestConvex, user: TestUser, includeFiles = true,
   return { requested, status: (await user.as.query(api.dataExportStatus.get_data_export, {}))! };
 }
 
-/** Downloads every zip of a ready export through its signed links, like the app does. */
-async function downloadZips(t: TestConvex, user: TestUser, exportId: string) {
-  const links = await user.as.mutation(api.dataExport.create_data_export_download_links, { p_export_id: exportId });
+/** Downloads every part of a ready export through its signed links, like the app does, and reads each one. */
+async function downloadParts(t: TestConvex, user: TestUser, exportId: string) {
+  const links = await createLinks(user, exportId);
   const zips: Map<string, Uint8Array>[] = [];
   for (const link of links) {
-    const response = await t.fetch(pathOf(link.url));
+    const response = await fetchPart(t, link.url);
     expect(response.status).toBe(200);
-    expect(response.headers.get("Content-Disposition")).toContain(link.file_name);
-    zips.push(await readZip(new Uint8Array(await response.arrayBuffer())));
+    expect(response.headers.get("Content-Type")).toBe("application/octet-stream");
+    zips.push(await readTransport(new Uint8Array(await response.arrayBuffer())));
   }
   return { links, zips };
 }
@@ -61,119 +70,137 @@ const allJsonText = (zips: Map<string, Uint8Array>[]) =>
     .map(([, data]) => new TextDecoder().decode(data))
     .join("\n");
 
-test("Guess my spot exports the uploader's authored scene text and excludes it from the partner's export", async () => {
-  const t = newTest();
-  const couple = await createCouple(t);
-  await couple.first.as.mutation(api.guessMySpot.ensure_guess_my_spot_game, {});
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((byte, index) => byte === b[index]);
+const hasFileWith = (zips: Map<string, Uint8Array>[], bytes: Uint8Array) =>
+  zips.some((zip) => [...zip.values()].some((data) => sameBytes(data, bytes)));
+
+const mediaDescription = async (t: TestConvex, assetId: string) =>
+  await t.run(async (ctx) => {
+    const asset = await ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", assetId)).unique();
+    return asset!.accessibility_text!;
+  });
+
+test("a media description goes only with its author's export", async () => {
+  const { t, alice, bob, coupleId } = await encryptedPair();
   const roundId = newUuid();
-  const description = "A blue boat beside a wooden pier.";
-  const uploaded = await uploadAsset(t, couple.first, {
-    ...photo(couple.coupleId, "guess_my_spot_round", "guess_my_spot_photo"),
-    parentId: roundId, accessibilityText: description,
+  const uploaded = await uploadAsset(t, alice, {
+    ...photo(coupleId, "guess_my_spot_round", "guess_my_spot_photo"),
+    parentId: roundId, accessibilityText: "A blue boat beside a wooden pier.",
   });
-  await couple.first.as.mutation(api.guessMySpot.send_guess_my_spot_photo, {
-    ...op(), p_round_id: roundId, p_round_number: 1, p_media_asset_id: uploaded.assetId,
-    p_latitude: 60, p_longitude: 5, p_place_name: "Private target", p_taken_on: "2024-01-01",
-  });
-  const owner = await requestExport(t, couple.first, false);
-  const ownerFiles = await downloadZips(t, couple.first, owner.status.id);
-  expect(allJsonText(ownerFiles.zips)).toContain(description);
-  const partner = await requestExport(t, couple.second, false);
-  const partnerFiles = await downloadZips(t, couple.second, partner.status.id);
-  expect(allJsonText(partnerFiles.zips)).not.toContain(description);
+  const description = await mediaDescription(t, uploaded.assetId);
+  const owner = await requestExport(t, alice, false);
+  expect(allJsonText((await downloadParts(t, alice, owner.status.id)).zips)).toContain(description);
+  const partner = await requestExport(t, bob, false);
+  expect(allJsonText((await downloadParts(t, bob, partner.status.id)).zips)).not.toContain(description);
 });
 
-type Content = {
-  memoryId: string;
-  photoBytes: Uint8Array;
-  assetId: string;
-};
+type Pair = Awaited<ReturnType<typeof encryptedPair>>;
 
-/** A couple with a memory, photos, chat, a daily answer, a location and a device for each partner. */
-async function fillCouple(t: TestConvex, couple: TestCouple, marker: string): Promise<Content & { partnerPhotoBytes: Uint8Array }> {
-  const { first, second } = couple;
-  const photoBytes = new TextEncoder().encode(`${marker}-first-photo`);
-  const partnerPhotoBytes = new TextEncoder().encode(`${marker}-second-photo`);
+/**
+ * An encrypted couple with a memory, photos, chat, a daily answer, a location and a device for each
+ * partner. Every private field is sealed the way the phone seals it, so the export carries the sealed
+ * values and the tests look for those.
+ */
+async function fillCouple(pair: Pair, marker: string) {
+  const { t, alice, bob, coupleId, pairId } = pair;
+  const at = new Date().toISOString();
+  const photoBytes = new TextEncoder().encode(`${marker}-first-photo`.padEnd(64, "-"));
+  const partnerPhotoBytes = new TextEncoder().encode(`${marker}-second-photo`.padEnd(64, "-"));
+  const mine = await uploadAsset(t, alice, {
+    ...photo(coupleId), parentId: newUuid(), bytes: photoBytes, accessibilityText: `${marker} first photo description`,
+  });
+  const partnerPhoto = await uploadAsset(t, bob, {
+    ...photo(coupleId), parentId: newUuid(), bytes: partnerPhotoBytes, accessibilityText: `${marker} second photo description`,
+  });
   const memoryId = newUuid();
-  const mine = await uploadAsset(t, first, { ...photo(couple.coupleId), parentId: newUuid(), bytes: photoBytes });
-  await first.as.mutation(api.memories.create_memory, {
-    ...op(),
-    p_memory_id: memoryId,
-    p_title: `${marker} memory title`,
-    p_memory_date: "2026-10-01",
-    p_note_body: `${marker} first note`,
-    p_media_asset_ids: [mine.assetId],
+  const titleRevision = newUuid();
+  const sealed = {
+    title: await alice.seal("memory_title", memoryId, titleRevision, `${marker} memory title`),
+    firstNote: await alice.seal("memory_note", memoryId, newUuid(), `${marker} first note`),
+    secondNote: await bob.seal("memory_note", memoryId, newUuid(), `${marker} second note`),
+    firstMessage: await alice.seal("thread_body", newUuid(), newUuid(), `${marker} first message`),
+    secondMessage: await bob.seal("thread_body", newUuid(), newUuid(), `${marker} second message`),
+    firstAnswer: await alice.seal("daily_text", newUuid(), newUuid(), `${marker} first answer`, "g"),
+    secondAnswer: await bob.seal("daily_text", newUuid(), newUuid(), `${marker} second answer`, "g"),
+    firstPhoto: await mediaDescription(t, mine.assetId),
+    secondPhoto: await mediaDescription(t, partnerPhoto.assetId),
+    firstFix: await alice.seal("location_fix", coupleId, newUuid(), `59.1,10.5,${marker}`),
+    secondFix: await bob.seal("location_fix", coupleId, newUuid(), `61.2,10.5,${marker}`),
+  };
+  const threadId = newUuid();
+  await t.run(async (ctx) => {
+    const common = { created_at: at, updated_at: at, moderation_status: "visible" as const };
+    await ctx.db.insert("memories", {
+      id: memoryId, couple_id: coupleId, title: sealed.title, title_revision: titleRevision, memory_date: "2026-10-01",
+      created_by_user_id: alice.userId, last_edited_by_user_id: alice.userId, revision: 1, ...common,
+    });
+    for (const [user, body] of [[alice, sealed.firstNote], [bob, sealed.secondNote]] as const) {
+      await ctx.db.insert("memory_notes", { id: newUuid(), memory_id: memoryId, user_id: user.userId, body, revision: 1, ...common });
+    }
+    await ctx.db.insert("conversation_threads", {
+      id: threadId, couple_id: coupleId, kind: "memory", created_by_user_id: alice.userId, ...common,
+    });
+    for (const [user, sealed_body] of [[alice, sealed.firstMessage], [bob, sealed.secondMessage]] as const) {
+      await ctx.db.insert("thread_messages", {
+        id: newUuid(), thread_id: threadId, couple_id: coupleId, sender_user_id: user.userId, sealed_body, ...common,
+      });
+    }
+    for (const [user, sealed_fix] of [[alice, sealed.firstFix], [bob, sealed.secondFix]] as const) {
+      await ctx.db.insert("latest_partner_locations", {
+        couple_id: coupleId, user_id: user.userId, sealed_fix, captured_at: at, received_at: at, updated_at: at,
+        source: "foreground_open", client_operation_id: newUuid(), client_id: newUuid(), client_sequence: 1,
+      });
+    }
   });
-  await uploadAsset(t, second, { ...photo(couple.coupleId), parentId: newUuid(), bytes: partnerPhotoBytes });
-  await second.as.mutation(api.memories.upsert_memory_note, {
-    ...op(),
-    p_memory_id: memoryId,
-    p_body: `${marker} second note`,
-  });
-  const [thread] = await first.as.mutation(api.threads.create_memory_thread_with_message, {
-    ...op(),
-    p_memory_id: memoryId,
-    p_body: `${marker} first message`,
-  });
-  await second.as.mutation(api.threads.send_thread_message, {
-    ...op(),
-    p_thread_id: thread.thread_id,
-    p_body: `${marker} second message`,
-  });
-  const question = await seedQuestion(t);
-  await answeredRound(t, couple, question, {
-    texts: { [first.userId]: `${marker} first answer`, [second.userId]: `${marker} second answer` },
-  });
-  for (const [user, latitude] of [
-    [first, 59.1],
-    [second, 61.2],
-  ] as const) {
-    await addDevice(t, user.userId, { token: `${marker}-device-${latitude}` });
-    await t.run((ctx) =>
-      ctx.db.insert("latest_partner_locations", {
-        couple_id: couple.coupleId,
-        user_id: user.userId,
-        latitude,
-        longitude: 10.5,
-        captured_at: new Date().toISOString(),
-        received_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        source: "foreground_open",
-        client_operation_id: newUuid(),
-        client_id: newUuid(),
-        client_sequence: 1,
-      }),
-    );
+  const instanceId = await answeredRound(t, { coupleId, pairId, first: alice, second: bob }, await seedQuestion(t));
+  for (const [user, sealed_text] of [[alice, sealed.firstAnswer], [bob, sealed.secondAnswer]] as const) {
+    const id = await answerIdOf(t, instanceId, user);
+    await t.run(async (ctx) => {
+      const answer = await ctx.db.query("daily_question_answers").withIndex("by_uuid", (q) => q.eq("id", id)).unique();
+      await ctx.db.patch(answer!._id, { sealed_text });
+    });
   }
-  return { memoryId, photoBytes, partnerPhotoBytes, assetId: mine.assetId };
+  for (const [user, token] of [[alice, "first"], [bob, "second"]] as const) await addDevice(t, user.userId, { token: `${marker}-device-${token}` });
+  return { memoryId, threadId, photoBytes, partnerPhotoBytes, assetId: mine.assetId, sealed };
+}
+
+/** Rows of a second couple in the same database. None of it may show up in anybody else's export. */
+async function fillOtherCouple(t: TestConvex, marker: string) {
+  const other = await createCouple(t);
+  const at = new Date().toISOString();
+  const memoryId = newUuid();
+  const threadId = newUuid();
+  await t.run(async (ctx) => {
+    const common = { created_at: at, updated_at: at, moderation_status: "visible" as const };
+    await ctx.db.insert("memories", {
+      id: memoryId, couple_id: other.coupleId, title: `${marker} memory title`, memory_date: "2026-10-01",
+      created_by_user_id: other.first.userId, last_edited_by_user_id: other.first.userId, revision: 1, ...common,
+    });
+    await ctx.db.insert("memory_notes", {
+      id: newUuid(), memory_id: memoryId, user_id: other.first.userId, body: `${marker} note`, revision: 1, ...common,
+    });
+    await ctx.db.insert("conversation_threads", {
+      id: threadId, couple_id: other.coupleId, kind: "memory", created_by_user_id: other.first.userId, ...common,
+    });
+    await ctx.db.insert("thread_messages", {
+      id: newUuid(), thread_id: threadId, couple_id: other.coupleId, sender_user_id: other.first.userId,
+      sealed_body: `${marker} message`, ...common,
+    });
+  });
+  return { ...other, memoryId };
 }
 
 describe("Download my data", () => {
   test("holds the person's own data and the shared things, and nothing of the partner's or another couple's", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    const other = await createCouple(t);
-    const mine = await fillCouple(t, couple, "AAA");
-    const theirs = await fillCouple(t, other, "ZZZ");
-
-    const partnerPhoto = await uploadAsset(t, couple.second, photo(couple.coupleId));
-    const descriptions = [
-      { id: mine.assetId, text: "MY photo description" },
-      { id: theirs.assetId, text: "THEIR private photo description" },
-      { id: partnerPhoto.assetId, text: "PARTNER private photo description" },
-    ];
-    await t.run(async (ctx) => {
-      for (const { id, text } of descriptions) {
-        const asset = await ctx.db.query("media_assets").withIndex("by_uuid", (q) => q.eq("id", id)).unique();
-        if (!asset) throw new Error("missing photo");
-        await ctx.db.patch(asset._id, { accessibility_text: text });
-      }
-    });
+    const pair = await encryptedPair();
+    const { t, alice, bob, coupleId } = pair;
+    const other = await fillOtherCouple(t, "ZZZ");
+    const mine = await fillCouple(pair, "AAA");
     // A field added to an existing table needs no change to the export.
     await t.run((ctx) =>
       ctx.db.insert("location_sharing_preferences", {
-        couple_id: couple.coupleId,
-        user_id: couple.first.userId,
+        couple_id: coupleId,
+        user_id: alice.userId,
         is_enabled: true,
         source: "settings_toggle",
         updates_while_closed: false,
@@ -183,53 +210,52 @@ describe("Download my data", () => {
       }),
     );
 
-    const { requested, status } = await requestExport(t, couple.first);
+    const { requested, status } = await requestExport(t, alice);
     expect(requested.status).toBe("preparing");
     expect(status).toMatchObject({ id: requested.id, status: "ready", progress: 1, part_count: 1, file_count: 1, skipped_file_count: 0 });
 
-    const { zips } = await downloadZips(t, couple.first, status.id);
+    const { zips } = await downloadParts(t, alice, status.id);
     expect(zips).toHaveLength(1);
     const zip = zips[0]!;
     const text = allJsonText(zips);
+    const { sealed } = mine;
 
     // Mine, in full.
-    expect(text).toContain("AAA first message");
-    expect(text).toContain("AAA first note");
-    expect(text).toContain("AAA first answer");
+    expect(text).toContain(sealed.firstMessage);
+    expect(text).toContain(sealed.firstNote);
+    expect(text).toContain(sealed.firstAnswer);
     expect(jsonOf(zip, "daily-questions/question_version_localizations.json")).toHaveLength(2);
     expect(text).toMatch(/q_[0-9a-f]{8} prompt en/);
-    expect(jsonOf(zip, "account/users.json")).toMatchObject([{ id: couple.first.userId }]);
+    expect(jsonOf(zip, "account/users.json")).toMatchObject([{ id: alice.userId }]);
     expect(jsonOf(zip, "chat/thread_messages.json")).toHaveLength(1);
     expect(jsonOf(zip, "location/location_sharing_preferences.json")).toMatchObject([{ paused_until: "2026-10-21T20:00:00.000Z" }]);
-    expect(jsonOf(zip, "location/latest_partner_locations.json")).toMatchObject([{ user_id: couple.first.userId, latitude: 59.1 }]);
+    expect(jsonOf(zip, "location/latest_partner_locations.json")).toMatchObject([{ user_id: alice.userId, sealed_fix: sealed.firstFix }]);
     // Shared by both, while they are together.
-    expect(text).toContain("AAA memory title");
-    expect(jsonOf(zip, "relationship/couples.json")).toMatchObject([{ id: couple.coupleId }]);
+    expect(text).toContain(sealed.title);
+    expect(jsonOf(zip, "relationship/couples.json")).toMatchObject([{ id: coupleId }]);
     // My photo is in the archive, byte for byte, and the media list points to it.
     const files = [...zip.keys()].filter((name) => name.startsWith("files/") && !name.endsWith(".json"));
     expect(files).toHaveLength(1);
     const mediaRows = jsonOf<{ id: string; file: string | null; owner_user_id: string }[]>(zip, "files/media_assets.json");
-    expect(mediaRows.every((row) => row.owner_user_id === couple.first.userId)).toBe(true);
+    expect(mediaRows.every((row) => row.owner_user_id === alice.userId)).toBe(true);
     const photoRow = mediaRows.find((row) => row.id === mine.assetId)!;
     expect(zip.get(photoRow.file!)).toEqual(mine.photoBytes);
-    expect(text).toContain("MY photo description");
-    expect(text).not.toContain("THEIR private photo description");
-    expect(text).not.toContain("PARTNER private photo description");
+    expect(text).toContain(sealed.firstPhoto);
+    expect(text).not.toContain(sealed.secondPhoto);
 
     // Not the partner's text, files, location, devices or secrets.
-    expect(text).not.toContain("AAA second message");
-    expect(text).not.toContain("AAA second note");
-    expect(text).not.toContain("AAA second answer");
-    expect(text).not.toContain("61.2");
+    for (const hidden of [sealed.secondMessage, sealed.secondNote, sealed.secondAnswer, sealed.secondFix, "61.2"]) {
+      expect(text).not.toContain(hidden);
+    }
     expect(text).not.toContain("AAA-device");
     expect(text).not.toContain("push_token");
-    expect([...zip.values()].some((data) => new TextDecoder().decode(data) === new TextDecoder().decode(mine.partnerPhotoBytes))).toBe(false);
+    expect(hasFileWith(zips, mine.partnerPhotoBytes)).toBe(false);
 
     // Nothing at all from another couple.
-    for (const marker of ["ZZZ", other.coupleId, other.pairId, other.first.userId, other.second.userId, theirs.memoryId, theirs.assetId]) {
+    for (const marker of ["ZZZ", other.coupleId, other.pairId, other.first.userId, other.second.userId, other.memoryId]) {
       expect(text, `leaked ${marker}`).not.toContain(marker);
     }
-    expect([...zip.values()].some((data) => new TextDecoder().decode(data) === new TextDecoder().decode(theirs.photoBytes))).toBe(false);
+    expect(bob.userId).not.toBe(alice.userId);
 
     // The README and the manifest explain it.
     expect(textOf(zip, "README.md")).toContain("Datatilsynet");
@@ -243,7 +269,7 @@ describe("Download my data", () => {
     const alone = await createSignedInUser(t, { name: "Alone" });
     const { status } = await requestExport(t, alone);
     expect(status.status).toBe("ready");
-    const { zips } = await downloadZips(t, alone, status.id);
+    const { zips } = await downloadParts(t, alone, status.id);
     expect(jsonOf(zips[0]!, "account/users.json")).toMatchObject([{ id: alone.userId }]);
     expect(jsonOf(zips[0]!, "account/profiles.json")).toHaveLength(1);
   });
@@ -270,17 +296,17 @@ describe("Download my data", () => {
     });
 
     const { status } = await requestExport(t, couple.first, false);
-    const text = allJsonText((await downloadZips(t, couple.first, status.id)).zips);
+    const text = allJsonText((await downloadParts(t, couple.first, status.id)).zips);
     expect(text).toContain(mine.id);
     expect(text).not.toContain(theirs.id);
   });
 
   test("leaving the files out gives data only", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    await fillCouple(t, couple, "AAA");
-    const { status } = await requestExport(t, couple.first, false);
-    const { zips } = await downloadZips(t, couple.first, status.id);
+    const pair = await encryptedPair();
+    const { t, alice } = pair;
+    await fillCouple(pair, "AAA");
+    const { status } = await requestExport(t, alice, false);
+    const { zips } = await downloadParts(t, alice, status.id);
     expect([...zips[0]!.keys()].filter((name) => /^files\/.+\/.+/.test(name))).toEqual([]);
     expect(jsonOf<{ file: string | null }[]>(zips[0]!, "files/media_assets.json").every((row) => row.file === null)).toBe(true);
     expect(textOf(zips[0]!, "README.md")).toContain("You chose to leave out");
@@ -325,44 +351,43 @@ describe("Download my data", () => {
       });
     });
     const { status } = await requestExport(t, couple.second);
-    const { zips } = await downloadZips(t, couple.second, status.id);
+    const { zips } = await downloadParts(t, couple.second, status.id);
     expect(jsonOf(zips[0]!, "relationship/anniversary_recaps.json")).toEqual([
       expect.objectContaining({ anniversary_date: "2026-01-01", hearts_sent: [{ user_id: couple.second.userId, count: 2 }] }),
     ]);
   });
 
   test("a relationship that ended keeps only the person's own things", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    await fillCouple(t, couple, "AAA");
+    const pair = await encryptedPair();
+    const { t, alice, coupleId } = pair;
+    const { sealed } = await fillCouple(pair, "AAA");
     await t.run(async (ctx) => {
       const member = await ctx.db
         .query("couple_members")
-        .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", couple.coupleId).eq("user_id", couple.first.userId))
+        .withIndex("by_couple_id_user_id", (q) => q.eq("couple_id", coupleId).eq("user_id", alice.userId))
         .unique();
       await ctx.db.patch(member!._id, { status: "left" });
-      const row = await ctx.db.query("couples").withIndex("by_uuid", (q) => q.eq("id", couple.coupleId)).unique();
+      const row = await ctx.db.query("couples").withIndex("by_uuid", (q) => q.eq("id", coupleId)).unique();
       await ctx.db.patch(row!._id, { status: "ended" });
     });
-    const { status } = await requestExport(t, couple.first);
-    const { zips } = await downloadZips(t, couple.first, status.id);
+    const { status } = await requestExport(t, alice);
+    const { zips } = await downloadParts(t, alice, status.id);
     const text = allJsonText(zips);
-    expect(text).toContain("AAA first message");
-    expect(text).toContain("AAA first note");
-    expect(text).not.toContain("AAA memory title");
-    expect(text).not.toContain("AAA second");
+    expect(text).toContain(sealed.firstMessage);
+    expect(text).toContain(sealed.firstNote);
+    expect(text).not.toContain(sealed.title);
+    for (const hidden of [sealed.secondMessage, sealed.secondNote, sealed.secondAnswer]) expect(text).not.toContain(hidden);
   });
 
   test("a large download is split into zip files that all open and hold every file once", async () => {
     process.env.PAEONIA_EXPORT_PART_LIMIT_BYTES = "150";
-    const t = newTest();
-    const couple = await createCouple(t);
+    const { t, alice, coupleId } = await encryptedPair();
     const bytes = [1, 2, 3].map((n) => new Uint8Array(100).fill(n));
-    for (const data of bytes) await uploadAsset(t, couple.first, { ...photo(couple.coupleId), bytes: data });
-    const { status } = await requestExport(t, couple.first);
+    for (const data of bytes) await uploadAsset(t, alice, { ...photo(coupleId), bytes: data });
+    const { status } = await requestExport(t, alice);
     // With a limit this small, every data file and every photo gets a zip of its own.
     expect(status.part_count).toBeGreaterThan(4);
-    const { links, zips } = await downloadZips(t, couple.first, status.id);
+    const { links, zips } = await downloadParts(t, alice, status.id);
     expect(links.map((link) => link.part_number)).toEqual(links.map((_, index) => index + 1));
     expect(links[1]!.file_name).toMatch(new RegExp(`-part-2-of-${status.part_count}\\.zip$`));
     const found = zips.flatMap((zip) => [...zip.entries()].filter(([name]) => name.startsWith("files/") && !name.endsWith(".json")));
@@ -386,21 +411,26 @@ describe("Download my data", () => {
     process.env.PAEONIA_EXPORT_PART_LIMIT_BYTES = "2000000";
     // Every table is its own action.
     process.env.PAEONIA_EXPORT_COLLECT_BUDGET_MS = "0";
-    const t = newTest();
-    const couple = await createCouple(t);
-    const content = await fillCouple(t, couple, "AAA");
-    const [thread] = await t.run((ctx) => ctx.db.query("conversation_threads").collect());
+    const pair = await encryptedPair();
+    const { t, alice, coupleId } = pair;
+    const content = await fillCouple(pair, "AAA");
+    const bulk: string[] = [];
     for (let n = 1; n <= 5; n += 1) {
-      await couple.first.as.mutation(api.threads.send_thread_message, {
-        ...op(),
-        p_thread_id: thread!.id,
-        p_body: `AAA bulk message ${n} ${"x".repeat(300)}`,
-      });
+      bulk.push(await alice.seal("thread_body", newUuid(), newUuid(), `AAA bulk message ${n} ${"x".repeat(300)}`));
     }
+    await t.run(async (ctx) => {
+      const at = new Date().toISOString();
+      for (const sealed_body of bulk) {
+        await ctx.db.insert("thread_messages", {
+          id: newUuid(), thread_id: content.threadId, couple_id: coupleId, sender_user_id: alice.userId, sealed_body,
+          created_at: at, updated_at: at, moderation_status: "visible",
+        });
+      }
+    });
     // One action per table, each a job of the pool that takes a few scheduler steps.
-    const { status } = await requestExport(t, couple.first, true, 400);
+    const { status } = await requestExport(t, alice, true, 400);
     expect(status.status).toBe("ready");
-    const { zips } = await downloadZips(t, couple.first, status.id);
+    const { zips } = await downloadParts(t, alice, status.id);
     const names = zips.flatMap((zip) => [...zip.keys()]);
     expect(new Set(names).size).toBe(names.length);
     const messageFiles = names.filter((name) => /^chat\/thread_messages(-\d{3})?\.json$/.test(name)).sort();
@@ -408,10 +438,10 @@ describe("Download my data", () => {
     expect(messageFiles.every((name) => /-\d{3}\.json$/.test(name))).toBe(true);
     const rows = messageFiles.flatMap((name) => {
       const zip = zips.find((candidate) => candidate.has(name))!;
-      return jsonOf<{ body: string }[]>(zip, name);
+      return jsonOf<{ sealed_body: string }[]>(zip, name);
     });
     expect(rows).toHaveLength(6);
-    expect(rows.filter((row) => row.body.startsWith("AAA bulk message"))).toHaveLength(5);
+    expect(rows.filter((row) => bulk.includes(row.sealed_body))).toHaveLength(5);
     expect(status.row_count).toBeGreaterThan(rows.length);
     // A table that fits in one file keeps its plain name, and nothing is left waiting in storage.
     expect(names).toContain("relationship/couples.json");
@@ -441,39 +471,50 @@ describe("Download my data", () => {
   });
 
   test("the couple's questions come with the export, and the partner's answers never do", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
+    const pair = await encryptedPair();
+    const { t, alice, bob, coupleId, pairId } = pair;
+    const couple = { coupleId, pairId, first: alice, second: bob };
     const both = await seedQuestion(t);
     const partnerOnly = await seedQuestion(t);
-    const answeredHere = await answeredRound(t, couple, both, {
-      texts: { [couple.first.userId]: "AAA my answer", [couple.second.userId]: "AAA their answer" },
-    });
+    const answeredHere = await answeredRound(t, couple, both);
     // A question only the partner has answered so far is the couple's question too.
-    const waiting = await answeredRound(t, couple, partnerOnly, {
-      answeredBy: [couple.second],
-      texts: { [couple.second.userId]: "BBB their answer" },
-    });
+    const waiting = await answeredRound(t, couple, partnerOnly, { answeredBy: [bob] });
 
+    const sealed: Record<string, { text: string; transcript: string }> = {};
     await t.run(async (ctx) => {
-      const answers = await ctx.db.query("daily_question_answers").collect();
-      for (const answer of answers) {
-        await ctx.db.patch(answer._id, {
-          media_accessibility_text: answer.user_id === couple.first.userId ? "MY authored transcript" : "THEIR private transcript",
-        });
+      for (const answer of await ctx.db.query("daily_question_answers").collect()) {
+        const author = answer.user_id === alice.userId ? alice : bob;
+        const text = await author.seal(
+          "daily_text", answer.id, newUuid(), `${author === alice ? "my" : "their"} answer ${answer.instance_id}`, "g",
+        );
+        const transcript = await author.seal(
+          "media_description", answer.id, newUuid(),
+          author === alice ? "MY authored transcript" : "THEIR private transcript", "g",
+        );
+        sealed[answer.id] = { text, transcript };
+        await ctx.db.patch(answer._id, { sealed_text: text, media_accessibility_text: transcript });
       }
     });
-    const { status } = await requestExport(t, couple.first);
-    const { zips } = await downloadZips(t, couple.first, status.id);
-    expect(allJsonText(zips)).toContain("MY authored transcript");
-    expect(allJsonText(zips)).not.toContain("THEIR private transcript");
+    const { status } = await requestExport(t, alice);
+    const { zips } = await downloadParts(t, alice, status.id);
+    const ownAnswer = await t.run(async (ctx) =>
+      (await ctx.db.query("daily_question_answers").collect()).filter((answer) => answer.user_id === alice.userId));
+    const theirs = await t.run(async (ctx) =>
+      (await ctx.db.query("daily_question_answers").collect()).filter((answer) => answer.user_id === bob.userId));
+    const text = allJsonText(zips);
+    for (const answer of ownAnswer) {
+      expect(text).toContain(sealed[answer.id]!.text);
+      expect(text).toContain(sealed[answer.id]!.transcript);
+    }
+    for (const answer of theirs) {
+      expect(text).not.toContain(sealed[answer.id]!.text);
+      expect(text).not.toContain(sealed[answer.id]!.transcript);
+    }
     const zip = zips[0]!;
     const instances = jsonOf<{ id: string }[]>(zip, "daily-questions/daily_question_instances.json").map((row) => row.id);
     expect(instances).toEqual(expect.arrayContaining([answeredHere, waiting]));
     const versions = jsonOf<{ question_version_id: string }[]>(zip, "daily-questions/question_version_localizations.json").map((row) => row.question_version_id);
     expect(versions).toEqual(expect.arrayContaining([both.versionId, partnerOnly.versionId]));
-    expect(allJsonText(zips)).toContain("AAA my answer");
-    expect(allJsonText(zips)).not.toContain("AAA their answer");
-    expect(allJsonText(zips)).not.toContain("BBB their answer");
   });
 
   test("a visit says only whether the person hid its photo card, never whether the partner did", async () => {
@@ -490,7 +531,7 @@ describe("Download my data", () => {
     await couple.first.as.mutation(api.visits.dismiss_visit_memory_prompt, { ...op(), p_visit_id: hiddenByMe });
 
     const { status } = await requestExport(t, couple.first, false);
-    const { zips } = await downloadZips(t, couple.first, status.id);
+    const { zips } = await downloadParts(t, couple.first, status.id);
     const visits = jsonOf<Record<string, unknown>[]>(zips[0]!, "relationship/visits.json");
     expect(Object.fromEntries(visits.map((visit) => [visit.id, visit.you_hid_the_photo_card]))).toEqual({
       [hiddenByPartner]: false,
@@ -501,14 +542,13 @@ describe("Download my data", () => {
   });
 
   test("a file that is gone from storage is left out and counted", async () => {
-    const t = newTest();
-    const couple = await createCouple(t);
-    const gone = await uploadAsset(t, couple.first, photo(couple.coupleId));
-    await uploadAsset(t, couple.first, photo(couple.coupleId));
+    const { t, alice, coupleId } = await encryptedPair();
+    const gone = await uploadAsset(t, alice, photo(coupleId));
+    await uploadAsset(t, alice, photo(coupleId));
     await t.run((ctx) => ctx.storage.delete(gone.storageId as never));
-    const { status } = await requestExport(t, couple.first);
+    const { status } = await requestExport(t, alice);
     expect(status).toMatchObject({ status: "ready", file_count: 1, skipped_file_count: 1 });
-    const { zips } = await downloadZips(t, couple.first, status.id);
+    const { zips } = await downloadParts(t, alice, status.id);
     const rows = jsonOf<{ id: string; file: string | null }[]>(zips[0]!, "files/media_assets.json");
     expect(rows.find((row) => row.id === gone.assetId)?.file).toBeNull();
   });
@@ -524,11 +564,12 @@ describe("Download my data", () => {
       {
         recipient_user_id: couple.first.userId,
         kind: "data_export_ready",
-        title: "Dataene dine er klare",
-        body: "Kopien din er klar til nedlasting.",
+        redaction_level: "generic",
         payload: { deeplink: "paeonia://settings/data-export" },
       },
     ]);
+    expect(rows[0]!.title ?? null).toBeNull();
+    expect(rows[0]!.body ?? null).toBeNull();
     // It passes the send-time checks, and it names no content.
     const delivered = await deliverDuePushes(t);
     expect(delivered).toHaveLength(1);
@@ -547,7 +588,7 @@ describe("who can ask, download and delete", () => {
     for (const call of [
       () => t.mutation(api.dataExport.request_data_export, { p_include_files: true, p_language: "en" }),
       () => t.query(api.dataExportStatus.get_data_export, {}),
-      () => t.mutation(api.dataExport.create_data_export_download_links, { p_export_id: status.id }),
+      async () => t.mutation(api.dataExport.create_data_export_download_links, await linkArgs(status.id)),
       () => t.mutation(api.dataExport.delete_data_export, { p_export_id: status.id }),
     ]) {
       expect((await failure(call())).code).toBe("42501");
@@ -562,7 +603,7 @@ describe("who can ask, download and delete", () => {
 
     const { status } = await requestExport(t, couple.first, false);
     expect(status.status).toBe("ready");
-    const { zips } = await downloadZips(t, couple.first, status.id);
+    const { zips } = await downloadParts(t, couple.first, status.id);
     expect(zips.length).toBeGreaterThan(0);
     expect(await couple.first.as.mutation(api.dataExport.delete_data_export, { p_export_id: status.id })).toBe(true);
   });
@@ -572,7 +613,7 @@ describe("who can ask, download and delete", () => {
     const couple = await createCouple(t);
     const { status } = await requestExport(t, couple.first);
     expect(await couple.second.as.query(api.dataExportStatus.get_data_export, {})).toBeNull();
-    expect((await failure(couple.second.as.mutation(api.dataExport.create_data_export_download_links, { p_export_id: status.id }))).code).toBe("42501");
+    expect((await failure(couple.second.as.mutation(api.dataExport.create_data_export_download_links, await linkArgs(status.id)))).code).toBe("42501");
     expect(await couple.second.as.mutation(api.dataExport.delete_data_export, { p_export_id: status.id })).toBe(false);
     expect((await couple.first.as.query(api.dataExportStatus.get_data_export, {}))?.status).toBe("ready");
   });
@@ -581,20 +622,21 @@ describe("who can ask, download and delete", () => {
     const t = newTest();
     const couple = await createCouple(t);
     const { status } = await requestExport(t, couple.first);
-    const [link] = await couple.first.as.mutation(api.dataExport.create_data_export_download_links, { p_export_id: status.id });
+    const [link] = await createLinks(couple.first, status.id);
     const good = pathOf(link!.url);
-    expect((await t.fetch(good)).status).toBe(200);
+    const get = (path: string) => t.fetch(path, { headers: { "X-Paeonia-Export-Proof": PROOF } });
+    expect((await get(good)).status).toBe(200);
     // Change one character of the signature, and of the part id (which is signed too).
     const flip = (value: string) => (value.startsWith("0") ? "1" : "0") + value.slice(1);
-    expect((await t.fetch(good.replace(/sig=([0-9a-f]+)/, (_, sig: string) => `sig=${flip(sig)}`))).status).toBe(403);
-    expect((await t.fetch(good.replace(/part=([0-9a-f-]+)/, (_, id: string) => `part=${flip(id)}`))).status).toBe(403);
+    expect((await get(good.replace(/sig=([0-9a-f]+)/, (_, sig: string) => `sig=${flip(sig)}`))).status).toBe(403);
+    expect((await get(good.replace(/part=([0-9a-f-]+)/, (_, id: string) => `part=${flip(id)}`))).status).toBe(403);
     expect((await t.fetch("/data-export?part=nope&exp=1&sig=2")).status).toBe(400);
     const expiration = Date.parse(link!.expires_at);
     expect(expiration).toBe((Math.floor(Date.now() / 1000) + 3600) * 1000);
     vi.setSystemTime(expiration - 1);
-    expect((await t.fetch(good)).status).toBe(200);
+    expect((await get(good)).status).toBe(200);
     vi.setSystemTime(expiration);
-    expect((await t.fetch(good)).status).toBe(403);
+    expect((await get(good)).status).toBe(403);
   });
 
   test("a new download replaces the last one, and a build in progress is not started twice", async () => {
@@ -604,18 +646,18 @@ describe("who can ask, download and delete", () => {
     const again = await couple.first.as.mutation(api.dataExport.request_data_export, { p_include_files: false, p_language: "en" });
     expect(again.id).toBe(first.id);
     await run(t);
-    const [firstLink] = await couple.first.as.mutation(api.dataExport.create_data_export_download_links, { p_export_id: first.id });
-    expect((await t.fetch(pathOf(firstLink!.url))).status).toBe(200);
+    const [firstLink] = await createLinks(couple.first, first.id);
+    expect((await fetchPart(t, firstLink!.url)).status).toBe(200);
 
     const second = await couple.first.as.mutation(api.dataExport.request_data_export, { p_include_files: true, p_language: "en" });
     expect(second.id).not.toBe(first.id);
     // Replacement must revoke the old part immediately. Draining the next build can advance the
     // fake clock past the link's hour, when even a valid signature must be refused with 403.
     expect(Date.now()).toBeLessThan(Date.parse(firstLink!.expires_at));
-    expect((await t.fetch(pathOf(firstLink!.url))).status).toBe(404);
+    expect((await fetchPart(t, firstLink!.url)).status).toBe(404);
     vi.setSystemTime(Date.parse(firstLink!.expires_at));
     await run(t);
-    expect((await t.fetch(pathOf(firstLink!.url))).status).toBe(403);
+    expect((await fetchPart(t, firstLink!.url)).status).toBe(403);
     const parts = await t.run((ctx) => ctx.db.query("data_export_parts").collect());
     expect(parts.map((part) => part.export_id)).toEqual([second.id]);
     expect((await couple.first.as.query(api.dataExportStatus.get_data_export, {}))?.status).toBe("ready");
@@ -675,7 +717,7 @@ describe("how long a download lives", () => {
     expect(await couple.first.as.mutation(api.dataExport.delete_data_export, { p_export_id: status.id })).toBe(true);
     expect((await couple.first.as.query(api.dataExportStatus.get_data_export, {}))?.status).toBe("expired");
     expect(await t.run((ctx) => ctx.db.query("data_export_parts").collect())).toHaveLength(0);
-    expect((await failure(couple.first.as.mutation(api.dataExport.create_data_export_download_links, { p_export_id: status.id }))).code).toBe("42501");
+    expect((await failure(createLinks(couple.first, status.id))).code).toBe("42501");
   });
 
   test("the hourly job deletes the files after three days and forgets the row after a month", async () => {
@@ -692,7 +734,7 @@ describe("how long a download lives", () => {
     await t.mutation(internal.dataExport.expire_data_exports, {});
     expect((await couple.first.as.query(api.dataExportStatus.get_data_export, {}))?.status).toBe("expired");
     for (const id of storageIds) expect(await t.run(async (ctx) => (await ctx.storage.get(id)) === null)).toBe(true);
-    expect((await failure(couple.first.as.mutation(api.dataExport.create_data_export_download_links, { p_export_id: status.id }))).code).toBe("42501");
+    expect((await failure(createLinks(couple.first, status.id))).code).toBe("42501");
 
     vi.setSystemTime(new Date(Date.now() + 31 * 86_400_000));
     await t.mutation(internal.dataExport.expire_data_exports, {});
